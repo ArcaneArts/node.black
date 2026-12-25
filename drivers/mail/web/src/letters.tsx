@@ -92,12 +92,12 @@ const toWords = (letter: Letter): string => {
 export function sayOut(out: Out, moment: (at: number) => string, name: string): string {
   const by = out.ai ? (out.through ?? out.rule ?? name) : name;
   switch (out.state) {
-    case 'waiting': return out.problem ? `It did not work yet, and is tried again ${moment(out.at)}. ${out.problem}` : out.ai ? `${by} wrote this. It goes out ${moment(out.at)}, unless somebody with Write stops it.` : `Goes out ${moment(out.at)}.`;
+    case 'waiting': return out.left && out.left.length > 0 ? `It reached the others. ${out.left.join(', ')} ${out.left.length === 1 ? 'does' : 'do'} not have it yet, and it is tried again ${moment(out.at)}. ${out.problem ?? ''}`.trim() : out.problem ? `It did not work yet, and is tried again ${moment(out.at)}. ${out.problem}` : out.ai ? `${by} wrote this. It goes out ${moment(out.at)}, unless somebody with Write stops it.` : `Goes out ${moment(out.at)}.`;
     case 'sending': return 'On its way.';
     case 'sent': return 'Sent.';
     case 'unknown': return `It is not known whether this went out. ${out.problem ?? ''} Ask, or send it again.`;
     case 'failed': return `This did not go out. ${out.problem ?? ''}`;
-    case 'stopped': return 'Stopped. It does not go out.';
+    case 'stopped': return `${out.ai ? `${by} wrote this. ` : ''}It does not go out until somebody sends it.`;
     default: {
       const never: never = out.state;
       return never;
@@ -158,6 +158,7 @@ function Body({ inbox, letter }: { inbox: Entry; letter: Letter }) {
   if (!page) return <><Text>{letter.start}</Text>{error && <Text quiet small>The rest could not be fetched: {error.message}</Text>}</>;
   return (
     <>
+      {letter.doubt && letter.folders.includes('spam') && <Strip tone="attention" title={`${letter.doubt.replace(/\.$/, '')}. That is why it is among the spam.`} />}
       {page.warnings?.map((one, i) => <Strip key={i} tone="attention" title={inWords(one)} />)}
       {page.invite && <Invited invite={page.invite} onAnswer={(answer) => call('reply_invite', { answer })} can={inbox.level !== 'read'} />}
       <Framed page={page} label={letter.subject} address={address} outside={pictures} />

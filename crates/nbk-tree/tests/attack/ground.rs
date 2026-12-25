@@ -43,7 +43,11 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>, door: &Arc<Door>) -> Tree {
     let clock = clock.clone();
     Tree::open(Setup {
         storage: Arc::new(Store::open(folder).unwrap()),
-        drivers: vec![Arc::new(Basics), Arc::new(Careless(door.clone()))],
+        drivers: vec![
+            Arc::new(Basics),
+            Arc::new(Careless(door.clone())),
+            Arc::new(crate::lending::Puppets(door.clone())),
+        ],
         kinds: Kinds {
             top: "folder".into(),
             users: "folder".into(),

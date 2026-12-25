@@ -33,13 +33,16 @@ They are in the order a new person would meet things. Each stands alone.
 | [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
+| [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
+| [Automations](qa/automations.md) | `AUTO-` | One that works already, who gets nothing through it, by the clock, one of your own |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
+| [Small apps](qa/small-apps.md) | `APP-` | Opening one, what it asks for, having an AI make one, and what it must not do |
 | [Backup and restore](qa/safe.md) | `SAFE-` | Copies, restoring, taking everything out, encryption |
 | [One day of work](qa/day.md) | `DAY-` | One story through all of it |
 
@@ -53,9 +56,9 @@ These were made without you. Each can still be changed, and the third column say
 | --- | --- | --- |
 | A5 | Commenting needs Write | A fourth level between Read and Write |
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
-| A165 | Anybody makes an avatar, and looks after it until a person signs in to it | Only whoever manages avatars |
-| A168 | Whoever looked after an avatar loses its folder when a person comes | They keep it, and the person has to throw them out |
-| A169 | An AI needs a person with a passkey for four things: connecting something, inviting, moving a way in, and opening the own network | Nothing is asked for, and a stolen key can make more keys |
+| A203 | Anybody makes an avatar, and looks after it until a person signs in to it | Only whoever manages avatars |
+| A206 | Whoever looked after an avatar loses its folder when a person comes | They keep it, and the person has to throw them out |
+| A207 | An AI needs a person with a passkey for four things: connecting something, inviting, moving a way in, and opening the own network | Nothing is asked for, and a stolen key can make more keys |
 | A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
 | A158 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
 | A159 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |

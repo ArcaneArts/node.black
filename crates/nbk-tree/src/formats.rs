@@ -1,7 +1,7 @@
-//! Reading something in another form, such as the one that is best for an AI.
+//! Reading something in another format, such as the one that is best for an AI.
 //!
-//! The driver lists other forms of a file as things below it. `md` is `text.md`.
-//! So no door and no driver needs code for this, and whoever can list the forms
+//! The driver lists other formats of a file as things below it. `md` is `text.md`.
+//! So no door and no driver needs code for this, and whoever can list the formats
 //! can also open them by their path.
 
 use crate::Inner;
@@ -17,7 +17,7 @@ use tokio::runtime::Handle;
 /// The most of an export that is put in a block of code.
 const LONGEST: u64 = 4 * 1024 * 1024;
 
-/// The ending of a form that somebody asks for. Doors know the types that go with
+/// The ending of a format that somebody asks for. Doors know the types that go with
 /// endings, and nothing here does.
 pub(crate) fn ending(asked: &str) -> Result<String> {
     let ending = asked.trim().trim_start_matches('.').to_ascii_lowercase();
@@ -32,15 +32,15 @@ pub(crate) fn ending(asked: &str) -> Result<String> {
 }
 
 /// Whether a name has this ending already.
-pub(crate) fn is_in(name: &str, form: &str) -> bool {
+pub(crate) fn is_in(name: &str, format: &str) -> bool {
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
-    ending.is_some_and(|ending| ending.eq_ignore_ascii_case(form))
+    ending.is_some_and(|ending| ending.eq_ignore_ascii_case(format))
 }
 
-fn renamed(name: &str, form: &str) -> String {
+fn renamed(name: &str, format: &str) -> String {
     let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let stem = if stem.is_empty() { name } else { stem };
-    format!("{stem}.{form}")
+    format!("{stem}.{format}")
 }
 
 /// A block of code for an `md` file that shows a text as it is, whatever is in it.
@@ -52,21 +52,21 @@ fn as_code(text: &str, ending: &str) -> String {
 }
 
 impl Inner {
-    /// Something in another form, or an error if there is none.
+    /// Something in another format, or an error if there is none.
     pub fn read_as(
         &self,
         me: &Me,
         at: &Found,
-        form: &str,
+        format: &str,
         ask: &op::Read,
         work: &Work,
     ) -> Result<(Contents, Bytes)> {
         let known = self.drivers.get(&at.entry.kind)?;
-        let none = || Error::unsupported(format!("{} as {form}", known.kind.name));
+        let none = || Error::unsupported(format!("{} as {format}", known.kind.name));
         if ask.blob.is_some() || ask.rev.is_some_and(|rev| rev < at.entry.rev) {
             // The driver knows only what is there now.
             return Err(Error::unsupported(
-                "another form of a blob or an earlier version",
+                "another format of a blob or an earlier version",
             ));
         }
         let (name, below) = match &at.part {
@@ -78,23 +78,23 @@ impl Inner {
             Some(Part::Record { kind, id }) => (id.clone(), format!("{kind}/{id}/")),
         };
         let cx = self.cx(me, at)?;
-        let path = format!("{below}text.{form}");
+        let path = format!("{below}text.{format}");
         let read = known.driver.read(&cx, &path);
         let body = match work.ask(self.patience, &known.kind.name, read) {
             Ok(body) => body,
             Err(Error::NotFound { .. } | Error::Unsupported { .. } | Error::BadInput { .. }) => {
                 match &at.part {
-                    Some(Part::Record { kind, id }) if form == "md" => {
+                    Some(Part::Record { kind, id }) if format == "md" => {
                         let (name, text) = self.exported(me, at, known, (kind, id), work)?;
                         let body = Body::of(text.ok_or_else(none)?);
-                        return Ok(self.sent(renamed(&name, form), body));
+                        return Ok(self.sent(renamed(&name, format), body));
                     }
                     _ => return Err(none()),
                 }
             }
             Err(e) => return Err(e),
         };
-        Ok(self.sent(renamed(&name, form), body))
+        Ok(self.sent(renamed(&name, format), body))
     }
 
     fn sent(&self, name: String, body: Body) -> (Contents, Bytes) {
@@ -148,7 +148,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_form_is_asked_for_by_its_ending() {
+    fn a_format_is_asked_for_by_its_ending() {
         for asked in ["md", ".md", "MD", " md "] {
             assert_eq!(ending(asked).as_deref(), Ok("md"), "{asked}");
         }

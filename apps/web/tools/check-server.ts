@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -252,6 +252,28 @@ try {
     await lee.goto(`${origin}/let-in?code=${code}`);
     await lee.getByText('this code was used, or is too old').waitFor();
   });
+  await step('a photo of an iPhone is shown, though this browser cannot draw it', sam, async () => {
+    const photo = readFileSync(new URL('../../../crates/nbk-formats/tests/two.heic', import.meta.url)).toString('base64');
+    const ref = await sam.evaluate(async (bytes) => {
+      const body = Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0));
+      return ((await (await fetch('/v1/create?in=/&name=jetty.heic', { method: 'POST', body })).json()) as { entry: { ref: string } }).entry.ref;
+    }, photo);
+    await sam.goto(`${origin}/at`);
+    // The small one in the list, and then the large one.
+    await sam.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('[role=row] img')].some((one) => one.src.includes('small.jpg') && one.naturalWidth === 192));
+    await sam.locator(row('jetty.heic')).dblclick();
+    await sam.waitForFunction(() => document.querySelector<HTMLImageElement>('.nb-picture-frame img')?.naturalWidth === 192);
+    await sam.getByText('This browser cannot draw it').waitFor();
+    const said = await lee.evaluate(async (of) => {
+      const out: string[] = [];
+      for (const part of ['', '/small.jpg', '/preview.jpg', '/plays.json', '/about.json']) {
+        const got = await fetch(`/v1/read?ref=${encodeURIComponent(`${of}${part}`)}`);
+        out.push(`${got.status} ${await got.text()}`);
+      }
+      return out;
+    }, ref);
+    if (new Set(said).size !== 1 || !said[0]?.startsWith('403')) throw new Error(`Lee hears ${said.join('\n')}`);
+  });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
     await sam.getByRole('searchbox', { name: 'Add or find someone' }).fill('le');
@@ -428,6 +450,55 @@ try {
     await dialog.getByText('Press', { exact: true }).waitFor({ state: 'detached' });
     await anybody.goto(address);
     await anybody.getByText('This link does not work any more').waitFor();
+  });
+  await step('somebody without an account fills in a form, and goes on with it', sam, async () => {
+    const key = await sam.evaluate(async () => {
+      const post = async (op: string, input: object) => (await fetch(`/v1/${op}`, { method: 'POST', body: JSON.stringify(input) })).json() as Promise<{ key: string; reply: { id: string } }>;
+      const at = '/projects/harbor day';
+      await post('create', { in: '/projects', name: 'harbor day', kind: 'form', input: { intro: 'We open in **January**.', thanks: 'See you there.' } });
+      const ask = (input: object) => post('call', { ref: at, action: 'add_question', input });
+      await ask({ label: 'Your name', type: 'text', must: true });
+      const { reply } = await ask({ label: 'Do you come?', type: 'yes_no', must: true });
+      await ask({ label: 'How many are you?', type: 'number', show: { question: reply.id, is: 'is', value: true } });
+      await ask({ label: 'Photos', type: 'files' });
+      await post('call', { ref: at, action: 'fill_in', input: { values: { 'Your name': 'Sam himself', 'Do you come?': false } } });
+      await ask({ label: 'Which calendar?', type: 'node', kind: 'calendar', must: true });
+      return (await post('make_link', { ref: at })).key;
+    });
+    const anybody = await open(`${origin}/open/${key}`);
+    await heading(anybody, 'harbor day');
+    await anybody.getByRole('textbox', { name: 'Your name' }).fill('Rosa Blum');
+    await anybody.getByText('Yes', { exact: true }).click();
+    await anybody.getByRole('textbox', { name: 'How many are you?' }).fill('4');
+    if (await anybody.getByText('Which calendar?').count()) throw new Error('a stranger is asked for something in here');
+    // More than one part, which somebody without an account does not get.
+    await anybody.locator('input[type=file]').setInputFiles([{ name: 'pier.png', mimeType: 'image/png', buffer: Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(5 << 20)]) }]);
+    await anybody.getByRole('button', { name: 'Send', exact: true }).click();
+    await anybody.getByText('See you there.').waitFor();
+    await anybody.reload();
+    await anybody.getByText('You sent this a moment ago.').waitFor();
+    await anybody.getByRole('button', { name: 'Change it' }).click();
+    await anybody.getByText('pier.png').waitFor();
+    await anybody.getByRole('textbox', { name: 'How many are you?' }).fill('5');
+    await anybody.getByRole('button', { name: 'Send the change' }).click();
+    await anybody.getByText('See you there.').waitFor();
+    const told = (await anybody.locator('body').innerText()).match(/Sam|Lee|calendar|projects/);
+    if (told) throw new Error(`a stranger reads ${told[0]}`);
+    // Somebody else with the same link hears nothing of it.
+    const other = await open(`${origin}/open/${key}`);
+    await other.getByRole('textbox', { name: 'Your name' }).waitFor();
+    await other.waitForTimeout(500);
+    if (await other.getByText('You sent this').count()) throw new Error('the next one is offered an answer that is not theirs');
+    await sam.goto(`${origin}/at/projects/harbor%20day`);
+    await sam.locator(row('Rosa Blum')).dblclick();
+    await heading(sam, 'Rosa Blum');
+    await sam.getByText('5', { exact: true }).waitFor();
+    await sam.getByRole('link', { name: 'pier.png' }).first().click();
+    await heading(sam, 'pier.png');
+    // In the tree the answers are inside of the form.
+    await sam.goto(`${origin}/at/projects`);
+    await sam.locator(row('harbor day')).getByRole('button', { name: 'Look inside' }).click();
+    await sam.locator('[role=row]', { hasText: 'Rosa Blum' }).waitFor();
   });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);

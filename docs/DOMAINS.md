@@ -72,6 +72,26 @@ flowchart LR
 
 Only an Admin of the domain can set this up, because whoever has the key can read all of its records.
 
+## Mail
+
+The Mail page has the addresses of the domain, and each leads to an inbox. How the mail itself works is in [MAIL.md](MAIL.md#addresses-of-our-own). The first address turns mail on and makes a key that signs it.
+
+Others look at five records before they send mail here or believe that some is from you. The page says which are missing and adds them with one press:
+
+| Record | Says |
+| --- | --- |
+| `MX` | Which server takes the mail |
+| `A` or `AAAA` for that server | Where it is. The address is taken from the name servers if they have one |
+| SPF, a `TXT` | Who may send for the domain |
+| DKIM, a `TXT` under `nodeblack._domainkey` | The public half of the key that signs |
+| DMARC, a `TXT` under `_dmarc` | What to do with mail that only claims to be from here: put it in spam |
+
+**A domain that has mail elsewhere** keeps it until you say so. What is there already is shown and not touched. "Take the mail here" switches the old records off and keeps them, so that one Undo brings all of it back. In SPF only what is missing is added, before its end.
+
+"Check now" asks the name servers of the world what they say about all of this, and whether the address leads back to the name. It cannot say whether port 25 is open. Only a mail from outside can.
+
+**Who may do what.** Whoever can write in the domain gives out addresses. Sending through another server is for Admins, because that one sees everything that goes out.
+
 ## When it runs out
 
 Where you bought it, until when, and what it costs are typed in. "Ask now" asks the registry of the ending when it runs out. Many endings of countries do not say. The list of registries comes from IANA, and nobody else is asked.

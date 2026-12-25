@@ -56,6 +56,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Only the first 200 files and addresses of a message are listed. `message.eml` has all of them.
 - Whoever knows the ID and the subject of a mail can write a letter that lands in its conversation.
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
+- An address of our own has never seen the internet. No real server has sent us anything or taken anything from us.
+- Other mail programs cannot open an inbox with an address of our own, because we do not speak IMAP or take mail from them. The apps and the web do.
+- Our server gets no certificate by itself. It makes its own, or takes one from files. So a domain here cannot insist on encryption (MTA-STS), and does not ask for reports about it unless you add that record.
+- Whether another domain insists on encryption is asked for each letter and not remembered. Somebody who can change the answers of name servers on the way can hide it.
+- Behind a proxy on the same computer, all mail seems to come from this computer. Then nobody is counted, and nobody is asked to come again.
+- Who came before is only in memory. After a restart somebody new waits a minute once more.
+- An address has only letters, digits, dots, dashes, underscores and apostrophes. Others with letters like ü cannot be written to either.
+- Reports from other servers about forged mail (DMARC) arrive as ordinary letters, if you ask for them. Nothing reads them, and we send none.
+- Between two domains on the same server, mail goes out and comes back in. At home that needs `--mail-name`, because many boxes let nobody in who is inside already.
+- An address that leads to an inbox that was deleted for good is still in the list of the domain. Mail to it is refused.
 - Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
 - Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
 - If a provider changes the ID of what we send, as some large ones do, the copy it files shows up as a second message.
@@ -82,6 +92,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
 - A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
 - On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+## Automations
+
+- An address that can be called from outside does not start one yet.
+- A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
+- On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
+- A run that waits until a time from a closed place shows that time to everybody who can open the automation.
+- A step on something new that turns out to be a link fails, because it follows only links that it was given.
+- Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
+- A mail of more than 5 MB arrives without its list of files at first, so a condition about files does not hold for it.
+- A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
+- Whoever sees that it did something sees its name, also if they cannot open it.
 
 ## The demo
 
@@ -160,7 +181,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - A letter that is a file never shows pictures from outside, and does not say when a link in it leads somewhere else than it says. In the Mail app it does both.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
-- Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
+- The copy of an HDR photo of an iPhone looks a little flatter than the photo. It has the usual colors, and not the brighter ones that newer screens can show.
+- A file of a camera shows the picture the camera made of it. Some, mostly old ones, have only a small one inside.
+- An earlier version of a picture that a browser cannot draw has no copy.
+- A copy of a film is made from its first picture and its first sound. Subtitles and other languages are left out.
+- A film whose picture plays and whose sound does not is not noticed. Browsers do not say so.
+- What a browser cannot play in a text says so, and the copy is made on the page of the file.
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
@@ -184,6 +210,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
+- A page with a hundred lists inside each other can read one bullet differently after it was cleaned twice. The test with damaged files finds it now and then (`NBK_SEED=1798230685567153623 NBK_READER=html`).
 
 ## Calendar
 
@@ -222,7 +249,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
-- A comment that is put on a picture within a third of a second after zooming lands beside the place that was pressed.
 - The line that says there is no connection scrolls away with the page.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
@@ -255,6 +281,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
 - If somebody's avatar is turned off while the index is being made, their personal records are read after the next start.
 
+## Folders on another server
+
+- A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
+- Two files with the same size and version are not told apart, so if both are moved over there, both are new.
+- A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
+- A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
+- What is kept to take things back is not in the storage total of the connected folder. `get_status` has it.
+- While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
+- Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
+- Nobody can stop something that is on its way over there, other than by taking it back.
+
 ## The tree
 
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
@@ -268,7 +305,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
-- Comments on the folder of somebody who was removed stay with their account, where nobody sees them.
+- Comments on the folder of somebody who was removed stay with their avatar, where nobody sees them.
 - A comment on a file in a repository does not follow the file when that gets another name.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
@@ -383,7 +420,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What is no file, note or folder, such as a calendar, shows nothing through a link. Neither does whatever the server has to take apart first: Word files, spreadsheets, slides and what is in an archive can only be downloaded, and lists have no small pictures.
 - A page behind a link does not follow along. What changed since is there after loading it again.
 - A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
-- Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
+- Where it says who opened something, a stranger with a link is "Somebody with a link", and not which link.
+- What strangers send is counted in memory, so after a restart the hour begins again. Everybody behind one address shares it.
+- A file a stranger sends with a form link is kept for a day even if no answer uses it. One address can send up to a gigabyte an hour, so over a day it can leave a few tens of gigabytes of unused files on the disk before they are cleaned up.
 - That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
@@ -414,6 +453,27 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.
+
+## Forms
+
+- The link to a form is shown once. Whoever wants it again makes another one, and the first goes on working.
+- Whoever has a link and has the page open does not hear that the form was changed or closed. They hear it when they send.
+- Choosing something in here offers the first 500 of a kind by name. There is no walking through folders.
+- The names of files that came with answers are not found by a search. What people wrote is.
+- An answer with the same photo twice shows it once.
+- Answers do not become rows of a table, tasks or events yet.
+- The pages of one form cannot be split into steps.
+- Dragging questions with a finger was only tried in Chromium, and not on a real phone.
+## Small apps
+
+- History says who pressed the button, and not that it was in an app.
+- Trying an app does not say which rules of a table would run.
+- Two people can book the same thing at the same moment, because no action takes a condition.
+- What somebody agreed to is kept on that device. On another one they are asked again.
+- An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
+- An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
+- In the desktop and phone apps the frame is compiled, and nobody has opened a small app in one. Tauri says that on Linux and Android it cannot tell a frame from the page around it. So there the worker is what keeps an app from the system, and `drivers/applet/web/tools/check.ts` has to run on a device before anybody relies on it.
+- Two small apps in the demo were made before the guide had a button in the row, so moving a hull takes two presses.
 
 ## Sync
 

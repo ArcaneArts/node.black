@@ -111,6 +111,29 @@ answers! {
         /// What else its driver says about it. Only for something a driver
         /// lists.
         pub facts: Fields,
+        /// How it is doing over there, if it is in a folder that is on another
+        /// server, or is such a folder.
+        pub away: Option<Away>,
+    }
+
+    /// Something in a folder on another server, and how that and the tree are in
+    /// line.
+    #[derive(Eq, Default)]
+    struct Away {
+        /// When somebody last looked at what is in this folder over there. Null for
+        /// a file, and for a folder nobody has looked into.
+        pub looked: Option<Time>,
+        /// Whether something about it was changed here that is not over there yet.
+        pub waiting: bool,
+        /// What is in the way of that, or of looking there, if something is.
+        pub trouble: Option<String>,
+        /// For a file that nobody has read since it was found over there: a mark in
+        /// place of `hash`. With other contents it is another one.
+        pub mark: Option<String>,
+        /// Whether a file as it is now would be gone for good if somebody replaced it.
+        /// It is larger than what is kept of this folder. For the same reason it
+        /// cannot go to the trash, and only an Admin can delete it.
+        pub no_way_back: bool,
     }
 
     /// How something got into the trash.
@@ -1165,6 +1188,9 @@ answers! {
         Filling,
         /// A node does not work and needs somebody.
         Stuck,
+        /// Something you did in a folder on another server did not work out over
+        /// there.
+        Away,
         /// Its driver says so.
         Driver,
     }

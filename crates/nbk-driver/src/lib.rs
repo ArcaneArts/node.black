@@ -10,6 +10,7 @@
 
 mod content;
 mod cx;
+mod elsewhere;
 mod errand;
 mod error;
 mod manifest;
@@ -22,6 +23,7 @@ pub mod shapes;
 pub use async_trait::async_trait;
 pub use content::*;
 pub use cx::*;
+pub use elsewhere::*;
 pub use errand::*;
 pub use error::*;
 pub use manifest::*;
@@ -220,6 +222,12 @@ pub trait Driver: Send + Sync + 'static {
     /// meantime. Doing it twice must change nothing the second time.
     async fn settle(&self, _cx: &Cx) -> Result<Outcome> {
         Ok(Outcome::default())
+    }
+
+    /// For a kind that is a folder [on another server](Kind::elsewhere): the way to
+    /// what is over there.
+    fn elsewhere(&self) -> Option<&dyn Elsewhere> {
+        None
     }
 
     /// Turn a record into the file that stands for it on disk.

@@ -6,6 +6,7 @@ Asks for several things. Made from field definitions, which use the same words a
 
 - `onSave` may return what is wrong, by field, to keep it open. A promise keeps the button waiting.
 - `when` shows a field only if another was filled in a certain way.
+- `usual` is shown as chosen until somebody chooses something else. It is not among the values, so whoever saves them has to know it too.
 - `fills` lets a password manager put in a name, or the code of an authenticator app. `locked` shows something that is not to be changed.
 - `puts` lists what can go into a text, such as a value that is only known later. It goes in where the cursor is.
 - `steps` for a long one with several separate decisions.

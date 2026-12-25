@@ -2,13 +2,14 @@
 //! of the demo. Everything here happens to them once they have arrived.
 
 use super::content;
-use crate::letter::{Letter, address};
+use super::domain::DOMAIN;
+use crate::letter::{self, Letter, address};
 use crate::make::paper::Paper;
 use crate::make::pdf;
 use crate::script::Script;
 use crate::when::When;
 use nbk_core::Level::{Admin, Write};
-use nbk_driver::{Value, json};
+use nbk_driver::{Arrival, Value, json};
 
 /// What is in the inboxes before anybody writes in the demo.
 pub const LETTERS: [&str; 4] = [
@@ -17,6 +18,12 @@ pub const LETTERS: [&str; 4] = [
     content!("mail/sam.txt"),
     content!("mail/lee.txt"),
 ];
+
+/// What came to the address of the new boat, straight to this server.
+pub const HELLO: &str = content!("mail/hello.txt");
+/// That inbox, for everybody who works on the launch.
+const BOAT: &str = "/launch/hello";
+const BOAT_ADDRESS: &str = "hello@plover.example";
 
 /// The page of the one newsletter, by the name it has in a letter.
 pub const PAGES: [(&str, &str); 1] = [("news.html", content!("mail/news.html"))];
@@ -92,9 +99,43 @@ pub fn write(s: &mut Script, (imap, smtp): (u16, u16)) {
         let connect = json!({ "ref": path, "action": "connect", "input": connect });
         s.run(at + 60_000, who, "call", connect);
     }
+    if s.has("domain") {
+        boat(s, host, smtp);
+    }
     // One address, and several who look after it.
     s.share(s.at(-57, 9, 40), "dana", SUPPORT, "jo", Admin);
     s.share(s.at(-20, 9, 57), "jo", SUPPORT, "claude", Write);
+    super::automation::letters(s);
+}
+
+/// The boat has an address on its own domain. Nothing may leave this computer, so
+/// what is written there goes out through the mail server of the demo.
+fn boat(s: &mut Script, host: &str, smtp: u16) {
+    let at = s.at(-10, 16, 0);
+    s.make(at, "mika", BOAT, "inbox", json!({}));
+    let mut call = |minutes: i64, node: &str, action: &str, input: Value| {
+        let call = json!({ "ref": node, "action": action, "input": input });
+        s.run(at + minutes * 60_000, "mika", "call", call);
+    };
+    let to = json!({ "name": "hello", "to": BOAT });
+    call(5, DOMAIN, "add_address", to);
+    let through = json!({
+        "relay_host": host, "relay_port": smtp, "relay_tls": "never",
+        "relay_user": "support@tidewater.example", "relay_password": crate::MAIL_PASSWORD,
+    });
+    call(10, DOMAIN, "mail_settings", through);
+    call(12, BOAT, "check_now", json!({}));
+    for letter in letter::read(s.when(), HELLO) {
+        let arrival = Arrival {
+            from: address(&letter.from).to_owned(),
+            to: BOAT_ADDRESS.into(),
+            doubt: letter
+                .is("doubt")
+                .then(|| "It is not from harbor-bank.example, whatever it says".into()),
+            ..Arrival::default()
+        };
+        s.arrive(letter.at, arrival, letter.raw(|_| String::new()));
+    }
 }
 
 /// Every inbox, with whoever can say how it is doing.

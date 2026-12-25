@@ -4,7 +4,8 @@ import { cardOf } from '../src/contact.ts';
 import { linksOf } from '../src/pdf-links.ts';
 import { placeOf } from '../src/places.ts';
 import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } from '../src/sheet.ts';
-import { isOurs, smallOf, whatIs, writtenAs } from '../src/what.ts';
+import { aboutOf, codecOf } from '../src/plays.ts';
+import { cannotDraw, draws, isOurs, smallOf, whatIs, writtenAs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
   assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf', 'old.mbox', 'us.vcf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich', 'mailbox', 'people']);
@@ -13,7 +14,7 @@ test('a name says what a file is, whatever its letters', () => {
 
 test('a list asks for small pictures, and only where there are any', () => {
   const asked = (name: string, rev: number | null = 3) => smallOf({ name, rev }, ({ below = 'all of it' } = {}) => below);
-  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
+  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'raw.CR3', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', 'small.jpg', 'small.jpg', undefined, undefined]);
   // In a repository, which has no small copies.
   assert.deepEqual([asked('a.png', null), asked('a.heic', null)], ['all of it', undefined]);
 });
@@ -48,7 +49,7 @@ test('both ends of a table can be reached, however long it is', () => {
 
 test('a list asks for small pictures, and only where there are any', () => {
   const asked = (name: string, rev: number | null = 3) => smallOf({ name, rev }, ({ below = 'all of it' } = {}) => below);
-  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
+  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'raw.CR3', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', 'small.jpg', 'small.jpg', undefined, undefined]);
   // In a repository, which has no small copies.
   assert.deepEqual([asked('a.png', null), asked('a.heic', null)], ['all of it', undefined]);
 });
@@ -100,4 +101,21 @@ test('the path to something in an archive says no word of ours', () => {
   assert.equal(said('inside/a/b.txt'), 'a/b.txt');
   assert.equal(said('inside/old.tar.gz/inside/x/inside/c.log.gz/inside/c.log'), 'old.tar.gz/x/inside/c.log.gz/c.log');
   assert.equal(said('mails/12.eml/parts/3-a.zip/inside/parts'), '12.eml/3-a.zip/parts');
+});
+
+test('what a browser cannot draw is known once it was tried', () => {
+  assert.deepEqual(['a.PNG', 'a.dng', 'a.heic'].map(draws), [true, false, undefined]);
+  cannotDraw('another.HEIC');
+  assert.equal(draws('a.heic'), false);
+});
+
+test('a film that does not play says what it is and where it would', () => {
+  const said = (name: string, media: object | undefined, sound = false) => codecOf(name, sound, media && aboutOf(JSON.stringify({ media, copies: true })));
+  assert.equal(said('a.mov', { picture: 'hvc1', sound: 'mp4a' }).name, 'HEVC');
+  assert.match(said('a.mkv', { picture: 'mpegh/iso/hevc' }).where, /^Safari does/);
+  assert.equal(said('a.AVI', { picture: 'xvid' }).name, 'Xvid');
+  assert.equal(said('a.wmv', undefined).name, 'Windows Media');
+  assert.equal(said('a.m4a', { sound: 'alac' }, true).name, 'Apple Lossless');
+  assert.equal(said('a.mp4', { picture: 'avc1' }).name, 'this film');
+  assert.equal(aboutOf('no'), undefined);
 });

@@ -58,6 +58,7 @@ Then it answers questions. Only the manifest is required.
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
+| `elsewhere` | The kind is a folder on another server. This is the way to list, read and write there. |
 
 To read a long list page by page, a driver passes the place of the last record it saw, which is that record's sort value and ID. The next page starts there, even if the record has been moved or removed since.
 
@@ -72,6 +73,10 @@ Most drivers use none of these.
 **Records about one person, for everyone to see.** Whether you come, a vote, a reaction, a review. A type of record can name the field with that person. They may add, change and remove it with no more than Read, as long as it stays theirs.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
+
+**People without an account.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
+
+**What somebody chose.** `cx.peek` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
 
 **Something to make one with.** A kind can say what making one takes, in `input`, the same way an action does. It is checked and drawn like that, and AIs and programs read it in the list of kinds. A field can hold an uploaded file, so a repository is made from a Git bundle, or a password. A kind that says nothing gets whatever somebody sent, as they sent it.
 
@@ -127,9 +132,15 @@ Whoever turns it on sends the revision of what they have seen, as `base`, and no
 
 The core keeps who stands behind a node, and [decides everything about access](DESIGN.md#nodes-that-act-for-somebody). A driver can write none of it.
 
-What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read.
+What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read. The same goes for how many things there were.
+
+A runner belongs to the time in which somebody turned the node on. If they turn it off, or on again, while it works, `behind` says that it stopped and `ask` refuses. Look at `behind` before anything that goes out without asking, such as a notice.
+
+On the other side, `Caller::by_itself` says that such a node is calling. Nobody has seen what it does. So a driver that writes to people outside keeps it until somebody sends it, as the mail does.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
+
+**A folder on another server.** A kind that says `elsewhere` holds ordinary files and folders, and the core does nearly everything: it looks what is there, makes nodes, carries over what people changed, keeps copies for undo and tells people what went wrong. The driver speaks the protocol. It has nine small questions to answer, such as `list`, `read` and `write`, in [`Elsewhere`](../crates/nbk-driver/src/elsewhere.rs). Two things matter most in there. `write`, `rename` and `remove` take what somebody has seen, and refuse if it is something else by now. And every one of them can come twice, because the last answer may have been lost. Making such a node takes its settings, and they are tried in `meet` before anything is saved. How the core does its part is in [ELSEWHERE.md](ELSEWHERE.md). [`tests/tree/shed.rs`](../crates/nbk-tree/tests/tree/shed.rs) is the smallest example, a server in memory.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 
@@ -137,6 +148,12 @@ What a node was refused can have something in its words that not everybody here 
 **Names on the internet.** `cx.lookup("example.org", "MX")` asks the name servers of the world, through the same way out as everything else. Whoever runs those servers sees the question, so ask only when somebody wanted that. A protocol that everybody may read along, such as asking a name server, takes a connection with `Tls::Open`. No secret ever goes out on one.
 
 **Proving that one knows a key.** Some protocols never send a key, and sign with it. `cx.mac("key", bytes)` does that with a secret somebody typed. The driver gets the signature and never the key.
+
+**Signing with a key of its own.** `cx.key("dkim")` gives the public half of a pair of keys that belongs to the node, and makes the pair the first time. `cx.sign("dkim", bytes)` signs. The other half stays with the core. It is not even given to a server that a driver writes its stand-in to.
+
+**Something that arrives.** A runner with `When::Arrives` gets what somebody left at a door of the server where nobody signs in, such as a mail. It gets an `Arrival` with the bytes as a blob. Whoever brought it hears that it is here once the outcome is saved, and brings it again after an error, so the same thing may come twice. Which node it is for is in the shapes `domains` and `addresses`.
+
+**Working with what another node lends.** A domain names an inbox in an address. That lets the inbox use the keys of the domain, and nothing else in it: `cx.lent(id)` gives a context in which `connect`, `secret`, `sign` and `leave` work, and in which there seems to be nothing. It is refused unless a record of a shape in that node names this one.
 
 **Finding a shape in other nodes.** `cx.known("domains", "name", "example.org")` finds every record of a shape with that value, wherever it is. That is how kinds of different drivers meet, and how a driver finds out that there is one of something already. It does not ask who may open those nodes, so an answer to a person says no more than "there is one already", and never where.
 

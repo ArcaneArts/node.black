@@ -355,6 +355,26 @@ impl Storage for Store {
         Ok(saved)
     }
 
+    fn create_all(&self, all: Vec<Create>) -> Result<Vec<Saved>> {
+        for create in &all {
+            check_id(&create.id)?;
+            if has_file(&create.kind) {
+                let why = format!("a {} is made by itself", create.kind.id);
+                return Err(Error::refused(why));
+            }
+            self.clear_leftovers(&create.id)?;
+        }
+        let held: Vec<_> = all.iter().flat_map(|it| it.blobs.clone()).collect();
+        let seal = self.seal.clone();
+        let made = self
+            .central
+            .write(move |conn| central::create_all(conn, all, &seal));
+        let_go(held, made.as_ref().err());
+        let made = made?;
+        self.after_a_change();
+        Ok(made)
+    }
+
     fn delete(&self, delete: Delete) -> Result<Saved> {
         let saved = self.delete_all(delete)?;
         self.after_a_change();
@@ -363,6 +383,23 @@ impl Storage for Store {
 
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held> {
         self.blobs.put(label, from)
+    }
+
+    fn mark(&self, label: &str, what: &str, bytes: u64) -> Held {
+        self.blobs.mark(label, what, bytes)
+    }
+
+    fn settle(&self, node: &str, rev: Rev, to: Settled) -> Result<()> {
+        let held = match &to {
+            Settled::Here(held) => vec![held.clone()],
+            Settled::There => vec![],
+        };
+        let node = node.to_owned();
+        let settled = self
+            .central
+            .write(move |conn| central::settle(conn, &node, rev, &to));
+        let_go(held, settled.as_ref().err());
+        settled
     }
 
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {

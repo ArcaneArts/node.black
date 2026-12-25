@@ -18,6 +18,8 @@ pub(crate) struct Place {
     pub name: String,
     pub above: Option<Arc<Place>>,
     pub holds_nodes: bool,
+    /// Its kind, if what is in it is on another server.
+    pub elsewhere: Option<String>,
     /// Whether only Admins come in from above.
     pub limited: bool,
     /// Where it leads, if it is a link.
@@ -238,6 +240,9 @@ impl Inner {
             name: entry.name.clone(),
             above,
             holds_nodes: self.drivers.holds_nodes(&entry.kind),
+            elsewhere: Some(&entry.kind)
+                .filter(|kind| self.drivers.is_elsewhere(kind))
+                .cloned(),
             limited: entry.limited,
             link: entry.link.as_deref().map(str::parse).transpose()?,
             trashed: entry.trashed,
@@ -273,6 +278,7 @@ mod tests {
             name: id.into(),
             above,
             holds_nodes: true,
+            elsewhere: None,
             limited: false,
             link: None,
             trashed: None,

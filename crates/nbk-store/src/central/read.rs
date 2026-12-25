@@ -1,6 +1,7 @@
 //! Questions to the central database.
 
 use super::common::{choice, read_json};
+use super::save::read_lies;
 use super::total::keep_up;
 use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Usage, Version};
 use crate::{Error, Hash, Result};
@@ -14,7 +15,8 @@ const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file,
                             changed_user, changed_through, changed_really,
                             total_now, total_old, total_trash, blob,
                             EXISTS (SELECT 1 FROM access WHERE access.node = nodes.id),
-                            EXISTS (SELECT 1 FROM settings WHERE settings.node = nodes.id)
+                            EXISTS (SELECT 1 FROM settings WHERE settings.node = nodes.id),
+                            coalesce(away, 0)
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
@@ -31,6 +33,7 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         inside: own_file.then(|| r.get(5)).transpose()?,
         bytes: bytes.map(|b| b as u64),
         hash: r.get::<_, Option<Hash>>(19)?.map(|hash| hash.to_string()),
+        lies: read_lies(r.get(22)?),
         shared: r.get(20)?,
         has_settings: r.get(21)?,
         limited: r.get(10)?,
@@ -44,6 +47,7 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
             really: r.get(15)?,
             at: changed,
             request: None,
+            way: None,
         },
         total: Usage {
             now: r.get::<_, i64>(16)? as u64,
@@ -260,6 +264,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
                 really: r.get(9)?,
                 at: r.get(4)?,
                 request: r.get(13)?,
+                way: None,
             },
             what: r.get(5)?,
             before: r.get(6)?,
@@ -357,6 +362,7 @@ fn blob(r: &Row<'_>) -> rusqlite::Result<Version> {
             id: hash.to_string(),
             bytes: r.get::<_, i64>(2)? as u64,
         },
+        lies: read_lies(r.get(3)?),
     })
 }
 
@@ -367,7 +373,8 @@ pub(crate) fn contents(conn: &Connection, node: &str) -> Result<Seen<Option<Blob
         .query_row([node], |r| r.get(0))
         .optional()?;
     let rev = rev.ok_or_else(|| Error::not_found(format!("node {node}")))?;
-    let sql = "SELECT rev, blob, bytes FROM contents WHERE node = ?1 ORDER BY rev DESC LIMIT 1";
+    let sql = "SELECT rev, blob, bytes, away FROM contents WHERE node = ?1
+               ORDER BY rev DESC LIMIT 1";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_row([node], blob).optional()?;
     let it = found.map(|version| version.blob);
@@ -375,7 +382,7 @@ pub(crate) fn contents(conn: &Connection, node: &str) -> Result<Seen<Option<Blob
 }
 
 pub(crate) fn versions(conn: &Connection, node: &str) -> Result<Vec<Version>> {
-    let sql = "SELECT rev, blob, bytes FROM contents WHERE node = ?1 ORDER BY rev DESC";
+    let sql = "SELECT rev, blob, bytes, away FROM contents WHERE node = ?1 ORDER BY rev DESC";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_map([node], blob)?;
     Ok(found.collect::<rusqlite::Result<_>>()?)

@@ -48,6 +48,8 @@ struct Memory {
     rev: AtomicI64,
     /// The next thing to be saved comes from a device.
     from_device: Mutex<bool>,
+    /// What the last action may add and change for somebody without an account.
+    adds: Mutex<Option<String>>,
     /// Other nodes of the same driver, and who can open them.
     others: Mutex<BTreeMap<String, Other>>,
     opened: Mutex<Vec<String>>,
@@ -66,6 +68,10 @@ struct Memory {
     /// What the node did somewhere else, and what comes of the next ones.
     errands: Mutex<Vec<Errand>>,
     ran: Mutex<Vec<Ran>>,
+    /// Other nodes that give something to this one, by ID.
+    lends: Mutex<BTreeMap<String, Arc<Memory>>>,
+    /// What was left at the addresses of such a node.
+    brought: Mutex<Vec<(Arrival, Vec<u8>)>>,
     acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
     provides: std::sync::OnceLock<Vec<Provides>>,
@@ -241,6 +247,8 @@ impl Rig {
         if cx.caller.level < def.needs {
             return Err(Error::NoAccess { needs: def.needs });
         }
+        let by_link = def.by_link && cx.caller.is_stranger();
+        *hold(&self.host.adds) = def.adds.clone().filter(|_| by_link);
         let mut call = Call {
             action: action.into(),
             input: as_fields(input)?,
@@ -304,6 +312,7 @@ impl Rig {
     pub async fn from_device_of(&self, user: &str, change: Change) -> Result<()> {
         let cx = self.cx(user, Level::Write);
         *hold(&self.host.from_device) = true;
+        *hold(&self.host.adds) = None;
         self.save_as(&cx, None, Outcome::default().change(change))
             .await
     }
@@ -345,6 +354,30 @@ impl Rig {
         };
         hold(&self.host.elsewhere).push((shape.into(), known));
         Ok(())
+    }
+
+    /// Lets another node lend this one its secrets, for [`Cx::lent`]. Addresses it
+    /// has come from [`elsewhere`](Rig::elsewhere).
+    pub fn lends(&self, node: &str, secrets: &[(&str, &str)]) {
+        let there = Memory::default();
+        let secrets = secrets.iter();
+        let secrets = secrets.map(|(name, real)| ((*name).into(), (*real).into()));
+        hold(&there.secrets).extend(secrets);
+        *hold(&there.elsewhere) = hold(&self.host.elsewhere).clone();
+        hold(&self.host.lends).insert(node.into(), Arc::new(there));
+    }
+
+    /// Everything that was left at the addresses of a node that lends.
+    pub fn brought(&self, node: &str) -> Vec<(Arrival, Vec<u8>)> {
+        let there = hold(&self.host.lends).get(node).cloned();
+        there
+            .map(|it| hold(&it.brought).clone())
+            .unwrap_or_default()
+    }
+
+    /// Takes away every record that [`elsewhere`](Rig::elsewhere) put there.
+    pub fn nothing_elsewhere(&self) {
+        hold(&self.host.elsewhere).clear();
     }
 
     /// Gives somebody access to the node, or takes it away. Notices for everyone
@@ -401,10 +434,31 @@ impl Rig {
         }
     }
 
-    /// Runs, and saves what the runner wants saved on the way.
+    /// Brings something in from outside, for the runner that takes that.
+    pub async fn arrives(&self, arrival: Arrival, bytes: &[u8]) -> Result<()> {
+        let mut runners = self.kind.runners.iter();
+        let runner = runners.find(|def| def.when == When::Arrives);
+        let runner = runner.ok_or_else(|| Error::unsupported("bringing something"))?;
+        let cx = self.cx_for(Caller::nobody());
+        let blob = cx.put_blob("arrived", bytes.to_vec()).await?;
+        let arrival = Arrival {
+            blob: blob.id,
+            ..arrival
+        };
+        let told = json!(arrival);
+        self.run_told(Caller::nobody(), &runner.id, Some(told))
+            .await
+    }
+
     async fn run_with(&self, caller: Caller, runner: &str) -> Result<()> {
+        self.run_told(caller, runner, None).await
+    }
+
+    /// Runs, and saves what the runner wants saved on the way.
+    async fn run_told(&self, caller: Caller, runner: &str, told: Option<Value>) -> Result<()> {
         let of_node = caller.user.is_none().then_some(runner);
         let memo = of_node.and_then(|r| hold(&self.host.state).memos.get(r).cloned());
+        let memo = told.or(memo);
         let (saves, mut halfway) = unbounded_channel();
         let cx = self.cx_that_saves(caller, Some(saves));
         let mut seen = Seen {
@@ -642,7 +696,10 @@ impl Rig {
                 defined = false;
             }
             let mine = kind_of(&change).is_some_and(|k| self.host.is_personal(k));
-            if !mine && cx.caller.level < Level::Write && !self.is_of(next, &change, cx) {
+            let adds = kind_of(&change).cloned() == *hold(&self.host.adds)
+                && matches!(change, Change::Put(_) | Change::Patch(_));
+            let may = mine || adds || cx.caller.level >= Level::Write;
+            if !may && !self.is_of(next, &change, cx) {
                 let needs = Level::Write;
                 return Err(Error::NoAccess { needs });
             }
@@ -798,6 +855,34 @@ impl Rig {
         let reply = outcome.reply.clone();
         self.save(None, outcome).await?;
         Ok(reply)
+    }
+
+    /// Uses an action as somebody without an account, who has a link that leads to
+    /// the node.
+    pub async fn act_by_link(&self, action: &str, input: Value) -> Result<Value> {
+        let def = self.kind()?.action(action).cloned();
+        let def = def
+            .filter(|d| d.by_link)
+            .ok_or(Error::NoAccess { needs: Level::Read })?;
+        let cx = self.cx_for(Caller::stranger());
+        let given = as_fields(input)?;
+        for field in &def.input {
+            let inside = matches!(field.holds, Holds::User | Holds::Node | Holds::Secret);
+            if inside && given.get(&field.id).is_some_and(|v| !v.is_null()) {
+                let why = "is only for people with an account";
+                return Err(Error::bad_input(&field.id, why));
+            }
+        }
+        let outcome = self.try_act(&cx, action, None, given.into()).await?;
+        let reply = outcome.reply.clone();
+        self.save_as(&cx, None, outcome).await?;
+        Ok(reply)
+    }
+
+    /// Something that somebody uploaded, to send along with an action.
+    pub fn keep_blob(&self, id: &str, bytes: &[u8]) {
+        let kept = ("attachments".to_owned(), bytes.to_vec());
+        hold(&self.host.blobs).insert(id.into(), kept);
     }
 
     fn put(&self, kind: &Kind, next: &mut State, mut record: Record) -> Result<()> {
@@ -1191,6 +1276,15 @@ impl Host for Eyes {
         Ok((node, level, Arc::new(eyes)))
     }
 
+    async fn peek(&self, node: &str) -> Result<Node> {
+        let id = node.strip_prefix("node:").unwrap_or(node);
+        let found = hold(&self.of.others).get(id).cloned();
+        let (node, _, people) = found.ok_or_else(|| Error::not_found(format!("node {id}")))?;
+        let needs = Level::Read;
+        let may = people.contains_key(&self.user);
+        may.then_some(node).ok_or(Error::NoAccess { needs })
+    }
+
     async fn people(&self, text: &str) -> Result<Vec<Person>> {
         // Everybody in the made-up organization.
         let all = ["sam", "dana", "lee", "claude"];
@@ -1374,6 +1468,56 @@ impl Host for Eyes {
         let mut mac = mac.map_err(|e| Error::broken(e.to_string()))?;
         mac.update(bytes);
         Ok(mac.finalize().into_bytes().to_vec())
+    }
+
+    async fn key(&self, _node: &str, name: &str) -> Result<Vec<u8>> {
+        let half = || "the half that signs".to_owned();
+        hold(&self.of.secrets)
+            .entry(name.into())
+            .or_insert_with(half);
+        Ok(format!("the public half of {name}").into_bytes())
+    }
+
+    async fn sign(&self, node: &str, name: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.mac(node, name, bytes).await
+    }
+
+    async fn lent(&self, node: &str) -> Result<(Node, Arc<dyn Host>)> {
+        let missing = || Error::not_found("a node that gives something to this one");
+        let of = hold(&self.of.lends).get(node).cloned();
+        let eyes = Eyes {
+            of: of.ok_or_else(missing)?,
+            user: String::new(),
+            saves: None,
+        };
+        let node = Node {
+            id: node.into(),
+            kind: "another".into(),
+            name: "another".into(),
+        };
+        Ok((node, Arc::new(eyes)))
+    }
+
+    async fn leave(&self, _node: &str, arrival: Arrival, bytes: Vec<u8>) -> Result<()> {
+        let to = arrival.to.to_lowercase();
+        let has = |(shape, known): &(String, Known)| {
+            shape == "addresses" && known.fields.get("address") == Some(&to.as_str().into())
+        };
+        if !hold(&self.of.elsewhere).iter().any(has) {
+            return Err(Error::not_found(format!("anybody at {}", arrival.to)));
+        }
+        hold(&self.of.brought).push((arrival, bytes));
+        Ok(())
+    }
+
+    async fn memo(&self, _node: &str, runner: &str) -> Result<Value> {
+        if self.saves.is_none() {
+            return Err(Error::broken(
+                "only a runner may ask what another one knows",
+            ));
+        }
+        let state = hold(&self.of.state);
+        Ok(state.memos.get(runner).cloned().unwrap_or_default())
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {

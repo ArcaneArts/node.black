@@ -61,7 +61,7 @@ export function newEntry({ in: into, id, name, kind, text }: Input<'create'>, kn
   const bytes = text === undefined || text === null ? null : new TextEncoder().encode(text).length;
   return {
     ref: `node:${id}`, name, kind: kind ?? 'file', above: [...folder.above, { ref: folder.ref, name: folder.name }], level: folder.level, holds_nodes: kind === 'folder', bytes, total: bytes,
-    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null,
+    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null, away: null,
   };
 }
 

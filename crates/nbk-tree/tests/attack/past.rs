@@ -60,6 +60,32 @@ async fn what_you_opened_once_does_not_tell_its_new_name() {
     assert!(!told.contains("letting Sam go"), "{told}");
 }
 
+/// Dana runs the avatar. Sam gave it something of their own, and it opened that. Dana
+/// cannot, and is not told that there is anything.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_runs_an_avatar_does_not_hear_what_others_gave_it() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.avatar("Claude").await;
+    let new = json!({ "user": "claude", "name": "x", "kind": "key", "level": "read" });
+    let (_, ai) = ground.connect(&ground.dana, new).await.unwrap();
+    let mut refs = Vec::new();
+    for (folder, who) in [("/avatars/sam", &sam), ("/", &ground.dana)] {
+        let new = json!({ "in": folder, "name": "plan.txt", "text": "x" });
+        let made = ground.ok(who, "create", new).await;
+        let at = made["entry"]["ref"].as_str().unwrap().to_owned();
+        let give = json!({ "ref": at, "user": "claude", "level": "read" });
+        ground.ok(who, "share", give).await;
+        ground.ok(&ai, "read", json!({ "ref": at })).await;
+        refs.push(at);
+    }
+    let ask = json!({ "user": "claude" });
+    let told = ground.ok(&ground.dana, "opened_by", ask).await;
+    let items = told["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{told}");
+    assert_eq!(items[0]["ref"], refs[1].as_str(), "{told}");
+}
+
 /// Undo takes numbers of changes, and those are easy to guess. Nora asks what
 /// would happen to all of them.
 #[tokio::test(flavor = "multi_thread")]

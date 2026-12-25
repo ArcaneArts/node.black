@@ -1,7 +1,7 @@
 //! What must hold for every change, also for one that a device made by itself.
 //!
 //! The one that matters most: nobody can say something in somebody else's name,
-//! or change what somebody else said. An AI on somebody's account can say things
+//! or change what somebody else said. An AI that works as somebody can say things
 //! for them, and then everybody sees that it was the AI.
 //!
 //! Whether the number of a new message is free is not looked at here. Somebody

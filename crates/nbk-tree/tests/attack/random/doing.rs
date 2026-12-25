@@ -327,16 +327,17 @@ impl World {
         let was = self.model.nodes[&place].clone();
         self.act(seat, "restore", input, say, &place, None, then)
             .await;
-        if self.model.nodes[&place] == was {
-            return;
-        }
-        // Back in its old place under its old name, it was not moved.
         let now = &self.model.nodes[&place];
-        if (&now.parent, &now.name) != (&was.parent, &was.name) {
+        // Back into the folder it was in is no move.
+        let moved = (&now.parent, &now.name) != (&was.parent, &was.name);
+        let back = now.trashed != was.trashed;
+        if moved {
             let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
             self.count(&place, &was_at);
         }
-        self.count(&place, &Was::Trashed(was.trashed));
+        if back {
+            self.count(&place, &Was::Trashed(was.trashed));
+        }
     }
 
     /// Something else changed the same, without a number that is known.

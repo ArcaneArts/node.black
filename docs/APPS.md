@@ -181,7 +181,7 @@ An app with `only` has no bar of tabs. Its list is the app, and [`Shell`](../pac
 
 | Where | What |
 | --- | --- |
-| Top right | Search, the bell with its count, and the account. The account also has the trash and "What you hear about" |
+| Top right | Search, the bell with its count, and your face. Behind it are your avatar, the trash and "What you hear about" |
 | Bottom right | What people add: a message, an event, a mail, a note |
 | Pulling the list | Looks again. In Mail it asks the mail servers |
 | Swiping a row | Chat: read, or quiet. Mail: what somebody chose. Notes: the trash. In Calendar it is the next day or the one before |

@@ -547,11 +547,11 @@ impl Inner {
 
     /// What somebody opened. Whoever only manages avatars sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
-    /// The same goes for an AI that was only given some folders.
+    /// The same goes for an AI that was only given some folders, and for whoever runs
+    /// an avatar: others may have given it something that is closed to them.
     pub fn opened_by(&self, me: &Me, ask: &op::OpenedBy) -> Result<Page<Opened>> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
         let themselves = me.id() == &person.id && !me.is_small();
-        let full = themselves || self.rights(me, &person.id)? == Rights::Full;
         let query = nbk_store::Ask {
             user: Some(person.id.to_string()),
             through: ask.through.clone(),
@@ -560,7 +560,7 @@ impl Inner {
             limit: 500,
             ..Default::default()
         };
-        self.openings(me, query, limit(ask.limit), full)
+        self.openings(me, query, limit(ask.limit), themselves)
     }
 
     fn openings(
@@ -731,6 +731,24 @@ impl Inner {
         place
             .up()
             .try_for_each(|folder| self.fits_in(me, folder, more))
+    }
+
+    /// The same for something from outside. Nobody there has to know which folder is
+    /// full.
+    pub fn has_room_for_door(&self, place: &Place, more: u64) -> Result<()> {
+        for folder in place.up() {
+            let Some(quota) = folder.bag.quota else {
+                continue;
+            };
+            let total = self.storage.total(folder.id.as_str());
+            let total = total.map_err(|e| self.wrong(e))?;
+            if (total.now + total.old).saturating_add(more) > quota {
+                return Err(Error::Full {
+                    what: "where this goes".into(),
+                });
+            }
+        }
+        Ok(())
     }
 
     /// An error if so many more bytes do not fit in this one folder.

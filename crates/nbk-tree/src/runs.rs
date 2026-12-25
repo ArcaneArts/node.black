@@ -4,18 +4,19 @@
 use crate::acting::{From, record_of};
 use crate::calls::Over;
 use crate::drivers::{Known, Work};
+use crate::errands::Stood;
 use crate::host::Eyes;
 use crate::own::QUEUE;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, stored};
 use nbk_core::{Error, Level, NodeId, Result, Rev, Time};
-use nbk_driver::{Change, Cx, Outcome, Undo, Value, When};
+use nbk_driver::{Arrival, Change, Cx, Outcome, Undo, Value, When};
 use nbk_store::{Base, By, Changed, Save};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
@@ -29,6 +30,9 @@ const LONGEST_PAUSE: Time = 60 * 60 * 1000;
 /// How often a run that depends on the whole node is worked out again at once,
 /// while others keep changing it. After that it waits like one that failed.
 const FASTER: u32 = 30;
+/// How long something that comes in waits for its turn at a node. Whoever brings
+/// it tries again later.
+const LINE: Duration = Duration::from_secs(60);
 /// How many changed records to look through at a time.
 const PAGE: usize = 500;
 /// How often something has to fail in a row before people are told.
@@ -90,7 +94,7 @@ struct Job {
     number: Option<i64>,
     often: Option<Often>,
     /// What to tell it in place of its memo.
-    told: Option<Value>,
+    told: Option<About>,
     /// What must not run twice at once.
     slot: Whose,
 }
@@ -100,6 +104,14 @@ pub(crate) struct Told {
     pub node: String,
     pub runner: String,
     pub it: Value,
+}
+
+/// What a run is about, for one that is not about what it did before.
+enum About {
+    /// Something is over, or a program somewhere else said it.
+    Said(Value),
+    /// Something came in. Its bytes are not saved yet.
+    Came(Arrival, Arc<Vec<u8>>),
 }
 
 /// How a run went.
@@ -142,9 +154,15 @@ pub(crate) struct Run {
     end: Option<watch::Sender<bool>>,
     /// It depends on everything in the node.
     whole: bool,
+    /// Who stood behind the node when it began, by which time that was.
+    stood: Option<Stood>,
 }
 
 impl Run {
+    pub fn stood(&self) -> Option<Stood> {
+        self.stood
+    }
+
     fn has_to_end(&self) -> bool {
         self.end.as_ref().is_some_and(|end| *end.borrow())
     }
@@ -413,7 +431,7 @@ impl Inner {
             let when = match def.when {
                 When::Every(seconds) => Often::Every(Time::from(seconds.max(1)) * 1000),
                 When::Always => Often::Always,
-                When::Changed | When::Asked | When::Elsewhere => continue,
+                When::Changed | When::Asked | When::Elsewhere | When::Arrives => continue,
             };
             let mut chores = hold(&self.runs.chores);
             let known = chores.entry((node.to_owned(), def.id.clone()));
@@ -446,6 +464,17 @@ impl Inner {
             let key = (entry.id.clone(), def.id.clone());
             hold(&self.runs.chores).insert(key, Chore { when, next });
         }
+    }
+
+    /// What should run now, and is at it already. Not what runs all the time.
+    fn at_it(&self) -> Vec<Whose> {
+        let chores = hold(&self.runs.chores);
+        let always = |slot: &Whose| {
+            let chore = chores.get(&(slot.0.clone(), slot.1.clone()));
+            chore.is_some_and(|chore| chore.when == Often::Always)
+        };
+        let running = hold(&self.runs.running).clone();
+        running.into_iter().filter(|slot| !always(slot)).collect()
     }
 
     /// Everything that should run now.
@@ -585,6 +614,54 @@ impl Inner {
         hold(&self.runs.running).remove(&job.slot);
     }
 
+    /// Gives something to a node that came in for it from outside. It is saved
+    /// when this returns.
+    pub fn arrives(&self, node: &str, arrival: &Arrival, bytes: &Arc<Vec<u8>>) -> Result<()> {
+        let entry = self.storage.entry(node).map_err(|e| self.wrong(e))?;
+        let kind = &self.drivers.get(&entry.kind)?.kind;
+        let runner = kind.runners.iter().find(|def| def.when == When::Arrives);
+        let nothing = || Error::unsupported(format!("bringing something to {}", kind.name));
+        let mut job = Job {
+            node: entry.id.clone(),
+            runner: runner.ok_or_else(nothing)?.id.clone(),
+            user: None,
+            through: None,
+            number: None,
+            often: None,
+            told: Some(About::Came(arrival.clone(), bytes.clone())),
+            slot: Whose::default(),
+        };
+        job.slot = job.whose();
+        let place = self.place(&stored::id(node)?)?.0;
+        self.has_room_for_door(&place, bytes.len() as u64)?;
+        let until = Instant::now() + LINE;
+        let busy = || Error::Unavailable {
+            what: "a node that is busy".into(),
+        };
+        loop {
+            // One after the other, or two of a conversation would not see each
+            // other.
+            if !hold(&self.runs.running).insert(job.slot.clone()) {
+                if Instant::now() > until {
+                    return Err(busy());
+                }
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            let done = self.try_job(&job);
+            hold(&self.runs.running).remove(&job.slot);
+            match done {
+                Ok(Done::Ran) => return Ok(()),
+                Ok(Done::Nothing) => return Err(Error::not_found(format!("node {node}"))),
+                // Somebody changed the same thing at that moment.
+                Ok(Done::Later | Done::Faster) | Err(Error::Conflict { .. })
+                    if Instant::now() < until => {}
+                Ok(_) => return Err(busy()),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
     /// Tells the driver of a node that a call there is over.
     pub fn end_call(&self, over: Over) {
         let it = match serde_json::to_value(&over.it) {
@@ -611,7 +688,7 @@ impl Inner {
             through: None,
             number: None,
             often: None,
-            told: Some(told.it),
+            told: Some(About::Said(told.it)),
             slot: Whose::default(),
         };
         job.slot = job.whose();
@@ -653,10 +730,12 @@ impl Inner {
         };
         let by = By {
             user: job.user.clone(),
-            through: match job.user {
-                Some(_) => job.through.clone(),
-                None => Some(format!("{RUNNER}{}", job.runner)),
+            through: match (&job.user, &me) {
+                (Some(_), Some(me)) => me.by(None).through,
+                (Some(_), None) => job.through.clone(),
+                (None, _) => Some(format!("{RUNNER}{}", job.runner)),
             },
+            way: me.as_ref().and_then(Me::way),
             at: (self.clock)(),
             ..By::default()
         };
@@ -675,6 +754,11 @@ impl Inner {
             seen: Mutex::default(),
             end: beside.then(|| watch::Sender::new(false)),
             whole: def.is_some_and(|def| def.whole),
+            // Before it reads anything.
+            stood: match known.kind.acts_by.is_empty() {
+                true => None,
+                false => self.stood(&id)?,
+            },
             node: nbk_driver::Node {
                 id: entry.id.clone(),
                 kind: entry.kind.clone(),
@@ -704,7 +788,19 @@ impl Inner {
             let memo = match job.user {
                 Some(_) => Value::Null,
                 None => match &job.told {
-                    Some(told) => told.clone(),
+                    Some(About::Said(told)) => told.clone(),
+                    Some(About::Came(arrival, bytes)) => {
+                        let mut bytes = bytes.as_slice();
+                        let held = self.storage.put_blob("messages", &mut bytes);
+                        let held = held.map_err(|e| self.wrong(e))?;
+                        let arrival = Arrival {
+                            blob: held.blob().id.clone(),
+                            ..arrival.clone()
+                        };
+                        eyes.hold(held);
+                        let told = serde_json::to_value(arrival);
+                        told.map_err(|e| Error::broken(e.to_string()))?
+                    }
                     None => {
                         let memo = self.storage.memo(&job.node, &job.runner);
                         memo.map_err(|e| self.wrong(e))?
@@ -805,7 +901,7 @@ impl Inner {
         let by = By {
             // If the program dies right after this, the run is repeated and
             // changes nothing.
-            request: number.map(|number| format!("wake-{number}")),
+            request: number.map(|number| crate::errands::woken(&run.by, number)),
             ..run.by.clone()
         };
         let nobody = run.by.user.is_none();
@@ -910,6 +1006,10 @@ impl Tree {
                 tokio::task::spawn_blocking(move || tree.run_job(&job));
             }
             self.tend_calls().await;
+            self.carry_on().await;
+            if second % 5 == 1 {
+                self.go_around().await;
+            }
             self.keep_tidy(second).await;
             tokio::time::sleep(Duration::from_millis(1000)).await;
         }
@@ -920,6 +1020,15 @@ impl Tree {
     pub async fn tend_once(&self) -> Result<()> {
         self.0.runs.stop.send_replace(false);
         self.wait(|tree, _| tree.find_chores()).await?;
+        // From another time, when somebody did not wait for the end.
+        let before = self.0.at_it();
+        let end = tokio::time::Instant::now() + Duration::from_secs(30);
+        let at_it = |slot: &Whose| hold(&self.0.runs.running).contains(slot);
+        for slot in &before {
+            while at_it(slot) && tokio::time::Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         let mut jobs = tokio::task::JoinSet::new();
         for job in self.wait(|tree, _| tree.due_now()).await? {
             let tree = self.0.clone();

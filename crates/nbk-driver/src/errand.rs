@@ -162,6 +162,10 @@ pub struct Happening {
     pub node: String,
     /// Its kind.
     pub kind: String,
+    /// Which of the places it is in or is, as refs. A node may wait at one of them
+    /// and only use the others.
+    #[serde(default)]
+    pub places: Vec<String>,
     /// What was done to it.
     pub what: Done,
     /// Who did it, by ID. `None` for a runner.

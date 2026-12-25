@@ -244,7 +244,7 @@ impl Inner {
             let kind = self.kind_of(&place, &entry)?;
             let from = crate::acting::From::Folder;
             let vetted = self.vet(&cx, &eyes, known, &kind, outcome, from, &work)?;
-            let doer = me.map(Me::id);
+            let doer = me.and_then(Me::did);
             let notices = &vetted.notices;
             let tell = self.tells(doer, &place, &cx.node, known, &kind, notices, &work)?;
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();

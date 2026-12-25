@@ -13,19 +13,26 @@ nbk-driver.workspace = true
 nbk-formats.workspace = true
 base64 = "0.22.1"
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+# Newer ones need a newer compiler than ours, and a second copy of the crypto library.
+mail-auth = { version = "=0.13.3", default-features = false, features = ["aws-lc-rs"] }
 pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["io-util", "time"] }
+tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false }
 
 [dev-dependencies]
+aws-lc-rs = { version = "1.20.0", default-features = false, features = ["alloc", "aws-lc-sys"] }
+hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
 nbk-driver-test.workspace = true
 nbk-tree-test.workspace = true
 nbk-mail-testserver = { path = "testserver" }
 nbk-store.workspace = true
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
 
 [lints]
 workspace = true
