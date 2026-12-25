@@ -2,7 +2,7 @@
 //! what is in the inboxes, and that a letter arrives.
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op};
-use nbk_demo::{Demo, Size};
+use nbk_demo::{Clock, Demo, Size};
 use nbk_driver::{Value, json};
 use nbk_mail::{Mail, Reader};
 use nbk_store::Store;
@@ -11,8 +11,13 @@ use std::sync::Arc;
 use std::time::Duration;
 
 fn open(demo: &Demo) -> Tree {
-    let tree = Tree::open(Setup {
-        storage: Arc::new(Store::open(demo.folder()).unwrap()),
+    let store = Store::open(demo.folder()).unwrap();
+    grow(Arc::new(store), demo.clock()).unwrap()
+}
+
+fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
+    Tree::open(Setup {
+        storage,
         drivers: vec![
             Arc::new(nbk_automation::Automations),
             Arc::new(nbk_files::Files::default()),
@@ -25,12 +30,19 @@ fn open(demo: &Demo) -> Tree {
             user: "user".into(),
             file: "file".into(),
         },
-        clock: demo.clock().tells(),
+        clock: clock.tells(),
         // The computer that runs this may be busy.
         patience: Duration::from_secs(300),
         trouble: Arc::new(|text| println!("trouble: {text}")),
-    });
-    tree.unwrap()
+    })
+}
+
+/// Fills it, unless that was done before, and opens it.
+async fn start(demo: &mut Demo) -> Tree {
+    let clock = demo.clock().clone();
+    let filled = demo.fill(|store| grow(store, &clock), "a hash").await;
+    filled.unwrap();
+    open(demo)
 }
 
 async fn enter(tree: &Tree, who: &str) -> Caller {
@@ -76,8 +88,7 @@ async fn letters_are_there_and_new_ones_arrive() {
     let folder = tempfile::tempdir().unwrap();
     let mut demo = Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
     demo.open_mail().await.unwrap();
-    let tree = open(&demo);
-    demo.fill(&tree, "a hash").await.unwrap();
+    let tree = start(&mut demo).await;
     let [dana, sam, lee, jo] = [
         enter(&tree, "dana").await,
         enter(&tree, "sam").await,
@@ -142,8 +153,7 @@ async fn letters_are_there_and_new_ones_arrive() {
     drop(demo);
     let mut demo = Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
     demo.open_mail().await.unwrap();
-    let tree = open(&demo);
-    demo.fill(&tree, "a hash").await.unwrap();
+    let tree = start(&mut demo).await;
     let runs = tree.clone();
     let runs = tokio::spawn(async move { runs.tend().await });
     let lee = enter(&tree, "lee").await;
