@@ -108,7 +108,7 @@ Gmail has one folder with everything, and labels. We read that folder, the trash
 
 ## The server for tests and the demo
 
-[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
+[`drivers/mail/testserver`](../drivers/mail/testserver/src/lib.rs) is a small mail server with IMAP and SMTP. It listens on this computer only and refuses every address it does not have, so nothing can leave through it. With a folder to keep things in, it has the same mail and the same numbers after a restart, and it does not start if some of that is missing. It can also be slow, hang up at any byte, lack what others have, number everything again, and say things that are not true.
 
 ## How fast it is
 

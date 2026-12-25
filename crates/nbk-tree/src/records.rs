@@ -23,11 +23,7 @@ impl Inner {
         let record = vec![record.ok_or_else(missing)?];
         let mut shown = self.shown(me, at, &shape, kind, record, work)?;
         let record = shown.pop().ok_or_else(missing)?;
-        self.storage.opened(nbk_store::Opened {
-            node: at.entry.id.clone(),
-            item: Some(at.at().to_string()),
-            by: me.by(None),
-        });
+        self.was_opened(me, &at.place.id, at.part.as_ref());
         Ok(nbk_core::Found { record, rev })
     }
 

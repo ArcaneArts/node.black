@@ -7,15 +7,21 @@
 //! It can also play servers that are hard to live with: slow ones, ones that
 //! hang up halfway, that lack what others have, that renumber everything, or
 //! that say things that are not true. See [`Abilities`] and [`Faults`].
+//!
+//! Usually everything is in memory and gone when it stops. [`Server::open`]
+//! keeps it in a folder.
 
 mod imap;
+mod keep;
 mod smtp;
 mod state;
 mod words;
 
 pub use state::{Abilities, Bytes, Faults, Lie, Received, Seen};
 
+use keep::Keep;
 use state::{Account, Folder, State};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -33,6 +39,10 @@ pub struct Server {
 
 pub(crate) struct Shared {
     state: Mutex<State>,
+    /// Where it is kept, if it is. Always taken after the state.
+    keep: Option<Mutex<Keep>>,
+    /// What it calls itself.
+    name: String,
     /// Goes up with every change, so that waiting clients look again.
     news: watch::Sender<u64>,
 }
@@ -43,7 +53,17 @@ impl Shared {
     }
     /// Changes something, and tells everybody who is waiting.
     pub(crate) fn change<T>(&self, how: impl FnOnce(&mut State) -> T) -> T {
-        let out = how(&mut self.look());
+        let mut state = self.look();
+        let out = how(&mut state);
+        if let Some(keep) = &self.keep {
+            let mut keep = keep.lock().unwrap_or_else(|e| e.into_inner());
+            if let Err(e) = keep.save(&mut state) {
+                // It goes on with what is in memory, and tries again with the
+                // next change.
+                eprintln!("{} could not write down its mail: {e}", self.name);
+            }
+        }
+        drop(state);
         self.news.send_modify(|n| *n += 1);
         out
     }
@@ -60,11 +80,48 @@ impl Server {
 
     /// Starts one on these ports.
     pub async fn start_on(abilities: Abilities, imap: u16, smtp: u16) -> std::io::Result<Self> {
+        let state = State::new(abilities);
+        Self::run("Test server", state, None, imap, smtp).await
+    }
+
+    /// Starts one that keeps its accounts and their mail in a folder, and has
+    /// what was there before. `name` is what it calls itself, such as
+    /// `mail.tidewater.example`.
+    ///
+    /// It is an error if something in the folder cannot be read. A server that
+    /// comes back without its mail tells everybody that it was deleted.
+    pub async fn open(
+        folder: &Path,
+        name: &str,
+        abilities: Abilities,
+        imap: u16,
+        smtp: u16,
+    ) -> std::io::Result<Self> {
+        let mut state = State::new(abilities);
+        let keep = Keep::open(folder, &mut state)?;
+        Self::run(name, state, Some(keep), imap, smtp).await
+    }
+
+    /// Whether somebody has this address.
+    pub fn has(&self, address: &str) -> bool {
+        let address = address.to_lowercase();
+        self.shared.look().accounts.contains_key(&address)
+    }
+
+    async fn run(
+        name: &str,
+        state: State,
+        keep: Option<Keep>,
+        imap: u16,
+        smtp: u16,
+    ) -> std::io::Result<Self> {
         let reading = TcpListener::bind(("127.0.0.1", imap)).await?;
         let sending = TcpListener::bind(("127.0.0.1", smtp)).await?;
         let (imap, smtp) = (reading.local_addr()?.port(), sending.local_addr()?.port());
         let shared = Arc::new(Shared {
-            state: Mutex::new(State::new(abilities)),
+            state: Mutex::new(state),
+            keep: keep.map(Mutex::new),
+            name: name.to_owned(),
             news: watch::Sender::new(0),
         });
         let (a, b) = (shared.clone(), shared.clone());
