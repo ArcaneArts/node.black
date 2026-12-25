@@ -39,7 +39,7 @@ const LOST = 15_000;
 const GATHER = 60;
 
 export interface MeshOptions {
-  /** The name of this screen in the call. */
+  /** This screen in the call. */
   me: string;
   tell: (to: string, say: Say) => void;
   /** Something about a connection is different. */

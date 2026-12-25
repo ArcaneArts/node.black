@@ -206,10 +206,10 @@ async function come(who: Who): Promise<Here> {
     // Or it gives a made-up name in place of its address, and no door leads there.
     '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const context = await browser.newContext(who.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } });
+  await context.exposeFunction('door', async (address: string, port: number) => (await doorOf(address, port)).port);
+  await context.addInitScript(watchful, safari ? { pitch: who.pitch, color: who.color } : undefined);
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
-  await page.exposeFunction('door', async (address: string, port: number) => (await doorOf(address, port)).port);
-  await page.addInitScript(watchful, safari ? { pitch: who.pitch, color: who.color } : undefined);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}, ${who.name}: ${e.message}`));
   page.on('request', (r) => !r.url().startsWith(origin) && !/^(data|blob):/.test(r.url()) && wrong.push(`${at}, ${who.name}: asked for ${r.url()}`));
@@ -460,6 +460,7 @@ try {
   });
   await step('a second window takes over', async () => {
     const second = await dana.page.context().newPage();
+    second.setDefaultTimeout(60_000);
     await second.goto(`${origin}/at${PLACE}`);
     await second.getByRole('button', { name: 'Join the call', exact: true }).click();
     await dana.page.getByText('The call goes on in another window of yours').waitFor();

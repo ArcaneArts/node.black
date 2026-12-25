@@ -5,7 +5,7 @@
 // it does not name any more is cut off here at once. That is how losing access
 // ends a call in everybody's browser, whatever the one who lost it does.
 
-import { type CallNow, type Client, type Event, newId, nodeOf, Problem, refOf } from '@node-black/client';
+import { type CallNow, type Client, type Event, type InCall, newId, nodeOf, Problem, refOf } from '@node-black/client';
 import { say } from '@node-black/ui';
 import { choose, chosen, type Device, openCamera, openMicrophone, openScreen, whyNot } from './media.ts';
 import { type Line, type Link, Mesh, type Say } from './mesh.ts';
@@ -58,13 +58,20 @@ export interface Going {
 
 export type State = { is: 'none' } | { is: 'joining'; ref: string } | ({ is: 'in' } & Going);
 
+/** One screen in a call. Its name alone is not enough: others can read it, and
+ * could call their own the same. Who somebody is, only the server says. */
+const idOf = (user: string, screen: string): string => `${user} ${screen}`;
+const idIn = (one: InCall): string => idOf(one.user.id, one.screen);
+
 interface Talk {
   ref: string;
   screen: string;
+  /** This window, as the others know it. */
+  id: string;
   mesh: Mesh;
   call: CallNow;
   relay: RTCIceServer | undefined;
-  /** Whom each of them hears, by screen. */
+  /** What is heard of each of them. */
   players: Map<string, HTMLAudioElement>;
   mine: { camera: MediaStream | undefined; screen: MediaStream | undefined };
   /** When the server last answered, and when it was last asked. */
@@ -141,18 +148,18 @@ export class Calling {
         return;
       }
       const talk: Talk = {
-        ref, screen, call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), asked: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
+        ref, screen, id: idOf(this.client.me, screen), call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), asked: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
         mesh: new Mesh({
-          me: screen,
-          tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to, values: { ...values } }).catch(() => {}),
+          me: idOf(this.client.me, screen),
+          tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to: to.slice(to.indexOf(' ') + 1), values: { ...values } }).catch(() => {}),
           changed: () => this.draw(),
           // Nobody else's server is ever asked, also not for our own address.
           config: () => ({ iceServers: talk.relay ? [talk.relay] : [], iceTransportPolicy: talk.relay && chosen().hidden ? 'relay' : 'all' }),
         }),
       };
       this.talk = talk;
-      hear = ({ message, values }) => {
-        if (message === 'call' && values.to === screen && typeof values.from === 'string') talk.mesh.hear(values.from, values as unknown as Say);
+      hear = ({ who, message, values }) => {
+        if (message === 'call' && values.to === screen && typeof values.from === 'string' && who.user) talk.mesh.hear(idOf(who.user.id, values.from), values as unknown as Say);
       };
       this.put('sound', track);
       this.watch(talk);
@@ -205,16 +212,21 @@ export class Calling {
       return this.end('This device was asleep, so you are out of the call');
     }
     try {
-      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, began: call.by === this.client.me, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null }, { signal: AbortSignal.timeout(PATIENCE) });
+      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, by: call.by, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null }, { signal: AbortSignal.timeout(PATIENCE) });
       if (this.talk !== talk) return;
       talk.relay = joined.relay ?? undefined;
-      if (talk.broke) [talk.grace, talk.awaited] = [Date.now() + COMING_BACK, new Set(talk.call.who.map((one) => one.screen))];
+      if (talk.broke) [talk.grace, talk.awaited] = [Date.now() + COMING_BACK, new Set(talk.call.who.map(idIn))];
       [talk.broke, talk.answered] = [false, Date.now()];
       this.heard(talk, joined.call);
       this.soon(talk, BEAT);
     } catch (e) {
       if (this.talk !== talk) return;
       const why = e instanceof Problem ? e.wrong : undefined;
+      // Somebody was faster after a restart and has our name. Another one will do.
+      if (why?.error === 'taken') {
+        this.end();
+        return void this.join(ref);
+      }
       if (why && why.error !== 'unavailable' && why.error !== 'broken') {
         const said = { not_found: 'The call is over', refused: 'The call goes on in another window of yours', no_access: 'You cannot open this any more, so you are out of the call', full: 'The call is full by now' } as const;
         return this.end(why.error in said ? said[why.error as keyof typeof said] : 'You are out of the call');
@@ -230,19 +242,19 @@ export class Calling {
     // An answer can be slower than the news that came after it.
     if (call.id === talk.call.id && call.turn < talk.call.turn) return;
     const now = Date.now();
-    const others = call.who.filter((one) => one.screen !== talk.screen).map((one) => one.screen);
+    const others = call.who.map(idIn).filter((one) => one !== talk.id);
     for (const one of others) talk.awaited.delete(one);
     // The server was started again, and not everybody has said so yet.
-    const missing = now < talk.grace ? talk.call.who.filter((one) => one.screen !== talk.screen && talk.awaited.has(one.screen)) : [];
+    const missing = now < talk.grace ? talk.call.who.filter((one) => idIn(one) !== talk.id && talk.awaited.has(idIn(one))) : [];
     if (missing.length > 0) {
       call = { ...call, who: [...call.who, ...missing] };
-      others.push(...missing.map((one) => one.screen));
+      others.push(...missing.map(idIn));
       this.soon(talk, SOON);
     }
     talk.call = call;
     talk.mesh.sync(others);
     // We are missing ourselves. It may only have taken too long.
-    if (!call.who.some((one) => one.screen === talk.screen)) this.soon(talk, 0);
+    if (!call.who.some((one) => idIn(one) === talk.id)) this.soon(talk, 0);
     this.draw();
   }
 
@@ -256,8 +268,8 @@ export class Calling {
       else if (now - (talk.spoke.get(id) ?? 0) > HOLDS) talk.spoke.delete(id);
       news ||= was !== talk.spoke.has(id);
     };
-    for (const { screen } of talk.call.who) {
-      hears(screen, screen !== talk.screen ? (talk.mesh.get(screen)?.level() ?? 0) : talk.mesh.tracks.sound?.enabled ? (talk.meter?.level() ?? 0) : 0);
+    for (const id of talk.call.who.map(idIn)) {
+      hears(id, id !== talk.id ? (talk.mesh.get(id)?.level() ?? 0) : talk.mesh.tracks.sound?.enabled ? (talk.meter?.level() ?? 0) : 0);
     }
     if (news) this.draw();
   }
@@ -270,13 +282,14 @@ export class Calling {
     this.set({
       is: 'in', ref: talk.ref, id: talk.call.id, started: talk.call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: screen !== null, trouble: this.trouble, relayed: talk.relay !== undefined, mute: this.mute,
       guests: talk.call.who.map((one): Guest => {
-        const you = one.screen === talk.screen;
-        const peer = you ? undefined : talk.mesh.get(one.screen);
+        const id = idIn(one);
+        const you = id === talk.id;
+        const peer = you ? undefined : talk.mesh.get(id);
         const gets = you ? talk.mine : peer?.gets;
         const [seen, shown] = you ? [camera !== null, screen !== null] : [one.camera, one.sharing];
         return {
-          id: one.screen, user: one.user.id, you, sound: you ? (sound?.enabled ?? false) : one.sound, camera: seen ? gets?.camera : undefined, screen: shown ? gets?.screen : undefined,
-          speaking: talk.spoke.has(one.screen), link: you ? 'there' : (peer?.link ?? 'coming'),
+          id, user: one.user.id, you, sound: you ? (sound?.enabled ?? false) : one.sound, camera: seen ? gets?.camera : undefined, screen: shown ? gets?.screen : undefined,
+          speaking: talk.spoke.has(id), link: you ? 'there' : (peer?.link ?? 'coming'),
         };
       }),
     });
@@ -291,17 +304,17 @@ export class Calling {
       player.remove();
       talk.players.delete(id);
     }
-    for (const { screen } of talk.call.who) {
-      const sound = talk.mesh.get(screen)?.gets.sound;
+    for (const id of talk.call.who.map(idIn)) {
+      const sound = talk.mesh.get(id)?.gets.sound;
       if (!sound) continue;
-      let player = talk.players.get(screen);
+      let player = talk.players.get(id);
       if (!player) {
         player = new Audio();
         player.autoplay = true;
         player.hidden = true;
         // Safari only plays what is in the page.
         document.body.append(player);
-        talk.players.set(screen, player);
+        talk.players.set(id, player);
       }
       if (player.srcObject === sound) continue;
       player.srcObject = sound;
