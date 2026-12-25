@@ -966,6 +966,8 @@ fn an_edit_is_worth_more_than_throwing_away() {
 fn several_threads_get_the_same_done() {
     let mut desk = Desk::new();
     let folder = desk.folder(MAC, &id(TOP), "work");
+    // Before the first cut, or nobody mends the line that it needs.
+    desk.settle();
     let (mac, dana) = (desk.device(MAC), desk.device(DANA));
     let mut threads = mac.start(4);
     threads.extend(dana.start(4));
