@@ -52,6 +52,7 @@ Then it answers questions. Only the manifest is required.
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
 | `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
@@ -139,9 +140,10 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
 - everything it lists can be read, page by page too, and a path cannot climb out
+- the history of what it lists comes to an end, and is the same page by page
 - settling twice changes nothing the second time
 
-The test is tested too. It is run against twenty drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 
