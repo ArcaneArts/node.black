@@ -4,6 +4,7 @@
 mod acts;
 mod demo;
 mod drivers;
+mod export;
 mod keep;
 mod limits;
 mod login;
@@ -42,6 +43,9 @@ enum What {
     Get(acts::Get),
     /// Copies a file from here to the server
     Put(acts::Put),
+    /// Copies a folder, or everything you can open, as plain files that need no
+    /// node.black
+    Export(export::Export),
     /// Makes a folder
     Mkdir(acts::Mkdir),
     /// Moves or renames something
@@ -80,6 +84,7 @@ fn main() -> ExitCode {
         What::Cat(it) => it.run(),
         What::Get(it) => it.run(),
         What::Put(it) => it.run(),
+        What::Export(it) => it.run(),
         What::Mkdir(it) => it.run(),
         What::Mv(it) => it.run(),
         What::Rm(it) => it.run(),
