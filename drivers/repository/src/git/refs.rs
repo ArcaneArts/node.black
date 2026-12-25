@@ -61,8 +61,9 @@ pub struct Move {
     pub old: Option<Id>,
     /// Where it went.
     pub new: Option<Id>,
-    /// Who did it, as [`used_by`](Repo::used_by) said.
-    pub by: String,
+    /// Who did it, as [`used_by`](Repo::used_by) said. `None` if it said nothing,
+    /// or if somebody moved it with a Git of their own, right in the folder.
+    pub by: Option<String>,
     /// When, in seconds since 1970.
     pub time: i64,
     /// The reason that was given.
@@ -404,7 +405,7 @@ impl Repo {
             moves.push(Move {
                 old,
                 new,
-                by: person.email,
+                by: (person.name == run::US && person.email != run::NOBODY).then_some(person.email),
                 time: person.time,
                 why: why.to_str_lossy().into_owned(),
             });

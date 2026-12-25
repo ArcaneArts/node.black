@@ -4,7 +4,7 @@ use super::access::Rules;
 use super::door::Arriving;
 use super::kind::{ABOUT, RULE, TIP};
 use super::tips::{self, HEADS, TAGS};
-use super::{below, open, person, reviewing, wait};
+use super::{below, open, person, reviewing, used_by, wait};
 use crate::git::{self, Content, EntryKind, Git, Id, NewCommit, RefChange, Repo, RepoPath, Tidy};
 use nbk_driver::*;
 use std::io;
@@ -34,7 +34,7 @@ fn commit_id(input: &Fields, field: &str) -> Result<Option<Id>> {
 pub async fn create(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let folder = cx.folder().await?;
     let main = text(input, "main").unwrap_or("main").to_owned();
-    let who = cx.caller.user.clone().unwrap_or_else(|| "nobody".into());
+    let who = cx.caller.user.clone();
     if let Some(bundle) = text(input, "bundle") {
         let mut from = Arriving {
             handle: Handle::current(),
@@ -62,7 +62,7 @@ pub async fn create(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let readme = input.get("readme").and_then(Value::as_bool) == Some(true);
     let (by, name) = (person(cx), cx.node.name.clone());
     let repo = wait(move || {
-        let repo = Git::default().make(&folder, &main)?.used_by(&who);
+        let repo = used_by(Git::default().make(&folder, &main)?, who.as_deref());
         if readme {
             let edits = [git::Edit {
                 path: "README.md".parse()?,
