@@ -3,6 +3,7 @@
 use crate::acting::{From, Working, weight};
 use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
+use crate::host::Eyes;
 use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
@@ -423,6 +424,7 @@ impl Inner {
         };
         let level = folder.level.unwrap_or(Level::Read);
         let host = self.host(&new.id, known, Some(me), true);
+        self.hold_uploads(me, &ask.input, &host);
         let cx = self.context(me, new, level, host.clone());
         let mut outcome = work.ask(
             self.patience,
@@ -468,6 +470,21 @@ impl Inner {
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
         let reply = made.reply;
         Ok(Made { entry, reply })
+    }
+
+    /// What somebody uploaded for a new node. Making one has no list of fields, as
+    /// an action has, so every text that names an upload of theirs counts.
+    fn hold_uploads(&self, me: &Me, input: &Fields, eyes: &Eyes) {
+        let one = |value: &Value| {
+            let held = self.uploads.find(me.id(), value.as_str()?);
+            held.ok().map(|held| eyes.hold(held))
+        };
+        for value in input.values() {
+            one(value);
+            value.as_array().into_iter().flatten().for_each(|value| {
+                one(value);
+            });
+        }
     }
 
     /// Makes a node that has a folder of its own. The folder needs the node to be
@@ -518,6 +535,7 @@ impl Inner {
         };
         let making = Working::Making;
         let filled = self.change_by(me, &quiet, &id, None, making, work, |_, now, eyes, cx| {
+            self.hold_uploads(me, &input, eyes);
             let create = known.driver.create(cx, input.clone());
             let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
             let kind = self.kind_of(&now.place, &now.entry)?;

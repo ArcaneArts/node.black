@@ -58,6 +58,10 @@ impl Driver for Boxes {
         if input.contains_key("fails") {
             return Err(nbk_driver::Error::bad_input("fails", "on purpose"));
         }
+        if let Some(id) = input.get("uploaded").and_then(Value::as_str) {
+            let bytes = cx.blob(id).await?;
+            std::fs::write(cx.folder().await?.join("uploaded"), bytes).map_err(wrong)?;
+        }
         let readme = file("README", "hello");
         Ok(Outcome::default().say("put", &readme).put(readme))
     }
@@ -450,6 +454,30 @@ async fn a_slow_request_does_not_outlast_access() {
             );
         }
     }
+}
+
+/// Such as everything that was in the same thing somewhere else. Somebody else's
+/// upload stays closed, whoever knows its name.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_node_can_use_what_was_uploaded_for_it() {
+    use nbk_core::Op;
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.make("/", "ours", "folder").await;
+    stage.share("/ours", "sam", "write").await;
+    let upload = Op::parse("upload", json!({})).unwrap();
+    let bytes = Box::new(&b"from before"[..]);
+    let sent = stage.tree.send(&sam, upload.into(), bytes).await.unwrap();
+    let blob = serde_json::to_value(sent).unwrap()["id"].clone();
+    let new = |name: &str| json!({ "in": "/ours", "name": name, "kind": "box", "input": { "uploaded": blob } });
+    let other = stage.run(&stage.dana, "create", new("theirs")).await;
+    assert!(matches!(other, Err(Error::NotFound { .. })), "{other:?}");
+    assert!(stage.names(&stage.dana, "/ours").await.is_empty());
+    let made = stage.ok(&sam, "create", new("mine")).await;
+    let id = made["entry"]["ref"].as_str().unwrap();
+    let folder = stage.path().join("folders");
+    let there = folder.join(id.trim_start_matches("node:")).join("uploaded");
+    assert_eq!(std::fs::read_to_string(there).unwrap(), "from before");
 }
 
 /// Something long must not keep those waiting who only want to look, or who
