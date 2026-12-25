@@ -47,7 +47,7 @@ jobs:
     env:
       platform: ${{ contains(fromJSON('["iphone", "android"]'), matrix.app) && matrix.app || 'desktop' }}
       # Every app of our own, in the order they were made.
-      apps: main chat
+      apps: main chat calendar
     timeout-minutes: 60
     defaults:
       run:

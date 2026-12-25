@@ -96,7 +96,7 @@ apps/
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
-  chat/             One job, as an app of its own. The others follow.
+  chat/ and others  One job each, as an app of its own
   web/              The same page for a browser
 ```
 
@@ -202,6 +202,7 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Sharing out and in | Our plugin and a small extension | Our plugin | Plugin |
 | A link into the right app and place | `nbk-main:/…`. iOS asks "Open in node.black?" first. | The same, without a question | `src/links.rs` |
 | Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
+| Calendar | Every calendar in one | Calendar files | New event |
 
 ### The phone plugin
 

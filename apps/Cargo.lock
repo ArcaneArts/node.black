@@ -2528,6 +2528,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-calendar"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
+]
+
+[[package]]
 name = "nbk-chat"
 version = "0.0.0"
 dependencies = [
