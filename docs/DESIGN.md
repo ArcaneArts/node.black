@@ -625,6 +625,10 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
 
+**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
+
+What a device holds is in a folder that only its owner can open.
+
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.

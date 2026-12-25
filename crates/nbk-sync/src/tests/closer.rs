@@ -819,6 +819,39 @@ fn cut_off_leaves_only_what_was_never_sent() {
     assert_eq!(desk.notes(MAC), []);
 }
 
+/// The server has trouble. A device waits longer each time before it asks again, or
+/// all of them together would keep it down.
+#[test]
+fn a_server_in_trouble_is_left_in_peace() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(MAC).line.in_trouble(true);
+    desk.write(MAC, &plan, "two");
+    let device = desk.device(MAC);
+    let before = desk.on(MAC).line.asked();
+    for _ in 0..50 {
+        device.nudge();
+        while device.step().unwrap() == Step::Did {}
+    }
+    let asked = desk.on(MAC).line.asked() - before;
+    assert!(asked < 5, "asked {asked} times in no time");
+    desk.on(MAC).line.in_trouble(false);
+    desk.settle();
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "two");
+}
+
+/// Other people have accounts on the same computer.
+#[cfg(unix)]
+#[test]
+fn only_its_owner_can_look_into_what_a_device_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut desk = Desk::new();
+    desk.device(MAC);
+    let folder = std::fs::metadata(desk.on(MAC).disk()).unwrap();
+    assert_eq!(folder.permissions().mode() & 0o077, 0);
+}
+
 /// Dana signs in where Sam was, and the app opens the same folder by mistake.
 #[test]
 fn somebody_else_gets_nothing_and_changes_nothing() {

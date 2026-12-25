@@ -182,6 +182,7 @@ impl Device {
         clock: Arc<dyn Clock>,
     ) -> Result<Self> {
         std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
+        for_its_owner(folder)?;
         // Its name has to be safe from losing power too.
         folder.parent().map_or(Ok(()), crate::cache::flush_folder)?;
         let db = Db::open(folder)?;
@@ -400,16 +401,9 @@ impl Inner {
         let ask_at = live.heard_at + if live.asks { ASK } else { LISTEN };
         let late = now >= ask_at || unsure;
         let behind = live.heard < live.nudges || !live.online || late;
-        if behind && !live.busy.contains(&Job::CatchUp) {
-            live.asked = live.nudges;
-            live.busy.insert(Job::CatchUp);
-            return Ok(Ok(Job::CatchUp));
-        }
-        if unsure {
-            // Another thread is finding out.
-            return Ok(Err(None));
-        }
         let mut soonest: Option<Duration> = None;
+        // What did not work is not tried again at once. Otherwise everybody's devices
+        // would keep a server that is in trouble from ever getting well.
         let waits = |soonest: &mut Option<Duration>, live: &Live, job: &Job| {
             let at = live.later.get(job).map(|(_, at)| *at);
             let Some(at) = at.filter(|at| *at > now) else {
@@ -418,7 +412,17 @@ impl Inner {
             *soonest = Some(soonest.map_or(at, |s| s.min(at)));
             true
         };
-        if again && !live.busy.contains(&Job::Again) {
+        if behind && !live.busy.contains(&Job::CatchUp) && !waits(&mut soonest, live, &Job::CatchUp)
+        {
+            live.asked = live.nudges;
+            live.busy.insert(Job::CatchUp);
+            return Ok(Ok(Job::CatchUp));
+        }
+        if unsure {
+            // Another thread is finding out, or has to wait.
+            return Ok(Err(soonest.map(|at| at.saturating_sub(now))));
+        }
+        if again && !live.busy.contains(&Job::Again) && !waits(&mut soonest, live, &Job::Again) {
             live.busy.insert(Job::Again);
             return Ok(Ok(Job::Again));
         }
@@ -606,6 +610,19 @@ impl Inner {
         let read = |r: &rusqlite::Row<'_>| Ok(r.get::<_, i64>(0)? as u64);
         self.db.read(|c| one(c, sql, &[&hash], read))
     }
+}
+
+/// Other people who use this computer may not look into what a device holds.
+fn for_its_owner(folder: &Path) -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let only_mine = std::fs::Permissions::from_mode(0o700);
+        std::fs::set_permissions(folder, only_mine).map_err(|e| Error::io(folder, &e))?;
+    }
+    // On Windows, what is in somebody's own folders is closed to others already.
+    let _ = folder;
+    Ok(())
 }
 
 /// How long to wait after so many failures in a row: a second, then twice as long
