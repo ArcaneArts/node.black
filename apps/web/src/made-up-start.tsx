@@ -1,8 +1,8 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations,
-// ?large for a channel with 100,000 messages and 300 more channels, and
-// ?only=chat for the app that is only that one.
+// ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
+// inbox with that many conversations, ?large for a channel with 100,000 messages
+// and 300 more channels, and ?only=chat for the app that is only that one.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
@@ -16,7 +16,7 @@ import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
-const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0) }));
+const filled = (all: World): World => withChannels(THEN, asked.has('large'))(withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });

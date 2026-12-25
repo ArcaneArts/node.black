@@ -1,0 +1,7 @@
+[
+  { "slot": "{{iso 9}}T14:00", "boat": 6, "name": "Greta", "people": 2, "state": "booked" },
+  { "slot": "{{iso 9}}T14:00", "boat": 7, "name": "Ola", "people": 1, "state": "booked" },
+  { "slot": "{{iso 9}}T14:30", "boat": 6, "name": "Wim", "people": 2, "state": "held" },
+  { "slot": "{{iso 9}}T15:00", "boat": 6, "name": "Greta", "people": 2, "state": "cancelled" },
+  { "slot": "{{iso 11}}T09:00", "boat": 7, "name": "Pia", "people": 2, "state": "booked", "note": "brings a dog" }
+]
