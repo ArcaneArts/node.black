@@ -8,6 +8,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
@@ -112,6 +113,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+- A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
+- Notes in Git can be pushed and fetched, and nothing shows them.
 
 ## Server
 
