@@ -226,6 +226,21 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: a simple page looks like ours, with what it quotes folded away', at: '/apps/mail/inbox/support/t3', on: desktop,
+    async run(page) {
+      const frame = page.locator('iframe').last();
+      await frame.waitFor();
+      const inside = frame.contentFrame();
+      const quoted = inside.getByText('Can we have the crane on Friday?');
+      await inside.getByText('The crane is yours until noon.').waitFor();
+      same([await quoted.isVisible(), await inside.getByText('Dana wrote:').isVisible(), await inside.locator('body.rich').count()], [false, false, 0], 'before');
+      const low = (await frame.boundingBox())?.height ?? 0;
+      await inside.locator('summary').click();
+      await quoted.waitFor();
+      await until(page, 'the frame did not grow with it', async () => ((await frame.boundingBox())?.height ?? 0) > low + 20);
+    },
+  },
+  {
     name: 'mail: a message becomes an event with a way back', at: '/apps/mail/inbox/support/t3', on: desktop,
     async run(page) {
       await title(page, 'Crane on Friday');

@@ -1,6 +1,6 @@
 //! The contract, on a real conversation with a server.
 
-use crate::{Case, DANA, SAM, driver};
+use crate::{Case, DANA, SAM, driver, mail};
 use nbk_driver::*;
 use nbk_driver_test::{Sample, problems};
 use nbk_mail_testserver::Abilities;
@@ -140,4 +140,26 @@ async fn drafts_are_your_own() {
         let found = mail.scrape(&cx, &Item::Record(draft)).await.unwrap();
         assert_eq!(found, []);
     }
+}
+
+#[tokio::test]
+async fn search_knows_who_wrote_and_that_there_is_a_file() {
+    let case = Case::connected(Abilities::default()).await;
+    case.comes("INBOX", WITH_FILES);
+    case.comes("INBOX", &mail("2@x", DANA, "Fine", "", "Hello"));
+    case.sync().await;
+    let cx = case.rig.cx("sam", Level::Read);
+    let facts = async |start: &str| {
+        let message = Item::Record(case.message(start));
+        driver()
+            .scrape(&cx, &message)
+            .await
+            .unwrap()
+            .remove(0)
+            .facts
+    };
+    let with = facts("Here it is.").await;
+    assert_eq!(with["has"], json!(["file"]));
+    assert_eq!(with["from"], DANA);
+    assert!(!facts("Hello").await.contains_key("has"));
 }
