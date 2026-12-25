@@ -1,6 +1,6 @@
 //! Bytes on their way in and out.
 
-use crate::acting::Vetted;
+use crate::acting::{From, Vetted};
 use crate::drivers::{WROTE, Work};
 use crate::find::Found;
 use crate::people::Me;
@@ -120,7 +120,7 @@ impl Inner {
                         }],
                         ..Outcome::default()
                     };
-                    self.vet(cx, eyes, known, &known.kind, outcome, false, work)
+                    self.vet(cx, eyes, known, &known.kind, outcome, From::Driver, work)
                 })?;
             }
             None => {
@@ -151,7 +151,7 @@ impl Inner {
                         };
                         let import = known.driver.import(cx, &file, Some(&existing));
                         let outcome = work.ask(self.patience, &shape.name, import)?;
-                        self.vet(cx, eyes, known, &shape, outcome, false, work)
+                        self.vet(cx, eyes, known, &shape, outcome, From::Driver, work)
                     },
                 )?;
             }

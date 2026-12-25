@@ -1,6 +1,7 @@
 //! Work that happens with nobody looking: when a runner runs, and what happens
 //! with what it returns.
 
+use crate::acting::From;
 use crate::drivers::{Known, Work};
 use crate::host::Eyes;
 use crate::people::Me;
@@ -282,6 +283,13 @@ impl Inner {
             return Err(Error::refused("it is in the trash"));
         }
         let known = self.drivers.get(&entry.kind)?;
+        let own = self.is_own(&entry.kind);
+        let busy = || Error::Unavailable {
+            what: "a node that is busy".into(),
+        };
+        // On a folder, everybody takes turns.
+        let turn = own.then(|| self.turn_for(&id, PATIENCE).ok_or_else(busy));
+        let _turn = turn.transpose()?;
         let def = known.kind.runners.iter().find(|def| def.id == job.runner);
         let me = match &job.user {
             None => None,
@@ -347,7 +355,14 @@ impl Inner {
         if nothing && job.number.is_none() {
             return Ok(false);
         }
-        self.save_run(&id, known, &eyes, &cx, &run, outcome, job.number)?;
+        let saved = self.save_run(&id, known, &eyes, &cx, &run, outcome, job.number);
+        if own {
+            match &saved {
+                Ok(()) => self.measure(&id)?,
+                Err(_) => self.settle_now(&id, None)?,
+            }
+        }
+        saved?;
         Ok(!nothing)
     }
 
@@ -374,7 +389,7 @@ impl Inner {
         let work = Work::new();
         let (place, entry) = self.place(id)?;
         let kind = self.kind_of(&place, &entry)?;
-        let vetted = self.vet(cx, eyes, known, &kind, outcome, false, &work)?;
+        let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, &work)?;
         let tell = self.tells(None, &place, &cx.node, known, &kind, &vetted.notices, &work)?;
         let users: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
         let by = By {
@@ -446,6 +461,13 @@ impl Tree {
         if let Err(e) = found {
             (self.0.trouble)(&format!("runners could not be found: {e}"));
         }
+        // Next to everything else, because it can take long.
+        let tree = self.0.clone();
+        tokio::task::spawn_blocking(move || {
+            if let Err(e) = tree.settle_all() {
+                (tree.trouble)(&format!("folders could not be settled: {e}"));
+            }
+        });
         for second in 1_u64.. {
             let jobs = self.wait(|tree, _| tree.due_now()).await;
             for job in jobs.unwrap_or_default() {

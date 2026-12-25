@@ -4,7 +4,7 @@ use crate::drivers::{EDITED, Known, Work, stored as with_ours};
 use crate::find::Found;
 use crate::host::Eyes;
 use crate::people::Me;
-use crate::{Inner, hold, not_yet};
+use crate::{Inner, hold};
 use nbk_core::*;
 use nbk_driver::{
     Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Notice, Outcome,
@@ -14,6 +14,7 @@ use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use tokio::runtime::Handle;
 
 /// Kinds of nodes whose fields people define, with the revision they were worked
@@ -25,6 +26,18 @@ pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
 
 /// How often to try again when somebody else was first.
 const TRIES: usize = 20;
+
+/// Who says what should change.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum From {
+    /// A driver, when somebody or a runner asked it to do something.
+    Driver,
+    /// A device that was away. It only knows records.
+    Device,
+    /// A driver that looked at its folder. Only then does it know who did
+    /// something earlier.
+    Folder,
+}
 
 /// Something a driver returned, checked and ready to be saved.
 pub(crate) struct Vetted {
@@ -98,6 +111,15 @@ impl Inner {
             }
         }
         let mut turn = None;
+        let own = self.is_own(&self.place(node)?.1.kind);
+        if own {
+            // A folder cannot be worked on by two at once, and what happened in
+            // it does not go away when the first answer is thrown away.
+            let busy = || Error::Unavailable {
+                what: "a node that is busy".into(),
+            };
+            turn = Some(self.turn(node).ok_or_else(busy)?);
+        }
         for tries in 0.. {
             let (place, entry) = self.place(node)?;
             // Looked at each time, because it may have been taken away.
@@ -146,6 +168,10 @@ impl Inner {
                 Ok(saved) => {
                     self.tell();
                     self.live.told(told);
+                    self.keep_secrets(by, node, eyes.typed())?;
+                    if own {
+                        self.measure(node)?;
+                    }
                     return Ok(saved);
                 }
                 Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
@@ -155,7 +181,13 @@ impl Inner {
                         turn = self.turn(node);
                     }
                 }
-                Err(e) => return Err(self.wrong(e)),
+                Err(e) => {
+                    if own {
+                        // Something happened in the folder all the same.
+                        self.settle_now(node, Some(me))?;
+                    }
+                    return Err(self.wrong(e));
+                }
             }
         }
         Err(Error::broken("ran out of numbers"))
@@ -163,12 +195,21 @@ impl Inner {
 
     /// Waits for a turn at a node, but not for longer than a driver may take.
     fn turn(&self, node: &NodeId) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        self.turn_for(node, self.patience)
+    }
+
+    /// The same, with more patience.
+    pub fn turn_for(
+        &self,
+        node: &NodeId,
+        patience: Duration,
+    ) -> Option<tokio::sync::OwnedMutexGuard<()>> {
         let turn = {
             let mut turns = hold(&self.turns);
             turns.retain(|_, turn| Arc::strong_count(turn) > 1);
             turns.entry(node.clone()).or_default().clone()
         };
-        let wait = async { tokio::time::timeout(self.patience, turn.lock_owned()).await };
+        let wait = async { tokio::time::timeout(patience, turn.lock_owned()).await };
         Handle::current().block_on(wait).ok()
     }
 
@@ -222,7 +263,7 @@ impl Inner {
             }
             let act = known.driver.act(cx, &call);
             let outcome = work.ask(self.patience, &kind.name, act)?;
-            let vetted = self.vet(cx, eyes, known, &kind, outcome, false, work)?;
+            let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
             Ok(Vetted {
                 undo: def.undo.clone(),
                 ..vetted
@@ -297,7 +338,7 @@ impl Inner {
                     return Ok(());
                 }
             }
-            Holds::Secret => return not_yet("typing a secret"),
+            Holds::Secret => eyes.type_secret(field, text)?,
             _ => return Ok(()),
         };
         *value = new.into();
@@ -317,7 +358,7 @@ impl Inner {
         known: &Known,
         kind: &Arc<Kind>,
         mut outcome: Outcome,
-        from_device: bool,
+        from: From,
         work: &Work,
     ) -> Result<Vetted> {
         let mut step = Step {
@@ -331,7 +372,7 @@ impl Inner {
         step.apply(std::mem::take(&mut outcome.changes))?;
         // A device has only changed records. What follows from that is the
         // driver's to say, and saved with it.
-        if from_device {
+        if from == From::Device {
             let edits = step.edits();
             let follow = known.driver.follow(cx, &edits);
             let more = work.ask(self.patience, &step.kind.name, follow)?;
@@ -354,7 +395,7 @@ impl Inner {
             && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
         outcome.changes = std::mem::take(&mut step.changes);
         let kind = step.kind;
-        let notices = self.vet_words(cx, &kind, &mut outcome)?;
+        let notices = self.vet_words(cx, &kind, &mut outcome, from)?;
         // Only the kind of a node with fields of its own is different from the
         // one that is there already.
         let kind = if Arc::ptr_eq(&kind, &known.kind) {
@@ -394,18 +435,29 @@ impl Inner {
         let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
         outcome.changes = shared;
         let kind = self.kind_of(&at.place, &at.entry)?;
-        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, false, work)?;
+        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, From::Driver, work)?;
         vetted.outcome.changes.extend(own);
         Ok(vetted)
     }
 
     /// Checks what a driver wants to say, and to whom.
-    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<Vec<Notice>> {
+    fn vet_words(
+        &self,
+        cx: &Cx,
+        kind: &Kind,
+        outcome: &mut Outcome,
+        from: From,
+    ) -> Result<Vec<Notice>> {
         let missing =
             |what: &str, id: &str| Error::broken(format!("{} has no {what} called {id}", kind.id));
         for line in &outcome.activity {
             let ours = line.id.starts_with('_');
-            if line.by.is_some() {
+            if let Some(by) = &line.by
+                && from == From::Folder
+            {
+                let missing = |_| Error::broken(format!("{by} is not the ID of a user"));
+                self.person(by).map_err(missing)?;
+            } else if line.by.is_some() {
                 let why = "only something that was found out later can be by somebody else";
                 return Err(Error::broken(why));
             }
@@ -487,7 +539,7 @@ impl Inner {
                     values: Fields::new(),
                 });
             }
-            self.vet(cx, eyes, known, &kind, outcome, true, work)
+            self.vet(cx, eyes, known, &kind, outcome, From::Device, work)
         })?;
         let rev = saved.rev;
         Ok(Merged { rev, replaced })

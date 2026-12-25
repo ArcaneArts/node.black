@@ -34,6 +34,7 @@ impl Tree {
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
+            salt: Default::default(),
             turns: Default::default(),
             this: Default::default(),
         };
@@ -285,7 +286,10 @@ impl Inner {
 
             Op::Search(_) => return not_yet("search"),
             Op::Backlinks(_) => return not_yet("backlinks"),
-            Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
+            Op::SetSecret(it) => {
+                self.type_secret(by, &at()?, &it)?;
+                Answer::SetSecret(Done {})
+            }
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
             Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
             Op::RemoveUser(_) => return not_yet("removing a user"),
@@ -359,11 +363,11 @@ impl Core for Tree {
 
     async fn answer(
         &self,
-        _caller: &Caller,
-        _node: &Target,
-        _ask: nbk_driver::Ask,
+        caller: &Caller,
+        node: &Target,
+        ask: nbk_driver::Ask,
     ) -> Result<nbk_driver::Answer> {
-        not_yet("a protocol of a node's own")
+        self.pass_on(caller, node, ask).await
     }
 
     async fn watch(&self, caller: &Caller, watch: op::Watch) -> Result<Box<dyn Events>> {

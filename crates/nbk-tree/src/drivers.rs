@@ -131,6 +131,12 @@ impl Drivers {
         found.map(|known| known.kind.id.clone()).collect()
     }
 
+    /// The kinds that sync in this way.
+    pub fn of_way(&self, way: SyncWay) -> Vec<String> {
+        let found = self.kinds.values().filter(|known| known.kind.sync == way);
+        found.map(|known| known.kind.id.clone()).collect()
+    }
+
     /// The kinds that have a runner like this.
     pub fn with_runners(&self, like: impl Fn(&When) -> bool) -> Vec<String> {
         let has = |known: &&Known| known.kind.runners.iter().any(|def| like(&def.when));

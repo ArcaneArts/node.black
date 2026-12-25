@@ -1,11 +1,12 @@
 //! Taking changes back, and leaving alone what somebody else changed since.
 
+use crate::acting::From;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
 use crate::{Inner, stored};
 use nbk_core::*;
-use nbk_driver::{Activity, Change, Fields, Outcome, Record, SyncWay, Value};
+use nbk_driver::{Activity, Change, Fields, Outcome, Record, Value};
 use nbk_store::{Base, By, Changed, Did, Edit, To, Was};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -305,11 +306,12 @@ impl Inner {
         work: &Work,
     ) -> Result<std::result::Result<Option<i64>, Skip>> {
         let personal = changes.iter().all(|changed| changed.only_for.is_some());
+        let in_folder = changes.iter().any(|c| c.undo == nbk_driver::Undo::Driver);
         if !personal && at.level < Some(Level::Write) {
             return Ok(Err(Skip::NoAccess));
         }
         for changed in changes {
-            if changed.undo != nbk_driver::Undo::Automatic {
+            if changed.undo == nbk_driver::Undo::Never {
                 return Ok(Err(Skip::CannotBeUndone));
             }
         }
@@ -345,6 +347,9 @@ impl Inner {
         if preview || puts.is_empty() {
             return Ok(Ok(None));
         }
+        if in_folder {
+            return self.folder_back(me, by, at, puts, work);
+        }
         let saved = self.put_back(
             me,
             by,
@@ -361,6 +366,35 @@ impl Inner {
             Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
                 Ok(Err(Skip::CannotBeUndone))
             }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Takes back something that also happened in a folder. Only the driver knows
+    /// how, and whether something else has come to depend on it.
+    fn folder_back(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        puts: Vec<Change>,
+        work: &Work,
+    ) -> Result<std::result::Result<Option<i64>, Skip>> {
+        let known = self.drivers.get(&at.entry.kind)?;
+        let saved = self.change(me, by, &at.place.id, None, work, |now, eyes, cx| {
+            let undo = known.driver.undo(cx, puts.clone());
+            let outcome = work.ask(self.patience, &known.kind.name, undo)?;
+            let kind = self.kind_of(&now.place, &now.entry)?;
+            self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)
+        });
+        match saved {
+            Ok(saved) => Ok(Ok(saved.change)),
+            Err(
+                Error::Conflict { .. }
+                | Error::BadInput { .. }
+                | Error::Refused { .. }
+                | Error::Unsupported { .. },
+            ) => Ok(Err(Skip::CannotBeUndone)),
             Err(e) => Err(e),
         }
     }
@@ -429,9 +463,6 @@ impl Inner {
         work: &Work,
     ) -> Result<Option<i64>> {
         let known = self.drivers.get(&at.entry.kind)?;
-        if known.kind.sync == SyncWay::Own {
-            return crate::not_yet("undo in a node that syncs its own way");
-        }
         let outcome = Outcome {
             changes,
             activity: vec![Activity {
