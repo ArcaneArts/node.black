@@ -181,6 +181,10 @@ export default function Calendar({ at, open }: AppScreen) {
   const all = [screen.today, screen.before, screen.after, '-' as const, ...(Object.keys(VIEWS) as View[]).map((id) => screen[id]), '-' as const, screen.quick, screen.find, screen.fresh, screen.zone];
 
   const { month, year } = partsOf(view === 'month' ? weekOf(day) + MIDDLE : HOURS(view) ? day + Math.floor(COUNT[view] / 2) : day);
+  // What is on show, in the small month beside it. A month or a year would fill
+  // all of it.
+  const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
+  const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })} ${year}`;
   const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onGo: (on: DayNumber) => show_('day', on) };
 
@@ -194,7 +198,7 @@ export default function Calendar({ at, open }: AppScreen) {
   }, [events]);
   const list = (
     <>
-      <Month value={zone.toMoment((view === 'month' ? Math.max(day, monthOf(weekOf(day) + MIDDLE)) : day) * DAY)} onPick={(moment) => show_(view, begin(view, Math.floor(zone.toClock(moment) / DAY)))} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />
+      <Month value={null} at={zone.toMoment(Date.UTC(year, month - 1, 15))} band={band} onPick={(moment) => show_(view, begin(view, Math.floor(zone.toClock(moment) / DAY)))} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />
       {calendars.length > 0 && <Section title="Calendars" quiet>
         <SomeOf
           label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}

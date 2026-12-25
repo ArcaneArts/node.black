@@ -158,6 +158,21 @@ export const CALENDAR: Check[] = [
     },
   })),
   {
+    name: 'calendar: the small month shows the week on show, and follows it', at: WEEK, on: desktop,
+    async run(page) {
+      const small = page.locator('.nb-month');
+      const shown = () => small.locator('[data-band]').evaluateAll((all) => all.map((one) => one.textContent).join(' '));
+      same(await shown(), '21 22 23 24 25 26 27', 'the band');
+      same(await small.locator('[aria-current=date]').textContent(), '24', 'today');
+      same(await small.locator('[aria-pressed=true]').count(), 0, 'days that look picked');
+      await page.keyboard.press('ArrowRight');
+      await page.waitForURL('**/week/2026-12-28');
+      await page.keyboard.press('ArrowRight');
+      await small.getByText('Jan 2027').waitFor();
+      same(await shown(), '4 5 6 7 8 9 10', 'the band two weeks later');
+    },
+  },
+  {
     name: 'calendar: a month moves things by days and keeps their time', at: '/apps/calendar/month/2026-12-01', on: desktop,
     async run(page) {
       const from = await middle(event(page, 'Try it on the water'));
