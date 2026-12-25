@@ -39,8 +39,6 @@ export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a r
     onAdd(valuesOf(quick, fields));
     setText('');
     setNot(NOT);
-    // The next one is typed right away, so the field stays in sight.
-    requestAnimationFrame(() => field.current?.scrollIntoView({ block: 'nearest' }));
   };
   const day = (date: string) => heading(fromDate(date) ?? now);
   return (

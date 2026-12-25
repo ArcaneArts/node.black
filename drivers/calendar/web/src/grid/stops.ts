@@ -29,6 +29,13 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
   const going = useRef(false);
   const last = useRef(-1);
   const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** What looks where it stopped. Always the newest, since the size of a step
+   * can change while this waits, and the old one would find another year. */
+  const looks = useRef<() => void>(undefined);
+  const lookSoon = useCallback(() => {
+    clearTimeout(quiet.current);
+    quiet.current = setTimeout(() => looks.current?.(), QUIET);
+  }, []);
   const at = useCallback((el: HTMLElement) => (along === 'left' ? el.scrollLeft : el.scrollTop), [along]);
   const put = useCallback((el: HTMLElement, to: number, behavior: ScrollBehavior) => el.scrollTo({ [along]: to, behavior }), [along]);
   const spot = useCallback((el: HTMLElement, on: DayNumber) => {
@@ -54,7 +61,7 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
       // jump and go too far, so this looks again until it is there.
       if (at(el) === last.current) put(el, to, 'instant');
       last.current = at(el);
-      quiet.current = setTimeout(settle, QUIET);
+      lookSoon();
       return;
     }
     const nearest = Math.round(at(el) / size) * days + base;
@@ -63,7 +70,10 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
     if (nearest === wanted.current) return;
     wanted.current = nearest;
     onDay(nearest);
-  }, [box, size, days, base, at, put, spot, onDay]);
+  }, [box, size, days, base, at, put, spot, onDay, lookSoon]);
+  useLayoutEffect(() => {
+    looks.current = settle;
+  }, [settle]);
 
   // Asked to go somewhere else.
   useEffect(() => {
@@ -74,18 +84,16 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
     going.current = true;
     last.current = -1;
     put(el, spot(el, day), glides ? 'smooth' : 'instant');
-    clearTimeout(quiet.current);
-    quiet.current = setTimeout(settle, QUIET);
-  }, [box, day, size, near, put, spot, settle]);
+    lookSoon();
+  }, [box, day, size, near, put, spot, lookSoon]);
   useEffect(() => () => clearTimeout(quiet.current), []);
 
   const onScroll = useCallback(() => {
     const el = box.current;
     if (!el || size === 0) return;
     onFirst(Math.floor(at(el) / size + 0.001) * days + base);
-    clearTimeout(quiet.current);
-    quiet.current = setTimeout(settle, QUIET);
-  }, [box, size, days, base, at, onFirst, settle]);
+    lookSoon();
+  }, [box, size, days, base, at, onFirst, lookSoon]);
   /** Whoever scrolls by hand decides where it goes. */
   const byHand = useCallback(() => {
     going.current = false;

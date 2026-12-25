@@ -215,6 +215,38 @@ export const CALENDAR: Check[] = [
     },
   })),
   {
+    name: 'calendar: every view leads to every other', at: WEEK, on: desktop,
+    async run(page) {
+      const views = ['day', 'three', 'week', 'month', 'agenda', 'year'];
+      await event(page, 'Launch call').waitFor();
+      for (const from of views) {
+        for (const to of views) {
+          for (const view of [from, to]) {
+            await page.keyboard.press(String(views.indexOf(view) + 1));
+            await page.waitForURL(new RegExp(`/apps/calendar/${view}/`));
+          }
+          must(await page.getByRole('button', { name: 'Today', exact: true }).count() === 1, `from ${from} to ${to} nothing is left`);
+          must(page.url().includes('/2026-'), `from ${from} to ${to} it is ${page.url()}`);
+        }
+      }
+      // Nobody loses their place by looking at the whole month or year.
+      const address = (path: string) => page.waitForURL(`**/apps/calendar/${path}`);
+      await page.goto(new URL('/apps/calendar/week/2026-12-07', page.url()).href);
+      await page.locator('.cal-column').first().waitFor();
+      for (const wide of ['4', '6']) {
+        await page.keyboard.press(wide);
+        await page.waitForURL(/(month|year)/);
+        await page.keyboard.press('3');
+        await address('week/2026-12-07');
+      }
+      // And a week with today in it leads to today.
+      await page.keyboard.press('t');
+      await address('week/2026-12-21');
+      await page.keyboard.press('1');
+      await address('day/2026-12-24');
+    },
+  },
+  {
     name: 'calendar: two quick steps are two weeks', at: WEEK, on: desktop,
     async run(page) {
       await event(page, 'Launch call').waitFor();
@@ -333,6 +365,28 @@ export const CALENDAR: Check[] = [
       await page.keyboard.press('f');
       await page.getByRole('dialog').getByRole('region', { name: 'home, boathouse' }).waitFor();
       await page.getByRole('dialog').getByRole('region', { name: 'home, yours' }).waitFor();
+    },
+  },
+  {
+    name: 'calendar: another app gets a key for the calendars it may see', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await page.getByRole('button', { name: /^More for December/ }).click();
+      await pick(page, 'Use in another app');
+      const box = page.getByRole('dialog');
+      await box.getByRole('textbox', { name: 'Which app is it for?' }).fill('Calendar on my phone');
+      await box.getByRole('button', { name: 'boats', exact: true }).click();
+      await page.evaluate(() => {
+        const kept = window as unknown as { wire: { run: (op: string, ...more: unknown[]) => Promise<unknown> }; sent?: unknown };
+        const run = kept.wire.run.bind(kept.wire);
+        kept.wire.run = (op, ...more) => { if (op === 'connect') kept.sent = more[0]; return run(op, ...more); };
+      });
+      await box.getByRole('button', { name: 'Go on' }).click();
+      await box.getByText('nbk_').waitFor();
+      await box.getByText('sam', { exact: true }).waitFor();
+      const sent = await page.evaluate(() => (window as unknown as { sent: { kind: string; level: string; only: string[] } }).sent);
+      same([sent.kind, sent.level], ['key', 'write'], 'what it asked for');
+      must(sent.only.length > 1 && !sent.only.includes('node:boats'), `it can use ${sent.only.join(', ')}`);
     },
   },
   {

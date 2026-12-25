@@ -6,7 +6,7 @@ Take your things out at the other service, and bring in the file you got. You se
 
 ```text
 In the app       Add, From another service. Or open the file and press "Bring it in".
-In a terminal    nbk import "Tidewater Slack export.zip" /projects
+In a terminal    nbk import "Tidewater Slack export.zip" /projects, after nbk login
 An AI, a script  read_export, then run_import, and imports to see how far it is
 ```
 

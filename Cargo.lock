@@ -524,6 +524,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "clap_complete"
+version = "4.6.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6a35200383f20018d41c14d1ab19c1727c697f544492143f7d93aa39f0187848"
+dependencies = [
+ "clap",
+]
+
+[[package]]
 name = "clap_derive"
 version = "4.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2500,9 +2509,13 @@ dependencies = [
 name = "nbk-cli"
 version = "0.0.0"
 dependencies = [
+ "base64 0.23.1",
  "bytes",
  "clap",
+ "clap_complete",
  "futures-util",
+ "getrandom 0.4.4",
+ "jiff 1.1.1",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2524,6 +2537,7 @@ dependencies = [
  "nbk-users",
  "rmcp",
  "rustix",
+ "serde",
  "serde_json",
  "sha2",
  "tempfile",
@@ -2559,6 +2573,7 @@ dependencies = [
  "nbk-driver",
  "nbk-files",
  "nbk-formats",
+ "nbk-mail",
  "nbk-repository",
  "nbk-store",
  "nbk-table",
@@ -2830,6 +2845,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
+ "nbk-calendar",
  "nbk-core",
  "nbk-driver",
  "nbk-live",
@@ -2843,6 +2859,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "tokio-util",
  "tower-http",
  "unicode-normalization",
  "url",
@@ -2914,6 +2931,8 @@ dependencies = [
  "nbk-driver",
  "nbk-example-calendar",
  "nbk-example-note",
+ "nbk-formats",
+ "nbk-import",
  "nbk-reach",
  "nbk-search",
  "nbk-store",
