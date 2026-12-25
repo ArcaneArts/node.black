@@ -66,6 +66,9 @@ ask sam create '{"in":"/booking","name":"elsewhere.md","text":"one\ntwo\n"}' > /
 ask sam move '{"ref":"/booking/elsewhere.md","name":"both.md"}' > /dev/null; soon '[ -f "$disk/booking/both.md" ] && [ ! -e "$disk/booking/elsewhere.md" ]' "renamed in a browser"
 rm -r "$disk/booking/photos"; soon 'ask sam get "{\"ref\":\"/booking/photos\"}" | grep -q not_found' "deleted on the disk"
 
+sam=$(ask sam me '{}' | sed 's/.*"user":{"id":"\([^"]*\)".*/\1/')
+ask dana comment "{\"ref\":\"/booking/how it works.md\",\"text\":\"[@Sam](node:$sam) is this right?\"}" > /dev/null; soon 'grep "^notice: " "$said" | grep -q Dana' "Dana mentions Sam, and a notice says so"
+
 echo "Without a server, halfway through"
 head -c 40000000 /dev/urandom > "$disk/booking/large.bin"; sleep 1; stop $demo
 soon 'tray | grep -q "No connection"' "the tray says so"
