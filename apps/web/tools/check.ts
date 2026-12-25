@@ -8,6 +8,7 @@ import { CALENDAR } from './check-calendar.ts';
 import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
+import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
@@ -509,4 +510,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

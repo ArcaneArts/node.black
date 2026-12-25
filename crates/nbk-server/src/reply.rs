@@ -28,6 +28,11 @@ impl Fail {
         }
     }
 
+    /// The error alone, for a door with another way to send it.
+    pub(crate) fn into_error(self) -> Error {
+        self.error
+    }
+
     /// Whether it is only that nobody is signed in any more.
     pub(crate) fn signed_out(&self) -> bool {
         is_out(&self.error)
