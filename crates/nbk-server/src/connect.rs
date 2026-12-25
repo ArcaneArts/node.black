@@ -451,7 +451,10 @@ pub(crate) async fn register(request: Request) -> Response {
         let body = json!({"error": "invalid_client_metadata", "error_description": why});
         json(StatusCode::BAD_REQUEST, &body)
     };
-    let body = match Arriving(request.into_body()).small(crate::sign_in::LARGEST).await {
+    let body = match Arriving(request.into_body())
+        .small(crate::sign_in::LARGEST)
+        .await
+    {
         Ok(body) => body,
         Err(fail) => return fail.into_response(),
     };
@@ -748,7 +751,10 @@ pub(crate) async fn token(State(door): State<Arc<Door>>, request: Request) -> Re
         let body = json!({"error": error, "error_description": why});
         json(StatusCode::BAD_REQUEST, &body)
     };
-    let body = match Arriving(request.into_body()).small(crate::sign_in::LARGEST).await {
+    let body = match Arriving(request.into_body())
+        .small(crate::sign_in::LARGEST)
+        .await
+    {
         Ok(body) => body,
         Err(fail) => return fail.into_response(),
     };
@@ -800,7 +806,9 @@ struct AppKey {
 /// `/auth/app_key`: the same for an app of ours, which gets what it would after a
 /// password.
 pub(crate) async fn app_key(State(door): State<Arc<Door>>, request: Request) -> Reply {
-    let body = Arriving(request.into_body()).small(crate::sign_in::LARGEST).await?;
+    let body = Arriving(request.into_body())
+        .small(crate::sign_in::LARGEST)
+        .await?;
     let it: AppKey =
         serde_json::from_slice(&body).map_err(|e| Error::bad_input("body", e.to_string()))?;
     let given = door.connecting.take(&it.code);
