@@ -1,8 +1,8 @@
 // Records as messages, and what can be done to one.
 
-import { toRef } from '@node-black/app';
+import { type Links, toRef } from '@node-black/app';
 import { type Client, type Entry, refOf, refToRecord, useAsk, useAskAll, useClient } from '@node-black/client';
-import { type Acts, acts, type Message, type Offer, say, Text } from '@node-black/ui';
+import { type Acts, acts, copyText, type Message, type Offer, say, Text } from '@node-black/ui';
 import { Copy, Link2, MailOpen, MessageSquare, Pencil, RotateCw, Trash2, Undo2 } from 'lucide-react';
 import { useMemo } from 'react';
 import * as doing from './doing.ts';
@@ -35,7 +35,7 @@ export function useLines(ref: string, { said, signs, outs }: { said: readonly Sa
   };
   return useMemo(() => [
     ...said.map((one): Line => ({
-      id: one.id, who: one.from, through: one.through, at: one.at, said: one,
+      id: one.id, who: one.from, through: one.ai ? (one.through ?? 'AI') : undefined, at: one.at, said: one,
       body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text,
       edited: one.edited && !one.gone, loud: callsFor(one, me), answers: quote(one.answers), reactions: one.gone ? undefined : signs.get(one.id),
       replies: !inThread && one.replies > 0 ? { count: one.replies, who: one.people.filter((id) => id !== one.from).slice(0, 3), last: one.lastAt ?? one.at } : undefined,
@@ -47,19 +47,17 @@ export function useLines(ref: string, { said, signs, outs }: { said: readonly Sa
 export interface Doings {
   onReply?: ((said: Said) => void) | undefined;
   onEdit: (said: Said) => void;
+  links: Links;
 }
 
 /** What can be done to a message, most used first. */
-export function lineActs(client: Client, node: Entry, { onReply, onEdit }: Doings): Acts<Line> {
+export function lineActs(client: Client, node: Entry, { onReply, onEdit, links }: Doings): Acts<Line> {
   const { ref } = node;
   const box = outboxOf(client);
   const mine = (line: Line) => line.said?.from === client.me;
   const there = (line: Line) => line.said !== undefined && !line.said.gone;
   const not = () => (node.level === 'read' ? 'Needs Write' : undefined);
-  const copy = (text: string, what: string) => {
-    navigator.clipboard?.writeText(text).catch(() => {});
-    say(what);
-  };
+  const copy = (text: string) => void copyText(text).then((worked) => say(worked ? 'Text copied' : 'This browser does not let us copy it'));
   const on = (does: (said: Said) => void) => ({ said }: Line) => { if (said) does(said); };
   const of = acts<Line>()('message', {
     again: { label: 'Try again', icon: RotateCw, fits: ({ out }) => out?.state === 'failed', does: ({ id }) => box.again(ref, id) },
@@ -69,8 +67,8 @@ export function lineActs(client: Client, node: Entry, { onReply, onEdit }: Doing
     },
     reply: { label: 'Reply', icon: MessageSquare, fits: (line) => line.said !== undefined && onReply !== undefined, not, does: on((said) => onReply?.(said)) },
     edit: { label: 'Edit', icon: Pencil, fits: (line) => mine(line) && there(line), not, does: on(onEdit) },
-    copy: { label: 'Copy text', icon: Copy, fits: (line) => line.out !== undefined || there(line), does: ({ said, out }) => copy(said?.text ?? out?.text ?? '', 'Text copied') },
-    link: { label: 'Copy link', icon: Link2, fits: (line) => line.said !== undefined, does: on((said) => copy(`${location.origin}${toRef(refToRecord(ref, 'message', said.id))}`, 'Link copied')) },
+    copy: { label: 'Copy text', icon: Copy, fits: (line) => line.out !== undefined || there(line), does: ({ said, out }) => copy(said?.text ?? out?.text ?? '') },
+    link: { label: 'Copy link', icon: Link2, fits: (line) => line.said !== undefined, does: on((said) => links.copy(toRef(refToRecord(ref, 'message', said.id)))) },
     unread: { label: 'Mark as unread', icon: MailOpen, fits: (line) => line.said !== undefined, does: on((said) => { doing.markUnread(client, ref, said); say('It is new again when you come back'); }) },
     remove: {
       label: 'Delete', icon: Trash2, fits: (line) => there(line) && (mine(line) || node.level === 'admin'), not,

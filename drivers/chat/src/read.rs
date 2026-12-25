@@ -116,6 +116,12 @@ pub async fn new(cx: &Cx) -> Result<New> {
     })
 }
 
+/// Whether somebody asked to hear nothing of this, for good or for now.
+pub fn is_quiet(hear: &Record, now: i64) -> bool {
+    let for_now = hear.number("quiet_until").is_some_and(|until| until > now);
+    for_now || hear.text("notices") == "nothing"
+}
+
 /// The message a thread hangs from, given any message in it.
 async fn root(cx: &Cx, id: &str) -> Result<String> {
     let found = cx.record("message", id).await?;

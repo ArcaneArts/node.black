@@ -3,7 +3,7 @@
 
 import { type NodeRecord, Problem, refToRecord, useAsk, useAskAll, useClient, useGoing, useRecords, type State } from '@node-black/client';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { blockQuery, blocksIn, firstNew, kept, LAST, newer, older, readSaid, readSigns, repliesQuery, type Said, shows, type Sign, signsOf, signsQuery, startAt, type Stretch } from './model.ts';
+import { blockQuery, blocksIn, firstNew, kept, LAST, newThreads, newer, older, readSaid, readSigns, repliesQuery, type Said, shows, type Sign, signsOf, signsQuery, startAt, type Stretch } from './model.ts';
 import { outboxOf, shown, type Shown } from './outbox.ts';
 
 const records = (state: State<{ items: NodeRecord[] }>): readonly NodeRecord[] => state.data?.items ?? [];
@@ -111,11 +111,27 @@ export function useThread(ref: string, root: string): Omit<Talk, 'last' | 'newer
 
 /** How far somebody has read, as a number that only they see. Undefined while
  * it is not known, and null if they never read here. */
-export function useMark(ref: string, what: string): number | null | undefined {
-  const { data, error } = useAsk('get_record', { ref: refToRecord(ref, 'read', what) });
+export function useMark(ref: string | null, what: string): number | null | undefined {
+  const { data, error } = useAsk('get_record', ref === null ? null : { ref: refToRecord(ref, 'read', what) });
   if (data) return Number(data.record.fields.n ?? 0);
   // Without a connection it is not known, and then the end is a good place.
   return error ? null : undefined;
+}
+
+/** The thread with the newest words that somebody has not read, while the driver
+ * says that there is one. */
+export function useNewThread(ref: string, some: boolean): string | undefined {
+  const { me } = useClient();
+  const all = useMark(some ? ref : null, 'threads');
+  const { records: marks } = useRecords(some ? ref : null, { kind: 'read', limit: 1000 });
+  const { records: roots } = useRecords(some && all !== undefined ? ref : null, newThreads(all ?? 0, me));
+  return useMemo(() => {
+    if (!some) return undefined;
+    const read = new Map(marks.map((one) => [one.id, one.fields]));
+    const root = roots.find((one) => read.get(one.id)?.follows !== false && Number(one.fields.last_n) > Number(read.get(one.id)?.n ?? 0));
+    // One they only follow, or marked as unread.
+    return (root ?? marks.find((one) => one.fields.back === true || one.fields.follows === true))?.id;
+  }, [some, marks, roots]);
 }
 
 /** Where somebody stopped reading when they came: the number to begin at, and

@@ -9,8 +9,6 @@
 .nb-remark > :not(.nb-face) { grid-column: 2; }
 .nb-remark-head { display: flex; align-items: baseline; gap: 7px; line-height: 24px; }
 .nb-remark-head .nb-ago { font-size: 12px; }
-.nb-remark-head small, .nb-said-head small { min-width: 0; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nb-remark-head > :is(b, .nb-ago), .nb-said-head > :is(b, time) { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-remark > small { margin-top: 3px; color: var(--muted); }
 .nb-remark q { justify-self: start; max-width: 100%; margin: 0 0 4px -6px; padding: 1px 6px; font-size: 13px; color: var(--muted); quotes: none; border-radius: 5px; background: var(--fill-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-remark .nb-status { font-size: 12px; margin-top: 3px; }
@@ -42,7 +40,7 @@
 .nb-thread-down > .nb-act { flex: none; border-radius: 16px; pointer-events: auto; animation: nb-notice 260ms var(--ease); }
 .nb-said-in { min-width: 0; }
 .nb-said-head { display: flex; align-items: baseline; gap: 7px; line-height: 20px; }
-.nb-said-head i { padding: 0 5px; border-radius: 5px; background: var(--fill-2); font-style: normal; font-size: 11px; line-height: 16px; color: var(--muted); }
+.nb-said-head i, .nb-remark-head i { padding: 0 5px; border-radius: 5px; background: var(--fill-2); font-style: normal; font-size: 11px; line-height: 16px; color: var(--muted); }
 .nb-said time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nb-said-time { justify-self: end; line-height: 21px; opacity: 0; font-size: 11px !important; }
 .nb-said:hover .nb-said-time { opacity: 1; }

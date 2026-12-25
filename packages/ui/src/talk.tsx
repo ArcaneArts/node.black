@@ -92,7 +92,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
       {talk.remarks.map((one) => (
         <div key={one.id} className="nb-remark">
           <FaceAt who={one.who} px={24} />
-          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <small>through {one.through}</small>}<Ago at={one.at} /></p>
+          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <i title={`${one.through} wrote this on the account of ${person(one.who).name}`}>{one.through}</i>}<Ago at={one.at} /></p>
           {one === first && talk.quote && <q>{talk.quote}</q>}
           <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}
@@ -111,8 +111,8 @@ export interface Message {
   /** The ID of a user, or `{ name, address }` for somebody without an account.
    * Never put a name where an ID goes: a stranger could be called `sam`. */
   who: Who;
-  /** The AI or script that wrote it on their account, by its name. It is said
-   * beside theirs, so nobody thinks they typed it. */
+  /** An AI wrote it on that person's account: what the AI is called. It stands
+   * where nobody can miss it. */
   through?: string | undefined;
   at: number;
   /** Text, or what the editor or a `Canvas` draws. */
@@ -264,7 +264,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
-        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' && <i>AI</i>}{address && address !== name && <small>{address}</small>}{message.through && <small>through {message.through}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
+        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{address && address !== name && <small>{address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
         <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>
         {message.state && <Status live={STATE[message.state]} />}
         {message.reactions && message.reactions.length > 0 && (

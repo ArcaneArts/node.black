@@ -2,7 +2,7 @@
 // and what to show when it cannot be opened. A driver fills the middle.
 
 import { type Entry, type Part, refInto, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
-import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
+import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
@@ -134,7 +134,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, title, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
+export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -142,6 +142,8 @@ export function NodeScreen({ node, at, title, back, main, tools, acts, panel, fo
   /** Shown instead of the path, in an app where the way to it is a list. Give it
    * a `back` to that list. */
   title?: string;
+  /** What stands before the title. */
+  lead?: Lead;
   back?: { to: string; name: string };
   /** The one thing people come here to do. */
   main?: ReactNode;
@@ -181,7 +183,7 @@ export function NodeScreen({ node, at, title, back, main, tools, acts, panel, fo
   });
   return (
     <Screen
-      path={path} suggest={suggest} {...(title !== undefined && { title })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
+      path={path} suggest={suggest} {...(title !== undefined && { title })} {...(lead && { lead })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}

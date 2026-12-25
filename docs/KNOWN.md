@@ -25,7 +25,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
-- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
@@ -239,6 +239,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- A device that was cut off by mistake has to be told again what to always sync.
+- A device that is never online again never hears that it was cut off, and keeps what it has.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.

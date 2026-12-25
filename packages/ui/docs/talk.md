@@ -22,6 +22,7 @@ Messages in the order they were written. `talk` for chat: close together, by day
 - **Give `onNewer` only while there is more below.** Without it the last message is the newest, and the thread stays at the end when one arrives. With it, a button leads to the newest and calls `onEnd`. `below` is the number on that button.
 - **`onRead`** gets the last message that was in sight while somebody was looking. Only ever later ones, and not more than twice a second.
 - `ref` gives `goTo(id)` and `goToEnd()`. A message that is not there yet is shown as soon as it is.
+- `through` on a message is the name of an AI that wrote it on that person's account. It stands beside the name, and never together with what they wrote themselves.
 - `note: true` on a message makes it a quiet line for something that happened: `{ who: 'lee', body: 'pushed 2 commits', note: true }`.
 - `signs` are the marks that take one press. Any other emoji is behind the button next to them.
 
