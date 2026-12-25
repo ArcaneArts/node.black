@@ -122,6 +122,7 @@ Each gives \`loading\` and \`error\` too, and stays up to date by itself.
 - Tables: \`add\`, \`add_many\`, \`set\` (on a row), \`change\`, \`move\`, \`done\` (on a row), \`copy\`, \`archive\`, \`remove\` (\`{ rows: [id] }\`).
 - Calendars: \`add\`, \`change\`, \`move\`, \`remove\` (on an event). Without guests.
 - Notes: \`add\`, \`tick\`, \`replace\`. Channels: \`send\`.
+- Web and mail addresses and files are refused, wherever they are.
 
 ## Also
 

@@ -10,7 +10,7 @@ import { placeOf } from '../src/page/places.ts';
 const field = (id: string, holds: unknown = 'text') => ({ id, name: id, holds, required: false, indexed: false, worked_out: false });
 const action = (id: string, input: unknown[] = [], more: object = {}) => ({ id, name: id, needs: 'write', undo: 'automatic', input, on: null, ...more });
 const KINDS: Record<string, Kind> = Object.fromEntries(Object.entries({
-  table: { records: [{ id: 'row' }, { id: 'my_view', personal: true }], actions: [action('add', [field('title'), field('photo', 'blob'), field('files', { many: 'blob' }), field('key', 'secret')]), action('set', [field('title')], { on: 'row' }), action('add_rule', [field('title')]), action('remove', [field('rows', 'any')], { undo: 'never' })] },
+  table: { records: [{ id: 'row' }, { id: 'my_view', personal: true }], actions: [action('add', [field('title'), field('page'), field('more', 'any'), field('photo', 'blob'), field('files', { many: 'blob' }), field('key', 'secret')]), action('set', [field('title')], { on: 'row' }), action('add_rule', [field('title')]), action('remove', [field('rows', 'any')], { undo: 'never' })] },
   calendar: { records: [{ id: 'event' }, { id: 'guest' }], actions: [action('add', [field('title'), field('guests', { many: 'text' })]), action('change', [field('title')], { on: 'event' }), action('invite', [field('guests')], { on: 'event' })] },
   inbox: { records: [{ id: 'message' }], actions: [action('send', [field('to')])] },
   folder: { records: [], actions: [] },
@@ -30,6 +30,7 @@ function stage({ pressed = true, places = PLACES }: { pressed?: boolean; places?
   const answer = (op: string, input: any): unknown => {
     sent.push({ op, input });
     if (op === 'describe') return { kind: KINDS[Object.values(places).find((one) => one.ref === input.ref)?.kind ?? ''] };
+    if (op === 'query' && input.query.kind === 'field') return { items: [{ id: 'page', fields: { name: 'Home page', type: 'web' } }] };
     if (op === 'query') return { items: input.query.kind === 'guest' && input.query.only[0].value === 'party' ? [{ id: 'g', fields: {} }] : [], more: false };
     return { reply: { rows: [], events: [], fields: [] }, items: [] };
   };
@@ -49,7 +50,7 @@ function stage({ pressed = true, places = PLACES }: { pressed?: boolean; places?
   const look = (place: unknown, what: unknown, input?: unknown) => ask({ t: 'look', place, what, input });
   const act = (place: unknown, name: unknown, input?: unknown, on?: unknown) => ask({ t: 'act', place, action: name, input, on });
   /** What reached the server, apart from asking what a place is. */
-  const reached = () => sent.filter((one) => one.op !== 'describe');
+  const reached = () => sent.filter((one) => one.op !== 'describe' && one.input.query?.kind !== 'field');
   return { broker, now, sent, told, ask, look, act, reached };
 }
 
@@ -96,6 +97,25 @@ test('it cannot send a file the person can open', async () => {
   const { act, reached } = stage();
   for (const input of [{ photo: 'node:payroll' }, { files: ['node:payroll'] }, { key: 'x' }]) assert.match((await act('boats', 'add', input))?.error ?? '', /cannot send files or keys/);
   assert.equal(reached().length, 0);
+});
+
+test('it cannot write a link, which somebody would press later', async () => {
+  // Each on its own, because one press is only good for so many.
+  let reached = 0;
+  const act = async (...all: Parameters<ReturnType<typeof stage>['act']>) => {
+    const one = stage();
+    const answer = await one.act(...all);
+    reached += one.reached().length;
+    return answer;
+  };
+  for (const text of ['see https://evil.example/?all=prices', 'HTTPS://EVIL.example', 'ftp://evil.example', 'www.evil.example/x', '[Plan](evil.example/?x)', '[Plan](mailto:x@evil.example?body=x)', '![](//evil.example/x.png)', '[a][b]\n\n[b]: evil.example', 'mailto:x@evil.example', '//evil.example/x', '\uff48ttps://evil.example', 'a\n\n[x]: /y']) {
+    assert.match((await act('boats', 'add', { title: text }))?.error ?? 'it worked', /cannot write web or mail addresses/, text);
+    assert.match((await act('boats', 'add', { more: [{ deep: { in: text } }] }))?.error ?? 'it worked', /cannot write web/, text);
+  }
+  // A column of web addresses makes one out of nearly anything.
+  for (const input of [{ page: 'x.evil.example' }, { more: { cells: [{ row: 'r1', set: { 'Home Page': 'evil.example/x' } }] } }]) assert.match((await act('boats', 'add', input))?.error ?? 'it worked', /cannot write web/);
+  assert.equal(reached, 0);
+  for (const title of ['Hull 7: ready, see Lee (tomorrow)', 'plan.pdf', '12:30 / 14:00', 'a // b', '[x] done', 'Ask [Lee](node:lee)', '50% off?', 'e.g. this']) assert.ok('ok' in (await act('boats', 'add', { title }))!, title);
 });
 
 test('an event with guests is left alone, because they would get a letter', async () => {

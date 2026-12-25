@@ -29,7 +29,7 @@ the page of node.black     asks the person, checks every request, asks the serve
 4. **What it wants is a request with a name**, such as "rows of `boats`". The page puts the real request together itself, from [a list of what is allowed](web/src/kit/plan.ts), and only for places the person agreed to.
 5. **The server is asked as the person**, so an app never has more than whoever looks at it.
 
-What an app never gets, whoever agrees: mail, private messages, other apps, somebody else's own folder, the whole tree, access and sharing, accounts, keys, files as attachments, and guests of an event, because they would get a letter.
+What an app never gets, whoever agrees: mail, private messages, other apps, somebody else's own folder, the whole tree, access and sharing, accounts, keys, files as attachments, and guests of an event, because they would get a letter. It also cannot write a web or mail address anywhere, because a link carries whatever is in it to wherever it leads, once somebody presses it.
 
 `pnpm --dir drivers/applet/web check` lets hostile apps loose in real browsers. Each lock is tried alone: an app against both, and a worker that somebody took over against the policy only. The same attacks first run without any lock and have to get out, or the test does not count.
 

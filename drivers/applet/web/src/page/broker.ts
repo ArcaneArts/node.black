@@ -132,13 +132,21 @@ export class Broker {
     }
     if (now - this.#pressedAt > PRESS) throw new No('An app can only change something right after somebody pressed something in it.');
     if ((this.#changes += 1) > MOST_CHANGES) throw new No('This is too much for one press. There is `add_many` for several rows.');
-    const request = doIn(place, await this.#kind(place), action, input, on);
+    const [kind, links] = await Promise.all([this.#kind(place), this.#links(place)]);
+    const request = doIn(place, kind, action, input, on, links);
     if (tellsGuests(place, String(action))) await this.#noGuests(place, String(on));
     if (this.#closed) return;
     const doing = this.#it.client.do('call', request.input as Input<'call'>, { quiet: true });
     const { reply } = (await doing.done) as Answer<'call'>;
     this.#it.onChanged?.(place, doing.undo);
     this.#tell(id, { ok: reply ?? null });
+  }
+
+  /** The columns of a table whose values are links, by ID and by name. */
+  async #links(place: Place): Promise<ReadonlySet<string>> {
+    if (place.kind !== 'table') return new Set();
+    const { items } = await this.#it.client.ask('query', { ref: place.ref, query: { kind: 'field', only: [{ field: 'type', is: 'one_of', value: ['web', 'email', 'phone'] }], sort: [], limit: 1000, after: null } } as unknown as Input<'query'>) as unknown as { items: { id: string; fields: { name?: unknown } }[] };
+    return new Set(items.flatMap((one) => [one.id, String(one.fields.name ?? '')]).map((one) => one.trim().toLowerCase()));
   }
 
   /** Whoever is a guest of an event hears when it changes, also by mail. So a new

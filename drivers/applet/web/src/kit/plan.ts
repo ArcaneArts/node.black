@@ -79,11 +79,26 @@ export function lookIn(place: Place, what: string, given: unknown): Request {
   }
 }
 
+/** What some page of ours would turn into a link: an address written out, one in
+ * Markdown that leads out of node.black, and one without its beginning. Somebody
+ * who presses a link sends everything in it to wherever it leads. */
+const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\btel:|\]\s*\((?!\s*<?node:)|\]\s*\[|^\s*\[[^\]]*\]:|(?:^|[\s(<"'])\/\/[\w-]+\./im;
+
+/** Whether there is a link anywhere in what an app wants to write, or a value for
+ * a column whose values are links. */
+export function hasLink(value: unknown, columns: ReadonlySet<string> = new Set()): boolean {
+  if (typeof value === 'string') return LINK.test(value.normalize('NFKC'));
+  if (Array.isArray(value)) return value.some((one) => hasLink(one, columns));
+  if (typeof value !== 'object' || value === null) return false;
+  return Object.entries(value).some(([name, one]) => LINK.test(name) || (columns.has(name.trim().toLowerCase()) && one !== null && one !== '') || hasLink(one, columns));
+}
+
 const inside = (holds: Holds): Holds => (typeof holds === 'object' && 'many' in holds ? inside(holds.many) : holds);
 
 /** What it takes to change something in a place. `kind` is what the node says of
- * itself right now, with the columns people gave a table. */
-export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, on: unknown): Request {
+ * itself right now, with the columns people gave a table, and `links` are those
+ * columns that hold addresses, by ID and by name. */
+export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, on: unknown, links?: ReadonlySet<string>): Request {
   if (place.may !== 'write') throw new No('The app was only given Read here.');
   const all = Object.hasOwn(ACTIONS, place.kind) ? (ACTIONS[place.kind] as readonly string[]) : [];
   if (all.length === 0) throw new No(`An app can read a ${place.kind} and not change it.`);
@@ -103,6 +118,7 @@ export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, 
     input[name] = value;
   }
   if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one change.');
+  if (hasLink(input, links)) throw new No('An app cannot write web or mail addresses, because a link can carry something out.');
   if (on !== undefined && on !== null && typeof on !== 'string') throw new No('`on` is the ID of one thing.');
   if (def.on && !on) throw new No(`Say which ${def.on}, by its ID, after the input.`);
   return { op: 'call', input: { ref: place.ref, action, input, ...(def.on && { on }) } };

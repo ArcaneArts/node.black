@@ -291,7 +291,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - History says who pressed the button, and not that it was in an app.
 - What somebody agreed to is kept on that device. On another one they are asked again.
 - An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
-- An app cannot show pictures, write files, or have guests in an event.
+- An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
 - Not in the desktop and phone apps yet. There the frame needs an address of its own.
 
 ## Sync
