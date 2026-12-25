@@ -137,6 +137,85 @@ export const FILE: Check[] = [
     },
   },
   {
+    name: 'file: a comment put on a picture that is still zooming lands where it was pressed', at: HERO, on: desktop,
+    async run(page) {
+      await shown(page);
+      // What was under the mouse when it went down, as it was drawn right then.
+      await page.evaluate(() => addEventListener('pointerdown', (e) => {
+        const box = document.querySelector('.nb-picture-frame:not([data-side])')!.getBoundingClientRect();
+        Object.assign(window, { pressed: [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height, box.width] });
+      }, true));
+      for (const key of ['+', '+', '-']) {
+        await page.getByRole('button', { name: 'Point at a spot in the picture' }).click();
+        await page.getByText('Click the spot you mean').waitFor();
+        const { x, y, width, height } = await boxOf(page, '.nb-picture');
+        await page.mouse.move(x + width * 0.62, y + height * 0.4);
+        const before = (await picture(page).boundingBox())?.width ?? 0;
+        await page.keyboard.press(key);
+        await page.mouse.down();
+        await page.mouse.up();
+        await page.waitForTimeout(700);
+        const got = await page.evaluate(() => {
+          const frame = document.querySelector('.nb-picture-frame:not([data-side])')!.getBoundingClientRect();
+          const pin = document.querySelector('.nb-pin[data-draft]')!.getBoundingClientRect();
+          const { pressed } = window as unknown as { pressed: [number, number, number] };
+          return { pressed, pin: [(pin.left - frame.left) / frame.width, (pin.bottom - frame.top) / frame.height], after: frame.width };
+        });
+        // It was on its way, or this would show nothing.
+        must(Math.abs(got.pressed[2] - got.after) > 1 || Math.abs(before - got.after) < 1, 'the picture was not moving any more');
+        for (const i of [0, 1]) must(Math.abs((got.pin[i] ?? 0) - (got.pressed[i] ?? 0)) < 0.004, `after ${key} it is at ${got.pin}, and ${got.pressed} was pressed`);
+        await page.getByRole('button', { name: 'Not about this' }).click();
+      }
+    },
+  },
+  ...[1, 2].map((deviceScaleFactor): Check => ({
+    name: `file: a texture is sharp and a photo is smooth, at ${deviceScaleFactor}x`, at: '/at/projects/api', on: { ...desktop, ...still, deviceScaleFactor },
+    async run(page) {
+      const data = await page.evaluateHandle(async () => {
+        const all = new DataTransfer();
+        const draw = async (name: string, wide: number, high: number, at: (x: number, y: number) => string) => {
+          const canvas = document.createElement('canvas');
+          [canvas.width, canvas.height] = [wide, high];
+          const on = canvas.getContext('2d')!;
+          for (let x = 0; x < wide; x++) for (let y = 0; y < high; y++) { on.fillStyle = at(x, y); on.fillRect(x, y, 1, 1); }
+          all.items.add(new File([await new Promise<Blob>((resolve) => canvas.toBlob((png) => resolve(png!)))], name, { type: 'image/png' }));
+        };
+        // Black beside white, so anything between them was made up.
+        const board = (x: number, y: number) => ((x + y) % 2 ? '#fff' : '#000');
+        await draw('texture.png', 16, 16, board);
+        await draw('sheet.png', 256, 128, board);
+        return all;
+      });
+      await page.locator('[role=rowgroup]').waitFor();
+      await page.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+      /** How much of what is on the screen is neither black nor white. */
+      const gray = async () => {
+        const shot = await picture(page).screenshot();
+        return page.evaluate(async (png) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const on = canvas.getContext('2d')!;
+          on.drawImage(image, 0, 0);
+          // The corners are round.
+          const [w, h] = [image.width, image.height];
+          const { data: all } = on.getImageData(w * 0.1, h * 0.1, w * 0.8, h * 0.8);
+          let between = 0;
+          for (let i = 0; i < all.length; i += 4) if ((all[i] ?? 0) > 40 && (all[i] ?? 0) < 215) between += 1;
+          return between / (all.length / 4);
+        }, shot.toString('base64'));
+      };
+      for (const name of ['texture.png', 'sheet.png']) {
+        await page.getByRole('row').filter({ hasText: name }).dblclick();
+        await shown(page);
+        await page.waitForTimeout(300);
+        const part = await gray();
+        must(part < 0.02, `${Math.round(part * 100)}% of ${name} is blurred`);
+        await page.goBack();
+      }
+    },
+  })),
+  {
     name: 'file: zooming keeps the point under the mouse, and pins on their spot', at: HERO, on: { ...desktop, ...still },
     async run(page) {
       await shown(page);

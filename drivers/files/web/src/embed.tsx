@@ -8,7 +8,7 @@ import { lazy, Suspense } from 'react';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
 import { Player } from './player.tsx';
-import { isPacked, whatIs, writtenAs } from './what.ts';
+import { draws, isPacked, whatIs, writtenAs } from './what.ts';
 
 /** pdf.js is large, and only for this. */
 const PdfPage = lazy(() => import('./pdf-page.tsx'));
@@ -33,7 +33,7 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
   if (node.holds_nodes) return <Contents of={of} folder={node.ref} holder={holder} />;
   switch (what) {
     case 'picture':
-      return <EmbedPicture src={src} name={node.name} to={of.to} instead={<Embed {...of} />} />;
+      return <EmbedPicture src={draws(node.name) ? src : client.wire.address({ ref: `${node.ref}/preview.jpg` })} name={node.name} to={of.to} instead={<Embed {...of} />} />;
     case 'sound':
       return <Embed {...of}><Player src={src} name={node.name} sound /></Embed>;
     case 'video':
