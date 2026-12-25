@@ -207,7 +207,7 @@ impl Inner {
                 also,
                 undo,
             } = vetted.map_err(trouble)?;
-            if me.only_looks() && noticed {
+            if me.only_looks() && (noticed || !eyes.typed().is_empty()) {
                 let needs = Level::Write;
                 return Err(trouble(Error::NoAccess { needs }));
             }
