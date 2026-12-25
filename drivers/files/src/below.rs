@@ -10,6 +10,8 @@ const TEXT: &str = "text.md";
 const ABOUT: &str = "about.json";
 const INSIDE: &str = "inside";
 const SMALL: &str = "small.jpg";
+/// How many rows of a table are given at a time.
+const ROWS: usize = 100;
 /// The longest side of a small copy, enough for a large tile on a sharp screen.
 const SIDE: u32 = 640;
 /// The largest file that is taken apart because somebody looks.
@@ -71,6 +73,17 @@ impl Files {
             return Err(Error::not_found(at));
         }
         let name = &cx.node.name;
+        if let Some((sheet, from)) = rows(at) {
+            let mut held = self.room.read(cx, LARGEST).await?;
+            let (file, all) = (std::mem::take(&mut held.bytes), held.all);
+            let kind = self.reader.kind(&file, name).await?;
+            if file.is_empty() || !is_table(&kind) {
+                return Err(Error::not_found(at));
+            }
+            whole(all)?;
+            let grid = self.reader.grid(file, sheet, from, ROWS).await?;
+            return Ok(Body::of(json!(grid).to_string()));
+        }
         match at {
             TEXT => {
                 let mut held = self.room.read(cx, LARGEST).await?;
@@ -162,6 +175,18 @@ fn has_text(kind: &Kind) -> bool {
         kind.group,
         Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Rtf | Group::Other
     )
+}
+
+/// Whether it has rows and columns.
+fn is_table(kind: &Kind) -> bool {
+    kind.group == Group::Table
+        || (kind.group == Group::Office && kind.media.contains("spreadsheet"))
+}
+
+/// `table/2/300`: the third sheet, from its row 300. Both count from 0.
+fn rows(at: &str) -> Option<(usize, usize)> {
+    let (sheet, from) = at.strip_prefix("table/")?.split_once('/')?;
+    Some((sheet.parse().ok()?, from.parse().ok()?))
 }
 
 /// The part of a path that is inside the archive.

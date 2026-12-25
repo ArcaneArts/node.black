@@ -114,6 +114,36 @@ async fn a_file_can_be_read_as_markdown() {
     assert_eq!(read(&empty, "text.md").await.unwrap(), "");
 }
 
+#[tokio::test]
+async fn a_table_is_given_page_by_page() {
+    let lines = (1..=250).map(|n| format!("{n},Tern {n}\n"));
+    let rig = file(format!("No,Boat\n{}", lines.collect::<String>()).as_bytes()).await;
+    // The name says that it is a table.
+    let named = |name: &str| {
+        let mut cx = rig.cx("sam", Level::Read);
+        cx.node.name = name.into();
+        cx
+    };
+    let csv = named("boats.csv");
+    let page = async |cx: &Cx, at: &str| -> Result<Value> {
+        let mut body = Files::default().read(cx, at).await?;
+        let mut out = Vec::new();
+        body.from.read_to_end(&mut out).await.unwrap();
+        Ok(serde_json::from_slice(&out).unwrap())
+    };
+    let found = page(&csv, "table/0/200").await.unwrap();
+    assert_eq!(
+        (&found["total"], &found["head"]),
+        (&json!(251), &json!(true))
+    );
+    assert_eq!(found["rows"].as_array().unwrap().len(), 51);
+    assert_eq!(found["rows"][50], json!(["250", "Tern 250"]));
+    for wrong in ["table/1/0", "table/0", "table/0/-1", "table/a/0", "table"] {
+        assert!(page(&csv, wrong).await.is_err(), "{wrong}");
+    }
+    assert!(page(&named("boats.txt"), "table/0/0").await.is_err());
+}
+
 /// A tar with these files.
 fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();

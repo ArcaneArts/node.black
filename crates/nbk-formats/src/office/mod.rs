@@ -11,7 +11,7 @@ mod xlsx;
 mod xml;
 
 use crate::archive::zip::Zip;
-use crate::doc::{Block, Document};
+use crate::doc::{Block, Document, Table};
 use crate::source::ReadSeek;
 use crate::{Error, Result};
 use std::collections::HashMap;
@@ -23,10 +23,34 @@ const PART: u64 = 200 << 20;
 /// An open office file.
 struct Package<R>(Zip<R>);
 
+/// Whether the cells of a sheet stay where they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Places {
+    /// Long gaps and empty first columns go, which reads better.
+    Free,
+    /// `B12` stays `B12`.
+    Kept,
+}
+
+/// The sheets of a spreadsheet, by name, with every cell where it is in the
+/// file. And whether something was left out because there is too much.
+pub fn sheets(file: impl ReadSeek) -> Result<(Vec<(String, Table)>, bool)> {
+    let found = any(file, Places::Kept)?;
+    let mut out: Vec<(String, Table)> = Vec::new();
+    for block in found.blocks {
+        match (block, out.last_mut()) {
+            (Block::Part(name), _) => out.push((name, Table::default())),
+            (Block::Table(table), Some((_, last))) => *last = table,
+            _ => {}
+        }
+    }
+    Ok((out, found.cut))
+}
+
 /// Reads any of these files into a [`Document`]. What it is comes from what is
 /// inside, and not from its name.
 pub fn read(file: impl ReadSeek) -> Result<Document> {
-    let mut found = any(file)?;
+    let mut found = any(file, Places::Free)?;
     found.blocks = tidy(found.blocks);
     Ok(found)
 }
@@ -75,10 +99,10 @@ fn tick(letter: char) -> Option<bool> {
     }
 }
 
-fn any(file: impl ReadSeek) -> Result<Document> {
+fn any(file: impl ReadSeek, places: Places) -> Result<Document> {
     let mut package = Package(Zip::open(file)?);
     if package.0.find("mimetype").is_some() && package.0.find("content.xml").is_some() {
-        return odf::read(&mut package);
+        return odf::read(&mut package, places);
     }
     let main = package.linked("", "officeDocument")?.into_iter().next();
     let main = main.or_else(|| {
@@ -99,7 +123,7 @@ fn any(file: impl ReadSeek) -> Result<Document> {
         if let Piece::Start(tag) = piece {
             return match tag.name.as_str() {
                 "document" => docx::read(&mut package, &main, &text),
-                "workbook" => xlsx::read(&mut package, &main, &text),
+                "workbook" => xlsx::read(&mut package, &main, &text, places),
                 "presentation" => pptx::read(&mut package, &main, &text),
                 _ => Err(Error::unsupported("this kind of office file")),
             };

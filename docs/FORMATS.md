@@ -43,6 +43,7 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
 | `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+| `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
 
@@ -72,6 +73,7 @@ They are zip files with XML inside, and we read that ourselves. This is for read
 
 - Numbers in a sheet look as they do in Excel where it matters: days, times and percent. Other formats, such as money, show the plain number. Formulas show their last result.
 - A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
+- As a document, long gaps and empty first columns are left out. As a table on the screen, every cell stays where it is, so `B12` is also `B12` in Excel.
 - Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
 - Deleted text that Word still keeps is left out. Added text is there.
 

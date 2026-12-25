@@ -93,6 +93,10 @@ questions! {
     table(from: usize, most: usize) -> table::Rows {
         |file, limits| table::read(&file.bytes(limits.input)?, from, most)
     }
+    /// See [`table::grid`].
+    grid(sheet: usize, from: usize, most: usize) -> table::Grid {
+        |file, _limits| table::grid(file, sheet, from, most)
+    }
 
     /// See [`photo::read`].
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }

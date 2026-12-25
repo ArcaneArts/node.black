@@ -228,6 +228,7 @@ fn every_reader_survives_damaged_files() {
                 // Damaged before it is packed, or the sums would stop it early.
                 mutate(name, &[good.as_bytes()], &words, |text| {
                     let file = pack(&String::from_utf8_lossy(text));
+                    let _ = crate::table::grid(file.clone().into(), 0, 0, 5);
                     if let Ok(found) = crate::office::read(std::io::Cursor::new(file)) {
                         let _ = (found.markdown(), found.text());
                     }
@@ -316,7 +317,7 @@ fn every_reader_survives_damaged_files() {
                 &[b"Name;Price\n\"a;\"\"b\"\"\";1,5\nc;2\n"],
                 &words,
                 |file| {
-                    let _ = crate::table::read(file, 1, 2);
+                    let _ = crate::table::grid(file.into(), 0, 1, 2);
                     let _ = crate::markdown::read(file.into(), "a.csv");
                 },
             );

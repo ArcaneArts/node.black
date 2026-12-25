@@ -1,7 +1,7 @@
 use super::archive::{tar, zip};
 use crate::kind::{Group, of};
 use crate::table::{Rows, read};
-use crate::{Error, Source, html, markdown};
+use crate::{Error, Source, html, markdown, table};
 use std::io::Cursor;
 
 #[test]
@@ -183,6 +183,26 @@ fn finds_out_how_a_table_is_written() {
     assert_eq!(
         (old.encoding.as_str(), cells(&old)[0][0]),
         ("windows-1252", "Café")
+    );
+}
+
+#[test]
+fn a_page_of_a_table_is_never_too_large_to_send() {
+    let long = "\u{1}é\"".repeat(9_000);
+    let line = vec![format!("\"{}\"", long.replace('"', "\"\"")); 40].join(",");
+    let wide = ["x"; 3000].join(",");
+    let file = format!("{}\n{wide}\n", vec![line; 99].join("\n"));
+    let found = table::grid(file.into_bytes().into(), 0, 0, 100).unwrap();
+    assert_eq!((found.total, found.columns, found.cut), (100, 1000, true));
+    assert_eq!((found.rows[0].len(), found.rows[99].len()), (40, 1000));
+    assert!(found.rows[0][0].ends_with('…') && found.rows[0][0].len() > 20);
+    assert_eq!(found.rows[99][999], "x");
+    assert!(serde_json::to_vec(&found).unwrap().len() < 1 << 20);
+    // One that fits is not touched.
+    let short = table::grid(b"a;b\n1;2\n3;4\n".to_vec().into(), 0, 1, 1).unwrap();
+    assert_eq!(
+        (short.head, short.total, short.rows),
+        (true, 3, vec![vec!["1".into(), "2".into()]])
     );
 }
 
