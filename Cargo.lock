@@ -2069,7 +2069,6 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
- "nbk-search",
  "nbk-server",
  "nbk-store",
  "nbk-table",

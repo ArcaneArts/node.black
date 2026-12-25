@@ -5,7 +5,6 @@ use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
-use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
@@ -110,11 +109,6 @@ impl Serve {
             trouble: Arc::new(|text| eprintln!("nbk: {text}")),
         });
         let tree = tree.map_err(|e| e.to_string())?;
-        // Without it everything else still works, so a problem here ends nothing.
-        match Index::open(&folder.join("search.db")) {
-            Ok(index) => tree.search_with(index).map_err(|e| e.to_string())?,
-            Err(e) => eprintln!("nbk: searching does not work: {e}"),
-        }
         let first = self.first(&tree).await?;
 
         let settings = Settings {
@@ -122,15 +116,13 @@ impl Serve {
             uploads: folder.join("uploads"),
             web,
         };
-        let tending = tree.clone();
         let tree = Arc::new(tree);
         let door = Door::new(tree.clone(), tree, settings);
         let door = door.map_err(|e| format!("{}: {e}", folder.display()))?;
         self.greet(at, &folder, first.as_deref())?;
-        tokio::select! {
-            done = nbk_server::serve(listener, door, end()) => done.map_err(|e| e.to_string()),
-            () = tending.tend() => Err("it stopped looking after itself".into()),
-        }
+        nbk_server::serve(listener, door, end())
+            .await
+            .map_err(|e| e.to_string())
     }
 
     /// The code for the first person, as long as nobody has signed in yet. The
