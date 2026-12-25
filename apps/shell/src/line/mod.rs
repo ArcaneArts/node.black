@@ -276,7 +276,7 @@ pub(crate) async fn run(
 const FRAME: &str = "/frames/applet.html";
 /// The same as `LOCKED` in `crates/nbk-server/src/web.rs`, apart from who may show it: here the page
 /// around it has another address.
-const LOCKED: &str = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; \
+const LOCKED: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; \
     worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; \
     frame-ancestors tauri: http://tauri.localhost https://tauri.localhost";
 
