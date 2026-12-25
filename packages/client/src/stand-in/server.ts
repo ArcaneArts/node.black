@@ -2,7 +2,8 @@
 // follows the same rules for access, names and revisions as `nbk-core`. What it
 // leaves out says so with "unsupported".
 
-import type { Access, Answer, Change, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import { openedIn, type PlayedConnection } from './accounts.ts';
+import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -16,6 +17,8 @@ export interface Seed {
   parent: string | null;
   by?: string | undefined;
   at?: number | undefined;
+  /** When it was made, if that was long before it last changed. */
+  made?: number | undefined;
   bytes?: number | undefined;
   text?: string | undefined;
   /** Where a browser finds its contents. */
@@ -60,6 +63,8 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
+  /** What acts as somebody: AIs, scripts and devices. */
+  connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
   inside?: (id: string) => readonly Seed[] | undefined;
 }
@@ -85,6 +90,7 @@ interface Node {
   shares: Map<string, Share>;
   limited: boolean;
   avatar: boolean;
+  off?: boolean;
   called: string | undefined;
   link: string | undefined;
   trashed: { by: string; at: number } | undefined;
@@ -123,13 +129,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const kinds = new Map<string, { kind: Kind; driver: PlayedDriver }>();
   for (const driver of world.drivers) for (const kind of driver.manifest.kinds) kinds.set(kind.id, { kind, driver });
   const threads = new Map<string, Thread[]>();
-  const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string }[] = [];
+  const log: { it: Happened; request: string | undefined; undo: (() => void) | undefined; touches: string; who: string; since?: { who: string; at: number } | null }[] = [];
   const answered = new Map<string, unknown>();
   const notices: (Notice & { to: string })[] = [];
   const present = new Map<string, Present[]>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
   const askedAccess = new Map<string, Access['asked']>();
+  const connections = (world.connections ?? []).map((one) => ({ ...one }));
+  /** Through which connection a change was made, by its number. */
+  const through = new Map<number, string>();
   const asked = new Map<OpId, number>();
   let change = 0;
   let made = 0;
@@ -140,7 +149,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const versions = seed.versions?.map((one, i): Version => ({ rev: i + 1, by: one.by, at: one.at, text: one.text, picture: one.picture, bytes: one.bytes ?? seed.bytes }))
       ?? [{ rev: 1, by: seed.by ?? me, at, text: seed.text, picture: seed.picture, bytes: seed.bytes ?? (seed.text === undefined ? undefined : new TextEncoder().encode(seed.text).length) }];
     const node: Node = {
-      id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
+      id: seed.id, name: seed.name, kind: seed.kind, parent: seed.parent, made: seed.made ?? versions[0]?.at ?? at, changed: at, by: seed.by ?? me, rev: versions.length, inside: seed.records ? 1 : 0,
       shares: new Map(Object.entries(seed.shares ?? {})), limited: seed.limited ?? false, avatar: seed.avatar ?? false, called: seed.called, link: undefined, trashed: undefined,
       records: new Map((seed.records ?? []).map((one) => [`${one.kind}/${one.id}`, one])), versions, settings: seed.settings ?? {}, lists: seed.lists, quota: seed.quota ?? null, status: seed.status ?? { health: 'fine', stats: [] },
     };
@@ -372,7 +381,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
     return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
   };
-  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: 'on', picture: null, made: node.made });
+  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.off ? 'off' : 'on', picture: null, made: node.made });
   const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
 
   const apply = (node: Node, changes: readonly Change[]): (() => void) => {
@@ -395,21 +404,44 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const out: Answer<'undo'> = { changes: [], by: [], skipped: [] };
     for (const one of picked.toSorted((a, b) => (b.it.change ?? 0) - (a.it.change ?? 0))) {
       const number = one.it.change ?? 0;
-      const since = log.find((later) => (later.it.change ?? 0) > number && later.touches === one.touches && later.who !== one.who && later.it.what === one.it.what);
+      const since = one.since !== undefined ? (one.since && { it: { who: whoIs(one.since.who), at: one.since.at } }) : log.find((later) => (later.it.change ?? 0) > number && later.touches === one.touches && later.who !== one.who && later.it.what === one.it.what);
       const skip = (why: Answer<'undo'>['skipped'][number]['why']) => out.skipped.push({ change: number, ref: one.it.ref, name: one.it.name, why });
       if (since) skip({ why: 'changed_since', who: since.it.who, at: since.it.at });
       else if (!one.undo) skip({ why: 'cannot_be_undone' });
       else {
         out.changes.push(number);
         if (preview) continue;
-        one.undo();
+        const { undo } = one;
+        undo();
         one.undo = undefined;
         one.it.can_undo = false;
         const node = nodes.get(one.touches);
-        if (node) out.by.push(did(node, one.it.what, 'undid a change'));
+        // What a connection did never happened, so it is easy to put back.
+        const back = one.since === undefined ? undefined : () => { one.undo = undo; one.it.can_undo = true; };
+        if (node) out.by.push(did(node, one.it.what, 'undid a change', {}, back));
       }
     }
     return out;
+  };
+
+  const connectionOf = (one: PlayedConnection): Connection => ({ id: one.id, kind: one.kind, name: one.name, user: userName(one.user), made: one.made, made_by: userName(one.by), used: one.used, until: one.until ?? null, on: one.on, limits: { level: one.level, only: one.only } });
+  /** Whoever may look after an account: that user, and the Admins of its node. */
+  const looksAfter = (user: string): Node => {
+    const node = nodes.get(user) ?? [...nodes.values()].find((one) => one.kind === 'user' && one.name === user);
+    if (!node || node.kind !== 'user') return fail({ error: 'not_found', what: user });
+    const users = node.parent;
+    if (node.id !== caller && reach(node.id, caller) < 3 && (users === null || reach(users, caller) < 3)) return fail({ error: 'no_access', needs: 'admin' });
+    return node;
+  };
+  const played = (id: string): PlayedConnection => {
+    const one = connections.find((each) => each.id === id) ?? fail({ error: 'not_found', what: id });
+    looksAfter(one.user);
+    return one;
+  };
+  const crumbsOf = (id: string) => {
+    const way = [...chain(id)];
+    const from = way.findIndex((one) => levelOf(one.id) !== null);
+    return from < 0 ? [] : way.slice(from).map(crumb);
   };
 
   /** Every operation it knows, by name. */
@@ -505,7 +537,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return {};
     },
     get_settings: ({ ref }) => {
-      const node = need(ref, 'read');
+      const node = find1(ref);
+      if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
+      else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, own: node.settings };
     },
     set_settings: ({ ref, own }) => {
@@ -636,18 +670,58 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }
       return page(log.filter((one) => one.touches === node.id && (partOf(ref).kind === 'node' || one.it.ref === ref)).map((one) => one.it).toReversed(), after, limit);
     },
-    activity: ({ under, user, after, limit }) => {
+    activity: ({ under, user, after, limit, through: by }) => {
       const id = under ? find1(under).id : undefined;
-      return page(log.filter((one) => levelOf(one.touches) !== null && (!user || one.who === user) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+      return page(log.filter((one) => levelOf(one.touches) !== null && (!user || one.who === user) && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+    },
+    connections: ({ user }) => connections.filter((one) => one.user === looksAfter(user ?? caller).id).map(connectionOf),
+    connect: ({ name, kind, level, only, until, user }) => {
+      const on = looksAfter(user ?? caller);
+      const one: PlayedConnection = { id: `with${(made += 1)}`, user: on.id, name, kind, by: caller, level: level === 'admin' && kind !== 'device' ? 'write' : level, only: only?.map((each) => find1(each).id) ?? null, made: now(), used: null, on: true, until: until ?? null };
+      connections.push(one);
+      did(on, 'account', 'connected {name}', { name }, () => { one.on = false; });
+      return { connection: connectionOf(one), key: `nbk_${'4mT9wQzL7vXc2RkEo8JhYs5BnAf3UdPg'}` };
+    },
+    set_connection: ({ id, name, level, only, on }) => {
+      const one = played(id);
+      const was = { ...one };
+      if (name) one.name = name;
+      if (level) one.level = level;
+      if (only !== undefined) one.only = only?.map((each) => find1(each).id) ?? null;
+      if (on !== undefined && on !== null) one.on = on;
+      did(nodes.get(one.user) as Node, 'account', one.on === was.on ? 'changed what {name} may do' : one.on ? 'let {name} back in' : 'cut off {name}', { name: one.name }, () => Object.assign(one, was));
+      return connectionOf(one);
+    },
+    opened_by: ({ user, through: by, since, after, limit }) => {
+      const on = looksAfter(user ?? caller);
+      const all = connections.filter((one) => one.user === on.id && (!by || one.id === by)).flatMap((one) => openedIn(one, now()).map((each) => ({
+        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, who: whoIs(one.user, one.name),
+        ref: refOf([...nodes.values()].find((node) => node.parent === each.in && node.name === each.name)?.id ?? each.in),
+        ...(nodes.has(each.in) && { above: crumbsOf(each.in) }),
+      }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
+      return page(all, after, limit);
+    },
+    turn_user: ({ user, on }) => {
+      const node = looksAfter(user);
+      node.off = !on;
+      did(node, 'account', on ? 'turned the account on' : 'turned the account off', {}, () => { node.off = on; });
+      return userOf(node);
+    },
+    set_quota: ({ ref, bytes }) => {
+      const node = find1(ref);
+      if (node.parent === null || reach(node.parent, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      const was = node.quota;
+      node.quota = bytes ?? null;
+      did(node, 'settings', 'changed the quota', {}, () => { node.quota = was; });
+      return { rev: node.rev, quota: node.quota, own: node.settings };
     },
     undo: (input) => {
-      const { changes, preview } = input;
-      const { requests = [] } = input as { requests?: string[] };
+      const { changes = [], requests = [], preview } = input;
       return undoAll(log.filter((one) => changes.includes(one.it.change ?? -1) || (one.request !== undefined && requests.includes(one.request))), preview ?? false);
     },
-    undo_since: ({ since, user, under, preview }) => {
+    undo_since: ({ since, user, under, preview, through: by }) => {
       const id = under ? find1(under).id : undefined;
-      return undoAll(log.filter((one) => one.it.at >= since && one.who === (user ?? caller) && one.undo && (!id || chain(one.touches).some((up) => up.id === id))), preview ?? false);
+      return undoAll(log.filter((one) => one.it.at >= since && one.who === (user ?? caller) && one.undo && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id))), preview ?? false);
     },
     get_usage: ({ ref }) => {
       const node = need(ref, 'admin');
@@ -719,6 +793,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
   }
   for (const one of world.here ?? []) present.set(one.on, [...(present.get(one.on) ?? []), { user: userName(one.who), through: null, screen: `seed-${one.who}`, place: one.place ?? null, since: now() }]);
+
+  for (const one of connections) {
+    for (const each of one.changed ?? []) {
+      const node = [...nodes.values()].find((it) => it.parent === each.in && it.name === each.name) ?? nodes.get(each.in);
+      if (!node) continue;
+      change += 1;
+      through.set(change, one.id);
+      log.push({ it: { change, ref: refOf(node.id), name: each.name, who: whoIs(one.user, one.name), at: each.at, what: 'contents', rev: null, said: [{ id: 'seed', text: `changed ${each.name}`, values: {}, holds: {} }], can_undo: true }, request: undefined, undo: () => {}, touches: node.id, who: one.user, since: each.since ?? null });
+    }
+  }
 
   const answer = <O extends OpId>(who: string, op: O, input: Input<O>, sent: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined): Answer<O> => {
     const run = does[op];

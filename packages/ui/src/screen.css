@@ -68,8 +68,7 @@
   .nb-title { font-size: 21px; }
   /* On a phone the main thing is a round button with only its icon. */
   .nb-bar-does > .nb-act[data-main][data-kind='button'] { width: 36px; height: 36px; padding: 0; margin-left: 2px; border-radius: 50%; }
-  /* Out of sight, and still what the button is called. */
-  .nb-bar-does > .nb-act[data-main]:has(svg) { position: relative; gap: 0; }
+  /* Out of sight, and still read out. */
   .nb-bar-does > .nb-act[data-main]:has(svg) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nb-bar-does > .nb-act[data-main][data-kind='button']:not(:has(svg)) { width: auto; padding: 0 14px; border-radius: 18px; }
   .nb-foot { padding: 0 14px calc(68px + env(safe-area-inset-bottom)); }

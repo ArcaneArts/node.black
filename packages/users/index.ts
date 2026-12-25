@@ -10,6 +10,7 @@ export default driver({
       open: true,
       lead: (node) => ({ face: nodeOf(node.ref) }),
       look: () => import('./src/look.tsx'),
+      screen: () => import('./src/user.tsx'),
     },
   },
 });
