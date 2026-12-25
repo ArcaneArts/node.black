@@ -35,12 +35,15 @@ export const USER: Check[] = [
       const list = page.getByRole('list', { name: 'What you can open' });
       await list.waitFor();
       const lines = async () => (await list.locator(':scope > [role=listitem]').allInnerTexts()).map((one) => one.replace(/\s*\n\s*/g, ' | '));
-      same(await lines(), ['Your own folder | It belongs to you | Admin', 'Tidewater | Everything in it | Admin', 'C | claude | in users | Shared with you here | Admin'], 'the list');
+      same(await lines(), ['Your own folder | It belongs to you | Admin', 'Tidewater | Everything in it | Admin', 'claude | in users | Shared with you here | Admin'], 'the list');
       same(await page.locator('.usr-map').count(), 0, 'maps');
       await list.getByRole('button', { name: /^Tidewater/ }).tap();
       const inside = list.getByRole('list', { name: 'In Tidewater' });
       await inside.getByRole('button', { name: /^legal/ }).waitFor();
       must((await inside.getByRole('button', { name: /^projects/ }).innerText()).includes('From Tidewater'), 'it does not say where it comes from');
+      // Its own arrow turned, and not those of the folders in it.
+      await page.waitForFunction(() => { const [first] = document.querySelectorAll('.nb-row[data-open] > .nb-row-line > .nb-row-turn'); return first && getComputedStyle(first).rotate === '180deg'; });
+      same(await inside.locator('.nb-row-turn').evaluateAll((all) => all.filter((one) => getComputedStyle(one).rotate !== 'none').length), 0, 'arrows of folders that are closed');
       // And further, however deep.
       await inside.getByRole('button', { name: /^projects/ }).tap();
       await inside.getByRole('list', { name: 'In projects' }).getByRole('button', { name: /^api/ }).waitFor();
@@ -210,6 +213,14 @@ export const USER: Check[] = [
       await page.waitForFunction(() => [...document.querySelectorAll('button')].some((one) => one.textContent?.trim() === 'New York, America'));
       await page.getByRole('button', { name: 'Undo', exact: true }).click();
       await page.getByText('Like your device: Berlin, Europe').waitFor();
+    },
+  },
+  {
+    name: 'user: on a phone, nothing of where access comes from is cut off', at: '/at/users/claude?me=dana', on: phone,
+    async run(page) {
+      const list = page.getByRole('list', { name: 'What Claude can open' });
+      await list.getByText('Shared with Claude here, until 31 Dec').waitFor();
+      same(await list.locator('.nb-row-words small').evaluateAll((all) => all.filter((one) => one.scrollWidth > one.clientWidth + 1).map((one) => one.textContent)), [], 'what is cut off');
     },
   },
   {

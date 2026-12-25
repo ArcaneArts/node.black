@@ -20,7 +20,8 @@
 /* One without anything in it, among others that unfold, lines up with them. */
 .nb-row[data-leaf] .nb-row-end { color: var(--text); font-size: 14px; padding-right: 33px; }
 .nb-row-turn { color: var(--muted); margin-right: 4px; transition: rotate 260ms var(--ease); }
-.nb-row[data-open] .nb-row-turn { rotate: 180deg; }
+/* Not of the rows in what it unfolds, which turn by themselves. */
+.nb-row[data-open] > .nb-row-line > .nb-row-turn { rotate: 180deg; }
 .nb-row-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 4px 10px 14px; animation: nb-fade-up 300ms var(--ease); }
 .nb-row-more > .nb-list { margin: 0 -10px 0 6px; }
 .nb-row[data-dim] :is(.nb-face, .nb-lead, b) { opacity: 0.5; }
@@ -56,6 +57,8 @@
   .nb-row-main { min-height: 56px; }
   .nb-row-words b { font-size: 16px; line-height: 21px; }
   .nb-row-words small { font-size: 13px; line-height: 18px; }
+  /* In a list that unfolds, the end of that line is often what matters: until when. */
+  :is(.nb-row-main[aria-expanded], .nb-row[data-leaf] > .nb-row-line > .nb-row-main) small { white-space: normal; }
   .nb-list-all { height: 46px; }
   .nb-feed > :is(p, a), .nb-feed > button:not(.nb-feed-all) { padding-block: 6px; }
   .nb-checks label { padding-block: 10px; font-size: 16px; }

@@ -70,6 +70,9 @@ function Inside({ of, whose }: { of: Place; whose: Whose }) {
   );
 }
 
+/** The folder of an account. A face would push its name out of line with the others. */
+const asFolder = (one: Place): Place => (one.entry.kind === 'user' ? { ...one, face: undefined, icon: Folder } : one);
+
 /** `through` is an AI or a script that uses the account. Without it, this is about
  * the account itself. */
 export function CanOpen({ page: { who, user, self, avatar, me, map, own: has }, node, through }: { page: AccountPage; node: Entry; through?: Connection | undefined }) {
@@ -100,10 +103,9 @@ export function CanOpen({ page: { who, user, self, avatar, me, map, own: has }, 
   };
   const everywhere = given.find(({ entry }) => entry.ref === me?.top.ref);
   const rows = only === null
-    // A face would push its name out of line with the other folders.
-    ? [{ ...own, face: undefined, icon: Folder }, ...given.map(({ entry, share }) => {
+    ? [asFolder(own), ...given.map(({ entry, share }) => {
       const way = entry.above.slice(entry.above[0]?.ref === me?.top.ref ? 1 : 0).map((up) => up.name).join(' / ');
-      const at = row(entry, standsAt(share));
+      const at = asFolder(row(entry, standsAt(share)));
       if (entry.ref === me?.top.ref) return { ...at, note: `Everything in it${share.until === null ? '' : `, until ${day(share.until)}`}${share.only_here ? ', without the folders' : except(entry)}` };
       return { ...at, note: `${String(at.note)}${share.only_here ? '' : except(entry)}`, ...(way && { aside: `in ${way}` }) };
     })]

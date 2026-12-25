@@ -172,7 +172,7 @@ export const CASES: readonly Case[] = [
   { id: 'user-menu', to: '/at/users/sam', then: async (page) => { await page.getByRole('button', { name: 'More for Claude on my laptop' }).first().click(); } },
   { id: 'user-opened', to: '/at/users/sam?through=laptop&opened' },
   { id: 'user-offline', to: '/at/users/sam', then: async (page) => {
-    await page.getByRole('tree').waitFor();
+    await page.getByRole('list', { name: 'What you can open' }).waitFor();
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').waitFor();
   } },
