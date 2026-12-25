@@ -29,6 +29,11 @@ pub(super) fn store(folder: &Path) -> std::io::Result<Arc<gix_odb::Store>> {
 pub(super) struct Objects(pub gix_odb::HandleArc);
 
 impl Repo {
+    /// Whether there is something with this ID.
+    pub fn contains(&self, id: Id) -> bool {
+        gix_object::Exists::exists(&self.objects().0, &id.0)
+    }
+
     pub(super) fn objects(&self) -> Objects {
         Objects::of(&self.objects)
     }
