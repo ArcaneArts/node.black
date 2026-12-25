@@ -141,7 +141,6 @@ pub(crate) async fn step(
         "remove_passkey" => visit.remove_passkey(read(&body)?).await,
         "connect_request" => visit.connect_request(read(&body)?).await,
         "connect_answer" => visit.connect_answer(read(&body)?).await,
-        "link_password" => visit.link_password(read(&body)?).await,
         "sign_out" => visit.sign_out(read(&body)?).await,
         _ => Err(Error::not_found(format!("/auth/{step}")).into()),
     }
@@ -227,15 +226,6 @@ struct NewPasskeyAnswer {
 #[serde(deny_unknown_fields)]
 struct RemovePasskey {
     id: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct LinkPassword {
-    /// The connection that is the link.
-    id: String,
-    /// Left out, it needs none any more.
-    password: Option<Hidden>,
 }
 
 #[derive(Deserialize)]
@@ -724,27 +714,6 @@ impl Visit {
             return Err(Error::refused(why).into());
         }
         self.keep(user, PASSKEYS, &have).await?;
-        Ok(ok(&json!({})))
-    }
-
-    /// Sets the password of a link they made, or takes it off.
-    async fn link_password(&self, it: LinkPassword) -> Reply {
-        let person = self.person().await?;
-        let all = nbk_core::ask(&*self.door.core, &person.caller, Connections { user: None });
-        let mut links = all.await?.into_iter();
-        if !links.any(|one| one.kind == ConnectionKind::Link && one.id == it.id) {
-            return Err(Error::not_found("this link").into());
-        }
-        let hash = match &it.password {
-            Some(password) => {
-                password::check_new(password.reveal())?;
-                self.door.passwords.hash(password.reveal()).await?.into()
-            }
-            None => Value::Null,
-        };
-        let accounts = &self.door.accounts;
-        let name = nbk_core::link_password(&it.id);
-        accounts.set_secret(&person.user.id, &name, hash).await?;
         Ok(ok(&json!({})))
     }
 

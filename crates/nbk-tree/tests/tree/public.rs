@@ -313,3 +313,112 @@ async fn a_link_does_not_follow_into_a_limited_folder() {
     let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work/pay/c.txt" })).await;
     look(&anybody).await.unwrap();
 }
+
+/// Others see that something is there and closed. A stranger does not: not by
+/// guessing a name, not by how full a page is, and not by a number.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_does_not_say_that_something_is_closed() {
+    let stage = office().await;
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
+    // What is closed and what was never there get the same answer.
+    for op in ["get", "list", "read"] {
+        for (closed, never) in [("/pay", "/bay"), ("/pay/c.txt", "/bay/c.txt")] {
+            let ask = async |at: &str| {
+                let got = stage.run(&anybody, op, json!({ "ref": at })).await;
+                format!("{:?}", got.map(drop)).replace(at, "")
+            };
+            assert_eq!(ask(closed).await, ask(never).await, "{op} {closed}");
+        }
+    }
+    // A page that is not full is the last one, however much was left out of it.
+    for name in ["b1", "b2", "e1", "e2", "f1"] {
+        stage.make("/work", name, "folder").await;
+    }
+    for name in ["b1", "b2", "e2"] {
+        let limit = json!({ "ref": format!("/work/{name}"), "on": true });
+        stage.ok(&stage.dana, "limit", limit).await;
+    }
+    let open = ["a.txt", "deep", "e1", "f1"];
+    for limit in 1..=6 {
+        let (mut all, mut after) = (Vec::new(), Value::Null);
+        loop {
+            let ask = json!({ "ref": "/", "limit": limit, "after": after });
+            let page = stage.ok(&anybody, "list", ask).await;
+            let items = page["items"].as_array().unwrap();
+            all.extend(items.iter().map(|it| it["name"].clone()));
+            after = page["next"].clone();
+            if after.is_null() {
+                break;
+            }
+            assert_eq!(items.len(), limit, "a gap in {page}");
+            assert_eq!(after, items[limit - 1]["name"]);
+        }
+        assert_eq!(all, open, "{limit} at a time");
+    }
+}
+
+/// How often something changed is its history, in one number.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_does_not_count_changes() {
+    let stage = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    for title in ["one", "two", "three"] {
+        let add = json!({ "ref": list, "action": "add", "input": { "title": title } });
+        stage.ok(&stage.dana, "call", add).await;
+    }
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
+    let page = stage.ok(&anybody, "list", json!({ "ref": "/" })).await;
+    let mut all = page["items"].as_array().unwrap().clone();
+    assert_eq!(all.len(), 3);
+    for at in ["/", "/a.txt", "/list"] {
+        all.push(stage.ok(&anybody, "get", json!({ "ref": at })).await);
+    }
+    all.push(stage.ok(&anybody, "read", json!({ "ref": "/a.txt" })).await);
+    for it in all {
+        assert_eq!((&it["rev"], &it["inside"]), (&Value::Null, &Value::Null), "{it}");
+    }
+}
+
+/// A shortcut that was thrown out leads nowhere for whoever cannot take it out
+/// again, also if they kept its ID.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shortcut_in_the_trash_leads_nowhere() {
+    let stage = office().await;
+    let to = json!({ "to": "/work/a.txt", "in": "/work", "name": "short" });
+    let short = stage.ok(&stage.dana, "link", to).await["ref"].clone();
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
+    let lee = stage.person("Lee").await;
+    stage.share("/work", "lee", "read").await;
+    let read = json!({ "ref": short });
+    for who in [&anybody, &lee] {
+        assert_eq!(stage.ok(who, "read", read.clone()).await["text"], "now");
+    }
+    stage.ok(&stage.dana, "trash", read.clone()).await;
+    for who in [&anybody, &lee] {
+        let got = stage.run(who, "read", read.clone()).await;
+        assert!(matches!(got, Err(Error::NotFound { .. })), "{got:?}");
+    }
+}
+
+/// Taking back what was done since does not open again what somebody closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_does_not_bring_a_link_back() {
+    let stage = office().await;
+    let (anybody, made) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
+    let before = stage.now();
+    stage.wait(10);
+    let end = json!({ "ref": "/work", "id": made["connection"]["id"] });
+    stage.ok(&stage.dana, "end_link", end).await;
+    for change in 0..200 {
+        let _ = stage
+            .run(&stage.dana, "undo", json!({ "changes": [change] }))
+            .await;
+    }
+    let since = json!({ "ref": "/", "since": before });
+    let _ = stage.run(&stage.dana, "undo_since", since).await;
+    let got = stage.run(&anybody, "get", json!({ "ref": "/" })).await;
+    assert_eq!(got.map(drop), Err(Error::SignedOut));
+    let key = made["key"].as_str().unwrap();
+    let again = stage.tree.open_link(key).await;
+    assert_eq!(again.map(drop), Err(Error::SignedOut));
+}

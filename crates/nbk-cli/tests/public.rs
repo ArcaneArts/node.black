@@ -177,24 +177,13 @@ fn anybody_with_the_link_looks_and_downloads() {
     assert_eq!((own.status, own.text), (404, never.text));
 }
 
+/// The key alone opens no other door, and says nothing by how it is refused.
 #[test]
-fn a_password_is_asked_for_everywhere() {
+fn the_key_of_a_link_opens_no_other_door() {
     let server = Server::start();
-    let (open, id) = server.link("/press");
-    let lock = json!({"id": id, "password": "sesame, please"});
-    server.ok("/auth/link_password", lock);
-    let access = server.ok("/v1/get_access", json!({"ref": "/press"}));
-    assert_eq!(access["links"][0]["locked"], true, "{access}");
-
-    let list = format!("{open}/v1/list");
-    let look = |headers: &[(&str, &str)]| server.ask(&list, headers, json!({"ref": "/"}));
-    let no = look(&[]);
-    assert_eq!((no.status, &no.json()["prove"]), (403, &json!(true)));
-    let read = server.ask(&format!("{open}/v1/read?ref=/kit.md"), &[], Value::Null);
-    assert_eq!(read.status, 403);
-    // The key alone opens no other door either.
-    let key = format!("Bearer {}", open.trim_start_matches("/open/"));
-    let bearer: &[(&str, &str)] = &[("authorization", &key)];
+    let (open, _) = server.link("/press");
+    let key = open.trim_start_matches("/open/");
+    let bearer: &[(&str, &str)] = &[("authorization", &format!("Bearer {key}"))];
     for path in ["/v1/me", "/mcp", "/auth/ways"] {
         let got = server.ask(path, bearer, json!({}));
         assert_eq!(got.status, 401, "{path}: {}", got.text);
@@ -206,79 +195,34 @@ fn a_password_is_asked_for_everywhere() {
     ] {
         assert_eq!(server.ask(path, bearer, Value::Null).status, 401, "{path}");
     }
-
-    // Nor the ones for Git and calendars, which take a name and a key.
-    let both = [("Sam", bearer[0].1.trim_start_matches("Bearer "))];
-    let both = both.map(|(name, key)| base64(&format!("{name}:{key}")));
-    let basic: &[(&str, &str)] = &[("authorization", &format!("Basic {}", both[0]))];
-    assert_eq!(server.ask("/dav/", basic, Value::Null).status, 401);
-
-    let from_us: &[(&str, &str)] = &[("origin", &server.address)];
-    let password = format!("{open}/password");
-    let said = |headers, text: &str| server.ask(&password, headers, json!({"password": text}));
-    assert_eq!(
-        said(&[("origin", "https://evil.example")], "sesame, please").status,
-        403
-    );
-    assert_eq!(said(from_us, "open up").status, 401);
-    let right = said(from_us, "sesame, please");
-    assert_eq!(right.status, 200, "{}", right.text);
-    let cookie = right
-        .header("set-cookie")
-        .split(';')
-        .next()
-        .expect("a cookie")
-        .to_owned();
-    assert_eq!(look(&[("cookie", &cookie)]).status, 200);
-
-    // It counts for this link, and until there is another password.
-    let (other, other_id) = server.link("/press/kit.md");
-    server.ok(
-        "/auth/link_password",
-        json!({"id": other_id, "password": "sesame, please"}),
-    );
-    let got = server.ask(
-        &format!("{other}/v1/get"),
-        &[("cookie", &cookie)],
-        json!({"ref": "/press/kit.md"}),
-    );
-    assert_eq!(got.status, 403);
-    server.ok(
-        "/auth/link_password",
-        json!({"id": id, "password": "another sentence"}),
-    );
-    assert_eq!(look(&[("cookie", &cookie)]).status, 403);
-    server.ok("/auth/link_password", json!({"id": id}));
-    assert_eq!(look(&[]).status, 200);
-
-    // Somebody who guesses has to wait.
-    let slowed = (0..12).any(|_| said_wrong(&server, &other) == 429);
-    assert!(slowed, "somebody may guess as fast as they like");
 }
 
-fn said_wrong(server: &Server, open: &str) -> u16 {
-    let from_us: &[(&str, &str)] = &[("origin", &server.address)];
-    let guess = json!({"password": "is it this one"});
-    server
-        .ask(&format!("{open}/password"), from_us, guess)
-        .status
-}
-
-/// Enough of it for a header.
-fn base64(text: &str) -> String {
-    const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::new();
-    for three in text.as_bytes().chunks(3) {
-        let bits = three
-            .iter()
-            .fold(0_u32, |all, byte| all << 8 | u32::from(*byte));
-        let bits = bits << (8 * (3 - three.len()));
-        for at in 0..4 {
-            match at <= three.len() {
-                true => out.push(char::from(LETTERS[(bits >> (18 - 6 * at) & 63) as usize])),
-                false => out.push('='),
-            }
-        }
+/// Safari asks for a film in parts, and shows nothing if it does not get them.
+/// Everything a browser keeps is asked for again, because a link can end.
+#[test]
+fn a_part_of_a_file_and_a_copy_that_was_kept() {
+    let server = Server::start();
+    let (open, id) = server.link("/press");
+    let read = format!("{open}/v1/read?ref=/kit.md");
+    let part = server.ask(&read, &[("range", "bytes=2-4")], Value::Null);
+    assert_eq!((part.status, part.text.as_str()), (206, "Kit"));
+    assert_eq!(part.header("content-range"), "bytes 2-4/6");
+    let all = server.ask(&read, &[], Value::Null);
+    // How often it changed is nobody's business.
+    assert_eq!(all.header("nbk-rev"), "");
+    assert_eq!(all.header("cache-control"), "private, no-cache");
+    let list = server.ask(&format!("{open}/v1/list"), &[], json!({"ref": "/"}));
+    assert_eq!(list.header("cache-control"), "no-store");
+    let kept: &[(&str, &str)] = &[("if-none-match", all.header("etag"))];
+    assert_eq!(server.ask(&read, kept, Value::Null).status, 304);
+    // Whoever has the link sees no earlier version, whatever they ask for.
+    server.ok("/v1/write", json!({"ref": "/press/kit.md", "text": "# New\n"}));
+    for more in ["&rev=1", "&rev=2", "&rev=99", &format!("&blob={}", all.header("etag").trim_matches('"'))] {
+        let got = server.ask(&format!("{read}{more}"), &[], Value::Null);
+        assert!(got.status >= 400 && !got.text.contains("Kit"), "{more}: {}", got.text);
     }
-    out
+    server.ok("/v1/end_link", json!({"ref": "/press", "id": id}));
+    for headers in [kept, &[("range", "bytes=2-4")]] {
+        assert_eq!(server.ask(&read, headers, Value::Null).status, 404);
+    }
 }

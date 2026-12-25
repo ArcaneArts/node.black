@@ -96,7 +96,12 @@ pub(crate) async fn send(
                 // The same revision, or this could be a part of something else.
                 read.rev = contents.rev;
                 (read.from, read.to) = (Some(from), Some(to));
-                let (_, bytes) = door.open(caller, read).await?;
+                let (now, bytes) = door.open(caller, read).await?;
+                // Whoever only has a link is not told a revision, so it may be another
+                // one by now.
+                if now.blob.map(|blob| blob.id) != contents.blob.as_ref().map(|b| b.id.clone()) {
+                    return Err(Error::refused("it changed a moment ago. Ask again").into());
+                }
                 let part = value(&format!("bytes {from}-{}/{size}", to - 1))?;
                 set.insert(header::CONTENT_RANGE, part);
                 set.insert(header::CONTENT_LENGTH, HeaderValue::from(to - from));

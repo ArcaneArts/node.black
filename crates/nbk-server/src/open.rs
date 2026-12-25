@@ -4,77 +4,21 @@
 //! talk to a link.
 //!
 //! The core decides what a link shows. This is the only place that takes the key
-//! of one, and it asks for the password if there is one.
+//! of one.
 
-use crate::arriving::Arriving;
-use crate::cookies;
-use crate::door::{Door, hex};
-use crate::guard::Who;
+use crate::door::Door;
 use crate::operations;
-use crate::origin;
-use crate::password::Line;
-use crate::reply::{Fail, Reply, is_out, ok};
-use crate::serve;
-use crate::sign_in::LARGEST;
+use crate::reply::{Reply, is_out};
 use axum::extract::{Path, Request, State};
-use axum::http::request::Parts;
-use axum::http::{StatusCode, header};
-use nbk_core::{Caller, Error, Hidden, link_password};
-use serde::Deserialize;
-use serde_json::json;
-use sha2::{Digest, Sha256};
+use nbk_core::{Caller, Error};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
-/// How long a browser does not have to type the password again.
-const REMEMBERED: Duration = Duration::from_secs(12 * 3600);
-
-/// A link that somebody opened.
-struct Opened {
-    caller: Caller,
-    id: String,
-    /// The hash of its password.
-    password: Option<String>,
-}
-
-impl Opened {
-    async fn find(door: &Door, key: &str) -> Reply<Self> {
-        let gone = || Error::not_found("this link");
-        // Whether it ended, was taken back or never was one is nobody's business.
-        let caller = door.accounts.open_link(key).await;
-        let caller = caller.map_err(|e| if is_out(&e) { gone() } else { e })?;
-        let id = caller.connection.clone().ok_or_else(gone)?;
-        let name = link_password(&id);
-        let kept = door.accounts.secret(&caller.user, &name).await?;
-        let password = kept.as_str().map(str::to_owned);
-        Ok(Self {
-            caller,
-            id,
-            password,
-        })
-    }
-
-    fn cookie(&self) -> String {
-        format!("nbk_open_{}", self.id)
-    }
-
-    /// What a browser gets that knew the password. Nobody can work it out without
-    /// the hash, and it ends when there is another password.
-    fn pass(&self, password: &str) -> String {
-        hex(&Sha256::digest(format!("open {} {password}", self.id)))
-    }
-
-    /// Whether this browser knew the password, if there is one.
-    fn may(&self, door: &Door, parts: &Parts) -> Reply<()> {
-        let Some(password) = &self.password else {
-            return Ok(());
-        };
-        let has = cookies::read(&parts.headers, &self.cookie(), door.address());
-        match has == Some(self.pass(password)) {
-            true => Ok(()),
-            false => Err(Error::Prove.into()),
-        }
-    }
+/// Who somebody is that has this link.
+async fn find(door: &Door, key: &str) -> Reply<Caller> {
+    let caller = door.accounts.open_link(key).await;
+    // Whether it ended, was taken back or never was one is nobody's business.
+    let gone = |e| if is_out(&e) { Error::not_found("this link") } else { e };
+    Ok(caller.map_err(gone)?)
 }
 
 /// `/open/{key}/v1/{operation}`
@@ -84,58 +28,6 @@ pub(crate) async fn operation(
     request: Request,
 ) -> Reply {
     let (parts, body) = request.into_parts();
-    let opened = Opened::find(&door, &key).await?;
-    opened.may(&door, &parts)?;
-    operations::for_link(&door, &opened.caller, &id, parts, body).await
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Password {
-    password: Hidden,
-}
-
-/// `/open/{key}/password`: somebody has the link, and types the password.
-pub(crate) async fn password(
-    State(door): State<Arc<Door>>,
-    Path(key): Path<String>,
-    request: Request,
-) -> Reply {
-    let (parts, body) = request.into_parts();
-    let page = origin::page(&parts.headers, door.address());
-    let page = page.ok_or_else(|| {
-        let error = Error::refused("the password has to come from the page of the link");
-        Fail::with(error, StatusCode::FORBIDDEN)
-    })?;
-    let opened = Opened::find(&door, &key).await?;
-    let body = Arriving(body).small(LARGEST).await?;
-    let said: Password =
-        serde_json::from_slice(&body).map_err(|e| Error::bad_input("body", e.to_string()))?;
-    let Some(hash) = &opened.password else {
-        return Ok(ok(&json!({})));
-    };
-    let from = serve::from(&parts.extensions, &parts.headers).into();
-    let name = link_password(&opened.id);
-    let counted = [
-        Who::Here(name.clone(), from),
-        Who::From(from),
-        Who::Account(name),
-    ];
-    // Anybody can try, so they never stand in the way of whoever signs in.
-    let turn = door.passwords.line_up(Line::Strangers(from));
-    let turn = turn.map_err(Fail::wait)?;
-    let try_it = door.guard.may_try(&counted, Instant::now());
-    try_it.map_err(Fail::wait)?;
-    let checked = turn.check(said.password.reveal(), Some(hash.clone()));
-    if !checked.await? {
-        let error = Error::refused("the password is wrong");
-        return Err(Fail::with(error, StatusCode::UNAUTHORIZED));
-    }
-    door.guard.was_right(&counted);
-    let value = opened.pass(hash);
-    let value = Some((value.as_str(), REMEMBERED));
-    let cookie = cookies::set(&opened.cookie(), value, &page, &parts.headers)?;
-    let mut out = ok(&json!({}));
-    out.headers_mut().append(header::SET_COOKIE, cookie);
-    Ok(out)
+    let caller = find(&door, &key).await?;
+    operations::for_link(&door, &caller, &id, parts, body).await
 }

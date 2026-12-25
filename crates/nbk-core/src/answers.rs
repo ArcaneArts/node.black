@@ -546,8 +546,6 @@ answers! {
         pub used: Option<Time>,
         /// When it ends by itself.
         pub until: Option<Time>,
-        /// Whether it asks for a password.
-        pub locked: bool,
     }
 
     /// Someone who has access.

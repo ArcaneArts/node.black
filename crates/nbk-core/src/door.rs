@@ -110,8 +110,7 @@ pub trait Accounts: Send + Sync {
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
 
     /// Finds out what the key of a link opens. [`enter`](Accounts::enter) refuses
-    /// such a key, because anybody can have it: whoever uses this has to ask for the
-    /// password first, if the link has one. Whatever is wrong with a link, it is
+    /// such a key, because anybody can have it. Whatever is wrong with a link, it is
     /// [`Error::SignedOut`].
     async fn open_link(&self, key: &str) -> Result<Caller>;
 
@@ -135,13 +134,6 @@ pub trait Accounts: Send + Sync {
 
     /// Keeps something about a user, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
-}
-
-/// Under which name a door keeps the password of a link, as a
-/// [secret](Accounts::set_secret) of whoever made it. The core only looks whether
-/// there is one.
-pub fn link_password(link: &str) -> String {
-    format!("link {link}")
 }
 
 /// A connection to make for someone who was let in.

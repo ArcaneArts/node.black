@@ -477,11 +477,8 @@ pub struct Link {
     /// A name to recognize it by, for those who are Admin there. Left out, "A link"
     #[arg(long)]
     name: Option<String>,
-    /// Ask for a password first. It is read from the input, and never an option
-    #[arg(long)]
-    password: bool,
     /// End the link with this ID. nbk share shows them
-    #[arg(long, value_name = "ID", conflicts_with_all = ["until", "name", "password"])]
+    #[arg(long, value_name = "ID", conflicts_with_all = ["until", "name"])]
     end: Option<String>,
 }
 
@@ -503,23 +500,13 @@ impl Link {
                     .ok_or_else(|| format!("{until} is no day. Try friday, or 2027-01-08"))?,
             ),
         };
-        // Before the link is made, so that there is never one without it.
-        let password = match self.password {
-            true => Some(crate::login::secret("The password for the link: ")?),
-            false => None,
-        };
         let new = op::MakeLink {
             r#ref: at,
             name: self.name,
             until,
         };
         let made = ask(&remote, new).map_err(words)?;
-        let (address, key) = self.how.there.login()?;
-        if let Some(password) = password {
-            let lock = serde_json::json!({ "id": made.connection.id, "password": password });
-            crate::login::post(&address, "/auth/link_password", Some(&key), Some(&lock))
-                .map_err(|e| format!("{e}. Nobody has the link, so nothing is open"))?;
-        }
+        let (address, _) = self.how.there.login()?;
         let link = format!("{}/open/{}", crate::there::shown(&address), made.key);
         say(&Answer::MakeLink(made), self.how.json, || link)
     }

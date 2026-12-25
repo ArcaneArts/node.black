@@ -47,7 +47,7 @@ tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { workspace = true, features = ["system", "termios"] }
+rustix = { workspace = true, features = ["system"] }
 
 [dev-dependencies]
 base64 = "0.23.1"

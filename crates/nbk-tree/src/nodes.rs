@@ -60,8 +60,11 @@ impl Inner {
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
         entry.above.reverse();
-        entry.rev = Some(stored.rev);
-        entry.inside = stored.inside;
+        // Whoever only has a link learns nobody's name, and not how often something
+        // changed.
+        let told = !me.is_link();
+        entry.rev = Some(stored.rev).filter(|_| told);
+        entry.inside = stored.inside.filter(|_| told);
         entry.bytes = stored.bytes;
         entry.hash = stored.hash.clone();
         // With something in it that is closed to them, the number would tell how
@@ -75,8 +78,7 @@ impl Inner {
         entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        // Whoever only has a link learns nobody's name.
-        entry.changed_by = Some(self.who(&stored.changed_by)).filter(|_| !me.is_link());
+        entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
@@ -292,27 +294,26 @@ impl Inner {
         }
         at.whole()?;
         let mut after = ask.after.clone();
+        let mut items: Vec<Entry> = Vec::new();
         loop {
+            let left = limit - items.len();
             let found = self
                 .storage
-                .children(at.place.id.as_str(), after.as_deref(), limit);
+                .children(at.place.id.as_str(), after.as_deref(), left);
             let found = found.map_err(|e| self.wrong(e))?;
-            let last = found.last().filter(|_| found.len() == limit);
-            let last = last.map(|last| last.name.clone());
-            let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-            let mut items = found.iter().map(entry).collect::<Result<Vec<Entry>>>()?;
-            if !me.is_link() {
-                return Ok(Page { items, next: last });
-            }
-            // Others see that something is there and closed. Somebody who only has
-            // a link does not, and not by where the page ends either.
-            items.retain(|entry| entry.level.is_some());
-            match items.last() {
-                None if last.is_some() => after = last,
-                end => {
-                    let next = last.and(end.map(|entry| entry.name.clone()));
-                    return Ok(Page { items, next });
+            let last = found.last().filter(|_| found.len() == left);
+            after = last.map(|last| last.name.clone());
+            for stored in &found {
+                let entry = self.entry(me, &*self.place_of(stored)?, stored);
+                // Others see that something is there and closed. Somebody who only
+                // has a link does not. A page with a gap in it would say so too, so
+                // it is filled up.
+                if entry.level.is_some() || !me.is_link() {
+                    items.push(entry);
                 }
+            }
+            if after.is_none() || items.len() == limit {
+                return Ok(Page { items, next: after });
             }
         }
     }

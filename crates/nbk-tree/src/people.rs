@@ -1207,10 +1207,6 @@ impl Inner {
                     made: one.made,
                     used: hold(&self.people.used).get(&one.id).copied(),
                     until: one.until,
-                    locked: person
-                        .account
-                        .secrets
-                        .contains_key(&nbk_core::link_password(&one.id)),
                 });
             }
         }

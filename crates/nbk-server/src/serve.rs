@@ -76,7 +76,6 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
         .route("/open/{key}/v1/{operation}", any(open::operation))
-        .route("/open/{key}/password", post(open::password))
         .route("/auth/authorize", get(connect::authorize))
         .route("/auth/register", post(connect::register))
         .route("/auth/token", post(connect::token))

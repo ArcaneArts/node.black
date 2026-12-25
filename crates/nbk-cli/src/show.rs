@@ -162,9 +162,6 @@ pub fn access(access: &Access) -> String {
             plain(&link.by.name),
             plain(&link.to.name)
         );
-        if link.locked {
-            about.push_str(", with a password");
-        }
         if let Some(until) = link.until {
             about.push_str(&format!(", until {}", time(until)));
         }
