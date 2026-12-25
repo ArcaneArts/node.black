@@ -207,6 +207,7 @@ POST /v1/list                              {"ref": "/projects", "limit": 50}
 GET  /v1/list?ref=/projects&limit=50       the same, for what only looks
 POST /v1/write?ref=/notes.md&base=4        the body is the contents
 GET  /v1/read?ref=/film.mp4                the contents, or a part of them
+POST /v1/read                              {"ref": "/notes.md"}, answers with name, revision and short text
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.

@@ -16,7 +16,8 @@ pub struct Who {
 /// The first thing somebody says.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Join {
-    /// One editor. It keeps this name when it comes back.
+    /// One editor. It keeps this name when it comes back. Another account can use
+    /// the same one, and is another editor.
     pub client: String,
     /// The session it was in before, if any.
     #[serde(default)]
@@ -75,6 +76,8 @@ pub struct Guest {
 pub enum Tell {
     /// The answer to joining.
     Welcome {
+        /// What this editor is called here, in updates and among the guests.
+        client: String,
         /// This time of working on the text.
         session: String,
         /// Where it is now.

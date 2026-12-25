@@ -1,0 +1,92 @@
+//! `nbk demo`: the same server, on a made-up organization.
+
+use crate::limits;
+use crate::serve::{House, home};
+use clap::Args;
+use nbk_demo::{Filled, PASSWORD, PEOPLE, Size};
+use std::io::Write as _;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Args)]
+pub struct Demo {
+    /// Remove everything that was done in the demo, and make it again
+    #[arg(long)]
+    reset: bool,
+    /// Where it is kept. Left out, a folder beside the one of `nbk serve`
+    #[arg(long, env = "NBK_DEMO_FOLDER")]
+    folder: Option<PathBuf>,
+    /// Where to listen. The default is only for this computer
+    #[arg(long, default_value = "127.0.0.1:4748", env = "NBK_DEMO_LISTEN")]
+    listen: SocketAddr,
+    /// Use the web app in this folder, and not the one in the program
+    #[arg(long)]
+    web: Option<PathBuf>,
+    /// Only the people and a few files, for tests
+    #[arg(long, hide = true)]
+    tiny: bool,
+}
+
+impl Demo {
+    pub fn run(self) -> Result<()> {
+        limits::raise_open_files();
+        let runtime = tokio::runtime::Runtime::new();
+        let runtime = runtime.map_err(|e| format!("it cannot start: {e}"))?;
+        runtime.block_on(self.serve())
+    }
+
+    async fn serve(self) -> Result<()> {
+        let folder = match &self.folder {
+            Some(folder) => folder.clone(),
+            None => home()?.with_file_name("node.black demo"),
+        };
+        if self.reset {
+            nbk_demo::Demo::reset(&folder).map_err(|e| e.to_string())?;
+        }
+        let size = if self.tiny { Size::Tiny } else { Size::Normal };
+        let demo = nbk_demo::Demo::open(&folder, size);
+        let mut demo = demo.map_err(|e| e.to_string())?;
+        let clock = demo.clock().tells();
+        let web = self.web.as_deref();
+        let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        if demo.filled().is_none() {
+            say("Making Tidewater. This takes a few seconds, and only the first time.")?;
+        }
+        let hash = nbk_server::password_hash(PASSWORD).await;
+        let hash = hash.map_err(|e| e.to_string())?;
+        let filled = demo.fill(&house.tree, &hash).await;
+        let filled = filled.map_err(|e| e.to_string())?.clone();
+        let told = tell(&house, &filled);
+        house.serve(|| say(&told)).await
+    }
+}
+
+/// Everything somebody needs to start trying.
+fn tell(house: &House, filled: &Filled) -> String {
+    let mut out = format!(
+        "Tidewater is at {}\n\
+         Everything is kept in {}. With --reset it starts over.\n\n\
+         Everybody signs in with the same password: {PASSWORD}\n\n",
+        house.address(),
+        house.folder().display()
+    );
+    let widest = PEOPLE.iter().map(|p| p.handle.len()).max().unwrap_or(0);
+    for person in PEOPLE {
+        out += &format!("  {:widest$}  {}\n", person.handle, person.about);
+    }
+    out + &format!(
+        "\nThe key of Claude, who is an avatar, for a program that acts as it:\n  {}\n",
+        filled.claude
+    )
+}
+
+/// Started without a terminal, there is nobody to tell.
+fn say(text: &str) -> Result<()> {
+    let mut out = std::io::stdout().lock();
+    match writeln!(out, "{text}").and_then(|()| out.flush()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.to_string()),
+        _ => Ok(()),
+    }
+}

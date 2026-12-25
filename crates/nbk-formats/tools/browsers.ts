@@ -249,6 +249,7 @@ for (const [name, browser] of running) {
 
 await Promise.all(running.map(async ([name, browser]) => {
   const page = await browser.newPage({ viewport: { width: 616, height: 500 } });
+  page.setDefaultTimeout(120_000);
   let other = 0;
   for (let at = 0; at < pages.length; at += 500) {
     const some = pages.slice(at, at + 500);

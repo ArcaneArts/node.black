@@ -1,0 +1,14 @@
+no,part,wood,mm,length,width,count
+1,Bottom,okoume 6,6,3180,620,1
+2,"Plank, lower, front",okoume 4,4,1890,310,2
+3,"Plank, lower, back",okoume 4,4,1740,310,2
+4,"Plank, upper, front",okoume 4,4,1930,290,2
+5,"Plank, upper, back",okoume 4,4,1770,290,2
+6,Transom,okoume 6,6,780,360,1
+7,Stem,oak,28,520,60,1
+8,"Frame, front",okoume 6,6,980,340,1
+9,"Frame, back",okoume 6,6,1090,350,1
+10,"Rail, outside",spruce,28,3600,30,2
+11,"Rail, inside",spruce,18,3400,25,2
+12,Seat,spruce,18,1080,240,1
+13,Skeg,oak,18,700,110,1

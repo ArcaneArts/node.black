@@ -10,7 +10,7 @@ import { Said, type SaidHosts } from './said.tsx';
 import type { SmallEditor } from './small-editor.ts';
 import type { WritingProps } from './writing.ts';
 
-export { linksIn, mentionsIn } from './markdown/outline.ts';
+export { linksIn, mentionsIn, wordsIn } from './markdown/outline.ts';
 export type { Offered } from './markdown/hosts.ts';
 export { Said, type SaidHosts } from './said.tsx';
 export type { WritingHandle, WritingProps } from './writing.ts';
@@ -56,10 +56,14 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     let here = true;
     let made: SmallEditor | null = null;
     const make = ({ SmallEditor }: Loaded, box: HTMLTextAreaElement | null) => {
-      if (!place.current) return;
+      const parent = place.current;
+      if (!parent) return;
       const words = kept.current;
+      // The editor is empty for a moment while it is made. Whatever is above the
+      // bar would move down into that gap, and not all of it back.
+      parent.style.minHeight = `${parent.offsetHeight}px`;
       made = new SmallEditor({
-        parent: place.current,
+        parent,
         text: words,
         selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from: words.length, to: words.length },
         now: () => ({
@@ -81,6 +85,7 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
         } : {}),
       });
       editor.current = made;
+      parent.style.minHeight = '';
       // The plain field is still there, so the focus goes from one to the other
       // and a phone keeps its keyboard up.
       if (box && box === document.activeElement) made.view.focus();

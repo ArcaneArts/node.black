@@ -13,13 +13,21 @@ fn main() -> io::Result<()> {
     let mut files = Vec::new();
     collect(&web, &web, &mut files)?;
     files.sort();
+    // Copied first. Otherwise the compiler reads them much later, and somebody
+    // who builds the web app in between takes them away.
+    let to = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets this"));
+    let copies = to.join("web");
+    if copies.exists() {
+        fs::remove_dir_all(&copies)?;
+    }
+    fs::create_dir(&copies)?;
     let mut out = String::from("&[\n");
-    for (name, path) in files {
-        let path = path.canonicalize()?;
-        writeln!(out, "    ({name:?}, include_bytes!({path:?})),").expect("memory");
+    for (number, (name, path)) in files.iter().enumerate() {
+        let copy = copies.join(number.to_string());
+        fs::copy(path, &copy)?;
+        writeln!(out, "    ({name:?}, include_bytes!({copy:?})),").expect("memory");
     }
     out.push_str("]\n");
-    let to = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets this"));
     fs::write(to.join("web.rs"), out)
 }
 

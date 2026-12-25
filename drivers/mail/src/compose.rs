@@ -111,9 +111,13 @@ impl Letter {
         out += &people("Bcc", &self.bcc);
         out += &header("Subject", &self.subject);
         out += &format!("Message-ID: <{}>\r\n", self.mid);
-        if let Some(last) = self.refs.last() {
+        // Somebody else wrote these, and they go into our own headers.
+        if let Some(last) = self.refs.last().filter(|r| is_id(r)) {
             out += &format!("In-Reply-To: <{last}>\r\n");
-            let all: Vec<_> = self.refs.iter().map(|r| format!("<{r}>")).collect();
+        }
+        let all = self.refs.iter().filter(|r| is_id(r));
+        let all: Vec<_> = all.map(|r| format!("<{r}>")).collect();
+        if !all.is_empty() {
             out += &format!("References: {}\r\n", all.join("\r\n "));
         }
         if self.automatic {
@@ -161,6 +165,13 @@ impl Letter {
         }
         out + &format!("--{edge}--\r\n")
     }
+}
+
+/// Whether a message ID can stand in a header as it is: no spaces, no line
+/// breaks, and not so long that servers refuse the line.
+fn is_id(id: &str) -> bool {
+    let fine = |b: u8| b.is_ascii_graphic() && b != b'<' && b != b'>';
+    (1..=500).contains(&id.len()) && id.bytes().all(fine)
 }
 
 /// The message without the people who get it in secret.

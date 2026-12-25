@@ -151,9 +151,8 @@ fn everything_there_is_works_together_and_survives_being_killed() {
     let new = json!({"in": "/my folder", "name": "plan.md", "text": "# Plan\n"});
     server.ok("/v1/create", &key, new);
     // A record, through an action of a driver.
-    let event =
-        json!({"title": "Launch", "start": 1_800_000_000_000_i64, "end": 1_800_003_600_000_i64});
-    let add = json!({"ref": "/my example_calendar", "action": "add", "input": event});
+    let event = json!({"title": "Launch", "start": "2026-12-28T15:00"});
+    let add = json!({"ref": "/my calendar", "action": "add", "input": event});
     server.ok("/v1/call", &key, add);
     // A mail, which `nbk` starts itself again to read.
     let mail = "From: Dana <dana@example.org>\r\nTo: sam@example.org\r\n\
@@ -164,7 +163,7 @@ fn everything_there_is_works_together_and_survives_being_killed() {
 
     let look = |server: &Server| {
         assert_eq!(server.read(&key, "/my folder/plan.md"), b"# Plan\n");
-        let query = json!({"ref": "/my example_calendar", "query": {"kind": "event", "limit": 9}});
+        let query = json!({"ref": "/my calendar", "query": {"kind": "event", "limit": 9}});
         let events = server.ok("/v1/query", &key, query);
         assert_eq!(events["items"][0]["fields"]["title"], "Launch", "{events}");
         let query = json!({"ref": "/my inbox", "query": {"kind": "message", "limit": 9}});

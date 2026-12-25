@@ -3,5 +3,6 @@
   "productName": "node.black",
   "identifier": "black.node.main",
   "version": "0.0.1",
-  "build": { "frontendDist": "../shell/page" }
+  "build": { "frontendDist": "../shell/page" },
+  "bundle": { "macOS": { "infoPlist": "mac.plist" } }
 }

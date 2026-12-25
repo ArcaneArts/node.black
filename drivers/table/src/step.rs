@@ -467,7 +467,7 @@ impl<'a> Step<'a> {
     }
 
     /// The columns that have something in a new row.
-    fn starts(&self) -> Vec<usize> {
+    pub(crate) fn starts(&self) -> Vec<usize> {
         let starts = |at: &usize| {
             let field = &self.sheet.fields[*at];
             !field.default.is_null() || matches!(field.kind, Type::Counter | Type::Status)

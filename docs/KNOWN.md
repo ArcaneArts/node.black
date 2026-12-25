@@ -24,9 +24,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two people who start a direct message with each other at the same moment get two.
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
+- A thread shows its latest 1,000 replies.
+- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
+- The menu of a channel lists everything its driver can do, also what the page does by itself.
 
 ## Mail
 
+- The flags of England, Scotland and Wales are shown as a black flag. They are spelled with invisible letters, and those are taken out.
+- A message that arrives with the ID, sender, time and subject of another counts as a copy of it, and only the first is shown. Somebody who got a mail earlier than you could send you a changed one in its place.
+- Only the first 200 files and addresses of a message are listed. `message.eml` has all of them.
+- Whoever knows the ID and the subject of a mail can write a letter that lands in its conversation.
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
 - Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
 - Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
@@ -39,6 +47,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The screens were only tried with made-up mail, and only in Chromium.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
+
+## The demo
+
+- Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
+- Repositories, tables, mail, comments and notices are not in it yet. Each comes once `nbk` can hold it.
+- Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
+- There is no video in it, because we do not make one ourselves.
 
 ## Components
 
@@ -55,6 +70,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+
+## Desktop
+
+- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
+- On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
+- On Windows and Linux the tray, notices and links were built and never tried.
+- Only one server at a time.
+- There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
 
 ## File formats
 
@@ -129,7 +153,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
-- Never tried on a real phone, in Firefox, with a screen reader, or with text that runs from right to left.
+- Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.
 - One table cell is edited at a time. Several cells cannot be selected, and rows and columns move through a menu, not by dragging.
@@ -138,6 +162,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
 - When an AI rewrites a passage while somebody types in it, both stay, and may need tidying. Nothing says so on the page.
+- A comment on words in a table marks the whole cell.
+- What changed in a page leaves out pictures, lines and the settings at the top.
 - Other people's cursors do not show inside a table cell. Their words do.
 - Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
@@ -166,7 +192,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
+- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 

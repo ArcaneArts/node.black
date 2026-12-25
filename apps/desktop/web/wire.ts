@@ -42,6 +42,8 @@ export interface Tray {
   title: string;
   note: string | null;
   paused: boolean;
+  /** When a pause ends by itself. */
+  resumes: number | null;
   needs: Need[];
   moving: Moving[];
   more: number;
@@ -78,7 +80,7 @@ export interface Wire {
 const ask = <T>(what: string, input: Record<string, unknown> = {}) => invoke<T>(`plugin:desktop|${what}`, input);
 
 const rust: Wire = {
-  tray: () => ask('tray'),
+  tray: () => ask('now'),
   hear: (tell) => void listen<Tray>('desktop://tray', (event) => tell(event.payload)),
   settings: () => ask('settings'),
   starts: (on) => ask('starts', { on }),
@@ -101,6 +103,7 @@ async function standIn(): Promise<Wire> {
   let tray = structuredClone(all[which] ?? all['in-step']!);
   // They count from now, because a file cannot know when it is read.
   for (const one of tray.lately) one.at += Date.now();
+  for (const one of [tray, all['paused']!]) if (one.resumes !== null) one.resumes += Date.now();
   let settings = { starts: false };
   const asked: unknown[] = [];
   const tells = new Set<(tray: Tray) => void>();

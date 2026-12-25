@@ -76,9 +76,10 @@ async fn make_list_read_and_write_a_file() {
     sam.post("/v1/write", json!({"ref": at, "text": "short"}))
         .await
         .ok();
+    let answer = sam.post("/v1/read", json!({"ref": at})).await.ok().json();
     assert_eq!(
-        &sam.post("/v1/read", json!({"ref": at})).await.body[..],
-        b"short"
+        (&answer["text"], &answer["rev"]),
+        (&json!("short"), &json!(3))
     );
     // Nothing is something, for a file that is there.
     sam.send("POST", &format!("/v1/write?ref={at}"), "")

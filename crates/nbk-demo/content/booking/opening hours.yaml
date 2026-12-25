@@ -1,0 +1,9 @@
+# Test rows. Jo decides, Sam types.
+from: {{iso 8}}
+days:
+  tuesday:   ["14:00", "18:00"]
+  thursday:  ["14:00", "18:00"]
+  saturday:  ["09:00", "13:00"]
+closed:
+  - day: {{iso launch}}
+    why: Orders open, everybody is needed inside
