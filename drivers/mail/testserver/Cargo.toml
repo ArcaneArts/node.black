@@ -11,10 +11,14 @@ publish.workspace = true
 [dependencies]
 base64 = "0.22.1"
 jiff = "1.1.1"
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
 
 [lints]
 workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt"] }

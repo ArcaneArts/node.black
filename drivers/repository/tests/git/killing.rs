@@ -58,9 +58,11 @@ fn child() {
             seen: base,
             from,
             how,
+            author: &sam,
             by: &sam,
             message: "merge",
             solved: &[],
+            why: "test",
         };
         let Merged::Done(done) = repo.merge(&merge).unwrap() else {
             panic!()

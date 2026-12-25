@@ -96,10 +96,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
+- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Comments are not found yet.
+- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
 - Undo in a node that syncs its own way, such as a repository, is not built yet.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
@@ -127,6 +130,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Files kept with Git LFS show up as the small text files that stand for them.
 - A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
 - Notes in Git can be pushed and fetched, and nothing shows them.
+- A pull request cannot merge itself once everything is ready. Somebody has to press.
+- A branch can be brought up to date with a merge, not with a rebase.
+- A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Whoever may write can report a check. There is no way to say that only a certain program may.
 
 ## Server
 
