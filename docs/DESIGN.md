@@ -660,6 +660,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 ```
 
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
@@ -700,6 +701,10 @@ Somebody who can open very little would still wait while a common word is gone t
 
 1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
 2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
+
+The tree owns the index and keeps it up to date in the background, from [one file](../crates/nbk-tree/src/search.rs). A server turns that on with one line, and without it everything else works. The tree also has the last word: each result that is about to be shown is checked once more, by the same code that every other operation uses.
+
+A driver is asked for the text of a record as nobody, or for a personal one as its owner.
 
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
