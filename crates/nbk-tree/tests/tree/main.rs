@@ -7,6 +7,7 @@ mod beside;
 mod calls;
 mod drivers;
 mod faces;
+mod forms;
 mod hooked;
 mod links;
 mod live;
