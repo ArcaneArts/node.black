@@ -1,7 +1,7 @@
 use super::IfMissing;
 use crate::disk::Flush;
 use crate::{Error, Result};
-use rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE;
+use rusqlite::config::DbConfig::{SQLITE_DBCONFIG_ENABLE_QPSG, SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE};
 use rusqlite::{Connection, OpenFlags};
 use std::path::Path;
 use std::time::Duration;
@@ -52,6 +52,9 @@ pub(super) fn prepare(conn: &Connection, flush: Flush) -> Result<()> {
     }
     conn.pragma_update(None, "foreign_keys", true)?;
     conn.pragma_update(None, "trusted_schema", false)?;
+    // Or it may plan a statement again each time it gets other values, which can
+    // take longer than the statement itself.
+    conn.set_db_config(SQLITE_DBCONFIG_ENABLE_QPSG, true)?;
     conn.set_prepared_statement_cache_capacity(64);
     conn.set_db_config(SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
     #[cfg(test)]
