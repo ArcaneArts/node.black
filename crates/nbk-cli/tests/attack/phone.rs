@@ -193,6 +193,15 @@ fn guests_of_an_event_that_became_private_are_private_too() {
         let file = event("one", &format!("SUMMARY:Dinner\n{people}{more}"));
         let put = dav(&phone, "PUT", &path, &file);
         assert_eq!(put.status, status, "{put:?}");
+        // Who said yes is somebody who comes, and a letter to whoever invited
+        // waits. Both have to go as well.
+        if status == 201 {
+            let yes = json!({ "answer": "yes" });
+            kim.ok(
+                "call",
+                json!({ "ref": at, "action": "answer", "on": "one", "input": yes }),
+            );
+        }
     }
     // A long line goes on in the next one.
     let own = dav(&phone, "GET", &path, "").text.replace("\r\n ", "");
@@ -227,10 +236,13 @@ fn guests_of_an_event_that_became_private_are_private_too() {
     }
     for change in (0..=60).rev() {
         let undone = kim.run("undo", json!({ "changes": [change] })).text;
-        for kind in ["event", "guest"] {
+        for kind in ["event", "guest", "answer", "letter"] {
             let ask = json!({ "ref": at, "query": { "kind": kind } });
             let got = kim.run("query", ask).text;
-            if got.contains("zebra") || got.contains("Dinner") {
+            if ["zebra", "Dinner", &kim.id]
+                .iter()
+                .any(|word| got.contains(word))
+            {
                 wrong.push(format!("Kim by undoing {change}: {got}, {undone}"));
             }
         }
