@@ -124,6 +124,9 @@ fn questions(at: &str) -> Vec<(&'static str, Value)> {
         ("arrive", with(json!({ "screen": "1" }))),
         ("leave", with(json!({ "screen": "1" }))),
         ("signal", with(json!({ "message": "typing" }))),
+        ("join_call", with(json!({ "screen": "1" }))),
+        ("leave_call", about.clone()),
+        ("signal_call", with(json!({ "screen": "1", "to": "2" }))),
     ]);
     out
 }

@@ -6,7 +6,8 @@ import { DAY, type DayNumber, MINUTE, partsOf, weekday, weekNumber, weekOf } fro
 import { daysOf, type Placed } from '../events.ts';
 import { fitBars, layBars } from '../layout.ts';
 import { Event, type Look } from './block.tsx';
-import { nudge, type Spot, useDrag } from './drag.ts';
+import { type Spot, useDrag } from './drag.ts';
+import { hands } from './hands.ts';
 import { ghost, type GridProps } from './hours.tsx';
 import { useStops } from './stops.ts';
 import './grid.css';
@@ -23,7 +24,7 @@ const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // inside a canvas: weeks that scroll without an end
-export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onDay, onOpen, onMake, onMove, onMenu, onGo }: GridProps & {
+export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo }: GridProps & {
   /** The weekday a week starts on, 0 for Monday. */
   starts?: number;
 }) {
@@ -85,27 +86,12 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
   });
   const moving = useMemo(() => (held ? { ...ghost(held), days: held.one ? held.one.days : held.days } : null), [held]);
 
-  // Enter on something that has the focus. A pointer has done its work already.
-  const onPress = (event: React.MouseEvent) => {
-    const block = event.detail === 0 ? (event.target as HTMLElement).closest<HTMLElement>('[data-uid]') : null;
-    const one = block && find(block.dataset.uid ?? '');
-    if (one) onOpen(one, block.getBoundingClientRect());
-  };
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    const uid = (event.target as HTMLElement).closest<HTMLElement>('[data-uid]')?.dataset.uid;
-    const one = uid === undefined ? undefined : find(uid);
-    const times = one && nudge(event, one);
-    if (!one || !times) return;
-    event.preventDefault();
-    onMove(one, times);
-  };
-
   const main = partsOf(first + MIDDLE).month;
   const today = Math.floor(now / DAY);
   const lines = Math.max(1, Math.floor((high - TOP - 2) / LINE));
   const names = Array.from({ length: 7 }, (_, i) => NAMES[(i + starts) % 7]);
   return (
-    <div ref={box} className="cal-month" {...stops} onKeyDown={onKeyDown} onClick={onPress}>
+    <div ref={box} className="cal-month" {...stops} {...hands({ find, byHand: stops.onPointerDown, onOpen, onMove, onMenu, onRemove })}>
       <div className="cal-names" aria-hidden>{names.map((name) => <span key={name}>{name}</span>)}</div>
       <div style={{ position: 'relative', height: REACH * 2 * high }}>
         {size.height > 0 && Array.from({ length: weeks + 2 }, (_, i) => first + i * 7).map((week) => (
