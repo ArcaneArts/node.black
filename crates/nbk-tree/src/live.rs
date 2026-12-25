@@ -704,6 +704,14 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                 }
             }
         }
+        // A call is not in the list of changes. One that began after somebody asked
+        // which there are, and before now, would never ring for them.
+        if on.is_empty() {
+            waiting.extend(tree.calls(&me)?.into_iter().map(|call| Event::Call {
+                r#ref: call.r#ref.clone(),
+                call: Some(call),
+            }));
+        }
         let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;
         let noticed = newest.first().map_or(0, |it| it.number);
