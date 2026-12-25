@@ -69,3 +69,6 @@ jobs:
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
       # Phones and Macs use this engine, and the editor leans on it the most.
       - run: pnpm --dir packages/editor check webkit
+      # Several people in one text, with the real server.
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - run: pnpm --dir packages/editor live
