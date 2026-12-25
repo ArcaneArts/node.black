@@ -301,6 +301,16 @@ pub struct RunnerDef {
     /// nothing, because nobody takes turns there.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub beside: bool,
+    /// What it returns depends on everything in the node, as with an action. If
+    /// anything changed since the run began, nothing is saved and it runs again
+    /// at once. Without this, only the records it changes are looked at, which is
+    /// right for something long, such as fetching mail while people read.
+    ///
+    /// It is needed wherever a runner works something out of the rest, such as
+    /// the next free number. Such a run should be quick, does nothing outside,
+    /// and saves only once, at its end.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub whole: bool,
 }
 
 impl RunnerDef {
@@ -310,7 +320,14 @@ impl RunnerDef {
             id: id.into(),
             when,
             beside: false,
+            whole: false,
         }
+    }
+
+    /// Depends on the [`whole`](RunnerDef::whole) node.
+    pub fn whole(mut self) -> Self {
+        self.whole = true;
+        self
     }
 
     /// Runs [`beside`](RunnerDef::beside) everything else.

@@ -390,6 +390,8 @@ impl Inner {
                 user: user.clone(),
                 connection: Some(way.text()),
                 really: None,
+                // There is no device. It goes by the zone of the account.
+                zone: None,
             },
             connection: Some(Conn {
                 id: format!("{NODE}{}", way.node),
