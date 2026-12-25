@@ -796,6 +796,8 @@ The rule is stronger than leaving out results: **an answer is the same, down to 
 
 **And nobody finds what something used to say.** People clean up before they share: they rename a file, change a note, delete a record. Texts are read a moment after they change, or minutes after it during a large import. So everything in the index has a stamp of what it was made from. If a node has changes that were not read yet, each thing in it is compared with what is there now, and left out if it is not the same. What did not change is found as always. What did change is found again once it was read. If a driver cannot read the new text, the old one is removed all the same.
 
+A text can have words of another record in it. In a table, the name of a status is in the text of every row that has it. So it is noted which types of record a driver looks at while it is asked for a text. When one of those changes, everything that was made with it is read again, and is not found until then.
+
 A page says where it ended with a time and a count, and with nothing about the index.
 
 | Claim | How we know |
@@ -817,6 +819,8 @@ Every row in the index has a number, and the number says when, where and which: 
 Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
 
 Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+
+**While somebody types**, a word is only half there. The first two, three and four letters of every word are in the index as words of their own. From five letters on, a list of all words says which ones start that way, and SQLite goes through those, newest first, and stops when there is enough. SQLite can keep the starts of words by itself, and that was tried first. It keeps them for everything, also for facts and names in one piece, where nobody types half of one. And beyond four letters it put together a list of every match before it gave the first.
 
 ### Keeping up
 

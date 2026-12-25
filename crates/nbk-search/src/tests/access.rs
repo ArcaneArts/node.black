@@ -45,6 +45,8 @@ pub struct Game {
     made: usize,
     folders: Vec<String>,
     leaves: Vec<String>,
+    /// Nodes in which texts have the words of another record.
+    mixed: Vec<String>,
 }
 
 impl Game {
@@ -66,6 +68,7 @@ impl Game {
             made: 0,
             folders,
             leaves: vec![],
+            mixed: vec![],
         }
     }
 
@@ -140,6 +143,7 @@ impl Game {
                 self.world.put(&node, &part, owner, piece);
                 if owner.is_none() && self.chance.one_in(2) {
                     self.world.made_with(&node, &part, "#heading/h");
+                    self.mixed.push(node);
                 }
             }
             9 => {
@@ -148,8 +152,8 @@ impl Game {
                 self.world.take(&node, &part, None);
             }
             // The name of a status, or whatever else many texts have in them.
-            10..=11 => {
-                let node = self.any();
+            10..=11 if !self.mixed.is_empty() => {
+                let node = self.chance.pick(&self.mixed).clone();
                 let title = self.text(1);
                 let heading = Piece {
                     title,
