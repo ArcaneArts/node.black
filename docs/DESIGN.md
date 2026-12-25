@@ -323,6 +323,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
+- A runner never saves over what somebody changed while it ran. It is asked again.
+- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments
@@ -569,7 +571,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
-The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
+The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. Nobody else with an account on that computer can: the program makes its folder for its owner only, and says so at the start if an older folder is open to others. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
 
 ## Everything syncs
 

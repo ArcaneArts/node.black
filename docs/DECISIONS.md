@@ -208,6 +208,15 @@ The running memory of this project. If you are picking up the work, read this fi
 | A94 | On the first start of the desktop app your own folder is already chosen for syncing, unless it takes more than a quarter of the free space. |
 | A95 | Only an Admin of the whole organization, as a person and not through an AI, can let the server connect to private addresses, such as a mail server at home. |
 | A96 | A password for another service only goes to the servers it was tried with when somebody typed it. Pointing an inbox at another server means typing it again. |
+| A97 | In a table, Enter begins to change the cell you are on, and Enter again goes to the one below. |
+| A98 | Whoever cannot open the top of the organization starts in their own folder. |
+| A99 | Only what can be reached from the top has a path. Something shared from inside a closed folder is opened by its ID, so nobody learns the names of the folders around it. |
+| A100 | Escape, or no name at all, while you name something new makes nothing. |
+| A101 | Sorting by a column or hiding it changes that view for everybody, unless the view is "only for me". |
+| A102 | A calendar that follows an address from outside is set up by its Admin, because the server fetches it and everybody there sees it. |
+| A103 | If a device was away and removes something that somebody changed meanwhile, the thing stays. The same rule as A63, now also for one request that comes late. |
+| A104 | The folder of the server is closed to other accounts on that computer when `nbk` makes it. One that is already there keeps its rights, and `nbk serve` says so if others can get in. |
+| A105 | A letter or an answer to an invitation always carries the name of whoever wrote it, also when a device sends the record itself. |
 
 ## Open questions
 
