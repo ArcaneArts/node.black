@@ -720,7 +720,10 @@ async fn a_node_that_acts_for_somebody_starts_jobs_for_them_and_no_longer_than_t
     let mut not = stage.computer("/others", "not-given", hello(64)).await;
     let timer = stage.make("/work", "timer", "timer").await;
     let does = async |action: &str, input: Value| {
-        let call = json!({ "ref": timer, "action": action, "input": input });
+        // Whoever stands behind it says which version they have seen.
+        let seen = json!({ "ref": timer, "query": { "kind": "rule" } });
+        let seen = stage.ok(&sam, "query", seen).await["rev"].clone();
+        let call = json!({ "ref": timer, "action": action, "input": input, "base": seen });
         stage.ok(&sam, "call", call).await;
     };
     // Nobody stands behind it yet, so nothing comes of it.
@@ -730,6 +733,8 @@ async fn a_node_that_acts_for_somebody_starts_jobs_for_them_and_no_longer_than_t
     // Only the computers in the places that Sam gave it.
     let places = stage.ok(&sam, "get", json!({ "ref": "/machines" })).await["ref"].clone();
     does("on", json!({ "places": [places] })).await;
+    // A runner that failed waits a while before it is asked again.
+    stage.wait(60_000);
     does("now", json!({})).await;
     let mut have = given.take().await;
     assert_eq!(have.who, "sam");

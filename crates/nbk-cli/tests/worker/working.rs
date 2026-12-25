@@ -80,19 +80,23 @@ pub struct House {
     server: Running,
     pub address: String,
     pub key: String,
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
+}
+
+fn serve(folder: &Path, listen: &str) -> Running {
+    let mut command = Command::new(NBK);
+    command
+        .args(["serve", "--listen", listen, "--name", "Tidewater"])
+        .args(["--person", "Sam Reed", "--folder"])
+        .arg(folder)
+        .env("NBK_ALLOW_ROOT", "1");
+    Running::new(&mut command)
 }
 
 impl House {
     pub fn new() -> Self {
         let folder = tempfile::tempdir().unwrap();
-        let mut command = Command::new(NBK);
-        command
-            .args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"])
-            .args(["--person", "Sam Reed", "--folder"])
-            .arg(folder.path())
-            .env("NBK_ALLOW_ROOT", "1");
-        let server = Running::new(&mut command);
+        let server = serve(folder.path(), "127.0.0.1:0");
         let start = "node.black is at ";
         let address = server.hear(start)[start.len()..].to_owned();
         let code = server.hear("/invite/");
@@ -101,7 +105,7 @@ impl House {
             server,
             address,
             key: String::new(),
-            _folder: folder,
+            folder,
         };
         let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
         let let_in = house.post("/auth/accept", &accept);
@@ -140,6 +144,16 @@ impl House {
         let code = self.ok("join_code", &json!({ "ref": at }))["code"].clone();
         let text = |it: Value| it.as_str().unwrap().to_owned();
         (text(at), text(code))
+    }
+
+    /// Ends the server the way somebody would, and starts it again.
+    pub fn restart(&mut self) {
+        let pid = self.server.child.id().to_string();
+        assert!(Command::new("kill").arg(&pid).status().unwrap().success());
+        let _ = self.server.child.wait();
+        let listen = self.address.rsplit(':').next().unwrap();
+        self.server = serve(self.folder.path(), &format!("127.0.0.1:{listen}"));
+        self.server.hear("node.black is at ");
     }
 
     /// Holds the server still, or lets it go on. It does not hang up.
@@ -211,7 +225,6 @@ pub struct Computer(Running);
 
 fn worker(folder: &Path) -> Command {
     let mut command = Command::new(NBK);
-    command.env("NBK_WORKER_ALONE", "4");
     command.arg("worker").arg("--folder").arg(folder);
     command
 }
@@ -219,6 +232,15 @@ fn worker(folder: &Path) -> Command {
 impl Computer {
     pub fn join(house: &House, folder: &Path, code: &str) -> Self {
         let mut command = worker(folder);
+        let it = Self(Running::new(command.args(["join", &house.address, code])));
+        it.hear("Connected to Tidewater");
+        it
+    }
+
+    /// The same for one that ends its jobs after some seconds without the server.
+    pub fn join_impatient(house: &House, folder: &Path, code: &str, seconds: &str) -> Self {
+        let mut command = worker(folder);
+        command.env("NBK_WORKER_ALONE", seconds);
         let it = Self(Running::new(command.args(["join", &house.address, code])));
         it.hear("Connected to Tidewater");
         it

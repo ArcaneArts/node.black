@@ -286,6 +286,9 @@ impl Stage {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
+        // Whoever attends to a job there notices a moment later, and counts from then.
+        // The clock of the test must not jump before that.
+        tokio::time::sleep(Duration::from_secs(1)).await;
         Gone {
             at: computer.at,
             key: computer.key,

@@ -15,12 +15,16 @@ struct Ready {
 }
 
 fn ready() -> Ready {
+    ready_with(Computer::join)
+}
+
+fn ready_with(join: impl Fn(&House, &Path, &str) -> Computer) -> Ready {
     let house = House::new();
     let (at, code) = house.computer("workshop");
     // Without links on the way, as the program itself sees it.
     let above = tempfile::tempdir().unwrap();
     let folder = above.path().canonicalize().unwrap().join("worker");
-    let computer = Computer::join(&house, &folder, &code);
+    let computer = join(&house, &folder, &code);
     house.soon(&at, |it| it["here"] == true);
     Ready {
         house,
@@ -225,7 +229,7 @@ fn nothing_goes_on_when_the_worker_is_killed() {
 /// The server is there and says nothing. It may have given the job to somebody else.
 #[test]
 fn a_job_ends_by_itself_when_the_server_is_silent() {
-    let it = ready();
+    let it = ready_with(|house, folder, code| Computer::join_impatient(house, folder, code, "4"));
     let number = number();
     let sleep = format!("sleep {number}");
     let id = it.house.start(json!({ "ref": it.at, "run": sleep }));
@@ -239,6 +243,24 @@ fn a_job_ends_by_itself_when_the_server_is_silent() {
         job["turns"][0]["why"], "the server was gone for too long",
         "{job:#}"
     );
+}
+
+/// Somebody updates the server while things run.
+#[test]
+fn a_restart_of_the_server_costs_a_job_nothing() {
+    let mut it = ready();
+    let script = "for i in $(seq 30); do echo line $i; sleep 0.3; done";
+    let id = it
+        .house
+        .start(json!({ "ref": it.at, "run": script, "tries": 3 }));
+    soon(|| it.house.printed(&id).contains("line 5"));
+    it.house.restart();
+    let job = it.house.job(&id, is_over);
+    assert_eq!(job["state"], "done", "{job:#}");
+    assert_eq!(job["turns"].as_array().unwrap().len(), 1, "{job:#}");
+    let lines: Vec<String> = (1..=30).map(|n| format!("line {n}")).collect();
+    let printed = it.house.printed(&id);
+    assert_eq!(printed.lines().collect::<Vec<_>>(), lines);
 }
 
 #[test]
