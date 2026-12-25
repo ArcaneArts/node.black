@@ -16,13 +16,17 @@ const WAIT = 250;
 export function Seek({ node, place }: { node: Entry; place: Place }) {
   const places = usePlaces(node);
   const [typed, setTyped] = useState(places.sought);
-  const text = places.sought.trim();
-  // It is in the address, so Back from a file finds it as it was.
+  const [text, setText] = useState(places.sought.trim());
+  // The address follows every letter, so Back from a file finds it as it was.
+  // Only the asking waits until somebody stops for a moment.
+  const type = (words: string) => {
+    setTyped(words);
+    replace(`${places.to(place, 'search')}&q=${encodeURIComponent(words)}`);
+  };
   useEffect(() => {
-    if (typed === places.sought) return;
-    const timer = setTimeout(() => replace(`${places.to({ name: place.name, path: place.path }, 'search')}&q=${encodeURIComponent(typed)}`), WAIT);
+    const timer = setTimeout(() => setText(typed.trim()), WAIT);
     return () => clearTimeout(timer);
-  }, [typed, places, place.name, place.path]);
+  }, [typed]);
   const { data: names } = useLook<{ files: string[] }>(node.ref, 'find_files', text ? { at: place.name, words: text, limit: 8 } : null);
   const { data: lines, error } = useLook<Lines>(node.ref, 'search', text ? { at: place.name, text, limit: MOST, ...(place.path && { inside: [place.path] }) } : null);
   const to = (path: string, line?: number) => places.to({ name: place.name, path }, 'files', line);
@@ -33,7 +37,7 @@ export function Seek({ node, place }: { node: Entry; place: Place }) {
   const version = place.fixed ? `commit ${short(place.name)}` : place.name;
   return (
     <>
-      <Find label={place.path ? `Search in ${place.path}` : 'Search in all files'} value={typed} onFind={setTyped} focus>
+      <Find label={place.path ? `Search in ${place.path}` : 'Search in all files'} value={typed} onFind={type} focus>
         {text && lines ? `${count(found.length, 'line')}${lines.more ? ' and more' : ''} on ${version}` : undefined}
       </Find>
       {!text ? <Text quiet>{`Names of files, and every line on ${version}.`}</Text>

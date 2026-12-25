@@ -222,6 +222,12 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.goBack();
       await lines.getByRole('link', { name: /mod\.rs/ }).waitFor();
       same(await page.getByRole('searchbox').inputValue(), 'retain', 'what was typed');
+      // Also for whoever does not wait for the new results.
+      await page.getByRole('searchbox').fill('retai');
+      await lines.getByRole('link', { name: /mod\.rs/ }).first().click();
+      await heading(page, 'mod.rs');
+      await page.goBack();
+      same(await page.getByRole('searchbox').inputValue(), 'retai', 'what was typed last');
     },
   },
   {
