@@ -791,8 +791,9 @@ impl Play {
                 }
                 if let Some(hash) = real.hash() {
                     let mut bytes = Vec::new();
-                    if let Ok(mut file) = device.it.cache.read(hash) {
-                        file.read_to_end(&mut bytes).unwrap();
+                    // Perhaps only as a file in somebody's folder.
+                    if let Some(path) = device.it.find_contents(hash).unwrap() {
+                        bytes = std::fs::read(path).unwrap();
                     }
                     if hash_of(&bytes) != *hash {
                         wrong.push(format!("{id} should be here and is not"));

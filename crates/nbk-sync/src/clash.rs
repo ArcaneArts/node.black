@@ -144,14 +144,21 @@ fn step_aside(tx: &Tx<'_>, here: &Here, node: &Node, folder: &NodeId) -> Result<
 
 /// Something was moved into a folder that is only here, because the server does
 /// not take that folder. The rest of the world still sees it where it was, so it
-/// goes back there.
+/// goes back there. And something that was made in such a folder and is somewhere
+/// else by now does not wait for it any more.
 pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
     for wait in waiting::everything(tx)? {
         let (Some(id), Some(into)) = (&wait.node, &wait.into) else {
             continue;
         };
-        let told = find(tx, id)?.is_some_and(|node| node.told.is_some());
-        if !told || !matches!(wait.what, What::Move { .. }) {
+        let Some(node) = find(tx, id)? else {
+            continue;
+        };
+        let told = node.told.is_some();
+        // Made in there and moved out again, so it never has to go in there.
+        let left =
+            !told && matches!(wait.what, What::Make { .. }) && node.parent.as_ref() != Some(into);
+        if !left && !(told && matches!(wait.what, What::Move { .. })) {
             continue;
         }
         let mut stuck = None;
@@ -162,8 +169,14 @@ pub(crate) fn come_back(tx: &Tx<'_>, here: &Here) -> Result<()> {
             let waits = waiting::of_node(tx, &above.id)?;
             stuck = stuck.or(waits.into_iter().find_map(|wait| wait.stuck));
         }
-        if let Some(why) = stuck.filter(|why| !matches!(why, nbk_core::Error::Full { .. })) {
-            refuse(tx, here, &wait, why)?;
+        match stuck {
+            Some(_) if left => {
+                make_it_there(tx, id)?;
+            }
+            Some(why) if !matches!(why, nbk_core::Error::Full { .. }) => {
+                refuse(tx, here, &wait, why)?;
+            }
+            _ => {}
         }
     }
     Ok(())

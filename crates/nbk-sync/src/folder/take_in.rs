@@ -3,13 +3,13 @@
 use super::disk::Seen;
 use super::names::name_for_node;
 use super::{Next, Root, Row, Why, forget, forget_below, problem, row, rows_in, store, unfinished};
-use crate::Result;
 use crate::clash::{self, Here, beside_name, free_in};
 use crate::db::{Tx, run};
 use crate::device::Inner;
 use crate::nodes::{self, Node, find, is_live};
 use crate::waiting::{self, What};
-use nbk_core::NodeId;
+use crate::{Error, Result};
+use nbk_core::{NodeId, free_name, name_key};
 use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::PathBuf;
@@ -126,8 +126,12 @@ impl Taking<'_> {
         for (node, parent, name, seen) in found.folders {
             self.folder(node, parent, name, seen)?;
         }
+        let moved = !found.moved.is_empty();
         for (row, parent, name, seen, contents) in found.moved {
             self.moved(row, parent, name, seen, contents)?;
+        }
+        if moved {
+            clash::come_back(self.tx, &self.here)?;
         }
         for (row, seen, hash, bytes, aside) in found.changed {
             self.changed(row, seen, hash, bytes, aside)?;
@@ -529,6 +533,7 @@ impl Inner {
             let Some(next) = row.next.clone() else {
                 continue;
             };
+            self.unpark_after_all(root, &row.node, &next)?;
             let done = self.is_done(root, &row, &next)?;
             self.note(|tx| {
                 let mut row = row.clone();
@@ -546,6 +551,23 @@ impl Inner {
             })?;
         }
         self.empty_ours(root)
+    }
+
+    /// If something was parked in our folder when the program ended, it goes where it
+    /// was going, if it can.
+    fn unpark_after_all(&self, root: &Root, node: &NodeId, next: &Next) -> Result<()> {
+        let aside = root.path.join(super::OURS).join("new");
+        let aside = aside.join(format!("way-{node}"));
+        if !matches!(self.disk.look(&aside), Ok(Some(_))) {
+            return Ok(());
+        }
+        let parent: NodeId = next.parent.parse()?;
+        if let Some(folder) = self.db.read(|c| super::path_of(c, root, &parent))? {
+            // It never takes the place of anything. If this does not work, it goes back
+            // to where it was.
+            let _ = self.disk.rename(&aside, &folder.join(&next.name));
+        }
+        Ok(())
     }
 
     /// What is at the place where something was going to be, if it is that.
@@ -635,12 +657,29 @@ impl Inner {
         let Ok(node) = node.parse::<NodeId>() else {
             return Ok(());
         };
-        let place = self.db.read(|c| super::path_of(c, root, &node))?;
+        let (place, name) = self.db.read(|c| {
+            let name = find(c, &node)?.map(|node| node.name);
+            Ok((super::path_of(c, root, &node)?, name))
+        })?;
         let free = |place: &PathBuf| self.disk.look(place).is_ok_and(|there| there.is_none());
         let place = match place.filter(free) {
             Some(place) => place,
-            // Somebody has something there. Then it is new, at the top.
-            None => root.path.join(format!("moved {node}")),
+            // Something else is there by now. Then it goes to the top, and is found
+            // there by the number of the file.
+            None => {
+                let name = name.unwrap_or_else(|| "moved".into());
+                let name = super::names::name_on_disk(&name, super::names::System::THIS);
+                let there = self
+                    .disk
+                    .list(&root.path)
+                    .map_err(|e| Error::io(path, &e))?;
+                let there = there
+                    .iter()
+                    .map(|(name, _)| name_key(&name.to_string_lossy()));
+                let there: Vec<String> = there.collect();
+                root.path
+                    .join(free_name(&name, |key| there.iter().any(|one| one == key)))
+            }
         };
         let _ = self.disk.rename(path, &place);
         Ok(())

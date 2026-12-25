@@ -166,6 +166,8 @@ pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
         let mut waits = false;
         for id in &ids {
             waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
+            // Somebody can still put something in it on the disk, and then it comes back.
+            waits |= crate::folder::is_on_disk(tx, id)?;
         }
         if waits {
             continue;

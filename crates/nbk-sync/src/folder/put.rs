@@ -112,13 +112,15 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
 impl Inner {
     /// Makes the disk the same as the node, as far as nobody is in the way.
     pub(crate) fn put_on_disk(&self, root: &Root) -> Result<()> {
-        for _ in 0..8 {
+        let mut may_park = false;
+        loop {
             let plan = self.db.read(|c| plan(c, root))?;
             let mut put = Put {
                 it: self,
                 root,
                 later: false,
                 did: false,
+                may_park,
                 parked: Vec::new(),
                 full: false,
             };
@@ -127,11 +129,13 @@ impl Inner {
                 self.look_in(root, Duration::from_secs(30));
                 return Ok(());
             }
-            if !put.later || !put.did {
+            if !put.later || !put.did && may_park {
                 return Ok(());
             }
+            // Things that only have to go one after the other do that first. What is
+            // left then waits in a circle, and one of them has to step out of it.
+            may_park = !put.did;
         }
-        Ok(())
     }
 
     /// Looks at the disk again, after a while at the latest.
@@ -179,6 +183,8 @@ struct Put<'a> {
     later: bool,
     /// Something was done, so what could not may be possible now.
     did: bool,
+    /// Whether something may be parked, because nothing moves without that.
+    may_park: bool,
     /// What waits in our own folder until its place is free.
     parked: Vec<(Want, Row, PathBuf)>,
     full: bool,
@@ -188,6 +194,9 @@ impl Put<'_> {
     fn once(&mut self, plan: &Plan) -> Result<()> {
         let wanted: HashSet<&NodeId> = plan.wants.iter().map(|want| &want.node).collect();
         for want in &plan.wants {
+            if self.is_parked(&want.node) {
+                continue;
+            }
             let done = match plan.rows.get(&want.node) {
                 Some(row) if row.parent.is_some() => {
                     let there = row.parent.as_ref() == Some(&want.parent) && row.name == want.name;
@@ -197,7 +206,10 @@ impl Put<'_> {
                         self.rename(want, row).map(Some)
                     }
                 }
-                _ if want.hash.is_none() => self.make_folder(want, &wanted).map(Some),
+                _ if want.hash.is_none() => self
+                    .make_room(want, plan)
+                    .and_then(|()| self.make_folder(want, &wanted))
+                    .map(Some),
                 _ => Ok(None),
             };
             self.note_what(want, done)?;
@@ -438,8 +450,54 @@ impl Put<'_> {
         let read = |c: &Connection| super::who_is_at(c, id, parent, &want.name);
         let there = self.it.db.read(read)?;
         // What is parked has left its place.
-        let left = |node: &NodeId| self.parked.iter().any(|(parked, ..)| parked.node == *node);
-        Ok(there.iter().any(|node| *node != want.node && !left(node)))
+        Ok(there
+            .iter()
+            .any(|node| *node != want.node && !self.is_parked(node)))
+    }
+
+    fn is_parked(&self, node: &NodeId) -> bool {
+        self.parked.iter().any(|(parked, ..)| parked.node == *node)
+    }
+
+    /// Something of ours is where a new folder has to be, and belongs somewhere else,
+    /// perhaps in that very folder. It is parked until the folder is there.
+    fn make_room(&mut self, want: &Want, plan: &Plan) -> Result<()> {
+        let (id, parent) = (self.root.id, &want.parent);
+        let read = |c: &Connection| super::who_is_at(c, id, parent, &want.name);
+        if !self.may_park {
+            return Ok(());
+        }
+        for node in self.it.db.read(read)? {
+            let other = plan.wants.iter().find(|other| other.node == node);
+            let row = self.it.db.read(|c| row(c, id, &node))?;
+            let (Some(other), Some(row)) = (other, row) else {
+                continue;
+            };
+            let stays = row.parent.as_ref() == Some(&other.parent) && row.name == other.name;
+            let Some(from) = self.path(&node)?.filter(|_| !stays) else {
+                continue;
+            };
+            let now = self.it.disk.look(&from).map_err(|e| Error::io(&from, &e))?;
+            if !now.is_some_and(|now| row.seen.is_none_or(|was| was.file == now.file)) {
+                self.look_again();
+                continue;
+            }
+            self.intend(&row, other, row.hash.as_ref())?;
+            self.park(other, &row, &from)?;
+        }
+        Ok(())
+    }
+
+    /// Puts something in our own folder until its place is free.
+    fn park(&mut self, want: &Want, row: &Row, from: &Path) -> Result<Went> {
+        let aside = self.ours(&format!("way-{}", want.node));
+        let parked = self.it.disk.rename(from, &aside);
+        if self.about(want, parked)?.is_none() {
+            return self.give_up(row);
+        }
+        passed!("something was parked");
+        self.parked.push((want.clone(), row.clone(), aside));
+        Ok(Went::Later)
     }
 
     fn rename(&mut self, want: &Want, row: &Row) -> Result<Went> {
@@ -482,15 +540,11 @@ impl Put<'_> {
             self.look_again();
             return Ok(Went::Later);
         }
-        // Out of the way first, so that two things can change places.
-        let aside = self.ours(&format!("way-{}", want.node));
-        let parked = self.it.disk.rename(&from, &aside);
-        if self.about(want, parked)?.is_none() {
+        if !self.may_park {
             return self.give_up(row);
         }
-        passed!("something was parked");
-        self.parked.push((want.clone(), row.clone(), aside));
-        Ok(Went::Later)
+        // Out of the way first, so that two things can change places.
+        self.park(want, row, &from)
     }
 
     fn renamed(&self, want: &Want, row: &Row, to: &Path) -> Result<Went> {

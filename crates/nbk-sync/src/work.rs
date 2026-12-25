@@ -592,7 +592,7 @@ impl Inner {
             // Where a copy takes no room, it stays, because it is safer than a file
             // that anybody can change.
             let near = match cfg!(target_vendor = "apple") {
-                true => "",
+                true => "AND hash NOT IN (SELECT hash FROM files WHERE hash IS NOT NULL)",
                 false => "OR hash IN (SELECT hash FROM files WHERE parent IS NOT NULL)",
             };
             let sql = format!(

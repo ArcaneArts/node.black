@@ -296,6 +296,13 @@ pub(crate) fn row(conn: &Connection, folder: i64, node: &NodeId) -> Result<Optio
     one(conn, &sql, &[&folder, &node.as_str()], read_row)
 }
 
+/// Whether a node is in any connected folder on the disk.
+pub(crate) fn is_on_disk(conn: &Connection, node: &NodeId) -> Result<bool> {
+    let sql = "SELECT 1 FROM folders JOIN files ON files.folder = folders.id
+               WHERE files.node = ?1 AND files.parent IS NOT NULL";
+    Ok(one(conn, sql, &[&node.as_str()], |_| Ok(()))?.is_some())
+}
+
 /// Everything in one folder on the disk.
 pub(crate) fn rows_in(conn: &Connection, folder: i64, parent: &NodeId) -> Result<Vec<Row>> {
     let sql = format!("{ROWS} WHERE folder = ?1 AND parent = ?2");
