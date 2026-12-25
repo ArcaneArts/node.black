@@ -28,8 +28,8 @@ export const depthsOf = (values: readonly Value[]): number[] => {
   return out;
 };
 
-/** How deep sections are open at first: as deep as it stays easy to look over,
- * and always the outermost ones of a file with few of them. */
+/** How many levels are to be seen at first: as many as it stays easy to look
+ * over. With one, every section is folded. */
 export function openTo(values: readonly Value[]): number {
   const many: number[] = [];
   for (const depth of depthsOf(values)) many[depth] = (many[depth] ?? 0) + 1;
@@ -55,6 +55,10 @@ export function holdsOf({ what, text, locked }: Value): Setting['holds'] {
   if (/^#(?:[\da-f]{3}|[\da-f]{6}|[\da-f]{8})$/i.test(text)) return 'color';
   return text.includes('\n') || text.length > LONG ? 'long' : 'text';
 }
+
+/** Longer texts nearly always end with a line break. Nobody wants to see an empty
+ * line for it, or to lose it by accident. */
+const endsLine = (one: Pick<Value, 'what' | 'text'>): boolean => one.what === 'text' && one.text.endsWith('\n');
 
 const YES = /^(?:true|yes|on)$/i;
 
@@ -137,7 +141,7 @@ function leaf(values: readonly Value[], ids: readonly string[], at: number, leve
   const asides = [one.nth && !values[one.parent]?.simple ? String(one.nth) : '', sharedNote(values, at)];
   return {
     id: ids[at] ?? '', name: nameOf(values, at), aside: asides.filter(Boolean).join(', ') || undefined, level, above, holds,
-    value: holds === 'nothing' ? '' : one.text,
+    value: holds === 'nothing' ? '' : endsLine(one) ? one.text.slice(0, -1) : one.text,
     on: holds === 'bool' ? YES.test(one.text) : undefined,
     not: one.locked || undefined,
     takes: values[one.parent]?.simple || undefined,
@@ -159,8 +163,8 @@ function hitsOf(values: readonly Value[], words: string): { kept: Set<number>; n
 }
 
 /** What somebody means with what they typed or pressed. */
-export function meant({ what }: Pick<Value, 'what'>, to: string | boolean): New {
+export function meant({ what, text }: Pick<Value, 'what' | 'text'>, to: string | boolean): New {
   if (typeof to === 'boolean') return { kind: 'bool', on: to };
-  if (what === 'text') return { kind: 'text', text: to };
+  if (what === 'text') return { kind: 'text', text: endsLine({ what, text }) && to !== '' ? `${to}\n` : to };
   return { kind: what === 'number' || what === 'date' ? 'written' : 'typed', text: to };
 }

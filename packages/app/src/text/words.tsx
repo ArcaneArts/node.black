@@ -112,6 +112,13 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     else onSaving(now.trouble !== undefined || (now.how === 'over' && !now.safe) ? 'stuck' : now.safe ? 'saved' : 'saving');
   };
   const [ready, setReady] = useState(false);
+  // An older version has no editor, and the one of the newest is gone.
+  const isPast = past !== undefined;
+  useEffect(() => {
+    if (!isPast) return;
+    setReady(false);
+    onReady?.(null);
+  }, [isPast]);
   const talks = useMemo(() => {
     // A comment stands at letters of the file, and those of rich text are not
     // the ones that somebody sees.

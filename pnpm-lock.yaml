@@ -379,6 +379,9 @@ importers:
         specifier: 6.5.438
         version: 6.5.438
     devDependencies:
+      '@codemirror/state':
+        specifier: 6.7.6
+        version: 6.7.6
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12

@@ -139,7 +139,7 @@ export function Settings({ label, rows, locked = false, bar, none, onUndo, onRed
     code: (row: Setting) => latest.current.onCode?.(row),
   }), []);
 
-  const press = (e: KeyboardEvent) => {
+  const press = (e: KeyboardEvent | globalThis.KeyboardEvent) => {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || !['z', 'y'].includes(e.key.toLowerCase())) return;
     // What is not in the file yet is the browser's to undo.
     if (e.target instanceof HTMLElement && e.target.dataset.typed !== undefined) return;
@@ -148,6 +148,15 @@ export function Settings({ label, rows, locked = false, bar, none, onUndo, onRed
     e.stopPropagation();
     (e.key.toLowerCase() === 'y' || e.shiftKey ? onRedo : onUndo)?.();
   };
+
+  // After a press on a button that is gone or gray now, the keyboard is nowhere.
+  const pressed = useRef(press);
+  pressed.current = press;
+  useEffect(() => {
+    const listen = (e: globalThis.KeyboardEvent) => { if (e.target === document.body) pressed.current(e); };
+    addEventListener('keydown', listen);
+    return () => removeEventListener('keydown', listen);
+  }, []);
 
   return (
     <div className="nb-values" onKeyDown={press}>

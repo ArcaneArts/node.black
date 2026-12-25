@@ -104,7 +104,8 @@ function Form({ text, editor, can }: Drawing) {
   const given = useContext(Now);
   const reader = given?.reader ?? null;
   const old = useMemo(() => (editor === null && !can && reader && given ? new SettingsFile(reader, given.format, text) : null), [reader, editor, can, text, given?.format]);
-  const file = given?.file ?? old;
+  // Never the values of the newest text for an older one.
+  const file = editor ? (given?.file ?? null) : old;
   const version = useFile(file);
   const undos = useSyncExternalStore(editor?.watch ?? nothing, () => (editor ? `${editor.now().undo} ${editor.now().redo} ${editor.now().locked}` : ''));
   const [find, setFind] = useState('');
@@ -113,7 +114,7 @@ function Form({ text, editor, can }: Drawing) {
   const first = useMemo(() => (file && file.values.length > 0 ? openTo(file.values) : 1), [file]);
   const depth = to ?? first;
   const may = can && file !== null && file.wrong === null && !undos.endsWith('true');
-  const { rows, found } = useMemo(() => (file ? rowsOf({ values: file.values, ids: file.ids, isOpen: (id, level) => turned.get(id) ?? level <= depth, find, can: may }) : { rows: [], found: 0 }), [file, version, turned, depth, find, may]);
+  const { rows, found } = useMemo(() => (file ? rowsOf({ values: file.values, ids: file.ids, isOpen: (id, level) => turned.get(id) ?? level < depth, find, can: may }) : { rows: [], found: 0 }), [file, version, turned, depth, find, may]);
 
   const of = (id: string) => file?.values[file.ids.indexOf(id)];
   const toCode = useCallback((row: Setting) => { if (file) given?.onCode(file.lineOf(row.id)); }, [file, given?.onCode]);
