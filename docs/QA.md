@@ -52,8 +52,8 @@ These were made without you. Each can still be changed, and the third column say
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
 | A60 | An avatar cannot share what it was given | Admin in its own folder, like a person |
 | A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
-| A128 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
-| A129 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
+| A129 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
+| A130 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
 | A70 | Text has no "Edit" button. Who may change it types where they read, and it saves by itself | A mode for reading and one for writing |
 | A72 | Pictures from other servers wait until you ask for them, in mail and in documents | Load them from people you know |
 | A73 | A direct message lives in the folder of whoever started it | A place that belongs to nobody |

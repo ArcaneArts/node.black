@@ -1,7 +1,7 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
 use crate::reach::Others;
-use crate::serve::{House, for_a_phone, for_whom, home};
+use crate::serve::{House, Place, for_a_phone, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PEOPLE, Size};
@@ -65,15 +65,8 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
-        let house = House::open(
-            demo.folder(),
-            for_whom(self.listen, self.lan),
-            None,
-            web,
-            clock,
-        )
-        .await?
-        .made_up();
+        let listen = for_whom(self.listen, self.lan);
+        let place = Place::take(demo.folder(), listen, None, web, clock).await?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -84,9 +77,13 @@ impl Demo {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
         let (new, began) = (demo.filled().is_none(), Instant::now());
-        let filled = demo.fill(&house.tree, nbk_server::code_hash).await;
+        let hash = nbk_server::code_hash;
+        let filled = demo.fill(|store| place.grow(store), hash).await;
         let filled = filled.map_err(|e| e.to_string())?.clone();
         let made = began.elapsed().as_secs_f32();
+        let house = place.open()?.made_up();
+        let kept = demo.keep_codes(&house.tree, hash).await;
+        kept.map_err(|e| e.to_string())?;
         nbk_demo::read_for_search(&house.tree).await;
         if new && !self.large.is_empty() {
             let read = began.elapsed().as_secs_f32() - made;

@@ -270,13 +270,13 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
-| A128 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
-| A129 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
-| A130 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
-| A131 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
-| A132 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
-| A133 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
+| A129 | After ten wrong codes of an authenticator app from strangers, one is not enough any more on a new computer: it takes two in a row. A wait would let a stranger lock somebody out, and without any limit a six-digit code can be guessed. |
+| A130 | Whoever runs the server can let anybody back in from the terminal, with `nbk serve --let-in <name>`. They can read everything on it anyway (A8), and the only Admin would otherwise lose the organization with their devices. |
+| A131 | Ten codes to keep, of 80 bits each. They let somebody in and do not count as a way in that lasts, so nobody can remove their last passkey or app and live on codes. |
+| A132 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
+| A133 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
+| A134 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 
 ## Open questions
 

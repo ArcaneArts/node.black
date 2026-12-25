@@ -113,7 +113,8 @@ impl Serve {
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
         let listen = for_whom(self.listen, self.lan);
-        let house = House::open(&folder, listen, address, web, Arc::new(now)).await?;
+        let place = Place::take(&folder, listen, address, web, Arc::new(now)).await?;
+        let house = place.open()?;
         let first = match &self.let_in {
             Some(who) => {
                 let made = house.tree.let_in(who).await.map_err(|e| e.to_string())?;
@@ -215,6 +216,89 @@ fn greet(
     }
 }
 
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// A port, and a folder for an organization. It is not open yet.
+pub(crate) struct Place {
+    folder: PathBuf,
+    listener: TcpListener,
+    at: SocketAddr,
+    settings: Settings,
+    formats: Apart,
+    clock: Clock,
+}
+
+impl Place {
+    /// `address` is what people use, if there is a proxy in front, and `web` a web
+    /// app to use in place of our own.
+    pub async fn take(
+        folder: &Path,
+        listen: SocketAddr,
+        address: Option<Url>,
+        web: Option<&Path>,
+        clock: Clock,
+    ) -> Result<Self> {
+        let web = self::web(web)?;
+        // First of all, so that nothing is made if somebody else has the port.
+        let listener = TcpListener::bind(listen).await;
+        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
+        let at = listener.local_addr().map_err(|e| e.to_string())?;
+        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
+        Ok(Self {
+            folder: folder.to_owned(),
+            listener,
+            at,
+            settings: Settings {
+                address,
+                uploads: folder.join("uploads"),
+                texts: folder.join("texts"),
+                web,
+                connections: limits::connections(),
+                demo: false,
+            },
+            formats,
+            clock,
+        })
+    }
+
+    /// The tree over a store, with every driver there is.
+    pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
+        Tree::open(Setup {
+            storage: store,
+            drivers: drivers::all(&self.formats),
+            kinds: drivers::kinds(),
+            clock: self.clock.clone(),
+            patience: PATIENCE,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+        })
+    }
+
+    /// Opens the store and the tree in the folder.
+    pub fn open(self) -> Result<House> {
+        let folder = &self.folder;
+        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let store = Arc::new(store);
+        let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
+        // Can be removed at any time. It is made again from everything else.
+        let index = Index::open(&folder.join("search.db"));
+        let index = index.map_err(|e| format!("the search index: {e}"))?;
+        tree.search_with(index).map_err(|e| e.to_string())?;
+        let imports = folder.join("imports");
+        let core = Importing::new(Arc::new(tree.clone()), &self.formats, imports, self.clock);
+        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
+        Ok(House {
+            tree,
+            store,
+            core,
+            folder: self.folder,
+            listener: self.listener,
+            at: self.at,
+            settings: self.settings,
+        })
+    }
+}
+
 /// An organization that is open and has a port, and does not answer yet.
 pub(crate) struct House {
     /// Everything in it.
@@ -228,60 +312,6 @@ pub(crate) struct House {
 }
 
 impl House {
-    /// Opens the store and the tree in a folder. `address` is what people use,
-    /// if there is a proxy in front, and `web` a web app to use in place of our
-    /// own.
-    pub async fn open(
-        folder: &Path,
-        listen: SocketAddr,
-        address: Option<Url>,
-        web: Option<&Path>,
-        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
-    ) -> Result<Self> {
-        let web = self::web(web)?;
-        // First of all, so that nothing is made if somebody else has the port.
-        let listener = TcpListener::bind(listen).await;
-        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
-        let at = listener.local_addr().map_err(|e| e.to_string())?;
-
-        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let store = Arc::new(store);
-        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
-        let tree = Tree::open(Setup {
-            storage: store.clone(),
-            drivers: drivers::all(&formats),
-            kinds: drivers::kinds(),
-            clock: clock.clone(),
-            patience: PATIENCE,
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
-        });
-        let tree = tree.map_err(|e| e.to_string())?;
-        // Can be removed at any time. It is made again from everything else.
-        let index = Index::open(&folder.join("search.db"));
-        let index = index.map_err(|e| format!("the search index: {e}"))?;
-        tree.search_with(index).map_err(|e| e.to_string())?;
-        let imports = folder.join("imports");
-        let core = Importing::new(Arc::new(tree.clone()), &formats, imports, clock);
-        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
-        Ok(Self {
-            tree,
-            store,
-            core,
-            folder: folder.to_owned(),
-            listener,
-            at,
-            settings: Settings {
-                address,
-                uploads: folder.join("uploads"),
-                texts: folder.join("texts"),
-                web,
-                connections: limits::connections(),
-                demo: false,
-            },
-        })
-    }
-
     /// Everybody in it is made up. See [`Settings::demo`].
     pub fn made_up(mut self) -> Self {
         self.settings.demo = true;
