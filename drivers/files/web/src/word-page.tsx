@@ -1,0 +1,218 @@
+// A Word file on its pages, to read and to change. It saves by itself, as a new
+// version, and never over what somebody else saved in the meantime.
+
+import { type FileVersion, go, useAddress, useMe } from '@node-black/app';
+import { beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
+import { Act, Canvas, listed, Loading, say, Status, Strip } from '@node-black/ui';
+import { Word, type WordHandle } from '@node-black/word';
+import { Copy } from 'lucide-react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import './whole.css';
+
+const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+/** Saves when they stop typing for this long, and at the latest after that. */
+const REST = 800;
+const MOST = 10_000;
+/** What others hear while somebody changes it. */
+const EDITING = { editing: true };
+
+/** What the page around it shows for it. */
+export interface Around {
+  strip?: ReactNode;
+  main?: ReactNode;
+  /** At the end of the history. */
+  end?: ReactNode;
+  place?: unknown;
+}
+
+interface Opened {
+  rev: number | null;
+  bytes: ArrayBuffer;
+}
+
+export default function WordPage({ node, can, past, onRefused, onAround }: {
+  node: Entry;
+  can: boolean;
+  /** The version to show, if it is not the newest. */
+  past: FileVersion | undefined;
+  /** It cannot be shown on pages. */
+  onRefused: () => void;
+  onAround: (around: Around) => void;
+}) {
+  const client = useClient();
+  const address = useAddress();
+  const me = useMe();
+  const { online } = useGoing();
+  const { data, error } = useAsk('read', past ? null : { ref: node.ref });
+  const { data: around } = useAsk('here', past ? null : { ref: node.ref });
+  const [file, setFile] = useState<Opened | null>(null);
+  const [losses, setLosses] = useState<string[]>([]);
+  const [anyway, setAnyway] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState<'saved' | 'saving' | 'stuck'>('saved');
+  const word = useRef<WordHandle>(null);
+  const now = useRef({ node, online, onRefused, name: me?.user.name ?? 'mine' });
+  now.current = { node, online, onRefused, name: me?.user.name ?? 'mine' };
+  /** What the server has as far as this window knows, and what is not there. */
+  const kept = useRef<{ rev: number | null; changes: number; saved: number; since: number; taking: boolean; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined; newest: number | null }>({ rev: null, changes: 0, saved: 0, since: 0, taking: false, sending: null, timer: undefined, newest: null });
+
+  /** Opens one version. */
+  const open = useCallback(async (rev: number | null) => {
+    try {
+      const got = await fetch(client.wire.address({ ref: now.current.node.ref, ...(rev !== null && { rev }) }));
+      if (!got.ok) throw new Error(String(got.status));
+      const bytes = await got.arrayBuffer();
+      const k = kept.current;
+      clearTimeout(k.timer);
+      Object.assign(k, { rev, changes: 0, saved: 0 });
+      setSaving('saved');
+      setFile({ rev, bytes });
+    } catch {
+      now.current.onRefused();
+    }
+  }, [client]);
+
+  const send = useCallback((bytes: ArrayBuffer, at: number) => {
+    const k = kept.current;
+    const it = client.do('write', { ref: now.current.node.ref, base: k.rev }, { bytes: new Blob([bytes], { type: TYPE }), quiet: true });
+    k.sending = it;
+    it.done.then((entry) => {
+      if (k.sending !== it) return;
+      Object.assign(k, { sending: null, rev: entry.rev, saved: at });
+      if (k.changes > k.saved) save();
+      else {
+        setSaving('saved');
+        look();
+      }
+    }, (e: unknown) => {
+      if (k.sending !== it) return;
+      k.sending = null;
+      if (e instanceof Problem && e.wrong.error === 'conflict') return void meet(bytes);
+      setSaving('stuck');
+      say(e instanceof Error ? `Not saved. ${e.message}` : 'Not saved');
+    });
+  }, [client]);
+
+  const save = useCallback(() => {
+    const k = kept.current;
+    clearTimeout(k.timer);
+    if (!word.current || k.changes === k.saved || k.taking) return;
+    // While one is on its way the next waits for its answer. Without a
+    // connection the newer one goes in its place.
+    if (k.sending && now.current.online) return;
+    setSaving('saving');
+    k.taking = true;
+    word.current.save().then(({ bytes, at }) => {
+      k.taking = false;
+      k.sending?.undo();
+      send(bytes, at);
+    }, (e: unknown) => {
+      k.taking = false;
+      setSaving('stuck');
+      say(e instanceof Error ? `Not saved. ${e.message}` : 'Not saved');
+    });
+  }, [send]);
+
+  /** Somebody else saved first. Pages cannot be put together from two, so both
+   * stay. */
+  const meet = useCallback(async (mine: ArrayBuffer) => {
+    const { node: on, name } = now.current;
+    const folder = on.above.at(-1)?.ref;
+    const bytes = () => ({ bytes: new Blob([mine], { type: TYPE }), quiet: true });
+    const copy = folder && (await client.do('create', { in: folder, name: beside(on.name, name), rename: true }, bytes()).done.catch(() => null));
+    if (copy) say(`Somebody else saved this first. Yours is beside it, as ${copy.entry.name}`);
+    else {
+      // No room beside it, so it goes on top. Theirs is in the history.
+      const done = await client.do('write', { ref: on.ref }, bytes()).done.then(() => true, () => false);
+      say(done ? 'Somebody else saved this first. Theirs is in the history' : 'Not saved. Somebody else saved this first');
+      if (!done) return setSaving('stuck');
+    }
+    const theirs = await client.wire.run('read', { ref: on.ref }).catch(() => null);
+    await open(theirs?.rev ?? null);
+  }, [client, open]);
+
+  /** Shows what somebody else saved, unless there is something of ours to save. */
+  const look = useCallback(() => {
+    const k = kept.current;
+    if (k.newest === null || k.newest === k.rev || k.sending || k.taking || k.changes > k.saved) return;
+    const first = k.rev === null;
+    k.rev = k.newest;
+    void open(k.newest);
+    if (!first) say('Somebody else changed this. It is up to date again');
+  }, [open]);
+
+  useEffect(() => {
+    if (past) return void open(past.rev);
+    // The newest again, after an earlier one.
+    kept.current.rev = null;
+    look();
+  }, [past?.rev]);
+  useEffect(() => {
+    kept.current.newest = data?.rev ?? null;
+    if (!past) look();
+  }, [data?.rev]);
+  useEffect(() => { if (error) onRefused(); }, [error]);
+
+  const change = useCallback((at: number) => {
+    const k = kept.current;
+    if (k.changes === k.saved) k.since = Date.now();
+    k.changes = at;
+    setEditing(true);
+    clearTimeout(k.timer);
+    k.timer = setTimeout(save, Math.max(0, Math.min(REST, k.since + MOST - Date.now())));
+  }, [save]);
+
+  useEffect(() => {
+    const unsaved = () => kept.current.changes > kept.current.saved;
+    const hide = () => { if (document.visibilityState === 'hidden') save(); };
+    // Closing the window right after typing. The browser asks, and saving goes on.
+    const close = (e: BeforeUnloadEvent) => { if (unsaved()) { save(); e.preventDefault(); } };
+    document.addEventListener('visibilitychange', hide);
+    addEventListener('beforeunload', close);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      removeEventListener('beforeunload', close);
+    };
+  }, [save]);
+  // Going somewhere else in the app. The frame saves once more before it goes.
+  useLayoutEffect(() => () => {
+    const k = kept.current;
+    clearTimeout(k.timer);
+    if (k.changes > k.saved) void word.current?.leave()?.then(({ bytes, at }) => {
+      k.sending?.undo();
+      send(bytes, at);
+    }, () => say('The last change was not saved'));
+  }, []);
+
+  const copy = () => {
+    const folder = node.above.at(-1)?.ref;
+    if (!file || !folder) return;
+    client.do('create', { in: folder, name: node.name, rename: true }, { bytes: new Blob([file.bytes], { type: TYPE }), onDone: ({ entry }) => go(address(entry)) });
+  };
+  const careful = can && !past && losses.length > 0 && !anyway;
+  const others = [...new Map((around ?? []).filter(({ place, user }) => user.id !== me?.user.id && typeof place === 'object' && place !== null && 'editing' in place).map(({ user }) => [user.id, user.name])).entries()];
+  const who = others.map(([id]) => id).join(' ');
+  useEffect(() => {
+    onAround({
+      ...(editing && !past && { place: EDITING }),
+      ...(careful
+        ? {
+            strip: <Strip title={`Changing this would lose ${listed(losses)}.`} act={{ label: 'Edit a copy', icon: Copy, does: copy }} />,
+            main: <Act do={{ label: 'Edit anyway', does: () => setAnyway(true) }} />,
+          }
+        : who && !past ? { strip: <Strip who={others.map(([id]) => id)} title={`${listed(others.map(([, name]) => name))} ${others.length > 1 ? 'are' : 'is'} editing this.`}>{can && 'If you both change it, whoever saves second gets a copy beside it.'}</Strip> } : {}),
+      ...(saving !== 'saved' && !past && { end: <Status live={saving === 'stuck' ? { tone: 'trouble', text: 'Not saved' } : !online ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'quiet', text: 'Saving' }} /> }),
+    });
+  }, [careful, losses, who, editing, past, saving, online, can, file]);
+  useEffect(() => () => onAround({}), []);
+
+  if (!file) return <Loading />;
+  return (
+    <Canvas reason="The pages of a Word file, in a frame that can reach nothing" label={node.name} tall>
+      <Word
+        ref={word} label={node.name} bytes={file.bytes} locked={!can || past !== undefined || careful}
+        onOpened={setLosses} onRefused={onRefused} onChange={change} onKey={(key) => key === 'save' && save()}
+      />
+    </Canvas>
+  );
+}

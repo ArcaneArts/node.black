@@ -5,3 +5,4 @@
 .wd-page iframe[data-open] { opacity: 1; transition: opacity 160ms ease-out; }
 .wd-wait { position: absolute; inset: 0; }
 @media (prefers-reduced-motion: reduce) { .wd-page iframe[data-open] { transition: none; } }
+.wd-aside { position: fixed; inset: auto auto 0 0; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }

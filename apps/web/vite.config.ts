@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync } from 'node:fs';
+import { isWordFrame, wordFrame } from '@node-black/word/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -10,7 +11,7 @@ function offline(): Plugin {
     name: 'offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = [...Object.keys(bundle), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map')).map((one) => `/${one}`).sort();
+      const files = [...Object.keys(bundle), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map') && !isWordFrame(one)).map((one) => `/${one}`).sort();
       const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker(version, files.filter((one) => one !== '/index.html')) });
     },
@@ -38,7 +39,7 @@ addEventListener('fetch', (e) => {
 // and for the pictures. It goes in a folder of its own, so it is never sent by
 // a server by mistake.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), offline()],
+  plugins: [react(), wordFrame(), offline()],
   // The made-up organization is large, and nobody downloads it. In the real one, a
   // warning mostly means that something came in which only one page needs.
   build: mode === 'made-up' ? { chunkSizeWarningLimit: 2000, outDir: 'dist-made-up' } : { chunkSizeWarningLimit: 600, outDir: 'dist' },

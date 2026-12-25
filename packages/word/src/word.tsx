@@ -1,3 +1,4 @@
+/// <reference path="./virtual.d.ts" />
 // A Word file, on its pages, to read and to change. The file itself is opened in
 // a frame that can reach nothing. This holds the frame, hands it what it asks
 // for, and draws the bar.
@@ -13,6 +14,10 @@ export interface WordHandle {
   /** The file with everything that was changed. `at` is how many changes are in
    * it. */
   save(): Promise<{ bytes: ArrayBuffer; at: number }>;
+  /** For whoever takes this off the page: saves once more, and only then lets go
+   * of the frame. Call it before it is gone. Nothing where a browser cannot
+   * move a frame without starting it over. */
+  leave(): Promise<{ bytes: ArrayBuffer; at: number }> | undefined;
 }
 
 export interface WordProps {
@@ -44,6 +49,7 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
   const line = useRef<MessagePort | null>(null);
   const saves = useRef(new Map<number, { done: (it: { bytes: ArrayBuffer; at: number }) => void; fail: (e: Error) => void }>());
   const last = useRef(0);
+  const leaving = useRef(false);
   const now = useRef({ ...tells, bytes, locked });
   now.current = { ...tells, bytes, locked };
   const [there, setThere] = useState(false);
@@ -100,6 +106,7 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
     const open = saves.current;
     return () => {
       removeEventListener('message', begin);
+      if (leaving.current) return;
       line.current?.close();
       line.current = null;
       for (const one of open.values()) one.fail(new Error('It was closed'));
@@ -117,14 +124,30 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
   }, [there, bytes]);
   useEffect(() => { if (open) say({ say: 'lock', locked }); }, [open, locked]);
 
-  useImperativeHandle(ref, () => ({
-    save: () => new Promise((done, fail) => {
+  useImperativeHandle(ref, () => {
+    const save = () => new Promise<{ bytes: ArrayBuffer; at: number }>((done, fail) => {
       if (!line.current) return fail(new Error('It is not open'));
       const id = (last.current += 1);
       saves.current.set(id, { done, fail });
       say({ say: 'save', id });
-    }),
-  }), []);
+    });
+    return {
+      save,
+      leave() {
+        const [one, port] = [frame.current, line.current];
+        if (!one || !port || !('moveBefore' in document.body)) return undefined;
+        const aside = document.createElement('div');
+        aside.className = 'wd-aside';
+        document.body.append(aside);
+        aside.moveBefore(one, null);
+        leaving.current = true;
+        return save().finally(() => {
+          port.close();
+          aside.remove();
+        });
+      },
+    };
+  }, []);
 
   return (
     <div className="wd">

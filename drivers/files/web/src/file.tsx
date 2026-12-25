@@ -5,7 +5,7 @@ import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, No
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { Grid } from './grid.tsx';
@@ -14,7 +14,11 @@ import { Inside } from './inside.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
-import { isText, type What, whatIs, writtenAs } from './what.ts';
+import { isText, isWord, type What, whatIs, writtenAs } from './what.ts';
+import type { Around } from './word-page.tsx';
+
+/** Large, and only for Word files. */
+const WordPage = lazy(() => import('./word-page.tsx'));
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
 /** How far to look for a picture in its folder, for going to the next. */
@@ -153,6 +157,11 @@ function Media({ node, where, what, probing, tools, onWritten }: {
       It opens in whatever {device.name} uses for it.
     </Nothing>
   );
+  // On its pages where there is room for them. In an archive, on a phone, and if
+  // it cannot be opened that way, its text.
+  const [asText, setAsText] = useState(false);
+  const [around, setAround] = useState<Around>({});
+  const word = isWord(node.name) && !where && node.rev !== null && roomy && !asText;
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const Own = viewerOf(node.name);
   const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
@@ -175,6 +184,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
     : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
+    : word ? <Suspense fallback={<Loading />}><WordPage key={node.ref} node={node} can={can} past={past} onRefused={() => setAsText(true)} onAround={setAround} /></Suspense>
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.
     : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} found={found} />
@@ -182,10 +192,10 @@ function Media({ node, where, what, probing, tools, onWritten }: {
 
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} room={what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(word && around)} room={word ? 'full' : what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(tools ? { tools } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
-      foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
+      foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
       panel={{
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
