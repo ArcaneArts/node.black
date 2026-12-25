@@ -32,6 +32,8 @@ test('a new look is a change, and a mark nobody sees is not', () => {
   assert.equal(shown('It is calm now.', 'It is **calm** now.'), 'It is **[calm]** now.');
   assert.equal(shown('It is *calm* now.', 'It is _calm_ now.').replaceAll(/[[\]]/g, ''), 'It is _calm_ now.');
   assert.equal(shown('* one\n* two', '- one\n- two'), '- one\n- two');
+  assert.equal(shown('- [ ] Ask\n- [ ] Print', '- [x] Ask\n- [ ] Print'), '- [x] [Ask]\n- [ ] Print');
+  assert.equal(shown('# Title\n\nWords', '## Title\n\nWords'), '## [Title]\n\nWords');
 });
 
 test('lines, items and headings that are gone stand where they were', () => {

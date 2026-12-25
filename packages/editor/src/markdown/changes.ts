@@ -27,6 +27,8 @@ interface Letter extends Span {
 /** A paragraph, a heading, an item, a line of code or a cell. */
 interface Block extends Span {
   letters: Letter[];
+  /** The box of a task, or what makes it a heading. */
+  lead?: Span;
   heading: number;
   /** How many lists and quotes it is in. */
   deep: number;
@@ -75,7 +77,8 @@ function blocksOf(state: EditorState): Block[] {
       continue;
     }
     if (leaf && !info.first) continue;
-    out.push({ from: line.from, to: flat.parts.at(-1)?.to ?? line.to, letters: lettersOf(read(flat.text, defined), (at) => toFile(flat, at)), heading: info.kind === 'heading' ? info.level : 0, deep, cell: null });
+    const lead = info.task ?? (info.kind === 'heading' ? { from: line.from, to: info.start } : null);
+    out.push({ ...(lead ? { lead } : {}), from: line.from, to: flat.parts.at(-1)?.to ?? line.to, letters: lettersOf(read(flat.text, defined), (at) => toFile(flat, at)), heading: info.kind === 'heading' ? info.level : 0, deep, cell: null });
   }
   return out;
 }
@@ -165,6 +168,9 @@ export function changesOf(was: string, state: EditorState): Changes {
     const near: Span[] = [];
     for (let i = first; i < hunks.length && (hunks[i]?.put.from ?? 0) <= block.to; i++) near.push(hunks[i]?.put ?? { from: 0, to: 0 });
     if (near.length === 0) continue;
+    // A box that was ticked, or a paragraph that became a heading.
+    const { lead } = block;
+    const whole = lead !== undefined && near.some((put) => meet(put, lead));
     let from = -1;
     let to = -1;
     const end = () => {
@@ -172,7 +178,7 @@ export function changesOf(was: string, state: EditorState): Changes {
       from = -1;
     };
     for (const letter of block.letters) {
-      if (!near.some((put) => meet(put, letter) || letter.marks.some((one) => meet(put, one)))) end();
+      if (!whole && !near.some((put) => meet(put, letter) || letter.marks.some((one) => meet(put, one)))) end();
       else {
         if (block.cell) cellOf(block.cell).isNew = true;
         else if (from < 0) from = letter.from;
