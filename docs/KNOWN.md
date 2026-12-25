@@ -214,11 +214,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Notes
 
-- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
 - A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
 - `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
 - A tag is plain text on the page. `tag:boats` in the search finds it.
-- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- Where no lasting connection gets through, such as behind some company networks, two people who type at the same time have their words put together when each one saves.
+- What was typed offline in a page is not counted in "changes go out when you are back". It goes out too.
+- The search on a device without a connection does not see words that were typed offline in a page that existed before.
 - A PDF is made by the print window of the browser. Nothing makes one without that window.
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.

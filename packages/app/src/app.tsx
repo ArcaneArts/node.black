@@ -16,6 +16,7 @@ import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuer
 import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
+import { sendAllWaiting } from './text/together.ts';
 import { Tree } from './tree/tree.tsx';
 
 export interface AppProps {
@@ -96,6 +97,12 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   const { apps, leadOf } = useKinds();
   const address = useAddress();
   const device = useDevice();
+  // Words from a page that was closed without a connection.
+  useEffect(() => {
+    const send = () => void sendAllWaiting(client);
+    send();
+    return client.wire.online.subscribe(send);
+  }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
   const counts = useCounts();
 
