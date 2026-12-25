@@ -14,7 +14,6 @@ pub(crate) struct Fail {
     error: Error,
     status: StatusCode,
     wait: Option<Duration>,
-    prove: bool,
 }
 
 /// What everything that answers over HTTP gives back.
@@ -43,15 +42,6 @@ impl Fail {
             ..Self::with(Error::refused(why), StatusCode::TOO_MANY_REQUESTS)
         }
     }
-
-    /// Somebody is signed in, and has to show once more that it is them.
-    pub(crate) fn prove() -> Self {
-        let why = "show that it is you first: enter your password or use a passkey";
-        Self {
-            prove: true,
-            ..Self::with(Error::refused(why), StatusCode::FORBIDDEN)
-        }
-    }
 }
 
 /// Whether a key does not let anybody in any more, for whatever reason.
@@ -65,7 +55,7 @@ fn status(error: &Error) -> StatusCode {
     match error {
         Error::SignedOut | Error::CutOff => StatusCode::UNAUTHORIZED,
         Error::NotFound { .. } => StatusCode::NOT_FOUND,
-        Error::NoAccess { .. } => StatusCode::FORBIDDEN,
+        Error::NoAccess { .. } | Error::Prove => StatusCode::FORBIDDEN,
         Error::BadInput { .. } => StatusCode::BAD_REQUEST,
         Error::Refused { .. } | Error::Taken { .. } | Error::Conflict { .. } => {
             StatusCode::CONFLICT
@@ -83,7 +73,6 @@ impl From<Error> for Fail {
             status: status(&error),
             error,
             wait: None,
-            prove: false,
         }
     }
 }
@@ -100,7 +89,8 @@ pub(crate) fn error_json(error: &Error) -> Value {
 impl IntoResponse for Fail {
     fn into_response(self) -> Response {
         let mut body = error_json(&self.error);
-        if let (true, Value::Object(body)) = (self.prove, &mut body) {
+        // Said twice, for whoever only knows the errors from before this one.
+        if let (Error::Prove, Value::Object(body)) = (&self.error, &mut body) {
             body.insert("prove".into(), true.into());
         }
         let mut out = json(self.status, &body);
