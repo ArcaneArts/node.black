@@ -231,10 +231,16 @@ async fn a_form_others_can_fill_in() {
         .into_iter()
         .find(|v| v.text("type") == "form")
         .unwrap();
-    // A rule that wants to change something else cannot do that from a form.
-    let rule =
-        json!({ "name": "Late", "when": "added", "do": [{ "set": "Severity", "to": "Minor" }] });
-    table.act("add_rule", rule).await;
+    // One rule for the new row, and one that goes wrong and would note that on
+    // itself. From a form, only the new rows are saved.
+    let minor =
+        json!({ "name": "Minor", "when": "added", "do": [{ "set": "Severity", "to": "Minor" }] });
+    table.act("add_rule", minor).await;
+    let wrong = json!({
+        "name": "Follow up", "when": "added",
+        "do": [{ "add": { "title": "Look at {Title}", "who": "{Title}" } }],
+    });
+    table.act("add_rule", wrong).await;
     let ask =
         |action: &'static str, input: Value| table.rig.act_from_outside("claude", action, input);
     let shown = ask("show_form", json!({ "view": form.id })).await.unwrap();
@@ -253,6 +259,11 @@ async fn a_form_others_can_fill_in() {
         ("It crashes", "new", Some(1))
     );
     assert_eq!(made["thanks"], "Thank you. We will have a look.");
+    assert_eq!(row.text("severity"), "minor");
+    let rows = table.rig.records("row");
+    assert!(rows.iter().any(|r| r.text("title") == "Look at It crashes"));
+    let rules = table.rig.records("rule");
+    assert!(rules.iter().all(|r| r.text("trouble").is_empty()));
     assert_eq!(table.last_line(), "filled in Report a bug: It crashes");
     let refused = async |values: Value| {
         ask("fill_in", answer(values))
