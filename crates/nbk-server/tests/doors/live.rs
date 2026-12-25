@@ -10,13 +10,17 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{WebSocketStream, client_async};
 
-struct Line(WebSocketStream<TcpStream>);
+pub struct Line(WebSocketStream<TcpStream>);
 
 /// Opens one with the headers and cookies of a client. Gives the status if that
 /// is refused.
 async fn open(server: &Server, client: &Client<'_>) -> Result<Line, u16> {
+    open_at(server, client, "/v1/live").await
+}
+
+pub async fn open_at(server: &Server, client: &Client<'_>, path: &str) -> Result<Line, u16> {
     let stream = TcpStream::connect(server.at).await.expect("connects");
-    let mut ask = format!("ws://{}/v1/live", server.at)
+    let mut ask = format!("ws://{}{path}", server.at)
         .into_client_request()
         .expect("an address");
     for (name, value) in client.all_headers() {
@@ -32,7 +36,7 @@ async fn open(server: &Server, client: &Client<'_>) -> Result<Line, u16> {
 }
 
 impl Line {
-    async fn say(&mut self, what: Value) {
+    pub async fn say(&mut self, what: Value) {
         let text = Message::text(what.to_string());
         self.0.send(text).await.expect("sent");
     }
@@ -48,7 +52,7 @@ impl Line {
         }
     }
 
-    async fn next(&mut self) -> Value {
+    pub async fn next(&mut self) -> Value {
         match self.hear().await {
             Message::Text(text) => serde_json::from_str(&text).expect("JSON"),
             other => panic!("{other:?}"),
@@ -64,10 +68,30 @@ impl Line {
     }
 
     /// Why it was closed.
-    async fn closed(&mut self) -> u16 {
+    pub async fn closed(&mut self) -> u16 {
         match self.hear().await {
             Message::Close(Some(why)) => why.code.into(),
             other => panic!("{other:?}"),
+        }
+    }
+
+    /// The next thing it says, or why it was closed.
+    pub async fn next_or_end(&mut self) -> Result<Value, u16> {
+        match self.hear().await {
+            Message::Text(text) => Ok(serde_json::from_str(&text).expect("JSON")),
+            Message::Close(Some(why)) => Err(why.code.into()),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// Why it was closed, after whatever else it still had to say.
+    pub async fn closed_at_last(&mut self) -> u16 {
+        loop {
+            match self.hear().await {
+                Message::Close(Some(why)) => return why.code.into(),
+                Message::Text(_) => {}
+                other => panic!("{other:?}"),
+            }
         }
     }
 

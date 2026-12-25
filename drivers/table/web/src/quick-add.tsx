@@ -4,7 +4,7 @@
 
 import { Canvas, Tag, useWords } from '@node-black/ui';
 import { CalendarDays, Plus, X } from 'lucide-react';
-import { type Ref, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { knownIn, sayMark, valuesOf } from './adds.ts';
 import { choiceOf } from './change.ts';
 import type { Field, Value } from './model.ts';
@@ -15,18 +15,21 @@ export interface QuickHandle { focus: () => void }
 
 const NOT: ReadonlySet<string> = new Set();
 
-export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a row', ref }: {
+export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a row', starts = false, ref }: {
   fields: readonly Field[];
   people: readonly { id: string; name: string }[];
   now: number;
   onAdd: (values: Record<string, Value>) => void;
   onLeave?: () => void;
   label?: string;
+  /** Has the keyboard as soon as it is there. */
+  starts?: boolean;
   ref?: Ref<QuickHandle>;
 }) {
   const [text, setText] = useState('');
   const [not, setNot] = useState(NOT);
   const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (starts) field.current?.focus(); }, [starts]);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
   const { fromDate, heading } = useWords();
   const known = useMemo(() => knownIn(fields, people, now), [fields, people, now]);
