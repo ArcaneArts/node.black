@@ -306,7 +306,7 @@ async fn whoever_is_gone_without_a_word_is_out() {
 #[tokio::test(flavor = "multi_thread")]
 async fn it_rings_until_somebody_answers_or_says_no() {
     let stage = Stage::new().await;
-    let sam = stage.person("Sam").await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
     let list = stage.make("/", "list", "list").await;
     stage.share(&list, "sam", "write").await;
     stage
@@ -316,9 +316,16 @@ async fn it_rings_until_somebody_answers_or_says_no() {
     stage.ok(&sam, "leave_call", json!({ "ref": list })).await;
     let now = stage.ok(&stage.dana, "calls", json!({})).await;
     assert_eq!(now[0]["away"], json!([sam.user]));
+    // Whoever begins to listen in the middle of it hears of it at once, and only
+    // of what they can open.
+    let mut late = watch(&stage, &sam, json!({})).await;
+    assert_eq!(heard(&mut late).await, ["call: Dana"]);
+    let mut lees = watch(&stage, &lee, json!({})).await;
+    assert_eq!(heard(&mut lees).await, [""; 0]);
     // Saying no twice is not news.
     stage.ok(&sam, "leave_call", json!({ "ref": list })).await;
-    assert_eq!(heard(&mut danas).await, ["call: Dana"]);
+    // The first is from when Dana began to listen.
+    assert_eq!(heard(&mut danas).await, ["call: Dana", "call: Dana"]);
     // Changing their mind is fine.
     stage.ok(&sam, "join_call", screen(&list, "s1")).await;
     let now = stage.ok(&stage.dana, "calls", json!({})).await;
