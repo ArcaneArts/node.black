@@ -13,6 +13,19 @@ const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? '
 /** The organization and everybody's avatars stay where they are. */
 const moves = (node: Entry): boolean => node.level !== null && node.ref !== TOP && node.kind !== 'user' && node.trashed === null;
 
+/** The same actions for rows that stand for a node: `actsOn(useNodeActs(), nodeOf)`. */
+export const actsOn = <T,>(all: Acts<Entry>, nodeOf: (one: T) => Entry): Acts<T> => all.map((one) => {
+  if (one === '-') return one;
+  const { label, command, fits, not, on, does, ...rest } = one;
+  return {
+    ...rest,
+    label: typeof label === 'string' ? label : (it: T) => label(nodeOf(it)),
+    command: typeof command === 'function' ? (it: T) => command(nodeOf(it)) : command,
+    fits: fits && ((it: T) => fits(nodeOf(it))), not: not && ((it: T) => not(nodeOf(it))), on: on && ((it: T) => on(nodeOf(it))),
+    does: (it: T) => does(nodeOf(it)),
+  };
+});
+
 /** `<ActMenu acts={useNodeActs()} on={node} … />` */
 export function useNodeActs(): Acts<Entry> {
   const client = useClient();

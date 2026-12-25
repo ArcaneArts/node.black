@@ -4,19 +4,21 @@
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
-// for nobody with a calendar. ?out is nobody signed in, ?new a server that
+// for nobody with a calendar. ?out is nobody signed in, ?first a server that
 // nobody has been to, ?number an address that passkeys do not work at, and
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?only=chat is the app that is only that one, and ?app what every app for a
-// phone has.
+// phone has. ?told brings a notice for each of several apps, and ?beside-us=chat+main
+// says which others are on the phone.
 // Never part of what a server sends.
 
-import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
+import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
+import { withDomains } from '@node-black/domain-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
 import { withRepositories } from '@node-black/repository-web/stand-in';
@@ -31,11 +33,16 @@ const filled = (world: World): World => {
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
-  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const all = withCalendars(withDomains(THEN)(others), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const told: World['notices'] = [
+    { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },
+    { to: 'sam', what: 'commented', on: 'launch', about: '#event/call', who: 'dana', at: THEN - 90_000, said: 'commented on Launch call' },
+  ];
+  if (asked.has('told')) return { ...all, notices: [...told, ...(all.notices ?? [])] };
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
-let isOut = asked.has('out') || asked.has('new') || location.pathname.startsWith('/invite/');
+let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
 
@@ -63,7 +70,7 @@ const CODES = ['K7QF-93MD-XWPT-2HVA', '8RTC-0N5E-JQ4B-YS6G', 'M3ZD-V1KA-7T9P-E0W
 function auth(): Auth {
   let ways: Ways = { passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }], authenticator: { made: THEN - 34 * 86_400_000 }, codes: 9 };
   let proven = false;
-  let fresh = asked.has('new');
+  let fresh = asked.has('first');
   const named = !asked.has('number');
   const lee = { id: 'lee', handle: 'lee', name: 'Lee', person: false, mcp: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
   const enter = async (id: string): Promise<SignedIn> => {
@@ -127,11 +134,20 @@ if (innerWidth >= 700) {
 }
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
-Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill });
+Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill, go, isBehind });
 
 const keep = memoryKeep();
 const signIn = auth();
 // With ?app it is inside an app for a phone, where the page has another address
 // than the server, and there is a sheet for sending things.
-const inApp = asked.has('app') ? { origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); } } : { share: null };
+const others = asked.get('beside-us')?.split(' ');
+const inApp = asked.has('app') ? {
+  origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); },
+  ...(others && { leads: async (app: string | undefined, address: string) => {
+    const to = [app ?? 'main', 'main'].find((one) => others.includes(one));
+    if (to) Object.assign(window, { left: `${to} ${address}` });
+    return to !== undefined;
+  } }),
+  onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
+} : { share: null };
 export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

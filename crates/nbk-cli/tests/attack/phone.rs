@@ -5,7 +5,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 
 /// A name and a key in one word, as in `Basic …`.
-fn basic(name: &str, key: &str) -> String {
+pub(super) fn basic(name: &str, key: &str) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let both = format!("{name}:{key}");
     let mut out = String::from("Basic ");
@@ -23,7 +23,7 @@ fn basic(name: &str, key: &str) -> String {
 }
 
 /// One request of an app that has a key of somebody.
-fn dav(who: &Person, method: &str, path: &str, body: &str) -> Got {
+pub(super) fn dav(who: &Person, method: &str, path: &str, body: &str) -> Got {
     let ask = ureq::http::Request::builder()
         .method(method)
         .uri(format!("{}{path}", who.address))
@@ -477,4 +477,79 @@ fn a_small_key_stays_small_on_a_phone() {
         wrong.push(format!("by a link: {got:?}"));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// "Who opened what, when, from which app or AI." Claude reads everything in a
+/// calendar and a channel, in each way there is. Sam can see that every time.
+#[test]
+fn nobody_reads_all_of_it_unseen() {
+    let ways: [(&str, &str, Value); 6] = [
+        ("calendar", "query", json!({ "query": { "kind": "event" } })),
+        ("calendar", "record_changes", json!({ "after": 0 })),
+        (
+            "calendar",
+            "call",
+            json!({ "action": "look", "input": { "from": "2026-12-20", "to": "2027-01-10" } }),
+        ),
+        (
+            "channel",
+            "query",
+            json!({ "query": { "kind": "message" } }),
+        ),
+        ("channel", "record_changes", json!({ "after": 0 })),
+        ("text", "read", json!({})),
+    ];
+    let (_server, sam) = start();
+    let mut wrong = Vec::new();
+    for (n, (kind, op, more)) in ways.into_iter().enumerate() {
+        let at = match kind {
+            "text" => {
+                let new = json!({ "in": "/", "name": format!("{n}.md"), "text": "zebra" });
+                sam.ok("create", new)["entry"]["ref"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            }
+            kind => sam.make("/", &n.to_string(), kind, json!({})),
+        };
+        match kind {
+            "calendar" => {
+                let input = json!({ "title": "zebra", "start": "2026-12-28T12:00" });
+                sam.ok(
+                    "call",
+                    json!({ "ref": at, "action": "add", "input": input }),
+                );
+            }
+            "channel" => {
+                let input = json!({ "text": "zebra" });
+                sam.ok(
+                    "call",
+                    json!({ "ref": at, "action": "send", "input": input }),
+                );
+            }
+            _ => {}
+        }
+        let ai = person(&sam, &format!("Person{n}"));
+        sam.share(&at, &ai, "read");
+        let ai = ai.connect("mcp", "admin");
+        let mut input = json!({ "ref": at });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let got = ai.run(op, input);
+        assert!(
+            got.status == 200 && got.text.contains("zebra"),
+            "{kind} {op}: {got:?}"
+        );
+        let seen = sam.ok("opened", json!({ "ref": at })).to_string();
+        if !seen.contains(&ai.id) {
+            wrong.push(format!("{kind} by {op}: {seen}"));
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "nothing in the log:\n{}",
+        wrong.join("\n")
+    );
 }

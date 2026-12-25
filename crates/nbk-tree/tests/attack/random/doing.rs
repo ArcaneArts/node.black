@@ -13,7 +13,7 @@ impl World {
     }
 
     /// A node to do something with. Half the time one where that has a chance.
-    fn some_node(&mut self, seat: usize, needs: Level) -> Id {
+    pub(super) fn some_node(&mut self, seat: usize, needs: Level) -> Id {
         let model = &self.model;
         let mut all = model.all();
         all.retain(|id| model.level(&self.seats[seat], id) >= Some(needs));
@@ -723,7 +723,8 @@ impl World {
             false => self.dice.below(self.seats.len()),
         };
         match self.dice.below(100) {
-            0..22 => {
+            0..6 => self.open_up(seat).await,
+            6..22 => {
                 let at = self.some_node(seat, Level::Write);
                 let kinds = [What::Folder, What::Folder, What::Text, What::Board];
                 let what = self.dice.pick(&kinds);

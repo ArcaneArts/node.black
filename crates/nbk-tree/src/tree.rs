@@ -44,6 +44,7 @@ impl Tree {
             turns: Default::default(),
             passages: Default::default(),
             statuses: Default::default(),
+            choosing: Default::default(),
             index: Default::default(),
             safe: Default::default(),
             this: Default::default(),
@@ -259,9 +260,9 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        let mut me = self.me(caller)?;
+        let mut me = self.me_or_link(caller)?;
         if self.follow_zone(&me, &request.op) {
-            me = self.me(caller)?;
+            me = self.me_or_link(caller)?;
         }
         self.run_as(&me, request, bytes, work)
     }
@@ -310,7 +311,7 @@ impl Inner {
 
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
-    fn refused(&self, me: &Me, op: &Op, e: &Error) {
+    pub(crate) fn refused(&self, me: &Me, op: &Op, e: &Error) {
         // Something that looks around for them is not them asking.
         if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
@@ -326,6 +327,9 @@ impl Inner {
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
     pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+        if me.is_link() {
+            only_looks(op)?;
+        }
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -353,6 +357,11 @@ impl Inner {
                 _ => level,
             };
             has(from, Level::Read)?;
+            // A record is for people. Somebody with a link does not even hear
+            // whether there is one with this ID.
+            if me.is_link() && at.part.is_some() {
+                has(None, Level::Read)?;
+            }
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {
@@ -408,10 +417,17 @@ impl Inner {
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
+            Op::MakeLink(it) => Answer::MakeLink(self.make_link(me, &at()?, it, by)?),
+            Op::EndLink(it) => Answer::EndLink(self.end_link(&at()?, &it.id, by)?),
             // Done by whoever stands around the tree, with the operations of the
             // tree. See `nbk-import`.
             Op::ReadExport(_) | Op::Imports(_) | Op::RunImport(_) | Op::StopImport(_) => {
                 return Err(Error::unsupported("bringing things in"));
+            }
+
+            // The same, by whoever holds the connections. See `nbk-computers`.
+            Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
+                return Err(Error::unsupported("programs that dial in"));
             }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
@@ -491,10 +507,14 @@ impl Inner {
             Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
             Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
-            Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
+            Op::SeeNotices(it) => {
+                Answer::SeeNotices(self.see_notices(me, it.ids, it.kinds.as_deref())?)
+            }
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),
             Op::GetNoticeSettings(_) => Answer::GetNoticeSettings(self.notice_settings(me)?),
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
+            Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
+            Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }
@@ -507,6 +527,19 @@ fn follows(op: &Op) -> bool {
         op,
         Op::Get(_) | Op::Move(_) | Op::Trash(_) | Op::Restore(_) | Op::Delete(_)
     )
+}
+
+/// What anybody may do who only has a link: look at what is there now, and take it
+/// along. What it said before may be the reason why it was changed.
+fn only_looks(op: &Op) -> Result<()> {
+    match op {
+        Op::Get(_) | Op::List(_) => Ok(()),
+        Op::Read(read) if read.rev.is_none() && read.blob.is_none() => Ok(()),
+        _ => {
+            let needs = Level::Read;
+            Err(Error::NoAccess { needs })
+        }
+    }
 }
 
 #[async_trait]
@@ -551,7 +584,7 @@ impl Core for Tree {
     async fn open(&self, caller: &Caller, read: op::Read) -> Result<(Contents, Bytes)> {
         let caller = caller.clone();
         self.wait(move |tree, work| {
-            let me = tree.me(&caller)?;
+            let me = tree.me_or_link(&caller)?;
             let op = Op::from(read.clone());
             let at = tree.gate(&me, &op);
             let at = at.inspect_err(|e| tree.refused(&me, &op, e))?;

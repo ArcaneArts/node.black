@@ -224,6 +224,16 @@ async fn whoever_made_an_avatar_is_out_when_a_person_arrives() {
     let key = made["key"].as_str().unwrap();
     stage.tree.enter(key, None).await.unwrap();
     stage.share("/avatars/rosa", "max", "read").await;
+    // Further ways to stay: something in the folder that is shared with oneself, and a
+    // link for anybody, made with the key.
+    stage.make("/avatars/rosa", "plans", "folder").await;
+    stage.share("/avatars/rosa/plans", "dana", "admin").await;
+    stage.share("/avatars/rosa/plans", "max", "write").await;
+    let script = stage.tree.enter(key, None).await.unwrap();
+    let link = json!({ "ref": "/avatars/rosa" });
+    let link = stage.ok(&script, "make_link", link).await["key"].clone();
+    let link = link.as_str().unwrap();
+    stage.tree.open_link(link).await.unwrap();
     assert_eq!(
         stage.level(dana, "/avatars/rosa").await.as_deref(),
         Some("admin")
@@ -236,8 +246,14 @@ async fn whoever_made_an_avatar_is_out_when_a_person_arrives() {
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
     assert_eq!(stage.run(&ai, "me", json!({})).await, Err(Error::SignedOut));
     while watching.next().await.is_some() {}
+    assert_eq!(stage.tree.open_link(link).await, Err(Error::SignedOut));
+    assert_eq!(
+        stage.level(&rosa, "/avatars/rosa/plans").await.as_deref(),
+        Some("admin")
+    );
     for who in [dana, &max] {
         assert_eq!(stage.level(who, "/avatars/rosa").await, None);
+        assert_eq!(stage.level(who, "/avatars/rosa/plans").await, None);
         for (id, input) in [
             (
                 "connect",
@@ -263,6 +279,43 @@ async fn whoever_made_an_avatar_is_out_when_a_person_arrives() {
     let now = stage.ok(&rosa, "set_connection", on).await;
     assert_eq!(now["made_by"]["name"], "Rosa");
     stage.ok(&ai, "me", json!({})).await;
+}
+
+/// Sam leaves an avatar with an AI, a key and a link on it, and then somebody else
+/// signs in to that one. Sam comes back to nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_was_here_before_is_out_when_somebody_else_arrives() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let key = |made: &Value| made["key"].as_str().unwrap().to_owned();
+    let new = |kind: &str| json!({ "name": "x", "kind": kind });
+    let ai = key(&stage.ok(&sam, "connect", new("mcp")).await);
+    let script = key(&stage.ok(&sam, "connect", new("key")).await);
+    let link = json!({ "ref": "/avatars/sam" });
+    let link = key(&stage.ok(&sam, "make_link", link).await);
+    stage
+        .ok(&sam, "add_avatar", json!({ "name": "Next" }))
+        .await;
+    let to = json!({ "way": "person", "to": "next" });
+    stage.ok(&sam, "take_way_in", to).await;
+    // All of it goes on for now, because Sam looks after that one.
+    for key in [&ai, &script] {
+        stage.tree.enter(key, None).await.unwrap();
+    }
+    stage.tree.open_link(&link).await.unwrap();
+
+    let code = stage
+        .ok(&stage.dana, "invite", json!({ "user": "sam" }))
+        .await;
+    enter(&stage.tree, code["code"].as_str().unwrap()).await;
+    for key in [&ai, &script] {
+        assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
+    }
+    assert_eq!(stage.tree.open_link(&link).await, Err(Error::SignedOut));
+    let next = stage.tree.account("next").await.unwrap();
+    let access = json!({ "ref": "/avatars/sam" });
+    let seen = stage.run(&stage.dana, "get_access", access).await;
+    assert!(!format!("{seen:?}").contains(next.id.as_str()), "{seen:?}");
 }
 
 /// Sam works on one avatar together with an AI, and gives the AI one of its own.

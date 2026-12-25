@@ -6,7 +6,7 @@ use nbk_core::{
 };
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything about one node that is not in a field of its own.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -78,6 +78,10 @@ pub(crate) struct Conn {
     #[serde(default)]
     pub until: Option<Time>,
     pub on: bool,
+    /// For a link: which folders with a list of their own it was in when it was
+    /// made. It ends if there is another one by now.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub within: BTreeSet<NodeId>,
 }
 
 impl Bag {

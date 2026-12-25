@@ -1,7 +1,7 @@
 // The Chat app: every channel and conversation somebody can open, wherever it
 // is, with what is new first.
 
-import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Action, Act, ActMenu, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
@@ -37,6 +37,10 @@ function useTalks() {
   return { talks, nameOf, users, loading: talks.length === 0 && (channels.loading || directs.loading), error: talks.length === 0 ? (channels.error ?? directs.error) : undefined };
 }
 
+/** In an app of its own: read what is new with one move, or hear nothing more of
+ * it. */
+const SWIPE = { right: 'talk.read', left: 'talk.quiet' };
+
 const KEY = 'chat.last';
 /** The one this browser had open last. */
 const last = {
@@ -51,6 +55,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   const offline = useOfflineStrip();
   const { ago } = useWords();
   const { leadOf } = useKinds();
+  const { only } = useSetup();
   const top = useMe()?.top.ref;
   const { talks, nameOf, users, loading, error } = useTalks();
   const [id, message] = at.split('/').filter(Boolean);
@@ -145,8 +150,8 @@ export default function ChatApp({ at, open }: AppScreen) {
   const part: Part = message ? { kind: 'record', type: 'message', id: message } : { kind: 'node' };
   return (
     <Split
-      label="Conversations" title="Chat" tools={<ActMenu acts={[write, channel]} on={undefined} about="Chat" label="New" icon={Plus} />}
-      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
+      label="Conversations" title="Chat" main={<ActMenu acts={[write, channel]} on={undefined} about="Chat" label="New" icon={Plus} />}
+      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} {...(only && { swipe: SWIPE })} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
       none={<Nothing title="Pick a conversation" icon={MessagesSquare} act={{ label: write.label as string, does: () => write.does() }}>Or write to somebody new.</Nothing>}
     >
       {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME, unasked: unasked === talk.id }} />

@@ -20,6 +20,7 @@
     "@node-black/calendar-web": "workspace:*",
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",
+    "@node-black/domain-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
     "@node-black/import": "workspace:*",
     "@node-black/mail-web": "workspace:*",

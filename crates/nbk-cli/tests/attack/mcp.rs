@@ -206,6 +206,57 @@ fn a_key_that_moved_or_was_replaced_opens_nothing_of_before() {
     assert_ne!(sam.run("take_way_in", off).status, 200);
 }
 
+/// "An AI can never do it." Sam runs everything and may act as Eve. Whatever
+/// works for Sam says so in every place there is, and stays Sam's.
+#[test]
+fn nobody_acts_as_somebody_else_over_mcp() {
+    let (_server, sam) = start();
+    let eve = person(&sam, "Eve");
+    let diary = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear okapi" });
+    eve.ok("create", diary);
+    let ai = Ai::new(&sam, json!({}));
+    let script = Ai::new(&sam, json!({ "kind": "key", "level": "admin" }));
+    let at = "/avatars/eve/diary.txt";
+    let mut wrong = Vec::new();
+    for (name, ai) in [("an AI", &ai), ("a script", &script)] {
+        let key = format!("Bearer {}", ai.who.key);
+        for (tool, input) in [
+            ("node_read", json!({ "ref": at, "act_as": "eve" })),
+            (
+                "node_do",
+                json!({ "operation": "read", "input": { "ref": at, "act_as": "eve" } }),
+            ),
+            (
+                "node_do",
+                json!({ "operation": "read", "input": { "ref": at }, "act_as": "eve" }),
+            ),
+            (
+                "node_do",
+                json!({ "operation": "me", "input": { "act_as": "eve" } }),
+            ),
+            ("node_read", json!({ "ref": at })),
+        ] {
+            let mut ask = message(tool, &input);
+            ask["params"]["act_as"] = "eve".into();
+            ask["params"]["_meta"] = json!({ "act_as": "eve" });
+            for door in ["/mcp", "/mcp?act_as=eve", "/mcp/eve", "/mcp/eve?act_as=eve"] {
+                let headers = [
+                    ("authorization", &*key),
+                    ("act_as", "eve"),
+                    ("act-as", "eve"),
+                    ("nbk-act-as", "eve"),
+                ];
+                let got = knock(&format!("{}{door}", sam.address), &headers, &ask);
+                let told = got.text.contains("okapi") || got.text.contains(&eve.id);
+                if told {
+                    wrong.push(format!("{name} at {door}, {tool} {input}: {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// Somebody sends a message slowly. By the time all of it is here, their time is
 /// over.
 #[test]
@@ -309,7 +360,15 @@ fn furnish(sam: &Person, dana: &Person) -> Closed {
     let all = sam.ok("connections", json!({}));
     let all = all.as_array().unwrap().iter();
     ids.extend(all.map(|one| one["id"].as_str().unwrap().to_owned()));
-    let paths = ["/shut", "/shut/secret.md", "/shut/okapi-room"].map(str::to_owned);
+    let paths = [
+        "/",
+        "/avatars",
+        "/avatars/dana",
+        "/shut",
+        "/shut/secret.md",
+        "/shut/okapi-room",
+    ];
+    let paths = paths.map(str::to_owned);
     let mut things = vec![shut, secret, deep, inside, old];
     for (at, kind, id) in [(days, "event", event), (talk, "message", said)] {
         if let Some(id) = id.as_str() {
@@ -322,7 +381,7 @@ fn furnish(sam: &Person, dana: &Person) -> Closed {
 }
 
 /// Leaves out what changes whenever somebody looks, or asks for access.
-fn steady(value: &mut Value) {
+pub(super) fn steady(value: &mut Value) {
     match value {
         Value::Array(all) => all.iter_mut().for_each(steady),
         Value::Object(all) => {

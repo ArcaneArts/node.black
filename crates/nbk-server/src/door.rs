@@ -8,6 +8,7 @@ use crate::crowd::Seat;
 use crate::guard::{Guard, fill};
 use crate::origin;
 use crate::passkeys::Passkeys;
+use crate::programs::Programs;
 use crate::protocols::Keys;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
@@ -20,7 +21,7 @@ use nbk_core::op::Read;
 use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Request};
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use url::Url;
 
 /// What whoever runs the server can choose.
@@ -61,6 +62,7 @@ pub struct Door {
     pub(crate) beside: Beside,
     pub(crate) proofs: Proofs,
     pub(crate) connecting: Connecting,
+    pub(crate) programs: OnceLock<Arc<dyn Programs>>,
     /// Held while the ways somebody signs in are read, changed and written.
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
@@ -102,8 +104,15 @@ impl Door {
             beside: Beside::default(),
             proofs: Proofs::default(),
             connecting: Connecting::default(),
+            programs: OnceLock::new(),
             changing: tokio::sync::Mutex::default(),
         }))
+    }
+
+    /// Lets in programs that dial in and stand for a node. Without this, there is
+    /// nobody for them to talk to. The first time counts.
+    pub fn with_programs(&self, programs: Arc<dyn Programs>) {
+        let _ = self.programs.set(programs);
     }
 
     pub(crate) fn address(&self) -> Option<&Url> {

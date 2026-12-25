@@ -24,6 +24,7 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-link.workspace = true
 nbk-live.workspace = true
 percent-encoding = "2"
 qrcodegen = "1.8.0"

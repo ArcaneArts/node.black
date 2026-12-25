@@ -27,6 +27,7 @@ tokio = { workspace = true, features = ["io-util", "rt"] }
 [dev-dependencies]
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
+nbk-domain = { path = "../../drivers/domain" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }

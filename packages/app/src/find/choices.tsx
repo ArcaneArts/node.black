@@ -24,7 +24,7 @@ export interface Narrowed {
 
 /** The filters for `Find`, and what is on, by the ID of each. A page of one kind
  * of thing takes the ones it needs by their `id`. */
-export function useChoices({ on, under }: Narrowed, change: (to: { on?: Typed['on']; under?: string | null }) => void): { filters: readonly Filter[]; chosen: Readonly<Record<string, string>> } {
+export function useChoices({ on, under }: Narrowed, change: (to: { on?: Typed['on']; under?: string | null }) => void, { kinds: hasKinds = true }: { kinds?: boolean } = {}): { filters: readonly Filter[]; chosen: Readonly<Record<string, string>> } {
   const client = useClient();
   const { drivers } = useSetup();
   const { leadOf, nameOf } = useKinds();
@@ -81,8 +81,8 @@ export function useChoices({ on, under }: Narrowed, change: (to: { on?: Typed['o
     const has = withTyped('has', Object.entries(HAS).map(([id, name]) => ({ id: partFor('has', id), name })), () => HAS[value('has').toLowerCase().replace(/s$/, '')] ?? value('has'));
 
     return {
-      filters: [{ id: 'kind', name: 'Kind', options: kind }, { id: 'from', name: 'From', options: from }, { id: 'in', name: 'In', options: places }, { id: 'when', name: 'When', options: when }, { id: 'has', name: 'Has', options: has }],
+      filters: [...(hasKinds || on.kind ? [{ id: 'kind', name: 'Kind', options: kind }] : []), { id: 'from', name: 'From', options: from }, { id: 'in', name: 'In', options: places }, { id: 'when', name: 'When', options: when }, { id: 'has', name: 'Has', options: has }],
       chosen: { ...on, ...(under && { in: under.ref }) } as Readonly<Record<string, string>>,
     };
-  }, [client, drivers, leadOf, nameOf, me?.top.ref, manifests, users, words, on, under?.ref, under?.name, change]);
+  }, [client, drivers, leadOf, nameOf, me?.top.ref, manifests, users, words, on, under?.ref, under?.name, change, hasKinds]);
 }

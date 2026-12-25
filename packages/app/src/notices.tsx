@@ -4,10 +4,10 @@
 import { type Notice, type Day, type NoticeSettings, type Said, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
 import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
 import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
-import { load, useSetup } from './setup.tsx';
+import { load, useHome, useKinds, useSetup } from './setup.tsx';
 import { plainly } from './text.tsx';
 
 const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
@@ -35,15 +35,20 @@ export function linesOf(one: Notice, said: (said: Said) => string, when: string)
   };
 }
 
+/** All of them, or in an app for one job those about its own kinds. Seeing them
+ * there says nothing about the others. */
 export function Notices() {
   const act = useDo();
   const said = useSaid();
   const { clock, heading } = useWords();
   const { online } = useGoing();
-  const { items, more, bringMore, loading } = useList('notices', { limit: 100 });
+  const { own } = useKinds();
+  const home = useHome();
+  const of = useMemo(() => (own ? { kinds: own } : {}), [own]);
+  const { items, more, bringMore, loading } = useList('notices', { limit: 100, ...of });
   const { data: settings } = useAsk('get_notice_settings', {});
   const fresh = items.some((one) => !one.seen);
-  const see = useCallback((ids: string[] | null) => { act('see_notices', ids ? { ids } : {}); }, [act]);
+  const see = useCallback((ids: string[] | null) => { act('see_notices', { ...(ids && { ids }), ...of }); }, [act, of]);
   const draw = useCallback((one: Notice): Thing => ({
     id: one.id, ...linesOf(one, said, clock(one.at)), fresh: !one.seen,
     ...(one.who?.user ? { face: one.who.user.id } : { icon: ICONS[one.what] }),
@@ -74,15 +79,27 @@ export function Notices() {
   return (
     <Screen
       title="Notices" strip={useOfflineStrip()}
-      tools={<Act quiet do={{ label: 'What you hear about', icon: isQuiet ? BellOff : Bell, does: () => { show((close) => <Quiet onClose={close} />); } }} />}
+      tools={<Act quiet do={{ label: 'What you hear about', icon: isQuiet ? BellOff : Bell, does: showQuiet }} />}
       {...(fresh && { main: <Act do={{ label: 'Mark all as seen', icon: CheckCheck, does: () => see(null) }} /> })}
     >
       {settings?.until != null && <Strip tone="quiet" act={{ label: 'Listen again', does: () => { act('set_quiet', { hours: settings.hours, until: null }); } }}>Quiet until {clock(settings.until)}. New ones wait here.</Strip>}
-      {loading ? <Loading /> : items.length === 0 ? <Nothing title="Nothing yet" icon={Bell}>When somebody mentions you, shares something, or asks you for access, it shows up here.</Nothing> : (
+      <MayTell />
+      {loading ? <Loading /> : items.length === 0 ? <Nothing title="Nothing yet" icon={Bell}>{own ? `What you should know about ${home.name} shows up here. Everything else is in node.black.` : 'When somebody mentions you, shares something, or asks you for access, it shows up here.'}</Nothing> : (
         <Browse label="Notices" lines={2} things={items} draw={draw} group={(one) => heading(one.at)} acts={acts} onOpen={open} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'notice.seen' }} />
       )}
     </Screen>
   );
+}
+
+/** A phone shows notices only once somebody said it may. */
+function MayTell() {
+  const { tells } = useSetup();
+  const [may, setMay] = useState<'yes' | 'no' | 'ask'>('yes');
+  useEffect(() => { void tells?.may().then(setMay, () => {}); }, [tells]);
+  if (!tells || may === 'yes') return null;
+  return may === 'ask'
+    ? <Strip tone="quiet" act={{ label: 'Turn on', does: () => { void tells.ask().then(setMay, () => {}); } }}>This phone does not tell you about these while the app is closed.</Strip>
+    : <Strip tone="quiet">This phone does not tell you about these while the app is closed. Its settings can change that.</Strip>;
 }
 
 /** What came with a notice. Its driver draws it, and otherwise it leads to what
@@ -109,6 +126,8 @@ function Brought({ notice, onClose }: { notice: Notice; onClose: () => void }) {
 
 const HOUR = 3_600_000;
 const TELL = { all: 'Everything', mine: 'Only what is about you', nothing: 'Nothing' } as const satisfies Record<Tell, string>;
+
+export const showQuiet = (): void => { show((close) => <Quiet onClose={close} />); };
 
 function Quiet({ onClose }: { onClose: () => void }) {
   const act = useDo();

@@ -85,7 +85,14 @@ async fn a_small_ai_does_not_hide_what_its_owner_was_told() {
     let all = ground.ok(&sam, "notices", json!({})).await;
     let id = all["items"][0]["id"].clone();
     let mut wrong = Vec::new();
-    for input in [json!({ "ids": [id] }), json!({})] {
+    let told = ground
+        .ok(&ai, "notices", json!({ "kinds": ["board"] }))
+        .await;
+    if told["items"] != json!([]) {
+        wrong.push(format!("it asked by kind: {told}"));
+    }
+    let by_kind = json!({ "kinds": ["board"] });
+    for input in [json!({ "ids": [id] }), by_kind, json!({})] {
         let before = unseen().await;
         let _ = ground.run(&ai, "see_notices", input.clone()).await;
         if unseen().await != before {

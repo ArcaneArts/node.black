@@ -463,3 +463,31 @@ async fn a_laptop_does_not_hammer_a_server_in_trouble() {
     let asked = laptop.wire.asked.load(SeqCst) - before;
     assert!(asked < 10, "asked {asked} times in no time");
 }
+
+/// Two laptops without a connection. Each brings what was chosen on it, and for the
+/// same name the later choice stays, whichever laptop is back first.
+#[tokio::test(flavor = "multi_thread")]
+async fn choices_made_on_two_laptops_meet() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let one = Laptop::new(&ground, &sam.user).await;
+    let two = Laptop::new(&ground, &sam.user).await;
+    one.go_away();
+    two.go_away();
+    let choose = |on: &Laptop, values: Value| {
+        let done = on.ok("set_choices", json!({ "values": values }));
+        assert!(done["waits"].is_string(), "{done}");
+    };
+    let hour = || ground.clock.fetch_add(60 * 60 * 1000, SeqCst);
+    choose(&one, json!({ "pin/a": 1, "contrast": true }));
+    hour();
+    choose(&two, json!({ "pin/b": 2, "contrast": false }));
+    hour();
+    two.come_back();
+    hour();
+    one.come_back();
+    let now = ground.ok(&sam, "get_choices", json!({})).await;
+    let want = json!({ "pin/a": 1, "pin/b": 2, "contrast": false });
+    assert_eq!(now["values"], want);
+    assert_eq!(one.ok("get_choices", json!({})), now);
+}

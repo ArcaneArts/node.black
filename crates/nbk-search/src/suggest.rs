@@ -27,6 +27,8 @@ pub struct Suggest {
     pub under: Option<NodeId>,
     /// Only this kind of node.
     pub kind: Option<String>,
+    /// Only one of these kinds.
+    pub kinds: Option<Vec<String>>,
     /// Only what others can be put in.
     pub folders: bool,
     /// Whether nodes are suggested.
@@ -92,6 +94,9 @@ fn names(
     }
     if let Some(kind) = &ask.kind {
         look.only_kinds(|id| id == kind);
+    }
+    if let Some(kinds) = &ask.kinds {
+        look.only_kinds(|id| kinds.iter().any(|kind| id == kind));
     }
     let text = tidy(&ask.text);
     let mut parts: Vec<&str> = text.split('/').collect();
@@ -264,11 +269,12 @@ fn pick(
         {
             continue;
         }
-        if let Some(kind) = &ask.kind {
-            let map = look.sight().map();
-            if map.kinds.name(map.node(num).kind) != kind {
-                continue;
-            }
+        let map = look.sight().map();
+        let its = map.kinds.name(map.node(num).kind);
+        let is_other = ask.kind.as_ref().is_some_and(|kind| its != kind);
+        let is_none = |kinds: &Vec<String>| kinds.iter().all(|kind| its != kind);
+        if is_other || ask.kinds.as_ref().is_some_and(is_none) {
+            continue;
         }
         if !look.is_below(num, above)? {
             continue;

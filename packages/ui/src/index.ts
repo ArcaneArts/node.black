@@ -7,6 +7,7 @@ export { Ui, type Theme } from './ui.tsx';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
+export { type OneApp } from './alone.tsx';
 export { travel } from './travel.ts';
 export { useWidth, type Width } from './width.ts';
 

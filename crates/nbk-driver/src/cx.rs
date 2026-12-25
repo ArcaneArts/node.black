@@ -111,6 +111,21 @@ pub enum Tls {
     Later,
     /// Never. Only for a server on the same computer or network.
     Never,
+    /// Never, also on the internet. Only for what everybody may read along and
+    /// does not work otherwise, such as asking a name server. No secret goes out
+    /// on it, and it says nothing about who is at the other end.
+    Open,
+}
+
+/// A record of a [`shape`](crate::shapes) in some node, for [`Cx::known`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Known {
+    /// The node it is in, by ID.
+    pub node: String,
+    /// Its own ID in there.
+    pub id: String,
+    /// Its values, by the names the shape has for them.
+    pub fields: crate::Fields,
 }
 
 /// A connection to another server.
@@ -157,6 +172,8 @@ pub trait Host: Send + Sync {
     async fn save(&self, node: &str, outcome: Outcome) -> Result<()>;
     /// The node's contents, or `None` if it has none yet.
     async fn contents(&self, node: &str) -> Result<Option<Body>>;
+    /// The node's contents from a byte on, and which they are.
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>>;
     /// Saves bytes under a label that storage use is broken down by.
     async fn put_blob(&self, node: &str, label: &str, bytes: Body) -> Result<Blob>;
     /// Saved bytes.
@@ -171,6 +188,12 @@ pub trait Host: Send + Sync {
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
+    /// Asks the name servers of the world about a name.
+    async fn lookup(&self, node: &str, name: &str, kind: &str) -> Result<Vec<String>>;
+    /// Records of a shape with a value in a field, in any node.
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>>;
+    /// Signs bytes with a secret, as HMAC with SHA-256.
+    async fn mac(&self, node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>>;
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
@@ -336,6 +359,13 @@ impl Cx {
     pub async fn open_contents(&self) -> Result<Option<Body>> {
         self.host.contents(&self.node.id).await
     }
+    /// The node's contents from a byte on, and which they are, for a driver that
+    /// needs only a part of something large. [`Blob::bytes`] is how long all of it
+    /// is, and [`Body::bytes`] how much follows. Damage is only noticed by whoever
+    /// reads it from the start to the end.
+    pub async fn contents_from(&self, from: u64) -> Result<Option<(Blob, Body)>> {
+        self.host.contents_from(&self.node.id, from).await
+    }
     /// Saves bytes, to be named in a [`Change`](crate::Change) or a field.
     /// Bytes that end up in neither are cleaned up. The label is what people
     /// see when they ask what is using the space, such as `attachments`.
@@ -408,6 +438,38 @@ impl Cx {
     /// you read `(hidden)`. Never show a stand-in to anybody.
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
+    }
+    /// What the name servers of the world say about a name: `MX` of `example.org`,
+    /// each answer written the way a zone file has it, with names that end in a
+    /// dot. Empty if there is nothing, [`Error::Unavailable`] if nobody could be
+    /// asked, which is also what happens without the internet.
+    ///
+    /// Whoever runs the name servers sees what is asked, so ask only when somebody
+    /// wanted that.
+    pub async fn lookup(&self, name: &str, kind: &str) -> Result<Vec<String>> {
+        self.host.lookup(&self.node.id, name, kind).await
+    }
+    /// Records of a [`shape`](crate::shapes) with this value in one of its
+    /// fields, in any node of the organization that is not in the trash, this one
+    /// included. It is how kinds of different drivers meet, and how something is
+    /// found that there may be only one of, such as who looks after a domain.
+    ///
+    /// It does not ask who may open those nodes. So never show anybody more of it
+    /// than they have to know, and never where it is.
+    pub async fn known(
+        &self,
+        shape: &str,
+        field: &str,
+        value: impl Into<Value>,
+    ) -> Result<Vec<Known>> {
+        self.host.known(shape, field, &value.into()).await
+    }
+    /// Signs bytes with a secret somebody typed, by the name [`secret`](Cx::secret)
+    /// has for it: HMAC with SHA-256. If the secret is Base64, as such keys are,
+    /// what it stands for is the key. For protocols where both sides prove that
+    /// they know a key and neither says it.
+    pub async fn mac(&self, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.host.mac(&self.node.id, secret, bytes).await
     }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the

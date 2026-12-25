@@ -149,16 +149,48 @@ pub fn hits(all: &[Hit]) -> String {
 }
 
 pub fn access(access: &Access) -> String {
-    let rows = access.users.iter().map(|has| {
-        let value = serde_json::to_value(has).unwrap_or_default();
-        let name = value.pointer("/user/name").and_then(Value::as_str);
-        let level = value.get("level").and_then(Value::as_str);
+    let people = access.users.iter().map(|has| {
+        let mut row = vec![plain(&has.user.name), level(Some(has.level)).to_owned()];
+        let until = has.here.as_ref().and_then(|share| share.until);
+        row.extend(until.map(|until| format!("until {}", time(until))));
+        row
+    });
+    let people = table(&people.collect::<Vec<_>>());
+    let links = access.links.iter().map(|link| {
+        let mut about = format!(
+            "a link by {}, to {}",
+            plain(&link.by.name),
+            link.to
+                .as_ref()
+                .map_or("a folder above".into(), |to| plain(&to.name))
+        );
+        if let Some(until) = link.until {
+            about.push_str(&format!(", until {}", time(until)));
+        }
         vec![
-            plain(name.unwrap_or("somebody")),
-            level.unwrap_or_default().to_owned(),
+            plain(&link.name),
+            about,
+            format!("--end {}", plain(&link.id)),
         ]
     });
-    table(&rows.collect::<Vec<_>>())
+    let links = links.collect::<Vec<_>>();
+    match links.is_empty() {
+        true => people,
+        false => format!(
+            "{people}\n\nAnybody who has one of these can look:\n{}",
+            table(&links)
+        ),
+    }
+}
+
+/// A list to choose from, each once. A driver may take the name of a choice as
+/// well as its ID, and either will do.
+fn choices(all: &[String]) -> String {
+    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
+    let mut seen = std::collections::BTreeSet::new();
+    let once = all.iter().filter(|one| seen.insert(same(one)));
+    let once: Vec<String> = once.map(|one| plain(one)).collect();
+    once.join(", ")
 }
 
 /// What a field takes.
@@ -172,7 +204,7 @@ fn holds(it: &Holds) -> String {
         Holds::User => "the ID of an avatar".into(),
         Holds::Node => "a ref".into(),
         Holds::Blob => "a file, as @photo.jpg from here or a ref from there".into(),
-        Holds::OneOf(all) => plain(&all.join(", ")),
+        Holds::OneOf(all) => choices(all),
         Holds::Many(one) => format!("{}, as often as you like", holds(one)),
         Holds::Any => "JSON".into(),
         Holds::Secret => "a password or key".into(),

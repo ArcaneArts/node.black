@@ -229,7 +229,7 @@ mod tests {
     fn notice(to: &str) -> Notice {
         serde_json::from_value(serde_json::json!({
             "id": "n1", "ref": to, "name": "Launch brief", "what": "mentioned", "at": 0, "times": 1, "seen": false, "quiet": false,
-            "who": { "user": { "id": "dana", "name": "Dana", "avatar": false }, "through": null, "really": null },
+            "who": { "user": { "id": "dana", "name": "Dana" }, "through": null, "really": null },
             "said": { "id": "mentioned", "text": "mentioned you at {start} in {title}{gone}", "holds": { "start": "time" },
                 "values": { "start": 5, "title": "Ropes" } },
         }))

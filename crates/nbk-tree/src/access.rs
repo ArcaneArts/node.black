@@ -147,6 +147,10 @@ impl Inner {
                 Some(Level::Admin) => self.asked(&place.id)?,
                 _ => vec![],
             },
+            links: match at.level {
+                Some(Level::Admin) => self.links(me, place),
+                _ => vec![],
+            },
         })
     }
 

@@ -77,6 +77,12 @@ async fn the_trash_gives_back_what_went_in() {
     let trash = stage.ok(&sam, "list_trash", json!({})).await;
     assert_eq!(trash["items"].as_array().unwrap().len(), 1);
     assert_eq!(trash["items"][0]["trashed"]["by"]["user"]["name"], "Sam");
+    for (kinds, there) in [(json!(["folder", "text"]), 1), (json!(["text"]), 0)] {
+        let trash = stage
+            .ok(&sam, "list_trash", json!({ "kinds": kinds }))
+            .await;
+        assert_eq!(trash["items"].as_array().unwrap().len(), there, "{kinds}");
+    }
     assert_eq!(
         stage.ok(&lee, "list_trash", json!({})).await["items"],
         json!([])

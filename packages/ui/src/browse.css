@@ -40,7 +40,8 @@
 .nb-swipe { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: 0 22px; border-radius: 14px; background: var(--fill-1); color: var(--muted); font-weight: 500; }
 .nb-swipe[data-side='right'] { flex-direction: row-reverse; }
 .nb-swipe[data-far] { background: var(--strong); color: var(--on-strong); }
-.nb-swipe + .nb-browse-row { background: var(--ground) !important; }
+/* Also while a finger is on it, or what is behind it shows through. */
+.nb-swipe + .nb-browse-row, .nb-swipe + .nb-browse-row:active { background: var(--ground) !important; }
 
 .nb-grid { position: relative; outline: none; margin-top: 6px; }
 .nb-tile { position: absolute; border-radius: 12px; overflow: hidden; background: var(--fill-1); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }

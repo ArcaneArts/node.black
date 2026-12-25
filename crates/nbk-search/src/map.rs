@@ -215,6 +215,8 @@ pub(crate) struct Sight<'a> {
     now: Time,
     only: Option<HashSet<Num>>,
     under: Option<HashSet<Num>>,
+    /// The numbers of the kinds of node to look in.
+    kinds: Option<HashSet<u16>>,
     seen: HashMap<Num, Seen>,
 }
 
@@ -233,8 +235,14 @@ impl<'a> Sight<'a> {
             now: viewer.now,
             only,
             under,
+            kinds: None,
             seen: HashMap::new(),
         }
+    }
+
+    /// Looks only in nodes of these kinds from now on, and at what is in them.
+    pub fn only_in(&mut self, kinds: HashSet<u16>) {
+        self.kinds = Some(kinds);
     }
 
     /// The same viewer, looking everywhere.
@@ -245,6 +253,7 @@ impl<'a> Sight<'a> {
             now: self.now,
             only: self.only.clone(),
             under: None,
+            kinds: None,
             seen: HashMap::new(),
         }
     }
@@ -265,6 +274,13 @@ impl<'a> Sight<'a> {
     /// look. `own` is for a node itself, and not for what is in it.
     pub fn finds(&mut self, num: Num, own: bool) -> bool {
         let node = self.map.node(num);
+        if self
+            .kinds
+            .as_ref()
+            .is_some_and(|all| !all.contains(&node.kind))
+        {
+            return false;
+        }
         if node.flags & !DEEP == 0 && node.parent != 0 {
             // Nearly everything is like this, so it is not remembered.
             let above = self.look(node.parent);

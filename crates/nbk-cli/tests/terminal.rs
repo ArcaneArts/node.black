@@ -176,6 +176,74 @@ fn files_go_there_and_come_back() {
 }
 
 #[test]
+fn a_link_lets_anybody_look() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    let link = server.ok(&[
+        "link",
+        "/press",
+        "--name",
+        "Papers",
+        "--until",
+        "2099-01-08",
+    ]);
+    let link = link.trim();
+    assert!(
+        link.starts_with(&format!("{}/open/link_", server.address)),
+        "{link}"
+    );
+    let look = |link: &str| {
+        let agent = ureq::Agent::config_builder().http_status_as_error(false);
+        let ask = agent
+            .build()
+            .new_agent()
+            .get(format!("{link}/v1/get?ref=/"));
+        ask.call().expect("an answer").status().as_u16()
+    };
+    assert_eq!(look(link), 200);
+
+    let who = server.ok(&["share", "/press"]);
+    assert!(who.contains("Papers  a link by Sam"), "{who}");
+    assert!(who.contains("until 2099"), "{who}");
+    let line = who
+        .lines()
+        .find(|line| line.starts_with("Papers"))
+        .expect("a line");
+    let id = line.rsplit(' ').next().expect("an ID");
+    server.ok(&["link", "/press", "--end", id]);
+    assert_eq!(look(link), 404);
+}
+
+#[test]
+fn whoever_cannot_open_the_top_begins_with_what_they_have() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    server.ok(&["mkdir", "/legal"]);
+    let new = [
+        "op",
+        "connect",
+        "name=x",
+        "kind=key",
+        "level=read",
+        "only=/press",
+    ];
+    let made: Value = serde_json::from_str(&server.ok(&new)).expect("JSON");
+    let mut command = server.command(&["ls"]);
+    command.env("NBK_SERVER", &server.address);
+    command.env("NBK_KEY", made["key"].as_str().expect("a key"));
+    let out = command.output().expect("nbk runs");
+    let (said, beside) = (String::from_utf8(out.stdout), String::from_utf8(out.stderr));
+    let (said, beside) = (said.expect("text"), beside.expect("text"));
+    assert!(
+        said.starts_with("press/") && !said.contains("legal"),
+        "{said}"
+    );
+    assert!(beside.contains("cannot open the top"), "{beside}");
+}
+
+#[test]
 fn what_a_node_can_do_comes_from_the_node() {
     let server = Server::start();
     server.sign_in();

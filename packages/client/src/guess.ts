@@ -199,9 +199,23 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       return only((op, input, answer) => (op === 'comments' && !input.resolved ? { ...(answer as Page<Thread>), items: (answer as Page<Thread>).items.filter((one) => one.id !== thread) } : answer));
     }
     case 'see_notices': {
-      const { ids } = all.input;
-      const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
-      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' ? { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, (answer as Answer<'me'>).unseen - ids.length) : 0 } : answer));
+      const { ids, kinds } = all.input;
+      const seen = (one: Notice) => ((!ids || ids.includes(one.id)) && (!kinds || kinds.includes(one.kind ?? '')) ? { ...one, seen: true } : one);
+      return only((op, _, answer) => {
+        if (op === 'notices') return { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) };
+        if (op !== 'me') return answer;
+        // How many there are of some kinds, only the server knows.
+        const { unseen } = answer as Answer<'me'>;
+        return { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, unseen - ids.length) : kinds ? unseen : 0 };
+      });
+    }
+    case 'set_choices': {
+      const { values } = all.input;
+      return only((op, _, answer) => {
+        if (op !== 'get_choices') return answer;
+        const now = { ...(answer as Answer<'get_choices'>).values, ...values };
+        return { values: Object.fromEntries(Object.entries(now).filter(([, value]) => value !== null)) };
+      });
     }
     default:
       return undefined;

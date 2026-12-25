@@ -389,7 +389,14 @@ impl Inner {
         let What::Ask { op, input } = &wait.what else {
             return Ok(Sent::Done);
         };
-        let op = op::Op::parse(op, input.clone())?;
+        let mut op = op::Op::parse(op, input.clone())?;
+        if let op::Op::SetChoices(ask) = &mut op {
+            // What was chosen elsewhere meanwhile is newer than this. How long
+            // ago holds up even if the clock of this device is wrong.
+            let waited = self.clock.now().saturating_sub(wait.at);
+            let waited = u64::try_from(waited).unwrap_or_default();
+            ask.ago = Some(ask.ago.unwrap_or_default().saturating_add(waited));
+        }
         let attached = self.upload_attached(wait)?;
         match self.request(wait, op) {
             Err(e) if attached && needs_upload(&e) => Ok(Sent::Again),

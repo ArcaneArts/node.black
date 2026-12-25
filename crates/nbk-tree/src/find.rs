@@ -111,7 +111,9 @@ impl Inner {
             let Some(link) = &found.place.link else {
                 return Ok(found);
             };
-            if found.level.is_none() {
+            // One that is not there for them leads nowhere, such as one that somebody
+            // threw out.
+            if !me.sees(&found.place) {
                 return Ok(found);
             }
             let further = found.part.take();
@@ -122,8 +124,13 @@ impl Inner {
     }
 
     fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
-        let top = self.top()?;
-        let mut at = self.by_ref(me, &top.id.clone().into())?;
+        // For somebody who only has a link, what it leads to is the top. They have
+        // no use for a real path, and it would tell what is above.
+        let top = match me.link() {
+            Some(to) => to.clone(),
+            None => self.top()?.id.clone(),
+        };
+        let mut at = self.by_ref(me, &top.into())?;
         let mut names = path.names().iter();
         while let Some(name) = names.next() {
             at = self.follow(me, at)?;
@@ -136,17 +143,24 @@ impl Inner {
                 at.part = Some(Part::Path(rest.join("/")));
                 return Ok(at);
             }
-            at = match self.child(&at.place.id, name)? {
+            let child = match self.child(&at.place.id, name)? {
+                None => None,
                 Some(entry) => {
                     let place = self.place_of(&entry)?;
                     let level = me.level(&place);
-                    Found {
+                    // Somebody with a link does not hear that something is closed. They
+                    // could guess its name.
+                    let told = level.is_some() || !me.is_link();
+                    told.then_some(Found {
                         place,
                         entry,
                         part: None,
                         level,
-                    }
+                    })
                 }
+            };
+            at = match child {
+                Some(found) => found,
                 // In a folder they cannot open, they are told the same whether or
                 // not there is something.
                 None if at.level.is_none() => {

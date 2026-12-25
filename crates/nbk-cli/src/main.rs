@@ -10,11 +10,14 @@ mod import;
 mod keep;
 mod limits;
 mod login;
+mod names;
+mod programs;
 mod reach;
 mod serve;
 mod show;
 mod sync;
 mod there;
+mod worker;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use std::process::ExitCode;
@@ -70,11 +73,16 @@ enum What {
     Share(acts::Share),
     /// Takes that back
     Unshare(acts::Unshare),
+    /// Makes a link that shows a file or folder to anybody who has it
+    Link(acts::Link),
     /// Uses an action of a node, such as adding an event to a calendar. With only
     /// the node, it says what there is
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Makes this computer a part of an organization: a terminal, files, the screen
+    /// and jobs, for whom you say
+    Worker(worker::Work),
     /// Copies of the organization on another disk, always encrypted
     Backup(backup::Backups),
     /// Shows the key that opens the backups
@@ -112,8 +120,10 @@ fn main() -> ExitCode {
         What::Sync(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
+        What::Link(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),
         What::Restore(restore) => restore.run(),

@@ -45,6 +45,7 @@ const CAN_WAIT: &[&str] = &[
     "resolve",
     "see_notices",
     "set_quiet",
+    "set_choices",
     "silence",
 ];
 

@@ -43,7 +43,7 @@ const BRIEF = '/at/projects/api/launch%20brief.md';
 /** The same cases, with the same names, as the drafts had, so each picture can
  * be put beside the one it came from. */
 export const CASES: readonly Case[] = [
-  { id: 'tree', to: '/at', then: open('projects', 'api', 'users') },
+  { id: 'tree', to: '/at', then: open('projects', 'api', 'avatars') },
   { id: 'tree-folder', to: '/at/projects/api', then: choose('harbor at dusk.png') },
   { id: 'tree-menu', to: '/at/projects/api', then: async (page, phone) => {
     if (phone) await page.locator(row('contracts')).getByRole('button', { name: 'More' }).tap();
@@ -223,6 +223,16 @@ export const CASES: readonly Case[] = [
   { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
   { id: 'chats-menu', to: '/apps/chat?me=dana', then: async (page) => { await page.getByRole('row', { name: 'weather' }).getByRole('button', { name: /^More/ }).click(); await page.locator('[role=menu]').waitFor(); } },
   { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New channel' }).click(); await page.getByRole('dialog').waitFor(); } },
+  ...['chat', 'calendar', 'mail', 'notes', 'code', 'tables'].map((one) => ({ id: `alone-${one}`, to: `/?only=${one}&told` })),
+  { id: 'alone-bell', to: '/notices?only=chat&told' },
+  { id: 'alone-bell-empty', to: '/notices?only=mail' },
+  { id: 'alone-search', to: '/search?q=harbor&only=calendar' },
+  { id: 'alone-search-nothing', to: '/search?q=dusk&only=calendar' },
+  { id: 'alone-search-start', to: '/search?only=chat' },
+  { id: 'alone-everywhere', to: '/search?q=harbor&everywhere&only=chat' },
+  { id: 'alone-offline', to: '/?only=chat&plug=off', then: async (page) => { await page.getByText(/^Offline|No connection/).first().waitFor(); } },
+  { id: 'alone-empty', to: '/?only=calendar&events=none' },
+  { id: 'alone-person', to: '/?only=chat', then: async (page, isPhone) => { if (!isPhone) return; await page.locator('.nb-corner').getByRole('button', { name: 'Sam' }).click(); await page.locator('[role=menu]').waitFor(); } },
   { id: 'notices', to: '/notices' },
   { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
   { id: 'sign-in', to: '/at?out' },
@@ -231,8 +241,8 @@ export const CASES: readonly Case[] = [
   { id: 'sign-in-app', to: '/?out&number' },
   { id: 'sign-in-scan', to: '/?out', then: async (page) => { await page.getByRole('button', { name: 'Use a phone that is signed in' }).click(); } },
   { id: 'sign-in-demo', to: '/?out&made-up' },
-  { id: 'sign-in-first', to: '/?new' },
-  { id: 'sign-in-organization', to: '/invite/welcome?new' },
+  { id: 'sign-in-first', to: '/?first' },
+  { id: 'sign-in-organization', to: '/invite/welcome?first' },
   { id: 'sign-in-codes', to: '/invite/welcome', then: async (page) => { await page.getByRole('button', { name: 'Make a passkey' }).click(); } },
   { id: 'let-in', to: '/let-in?code=K7QF-93MD' },
   { id: 'user-invite', to: '/at/avatars?me=dana', then: async (page) => {
@@ -246,6 +256,29 @@ export const CASES: readonly Case[] = [
     await page.getByRole('button', { name: 'Make it' }).click();
     await page.getByText(/\/mcp$/).waitFor();
   } },
+  { id: 'domain', to: '/at/tidewater.example' },
+  { id: 'domain-setup', to: '/at/projects/plover.example?show=setup' },
+  { id: 'domain-in-use', to: '/at/tidewater.example?show=setup' },
+  { id: 'domain-details', to: '/at/tidewater.example?show=details' },
+  { id: 'domain-details-none', to: '/at/projects/plover.example?show=details' },
+  { id: 'domain-empty', to: '/at/projects/plover.example' },
+  { id: 'domain-copy', to: '/at/projects/harbor.example' },
+  { id: 'domain-reads', to: '/at/tidewater.example?me=lee' },
+  { id: 'domain-offline', to: '/at/tidewater.example?plug=off' },
+  { id: 'domain-loading', to: '/at/tidewater.example?slow' },
+  { id: 'domain-add', to: '/at/tidewater.example', then: async (page) => {
+    await page.getByRole('button', { name: 'Add a record' }).click();
+    await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('cellar');
+    await page.getByRole('dialog').getByLabel('Address').fill('192.168.4.9');
+    await page.getByRole('dialog').getByText('only works inside').waitFor();
+  } },
+  { id: 'domain-second', to: '/at/projects/plover.example?show=setup', then: async (page) => {
+    await page.getByRole('button', { name: 'Use a second server' }).click();
+    await page.getByRole('dialog').getByLabel('Address of the other server').fill('198.51.100.7');
+    await page.getByRole('dialog').getByRole('button', { name: 'Go on' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).waitFor();
+  } },
+  { id: 'domain-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Domain' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
   { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },

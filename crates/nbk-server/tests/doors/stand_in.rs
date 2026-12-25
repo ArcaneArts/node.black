@@ -388,6 +388,7 @@ impl State {
                     limited: false,
                     kept_out: Vec::new(),
                     asked: Vec::new(),
+                    links: Vec::new(),
                 })
             }
             Op::GetMe(_) => {
@@ -779,6 +780,10 @@ impl Accounts for StandIn {
             caller.really = Some(std::mem::replace(&mut caller.user, other));
         }
         Ok(caller)
+    }
+
+    async fn open_link(&self, _: &str) -> Result<Caller> {
+        Err(Error::SignedOut)
     }
 
     async fn account(&self, handle: &str) -> Result<User> {

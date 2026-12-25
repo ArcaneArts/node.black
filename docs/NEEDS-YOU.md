@@ -20,6 +20,19 @@ Things that stop at an account, a signature, money or a real address. Each says 
 4. Reputation. A new address lands in spam for weeks. A paid relay for sending avoids that, and receiving works without one.
 5. The driver then connects to it like to any other server.
 
+## A domain of your own
+
+*Ready:* everything in [DOMAINS.md](DOMAINS.md), tried between two servers on one Mac. What it takes from you:
+
+1. **A server that everybody can reach**, with an address that stays the same, and with port 53 open for UDP and TCP. The cheapest rented one is enough. At home it only works with a fixed address.
+2. **Start it there** with `nbk serve --dns 0.0.0.0:53`. If something else has port 53, as `systemd-resolved` does on many Linux systems, use the public address in place of `0.0.0.0`.
+3. **Try it before anything depends on it.** Add the domain with the zone file from where it is now, and compare both: `dig @your-address example.org` and `dig example.org`.
+4. **If it is signed (DNSSEC), switch that off at the registrar** and wait a day. We do not sign yet, and everybody would refuse our answers.
+5. **Enter the name servers at the registrar.** The page of the domain has what goes where, and "Check now" says how far it is. Leave the old ones running for two days.
+6. **Better with two servers.** With one, the domain is gone whenever that one is. The page says how a second one fetches it.
+
+Begin with a domain that does not matter.
+
 ## Apps on real phones and other people's computers
 
 Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.

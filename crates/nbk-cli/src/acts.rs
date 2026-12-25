@@ -67,6 +67,12 @@ pub struct Ls {
 impl Ls {
     pub fn run(self) -> Result<()> {
         let remote = self.how.there.remote()?;
+        if self.at == "/" {
+            let me = ask(&remote, op::GetMe {}).map_err(words)?;
+            if me.level.is_none() {
+                return self.places(&remote, &me);
+            }
+        }
         let mut all = Vec::new();
         let mut after = None;
         loop {
@@ -86,6 +92,35 @@ impl Ls {
             true => print(&serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?),
             false => print(&show::entries(&all)),
         }
+    }
+}
+
+impl Ls {
+    /// Where somebody can begin who cannot open the top: their own folder, and
+    /// what they were given.
+    fn places(&self, remote: &Remote, me: &nbk_core::Me) -> Result<()> {
+        let through = me.through.as_ref();
+        let only = through.and_then(|through| through.limits.only.clone());
+        let mut all = Vec::new();
+        let own = only.clone().unwrap_or_else(|| [me.user.id.clone()].into());
+        for id in own {
+            let get = op::Get { r#ref: id.into() };
+            all.extend(ask(remote, get).ok());
+        }
+        if only.is_none() {
+            let shared = op::Shared {
+                after: None,
+                limit: Some(500),
+            };
+            all.extend(ask(remote, shared).map_err(words)?.items);
+        }
+        all.retain(|entry| entry.level.is_some());
+        if self.how.json {
+            return print(&serde_json::to_string_pretty(&all).map_err(|e| e.to_string())?);
+        }
+        // Beside the list, so that a program that reads the list is not surprised.
+        eprintln!("You cannot open the top. This is your own folder, and what you were given:");
+        print(&show::entries(&all))
     }
 }
 
@@ -427,6 +462,53 @@ impl Share {
         };
         let op = Op::parse(op, Value::Object(input)).map_err(words)?;
         tell_access(run(&remote, op).map_err(words)?, self.how.json)
+    }
+}
+
+#[derive(Args)]
+pub struct Link {
+    #[command(flatten)]
+    how: How,
+    /// The file or folder that anybody with the link can look at
+    at: String,
+    /// When it ends by itself: 2027-01-08, friday, or a time
+    #[arg(long)]
+    until: Option<String>,
+    /// A name to recognize it by, for those who are Admin there. Left out, "A link"
+    #[arg(long)]
+    name: Option<String>,
+    /// End the link with this ID. nbk share shows them
+    #[arg(long, value_name = "ID", conflicts_with_all = ["until", "name"])]
+    end: Option<String>,
+}
+
+impl Link {
+    pub fn run(self) -> Result<()> {
+        let remote = self.how.there.remote()?;
+        let at = target(&self.at)?;
+        if let Some(id) = self.end {
+            let end = op::EndLink { r#ref: at, id };
+            let done = run(&remote, end.into()).map_err(words)?;
+            return say(&done, self.how.json, || {
+                "Nobody gets in with it any more".into()
+            });
+        }
+        let until = match &self.until {
+            None => None,
+            Some(until) => Some(
+                show::end(until)
+                    .ok_or_else(|| format!("{until} is no day. Try friday, or 2027-01-08"))?,
+            ),
+        };
+        let new = op::MakeLink {
+            r#ref: at,
+            name: self.name,
+            until,
+        };
+        let made = ask(&remote, new).map_err(words)?;
+        let (address, _) = self.how.there.login()?;
+        let link = format!("{}/open/{}", crate::there::shown(&address), made.key);
+        say(&Answer::MakeLink(made), self.how.json, || link)
     }
 }
 

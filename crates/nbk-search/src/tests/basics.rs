@@ -229,6 +229,23 @@ fn folders_kinds_people_and_times_narrow_it_down() {
     assert_eq!(find("harbor in:projects/api"), ["node:deep"]);
     assert_eq!(find("harbor in:api"), ["node:deep"]);
     assert_eq!(find("harbor kind:folder"), ["node:top"]);
+    let kinds = |kinds: &[&str], text: &str| {
+        let ask = Ask {
+            text: text.into(),
+            kinds: Some(kinds.iter().map(|&kind| kind.into()).collect()),
+            limit: 9,
+            ..Ask::default()
+        };
+        let found = world.page(&index, "dana", &ask).items;
+        let mut all: Vec<_> = found.iter().map(|it| it.r#ref.to_string()).collect();
+        all.sort();
+        all
+    };
+    assert_eq!(kinds(&["folder", "file"], "harbor"), find("harbor"));
+    assert_eq!(kinds(&["folder"], "harbor"), ["node:top"]);
+    assert!(kinds(&["fold"], "harbor").is_empty(), "the whole ID");
+    assert!(kinds(&["folder"], "harbor kind:file").is_empty());
+    assert!(kinds(&[], "harbor").is_empty());
     assert_eq!(find("harbor from:sam"), ["node:gone"]);
     assert_eq!(find("harbor before:2025-01-01"), ["node:gone"]);
     assert_eq!(
@@ -394,6 +411,21 @@ fn names_while_typing() {
     assert!(ask("dana", "").is_empty(), "nothing was used yet");
     index.opened(&id("dana"), &"node:readme".parse().unwrap(), NOW);
     assert_eq!(ask("dana", ""), ["README.md"]);
+    let of = |kinds: &[&str], text: &str| {
+        let ask = Suggest {
+            text: text.into(),
+            kinds: Some(kinds.iter().map(|&kind| kind.into()).collect()),
+            nodes: true,
+            limit: 8,
+            ..Suggest::default()
+        };
+        let all = index.suggest(&world, &world.viewer("dana"), &ask).unwrap();
+        all.into_iter().map(|it| it.name).collect::<Vec<_>>()
+    };
+    assert_eq!(of(&["folder"], "h"), ["Harbor"]);
+    assert_eq!(of(&["file", "folder"], "h"), ["Harbor", "Harbor plan.md"]);
+    assert_eq!(of(&["file"], ""), ["README.md"]);
+    assert!(of(&["folder"], "").is_empty());
     // Whoever cannot open the folder does not learn what it is called.
     world.share("readme", "sam", Some(share(Level::Read)));
     assert_eq!(ask("sam", "read"), ["README.md"]);
