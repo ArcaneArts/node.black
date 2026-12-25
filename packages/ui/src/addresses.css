@@ -1,0 +1,24 @@
+.nb-addresses { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; min-height: 38px; padding: 5px 6px; border-radius: 10px; background: var(--fill-1); cursor: text; }
+.nb-addresses:focus-within { box-shadow: 0 0 0 1.5px var(--text); }
+.nb-addresses > input { flex: 1 1 120px; min-width: 60px; height: 28px; padding: 0 6px; border: 0; background: none; outline: none; }
+.nb-address { display: flex; align-items: center; gap: 4px; max-width: 100%; height: 28px; padding: 0 4px 0 10px; border-radius: 8px; background: var(--fill-2); }
+.nb-address > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-address > button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; color: var(--muted); }
+.nb-address[data-wrong] { color: var(--trouble); }
+.nb-address[data-wrong] > span:first-child { text-decoration: underline dotted; text-underline-offset: 3px; }
+.nb-address-offers { position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; min-width: min(320px, 100%); max-width: 100%; padding: 5px; border-radius: 12px; cursor: default; animation: nb-notice 200ms var(--ease); }
+.nb-address-offers [role='option'] { display: flex; align-items: center; gap: 9px; min-height: 34px; padding: 0 9px; border-radius: 8px; }
+.nb-address-offers [role='option'][aria-selected='true'] { background: var(--fill-2); }
+.nb-address-offers span:not(.nb-face, .nb-thumb, .nb-lead) { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-address-offers small { flex: 1; min-width: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-addresses[data-lead] { background: none; padding: 5px 0; border-radius: 0; }
+.nb-addresses[data-lead]:focus-within { box-shadow: none; }
+.nb-addresses-lead { flex: none; min-width: 58px; color: var(--muted); }
+.nb-addresses-tools { flex: none; display: flex; gap: 14px; margin-left: auto; padding: 0 6px; color: var(--muted); }
+@media (hover: hover) { .nb-address > button:hover { background: var(--fill-3); color: var(--text); } }
+@media (max-width: 699px) {
+  .nb-addresses { min-height: 46px; }
+  .nb-addresses > input { flex-basis: 40px; min-width: 40px; height: 34px; font-size: 16px; }
+  .nb-address { height: 34px; font-size: 15px; } .nb-address > button { width: 28px; height: 28px; }
+  .nb-address-offers { right: 0; } .nb-address-offers [role='option'] { min-height: 48px; font-size: 16px; }
+}

@@ -426,6 +426,71 @@ fn a_folder_comes_and_goes_with_its_node() {
 }
 
 #[test]
+fn a_new_node_never_takes_over_what_an_old_one_left() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let old = store.folder("list").unwrap();
+    std::fs::write(old.join("secret"), "of the old one").unwrap();
+    drop(store);
+    // As if it was deleted and nothing on disk could be removed.
+    let central = rusqlite::Connection::open(folder.path().join("org.db")).unwrap();
+    central
+        .execute("DELETE FROM nodes WHERE id = 'list'", [])
+        .unwrap();
+    central
+        .execute("INSERT INTO marks VALUES ('list')", [])
+        .unwrap();
+    let files = [folder.path().join("nodes/list.db"), old.join("secret")];
+    let saved = files.each_ref().map(|f| std::fs::read(f).unwrap());
+    drop(central);
+    let store = prepared_again(folder.path());
+    std::fs::create_dir_all(&old).unwrap();
+    std::fs::write(&files[0], &saved[0]).unwrap();
+    std::fs::write(&files[1], &saved[1]).unwrap();
+    // Nothing says why they are there, so they are not touched.
+    let kinds = [things(), page()];
+    for kind in kinds.clone() {
+        let refused = store.create(create("list", Some("top"), kind, by(9, "")));
+        assert!(
+            refused
+                .unwrap_err()
+                .to_string()
+                .contains("nothing says why")
+        );
+    }
+    for kind in kinds {
+        let central = rusqlite::Connection::open(folder.path().join("org.db")).unwrap();
+        central
+            .execute("INSERT OR IGNORE INTO marks VALUES ('list')", [])
+            .unwrap();
+        drop(central);
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(&files[1], &saved[1]).unwrap();
+        store
+            .create(create("list", Some("top"), kind, by(9, "")))
+            .unwrap();
+        assert!(!files[1].exists());
+        let base = store.entry("list").unwrap().rev;
+        let gone = Delete {
+            node: "list".into(),
+            by: by(9, ""),
+            base,
+            said: vec![],
+        };
+        store.delete(gone).unwrap();
+    }
+}
+
+fn prepared_again(folder: &Path) -> Store {
+    let store = Store::open(folder).unwrap();
+    assert!(
+        !folder.join("folders/list").exists(),
+        "a mark without a node"
+    );
+    store
+}
+
+#[test]
 fn whoever_acts_as_somebody_else_is_always_named() {
     let folder = tempfile::tempdir().unwrap();
     let store = prepared(folder.path());

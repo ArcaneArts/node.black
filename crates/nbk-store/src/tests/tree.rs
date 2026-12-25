@@ -5,7 +5,7 @@ use super::dump::recount;
 use super::kinds::*;
 use crate::types::*;
 use crate::{Error, Result, Storage, Store};
-use nbk_driver::{Change, Level, json};
+use nbk_driver::{Change, Level, Undo, json};
 use std::path::Path;
 
 fn prepared(folder: &Path) -> Store {
@@ -492,4 +492,73 @@ fn what_is_kept_goes_with_its_node() {
     };
     store.delete(gone).unwrap();
     assert_eq!(store.kept("key", "k1").unwrap(), None);
+}
+
+#[test]
+fn a_change_knows_how_it_can_be_taken_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    store
+        .create(create("list", Some("top"), things(), by(2, "")))
+        .unwrap();
+    make(&store, "page", "top", "Page").unwrap();
+    let held = store.put_blob("text", &mut &b"sent"[..]).unwrap();
+    let sent = Change::Contents(held.blob().clone());
+    for (node, kind, change) in [
+        ("list", things(), Change::Put(thing("a", json!({})))),
+        ("page", page(), sent),
+    ] {
+        for (n, undo) in [Undo::Never, Undo::Driver].into_iter().enumerate() {
+            let changes = if n == 0 { vec![change.clone()] } else { vec![] };
+            let mut save = save(node, kind.clone(), by(5, ""), Base::Touched(1000), changes);
+            save.blobs = vec![held.clone()];
+            save.undo = undo.clone();
+            match store.save(save).unwrap().change {
+                Some(number) => {
+                    let change = store.change(number).unwrap().unwrap();
+                    assert_eq!((&*change.node, change.undo), (node, undo));
+                }
+                None => assert_eq!(n, 1, "nothing changed, so there is nothing to undo"),
+            }
+        }
+    }
+    let renamed = To::Place {
+        parent: "top".into(),
+        name: "x".into(),
+    };
+    let number = edit(&store, "page", 9, renamed).unwrap().change.unwrap();
+    let change = store.change(number).unwrap().unwrap();
+    assert_eq!((&*change.what, change.undo), ("place", Undo::Automatic));
+    assert_eq!(store.change(number + 1).unwrap(), None);
+}
+
+#[test]
+fn a_repeated_request_is_known_before_anything_is_done_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    store
+        .create(create("list", Some("top"), things(), by(2, "")))
+        .unwrap();
+    make(&store, "page", "top", "Page").unwrap();
+    for (node, kind) in [("list", things()), ("page", page())] {
+        let request = format!("send from {node}");
+        assert_eq!(store.answered(node, &request).unwrap(), None);
+        let mut save = save(node, kind, by(5, &request), Base::Touched(1000), vec![]);
+        save.outcome.reply = json!({ "sent": node });
+        let saved = store.save(save).unwrap();
+        let before = store.changes(0, 99).unwrap();
+        let known = store.answered(node, &request).unwrap().unwrap();
+        assert_eq!(
+            known,
+            Saved {
+                repeated: true,
+                ..saved
+            }
+        );
+        assert_eq!(store.changes(0, 99).unwrap(), before);
+    }
+    assert!(matches!(
+        store.answered("nobody", "x"),
+        Err(Error::NotFound { .. })
+    ));
 }

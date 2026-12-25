@@ -8,7 +8,7 @@ use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{
     Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
-    Record, RecordDef, SyncWay, Value, check_change, check_fields,
+    Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
 };
 use nbk_store::{Base, By, Save, Saved};
 use std::collections::{BTreeMap, HashMap};
@@ -22,6 +22,9 @@ pub(crate) type Defined = Mutex<HashMap<NodeId, (Rev, Arc<Kind>)>>;
 
 /// One turn for each node that several want to change at once.
 pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
+
+/// What changes that cannot be taken back are kept under.
+const LASTS: &str = "lasts";
 
 /// How often to try again when somebody else was first.
 const TRIES: usize = 20;
@@ -110,6 +113,7 @@ impl Inner {
             } else {
                 records
             };
+            self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
@@ -121,6 +125,7 @@ impl Inner {
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
+                undo: Undo::Automatic,
             });
             match saved {
                 Ok(saved) => {
@@ -155,10 +160,12 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
+        let mut lasts = false;
         let saved = self.change(me, by, node, base, |now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
+            lasts = def.undo != Undo::Automatic;
             if now.level < Some(def.needs) {
                 let needs = def.needs;
                 return Err(Error::NoAccess { needs });
@@ -203,11 +210,33 @@ impl Inner {
             let outcome = work.ask(self.patience, &kind.name, act)?;
             self.vet(cx, eyes, known, &kind, outcome, false, work)
         })?;
+        if lasts && saved.change.is_some() {
+            self.keep_for_good(&saved)?;
+        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
             rev: saved.rev,
         })
+    }
+
+    /// Remembers that a change cannot be taken back, because it was also made
+    /// somewhere else. What was sent stays sent.
+    fn keep_for_good(&self, saved: &Saved) -> Result<()> {
+        let kept = self.storage.keep(vec![nbk_store::Keep {
+            kind: LASTS.into(),
+            key: format!("{}/{}", saved.node, saved.rev),
+            owner: Some(saved.node.clone()),
+            value: Some(true.into()),
+        }]);
+        kept.map_err(|e| self.wrong(e))
+    }
+
+    /// Whether a change to records cannot be taken back.
+    pub fn lasts(&self, changed: &nbk_store::Changed) -> Result<bool> {
+        let key = format!("{}/{}", changed.node, changed.after);
+        let kept = self.storage.kept(LASTS, &key);
+        Ok(changed.what == "inside" && kept.map_err(|e| self.wrong(e))?.is_some())
     }
 
     /// Checks what somebody sent for an action, and puts IDs where they used
@@ -342,6 +371,34 @@ impl Inner {
             kind,
             personal,
         })
+    }
+
+    /// The same for putting back what was there before. The driver is asked with
+    /// nobody as the caller, because whether it is valid is all that matters now.
+    /// What is personal was valid when its owner wrote it.
+    pub fn vet_undo(
+        &self,
+        at: &Found,
+        known: &Known,
+        mut outcome: Outcome,
+        work: &Work,
+    ) -> Result<Vetted> {
+        let eyes = self.host(&at.entry.id, known, None, false);
+        let node = nbk_driver::Node {
+            id: at.entry.id.clone(),
+            kind: at.entry.kind.clone(),
+            name: at.entry.name.clone(),
+        };
+        let nobody = nbk_driver::Caller::nobody();
+        let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
+        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let changes = std::mem::take(&mut outcome.changes);
+        let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
+        outcome.changes = shared;
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, false, work)?;
+        vetted.outcome.changes.extend(own);
+        Ok(vetted)
     }
 
     /// Checks what a driver wants to say, and to whom.
@@ -511,7 +568,8 @@ impl Inner {
         Ok(Some(Change::Patch(sent.clone())))
     }
 
-    fn history_of(
+    /// Everything that happened to a record, as whoever looks knows it.
+    pub fn history_of(
         &self,
         now: &Found,
         eyes: &Eyes,
@@ -757,4 +815,16 @@ fn all_there(text: &str, values: &Fields) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// About how many bytes a change adds. Older versions are kept, so what it
+/// replaces does not count against that.
+pub(crate) fn weight(outcome: &Outcome, held: &[nbk_store::Held]) -> u64 {
+    let blobs: u64 = held.iter().map(|held| held.blob().bytes).sum();
+    let records = outcome.changes.iter().filter_map(|change| match change {
+        Change::Put(record) | Change::Patch(record) => Some(&record.fields),
+        _ => None,
+    });
+    let text = records.map(|fields| serde_json::to_string(fields).map_or(0, |text| text.len()));
+    blobs + text.sum::<usize>() as u64
 }

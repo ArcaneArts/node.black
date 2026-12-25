@@ -4,6 +4,7 @@
 import { Paperclip, X } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import './form.css';
+import { Addresses, type Reachable, readAddresses, wrongAddress, writeAddress } from './addresses.tsx';
 import { OneOf, SomeOf, Switch } from './choose.tsx';
 import { useHost, useWords } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
@@ -11,8 +12,9 @@ import { PickOne, PickPerson, PickTime } from './pick.tsx';
 import type { Tint } from './types.ts';
 import { size } from './words.ts';
 
-/** What a field can hold. The same words as `Holds` in the driver contract. */
-export type Holds = 'text' | 'number' | 'bool' | 'time' | 'date' | 'user' | 'node' | 'blob' | 'secret' | 'any' | { one_of: readonly string[] } | { many: Holds };
+/** What a field can hold. The same words as `Holds` in the driver contract, and
+ * `address`, which is a text there. */
+export type Holds = 'text' | 'address' | 'number' | 'bool' | 'time' | 'date' | 'user' | 'node' | 'blob' | 'secret' | 'any' | { one_of: readonly string[] } | { many: Holds };
 
 export interface Field {
   id: string;
@@ -31,6 +33,8 @@ export interface Field {
   options?: Readonly<Record<string, { name?: string; note?: string; tint?: Tint; not?: string }>> | undefined;
   /** For users: who can be picked. */
   people?: readonly string[] | undefined;
+  /** For addresses: people to offer, by what was typed. */
+  suggest?: ((typed: string) => readonly Reachable[]) | undefined;
   /** For a node: opens the picker, such as `PickPlace`. */
   pick?: ((done: (ref: string) => void) => void) | undefined;
   /** For a node: how the picked one looks. */
@@ -48,6 +52,8 @@ const texts = (value: Value | undefined): string[] => (Array.isArray(value) ? va
 /** The first thing wrong with a field, or nothing. */
 export function wrongWith(field: Field, value: Value | undefined): string | undefined {
   if (field.required && isEmpty(value)) return `${field.name} is needed`;
+  const wrong = typeof field.holds === 'object' && 'many' in field.holds && field.holds.many === 'address' ? texts(value).flatMap(readAddresses).find((one) => wrongAddress(one.address)) : undefined;
+  if (wrong) return `${wrong.address} is not an address`;
   if (field.holds === 'number' && !isEmpty(value) && typeof value !== 'number') return 'This is not a number';
   return undefined;
 }
@@ -158,6 +164,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
       return <SomeOf label={name} options={inner.one_of.map((one) => ({ id: one, name: field.options?.[one]?.name ?? one, note: field.options?.[one]?.note, tint: field.options?.[one]?.tint }))} value={texts(value)} onPick={onSet} />;
     }
     if (inner === 'user') return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} several onPick={onSet} />;
+    if (inner === 'address') return <Addresses id={id} label={name} value={texts(value).flatMap(readAddresses)} suggest={field.suggest} onChange={(all) => onSet(all.map(writeAddress))} />;
     if (inner === 'blob') return <Files id={id} several value={value} onSet={onSet} />;
     // Several words, one after the other.
     return <input id={id} value={texts(value).join(', ')} placeholder={example} onChange={(e) => onSet(e.target.value.split(/,\s*/))} />;
@@ -198,6 +205,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     case 'bool':
     case 'any':
       return null;
+    case 'address':
     case 'text': {
       const text = typeof value === 'string' ? value : '';
       return field.long

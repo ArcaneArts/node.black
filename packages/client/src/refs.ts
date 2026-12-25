@@ -16,12 +16,21 @@ export function nodeOf(ref: string): string {
   return end < 0 ? rest : rest.slice(0, end);
 }
 
+/** What somebody typed by hand may not be written right. */
+const read = (text: string): string => {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
+};
+
 /** What in the node it is. */
 export function partOf(ref: string): Part {
   const rest = ref.replace(/^node:/, '').slice(nodeOf(ref).length);
-  if (rest.startsWith('/')) return { kind: 'path', path: decodeURIComponent(rest.slice(1)) };
+  if (rest.startsWith('/')) return { kind: 'path', path: read(rest.slice(1)) };
   const found = /^#([^/]+)\/(.*)$/.exec(rest);
-  return found ? { kind: 'record', type: found[1] ?? '', id: decodeURIComponent(found[2] ?? '') } : { kind: 'node' };
+  return found ? { kind: 'record', type: found[1] ?? '', id: read(found[2] ?? '') } : { kind: 'node' };
 }
 
 // The same characters that `nbk-core` leaves as they are.
@@ -31,6 +40,9 @@ const escape = (text: string) => [...text].map((c) => (/[A-Za-z0-9\-._~/@+=,]/.t
 export const refInto = (node: string, path: string): Ref => `node:${nodeOf(node)}/${escape(path)}`;
 /** A record: `node:k29x#event/ev1` */
 export const refToRecord = (node: string, type: string, id: string): Ref => `node:${nodeOf(node)}#${type}/${escape(id)}`;
+
+/** A ref to a part of a node, the other way round from `partOf`. */
+export const refWith = (node: string, part: Part): Ref => (part.kind === 'path' ? refInto(node, part.path) : part.kind === 'record' ? refToRecord(node, part.type, part.id) : refOf(nodeOf(node)));
 
 /** The path of a node for people, starting at the highest folder they can open.
  * The organization itself is `/`. */
