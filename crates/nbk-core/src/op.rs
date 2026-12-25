@@ -374,10 +374,10 @@ operations! {
     Read "read" (Looks, Needs::Level(Level::Read), of r#ref, with BytesOut) -> Contents {
         /// What to read.
         r#ref: Target,
-        /// An earlier revision.
+        /// An earlier revision: of the node, or of the records in it.
         rev: Option<Rev>,
         /// A blob that the record or node mentions, such as an attachment, in
-        /// place of the thing itself.
+        /// place of the thing itself. The hash alone gives nothing.
         blob: Option<String>,
         /// The format to have it in, if its driver offers others.
         r#as: Option<String>,
