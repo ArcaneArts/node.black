@@ -165,7 +165,7 @@ A driver's manifest lists its actions and what they ask for. Every client is bui
 | Client | Moving an event |
 | --- | --- |
 | CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
-| HTTP | `POST /v1/nodes/{ref}/actions/move` |
+| HTTP | `POST /v1/call` with the same input as below |
 | WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
 | MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
 | Web | A menu entry and a form, with no code written for them |
@@ -197,6 +197,30 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
 MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
+
+### Over HTTP
+
+[`crates/nbk-server`](../crates/nbk-server/src/lib.rs) makes this from the list of operations. There is no code for a single one of them, apart from how contents travel.
+
+```text
+POST /v1/list                              {"ref": "/projects", "limit": 50}
+GET  /v1/list?ref=/projects&limit=50       the same, for what only looks
+POST /v1/write?ref=/notes.md&base=4        the body is the contents
+GET  /v1/read?ref=/film.mp4                the contents, or a part of them
+```
+
+- Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
+- An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
+- Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
+- A large upload can go on after a break. It follows the IETF's [Resumable Uploads for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/), draft 16. What the server says it has is flushed to disk.
+- An upload reaches the core only once all of it is here. So a slow sender holds up nobody, and one that breaks off leaves nothing behind. The price is that a large file is written twice.
+
+**Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
+
+1. What a file is depends on its ending and a fixed list. Anything unknown is a download, and no file is ever sent as a script or a style sheet.
+2. HTML and SVG are opened in the browser's sandbox, without scripts, without our address and without loading anything from outside.
+3. The app's own pages only run scripts from the server, and no file counts as one.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
@@ -280,6 +304,20 @@ Search results are filtered by access before they are counted. A count is a leak
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
 
 If two people change the same node at once, the second one is worked out again from what the first one left. After the first try they take turns, so nobody waits forever.
+
+### Signing in
+
+With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
+
+- An invitation is a link that works once. The new person sets a password or a passkey with it.
+- A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
+- Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
+- A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
+- Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
+
+**Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
+
+A wrong name, a wrong password and an account that is turned off all get the same answer after the same time.
 
 ### Two ways to connect an AI
 
@@ -645,7 +683,7 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
-  nbk-server      Doors
+  nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program, including the server
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
