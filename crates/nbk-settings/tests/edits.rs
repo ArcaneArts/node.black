@@ -747,3 +747,32 @@ fn deep_ones_do_not_end_the_program() {
     let xml = format!("{}{}", "<a>".repeat(deep), "</a>".repeat(deep));
     let _ = File::read(&xml, Xml);
 }
+
+#[test]
+fn a_file_made_to_take_long_does_not() {
+    let start = std::time::Instant::now();
+    let laughs: String = (1..10)
+        .map(|i| format!("<!ENTITY l{i} \"{}\">", format!("&l{};", i - 1).repeat(10)))
+        .collect();
+    let laughs = format!("<!DOCTYPE a [<!ENTITY l0 \"ha\">{laughs}]><a>&l9;</a>");
+    let _ = File::read(&laughs, Xml);
+    // Each of these lists has to be read again.
+    let strict = (0..3000)
+        .map(|i| format!("k{i}: [\n  \"x\"\n]\n"))
+        .collect::<String>();
+    let _ = File::read(&strict, Yaml);
+    let aliases: String = (1..30)
+        .map(|i| format!("a{i}: &a{i} [{}]\n", format!("*a{},", i - 1).repeat(9)))
+        .collect();
+    let _ = File::read(&format!("a0: &a0 x\n{aliases}"), Yaml);
+    for sign in [
+        "[", "{", "\"", "- ", "? ", "&a ", "<a ", "a.", "[a]\n", "'''", "\\",
+    ] {
+        let many = sign.repeat(20_000);
+        for format in [Json, Json5, Yaml, Toml, Properties, Ini, Xml] {
+            let _ = File::read(&many, format);
+        }
+    }
+    assert!(start.elapsed().as_secs() < 40, "{:?}", start.elapsed());
+    println!("{:?}", start.elapsed());
+}
