@@ -35,7 +35,7 @@ use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
 /// The most anybody may send here. Strangers do, and it is held in memory. The
 /// answer of a passkey is the largest, with a few thousand bytes.
-const LARGEST: usize = 64 << 10;
+pub(crate) const LARGEST: usize = 64 << 10;
 /// How long a browser stays signed in.
 const SESSION_LASTS: Duration = Duration::from_secs(90 * 24 * 3600);
 /// How long we remember a browser, which is as long as browsers allow.
