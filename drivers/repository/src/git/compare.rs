@@ -320,6 +320,45 @@ impl Repo {
         })
     }
 
+    /// Where a file of one commit is in another, and where some of its lines are
+    /// there. `None` if the file is gone, or is not one that can be compared.
+    pub fn follow_file(
+        &self,
+        from: Id,
+        to: Id,
+        path: &RepoPath,
+        lines: &[u32],
+    ) -> Result<Option<(RepoPath, Vec<Option<u32>>)>> {
+        let same = |id: Id, path: &RepoPath| match self.entry(id, path) {
+            Ok(entry) => Ok(entry.kind.has_contents().then_some(entry.id)),
+            Err(Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(e),
+        };
+        let Some(old) = same(from, path)? else {
+            return Ok(None);
+        };
+        let (path, new) = match same(to, path)? {
+            Some(new) => (path.clone(), new),
+            None => {
+                let files = self.compare(from, to)?.into_iter();
+                let moved = files
+                    .filter(|f| f.was.as_ref() == Some(path))
+                    .find_map(|f| {
+                        let new = contents(f.new)?;
+                        Some((f.path, new))
+                    });
+                match moved {
+                    Some(moved) => moved,
+                    None => return Ok(None),
+                }
+            }
+        };
+        match self.follow(old, new, lines) {
+            Err(Error::TooBig { .. }) => Ok(None),
+            lines => Ok(Some((path, lines?))),
+        }
+    }
+
     /// Where lines of an old version are in a new one, counted from one. `None`
     /// for a line that was removed or changed. This is how a comment follows
     /// the code it is about.

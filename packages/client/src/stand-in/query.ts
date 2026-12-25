@@ -1,6 +1,6 @@
 // Finds records the way `nbk-driver` says every store has to.
 
-import type { NodeRecord, Only, Place, Query, Tally } from '../generated.ts';
+import type { NodeRecord, Only, Place, Query, Tally, Test } from '../generated.ts';
 
 const rank = (value: unknown): number => (value === null || value === undefined ? 0 : typeof value === 'number' || typeof value === 'boolean' ? 1 : 2);
 const text = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value)).replace(/[A-Z]/g, (c) => c.toLowerCase());
@@ -34,17 +34,27 @@ function passes({ field, is, value }: Only, record: NodeRecord): boolean {
   }
 }
 
+/** Whether a test holds, also one that is put together from others. */
+function holds(test: Test, record: NodeRecord): boolean {
+  if ('all' in test) return test.all.every((one) => holds(one, record));
+  if ('any' in test) return test.any.some((one) => holds(one, record));
+  if ('none' in test) return !test.none.some((one) => holds(one, record));
+  return passes(test, record);
+}
+
 export const placeOf = (query: Query, record: NodeRecord): Place => ({ values: (query.sort ?? []).map((one) => record.fields[one.field] ?? null), id: record.id });
 
 function order(query: Query, a: Place, b: Place): number {
   for (const [i, sort] of (query.sort ?? []).entries()) {
-    const found = compare(a.values[i], b.values[i]);
+    const [x, y] = [a.values[i] ?? null, b.values[i] ?? null];
+    if (sort.empty_last && (x === null) !== (y === null)) return x === null ? 1 : -1;
+    const found = compare(x, y);
     if (found !== 0) return sort.down ? -found : found;
   }
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 
-export const matching = (query: Query, records: Iterable<NodeRecord>): NodeRecord[] => [...records].filter((one) => one.kind === (query.kind ?? '') && (query.only ?? []).every((only) => passes(only, one)));
+export const matching = (query: Query, records: Iterable<NodeRecord>): NodeRecord[] => [...records].filter((one) => one.kind === (query.kind ?? '') && (query.only ?? []).every((test) => holds(test, one)));
 
 export function find(query: Query, records: Iterable<NodeRecord>): { items: NodeRecord[]; more: boolean } {
   const all = matching(query, records).map((record) => ({ record, place: placeOf(query, record) })).sort((a, b) => order(query, a.place, b.place));

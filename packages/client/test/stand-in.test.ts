@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { ActionDef, FieldDef, Input, Kind, OpId } from '../src/generated.ts';
 import { nodeOf, partOf, pathOf, refInto, refToRecord, refWith } from '../src/refs.ts';
-import { LONG, type PlayedDriver, standIn } from '../src/stand-in/index.ts';
+import { LONG, type PlayedDriver, standIn, THEN } from '../src/stand-in/index.ts';
 import { Problem } from '../src/wire.ts';
 
 const wrong = async (run: Promise<unknown>): Promise<string> => run.then(() => 'fine', (e: unknown) => (e instanceof Problem ? e.wrong.error : String(e)));
@@ -104,6 +104,28 @@ test('what a driver lists in a node can be listed, read, and reached by its path
   assert.match((await wire.run('read', { ref: file.ref })).text ?? '', /fn main/);
   assert.equal(await wrong(wire.run('get', { ref: 'node:code/main/nothing' })), 'not_found');
   assert.equal(await wrong(wire.other('claude', 'list', { ref: 'node:boathouse' })), 'not_found');
+});
+
+test('an AI has at most what it was given, and its morning can be undone and put back', async () => {
+  const wire = standIn({ me: 'sam' });
+  const all = await wire.run('connections', {});
+  assert.deepEqual(all.filter((one) => one.kind === 'ai').map((one) => one.name), ['Claude on my laptop', 'Phone assistant', 'Editor at work']);
+  assert.equal(await wrong(wire.other('lee', 'connections', { user: 'sam' })), 'no_access');
+  assert.equal((await wire.other('dana', 'connections', { user: 'lee' })).length, 3);
+
+  const day = THEN - 12 * 3_600_000;
+  const seen = await wire.run('undo_since', { since: day, through: 'laptop', preview: true });
+  assert.equal(seen.changes.length, 19);
+  assert.deepEqual(seen.skipped.map((one) => [one.name, one.why.why]), [['launch brief.md', 'changed_since'], ['launch brief.md', 'changed_since']]);
+  const undone = await wire.run('undo_since', { since: day, through: 'laptop' });
+  assert.equal((await wire.run('undo_since', { since: day, through: 'laptop', preview: true })).changes.length, 0);
+  await wire.run('undo', { changes: undone.by });
+  assert.equal((await wire.run('undo_since', { since: day, through: 'laptop', preview: true })).changes.length, 19);
+
+  const { connection, key } = await wire.run('connect', { name: 'backup', kind: 'key', level: 'admin', only: ['/photos'] });
+  assert.deepEqual([connection.limits, key.startsWith('nbk_')], [{ level: 'write', only: ['photos'] }, true]);
+  await wire.run('set_connection', { id: connection.id, on: false });
+  assert.equal((await wire.run('connections', {})).find((one) => one.id === connection.id)?.on, false);
 });
 
 test('what is personal is given to its owner, and told to nobody else', async () => {

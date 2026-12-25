@@ -219,14 +219,9 @@ fn dying_at_any_step_loses_nothing() {
     let home = tempfile::tempdir().unwrap();
     let whole = home.path().join("whole");
     std::fs::create_dir(&whole).unwrap();
-    let mut places = places("blobs", &whole, &[]);
+    let places = places("blobs", &whole, &[]);
     assert_eq!(look(&whole), Vec::<String>::new());
-    // Making the 256 folders is the same step over and over.
-    places.retain(|p| {
-        p.strip_prefix("make a folder for blobs#")
-            .is_none_or(|n| n.len() == 1)
-    });
-    assert!(places.len() > 40, "{places:?}");
+    assert!(places.len() > 30, "{places:?}");
     side_by_side(&places, |place| {
         let folder = tempfile::tempdir_in(home.path()).unwrap();
         die_at(place, "blobs", folder.path(), &[QUICK]);
@@ -268,14 +263,12 @@ fn without_power(steps: &[Did]) -> BTreeSet<String> {
         Did::MakeFolder("/store".into()),
         Did::FlushFolder("/".into()),
     ];
-    let first = steps.iter().position(|s| matches!(s, Did::Create(..)));
+
     // Different steps often leave the same thing. Looking at it once is enough.
     let mut seen = BTreeSet::new();
-    for (i, step) in steps.iter().enumerate() {
+    for step in steps {
         before.push(step.clone());
-        if i + 1 < first.unwrap_or(0) && i % 37 != 0 {
-            continue; // Making the 256 folders is the same step over and over.
-        }
+
         let confirmed: Vec<_> = before
             .iter()
             .filter_map(|did| match did {
@@ -319,13 +312,9 @@ fn dying_first_and_losing_power_later_loses_nothing() {
     let whole = new_disk();
     uploads(&whole);
     let whole = whole.did();
-    let first_upload = whole.iter().position(|d| matches!(d, Did::Create(..)));
-    let first_upload = first_upload.unwrap();
+
     // The program ends after some steps, starts again, and then the power goes.
-    for died_after in (0..first_upload)
-        .step_by(50)
-        .chain(first_upload..whole.len())
-    {
+    for died_after in 0..whole.len() {
         let disk = Forgetful::after(&whole[..died_after]);
         uploads(&disk);
         assert_eq!(without_power(&disk.did()), BTreeSet::new(), "{died_after}");
