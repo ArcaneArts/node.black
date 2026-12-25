@@ -10,7 +10,7 @@
 use crate::db::{Tx, all, run};
 use crate::nodes::{self, Node, below, find, is_live, resolve};
 use crate::waiting::{self, Wait, What};
-use crate::{Note, Result};
+use crate::{NoPlace, Note, Result};
 use nbk_core::{LONGEST_NAME, NodeId, Time, free_name, name_key};
 use rusqlite::Connection;
 
@@ -252,11 +252,12 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     };
     let node = nodes::get(tx, id)?;
     let folder = match &node.parent {
-        Some(parent) => live_folder(tx, here, parent)?,
-        None => None,
+        Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,
+        _ => None,
     };
     let Some(folder) = folder else {
-        // It was shared alone, so there is no folder to put a second one in.
+        // It was shared alone, so there is no folder to put a second one in. Or it
+        // is closed to people who can open the folder.
         return set_aside(tx, here, write);
     };
     let name = free_in(tx, &folder, &beside_name(&node.name, &here.device), None)?;
@@ -279,6 +280,13 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     note(tx, here, &note_)?;
     nodes::refresh(tx, id)?;
     make_way(tx, here, &folder, &name)
+}
+
+/// Whether not everybody who can open the folder around something can open it. A
+/// copy next to it would show them what is in it, so there is none.
+fn is_limited(node: &Node) -> bool {
+    let limited = node.told.as_ref().is_some_and(|told| told.limited);
+    limited && !broken!("puts a copy of something closed where others can open it")
 }
 
 /// Turns a change of contents into a new node, and lets everything that was done
@@ -317,12 +325,13 @@ fn replace_with_copy(
 }
 
 /// A folder that is there, for something that has to go into this one. If
-/// somebody threw it away, there is a new one with the same name where it was.
+/// somebody threw it away, there is a new one with the same name where it was. Not
+/// if it was closed to others, because the new one would be open to them.
 fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<Option<NodeId>> {
     if is_live(tx, folder)? {
         return Ok(Some(folder.clone()));
     }
-    let Some(old) = find(tx, folder)? else {
+    let Some(old) = find(tx, folder)?.filter(|old| !is_limited(old)) else {
         return Ok(None);
     };
     let Some(parent) = &old.parent else {
@@ -490,8 +499,8 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
         }
         What::Write { hash, bytes, .. } => {
             let folder = match &node.parent {
-                Some(parent) => live_folder(tx, here, parent)?,
-                None => None,
+                Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,
+                _ => None,
             };
             let Some(folder) = folder else {
                 return set_aside(tx, here, wait);
@@ -529,6 +538,17 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
     let mut left = vec![(id.clone(), None::<NodeId>)];
     while let Some((id, into)) = left.pop() {
         let node = nodes::get(tx, &id)?;
+        if is_limited(&node) {
+            // The new one would be open to more people. What we wrote stays here, and
+            // the rest is in the trash on the server.
+            for within in below(tx, &id)? {
+                for wait in waiting::of_node(tx, &within)? {
+                    set_aside(tx, here, &wait)?;
+                }
+            }
+            nodes::refresh(tx, &id)?;
+            continue;
+        }
         let Some(folder) = into.or(node.parent.clone()) else {
             continue;
         };
@@ -681,9 +701,14 @@ pub(crate) fn let_go(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
 pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     let id = wait.node.clone();
     let mut name = String::new();
+    let mut why = NoPlace::Gone;
     if let Some(id) = &id
         && let Some(node) = find(tx, id)?
     {
+        let place = wait.into.as_ref().unwrap_or(id);
+        if !node.is_closed() && nodes::way_up(tx, place)?.iter().any(is_limited) {
+            why = NoPlace::Closed;
+        }
         name = nodes::entry(tx, &node)?
             .above
             .iter()
@@ -697,12 +722,14 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     }
     let kept = match &wait.what {
         What::Make { hash, bytes, .. } => hash.clone().map(|hash| Note::Kept {
+            why,
             name,
             hash,
             bytes: bytes.unwrap_or_default(),
             at: wait.at,
         }),
         What::Write { hash, bytes, .. } => Some(Note::Kept {
+            why,
             name,
             hash: hash.clone(),
             bytes: *bytes,

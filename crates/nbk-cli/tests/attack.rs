@@ -111,6 +111,8 @@ fn start() -> (Server, Person) {
         .args(["--person", "Sam Reed", "--folder"])
         .arg(folder.path());
     command.stdin(Stdio::null()).stdout(Stdio::piped());
+    // A test is a place where running as root is nobody's mistake.
+    command.env("NBK_ALLOW_ROOT", "1");
     let mut child = command.spawn().expect("nbk starts");
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut hear = |start: &str| loop {

@@ -166,6 +166,7 @@ async fn keeps_the_contract() {
             ("understand", sentence.clone()),
             ("quick_add", sentence),
             ("look", week.clone()),
+            ("reminders", week.clone()),
             ("busy", week.clone()),
             ("find_time", with_more(week, json!({ "minutes": 30 }))),
             ("remove", Value::Null),
