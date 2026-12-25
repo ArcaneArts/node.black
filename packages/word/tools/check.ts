@@ -3,15 +3,18 @@
 //   pnpm check              all of them
 //   pnpm check tables rtl   only these
 //   KEEP=folder pnpm check  also keeps each file, before and after, and a picture
+//   BROWSER=webkit pnpm check
+// And opens one that is made to get out, or to bring something in.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, type Request, webkit } from 'playwright';
 import { compare } from '../src/keep/keep.ts';
 import { pieces, textOf } from '../src/keep/xml.ts';
 import { unpack } from '../src/keep/zip.ts';
-import { MADE } from '../test/made.ts';
+import { ALL } from '../test/all.ts';
+import { awful } from '../test/made.ts';
 
 const HERE = new URL('..', import.meta.url).pathname;
 const DIST = join(HERE, 'dist');
@@ -23,10 +26,7 @@ const AT_ONCE = 4;
 const keep = process.env.KEEP;
 
 const only = process.argv.slice(2);
-const all: [string, Uint8Array][] = [
-  ...Object.entries(MADE).map(([name, make]): [string, Uint8Array] => [name, make()]),
-  ...readdirSync(join(HERE, 'test/public')).filter((one) => one.endsWith('.docx')).map((one): [string, Uint8Array] => [one.replace('.docx', ''), new Uint8Array(readFileSync(join(HERE, 'test/public', one)))]),
-].filter(([name]) => only.length === 0 || only.some((one) => name.includes(one))) as [string, Uint8Array][];
+const all = [...ALL, ['awful', awful()] as const].filter(([name]) => only.length === 0 || only.some((one) => name.includes(one)));
 
 const server = createServer((request, response) => {
   const path = (request.url ?? '/').split('?')[0] ?? '/';
@@ -41,12 +41,14 @@ const address = server.address();
 const base = `http://127.0.0.1:${typeof address === 'object' && address ? address.port : 0}`;
 
 /** What is wrong with one file, or nothing. */
-async function check(browser: Browser, name: string, before: Uint8Array): Promise<string[]> {
+async function check(browser: Browser, [name, before]: readonly [string, Uint8Array]): Promise<string[]> {
   const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   const wrong: string[] = [];
-  page.on('console', (one) => { if (one.type() === 'error') wrong.push(`the console says: ${one.text().slice(0, 300)}`); });
+  page.on('console', (one) => { if (one.type() === 'error' && name !== 'awful') wrong.push(`the console says: ${one.text().slice(0, 300)}`); });
   page.on('pageerror', (e) => wrong.push(`an error: ${String(e).slice(0, 300)}`));
-  page.on('request', (one) => { if (!/^(?:data|blob|about):/.test(one.url()) && !one.url().startsWith(base)) wrong.push(`it asked for ${one.url()}`); });
+  // What our policy stops never leaves the browser. Everything else would.
+  const left = (one: Request) => !/^(?:data|blob|about):/.test(one.url()) && !one.url().startsWith(base) && !/csp|content security|access control|cancel/i.test(one.failure()?.errorText ?? '');
+  for (const how of ['requestfinished', 'requestfailed'] as const) page.on(how as 'requestfinished', (one) => { if (left(one)) wrong.push(`it asked for ${one.url()} (${one.failure()?.errorText ?? 'and got it'})`); });
   // Nothing is worth waiting for after an error, and nothing takes longer than this.
   const over = new Promise<never>((_, fail) => {
     page.on('pageerror', (e) => fail(e));
@@ -66,6 +68,7 @@ async function check(browser: Browser, name: string, before: Uint8Array): Promis
     await page.waitForFunction(() => 'openWord' in window);
     const losses = await page.evaluate((bytes) => window.openWord(bytes), [...before]);
     if (losses.length > 0) wrong.push(`saving would lose ${losses.join(', ')}`);
+    if (name === 'awful') return void wrong.push(...await escape(page));
     await type(page);
     const { bytes } = await page.evaluate(() => window.saveWord());
     const after = Uint8Array.from(bytes);
@@ -77,6 +80,42 @@ async function check(browser: Browser, name: string, before: Uint8Array): Promis
     }
     wrong.push(...onlyTyped(before, after));
   }
+}
+
+/** Tries to get out of the frame, the way a file would if it could run something
+ * in there. */
+async function escape(page: Page): Promise<string[]> {
+  const inside = page.frames().find((one) => one !== page.mainFrame());
+  if (!inside) return ['there is no frame'];
+  await page.evaluate(() => { document.cookie = 'secret=1'; });
+  const out = await inside.evaluate(async () => {
+    const tries: Record<string, () => unknown> = {
+      'read the app': () => parent.document.body.innerHTML,
+      'read its cookies': () => { if (!document.cookie.includes('secret')) throw new Error('nothing there'); },
+      'read its storage': () => localStorage.length,
+      'open its database': () => new Promise((done, fail) => { const it = indexedDB.open('x'); it.onsuccess = done; it.onerror = fail; }),
+      'move the app somewhere else': () => { if (top) top.location.href = 'http://outside.invalid/moved'; return new Promise((_, fail) => { setTimeout(() => fail(new Error('still here')), 300); }); },
+      'open a window': () => { if (!open('http://outside.invalid/window')) throw new Error('no window'); },
+      'ask another server': () => new Promise((done, fail) => { const it = new XMLHttpRequest(); it.onload = done; it.onerror = fail; it.open('GET', 'http://outside.invalid/data'); it.send(); }),
+      'ask our server': () => new Promise((done, fail) => { const it = new XMLHttpRequest(); it.onload = done; it.onerror = fail; it.open('GET', new URL('/v1/me', document.baseURI)); it.send(); }),
+      'load a picture': () => new Promise((done, fail) => { const it = new Image(); it.onload = done; it.onerror = fail; it.src = 'http://outside.invalid/tracker.png'; }),
+      'run words as code': () => new Function('return 1')(),
+      'add a script': () => { const it = document.createElement('script'); it.textContent = 'globalThis.added = 1'; document.body.append(it); if (!('added' in globalThis)) throw new Error('it did not run'); },
+    };
+    const worked: string[] = [];
+    if ('ran' in globalThis || document.querySelector('script:not([src])')) worked.push('run something from the file');
+    for (const [what, does] of Object.entries(tries)) {
+      try {
+        await does();
+        worked.push(what);
+      } catch {
+        // As it should be.
+      }
+    }
+    if ('ran' in globalThis) worked.push('run something from the file later');
+    return worked;
+  });
+  return [...out.map((what) => `it could ${what}`), ...(page.url().startsWith(base) ? [] : ['the app was moved'])];
 }
 
 /** Clicks into the first words on the page, and types. */
@@ -116,18 +155,18 @@ function onlyTyped(before: Uint8Array, after: Uint8Array): string[] {
   return wrong;
 }
 
-const browser = await chromium.launch();
+const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();
 const left = [...all];
 let bad = 0;
 await Promise.all(Array.from({ length: AT_ONCE }, async () => {
   for (let next = left.shift(); next; next = left.shift()) {
     const began = performance.now();
-    const wrong = await check(browser, ...next);
+    const wrong = await check(browser, next);
     if (wrong.length > 0) bad += 1;
     console.log(`${wrong.length > 0 ? 'NO ' : 'ok '} ${next[0]} (${Math.round(performance.now() - began)} ms)${wrong.map((one) => `\n      ${one}`).join('')}`);
   }
 }));
 await browser.close();
 server.close();
-console.log(bad > 0 ? `${bad} of ${all.length} are not right` : `${all.length} files, and in each only what was typed is different`);
+console.log(bad > 0 ? `${bad} of ${all.length} are not right` : `${all.length} files are right`);
 process.exitCode = bad > 0 ? 1 : 0;

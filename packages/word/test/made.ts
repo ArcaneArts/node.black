@@ -122,3 +122,19 @@ export const MADE: Readonly<Record<string, () => Uint8Array>> = {
     'word/harbor.xml': { is: '<tide xmlns="urn:harbor:tide" high="3.2"><!-- a note --> <low> 0.4 </low></tide>', type: 'application/x-harbor+xml', rel: 'urn:harbor:relation', id: 'rTide' },
   }),
 };
+
+/** Made by somebody who wants to know who opens it, or to run something. */
+export const awful = (): Uint8Array => file(START
+  + p(`<w:hyperlink r:id="rScript">${t('Press here')}</w:hyperlink>`)
+  + p(picture(1, 'r:link="rAway"') + picture(2, 'r:embed="rDrawn"'))
+  + p(field('INCLUDEPICTURE "http://outside.invalid/field.png" \\d', 'a picture') + field('DDEAUTO c:\\\\windows\\\\system32\\\\cmd.exe "/k calc"', 'a program') + field('HYPERLINK "javascript:globalThis.ran=1"', 'a link'))
+  + p(t('&lt;script&gt;globalThis.ran=1&lt;/script&gt;&lt;img src=x onerror="globalThis.ran=1"&gt;'))
+  + p('<w:r><w:pict><v:shape style="width:90pt;height:30pt" href="javascript:globalThis.ran=1"><v:imagedata r:id="rAway" src="http://outside.invalid/vml.png"/></v:shape></w:pict></w:r>')
+  + '<w:altChunk r:id="rChunk"/>', {
+  'word/chunk.html': { is: raw('awful', bytesOf('<script>globalThis.ran=1</script><img src="http://outside.invalid/chunk.png" onerror="globalThis.ran=1">')), rel: `${REL}/aFChunk`, id: 'rChunk' },
+  'word/media/drawn.svg': { is: '<svg xmlns="http://www.w3.org/2000/svg" onload="globalThis.ran=1"><script>globalThis.ran=1</script><image href="http://outside.invalid/svg.png"/></svg>', type: 'image/svg+xml', rel: `${REL}/image`, id: 'rDrawn' },
+  'word/fontTable.xml': { is: `<w:fonts ${NS}><w:font w:name="Away"><w:embedRegular r:id="rId1" w:fontKey="{A1B2C3D4-0000-4000-8000-1234567890AB}"/></w:font></w:fonts>`, type: `${WML}.fontTable+xml`, rel: `${REL}/fontTable`, id: 'rFonts', rels: `<Relationship Id="rId1" Type="${REL}/font" Target="http://outside.invalid/font.ttf" TargetMode="External"/>` },
+}, {
+  settings: '<w:attachedTemplate r:id="rId1"/>',
+  links: `<Relationship Id="rAway" Type="${REL}/image" Target="http://outside.invalid/tracker.png" TargetMode="External"/><Relationship Id="rScript" Type="${REL}/hyperlink" Target="javascript:globalThis.ran=1" TargetMode="External"/>`,
+});

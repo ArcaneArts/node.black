@@ -1,5 +1,5 @@
 import { type Action, ActMenu, type Acts, Dialog, Form, say, show, Toolbar } from '@node-black/ui';
-import { Bold, Columns3, Image, Italic, Link, List, ListOrdered, Plus, Redo2, Rows3, Strikethrough, Table, Trash2, Underline, Undo2, Unlink } from 'lucide-react';
+import { Bold, Columns3, Image, Italic, Link, List, ListOrdered, Plus, Redo2, Rows3, Strikethrough, Table, Trash2, Type, Underline, Undo2, Unlink } from 'lucide-react';
 import type { Command, Mark, Now, Style } from './line.ts';
 
 /** As wide as the text on a sheet of paper, in points. */
@@ -24,7 +24,7 @@ export function WordBar({ now, styles, run }: { now: Now; styles: readonly Style
   ];
   const add: Acts = [
     { id: 'word.link', label: 'Link', icon: Link, not: () => (now.chosen ? not('link')() : 'Choose the words first'), does: () => askLink(run) },
-    { id: 'word.unlink', label: 'Remove the link', icon: Unlink, fits: () => now.chosen, does: () => run({ do: 'link', href: null }) },
+    { id: 'word.unlink', label: 'Remove the link', icon: Unlink, fits: () => now.link, does: () => run({ do: 'link', href: null }) },
     { id: 'word.picture', label: 'Picture', icon: Image, does: () => askPicture(run) },
     { id: 'word.table', label: 'Table', icon: Table, not: not('table'), does: () => run({ do: 'table', rows: 3, columns: 3 }) },
     '-',
@@ -38,7 +38,7 @@ export function WordBar({ now, styles, run }: { now: Now; styles: readonly Style
   return (
     // The cursor stays in the text.
     <div className="wd-bar" onMouseDown={(e) => e.preventDefault()}>
-      {styles.length > 0 && <ActMenu label={style ? nameOf(style) : 'Style'} about="Style" acts={paragraphs} on={undefined} />}
+      {styles.length > 0 && <ActMenu label={style ? nameOf(style) : 'Style'} icon={Type} about="Style" acts={paragraphs} on={undefined} />}
       <Toolbar label="Formatting" acts={tools} on={undefined} />
       <ActMenu label="Add" icon={Plus} about="Add" acts={add} on={undefined} />
     </div>

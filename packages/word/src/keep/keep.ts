@@ -2,7 +2,7 @@
 // each part that still means what it did, and finds out what would get lost.
 
 import { mendXml } from './mend.ts';
-import { same, sameList } from './xml.ts';
+import { same, sameList, textOf } from './xml.ts';
 import { pack, type Parts, unpack } from './zip.ts';
 
 const isXml = (name: string) => /\.(?:xml|rels)$/i.test(name);
@@ -53,6 +53,10 @@ export class Original {
       if (next) out.set(name, equal(name, part, next) ? part : isXml(name) && !isList(name) ? mendXml(part, headed(name, next), hasIds(name)) : headed(name, next));
     }
     for (const [name, part] of now) if (!out.has(name)) out.set(name, headed(name, part));
+    // A signature that does not fit makes a file look forged. Word takes it out
+    // as well when somebody changes the file.
+    const touched = out.size !== this.parts.size || [...out].some(([name, part]) => part !== this.parts.get(name));
+    if (touched) unsign(out);
     return pack(out);
   }
 
@@ -61,9 +65,24 @@ export class Original {
   losses(saved: Uint8Array): string[] {
     const { gone, other } = compare(this.parts, unpack(saved));
     const out = new Set([...gone, ...other].map(inWords));
-    if ([...this.parts.keys()].some((name) => /^_xmlsignatures\//i.test(name))) out.add('its signature, which only fits the file as it is');
+    if ([...this.parts.keys()].some(isSignature)) out.add('its signature, which only fits the file as it is');
     return [...out];
   }
+}
+
+const isSignature = (name: string) => /^_xmlsignatures\//i.test(name);
+
+function unsign(parts: Parts) {
+  const signed = [...parts.keys()].filter(isSignature);
+  if (signed.length === 0) return;
+  for (const name of signed) parts.delete(name);
+  // And whatever says that there is one.
+  const without = (name: string, what: RegExp) => {
+    const part = parts.get(name);
+    if (part) parts.set(name, new TextEncoder().encode(textOf(part).replace(what, '')));
+  };
+  without('_rels/.rels', /<Relationship\s[^>]*digital-signature\/origin[^>]*?(?:\/>|>\s*<\/Relationship>)/g);
+  without('[Content_Types].xml', /<Override\s[^>]*PartName="\/_xmlsignatures\/[^>]*?(?:\/>|>\s*<\/Override>)/gi);
 }
 
 /** Some programs do not open XML without its first line. */

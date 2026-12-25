@@ -16,6 +16,9 @@ const MOST = 10_000;
 /** What others hear while somebody changes it. */
 const EDITING = { editing: true };
 
+/** Copies that were made to be changed. What they lose was said before. */
+const COPIES = new Set<string>();
+
 /** What the page around it shows for it. */
 export interface Around {
   strip?: ReactNode;
@@ -134,7 +137,9 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   /** Shows what somebody else saved, unless there is something of ours to save. */
   const look = useCallback(() => {
     const k = kept.current;
-    if (k.newest === null || k.newest === k.rev || k.sending || k.taking || k.changes > k.saved) return;
+    // Right after our own save the answer to an earlier question may still say what
+    // was there before it. Only something newer counts.
+    if (k.newest === null || (k.rev !== null && k.newest <= k.rev) || k.sending || k.taking || k.changes > k.saved) return;
     const first = k.rev === null;
     k.rev = k.newest;
     void open(k.newest);
@@ -187,9 +192,9 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   const copy = () => {
     const folder = node.above.at(-1)?.ref;
     if (!file || !folder) return;
-    client.do('create', { in: folder, name: node.name, rename: true }, { bytes: new Blob([file.bytes], { type: TYPE }), onDone: ({ entry }) => go(address(entry)) });
+    client.do('create', { in: folder, name: node.name, rename: true }, { bytes: new Blob([file.bytes], { type: TYPE }), onDone: ({ entry }) => { COPIES.add(entry.ref); go(address(entry)); } });
   };
-  const careful = can && !past && losses.length > 0 && !anyway;
+  const careful = can && !past && losses.length > 0 && !anyway && !COPIES.has(node.ref);
   const others = [...new Map((around ?? []).filter(({ place, user }) => user.id !== me?.user.id && typeof place === 'object' && place !== null && 'editing' in place).map(({ user }) => [user.id, user.name])).entries()];
   const who = others.map(([id]) => id).join(' ');
   useEffect(() => {

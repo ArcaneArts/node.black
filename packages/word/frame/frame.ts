@@ -49,15 +49,16 @@ let editor: DocxEditorInstance | undefined;
 let original: Original | undefined;
 let changes = 0;
 const MARKS: readonly Mark[] = ['bold', 'italic', 'underline', 'strike'];
+/** Offered in every file that has them. */
+const COMMON = /^(?:normal|title|heading [1-3])$/i;
 const LISTS = { bullets: 'bullet', numbers: 'ordered' } as const;
 
-function commandsOf(command: Command): EditorCommand {
+function commandsOf(command: Exclude<Command, { do: 'picture' }>): EditorCommand {
   switch (command.do) {
     case 'mark': return { type: 'toggleMark', mark: command.mark };
     case 'list': return { type: 'toggleList', kind: LISTS[command.kind] };
     case 'style': return { type: 'setParagraphStyle', styleId: command.id };
     case 'link': return command.href === null ? { type: 'removeHyperlink' } : { type: 'insertHyperlink', href: command.href };
-    case 'picture': return { type: 'insertImage', data: new Uint8Array(command.bytes), mime: command.mime, widthPoints: command.wide, heightPoints: command.high, description: command.name };
     case 'table': return { type: 'insertTable', rows: command.rows, cols: command.columns };
     case 'row': return command.how === 'add' ? { type: 'insertRow', where: 'below' } : { type: 'deleteRow' };
     case 'column': return command.how === 'add' ? { type: 'insertColumn', where: 'right' } : { type: 'deleteColumn' };
@@ -66,21 +67,21 @@ function commandsOf(command: Command): EditorCommand {
   }
 }
 
-const TRIES: Readonly<Record<string, Command>> = {
+const TRIES: Readonly<Record<string, Exclude<Command, { do: 'picture' }>>> = {
   'mark': { do: 'mark', mark: 'bold' }, 'list': { do: 'list', kind: 'bullets' }, 'link': { do: 'link', href: 'https://example.com' }, 'table': { do: 'table', rows: 2, columns: 2 },
 };
 
 function now(on: DocxEditorInstance): Now {
   const shot = on.snapshot();
   const look = on.getSelectionFormatting();
-  const active = (command: Command) => on.isActive(commandsOf(command));
+  const active = (command: Exclude<Command, { do: 'picture' }>) => on.isActive(commandsOf(command));
   return {
     marks: MARKS.filter((mark) => active({ do: 'mark', mark })),
     list: active({ do: 'list', kind: 'bullets' }) ? 'bullets' : active({ do: 'list', kind: 'numbers' }) ? 'numbers' : null,
     style: look?.styleId ?? null,
-    link: null,
+    link: on.can({ type: 'removeHyperlink' }).ok,
     inTable: on.getSelectedTable() !== null,
-    chosen: !getSelection()?.isCollapsed,
+    chosen: !shot.selectionCollapsed,
     undo: shot.canUndo ?? false,
     redo: shot.canRedo ?? false,
     cannot: Object.entries(TRIES).flatMap(([name, command]) => (on.can(commandsOf(command)).ok ? [] : [name])),
@@ -117,7 +118,7 @@ async function open(bytes: ArrayBuffer, locked: boolean) {
     mine.setMode(locked ? 'view' : 'edit');
     mine.on('change', () => { changes += 1; say({ say: 'changed', at: changes }); tell(); });
     mine.on('selectionChange', tell);
-    const styles = mine.getDocumentStyles().filter((one) => one.type === 'paragraph' && !one.hidden && !one.semiHidden && one.quickStyle !== false).map(({ styleId, name }) => ({ id: styleId, name }));
+    const styles = mine.getDocumentStyles().filter((one) => one.type === 'paragraph' && !one.hidden && !one.semiHidden && (one.quickStyle || COMMON.test(one.name))).map(({ styleId, name }) => ({ id: styleId, name }));
     say({ say: 'opened', losses, styles });
     tell();
   } catch (error) {
@@ -143,6 +144,19 @@ function opened(on: DocxEditorInstance): Promise<void> {
   });
 }
 
+async function run(command: Command) {
+  const on = editor;
+  if (!on) return;
+  if (command.do === 'picture') {
+    // It is unpacked first, which takes a moment.
+    const { bytes, mime, wide, high, name } = command;
+    const done = await on.executeImageCommand({ type: 'insertImage', data: new Uint8Array(bytes), mime, widthPoints: wide, heightPoints: high, description: name });
+    if (!done.ok) console.info('The picture did not go in', done);
+  } else on.exec(commandsOf(command));
+  on.focus();
+  tell();
+}
+
 async function save(id: number) {
   const at = changes;
   try {
@@ -159,7 +173,7 @@ function hear(message: ToFrame) {
   switch (message.say) {
     case 'open': return void open(message.bytes, message.locked);
     case 'lock': editor?.setMode(message.locked ? 'view' : 'edit'); return tell();
-    case 'run': editor?.exec(commandsOf(message.command)); editor?.focus(); return tell();
+    case 'run': return void run(message.command);
     case 'save': return void save(message.id);
     case 'asset': {
       const all = waiting.get(message.name) ?? [];

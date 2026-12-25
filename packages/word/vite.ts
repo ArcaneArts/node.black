@@ -28,7 +28,7 @@ function files(): Map<string, Uint8Array> {
  * name of everything that goes into it. */
 async function scriptOf(minify: boolean): Promise<string> {
   const into = createHash('sha256').update(String(minify));
-  for (const one of ['package.json', 'vite.ts', ...globSync('{frame,src}/**/*.{ts,css}', { cwd: HERE }).sort()]) into.update(one).update(readFileSync(join(HERE, one)));
+  for (const one of ['package.json', 'vite.ts', ...globSync('{frame/*,src/line.ts,src/keep/*}', { cwd: HERE }).sort()]) into.update(one).update(readFileSync(join(HERE, one)));
   for (const one of ['core', 'fonts']) into.update(readFileSync(need.resolve(`@docx-editor.dev/${one}/package.json`)));
   const kept = join(HERE, 'node_modules/.cache/word-frame', `${into.digest('hex').slice(0, 24)}.js`);
   try {

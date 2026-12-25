@@ -6,6 +6,9 @@
   "license": "AGPL-3.0-only",
   "exports": {
     ".": "./src/index.ts",
+    "./keep": "./src/keep/keep.ts",
+    "./zip": "./src/keep/zip.ts",
+    "./made": "./test/made.ts",
     "./vite": "./vite.ts"
   },
   "scripts": {

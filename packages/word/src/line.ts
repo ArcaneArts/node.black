@@ -22,7 +22,8 @@ export interface Now {
   list: ListKind | null;
   /** The style of the paragraph. */
   style: string | null;
-  link: string | null;
+  /** The cursor is in a link. */
+  link: boolean;
   inTable: boolean;
   /** Something is chosen, so a link has words to stand on. */
   chosen: boolean;
