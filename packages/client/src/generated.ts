@@ -1334,6 +1334,10 @@ export type Who = {
 export type Wrong = {
   error: "signed_out";
 } | {
+  error: "cut_off";
+} | {
+  error: "prove";
+} | {
   error: "not_found";
   /** What was looked for. */
   what: string;

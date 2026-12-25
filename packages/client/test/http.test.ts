@@ -55,6 +55,8 @@ test('a no is a problem, and silence is something else', async (t) => {
   await fails((e) => e instanceof Problem && e.wrong.error === 'no_access' && e.message === 'This needs Write' && !e.prove);
   answer = (_, to) => json(to, 403, { error: 'refused', why: 'show that it is you', message: 'x', prove: true });
   await fails((e) => e instanceof Problem && e.prove);
+  answer = (_, to) => json(to, 403, { error: 'prove', message: 'x' });
+  await fails((e) => e instanceof Problem && e.prove && e.wrong.error === 'prove');
   answer = (_, to) => to.writeHead(500).end('<h1>oh no</h1>');
   await fails((e) => e instanceof Problem && e.wrong.error === 'broken');
   assert.deepEqual(heard, [], 'a no is an answer');
@@ -206,6 +208,29 @@ test('a server that is gone for a while is found again', async (t) => {
   await until('it is back over the lasting connection, not by asking', () => lines.at(-1)?.readyState === 1);
   assert.equal(wire.online.get(), true);
   stop();
+});
+
+test('a request that failed once does not leave it offline, while the lasting connection lives on', async (t) => {
+  let up = true;
+  const { asked, base } = await serve(t, (_, to) => (up ? json(to, 200, {}) : to.writeHead(502).end()));
+  const line = new Played();
+  const wire = httpWire({ base, socket: () => line });
+  const stop = wire.watch({ on: [] }, () => {});
+  line.open();
+  assert.equal(wire.online.get(), true);
+  up = false;
+  await assert.rejects(wire.run('me', {}), Unreachable);
+  assert.equal(wire.online.get(), false);
+  // Nobody asks for anything more, and nothing is said over the connection.
+  await until('it keeps asking', () => asked.length >= 3);
+  assert.equal(wire.online.get(), false);
+  up = true;
+  await until('it is back', () => wire.online.get());
+  assert.equal(line.readyState, 1);
+  stop();
+  const before = asked.length;
+  await new Promise((later) => setTimeout(later, 700));
+  assert.equal(asked.length, before, 'and then it leaves the server alone');
 });
 
 test('where no lasting connection gets through, it asks', async (t) => {

@@ -56,6 +56,8 @@ Somebody here gets a notice with the invitation as a file, also without access t
 
 Everybody has their own, for everything in a calendar and for single events. A new calendar reminds whoever made it ten minutes before, and at nine in the evening before a whole day. Each comes once. After the program was off, those for things that are not over yet still come.
 
+A phone without a connection has to remind by itself. `reminders` says what will come between two moments, for whoever asks: `id`, `at`, `title`, `body`, `about` and `start`. The `id` stays when the event moves. The notice from the server is `about` the same and comes within a minute or two after `at`, so the phone knows that it has said it already. The runner and this action share their code.
+
 ## Files and feeds
 
 Each event is an `.ics` file on disk, with all of its changed times in it. The whole calendar is `calendar.ics` below the node. What a file says that we have no field for is kept and written back.

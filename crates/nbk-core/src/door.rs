@@ -82,8 +82,9 @@ pub async fn ask<A: Ask + Send>(core: &dyn Core, caller: &Caller, ask: A) -> Res
 /// Everything that is signed in is a [`Connection`] with a key.
 #[async_trait]
 pub trait Accounts: Send + Sync {
-    /// Finds out who a key belongs to. [`Error::SignedOut`] if it is unknown,
-    /// ended or cut off, or if the account is turned off.
+    /// Finds out who a key belongs to. [`Error::CutOff`] if somebody turned the
+    /// connection or the account off, and [`Error::SignedOut`] if the key ended by
+    /// itself or never was one.
     ///
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
     /// and never works for an AI.

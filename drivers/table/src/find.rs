@@ -9,7 +9,7 @@ use crate::field::{Field, Type};
 use crate::filter::Filter;
 use crate::formula::{Gives, Ready, Work, compare, needs_rows, roll};
 use crate::reach::{Known, PAGE};
-use crate::table::Sheet;
+use crate::table::{Input, Sheet};
 use crate::value::{self, Val};
 use nbk_driver::*;
 use std::cmp::Ordering;
@@ -325,6 +325,46 @@ impl Wish {
         after: &Value,
         limit: usize,
     ) -> Result<Found> {
+        let (mut out, order) = self.scan(cx, sheet, only, rest).await?;
+        // From the last row of the page before, or from its place if that row
+        // does not match any more.
+        let start = match after["id"].as_str() {
+            Some(id) => {
+                let at = order.iter().position(|o| o.id == id).map(|at| at + 1);
+                at.unwrap_or(after["skip"].as_u64().unwrap_or_default() as usize)
+            }
+            None => 0,
+        };
+        let page = order.iter().skip(start).take(limit);
+        let page: Vec<&str> = page.map(|one| one.id.as_str()).collect();
+        out.rows = these(cx, &page).await?;
+        let end = start + limit;
+        if end < order.len() {
+            out.next = json!({ "id": order[end - 1].id, "skip": end });
+        }
+        Ok(out)
+    }
+
+    /// Every row in order, without what is in them. For a screen that has to
+    /// know how long the list is, and what comes after what.
+    pub(crate) async fn order(&self, cx: &Cx, sheet: &Sheet) -> Result<(Found, Vec<Placed>)> {
+        let (tests, rest) = match &self.filter {
+            Some(filter) => filter.clone().split(sheet),
+            None => (Vec::new(), None),
+        };
+        let mut only = self.tests();
+        only.extend(tests);
+        self.scan(cx, sheet, only, rest).await
+    }
+
+    /// Reads every row that could match, once.
+    async fn scan(
+        &self,
+        cx: &Cx,
+        sheet: &Sheet,
+        only: Vec<Test>,
+        rest: Option<Filter>,
+    ) -> Result<(Found, Vec<Placed>)> {
         let mut used: Vec<usize> = self.sort.iter().map(|(at, _)| *at).collect();
         used.extend(self.totals.iter().map(|(at, _)| *at));
         if let Some(rest) = &rest {
@@ -340,7 +380,7 @@ impl Wish {
             false => Known::default(),
         };
         let work = Work::new(sheet, &known);
-        let mut scan = Scan::new(self, sheet);
+        let mut scan = Scan::new(self);
         let mut query = Query {
             kind: "row".into(),
             only,
@@ -365,29 +405,7 @@ impl Wish {
         }
         let (mut out, order) = scan.done(sheet);
         out.read_all = true;
-        // From the last row of the page before, or from its place if that row
-        // does not match any more.
-        let start = match after["id"].as_str() {
-            Some(id) => {
-                let at = order.iter().position(|o| o == id).map(|at| at + 1);
-                at.unwrap_or(after["skip"].as_u64().unwrap_or_default() as usize)
-            }
-            None => 0,
-        };
-        let page = order.iter().skip(start).take(limit);
-        let page: Vec<&str> = page.map(String::as_str).collect();
-        let mut found: HashMap<String, Record> = HashMap::new();
-        for some in page.chunks(PAGE) {
-            let rows = cx.find_all("row", some).await?;
-            found.extend(rows.into_iter().map(|row| (row.id.clone(), row)));
-        }
-        out.rows
-            .extend(page.iter().filter_map(|id| found.remove(*id)));
-        let end = start + limit;
-        if end < order.len() {
-            out.next = json!({ "id": order[end - 1], "skip": end });
-        }
-        Ok(out)
+        Ok((out, order))
     }
 
     fn finds(&self, sheet: &Sheet, row: &Record) -> bool {
@@ -454,11 +472,38 @@ fn order(sheet: &Sheet, at: usize, down: bool, a: &Val, b: &Val) -> Ordering {
 /// to add them up.
 struct Scan<'a> {
     wish: &'a Wish,
-    keys: Vec<(Vec<Val>, String, String)>,
+    keys: Vec<Key>,
     /// By group: its value, the rows in it, how many are done, and the values
     /// for each total.
     groups: BTreeMap<String, Group>,
     grouped: bool,
+}
+
+/// What a row is sorted by.
+struct Key {
+    values: Vec<Val>,
+    pos: String,
+    id: String,
+    parent: Option<String>,
+}
+
+/// A row in its place in a list.
+#[derive(Debug)]
+pub(crate) struct Placed {
+    pub id: String,
+    pub parent: Option<String>,
+    /// Which group it is in, by its place among them.
+    pub group: usize,
+}
+
+/// These rows, in this order, as far as they exist.
+pub(crate) async fn these(cx: &Cx, ids: &[&str]) -> Result<Vec<Record>> {
+    let mut found: HashMap<String, Record> = HashMap::new();
+    for some in ids.chunks(PAGE) {
+        let rows = cx.find_all("row", some).await?;
+        found.extend(rows.into_iter().map(|row| (row.id.clone(), row)));
+    }
+    Ok(ids.iter().filter_map(|id| found.remove(*id)).collect())
 }
 
 struct Group {
@@ -469,8 +514,7 @@ struct Group {
 }
 
 impl<'a> Scan<'a> {
-    fn new(wish: &'a Wish, sheet: &Sheet) -> Self {
-        let _ = sheet;
+    fn new(wish: &'a Wish) -> Self {
         Self {
             wish,
             keys: Vec::new(),
@@ -500,19 +544,23 @@ impl<'a> Scan<'a> {
         for (into, (at, _)) in group.totals.iter_mut().zip(&self.wish.totals) {
             into.push(work.value(id, fields, *at));
         }
-        self.keys
-            .push((keys, row.text("pos").to_owned(), id.clone()));
+        self.keys.push(Key {
+            values: keys,
+            pos: row.text("pos").to_owned(),
+            id: id.clone(),
+            parent: fields.str("parent").map(str::to_owned),
+        });
     }
 
-    /// Everything that was found, and the IDs of the rows in order.
-    fn done(mut self, sheet: &Sheet) -> (Found, Vec<String>) {
+    /// Everything that was found, and the rows in order.
+    fn done(mut self, sheet: &Sheet) -> (Found, Vec<Placed>) {
         let sort = &self.wish.sort;
         self.keys.sort_by(|a, b| {
-            let mut both = a.0.iter().zip(&b.0).zip(sort);
+            let mut both = a.values.iter().zip(&b.values).zip(sort);
             let found = both.find_map(|((a, b), (at, down))| {
                 Some(order(sheet, *at, *down, a, b)).filter(|o| o.is_ne())
             });
-            found.unwrap_or_else(|| (&a.1, &a.2).cmp(&(&b.1, &b.2)))
+            found.unwrap_or_else(|| (&a.pos, &a.id).cmp(&(&b.pos, &b.id)))
         });
         let sum = |done: usize, all: &[Vec<Val>]| -> Vec<Val> {
             let hows = self.wish.totals.iter().zip(all);
@@ -542,7 +590,21 @@ impl<'a> Scan<'a> {
             out.groups
                 .sort_by(|a, b| order(sheet, at, down, &a.0, &b.0));
         }
-        (out, self.keys.into_iter().map(|(.., id)| id).collect())
+        // Rows of a group stand together, so the groups go by in turn.
+        let mut group = 0;
+        let placed = self.keys.into_iter().map(|key| {
+            let mine = key.values.first().filter(|_| self.grouped);
+            while mine.is_some_and(|v| out.groups.get(group).is_some_and(|(g, ..)| g != v)) {
+                group += 1;
+            }
+            Placed {
+                id: key.id,
+                parent: key.parent,
+                group,
+            }
+        });
+        let placed = placed.collect();
+        (out, placed)
     }
 }
 
