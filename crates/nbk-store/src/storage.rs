@@ -74,6 +74,10 @@ pub trait Storage: Send + Sync {
     /// can be asked at every save.
     fn total(&self, node: &str) -> Result<Usage>;
     /// The list of changes, starting after a number.
+    ///
+    /// If an older copy of the central database was put back, the list is shorter
+    /// than it was. Then [`change`](Storage::change) knows nothing of the last
+    /// number somebody has seen, and they have to start over.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
     /// The number of the last change there is, or 0.
     fn last_change(&self) -> Result<i64>;
