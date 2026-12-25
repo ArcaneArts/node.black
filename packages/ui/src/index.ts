@@ -22,7 +22,7 @@ export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
 export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
 export { History, type Version } from './history.tsx';
-export { Ago, Count, Face, Faces, type Lead, Marked, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
+export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 
 export { type Pin, Picture, Steps } from './picture.tsx';
 
