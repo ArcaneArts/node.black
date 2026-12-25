@@ -291,10 +291,8 @@ async fn whoever_can_only_read_sees_and_changes_nothing() {
     );
 }
 
-/// Until the tree says which records changed (#142), an app hears that this is
-/// not supported, and compares versions instead.
+/// Without comparing the versions of all of them each time.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for #142"]
 async fn an_app_hears_only_what_is_new() {
     let stage = Stage::new().await;
     let (sam, sams) = stage.person("Sam").await;
