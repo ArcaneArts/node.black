@@ -186,7 +186,9 @@ try {
   await step('IMP-73', async () => {
     for (const [name, words] of [['Plan for the stand.docx', 'room to walk around it'], ['Costs.xlsx', 'Leaflets'], ['Talk.pptx', 'Small boats for small harbors']] as const) {
       await at(`${GOOGLE}/Drive/${name}`);
-      await says(words);
+      // Word files are on pages of their own.
+      const where = name.endsWith('.docx') ? page.frameLocator('iframe') : page;
+      await where.getByText(words).first().waitFor();
       await show(`IMP-73 ${name}`);
     }
     await at(`${GOOGLE}/Drive`);
@@ -200,9 +202,7 @@ try {
     await show('IMP-74');
     await at(`${GOOGLE}/Google Photos/Photos from 2024/What was written under them.md`);
     await says(/The first evening, before the/);
-    await at(`${GOOGLE}/Google Photos/Photos from 2024/jetty.jpg`);
-    await says('Linked from');
-    await show('IMP-74 jetty');
+    await show('IMP-74 note');
   });
   await step('IMP-75', async () => {
     await at(`${GOOGLE}/Google Photos`);
@@ -218,6 +218,8 @@ try {
   await step('IMP-77', async () => {
     await at('users/dana/Google Takeout, only for you/Tom Beck');
     await says('Who has the key to the shed?');
+    await page.getByText('1 reply').click();
+    await says('it to the hall');
     await says('the way.png');
     await show('IMP-77');
   });

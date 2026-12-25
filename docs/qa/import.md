@@ -59,7 +59,7 @@ In `users`, `dana`, `from before` are two files of one Takeout.
 | `IMP-74` | Open `Google Photos`, `Photos from 2024` | Two pictures, from 4 and 5 July 2024, and a note with what was written under the first one |
 | `IMP-75` | Open the album, `A week at the harbor` | One picture. It is a link to the first one. |
 | `IMP-76` | Open `Tasks`, `Before the show` | Three rows. `Ask for the price` is a part of `Print the leaflets`. |
-| `IMP-77` | Open the folder that is only for you, and `Tom Beck` in it | Three messages of March 2025, with a thread and a picture. Nobody can change them. |
+| `IMP-77` | Open the folder that is only for you, and `Tom Beck` in it | Two messages of March 2025, and one more in a thread, with a picture. Nobody can change them. |
 | `IMP-78` | Sign in as Mika, in a private window | She finds nothing of all this, not even by searching for `trailer` |
 
 ## From the Add menu

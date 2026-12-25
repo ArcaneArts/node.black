@@ -31,6 +31,38 @@ async fn a_folder_is_listed_page_by_page() {
     assert_eq!(names, expected);
 }
 
+/// Something that is older than this place, such as a photo from another service.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_comes_from_elsewhere_keeps_its_day() {
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let long_ago = 1_200_000_000_000_i64;
+    let new =
+        |name: &str, dated: i64| json!({ "in": "/", "name": name, "text": "x", "dated": dated });
+    let made = stage.ok(dana, "create", new("old.txt", long_ago)).await;
+    let entry = &made["entry"];
+    assert_eq!(
+        (&entry["made"], &entry["changed"]),
+        (&json!(long_ago), &json!(long_ago))
+    );
+    // Its history does not pretend, and says who it was.
+    let history = json!({ "ref": "/old.txt" });
+    let history = stage.ok(dana, "history", history).await;
+    assert_eq!(history["items"][0]["at"], stage.now());
+    assert_eq!(history["items"][0]["who"]["user"]["name"], "Dana");
+    // A change is one of today.
+    let write = json!({ "ref": "/old.txt", "text": "y" });
+    let written = stage.ok(dana, "write", write).await;
+    assert_eq!(written["changed"], stage.now());
+    assert_eq!(written["made"], long_ago);
+    // Nothing is from a time to come, or from before there were days.
+    let ahead = new("ahead.txt", stage.now() + 1_000_000);
+    let ahead = stage.ok(dana, "create", ahead).await;
+    assert_eq!(ahead["entry"]["changed"], stage.now());
+    let before = stage.ok(dana, "create", new("before.txt", i64::MIN)).await;
+    assert_eq!(before["entry"]["changed"], 0);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_name_is_used_once_and_makes_sense() {
     let stage = Stage::new().await;

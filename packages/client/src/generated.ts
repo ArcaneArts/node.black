@@ -743,6 +743,8 @@ export type Import = {
   total: number;
   /** Why it stopped or cannot be read, in words. Null if nothing is wrong. */
   why: string | null;
+  /** The other files that belong to it, if it came in several. */
+  with: Crumb[];
 };
 
 /** How many there are of something, in words: 4,310 `messages`. */
@@ -2100,6 +2102,11 @@ export interface Operations {
       /** Its contents, if they were uploaded before. */
       blob?: string | null | undefined;
       /**
+       * When it was last changed, if it comes from somewhere else and is older
+       * than today. Its history still says who brought it here and when.
+       */
+      dated?: number | null | undefined;
+      /**
        * An ID for it, if a device made it without a connection and other
        * things there point at it already. A random one, as long as a UUID.
        * Refused if it is in use.
@@ -2438,7 +2445,7 @@ export interface Operations {
     };
     answer: Status;
   };
-  /** Looks into a file that another service gave somebody, such as Slack or Trello, and says what is in it, what would be made of it and what would be left out. Makes nothing yet. A large file is still being read when this answers. Then ask `imports` how far it is. */
+  /** Looks into a file that another service gave somebody, such as Google, Notion, Slack or Trello, and says what is in it, what would be made of it and what would be left out. Makes nothing yet. A large file is still being read when this answers. Then ask `imports` how far it is. If Google gave several, put all of them in one folder and give any of them. */
   read_export: {
     input: {
       /** The file. */
