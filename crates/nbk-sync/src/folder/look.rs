@@ -63,6 +63,8 @@ struct Look<'a> {
     /// New folders, each after the one it is in.
     folders: Vec<(NodeId, NodeId, String, Seen)>,
     matched: HashSet<NodeId>,
+    /// Folders that were removed and made again.
+    made_again: Vec<(Row, Seen)>,
     problems: Vec<(PathBuf, Why)>,
     files: usize,
 }
@@ -80,6 +82,7 @@ impl Inner {
             moved: Vec::new(),
             folders: Vec::new(),
             matched: HashSet::new(),
+            made_again: Vec::new(),
             problems: Vec::new(),
             files: 0,
         };
@@ -146,11 +149,12 @@ impl Look<'_> {
     /// Looks at one folder and at everything in it that is where it was.
     fn walk(&mut self, folder: &NodeId, path: &Path) -> Result<()> {
         let rows = self.it.db.read(|c| rows_in(c, self.root.id, folder))?;
-        let mut rows: BTreeMap<String, Row> = rows
-            .into_iter()
-            .filter(|row| !self.matched.contains(&row.node))
-            .map(|row| (row.name.clone(), row))
-            .collect();
+        let mut known: BTreeMap<String, Vec<Row>> = BTreeMap::new();
+        for row in rows {
+            if !self.matched.contains(&row.node) {
+                known.entry(row.name.clone()).or_default().push(row);
+            }
+        }
         let listed = match self.it.disk.list(path) {
             Ok(listed) => listed,
             Err(e) => {
@@ -175,7 +179,13 @@ impl Look<'_> {
                 self.problem(path, Why::Repository);
                 continue;
             }
-            let row = rows.remove(&name);
+            // Should two of ours ever be at one place, it is the one whose file this
+            // is, and the other one is somewhere else.
+            let mut ours = known.remove(&name).unwrap_or_default();
+            let is_it = |row: &Row| row.seen.is_some_and(|was| was.file == seen.file);
+            let at_first = ours.iter().position(is_it).unwrap_or(0);
+            let row = (!ours.is_empty()).then(|| ours.swap_remove(at_first));
+            self.gone.extend(ours);
             let why = match seen.is {
                 Shape::Link => Some(Why::Link),
                 Shape::Other => Some(Why::NotAFile),
@@ -191,7 +201,13 @@ impl Look<'_> {
             }
             match row {
                 Some(row) if row.is_folder && seen.is == Shape::Folder => {
-                    self.walk(&row.node, &at)?;
+                    let node = row.node.clone();
+                    if row.seen.is_none_or(|was| was.file != seen.file) {
+                        // Somebody made it again. It has the name, so it is the same
+                        // folder, on another place of the disk.
+                        self.made_again.push((row, seen));
+                    }
+                    self.walk(&node, &at)?;
                 }
                 Some(row) if !row.is_folder && seen.is == Shape::File => {
                     self.files += 1;
@@ -210,7 +226,7 @@ impl Look<'_> {
                 }
             }
         }
-        self.gone.extend(rows.into_values());
+        self.gone.extend(known.into_values().flatten());
         Ok(())
     }
 
@@ -376,6 +392,12 @@ impl Look<'_> {
             };
             found.moved.push((row, parent, name, Some(seen), contents));
         }
+        #[cfg(test)]
+        if !found.changed.is_empty() || !found.moved.is_empty() || !self.fresh.is_empty() {
+            let fresh: Vec<_> = self.fresh.iter().map(|f| &f.path).collect();
+            let what = (&found.changed, &found.moved, fresh, &self.gone);
+            crate::tests::faults::trace(&"found", &what);
+        }
         let mut unread = false;
         for fresh in std::mem::take(&mut self.fresh) {
             match read(&mut self, &fresh.path, &fresh.seen)? {
@@ -391,6 +413,7 @@ impl Look<'_> {
         // `read` holds on to these.
         let (wait, more) = (wait, more);
         found.folders = std::mem::take(&mut self.folders);
+        found.made_again = std::mem::take(&mut self.made_again);
         found.problems = std::mem::take(&mut self.problems);
         found.whole = !more;
 

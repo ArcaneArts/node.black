@@ -148,6 +148,8 @@ CREATE TABLE files (
   -- The node of the folder it is in. Null if it is not there yet.
   parent    TEXT,
   name      TEXT NOT NULL,
+  -- The name without the differences that some disks do not see.
+  key       TEXT NOT NULL,
   is_folder INTEGER NOT NULL,
   hash      TEXT,
   seen      TEXT,
@@ -155,7 +157,7 @@ CREATE TABLE files (
   next      TEXT,
   PRIMARY KEY (folder, node)
 ) STRICT, WITHOUT ROWID;
-CREATE INDEX files_in ON files (folder, parent);
+CREATE INDEX files_in ON files (folder, parent, key);
 CREATE INDEX files_with ON files (hash) WHERE hash IS NOT NULL;
 
 -- What is not kept in step in a folder, and why.

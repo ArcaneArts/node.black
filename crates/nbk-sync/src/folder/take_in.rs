@@ -30,6 +30,8 @@ pub(crate) struct Found {
     pub folders: Vec<(NodeId, NodeId, String, Seen)>,
     /// New files.
     pub files: Vec<(NodeId, String, Seen, String, u64, bool)>,
+    /// Folders that are the same by their name, and are others for the disk.
+    pub made_again: Vec<(Row, Seen)>,
     /// What somebody removed.
     pub gone: Vec<Row>,
     pub problems: Vec<(PathBuf, Why)>,
@@ -69,6 +71,7 @@ impl Found {
             && self.moved.is_empty()
             && self.folders.is_empty()
             && self.files.is_empty()
+            && self.made_again.is_empty()
             && self.gone.is_empty()
     }
 }
@@ -115,6 +118,10 @@ impl Taking<'_> {
         }
         for (path, why) in &found.problems {
             problem(self.tx, self.root.id, path, Some(why), self.here.now)?;
+        }
+        for (row, seen) in found.made_again {
+            let seen = Some(seen);
+            store(self.tx, self.root.id, &Row { seen, ..row })?;
         }
         for (node, parent, name, seen) in found.folders {
             self.folder(node, parent, name, seen)?;

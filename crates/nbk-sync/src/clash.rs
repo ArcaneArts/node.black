@@ -251,6 +251,17 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     let (Some(id), What::Write { hash, bytes, .. }) = (&write.node, &write.what) else {
         return Ok(());
     };
+    // Perhaps we threw away a folder with this in it, and only ever saw our own
+    // version. Theirs stays, and ours goes as it was meant to.
+    let mut thrown = false;
+    for above in nodes::way_up(tx, id)? {
+        let waits = waiting::of_node(tx, &above.id)?;
+        let trash = |w: &Wait| matches!(w.what, What::Trash { .. });
+        thrown |= above.id != *id && waits.iter().any(trash);
+    }
+    if thrown {
+        spare(tx, here, id, true)?;
+    }
     let node = nodes::get(tx, id)?;
     let folder = match &node.parent {
         Some(parent) => live_folder(tx, here, parent)?,
@@ -279,7 +290,12 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
     };
     note(tx, here, &note_)?;
     nodes::refresh(tx, id)?;
-    make_way(tx, here, &folder, &name)
+    make_way(tx, here, &folder, &name)?;
+    if thrown {
+        let ours = nodes::get(tx, &copy)?;
+        crate::door::throw_away(tx, here, &ours, None)?;
+    }
+    Ok(())
 }
 
 /// Turns a change of contents into a new node, and lets everything that was done

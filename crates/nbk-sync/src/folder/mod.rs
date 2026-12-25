@@ -166,6 +166,22 @@ pub enum Why {
     Disk(String),
 }
 
+impl Why {
+    /// Whether something is at this place on the disk and stays there, so that
+    /// nothing else can go there.
+    fn stays(&self) -> bool {
+        matches!(
+            self,
+            Self::Link
+                | Self::NotAFile
+                | Self::InTheCloud
+                | Self::Repository
+                | Self::AnotherDisk
+                | Self::InTheWay
+        )
+    }
+}
+
 /// What to do when much of a folder is gone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
@@ -286,6 +302,18 @@ pub(crate) fn rows_in(conn: &Connection, folder: i64, parent: &NodeId) -> Result
     all(conn, &sql, &[&folder, &parent.as_str()], read_row)
 }
 
+/// What is known to be at a place on the disk, also if the letter case is different.
+pub(crate) fn who_is_at(
+    conn: &Connection,
+    folder: i64,
+    parent: &NodeId,
+    name: &str,
+) -> Result<Vec<NodeId>> {
+    let sql = "SELECT node FROM files WHERE folder = ?1 AND parent = ?2 AND key = ?3";
+    let key = nbk_core::name_key(name);
+    all(conn, sql, &[&folder, &parent.as_str(), &key], |r| id(r, 0))
+}
+
 /// Everything that something was about to be done with.
 pub(crate) fn unfinished(conn: &Connection, folder: i64) -> Result<Vec<Row>> {
     let sql = format!("{ROWS} WHERE folder = ?1 AND next IS NOT NULL");
@@ -300,12 +328,13 @@ pub(crate) fn rows(conn: &Connection, folder: i64) -> Result<Vec<Row>> {
 
 pub(crate) fn store(tx: &Tx<'_>, folder: i64, row: &Row) -> Result<()> {
     let sql = "INSERT OR REPLACE INTO files
-                 (folder, node, parent, name, is_folder, hash, seen, next)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+                 (folder, node, parent, name, is_folder, hash, seen, next, key)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
     let seen = row.seen.as_ref().map(serde_json::to_string).transpose()?;
     let next = row.next.as_ref().map(serde_json::to_string).transpose()?;
     let parent = row.parent.as_ref().map(NodeId::as_str);
-    let values: [&dyn rusqlite::ToSql; 8] = [
+    let key = nbk_core::name_key(&row.name);
+    let values: [&dyn rusqlite::ToSql; 9] = [
         &folder,
         &row.node.as_str(),
         &parent,
@@ -314,6 +343,7 @@ pub(crate) fn store(tx: &Tx<'_>, folder: i64, row: &Row) -> Result<()> {
         &row.hash,
         &seen,
         &next,
+        &key,
     ];
     run(tx, sql, &values)?;
     Ok(())
@@ -403,9 +433,9 @@ pub(crate) fn problem(
     Ok(())
 }
 
-fn problems(conn: &Connection, folder: i64) -> Result<Vec<Problem>> {
-    let sql = "SELECT path, why, at FROM problems WHERE folder = ?1 ORDER BY path LIMIT 1000";
-    all(conn, sql, &[&folder], |r| {
+fn problems(conn: &Connection, folder: i64, most: i64) -> Result<Vec<Problem>> {
+    let sql = "SELECT path, why, at FROM problems WHERE folder = ?1 ORDER BY path LIMIT ?2";
+    all(conn, sql, &[&folder, &most], |r| {
         Ok(Problem {
             path: PathBuf::from(r.get::<_, String>(0)?),
             why: serde_json::from_str(&r.get::<_, String>(1)?)?,
@@ -873,7 +903,8 @@ impl Device {
                            WHERE nodes.id <> ?1 AND (holds = 1 OR nodes.hash IS NOT NULL)
                              AND (told IS NULL OR json_extract(told, '$.level') IS NOT NULL
                                AND json_extract(told, '$.link') IS NULL)
-                             AND (files.parent IS NULL OR files.hash IS NOT nodes.hash
+                             AND (files.parent IS NOT nodes.parent
+                               OR files.hash IS NOT nodes.hash
                                OR NOT below.stuck AND EXISTS (SELECT 1 FROM waiting
                                  WHERE waiting.node = nodes.id))";
                 let left = one(c, sql, &[&root.node.as_str(), &root.id], |r| {
@@ -883,7 +914,7 @@ impl Device {
                     id: root.id,
                     name: node.map(|node| node.name).unwrap_or_default(),
                     left: left.unwrap_or_default() as usize,
-                    problems: problems(c, root.id)?,
+                    problems: problems(c, root.id, 1000)?,
                     node: root.node,
                     path: root.path,
                     made: root.made,

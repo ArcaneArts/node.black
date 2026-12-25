@@ -221,8 +221,9 @@ impl DiskPlay {
                 Ok(out)
             });
             let rows = rows.unwrap().join("\n  ");
+            let (folders, files) = below(&folder.path);
             return Err(format!(
-                "the folder of {name} is not at rest: {folder:?}\n  {rows}"
+                "the folder of {name} is not at rest: {folder:?}\n  {rows}\n  there are {folders:?} and {files:?}"
             ));
         }
         let mut there: BTreeMap<String, Option<Vec<u8>>> = BTreeMap::new();
@@ -238,6 +239,7 @@ impl DiskPlay {
             there.insert(within(one), Some(fs::read(one).unwrap()));
         }
         let mut right: BTreeMap<String, Option<Vec<u8>>> = BTreeMap::new();
+        let (folder_id, folder_problems) = (folder.id, folder.problems.clone());
         let world = crate::hold(&self.play.world);
         let seen = device.it.db.read(|c| {
             let mut left: Vec<(NodeId, String)> = vec![(id(TOP), String::new())];
@@ -246,10 +248,21 @@ impl DiskPlay {
                     if node.is_closed() || node.kind == "calendar" {
                         continue;
                     }
-                    let path = match path.is_empty() {
-                        true => node.name.clone(),
-                        false => format!("{path}/{}", node.name),
+                    let within = |name: &str| match path.is_empty() {
+                        true => name.to_owned(),
+                        false => format!("{path}/{name}"),
                     };
+                    let mut path = within(&node.name);
+                    // Something that stays has its place, so it is beside that.
+                    let key = nbk_core::name_key(&path);
+                    let stays = |one: &crate::Problem| {
+                        nbk_core::name_key(&one.path.display().to_string()) == key
+                    };
+                    if folder_problems.iter().any(stays)
+                        && let Some(row) = crate::folder::row(c, folder_id, &node.id)?
+                    {
+                        path = within(&row.name);
+                    }
                     let bytes = node.hash.as_ref().map(|hash| {
                         let kept = || fs::read(device.it.cache.place(hash)).unwrap_or_default();
                         world.blobs.get(hash).cloned().unwrap_or_else(kept)

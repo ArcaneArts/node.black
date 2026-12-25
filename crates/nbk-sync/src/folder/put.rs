@@ -4,7 +4,7 @@
 //! way and looked at once more. If it is not what we knew, it goes back, and is
 //! taken in as something they did.
 
-use super::disk::Shape;
+use super::disk::{Seen, Shape};
 use super::names::{OURS, System, is_junk, name_for_node, name_on_disk, stays_out};
 use super::{Next, Root, Row, Why, forget, path_of, problem, row, rows, rows_in, store, why};
 use crate::db::Tx;
@@ -49,6 +49,14 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
         .into_iter()
         .map(|row| (row.node.clone(), row))
         .collect();
+    let mut in_the_way: HashMap<PathBuf, Vec<String>> = HashMap::new();
+    for one in super::problems(conn, root.id, -1)? {
+        if let (true, Some(name)) = (one.why.stays(), one.path.file_name()) {
+            let folder = one.path.parent().unwrap_or(Path::new("")).to_owned();
+            let name = name_key(&name.to_string_lossy());
+            in_the_way.entry(folder).or_default().push(name);
+        }
+    }
     let mut wants = Vec::new();
     let mut left = vec![root.node.clone()];
     let there = nodes::is_live(conn, &root.node)?;
@@ -73,6 +81,12 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
                 .filter_map(|node| known(node))
                 .map(|n| name_key(&n)),
         );
+        // What is not kept in step keeps its place too.
+        if let Some(path) = path_of(conn, root, &folder)?
+            && let Ok(path) = path.strip_prefix(&root.path)
+        {
+            taken.extend(in_the_way.remove(path).into_iter().flatten());
+        }
         for node in inside {
             let name = known(node).unwrap_or_else(|| {
                 let name = name_on_disk(&node.name, System::THIS);
@@ -201,7 +215,8 @@ impl Put<'_> {
                 self.remove(&row.node, &wanted)?;
             }
         }
-        for (want, row, from) in std::mem::take(&mut self.parked) {
+        while !self.parked.is_empty() {
+            let (want, row, from) = self.parked.remove(0);
             let done = self.unpark(&want, &row, &from);
             self.note_what(&want, done.map(Some))?;
         }
@@ -304,14 +319,30 @@ impl Put<'_> {
         Ok(())
     }
 
-    /// Writes down what is there now.
-    fn done(&self, want: &Want, path: &Path, hash: Option<&String>) -> Result<Went> {
+    /// Writes down what is there now. `put` is what the file was right before it went
+    /// there. If it is anything else by now, somebody was quick, and the next look
+    /// has to see that.
+    fn done(
+        &self,
+        want: &Want,
+        path: &Path,
+        hash: Option<&String>,
+        put: Option<Seen>,
+    ) -> Result<Went> {
         passed!("something was done on the disk");
         let seen = self.it.disk.look(path).map_err(|e| Error::io(path, &e))?;
         let Some(seen) = seen else {
             // Somebody was quick. The next look finds out.
             self.look_again();
             return Ok(Went::Done);
+        };
+        let careless = broken!("takes what is there now for what we put there");
+        let seen = match put {
+            Some(put) if !put.same_contents(&seen) && !careless => {
+                self.look_again();
+                put
+            }
+            _ => seen,
         };
         let row = Row {
             node: want.node.clone(),
@@ -375,8 +406,12 @@ impl Put<'_> {
             }
             if there.is == Shape::Folder && !self.is_known(want)? {
                 // Somebody made the same folder here. It is that one.
-                return self.done(want, &path, None);
+                return self.done(want, &path, None, None);
             }
+            self.look_again();
+            return Ok(Went::Later);
+        }
+        if self.is_known(want)? && !careless() {
             self.look_again();
             return Ok(Went::Later);
         }
@@ -394,18 +429,17 @@ impl Put<'_> {
         if self.about(want, made)?.is_none() {
             return self.give_up(&new);
         }
-        self.done(want, &path, None)
+        self.done(want, &path, None, None)
     }
 
     /// Whether another node of ours is at the place where this should go.
     fn is_known(&self, want: &Want) -> Result<bool> {
-        let inside = self
-            .it
-            .db
-            .read(|c| rows_in(c, self.root.id, &want.parent))?;
-        let key = name_key(&want.name);
-        let mut others = inside.iter().filter(|row| row.node != want.node);
-        Ok(others.any(|row| name_key(&row.name) == key))
+        let (id, parent) = (self.root.id, &want.parent);
+        let read = |c: &Connection| super::who_is_at(c, id, parent, &want.name);
+        let there = self.it.db.read(read)?;
+        // What is parked has left its place.
+        let left = |node: &NodeId| self.parked.iter().any(|(parked, ..)| parked.node == *node);
+        Ok(there.iter().any(|node| *node != want.node && !left(node)))
     }
 
     fn rename(&mut self, want: &Want, row: &Row) -> Result<Went> {
@@ -416,6 +450,14 @@ impl Put<'_> {
         let now = self.it.disk.look(&from).map_err(|e| Error::io(&from, &e))?;
         let same = |now: &super::Seen| row.seen.is_none_or(|was| was.file == now.file);
         if !now.is_some_and(|now| same(&now)) {
+            #[cfg(test)]
+            crate::tests::faults::trace(&"not what was", &(row, now));
+            self.look_again();
+            return Ok(Went::Later);
+        }
+        let there = self.it.disk.look(&to).map_err(|e| Error::io(&to, &e))?;
+        if there.is_none() && self.is_known(want)? && !careless() {
+            // What was there is gone, and nobody has found out yet where it went.
             self.look_again();
             return Ok(Went::Later);
         }
@@ -424,6 +466,8 @@ impl Put<'_> {
             Ok(()) => return self.renamed(want, row, &to),
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
             Err(e) => {
+                #[cfg(test)]
+                crate::tests::faults::trace(&"cannot rename", &(row, &e));
                 self.about(want, Err::<(), _>(e))?;
                 return self.give_up(row);
             }
@@ -450,29 +494,16 @@ impl Put<'_> {
     }
 
     fn renamed(&self, want: &Want, row: &Row, to: &Path) -> Result<Went> {
-        self.done(want, to, row.hash.as_ref())?;
-        // What is in it did not change because of us. If it did because of
-        // somebody else, that must still show.
-        self.it.note(|tx| {
-            let Some(mut now) = super::row(tx, self.root.id, &want.node)? else {
-                return Ok(());
-            };
-            if let (Some(was), Some(seen)) = (row.seen, now.seen)
-                && !row.is_folder
-                && !was.same_contents(&seen)
-            {
-                now.seen = Some(was);
-                store(tx, self.root.id, &now)?;
-            }
-            Ok(())
-        })?;
-        Ok(Went::Done)
+        // What is in it did not change because of us.
+        let put = row.seen.filter(|_| !row.is_folder);
+        self.done(want, to, row.hash.as_ref(), put)
     }
 
     fn unpark(&mut self, want: &Want, row: &Row, aside: &Path) -> Result<Went> {
         if let Some(folder) = self.path(&want.parent)? {
             let to = folder.join(&want.name);
-            if self.it.disk.rename(aside, &to).is_ok() {
+            let free = !self.is_known(want)? || careless();
+            if free && self.it.disk.rename(aside, &to).is_ok() {
                 return self.renamed(want, row, &to);
             }
         }
@@ -589,7 +620,12 @@ impl Put<'_> {
     }
 
     /// Brings contents next to where they go, whole and safe on the disk.
-    fn bring(&self, want: &Want, hash: &str, like: Option<&Path>) -> Result<Option<PathBuf>> {
+    fn bring(
+        &self,
+        want: &Want,
+        hash: &str,
+        like: Option<&Path>,
+    ) -> Result<Option<(PathBuf, Seen)>> {
         let disk = &*self.it.disk;
         let Some(from) = self.it.find_contents(hash)? else {
             self.it.note(|tx| todo(tx, "fetch", &want.node))?;
@@ -621,8 +657,9 @@ impl Put<'_> {
             .and_then(|()| disk.flush(&part))
             .and_then(|()| disk.rename(&part, &new))
             .map_err(|e| Error::io(&new, &e))?;
+        let seen = disk.look(&new).map_err(|e| Error::io(&new, &e))?;
         passed!("new contents are ready");
-        Ok(Some(new))
+        Ok(seen.map(|seen| (new, seen)))
     }
 
     fn add(&mut self, want: &Want, hash: &String) -> Result<Went> {
@@ -631,12 +668,13 @@ impl Put<'_> {
         };
         let path = folder.join(&want.name);
         let there = self.it.disk.look(&path).map_err(|e| Error::io(&path, &e))?;
-        if there.is_some() {
-            // Somebody has something there that we have to look at first.
+        if there.is_some() || self.is_known(want)? && !careless() {
+            // Somebody has something there that we have to look at first, or took
+            // away what was there.
             self.look_again();
             return Ok(Went::Later);
         }
-        let Some(new) = self.bring(want, hash, None)? else {
+        let Some((new, put)) = self.bring(want, hash, None)? else {
             return Ok(Went::Later);
         };
         let row = Row {
@@ -659,7 +697,7 @@ impl Put<'_> {
             }
             return self.give_up(&row);
         }
-        self.done(want, &path, Some(hash))
+        self.done(want, &path, Some(hash), Some(put))
     }
 
     fn replace(&mut self, want: &Want, row: &Row, hash: &String) -> Result<Went> {
@@ -675,7 +713,7 @@ impl Put<'_> {
             return Ok(Went::Later);
         };
         self.keep_safe(row, &path, &now)?;
-        let Some(new) = self.bring(want, hash, Some(&path))? else {
+        let Some((new, put)) = self.bring(want, hash, Some(&path))? else {
             return Ok(Went::Later);
         };
         self.intend(row, want, Some(hash))?;
@@ -705,10 +743,15 @@ impl Put<'_> {
             self.look_again();
             return self.give_up(row);
         }
-        let done = self.done(want, &path, Some(hash))?;
+        let done = self.done(want, &path, Some(hash), Some(put))?;
         disk.remove_file(&new).map_err(|e| Error::io(&new, &e))?;
         Ok(done)
     }
+}
+
+/// Whether to do it wrong in a test.
+fn careless() -> bool {
+    broken!("takes a place that something of ours is missing from")
 }
 
 /// Whether a new folder has nothing in it that could be kept in step, although it
