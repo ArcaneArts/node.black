@@ -5,6 +5,7 @@ use crate::cache::Cache;
 use crate::clash::Here;
 use crate::db::{Db, Tx, all, id, one};
 use crate::folder::disk::{Disk, ThisDisk};
+use crate::folder::own::OwnWay;
 use crate::folder::{self, Tended};
 use crate::server::Server;
 use crate::status::Moving;
@@ -92,6 +93,8 @@ pub(crate) struct Inner {
     pub place: PathBuf,
     pub disk: Arc<dyn Disk>,
     pub folders: Mutex<HashMap<i64, Tended>>,
+    /// What looks after folders that are not ours to look into.
+    pub ways: Mutex<Vec<Arc<dyn OwnWay>>>,
     pub clock: Arc<dyn Clock>,
     pub settings: Settings,
     /// Taken for reading while contents are stored and not yet written down, and
@@ -126,7 +129,7 @@ pub(crate) struct Live {
     /// Nobody tells us, because this server cannot.
     asks: bool,
     /// What is being worked on.
-    busy: HashSet<Job>,
+    pub busy: HashSet<Job>,
     sending: HashMap<i64, Vec<Slot>>,
     /// Something on its way may move more than itself.
     alone: bool,
@@ -220,6 +223,7 @@ impl Device {
             place: folder.to_owned(),
             disk,
             folders: Mutex::default(),
+            ways: Mutex::default(),
             clock,
             settings,
             storing: RwLock::default(),
@@ -244,6 +248,7 @@ impl Device {
         for root in it.db.read(folder::roots)? {
             let new = Tended {
                 put: true,
+                own: root.own.is_some().then(|| root.node.clone()),
                 ..Tended::default()
             };
             it.tended().insert(root.id, new);
@@ -396,7 +401,7 @@ impl Inner {
     /// See [`Db::save`].
     pub fn save<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
         let (done, touched) = self.db.save(work)?;
-        self.stir(!touched.is_empty());
+        self.stir(&touched);
         touched
             .into_iter()
             .for_each(|it| self.tell(Heard::Node(it)));
@@ -406,7 +411,7 @@ impl Inner {
     /// See [`Db::note`].
     pub fn note<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
         let (done, touched) = self.db.note(work)?;
-        self.stir(!touched.is_empty());
+        self.stir(&touched);
         touched
             .into_iter()
             .for_each(|it| self.tell(Heard::Node(it)));
@@ -435,7 +440,17 @@ impl Inner {
         // Folders on this computer do not need a connection. They rest while nobody
         // is signed in.
         let mut soonest: Option<Duration> = None;
-        for (id, one) in self.tended().iter().filter(|_| live.out == Out::No) {
+        let tended = self.tended();
+        let is_own = |job: &&Job| match job {
+            Job::Tend(id) => tended.get(id).is_some_and(|one| one.own.is_some()),
+            _ => false,
+        };
+        let enough = live.busy.iter().filter(is_own).count() >= folder::own::AT_ONCE;
+        for (id, one) in tended.iter().filter(|_| live.out == Out::No) {
+            if enough && one.own.is_some() {
+                // Whoever is done wakes the others.
+                continue;
+            }
             let job = Job::Tend(*id);
             let at = live.later.get(&job).map_or(Duration::ZERO, |(_, at)| *at);
             let at = at.max(if one.put { one.rest } else { one.look_at });
@@ -448,6 +463,7 @@ impl Inner {
             }
             soonest = Some(soonest.map_or(at, |s| s.min(at)));
         }
+        drop(tended);
         if !live.online && now < live.ask_at {
             let at = soonest.map_or(live.ask_at, |at| at.min(live.ask_at));
             return Ok(Err(Some(at.saturating_sub(now))));

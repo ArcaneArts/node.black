@@ -586,6 +586,10 @@ impl Inner {
         if self.live().out != Out::Cut || broken!("keeps its copies after it was cut off") {
             return Ok(());
         }
+        if self.is_at_own() {
+            // They hear that it is over and come to an end, and then this is asked again.
+            return Ok(());
+        }
         self.leave_folders()?;
         // Whoever is in the middle of storing something ends first.
         let _alone = self.storing.write();

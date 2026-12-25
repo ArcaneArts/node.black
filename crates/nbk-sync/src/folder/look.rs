@@ -8,7 +8,7 @@
 use super::disk::{Seen, Shape};
 use super::names::stays_out;
 use super::take_in::Found;
-use super::{Root, Row, Why, rows_in, why};
+use super::{Root, Row, Why, own, rows_in, why};
 use crate::cache::{PART, text};
 use crate::device::Inner;
 use crate::nodes;
@@ -67,6 +67,12 @@ struct Look<'a> {
     made_again: Vec<(Row, Seen)>,
     problems: Vec<(PathBuf, Why)>,
     files: usize,
+    /// What something else looks after in here. Nobody looks into those.
+    own: Vec<Root>,
+    /// Which of them are where they were.
+    own_there: HashSet<i64>,
+    /// Which are somewhere else: the folder and the name.
+    own_moved: Vec<(Root, NodeId, String, PathBuf)>,
 }
 
 impl Inner {
@@ -85,6 +91,9 @@ impl Inner {
             made_again: Vec::new(),
             problems: Vec::new(),
             files: 0,
+            own: self.db.read(|c| own::inside(c, root.id))?,
+            own_there: HashSet::new(),
+            own_moved: Vec::new(),
         };
         look.walk(&root.node, &root.path)?;
         look.follow()?;
@@ -170,6 +179,11 @@ impl Look<'_> {
                 continue;
             }
             let at = path.join(&name);
+            let is_here = |one: &&Root| one.path == at || one.was.as_ref() == Some(&at);
+            if let Some(one) = self.own.iter().find(is_here) {
+                self.own_there.insert(one.id);
+                continue;
+            }
             let Some(name) = name.to_str().map(str::to_owned) else {
                 self.problem(&at, Why::Name("is not text".into()));
                 continue;
@@ -294,6 +308,16 @@ impl Look<'_> {
             }
             for folder in folders {
                 let git = self.it.disk.look(&folder.path.join(".git"));
+                let same = |one: &&Root| one.file == Some(folder.seen.file);
+                if let Some(one) = self.own.iter().find(same).cloned()
+                    && !self.own_there.contains(&one.id)
+                    && matches!(self.it.disk.look(&one.path), Ok(None))
+                {
+                    self.own_there.insert(one.id);
+                    let place = (one, folder.parent, folder.name, folder.path);
+                    self.own_moved.push(place);
+                    continue;
+                }
                 if git.is_ok_and(|git| git.is_some()) {
                     self.problem(&folder.path, Why::Repository);
                     continue;
@@ -414,6 +438,7 @@ impl Look<'_> {
         found.folders = std::mem::take(&mut self.folders);
         found.made_again = std::mem::take(&mut self.made_again);
         found.problems = std::mem::take(&mut self.problems);
+        found.own_moved = std::mem::take(&mut self.own_moved);
         found.whole = !more;
 
         let gone: Vec<Row> = std::mem::take(&mut self.gone)
@@ -432,6 +457,10 @@ impl Look<'_> {
         if let Some((gone, of)) = found.asks {
             return Ok(Looked::Asks { gone, of });
         }
+        let soon = match more {
+            true => soon,
+            false => soon.into_iter().chain(self.own_is_gone(&mut found)?).min(),
+        };
         let went = !found.gone.is_empty();
         self.it.take_in(self.root, found)?;
         drop(storing);
@@ -445,6 +474,31 @@ impl Look<'_> {
             (false, Some(wait)) => Looked::Soon(wait),
             (false, None) => Looked::Done,
         })
+    }
+
+    /// The same for what something else looks after. Only what was there once.
+    fn own_is_gone(&self, found: &mut Found) -> Result<Option<Duration>> {
+        let now = self.it.clock.running();
+        let mut soon = None;
+        let mut tended = self.it.tended();
+        let Some(one) = tended.get_mut(&self.root.id) else {
+            return Ok(None);
+        };
+        for own in &self.own {
+            let there = self.own_there.contains(&own.id) || own.file.is_none();
+            if there || !matches!(self.it.disk.look(&own.path), Ok(None)) {
+                one.own_gone.remove(&own.id);
+                continue;
+            }
+            let away = now.saturating_sub(*one.own_gone.entry(own.id).or_insert(now));
+            if away >= QUIET {
+                found.own_gone.push(own.id);
+            } else {
+                let left = QUIET - away;
+                soon = Some(soon.map_or(left, |soon: Duration| soon.min(left)));
+            }
+        }
+        Ok(soon)
     }
 
     /// Decides what is really gone. Something can be missing for a moment while a
