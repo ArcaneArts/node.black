@@ -198,8 +198,8 @@ fn a_password_is_asked_for_everywhere() {
     // The key alone opens no other door either.
     let key = format!("Bearer {}", open.trim_start_matches("/open/"));
     let bearer: &[(&str, &str)] = &[("authorization", &key)];
-    for path in ["/v1/list", "/mcp", "/auth/ways"] {
-        let got = server.ask(path, bearer, json!({"ref": "/press"}));
+    for path in ["/v1/me", "/mcp", "/auth/ways"] {
+        let got = server.ask(path, bearer, json!({}));
         assert_eq!(got.status, 401, "{path}: {}", got.text);
     }
     for path in [

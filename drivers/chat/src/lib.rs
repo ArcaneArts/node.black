@@ -12,8 +12,10 @@
 //! - `read` knows how far each person is, and what is new to them.
 //! - `check` holds for every change: nobody speaks for somebody else.
 //! - `wait` is what happens later.
+//! - `bring` adds what people wrote in another service.
 
 mod act;
+mod bring;
 mod check;
 mod files;
 mod manifest;
@@ -89,6 +91,7 @@ impl Driver for Chat {
         let on = input.get("on").and_then(Value::as_bool) != Some(false);
         match (call.action.as_str(), &call.on) {
             ("send" | "poll", None) => send_now(cx, input.clone()).await,
+            ("bring_in", None) => bring::bring_in(cx, input).await,
             ("vote", Some(poll)) => act::vote(cx, poll, input).await,
             ("close", Some(poll)) => act::close(cx, poll),
             ("react", Some(message)) => act::react(cx, message, input).await,
@@ -209,11 +212,16 @@ impl Driver for Chat {
         // Search can ask for these: by a person, with a file, in a thread.
         let facts = ["from", "has", "thread", "ai"].into_iter();
         let facts = facts.filter_map(|f| Some((f.to_owned(), record.fields.get(f)?.clone())));
+        let mut facts: Fields = facts.collect();
+        // Whoever brought it in did not write it.
+        if let Some(name) = bring::written_by(record) {
+            facts.insert("from".into(), name.into());
+        }
         Ok(vec![Piece {
             title: text::short(lines.first().map_or("", String::as_str), 80),
             text: lines.join("\n"),
             when: record.number("at"),
-            facts: facts.collect(),
+            facts,
             links: found.refs,
         }])
     }
