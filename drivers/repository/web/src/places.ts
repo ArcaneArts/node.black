@@ -64,7 +64,8 @@ export function usePlaces(node: Entry): Places {
       home: (side = 'files') => address(node, { query: side === 'files' ? '' : `show=${side}` }),
       toCommit: (id) => address(node, { query: `commit=${id}` }),
       toPull: (id, side = 'talk') => address(node, { at: { kind: 'record', type: 'pull', id }, query: side === 'talk' ? '' : `show=${side}` }),
-      open: (spot, side) => go(to(spot, side)),
+      // Typing can begin as soon as Search is pressed, before a crossfade starts.
+      open: (spot, side) => go(to(spot, side), { still: side === 'search' }),
     };
   }, [address, node, said]);
 }

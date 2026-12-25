@@ -73,13 +73,14 @@ export const backStill = (): Promise<void> => new Promise((done) => {
   history.back();
 });
 
-export function go(to: string): void {
+/** Use still for a destination that needs focus during the same key or tap. */
+export function go(to: string, options?: { still?: boolean }): void {
   travel(() => {
     // Two quick presses on one thing are one step for Back.
     const here = new URL(to, location.href).href === location.href;
     history[here ? 'replaceState' : 'pushState'](null, '', to);
     arrive();
-  });
+  }, options);
 }
 
 /** Changes the address without a new step for Back, such as after a rename or
