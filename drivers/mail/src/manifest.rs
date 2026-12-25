@@ -77,7 +77,7 @@ fn records() -> Vec<RecordDef> {
             one_of(
                 "state",
                 "State",
-                &["new", "fetching", "fine", "stuck", "away"],
+                &["new", "fetching", "fine", "stuck", "refused", "away"],
             )
             .required(),
             text("problem", "Problem"),
