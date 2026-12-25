@@ -353,7 +353,7 @@ export class Client {
     done.catch(() => {});
     if (options.onDone) done.then(options.onDone, () => {});
     const pending: Pending = {
-      request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known),
+      request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known, request),
       waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.latest = Math.max(this.now(), this.latest + 1), progress: options.bytes ? 0 : undefined, resolve, reject,
     };
     if (op === 'write') pending.over = this.pending.find((one) => one.woken && one.op === 'write' && one.input.ref === sent.ref);
@@ -449,7 +449,7 @@ export class Client {
     await this.keep.set(`change:${at}:${request}`, { op: 'create', input, bytes, at, request });
     await this.keep.remove(`change:${at}:${before}`);
     const told = (answer: unknown) => { const made = entryIn(answer); if (made) this.options.onElsewhere?.(made); };
-    Object.assign(pending, { op: 'create', input, request, guess: guessFor('create', input, this.known) });
+    Object.assign(pending, { op: 'create', input, request, guess: guessFor('create', input, this.known, request) });
     if (op === 'create') pending.resolve = (answer) => { resolve(answer); told(answer); };
     else {
       // The page that wrote it hears that it was not saved there.
@@ -548,7 +548,7 @@ export class Client {
       if (about && !this.known.entry(about.ref)) this.entries.set(nodeOf(about.ref), about);
       if (this.pending.some((one) => one.request === request)) return [];
       this.latest = Math.max(this.latest, at);
-      return [{ op, input, bytes, at, request, guess: guessFor(op, input as Input<OpId>, this.known), waits: true, quiet: false, waiting: true, woken: true, progress: undefined, resolve: () => {}, reject: () => {} }];
+      return [{ op, input, bytes, at, request, guess: guessFor(op, input as Input<OpId>, this.known, request), waits: true, quiet: false, waiting: true, woken: true, progress: undefined, resolve: () => {}, reject: () => {} }];
     });
     if (woken.length > 0) {
       this.pending = [...woken, ...this.pending];

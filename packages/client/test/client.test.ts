@@ -359,6 +359,25 @@ test('being signed out, or a full server, throws nothing away', async (t) => {
   assert.deepEqual([third.problems, await keep.all('change:')], [[], []]);
 });
 
+test('comments waiting together keep distinct identities until the server answers', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const ref = 'node:readme';
+  const comments = await look(t, client, 'comments', { ref });
+  wire.plug(false);
+  const waiting = ['First', 'Second'].map((text) => client.do('comment', { ref, text }).done);
+  const items = () => comments.now().data?.items ?? [];
+  const ids = items().map((one) => one.id);
+  assert.equal(new Set(ids).size, 2);
+  assert.equal(new Set(items().flatMap((one) => one.remarks.map((remark) => remark.id))).size, 2);
+  await calm();
+  assert.deepEqual(items().map((one) => one.id), ids);
+  wire.plug(true);
+  await Promise.all(waiting);
+  await calm();
+  assert.deepEqual(items().map((one) => one.remarks[0]?.text), ['First', 'Second']);
+});
+
 test('if the answer gets lost, the change is still made only once', async (t) => {
   const inner = standIn();
   let lose = 1;
