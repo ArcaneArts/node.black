@@ -9,6 +9,10 @@ use nbk_core::Time;
 /// The working day on which Tidewater opens orders, counted from the start.
 pub const LAUNCH: i32 = 14;
 
+/// The longest ago that still counts as today, in minutes. With more, it could
+/// come before the end of the last working day.
+pub const MOST_AGO: i64 = 6 * 60;
+
 /// Knows the moment the demo starts, and counts from there.
 #[derive(Clone)]
 pub struct When {
@@ -159,7 +163,3 @@ mod tests {
         assert_eq!(when.fill(text), filled);
     }
 }
-
-/// The longest ago that still counts as today, in minutes. With more, it could
-/// come before the end of the last working day.
-pub const MOST_AGO: i64 = 6 * 60;

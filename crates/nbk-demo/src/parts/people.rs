@@ -1,7 +1,7 @@
 //! Who is at Tidewater, and the AIs that work with them.
 
 use crate::Person;
-use crate::script::Script;
+use crate::script::{Ai, Script};
 use nbk_core::Level;
 use nbk_driver::json;
 
@@ -81,23 +81,19 @@ pub fn write(s: &mut Script) {
     );
     let mine = json!({ "ref": "/users/claude", "user": "dana" });
     s.run(s.at(-20, 9, 41), "sam", "unshare", mine);
-    s.connect(
-        s.at(-20, 9, 48),
-        "sam",
-        "claude",
-        Some("claude"),
-        "Claude Code on Sam's laptop",
-        Level::Admin,
-        None,
-    );
+    let avatar = Ai {
+        user: Some("claude"),
+        name: "Claude Code on Sam's laptop",
+        level: Level::Admin,
+        only: None,
+    };
+    s.connect(s.at(-20, 9, 48), "sam", "claude", avatar);
     // The other way: an AI on somebody's own account, for one folder.
-    s.connect(
-        s.at(-7, 8, 0),
-        "lee",
-        "lee's ai",
-        None,
-        "Claude on the workshop tablet",
-        Level::Write,
-        Some(&["/workshop"]),
-    );
+    let own = Ai {
+        user: None,
+        name: "Claude on the workshop tablet",
+        level: Level::Write,
+        only: Some(&["/workshop"]),
+    };
+    s.connect(s.at(-7, 8, 0), "lee", "lee's ai", own);
 }

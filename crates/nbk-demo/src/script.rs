@@ -36,6 +36,17 @@ struct Step {
     keep: Vec<(String, &'static str)>,
 }
 
+/// An AI, and what it may do.
+pub(crate) struct Ai {
+    /// The avatar it acts as. Left out, it works on the account of whoever
+    /// connects it.
+    pub user: Option<&'static str>,
+    pub name: &'static str,
+    pub level: Level,
+    /// The folders it may use, if not everything.
+    pub only: Option<&'static [&'static str]>,
+}
+
 enum What {
     /// Adds somebody, who then signs in with a browser.
     Join {
@@ -44,13 +55,7 @@ enum What {
         browser: String,
     },
     /// Connects an AI, which can act from here on.
-    Connect {
-        by: String,
-        user: Option<String>,
-        name: String,
-        level: Level,
-        only: Option<Vec<String>>,
-    },
+    Connect { by: String, ai: Ai },
     /// An operation, with its input as a door gets it.
     Do { op: &'static str, input: Value },
     /// The same with contents.
@@ -126,26 +131,10 @@ impl Script {
         self.step(at, &name.to_lowercase(), what)
     }
 
-    /// Connects an AI, which is called `who` in later steps. Without a `user` it
-    /// works on the account of whoever connects it.
-    pub(crate) fn connect(
-        &mut self,
-        at: Time,
-        by: &str,
-        who: &str,
-        user: Option<&str>,
-        name: &str,
-        level: Level,
-        only: Option<&[&str]>,
-    ) -> &mut Self {
-        let what = What::Connect {
-            by: by.into(),
-            user: user.map(str::to_owned),
-            name: name.into(),
-            level,
-            only: only.map(|all| all.iter().map(|one| (*one).to_owned()).collect()),
-        };
-        self.step(at, who, what)
+    /// Connects an AI, which is called `who` in later steps.
+    pub(crate) fn connect(&mut self, at: Time, by: &str, who: &str, ai: Ai) -> &mut Self {
+        let by = by.into();
+        self.step(at, who, What::Connect { by, ai })
     }
 
     /// Any operation. In every text, `{{ref /launch/plan.md}}` becomes a ref to
@@ -310,7 +299,7 @@ impl What {
     fn name(&self) -> String {
         match self {
             Self::Join { name, .. } => format!("join {name}"),
-            Self::Connect { name, .. } => format!("connect {name}"),
+            Self::Connect { ai, .. } => format!("connect {}", ai.name),
             Self::Do { op, input } | Self::Send { op, input, .. } => {
                 let field = |name: &str| input[name].as_str().unwrap_or_default().to_owned();
                 format!(
@@ -457,19 +446,15 @@ impl Stage {
                 self.enter(who, &invitation.code, &browser).await?;
                 Value::Null
             }
-            What::Connect {
-                by,
-                user,
-                name,
-                level,
-                only,
-            } => {
-                let only = only.map(|all| all.iter().map(|one| one.parse()).collect::<Did<_>>());
+            What::Connect { by, ai } => {
+                let only = ai
+                    .only
+                    .map(|all| all.iter().map(|one| one.parse()).collect::<Did<_>>());
                 let connect = op::Connect {
-                    user,
-                    name,
+                    user: ai.user.map(str::to_owned),
+                    name: ai.name.into(),
                     kind: ConnectionKind::Ai,
-                    level,
+                    level: ai.level,
                     only: only.transpose()?,
                     until: None,
                 };

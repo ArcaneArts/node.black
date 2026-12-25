@@ -24,6 +24,7 @@ tokio = { workspace = true, features = ["rt"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-files = { path = "../../drivers/files" }
+nbk-formats.workspace = true
 nbk-store.workspace = true
 nbk-users = { path = "../../drivers/users" }
 tempfile.workspace = true

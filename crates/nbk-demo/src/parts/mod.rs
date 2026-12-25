@@ -23,12 +23,15 @@ macro_rules! content {
 }
 use content;
 
+/// A kind of node, and what writes down everything about it.
+type Part = (&'static str, fn(&mut Script));
+
 /// Writes down everything that happened.
 pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [(&str, fn(&mut Script)); 5] = [
+    let parts: [Part; 5] = [
         ("file", files::write),
         ("channel", chat::write),
         ("calendar", calendar::write),

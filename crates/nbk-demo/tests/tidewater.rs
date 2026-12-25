@@ -203,7 +203,16 @@ async fn it_happened_over_months(stage: &Stage) {
     }
 
     // It happened in order, over months, and different people did it.
-    let happened = stage.all(&dana, "changes", json!({ "limit": 1000 })).await;
+    let (mut happened, mut after) = (Vec::new(), json!(0));
+    loop {
+        let since = json!({ "after": after, "limit": 1000 });
+        let page = stage.ok(&dana, "changes", since).await;
+        happened.extend(page["items"].as_array().unwrap().iter().cloned());
+        after = page["last"].clone();
+        if page["more"] != true {
+            break;
+        }
+    }
     let times: Vec<_> = happened.iter().filter_map(|h| h["at"].as_i64()).collect();
     assert!(times.is_sorted(), "changes are not in the order of time");
     let days = (times[times.len() - 1] - times[0]) / 86_400_000;

@@ -150,6 +150,10 @@ impl Scene {
             let (long, high) = (near * 0.62, near * 0.115);
             let u = (x - at * WIDE) / long * 2.0;
             let mut v = (y - sits) / high;
+            // Far from this boat and its oars.
+            if u.abs() > 1.5 || !(-3.0..2.8).contains(&v) {
+                continue;
+            }
             // Below the water line it is seen upside down, and restless.
             let mirrored = v > 0.0;
             let mut u = u;
@@ -231,29 +235,45 @@ impl Scene {
         (below && post < 0.10 + close * 0.05).then(|| times(wood, 0.7))
     }
 
-    fn at(&self, x: f32, y: f32) -> Color {
-        let thing = self.boat(x, y).or_else(|| self.jetty(x, y));
-        thing.unwrap_or_else(|| match y < HORIZON {
-            true => self.land(x, y),
-            false => self.water(x, y),
-        })
+    fn thing(&self, x: f32, y: f32) -> Option<Color> {
+        self.boat(x, y).or_else(|| self.jetty(x, y))
     }
 
-    /// Paints it. Every point is looked at in four places, so edges are smooth.
+    fn behind(&self, x: f32, y: f32) -> Color {
+        match y < HORIZON {
+            true => self.land(x, y),
+            false => self.water(x, y),
+        }
+    }
+
+    /// One point, which is `size` wide. Boats have hard edges, so where one is
+    /// near it is looked at in four places. Everything else is soft.
+    fn point(&self, x: f32, y: f32, size: f32) -> Color {
+        let places = [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)];
+        let places = places.map(|(dx, dy)| (x + dx * size, y + dy * size));
+        let things = places.map(|(x, y)| self.thing(x, y));
+        if things.iter().all(Option::is_none) {
+            return self.behind(x, y);
+        }
+        let mut sum = [0.0; 3];
+        for (thing, (x, y)) in things.into_iter().zip(places) {
+            let color = thing.unwrap_or_else(|| self.behind(x, y));
+            sum = std::array::from_fn(|i| sum[i] + color[i] / 4.0);
+        }
+        sum
+    }
+
+    /// Paints it.
     pub fn paint(&self, height: u16) -> Picture {
         let width = (f32::from(height) * WIDE) as u16;
         let (w, h) = (usize::from(width), usize::from(height));
         let mut rgb = vec![0; w * h * 3];
         let row = |y: usize, out: &mut [u8]| {
             for (x, out) in out.as_chunks_mut::<3>().0.iter_mut().enumerate() {
-                let mut sum = [0.0; 3];
-                for (dx, dy) in [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)] {
-                    let at = |n: usize, d: f32| (n as f32 + d) / f32::from(height);
-                    let color = self.at(at(x, dx), at(y, dy));
-                    sum = std::array::from_fn(|i| sum[i] + color[i] / 4.0);
-                }
+                let at = |n: usize| (n as f32 + 0.5) / f32::from(height);
+                let color = self.point(at(x), at(y), 1.0 / f32::from(height));
                 let grain = (hash(x as i32, y as i32, self.seed + 99) - 0.5) * 0.02;
-                *out = sum.map(|c| ((c + grain).clamp(0.0, 1.0) * 255.0) as u8);
+                *out = color.map(|c| ((c + grain).clamp(0.0, 1.0) * 255.0) as u8);
             }
         };
         std::thread::scope(|scope| {

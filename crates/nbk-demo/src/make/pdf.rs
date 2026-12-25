@@ -141,7 +141,8 @@ fn file(objects: &[Vec<u8>], info: usize) -> Vec<u8> {
     let mut out = b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n".to_vec();
     let mut places = String::new();
     for (n, object) in objects.iter().enumerate() {
-        let _ = write!(places, "{:010} 00000 n \n", out.len());
+        // Exactly 20 bytes, with the end of the line.
+        let _ = writeln!(places, "{:010} 00000 n ", out.len());
         out.extend(format!("{} 0 obj\n", n + 1).into_bytes());
         out.extend(object);
         out.extend(b"\nendobj\n");

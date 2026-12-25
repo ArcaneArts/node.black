@@ -37,6 +37,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## The demo
+
+- Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
+- Repositories, tables, mail, comments and notices are not in it yet. Each comes once `nbk` can hold it.
+- Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
+- There is no video in it, because we do not make one ourselves.
+
 ## Components
 
 - Zooming a picture with a trackpad in Safari was written and never tried there.
