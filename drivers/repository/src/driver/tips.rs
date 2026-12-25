@@ -1,8 +1,8 @@
 //! Keeping the records and the folder in line.
 
 use super::kind::{ABOUT, TIP};
-use super::{open, wait};
-use crate::git::{self, Id, RefChange, Repo};
+use super::{open, pulls, wait};
+use crate::git::{self, Id, Move, RefChange, Repo};
 use nbk_driver::*;
 use std::collections::BTreeMap;
 
@@ -25,13 +25,22 @@ fn id_of(full: &str) -> String {
 }
 
 /// One branch or tag that is not where the records say.
-struct Moved {
-    change: RefChange,
-    /// The user, if Git knows, and when.
-    by: Option<(String, i64)>,
+#[derive(Clone)]
+pub struct Moved {
+    pub change: RefChange,
+    /// How it got there, as far as Git knows.
+    pub moves: Vec<Move>,
     /// How many commits were added, and whether any were taken out.
     commits: u64,
     lost: bool,
+}
+
+impl Moved {
+    /// The user who moved it last, if Git knows.
+    pub fn by(&self) -> Option<&str> {
+        let by = self.moves.last().map(|last| last.by.as_str());
+        by.filter(|by| *by != "nobody")
+    }
 }
 
 /// Compares some of the records with the folder, or all of them.
@@ -71,7 +80,10 @@ async fn moved(cx: &Cx, repo: Repo, only: Option<Vec<String>>) -> Result<Vec<Mov
         }));
         let many = changes.len() > MANY;
         let all = changes.into_iter().map(|change| {
-            let by = change.new.map(|_| repo.moved(&change.name)).transpose()?;
+            let moves = match change.new {
+                Some(_) => repo.moves(&change.name, change.old)?,
+                None => Vec::new(),
+            };
             // Nobody reads how many commits each of a thousand branches got.
             let branch = change.branch_name().is_some() && !many;
             let (commits, lost) = match (change.old, change.new) {
@@ -83,7 +95,7 @@ async fn moved(cx: &Cx, repo: Repo, only: Option<Vec<String>>) -> Result<Vec<Mov
             };
             Ok(Moved {
                 change,
-                by: by.flatten(),
+                moves,
                 commits,
                 lost,
             })
@@ -102,24 +114,21 @@ fn record(cx: &Cx, moved: &Moved) -> Change {
     let mut tip = Record::new(TIP, id)
         .with("name", name.as_str())
         .with("commit", new.to_string());
-    tip = match &moved.by {
-        Some((by, time)) if by != "nobody" => {
-            tip.with("by", by.as_str()).with("moved", *time * 1000)
-        }
-        Some((_, time)) => tip.with("moved", *time * 1000),
-        None => tip.with("moved", cx.now),
-    };
+    let last = moved.moves.last();
+    tip = tip.with("moved", last.map_or(cx.now, |last| last.time * 1000));
+    if let Some(by) = moved.by() {
+        tip = tip.with("by", by);
+    }
     Change::Put(tip)
 }
 
-/// The changes to the records after an action moved these branches and tags.
+/// The changes to the records after an action moved these branches and tags, and
+/// what that means for pull requests.
 pub async fn after(cx: &Cx, repo: Repo, names: &[String]) -> Result<Outcome> {
-    let moved = moved(cx, repo, Some(names.to_vec())).await?;
-    let changes = moved.iter().map(|m| record(cx, m)).collect();
-    Ok(Outcome {
-        changes,
-        ..Outcome::default()
-    })
+    let moved = moved(cx, repo.clone(), Some(names.to_vec())).await?;
+    let mut out = pulls::follow(cx, repo, &moved).await?;
+    out.changes.extend(moved.iter().map(|m| record(cx, m)));
+    Ok(out)
 }
 
 /// Everything there is, for a new repository.
@@ -150,12 +159,17 @@ pub async fn settle(cx: &Cx, repo: Repo) -> Result<Outcome> {
     if let Some(Change::Put(main)) = main(cx, repo.clone()).await? {
         out = out.say("set_main", &main).put(main);
     }
-    let moved = moved(cx, repo, None).await?;
+    let moved = moved(cx, repo.clone(), None).await?;
     out.changes.extend(moved.iter().map(|m| record(cx, m)));
+    let followed = pulls::follow(cx, repo, &moved).await?;
+    out.changes.extend(followed.changes);
+    out.notices.extend(followed.notices);
     let me = cx.caller.user.as_deref();
     if moved.len() > MANY {
         let count = Record::new(TIP, "").with("count", moved.len() as u64);
-        return Ok(out.say("moved_many", &count));
+        out = out.say("moved_many", &count);
+        out.activity.extend(followed.activity);
+        return Ok(out);
     }
     for one in &moved {
         let change = &one.change;
@@ -176,12 +190,12 @@ pub async fn settle(cx: &Cx, repo: Repo) -> Result<Outcome> {
         }
         out = out.say(line, &values);
         // Two people can push before the first of them is written down here.
-        let by = one.by.as_ref().map(|(by, _)| by.as_str());
-        let other = by.filter(|by| Some(*by) != me && *by != "nobody");
+        let other = one.by().filter(|by| Some(*by) != me);
         if let (Some(other), Some(line)) = (other, out.activity.last_mut()) {
             line.by = Some(other.to_owned());
         }
     }
+    out.activity.extend(followed.activity);
     Ok(out)
 }
 

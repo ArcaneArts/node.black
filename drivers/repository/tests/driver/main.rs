@@ -1,12 +1,13 @@
 //! The contract, and what is particular to repositories. The rig plays the core.
 
+mod pulls;
 #[path = "../git/support/mod.rs"]
 mod support;
 
 use nbk_driver::*;
 use nbk_driver_test::{Rig, Sample, problems};
 use nbk_repository::Repositories;
-use nbk_repository::git::{Git, Id, RefChange, Repo};
+use nbk_repository::git::{self, Content, Git, Id, NewCommit, RefChange, Repo};
 use std::path::Path;
 use std::sync::Arc;
 use support::{Lab, Work, ask, git, text, whole};
@@ -55,8 +56,93 @@ async fn act_at(rig: &Rig, action: &str, at: &str, input: Value) -> Result<Value
     rig.act(Level::Write, action, Some(at), input).await
 }
 
+/// Every new repository has something in it already: a branch `side` that split
+/// from `main`, and a tag. The rest is left to the real driver.
+struct Prepared(Repositories);
+
+#[async_trait]
+impl Driver for Prepared {
+    fn manifest(&self) -> Manifest {
+        self.0.manifest()
+    }
+    async fn create(&self, cx: &Cx, input: Fields) -> Result<Outcome> {
+        self.0.create(cx, input).await?;
+        let repo = Git::default().open(&cx.folder().await?)?;
+        let by = support::person("Dana");
+        let first = repo.find("main")?;
+        repo.change(&[RefChange::branch("side", None, Some(first))], "x")?;
+        repo.tag("v1", first, None, &by)?;
+        for (branch, file) in [("side", "side.txt"), ("main", "main.txt")] {
+            repo.commit_files(&NewCommit {
+                branch,
+                seen: Some(first),
+                author: &by,
+                committer: &by,
+                message: file,
+                edits: &[git::Edit {
+                    path: file.parse()?,
+                    to: Content::Bytes(b"one\ntwo\nthree\n".to_vec()),
+                }],
+            })?;
+        }
+        self.0.settle(cx).await
+    }
+    async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
+        self.0.act(cx, call).await
+    }
+    async fn undo(&self, cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
+        self.0.undo(cx, back).await
+    }
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Result<()> {
+        self.0.check(cx, edits).await
+    }
+    async fn settle(&self, cx: &Cx) -> Result<Outcome> {
+        self.0.settle(cx).await
+    }
+    async fn list(
+        &self,
+        cx: &Cx,
+        at: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Thing>> {
+        self.0.list(cx, at, after, limit).await
+    }
+    async fn read(&self, cx: &Cx, at: &str) -> Result<Body> {
+        self.0.read(cx, at).await
+    }
+    fn answers(&self, ask: &Ask) -> Option<Level> {
+        self.0.answers(ask)
+    }
+    async fn answer(&self, cx: &Cx, ask: Ask) -> Result<Answer> {
+        self.0.answer(cx, ask).await
+    }
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {
+        self.0.run(cx, runner, memo).await
+    }
+    async fn scrape(&self, cx: &Cx, item: &Item) -> Result<Vec<Piece>> {
+        self.0.scrape(cx, item).await
+    }
+    async fn stats(&self, cx: &Cx) -> Result<Vec<Stat>> {
+        self.0.stats(cx).await
+    }
+    async fn health(&self, cx: &Cx) -> Result<Health> {
+        self.0.health(cx).await
+    }
+}
+
+/// A repository with a branch `side`, two commits apart from `main`.
+async fn prepared() -> Rig {
+    let driver = Arc::new(Prepared(driver()));
+    let input = json!({ "readme": true });
+    Rig::create(driver, "repository", input).await.unwrap()
+}
+
 #[tokio::test]
 async fn keeps_the_contract() {
+    // The same input gives the same commits, so their IDs are known before.
+    let side = repo(&prepared().await).await.find("side").unwrap();
+    let line = json!({ "path": "side.txt", "commit": side, "line": 2, "count": 1, "text": "2" });
     let look = |action| (action, json!({}));
     let steps = vec![
         (
@@ -77,14 +163,17 @@ async fn keeps_the_contract() {
         ("remove_file", json!({ "at": "main/README.md" })),
         ("make_branch", json!({ "name": "feature/x" })),
         ("rename_branch", json!({ "name": "main", "to": "trunk" })),
-        ("make_tag", json!({ "name": "v1", "message": "First" })),
+        ("remove_branch", json!({ "name": "side" })),
+        ("make_tag", json!({ "name": "v2", "message": "Second" })),
+        ("remove_tag", json!({ "name": "v1" })),
+        ("set_main", json!({ "name": "side" })),
         look("branches"),
         look("tags"),
         look("commits"),
         ("commit", json!({ "at": "main" })),
         ("history", json!({ "path": "README.md" })),
         ("find_commits", json!({ "message": "start" })),
-        ("compare", json!({ "base": "main", "head": "main" })),
+        ("compare", json!({ "base": "main", "head": "side" })),
         ("changes", json!({ "to": "main" })),
         look("diff"),
         ("blame", json!({ "path": "README.md" })),
@@ -97,61 +186,37 @@ async fn keeps_the_contract() {
             json!({ "branches": "release/*", "keep_history": true }),
         ),
         ("remove_rule", json!({})),
+        (
+            "open_pull",
+            json!({ "title": "Side", "from": "side", "text": "For node:dana" }),
+        ),
+        (
+            "change_pull",
+            json!({ "title": "The side", "reviewers": ["lee"] }),
+        ),
+        look("pull_state"),
+        look("conflicts"),
+        ("follow_lines", json!({ "places": [line] })),
+        ("review", json!({ "says": "comment", "text": "Nice" })),
+        ("view_file", json!({ "path": "side.txt", "on": true })),
+        (
+            "report_check",
+            json!({ "commit": "side", "name": "tests", "state": "failed" }),
+        ),
+        look("close_pull"),
+        look("reopen_pull"),
+        look("catch_up_pull"),
+        ("apply_suggestions", json!({ "suggestions": [line] })),
+        ("merge_pull", json!({ "how": "squash" })),
     ];
-    let first = Sample {
+    let create = json!({ "readme": true });
+    let sample = Sample {
         kind: "repository",
-        create: json!({ "readme": true }),
+        create,
         steps,
     };
-    // Each of these needs something that is there, and the test takes back every
-    // action that changes a branch. So they get a repository that has it.
-    let more = Sample {
-        kind: "repository",
-        create: json!({ "bundle": "BUNDLE" }),
-        steps: vec![
-            ("remove_branch", json!({ "name": "side" })),
-            ("remove_tag", json!({ "name": "v1" })),
-            ("set_main", json!({ "name": "side" })),
-        ],
-    };
-    let driver = Arc::new(Repositories::default());
-    let mut found = problems(driver.clone(), vec![first]).await;
-    found.retain(|p| {
-        !more
-            .steps
-            .iter()
-            .any(|(a, _)| p.ends_with(&format!("no sample uses action {a}")))
-    });
-    assert_eq!(found, Vec::<String>::new());
-
-    // The same three by hand, because a bundle has to be saved first.
-    let rig = start().await;
-    let main = repo(&rig).await.branch("main").unwrap();
-    for change in [
-        RefChange::branch("side", None, main),
-        RefChange::tag("v1", None, main),
-    ] {
-        repo(&rig).await.change(&[change], "test").unwrap();
-    }
-    rig.settle().await.unwrap();
-    for (action, input) in more.steps {
-        let before = tips(&rig);
-        let about = rig.records("about");
-        rig.act(Level::Admin, action, None, input).await.unwrap();
-        in_line(&rig).await;
-        assert!(
-            (tips(&rig), rig.records("about")) != (before.clone(), about.clone()),
-            "{action}"
-        );
-        rig.undo_by_driver().await.unwrap();
-        in_line(&rig).await;
-        assert_eq!(
-            (tips(&rig), rig.records("about")),
-            (before, about),
-            "{action}"
-        );
-        assert_eq!(repo(&rig).await.default_branch().unwrap(), "main");
-    }
+    let driver = Arc::new(Prepared(driver()));
+    assert_eq!(problems(driver, vec![sample]).await, Vec::<String>::new());
 }
 
 #[tokio::test]
