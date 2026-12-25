@@ -61,7 +61,7 @@ impl World {
         let start = format!("LOOK {op} {place} by {}", seat.name);
         let Ok(answer) = &answer else {
             // Only folders are listed by the core.
-            let fine = op == "list" && !model.holds_nodes(&at) && say == Yes;
+            let fine = op == "list" && say == Yes && !model.holds_nodes(&at);
             if how(&answer) != say && !fine {
                 let wrong = format!("{start}: expected {say:?}, got {told}");
                 self.wrong.push(wrong);
