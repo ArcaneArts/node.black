@@ -258,6 +258,35 @@ impl State {
         }
     }
 
+    fn contents(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)> {
+        let at = self.find(caller, &read.r#ref, Level::Read)?;
+        let node = &self.nodes[&at];
+        if let Some(other) = read.r#as {
+            return Err(Error::unsupported(format!("{} as {other}", node.name)));
+        }
+        let rev = read.rev.unwrap_or(node.versions.len() as Rev);
+        let version = usize::try_from(rev - 1)
+            .ok()
+            .and_then(|at| node.versions.get(at));
+        let all = version.ok_or_else(|| Error::not_found("this version"))?;
+        let size = all.bytes.len() as u64;
+        let to = read.to.unwrap_or(size).min(size);
+        let from = read.from.unwrap_or(0).min(to);
+        let mut part = Cursor::new(all.bytes.clone());
+        part.set_position(from);
+        let contents = Contents {
+            name: node.name.clone(),
+            rev: Some(rev),
+            blob: Some(Blob {
+                id: all.hash.clone(),
+                bytes: size,
+            }),
+            bytes: Some(to - from),
+            text: None,
+        };
+        Ok((contents, Box::new(part.take(to - from))))
+    }
+
     fn act(&mut self, caller: &Caller, op: Op, sent: Option<Vec<u8>>) -> Result<Answer> {
         Ok(match op {
             Op::Get(it) => {
@@ -310,6 +339,13 @@ impl State {
                 Answer::Write(self.entry(caller, &at))
             }
             Op::Upload(_) => Answer::Upload(self.keep(sent.unwrap_or_default())),
+            Op::Read(it) => {
+                let (mut contents, mut bytes) = self.contents(caller, it)?;
+                let mut text = String::new();
+                let read = bytes.read_to_string(&mut text);
+                contents.text = read.is_ok().then_some(text);
+                Answer::Read(contents)
+            }
             Op::Trash(it) => {
                 let at = self.find(caller, &it.r#ref, Level::Write)?;
                 self.nodes.get_mut(&at).expect("found").trashed = true;
@@ -480,33 +516,7 @@ impl Core for StandIn {
     }
 
     async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)> {
-        let state = self.state();
-        let at = state.find(caller, &read.r#ref, Level::Read)?;
-        let node = &state.nodes[&at];
-        if let Some(other) = read.r#as {
-            return Err(Error::unsupported(format!("{} as {other}", node.name)));
-        }
-        let rev = read.rev.unwrap_or(node.versions.len() as Rev);
-        let version = usize::try_from(rev - 1)
-            .ok()
-            .and_then(|at| node.versions.get(at));
-        let all = version.ok_or_else(|| Error::not_found("this version"))?;
-        let size = all.bytes.len() as u64;
-        let to = read.to.unwrap_or(size).min(size);
-        let from = read.from.unwrap_or(0).min(to);
-        let mut part = Cursor::new(all.bytes.clone());
-        part.set_position(from);
-        let contents = Contents {
-            name: node.name.clone(),
-            rev: Some(rev),
-            blob: Some(Blob {
-                id: all.hash.clone(),
-                bytes: size,
-            }),
-            bytes: Some(to - from),
-            text: None,
-        };
-        Ok((contents, Box::new(part.take(to - from))))
+        self.state().contents(caller, read)
     }
 
     async fn answer(

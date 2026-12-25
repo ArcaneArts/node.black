@@ -94,7 +94,7 @@ impl Smtp {
     }
 
     async fn read(&mut self) -> Heard<Said> {
-        self.talk.taken = 0;
+        self.talk.begin();
         let mut text = String::new();
         loop {
             let line = self.talk.line().await?;
