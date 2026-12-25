@@ -1,5 +1,9 @@
 # Builds the desktop and phone apps where nobody here can: Windows and Linux too.
-# Only when something in the shell changes, because these are slow.
+# Only when something in the shell changes, because these are slow. To try a phone app nobody has to
+# build one. These fit the simulator and the emulator on a Mac with Apple silicon:
+#   gh run download <run> --name iphone    then ditto -x -k and xcrun simctl install
+#   gh run download <run> --name android   then adb install
+# For a branch without a pull request, start it by hand: gh workflow run Apps --ref some/branch
 name: Apps
 
 on:
@@ -15,6 +19,7 @@ on:
   push:
     branches: [main]
     paths: *paths
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,27 +31,30 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
+  # Everything a debugger wants makes an app ten times as large. Without any of it, Tauri does not send
+  # what an app prints to the log of an iPhone, and a check below reads that.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 jobs:
   app:
-    name: ${{ matrix.platform }} on ${{ matrix.os }}
+    name: ${{ matrix.app }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { os: macos-latest, platform: desktop, targets: '' }
-          - { os: windows-latest, platform: desktop, targets: '' }
-          - { os: ubuntu-24.04, platform: desktop, targets: '' }
-          - { os: macos-latest, platform: iphone, targets: '--target aarch64-apple-ios-sim' }
-          - { os: ubuntu-24.04, platform: android, targets: '--target aarch64-linux-android' }
-    runs-on: ${{ matrix.os }}
+        # GitHub has few Macs. A pull request uses one, for the iPhone, and `main` also builds the Mac app.
+        app: ${{ fromJSON(github.event_name == 'pull_request' && '["windows", "linux", "iphone", "android"]' || '["mac", "windows", "linux", "iphone", "android"]') }}
+    runs-on: ${{ contains(fromJSON('["mac", "iphone"]'), matrix.app) && 'macos-latest' || matrix.app == 'windows' && 'windows-latest' || 'ubuntu-24.04' }}
+    env:
+      platform: ${{ contains(fromJSON('["iphone", "android"]'), matrix.app) && matrix.app || 'desktop' }}
     timeout-minutes: 60
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt ${{ matrix.targets }} && rustup default 1.93.0
+      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
+      - if: env.platform != 'desktop'
+        run: rustup target add ${{ matrix.app == 'iphone' && 'aarch64-apple-ios-sim' || 'aarch64-linux-android x86_64-linux-android' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -58,43 +66,66 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             apps/target
-          key: apps-${{ matrix.os }}-${{ matrix.platform }}-1.93.0-${{ hashFiles('apps/Cargo.lock') }}
-          restore-keys: apps-${{ matrix.os }}-${{ matrix.platform }}-1.93.0-
-      - if: matrix.platform == 'desktop' && runner.os == 'Linux'
+          key: apps-${{ matrix.app }}-1.93.0-${{ hashFiles('apps/Cargo.lock') }}
+          restore-keys: apps-${{ matrix.app }}-1.93.0-
+      - if: env.platform == 'desktop' && runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils \
             xvfb dbus-x11 imagemagick
-      - if: matrix.platform == 'android'
+      - if: env.platform == 'android'
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile --filter @node-black/shell... --filter @node-black/desktop...
-      # What a release build prints on an iPhone does not reach the log, and a check below reads it.
-      - run: node apps/shell/app.ts main ${{ matrix.platform }} ${{ matrix.platform != 'iphone' && '--release' || '' }}
-      - if: matrix.platform == 'iphone'
+      - if: env.platform == 'desktop'
+        run: node apps/shell/app.ts main desktop --release
+      # Builds for ourselves. They have the pages that try the phone, and what they print can be read.
+      - if: env.platform != 'desktop'
+        name: Build to try
+        run: |
+          mkdir -p apps/out
+          made=$(node apps/shell/app.ts main ${{ matrix.app == 'android' && 'android --x86' || 'iphone' }} | tail -1)
+          case "$made" in
+            *.app) ditto -c -k --keepParent "$made" apps/out/main.zip ;;
+            *.apk) cp "$made" apps/out/main.apk ;;
+          esac
+          ls -l apps/out
+      # Before the checks below, which take longer than the build.
+      - if: env.platform != 'desktop'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.app }}
+          retention-days: 3
+          path: apps/out
+      - if: env.platform == 'iphone' && github.event_name != 'pull_request'
         name: Build for a real phone, unsigned
         run: rustup target add aarch64-apple-ios && node apps/shell/app.ts main iphone --device --release
+      - if: env.platform == 'android' && github.event_name != 'pull_request'
+        name: Build for a real phone
+        run: node apps/shell/app.ts main android --release
       - name: Sizes
         run: |
           cd apps
           du -sh target/release/bundle/*/* target/xcode/main/Build/Products/*/*.app 2>/dev/null || true
           ls -l target/release/nbk-main* main/gen/android/app/build/outputs/apk/*/*/*.apk 2>/dev/null || true
-      - if: matrix.platform == 'desktop'
+      - if: env.platform == 'desktop'
         name: Start it and take a picture
         run: |
           app=target/release/nbk-main
           cd apps && mkdir -p picture
+          # Until the page has reached Rust, and a moment more to draw. A cold machine takes its time.
+          export page='for _ in $(seq 60); do grep -q "has a page" said.txt && break; sleep 1; done; sleep 4'
           case "$RUNNER_OS" in
-            macOS) "$app" > said.txt & sleep 15; screencapture -x picture/mac.png; kill $! ;;
-            Linux) xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session bash -c "$app > said.txt & sleep 15; import -window root picture/linux.png; kill \$!" ;;
+            macOS) "$app" > said.txt & sleep 1; eval "$page"; screencapture -x picture/mac.png; kill $! ;;
+            Linux) xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session bash -c "$app > said.txt & sleep 1; $page; import -window root picture/linux.png; kill \$!" ;;
             Windows)
-              "$app.exe" > said.txt & sleep 15
+              "$app.exe" > said.txt & sleep 1; eval "$page"
               # A page is not enough. The app once stood still right after showing one.
               powershell -Command 'if (-not (Get-Process nbk-main).Responding) { Write-Error "the app does not answer any more"; exit 1 }'
               powershell -Command 'Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $s=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $b=New-Object System.Drawing.Bitmap $s.Width,$s.Height; [System.Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); $b.Save("picture\windows.png")'
               kill $! ;;
           esac
           grep 'has a page' said.txt
-      - if: matrix.platform == 'iphone'
+      - if: env.platform == 'iphone'
         name: Start it in a simulator and take a picture
         run: |
           cd apps && mkdir -p picture
@@ -102,27 +133,41 @@ jobs:
           xcrun simctl boot "$id" && xcrun simctl bootstatus "$id"
           xcrun simctl install "$id" target/xcode/main/Build/Products/debug-iphonesimulator/node.black.app
           xcrun simctl launch "$id" black.node.main
-          sleep 40
+          sleep 30
           xcrun simctl io "$id" screenshot picture/iphone.png
+          # The page that tries what the phone plugin does. It ends with "done".
+          SIMCTL_CHILD_NBK_OPEN='nbk-main:/try?all' xcrun simctl launch --terminate-running-process "$id" black.node.main
+          sleep 60
+          xcrun simctl io "$id" screenshot picture/try.png
           # Tauri sends what an app prints to the system log.
           xcrun simctl spawn "$id" log show --last 5m --style compact --predicate 'process == "node.black"' > said.txt
-          grep 'has a page' said.txt
-      - if: always() && matrix.platform != 'android'
+          grep -oE 'try: .*' said.txt || true
+          grep 'has a page' said.txt && grep -q 'try: done' said.txt && ! grep -q 'try: WRONG' said.txt
+      - if: env.platform == 'android'
+        name: Have it try itself in an emulator
+        run: apps/shell/check-android.sh apps/out/main.apk black.node.main nbk-main 36 apps/picture
+      - if: always() && env.platform != 'desktop'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.platform }}-${{ runner.os }}
-          retention-days: 7
+          name: ${{ matrix.app }}-pictures
+          retention-days: 3
+          path: apps/picture
+      - if: always() && env.platform == 'desktop'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.app }}
+          retention-days: 3
           path: |
             apps/picture
             apps/target/release/bundle/dmg/*.dmg
             apps/target/release/bundle/nsis/*.exe
             apps/target/release/bundle/deb/*.deb
             apps/target/release/bundle/appimage/*.AppImage
-      - if: matrix.platform == 'desktop'
+      - if: env.platform == 'desktop'
         name: Format and lint
         working-directory: apps
         run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
-      - if: matrix.platform == 'desktop'
-        name: Test what the desktop app does without a window
+      - if: env.platform == 'desktop'
+        name: Test what the apps do without a window
         working-directory: apps
         run: cargo test -p nbk-desktop -p nbk-shell --locked
