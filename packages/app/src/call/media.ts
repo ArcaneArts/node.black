@@ -65,12 +65,41 @@ const only = (stream: MediaStream): MediaStreamTrack => {
 export const openMicrophone = async (): Promise<MediaStreamTrack> =>
   only(await navigator.mediaDevices.getUserMedia({ audio: { ...wanted('microphone'), echoCancellation: true, noiseSuppression: true, autoGainControl: true } }));
 export const openCamera = async (): Promise<MediaStreamTrack> =>
-  only(await navigator.mediaDevices.getUserMedia({ video: { ...wanted('camera'), facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } }));
+  // Whoever chose one on a phone may want the one on the back.
+  only(await navigator.mediaDevices.getUserMedia({ video: { ...(chosen().camera ? wanted('camera') : { facingMode: 'user' }), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24, max: 30 } } }));
 export async function openScreen(): Promise<MediaStreamTrack> {
   const track = only(await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { max: 15 } }, audio: false }));
   // Sharp letters matter more than smooth movement.
   track.contentHint = 'detail';
   return track;
+}
+
+/** Whether something is heard or seen of it. A phone takes a camera away while
+ * somebody looks at another app, and the microphone during a phone call. It gives
+ * them back by itself. */
+export const works = (track: MediaStreamTrack | null | undefined): boolean => !!track && track.enabled && !track.muted;
+
+/** Keeps the screen of a phone on until the answer is called. A locked phone may
+ * stop everything. */
+export function stayAwake(): () => void {
+  let lock: WakeLockSentinel | undefined;
+  let over = false;
+  const ask = async () => {
+    if (document.visibilityState !== 'visible') return;
+    const got = await navigator.wakeLock.request('screen');
+    if (over) return got.release();
+    lock = got;
+  };
+  // The browser lets go of it whenever the page is out of sight.
+  const again = () => void ask().catch(() => {});
+  if (!('wakeLock' in navigator)) return () => {};
+  again();
+  document.addEventListener('visibilitychange', again);
+  return () => {
+    over = true;
+    document.removeEventListener('visibilitychange', again);
+    void lock?.release().catch(() => {});
+  };
 }
 
 /** Why it did not open, for whoever pressed the button. Nothing if they changed

@@ -7,7 +7,7 @@
 
 import { type CallNow, type Client, type Event, type InCall, newId, nodeOf, Problem, refOf } from '@node-black/client';
 import { say } from '@node-black/ui';
-import { choose, chosen, type Device, openCamera, openMicrophone, openScreen, whyNot } from './media.ts';
+import { choose, chosen, type Device, devices, openCamera, openMicrophone, openScreen, whyNot, works } from './media.ts';
 import { type Line, type Link, Mesh, type Say } from './mesh.ts';
 
 /** How often to say that we are still in it. The server waits 20 seconds. */
@@ -54,6 +54,9 @@ export interface Going {
   relayed: boolean;
   /** The browser waits for somebody to press something before it plays sound. */
   mute: boolean;
+  /** While nobody else is there yet: it rings at theirs, somebody said no, or it
+   * rang for nothing. Nothing if this call does not ring. */
+  alone: 'ringing' | 'declined' | 'unanswered' | undefined;
 }
 
 export type State = { is: 'none' } | { is: 'joining'; ref: string } | ({ is: 'in' } & Going);
@@ -78,6 +81,8 @@ interface Talk {
   answered: number;
   asked: number;
   broke: boolean;
+  /** It rings, or did, and nobody else has been there. */
+  rang: boolean;
   /** Until when somebody who is missing may still come back, and who that is.
    * Whoever has come back and is missing again was sent away, or left. */
   grace: number;
@@ -148,7 +153,7 @@ export class Calling {
         return;
       }
       const talk: Talk = {
-        ref, screen, id: idOf(this.client.me, screen), call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), asked: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
+        ref, screen, id: idOf(this.client.me, screen), call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), asked: Date.now(), broke: false, rang: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
         mesh: new Mesh({
           me: idOf(this.client.me, screen),
           tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to: to.slice(to.indexOf(' ') + 1), values: { ...values } }).catch(() => {}),
@@ -183,8 +188,18 @@ export class Calling {
     // Whoever closes the window is out of it, and not 20 seconds later.
     on(window, 'pagehide', () => this.leave());
     // From Wi-Fi to cable, or awake again.
-    on(window, 'online', () => { talk.mesh.wake(); this.soon(talk, 0); });
-    on(navigator.mediaDevices, 'devicechange', () => this.draw());
+    const moved = () => { talk.mesh.wake(); this.soon(talk, 0); };
+    on(window, 'online', moved);
+    // From Wi-Fi to a phone network, without ever being offline. Not every browser says so.
+    const { connection } = navigator as Navigator & { connection?: EventTarget };
+    if (connection) on(connection, 'change', moved);
+    on(navigator.mediaDevices, 'devicechange', () => void this.plugged(talk));
+    // A phone stops what plays while somebody is in another app.
+    on(document, 'visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      this.soon(talk, 0);
+      for (const player of talk.players.values()) if (player.paused) this.start(talk, player);
+    });
     talk.stops.push(this.client.subscribe('calls', {}, () => {
       const now = this.client.state('calls', {}).data?.find((one) => one.ref === talk.ref);
       if (now?.id === talk.call.id) this.heard(talk, now);
@@ -212,7 +227,7 @@ export class Calling {
       return this.end('This device was asleep, so you are out of the call');
     }
     try {
-      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, by: call.by, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null }, { signal: AbortSignal.timeout(PATIENCE) });
+      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, by: call.by, sound: works(sound), camera: works(camera), sharing: shown !== null }, { signal: AbortSignal.timeout(PATIENCE) });
       if (this.talk !== talk) return;
       talk.relay = joined.relay ?? undefined;
       if (talk.broke) [talk.grace, talk.awaited] = [Date.now() + COMING_BACK, new Set(talk.call.who.map(idIn))];
@@ -252,6 +267,7 @@ export class Calling {
       this.soon(talk, SOON);
     }
     talk.call = call;
+    talk.rang = others.length === 0 && (talk.rang || call.rings !== null);
     talk.mesh.sync(others);
     // We are missing ourselves. It may only have taken too long.
     if (!call.who.some((one) => idIn(one) === talk.id)) this.soon(talk, 0);
@@ -280,15 +296,16 @@ export class Calling {
     const { sound, camera, screen } = talk.mesh.tracks;
     this.play(talk);
     this.set({
-      is: 'in', ref: talk.ref, id: talk.call.id, started: talk.call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: screen !== null, trouble: this.trouble, relayed: talk.relay !== undefined, mute: this.mute,
+      is: 'in', ref: talk.ref, id: talk.call.id, started: talk.call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: screen !== null, trouble: this.trouble ?? (sound?.muted ? 'Something else has the microphone, such as a phone call. The others do not hear you until it is free.' : undefined), relayed: talk.relay !== undefined, mute: this.mute,
+      alone: !talk.rang ? undefined : talk.call.away.length > 0 ? 'declined' : talk.call.rings !== null ? 'ringing' : 'unanswered',
       guests: talk.call.who.map((one): Guest => {
         const id = idIn(one);
         const you = id === talk.id;
         const peer = you ? undefined : talk.mesh.get(id);
         const gets = you ? talk.mine : peer?.gets;
-        const [seen, shown] = you ? [camera !== null, screen !== null] : [one.camera, one.sharing];
+        const [seen, shown] = you ? [works(camera), screen !== null] : [one.camera, one.sharing];
         return {
-          id, user: one.user.id, you, sound: you ? (sound?.enabled ?? false) : one.sound, camera: seen ? gets?.camera : undefined, screen: shown ? gets?.screen : undefined,
+          id, user: one.user.id, you, sound: you ? works(sound) : one.sound, camera: seen ? gets?.camera : undefined, screen: shown ? gets?.screen : undefined,
           speaking: talk.spoke.has(id), link: you ? 'there' : (peer?.link ?? 'coming'),
         };
       }),
@@ -319,12 +336,16 @@ export class Calling {
       if (player.srcObject === sound) continue;
       player.srcObject = sound;
       if (speaker) void player.setSinkId?.(speaker).catch(() => {});
-      player.play().catch((e: unknown) => {
-        if (!(e instanceof DOMException) || e.name !== 'NotAllowedError' || this.talk !== talk) return;
-        this.mute = true;
-        this.draw();
-      });
+      this.start(talk, player);
     }
+  }
+
+  private start(talk: Talk, player: HTMLAudioElement): void {
+    player.play().catch((e: unknown) => {
+      if (!(e instanceof DOMException) || e.name !== 'NotAllowedError' || this.talk !== talk) return;
+      this.mute = true;
+      this.draw();
+    });
   }
 
   /** For a browser that wanted a press before it plays anything. */
@@ -338,12 +359,15 @@ export class Calling {
   private put(line: Line, track: MediaStreamTrack | null): void {
     const { talk } = this;
     if (!talk) return track?.stop();
-    talk.mesh.tracks[line]?.stop();
+    const old = talk.mesh.tracks[line];
+    if (old) old.onended = old.onmute = old.onunmute = null;
+    old?.stop();
     talk.mesh.put(line, track);
+    if (track) track.onmute = track.onunmute = () => { this.soon(talk, 0); this.draw(); };
     if (line === 'sound') {
       talk.meter?.close();
       talk.meter = track ? meterOf(track) : undefined;
-      if (track) track.onended = () => void this.unplugged(talk);
+      if (track) track.onended = () => { if (this.talk?.mesh.tracks.sound === track) void this.unplugged(talk); };
     } else {
       talk.mine[line] = track ? new MediaStream([track]) : undefined;
       // Stopped in the bar of the browser, or taken by another program.
@@ -351,6 +375,19 @@ export class Calling {
     }
     this.soon(talk, 0);
     this.draw();
+  }
+
+  /** Something was plugged in or pulled out. If it is the microphone somebody chose
+   * once, such as that of their headphones, they mean that one. */
+  private async plugged(talk: Talk): Promise<void> {
+    this.draw();
+    const { microphone, speaker } = chosen();
+    const all = await devices();
+    if (this.talk !== talk) return;
+    const there = (kind: Device, id: string | undefined): id is string => all[kind].some((one) => one.id === id);
+    if (there('speaker', speaker)) for (const player of talk.players.values()) void player.setSinkId?.(speaker).catch(() => {});
+    const now = talk.mesh.tracks.sound?.getSettings().deviceId;
+    if (now && now !== microphone && there('microphone', microphone)) await this.pick('microphone', microphone);
   }
 
   /** The microphone was pulled out. There may be another. */
@@ -367,7 +404,8 @@ export class Calling {
     const { talk } = this;
     const track = talk?.mesh.tracks.sound;
     if (!talk) return;
-    if (track) {
+    // One that something else has is asked for again.
+    if (track && !(on && track.muted)) {
       track.enabled = on;
       this.soon(talk, 0);
       return this.draw();
@@ -384,6 +422,11 @@ export class Calling {
 
   private async open(line: Line): Promise<void> {
     const { talk } = this;
+    // A phone ends the one before as soon as another opens. That is not somebody
+    // pulling it out.
+    const old = talk?.mesh.tracks[line];
+    const ended = old?.onended ?? null;
+    if (old) old.onended = null;
     const [name, opens] = ({ sound: ['microphone', openMicrophone], camera: ['camera', openCamera], screen: ['screen', openScreen] } as const)[line];
     try {
       const track = await opens();
@@ -391,6 +434,7 @@ export class Calling {
       if (line === 'sound') this.trouble = undefined;
       this.put(line, track);
     } catch (e) {
+      if (old) old.onended = ended;
       const why = whyNot(e, name);
       if (why && this.talk === talk) say(why);
     }
@@ -437,7 +481,7 @@ export class Calling {
       }
       for (const track of Object.values(talk.mesh.tracks)) {
         if (!track) continue;
-        track.onended = null;
+        track.onended = track.onmute = track.onunmute = null;
         track.stop();
       }
       talk.meter?.close();

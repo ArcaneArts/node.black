@@ -2,15 +2,15 @@
 // says who is talking, the bar that stays, the page with everybody, and ringing.
 
 import { type CallNow, type Client, type Entry, nodeOf, refOf, useAsk, useClient, useGoing, useList, useNode } from '@node-black/client';
-import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Dialog, type Live, Nothing, type Pickable, PickOne, Ringing, Screen, Section, show, Strip, Switch, Text, useClock } from '@node-black/ui';
+import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Dialog, type Live, Nothing, type Pickable, PickOne, Ringing, say, Screen, Section, show, Strip, Switch, Text, useClock } from '@node-black/ui';
 import { Headphones, LogIn, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useOfflineStrip } from '../node-screen.tsx';
 import { go, replace, toPath, toRef, useRoute } from '../route.ts';
 import { useAddress, useKinds } from '../setup.tsx';
 import { type Calling, callingOf, type Going, type State } from './calling.ts';
-import { canShare, cannotCall, chosen, type Device, devices, type Known } from './media.ts';
-import { ringing } from './ring.ts';
+import { canShare, cannotCall, chosen, type Device, devices, type Known, stayAwake } from './media.ts';
+import { mayRing, readyToRing, ringing } from './ring.ts';
 
 /** Where everybody in the call is. */
 export const CALL = '/call';
@@ -47,7 +47,10 @@ export function useCalls(): ReadonlyMap<string, readonly string[]> {
 function join(client: Client, ref: string): void {
   const not = cannotCall();
   if (not) return void show((close) => <Dialog title={not.title} onClose={close}><Text>{not.why}</Text></Dialog>);
-  void callingOf(client).join(ref);
+  const calling = callingOf(client);
+  const state = calling.get();
+  if (state.is !== 'none' && state.ref !== refOf(nodeOf(ref))) say('You left the other call');
+  void calling.join(ref);
 }
 
 const mayStart = (node: Entry): boolean => node.level === 'write' || node.level === 'admin';
@@ -101,13 +104,15 @@ function useCallActs(calling: Calling, now: Going | undefined): Acts {
 
 /** What is not as it should be with somebody, in two words. */
 const wrongWith = (link: Going['guests'][number]['link']): Live | undefined =>
-  (link === 'there' ? undefined : link === 'coming' ? { tone: 'moving', text: 'Connecting' } : { tone: 'trouble', text: 'No connection' });
+  (link === 'there' ? undefined : link === 'weak' ? { tone: 'attention', text: 'Bad connection' } : link === 'coming' ? { tone: 'moving', text: 'Connecting' } : { tone: 'trouble', text: 'No connection' });
 
 function useCallers(now: Going | undefined): readonly Caller[] {
   return useMemo(() => (now?.guests ?? []).map((one): Caller => ({
     id: one.id, who: one.user, you: one.you, speaking: one.speaking, silent: !one.sound, camera: one.camera, screen: one.screen, live: wrongWith(one.link),
   })), [now?.guests]);
 }
+
+const ALONE = { ringing: { tone: 'moving', text: 'Ringing' }, declined: { tone: 'quiet', text: 'Not now, they said' }, unanswered: { tone: 'quiet', text: 'No answer' } } as const satisfies Record<string, Live>;
 
 /** What matters most right now, for the line in the bar. */
 function useNews(now: Going | undefined): Live | undefined {
@@ -120,6 +125,9 @@ function useNews(now: Going | undefined): Live | undefined {
   if (!online) return { tone: 'attention', text: 'No server. The call goes on.' };
   if (now.guests.some((one) => one.link === 'coming')) return { tone: 'moving', text: 'Connecting' };
   if (now.trouble) return { tone: 'attention', text: 'Nobody hears you' };
+  if (now.alone) return ALONE[now.alone];
+  const weak = now.guests.find((one) => one.link === 'weak');
+  if (weak) return { tone: 'attention', text: `Bad connection to ${nameOf(weak.user)}` };
   const shows = now.guests.find((one) => one.screen && !one.you);
   return shows && { tone: 'someone', text: `${nameOf(shows.user)} shows a screen` };
 }
@@ -162,6 +170,9 @@ export function CallPage() {
   if (to && to !== home) setHome(to);
   // Pressing the bar is a press, which is all that the browser wanted.
   useEffect(() => { if (now?.mute) calling.hearThem(); }, [calling, now?.mute]);
+  // Somebody looks at it, and presses nothing.
+  const going = now !== undefined;
+  useEffect(() => (going ? stayAwake() : undefined), [going]);
   // It is over, so there is nothing to see here any more.
   useEffect(() => { if (home && !now) replace(home); }, [home, now]);
   if (!now) return <Screen title="Call"><Nothing title="You are in no call" icon={Headphones}>Open a channel or a conversation, and press the button with the headphones.</Nothing></Screen>;
@@ -229,14 +240,16 @@ export function RingingCalls() {
   const next = all[0];
   const { data: node } = useNode(next?.ref ?? null);
   const { data: settings } = useAsk('get_notice_settings', next ? {} : null);
+  const other = useNameAt(state.is === 'none' ? null : state.ref);
+  useEffect(readyToRing, []);
   // The one who hears it last might be offline by then.
   useEffect(() => {
     if (!next?.rings) return;
     const timer = setTimeout(() => later((n) => n + 1), Math.max(0, next.rings - now()) + 50);
     return () => clearTimeout(timer);
   }, [next?.id, next?.rings, now]);
-  const quiet = settings ? isQuiet(settings, now()) : true;
-  const aloud = next !== undefined && !quiet && state.is === 'none';
+  const on = next && [next.ref, ...(node?.above.map((one) => one.ref) ?? [])];
+  const aloud = on !== undefined && settings !== undefined && state.is === 'none' && mayRing(settings, on, now());
   useEffect(() => (aloud ? ringing() : undefined), [aloud, next?.id]);
   if (!next) return null;
   const decline = () => void client.wire.run('leave_call', { ref: next.ref, screen: null }).catch(() => {});
@@ -244,17 +257,8 @@ export function RingingCalls() {
   const several = node !== undefined && node.name.includes(',');
   return (
     <Ringing
-      who={next.by} name={several ? node.name : undefined} onDecline={decline}
+      who={next.by} name={several ? node.name : undefined} note={state.is === 'none' ? undefined : `Answering leaves the call in ${other}`} onDecline={decline}
       onAnswer={() => { join(client, next.ref); go(toRef(next.ref)); }}
     />
   );
-}
-
-/** Whether somebody wants no sound now. */
-function isQuiet({ hours, until }: { hours: { from: number; to: number } | null; until: number | null }, now: number): boolean {
-  if (until !== null && until > now) return true;
-  if (!hours) return false;
-  const at = new Date(now);
-  const minute = at.getHours() * 60 + at.getMinutes();
-  return hours.from <= hours.to ? minute >= hours.from && minute < hours.to : minute >= hours.from || minute < hours.to;
 }

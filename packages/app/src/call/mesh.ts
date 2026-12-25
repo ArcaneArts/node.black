@@ -19,8 +19,9 @@ export type Say =
   /** For the one that leads: it broke for me, start again. */
   | { is: 'again' };
 
-/** On its way, there, or tried for a while without luck. It goes on trying. */
-export type Link = 'coming' | 'there' | 'lost';
+/** On its way, there, there with much of it lost on the way, or tried for a while
+ * without luck. It goes on trying. */
+export type Link = 'coming' | 'there' | 'weak' | 'lost';
 
 export const LINES = ['sound', 'camera', 'screen'] as const;
 export type Line = (typeof LINES)[number];
@@ -35,6 +36,12 @@ const HICCUP = 2500;
 const UNHEARD = 3000;
 /** After this somebody should know that it does not work. */
 const LOST = 15_000;
+/** How often to look at how good a connection is, in seconds. */
+const LOOKS = 3;
+/** From here on words go missing: this much of the sound is lost, or it takes this
+ * many seconds there and back. */
+const LOSSY = 0.1;
+const SLOW = 1;
 /** Candidates that are found in this time go together. */
 const GATHER = 60;
 
@@ -68,6 +75,11 @@ class Peer {
   private down = Date.now();
   private tried = Date.now();
   private told = 0;
+  /** What of their sound was lost and what arrived, up to the last look. */
+  private counted = { lost: 0, got: 0 };
+  /** How many looks in a row were bad. One is over before anybody has read it. */
+  private bad = 0;
+  private looks = 0;
   private early: { round: number; all: readonly RTCIceCandidateInit[] }[] = [];
   private found: RTCIceCandidateInit[] = [];
   private gathering: ReturnType<typeof setTimeout> | undefined;
@@ -100,6 +112,7 @@ class Peer {
     const pc = new RTCPeerConnection(this.mesh.options.config());
     this.pc = pc;
     [this.round, this.n, this.was, this.restarts, this.tried] = [round, 0, false, 0, Date.now()];
+    [this.counted, this.bad] = [{ lost: 0, got: 0 }, 0];
     pc.onicecandidate = ({ candidate }) => {
       if (pc !== this.pc || !candidate) return;
       this.found.push(candidate.toJSON());
@@ -138,10 +151,27 @@ class Peer {
   }
 
   private judge(now: number): void {
-    const link: Link = this.connected ? 'there' : now - this.down > LOST ? 'lost' : 'coming';
+    const link: Link = this.connected ? (this.bad > 1 ? 'weak' : 'there') : now - this.down > LOST ? 'lost' : 'coming';
     if (link === this.link) return;
     this.link = link;
     this.mesh.options.changed();
+  }
+
+  /** How much of what they send arrives, and how fast. */
+  private async measure(): Promise<void> {
+    const { pc } = this;
+    if (!pc) return;
+    let [lost, got, late] = [0, 0, 0];
+    for (const one of (await pc.getStats()).values() as Iterable<{ type: string; kind?: string; packetsLost?: number; packetsReceived?: number; nominated?: boolean; state?: string; currentRoundTripTime?: number }>) {
+      if (one.type === 'inbound-rtp' && one.kind === 'audio') [lost, got] = [one.packetsLost ?? 0, one.packetsReceived ?? 0];
+      if (one.type === 'candidate-pair' && one.nominated && one.state === 'succeeded') late = one.currentRoundTripTime ?? 0;
+    }
+    if (pc !== this.pc) return;
+    const gone = Math.max(0, lost - this.counted.lost);
+    const all = gone + Math.max(0, got - this.counted.got);
+    this.counted = { lost, got };
+    this.bad = late > SLOW || (all > 20 && gone / all > LOSSY) ? this.bad + 1 : 0;
+    this.judge(Date.now());
   }
 
   /** A new connection from nothing. Only the one that leads. */
@@ -253,7 +283,11 @@ class Peer {
   /** Once a second. */
   tick(now: number): void {
     this.judge(now);
-    if (this.connected) return;
+    if (this.connected) {
+      this.looks += 1;
+      if (this.looks % LOOKS === 0) void this.measure().catch(() => {});
+      return;
+    }
     if (!this.heard) return this.say({ is: 'hello' });
     const { pc } = this;
     if (pc?.connectionState === 'disconnected' && this.was && now - this.down < HICCUP) return;

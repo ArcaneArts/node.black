@@ -104,8 +104,10 @@ function Moving({ of, mirrored = false }: { of: MediaStream; mirrored?: boolean 
     void video.play().catch(() => {});
     return () => { video.srcObject = null; };
   }, [of]);
+  // Only what looks at them is a mirror, and not the one on the back of a phone.
+  const back = of.getVideoTracks()[0]?.getSettings().facingMode === 'environment';
   // The sound comes another way, so that it goes on without this page.
-  return <video ref={at} autoPlay playsInline muted data-mirrored={mirrored || undefined} />;
+  return <video ref={at} autoPlay playsInline muted data-mirrored={(mirrored && !back) || undefined} />;
 }
 
 interface Tile {
@@ -167,19 +169,27 @@ export function CallControls({ acts, leave, children }: { acts: Acts; leave: Onc
 
 /** Somebody calls. It stands above everything until it is answered, declined or
  * stops by itself. */
-export function Ringing({ who, name, onAnswer, onDecline }: {
+export function Ringing({ who, name, note, onAnswer, onDecline }: {
   who: string;
   /** Where, if that is not only them. */
   name?: string | undefined;
+  /** What answering does besides, such as leaving another call. */
+  note?: string | undefined;
   onAnswer: () => void;
   onDecline: () => void;
 }) {
   const { person } = useHost();
   const said = `${person(who).name} is calling`;
+  // Somebody who looks at another tab sees only this.
+  useEffect(() => {
+    const before = document.title;
+    document.title = said;
+    return () => { if (document.title === said) document.title = before; };
+  }, [said]);
   return (
     <div className="nb-ringing nb-glass" role="alertdialog" aria-label={said}>
       <span className="nb-ringing-face"><FaceAt who={who} px={40} /></span>
-      <span className="nb-ringing-who"><b>{said}</b>{name && <small>{name}</small>}</span>
+      <span className="nb-ringing-who"><b>{said}</b>{name && <small>{name}</small>}{note && <small>{note}</small>}</span>
       <Act do={{ label: 'Decline', icon: X, does: onDecline }} />
       <Act main do={{ label: 'Answer', icon: Phone, does: onAnswer }} />
     </div>
