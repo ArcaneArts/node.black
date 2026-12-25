@@ -2742,6 +2742,8 @@ dependencies = [
  "nbk-live",
  "p256",
  "percent-encoding",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -2753,6 +2755,7 @@ dependencies = [
  "url",
  "uuid",
  "webauthn-rs",
+ "webpki-roots",
 ]
 
 [[package]]
