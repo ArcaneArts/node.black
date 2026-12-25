@@ -947,6 +947,88 @@ async fn a_device_changes_records_and_not_actions() {
     assert_eq!(rig.records("event"), before);
 }
 
+/// A device sends records and uses no action, so these rules hold there too.
+#[tokio::test]
+async fn nobody_speaks_for_somebody_else() {
+    let rig = calendar().await;
+    let id = add(&rig, weekly()).await;
+    act(
+        &rig,
+        "invite",
+        Some(&id),
+        json!({ "guests": ["pat@example.org", "lee"] }),
+    )
+    .await;
+    let before = |kind: &str| rig.records(kind);
+    let (events, letters) = (before("event"), before("letter"));
+
+    // Dana has Write, and is not Sam.
+    let letter = Record {
+        id: "forged".into(),
+        ..letters[0].clone()
+    };
+    let changed = letters[0].clone().with("to", vec!["mallory@example.net"]);
+    let theirs = Record {
+        id: "forged".into(),
+        ..events[0].clone()
+    };
+    let said = Record::new("answer", "forged")
+        .with("event", id.as_str())
+        .with("user", "lee")
+        .with("answer", "yes");
+    let taken = Record::new("event", &id).with("by", "lee");
+    for wrong in [
+        Change::Put(letter),
+        Change::Put(changed),
+        Change::Put(theirs),
+        Change::Put(said),
+        Change::Patch(taken),
+        Change::Put(Record::new("feed", "feed").with("every", 6)),
+    ] {
+        let told = format!("{wrong:?}");
+        assert!(rig.from_device_of("dana", wrong).await.is_err(), "{told}");
+    }
+    assert_eq!((before("event"), before("letter")), (events, letters));
+    assert!(before("feed").is_empty() && before("answer").is_empty());
+
+    // What is one's own still works, and so does splitting what Sam made.
+    let own = Record::new("answer", "dana")
+        .with("event", id.as_str())
+        .with("user", "dana")
+        .with("answer", "yes");
+    rig.from_device_of("dana", Change::Put(own)).await.unwrap();
+    let later = json!({ "key": "20270105", "which": "later", "start": "2027-01-06T10:00" });
+    rig.act_as("dana", Level::Write, "move", Some(&id), later)
+        .await
+        .unwrap();
+    assert!(before("event").iter().all(|e| e.text("by") == "sam"));
+
+    // Only an Admin decides what it follows, also when that is there already.
+    let follow = json!({ "address": "https://example.com/x.ics" });
+    let other = calendar().await;
+    other
+        .act_as("sam", Level::Admin, "subscribe", None, follow)
+        .await
+        .unwrap();
+    let gone = Change::Remove {
+        kind: "feed".into(),
+        id: "feed".into(),
+    };
+    let often = Change::Patch(Record::new("feed", "feed").with("every", 1));
+    for wrong in [gone, often] {
+        let e = other.from_device_of("dana", wrong).await.unwrap_err();
+        assert!(
+            matches!(
+                e,
+                Error::NoAccess {
+                    needs: Level::Admin
+                }
+            ),
+            "{e}"
+        );
+    }
+}
+
 fn answer(status: u16, body: &str) -> Answer {
     Answer {
         status,

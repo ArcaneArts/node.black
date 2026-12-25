@@ -46,6 +46,59 @@ pub struct Calendars {
     files: Files,
 }
 
+/// What somebody may not say or do with a record, also when a device sends it and
+/// no action was used.
+async fn honest(cx: &Cx, me: &str, edit: &Edit, edits: &[Edit]) -> Result<()> {
+    let was = |field: &str| edit.before.as_ref().map_or("", |b| b.text(field));
+    let kind = edit.record().map_or("", |r| r.kind.as_str());
+    // Nobody can add anything to a calendar that follows another one, so whoever
+    // decides that decides for everybody.
+    if kind == "feed" && cx.caller.level < Level::Admin {
+        return Err(Error::NoAccess {
+            needs: Level::Admin,
+        });
+    }
+    let Some(after) = &edit.after else {
+        return Ok(());
+    };
+    let not_me = |field: &str| !after.text(field).is_empty() && after.text(field) != me;
+    match kind {
+        // It goes out from the inbox of whoever it says it is from.
+        "letter" => honestly(!not_me("by"), "by"),
+        // Somebody without access answers with a file, and whoever made the event
+        // takes it in.
+        "answer" if not_me("user") && after.text("answer") != was("answer") => {
+            let mine = made_by(cx, after.text("event"), me, edits).await?;
+            honestly(mine, "user")
+        }
+        // A later part of a series was made by whoever made the series.
+        "event" if not_me("by") && after.text("by") != was("by") => {
+            let part = made_by(cx, after.text("series"), after.text("by"), edits).await?;
+            honestly(part, "by")
+        }
+        _ => Ok(()),
+    }
+}
+
+fn honestly(it_is: bool, field: &str) -> Result<()> {
+    it_is
+        .then_some(())
+        .ok_or_else(|| Error::bad_input(field, "must be you"))
+}
+
+/// Whether somebody made an event, before or in this same step.
+async fn made_by(cx: &Cx, event: &str, user: &str, edits: &[Edit]) -> Result<bool> {
+    let theirs = |r: &Record| r.kind == "event" && r.id == event && r.text("by") == user;
+    if event.is_empty() {
+        return Ok(false);
+    }
+    // What was there counts, so that nobody first makes it theirs.
+    match cx.find("event", event).await? {
+        Some(there) => Ok(theirs(&there)),
+        None => Ok(edits.iter().filter_map(|e| e.after.as_ref()).any(theirs)),
+    }
+}
+
 /// How to take a file apart.
 #[derive(Debug, Clone, Default)]
 struct Files(Option<Apart>);
@@ -213,6 +266,11 @@ impl Driver for Calendars {
                 "event",
                 "comes from another calendar, and can only be changed there",
             ));
+        }
+        if let Some(me) = &cx.caller.user {
+            for edit in edits {
+                honest(cx, me, edit, edits).await?;
+            }
         }
         for record in edits.iter().filter_map(|e| e.after.as_ref()) {
             for field in ["title", "place", "notes", "url"] {
