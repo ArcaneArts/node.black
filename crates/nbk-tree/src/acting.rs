@@ -319,6 +319,12 @@ impl Inner {
                 let needs = def.needs;
                 return Err(Error::NoAccess { needs });
             }
+            if def.looks_around && me.looking {
+                // One that looks at one that looks would never end.
+                let why = format!("{} while looking around", def.id);
+                return Err(Error::unsupported(why));
+            }
+            eyes.may_look(def.looks_around);
             let mut call = Call {
                 action: ask.action.clone(),
                 input: self.input(me, &def.input, ask.input.clone(), eyes)?,
@@ -358,6 +364,10 @@ impl Inner {
             let act = known.driver.act(cx, &call);
             let outcome = work.ask(self.patience_with(known), &kind.name, act)?;
             let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
+            if def.looks_around && changes_something(&vetted) {
+                let why = format!("{} looks around, and may only reply", def.id);
+                return Err(Error::broken(why));
+            }
             Ok(Vetted {
                 undo: def.undo.clone(),
                 ..vetted

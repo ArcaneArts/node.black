@@ -178,6 +178,21 @@ impl Inner {
         self.run_as(&me, request, bytes, work)
     }
 
+    /// The same for a driver that looks around for somebody. It gets what they
+    /// can open, and nothing changes.
+    pub(crate) fn look_for(&self, caller: &Caller, op: Op, work: &Work) -> Result<Answer> {
+        let looks = op.about().does == Does::Looks && op.about().body != Body::Events;
+        if !looks && !matches!(op, Op::Call(_)) {
+            let why = format!("{} while looking around", op.about().id);
+            return Err(Error::unsupported(why));
+        }
+        let me = Me {
+            looking: true,
+            ..self.me(caller)?
+        };
+        self.run_as(&me, Request::from(op), None, work)
+    }
+
     fn run_as(
         &self,
         me: &Me,

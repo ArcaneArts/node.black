@@ -245,6 +245,11 @@ pub struct ActionDef {
     /// Whether it may wait until a device is online again.
     #[serde(default)]
     pub can_wait: bool,
+    /// Whether it looks around in other nodes as whoever uses it, with
+    /// [`Cx::look`](crate::Cx::look). Then it may only reply. What somebody can
+    /// open must not end up in a node that others can open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks_around: bool,
 }
 
 /// Whether an action can be taken back.
@@ -459,6 +464,11 @@ impl ActionDef {
     pub fn undone_by_driver(mut self) -> Self {
         self.undo = Undo::Driver;
         self.can_wait = false;
+        self
+    }
+    /// Looks around in other nodes as whoever uses it, and only replies.
+    pub fn looks_around(mut self) -> Self {
+        self.looks_around = true;
         self
     }
     /// Has to happen while the device is connected.

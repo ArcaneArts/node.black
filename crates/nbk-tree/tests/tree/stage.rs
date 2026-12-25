@@ -39,6 +39,7 @@ fn open(
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
             Arc::new(crate::beside::Copied),
+            Arc::new(crate::around::Around),
             Arc::new(crate::outside::Phones),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),

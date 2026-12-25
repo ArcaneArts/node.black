@@ -47,6 +47,12 @@ export type ActionDef = {
   id: string;
   /** What it asks for. */
   input: FieldDef[];
+  /**
+   * Whether it looks around in other nodes as whoever uses it, with
+   * `Cx::look`. Then it may only reply. What somebody can
+   * open must not end up in a node that others can open.
+   */
+  looks_around?: boolean | undefined;
   /** The words on the button. */
   name: string;
   /**
