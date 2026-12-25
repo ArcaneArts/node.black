@@ -206,6 +206,15 @@ fn wrong() -> Fail {
     Fail::with(error, StatusCode::UNAUTHORIZED)
 }
 
+/// A code nobody knows is a sign-in that failed, for the core. For whoever opens
+/// an old link, "you have to sign in" would make no sense.
+fn old_invitation(e: Error) -> Error {
+    match e {
+        Error::SignedOut => Error::not_found("this invitation"),
+        other => other,
+    }
+}
+
 impl Visit {
     fn headers(&self) -> &HeaderMap {
         &self.parts.headers
@@ -290,7 +299,8 @@ impl Visit {
         let counted = [Who::From(self.from)];
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
-        let user = self.door.accounts.invited(code.reveal()).await?;
+        let user = self.door.accounts.invited(code.reveal()).await;
+        let user = user.map_err(old_invitation)?;
         self.door.guard.was_right(&counted);
         Ok(user)
     }
@@ -409,7 +419,8 @@ impl Visit {
         let user = self.invited(&it.code).await?;
         let hash = self.door.passwords.hash(it.password.reveal()).await?;
         self.keep(&user.id, PASSWORD, &hash).await?;
-        let user = self.door.accounts.accept(it.code.reveal()).await?;
+        let user = self.door.accounts.accept(it.code.reveal()).await;
+        let user = user.map_err(old_invitation)?;
         self.let_in(user, it.app).await
     }
 
@@ -534,7 +545,8 @@ impl Visit {
         }
         match &it.code {
             Some(code) => {
-                let user = self.door.accounts.accept(code.reveal()).await?;
+                let user = self.door.accounts.accept(code.reveal()).await;
+                let user = user.map_err(old_invitation)?;
                 self.let_in(user, None).await
             }
             None => Ok(ok(&json!({"id": id}))),
