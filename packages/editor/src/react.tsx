@@ -13,6 +13,8 @@ export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' |
   /** Changing this opens the file anew. A new `file` alone is somebody else's change to the same one. */
   id: string;
   onChange?: (editor: Editor) => void;
+  /** Words from somebody else came in. */
+  onTheirs?: (editor: Editor) => void;
   /** Draws a node inside a page. */
   Card?: ComponentType<{ address: string; words: string }>;
   ref?: Ref<Editor>;
@@ -46,13 +48,13 @@ interface Drawn {
 let next = 0;
 const NONE: readonly Talk[] = [];
 
-export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive, was, talks = NONE, chosenTalk = null, onTalk, onQuote }: TextEditorProps) {
+export function TextEditor({ file, id, show, locked = false, onChange, onTheirs, onSave, Card, ref, onReady, focus = false, live, onLive, was, talks = NONE, chosenTalk = null, onTalk, onQuote }: TextEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [cards, setCards] = useState<Drawn[]>([]);
   // The editor is made once for a file, so it asks for these when it needs them.
-  const latest = useRef({ show, onChange, onSave, onLive, onTalk, onQuote });
-  latest.current = { show, onChange, onSave, onLive, onTalk, onQuote };
+  const latest = useRef({ show, onChange, onTheirs, onSave, onLive, onTalk, onQuote });
+  latest.current = { show, onChange, onTheirs, onSave, onLive, onTalk, onQuote };
   /** What the server says about writing. */
   const [barred, setBarred] = useState(false);
 
@@ -65,6 +67,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
     let made: Editor | null = null;
     let shared: Live | null = null;
     let here = true;
+    setBarred(false);
     const store = live?.keep && alone(live.keep, id);
     const make = (kept: string | null) => {
       if (!here) return;
@@ -92,6 +95,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
           },
         },
         onChange: () => latest.current.onChange?.(editor),
+        onTheirs: () => latest.current.onTheirs?.(editor),
         onSave: () => latest.current.onSave?.(),
         talking: () => latest.current,
         extra: [begun ? begun.extension : [], was !== undefined && options.kind === 'page' ? changedSince(openText(was).text) : []],

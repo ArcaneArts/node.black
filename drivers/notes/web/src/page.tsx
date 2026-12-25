@@ -12,13 +12,19 @@ import { useNaming } from './naming.ts';
 /** What leads here, from other notes and from anywhere else. */
 function Linked({ node }: { node: Entry }) {
   const { items } = useList('backlinks', { ref: node.ref, limit: 100 });
+  // One line for each place, however often it leads here, the latest first. What
+  // is in the trash is only there for whoever may put it back.
+  const from = useMemo(() => {
+    const places = new Map(items.filter(({ entry }) => !entry.trashed).map((one) => [one.entry.ref, one]));
+    return [...places.values()].sort((a, b) => (b.entry.changed ?? 0) - (a.entry.changed ?? 0));
+  }, [items]);
   const { leadOf } = useKinds();
   const { ago } = useWords();
   const way = useWay();
-  if (items.length === 0) return null;
+  if (from.length === 0) return null;
   return (
     <Section title="Linked from" quiet>
-      <List label="Linked from" rows={items.map(({ ref, entry }) => ({ id: ref, name: titleOf(entry.name), note: [entry.above.at(-1)?.name, entry.changed && ago(entry.changed)].filter(Boolean).join(', '), to: way(ref, entry.kind), ...leadOf(entry) }))} />
+      <List label="Linked from" rows={from.map(({ ref, entry }) => ({ id: ref, name: titleOf(entry.name), note: [entry.above.at(-1)?.name, entry.changed && ago(entry.changed)].filter(Boolean).join(', '), to: way(ref, entry.kind), ...leadOf(entry) }))} />
     </Section>
   );
 }
