@@ -22,6 +22,9 @@ pub(crate) enum Reader {
 impl Reader {
     /// What a file is, from its beginning.
     pub async fn kind(&self, start: &[u8], name: &str) -> Result<Kind> {
+        if let Some(kind) = kind::at_a_glance(start, name) {
+            return Ok(kind);
+        }
         // A zip says what it is at its end, so it takes all of it.
         match self {
             Self::Here => kind::of(Cursor::new(start), name),
