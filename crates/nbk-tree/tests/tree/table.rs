@@ -74,12 +74,18 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "ref": "/shared/inner/page.txt", "text": format!("{n}") }),
         ),
         ("upload", Anybody, json!({})),
+        (
+            "upload_part",
+            Anybody,
+            json!({ "hash": "0".repeat(64), "bytes": 1 }),
+        ),
         ("get_record", Read, json!({ "ref": thing })),
         (
             "query",
             Read,
             json!({ "ref": list, "query": { "kind": "thing" } }),
         ),
+        ("record_changes", Read, json!({ "ref": list, "after": 0 })),
         (
             "tally",
             Read,

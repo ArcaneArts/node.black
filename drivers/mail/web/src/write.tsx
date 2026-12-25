@@ -161,7 +161,7 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
   const senders = identities.map((one) => ({ id: String(one.fields.address), name: typeof one.fields.name === 'string' ? `${one.fields.name} <${String(one.fields.address)}>` : String(one.fields.address) }));
   return (
     <Paper
-      key={draft.id} value={draft.text} onChange={(text) => setDraft((was) => ({ ...was, text }))} as={as} onSize={onSize} onSend={() => void send()} onClose={onClose}
+      key={draft.id} value={draft.text} onChange={(text) => setDraft((was) => ({ ...was, text }))} as={as} onSize={onSize} onSend={() => void send()} onClose={onClose} answers={draft.answers !== undefined}
       senders={senders} suggest={suggest} files={draft.files} onFiles={add} onNoFile={(id) => setDraft((was) => ({ ...was, files: was.files.filter((one) => one.id !== id) }))}
       more={more} state={state} busy={busy}
       quoted={old && <Framed page={{ text: String(old.fields.start ?? ''), html: textPage(`${personOf(String(old.fields.name ?? '')).name}:\n${String(old.fields.start ?? '')}…`) }} label="What it answers" />}

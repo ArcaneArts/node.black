@@ -21,14 +21,15 @@ impl Place {
 }
 
 impl Inner {
-    pub fn trash(&self, by: &By, at: &Found) -> Result<Done> {
+    pub fn trash(&self, by: &By, at: &Found, base: Option<Rev>) -> Result<Done> {
         at.whole()?;
         if at.place.is_fixed() {
             let why = format!("{} has to stay where it is", at.place.name);
             return Err(Error::refused(why));
         }
         if at.place.trashed.is_none() {
-            self.edit(&at.place, by, at.entry.rev, To::Trashed(true))?;
+            let base = base.unwrap_or(at.entry.rev);
+            self.edit(&at.place, by, base, To::Trashed(true))?;
         }
         Ok(Done {})
     }
@@ -68,11 +69,16 @@ impl Inner {
         }
     }
 
-    /// An entry that says who put it in the trash.
-    fn trashed_entry(&self, me: &Me, place: &Place, stored: &Stored) -> Result<Entry> {
+    /// An entry that says who put it in the trash, if it is there. Whatever is in
+    /// a folder went there with it.
+    pub fn trashed_entry(&self, me: &Me, place: &Place, stored: &Stored) -> Result<Entry> {
         let mut entry = self.entry(me, place, stored);
-        if let Some(at) = stored.trashed {
-            let changes = self.storage.changes_of(&stored.id, None, 50);
+        if entry.level.is_none() {
+            return Ok(entry);
+        }
+        if let Some(thrown) = place.in_trash() {
+            let at = thrown.trashed.unwrap_or_default();
+            let changes = self.storage.changes_of(thrown.id.as_str(), None, 50);
             let changes = changes.map_err(|e| self.wrong(e))?;
             let it = changes.iter().find(|change| change.what == "trashed");
             let by = it.map_or(&stored.changed_by, |change| &change.by);

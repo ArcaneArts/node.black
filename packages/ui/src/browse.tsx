@@ -20,6 +20,8 @@ export interface Thing extends Lead {
   live?: Live | undefined;
   /** The second line, on a phone and in a list with `lines={2}`. */
   note?: ReactNode;
+  /** How it begins, between the name and the note, with `lines={3}`. */
+  start?: string | undefined;
   sync?: Sync | undefined;
   /** A large picture, for `as="pictures"`. */
   cover?: ReactNode;
@@ -57,8 +59,9 @@ export interface BrowseProps<T> {
   /** `pictures` for things people know by sight. */
   as?: 'rows' | 'pictures';
   /** Two lines for each row, for a list beside a page or where the second line
-   * matters, such as mail. Always so on a phone. */
-  lines?: 1 | 2;
+   * matters. Always so on a phone. Three where how something begins helps to
+   * decide, such as mail. */
+  lines?: 1 | 2 | 3;
   /** Everything that can be done to one: menu, keys and swipes. */
   acts?: Acts<T>;
   /** The same for several at once. With it, several can be marked. */
@@ -86,6 +89,8 @@ export interface BrowseProps<T> {
 type Line<T> = { head: string } | { one: T; thing: Thing; level: number; place: number; of: number };
 const WIDE = { number: 68, short: 104, normal: 148, long: 236 } as const;
 const GAP = 14;
+/** Of a heading, and of one at the top, which needs no room above it. */
+const [HEAD, FIRST] = [44, 30];
 
 /** Many things, as a list, a tree or pictures. Only what is in view is drawn,
  * so 50,000 cost the same as fifty. */
@@ -124,11 +129,19 @@ export function Browse<T>(props: BrowseProps<T>) {
   }, [things, draw, group, tree, open, inside, pictures]);
 
   // How the lines are laid out.
-  const two = !pictures && (phone || props.lines === 2);
+  const three = !pictures && props.lines === 3;
+  const two = !pictures && (phone || three || props.lines === 2);
   const across = pictures ? Math.max(2, Math.floor((width + 10) / 200)) : 1;
   const tile = { w: (width - 10 * (across - 1)) / across, h: ((width - 10 * (across - 1)) / across) * 0.75 };
-  const height = pictures ? tile.h + 10 : phone ? 60 : two ? 54 : 36;
-  const view = useLines(box, height);
+  const height = pictures ? tile.h + 10 : (phone ? 60 : two ? 54 : 36) + (three ? 18 : 0);
+  const tops = useMemo(() => {
+    if (pictures || !group) return undefined;
+    const out = new Float64Array(lines.length + 1);
+    lines.forEach((line, i) => { out[i + 1] = (out[i] ?? 0) + (!('head' in line) ? height : i === 0 ? FIRST : HEAD); });
+    return out;
+  }, [lines, height, pictures, group !== undefined]);
+  const topOf = (i: number): number => tops?.[i] ?? Math.floor(i / across) * height;
+  const view = useLines(box, height, tops);
   const from = view.from * across;
   const shown = pictures && width === 0 ? [] : lines.slice(from, view.to * across);
 
@@ -155,12 +168,12 @@ export function Browse<T>(props: BrowseProps<T>) {
     const line = lines[i];
     if (!line || 'head' in line) return;
     choose(line.one, line.thing.id);
-    showLine(box.current, Math.floor(i / across), height);
+    showLine(box.current, topOf(i), height);
     return i;
   };
   const ready = pictures ? width > 0 : true;
   useEffect(() => {
-    if (ready && index >= 0) showLine(box.current, Math.floor(index / across), height);
+    if (ready && index >= 0) showLine(box.current, topOf(index), height);
   }, [ready]);
   useEffect(() => {
     if (onEnd && view.to * across >= lines.length - 20) onEnd();
@@ -251,15 +264,15 @@ export function Browse<T>(props: BrowseProps<T>) {
     if (finger || !looks || !roomy) onOpen(line.one);
   };
 
-  const shared = { acts, phone, two, kept, grid, hasSync, hasMenu, tree, looks: looks && roomy, swipe: props.swipe, onOpen, onOpenInside };
+  const shared = { acts, phone, two, three, kept, grid, hasSync, hasMenu, tree, looks: looks && roomy, swipe: props.swipe, onOpen, onOpenInside };
   const cell = (line: Line<T>, i: number) => {
-    if ('head' in line) return <h2 key={`head-${line.head}-${i}`} className="nb-browse-head" style={{ top: i * height, height }}>{line.head}</h2>;
+    if ('head' in line) return <h2 key={`head-${line.head}-${i}`} className="nb-browse-head" style={{ top: topOf(i), height: i === 0 ? FIRST : HEAD }}>{line.head}</h2>;
     const { id } = line.thing;
     const state = { chosen: at === id, marked: marked.has(id), menu: menuOn === id, open: open?.has(id) ?? false };
     const does = { onPress: (e: MouseEvent) => press(line, i, e), onMenu: (spot: At) => menuAt(line, spot), ids: () => (marked.has(id) ? [...marked] : [id]) };
     return pictures
       ? <Tile key={id} {...shared} {...state} {...does} line={line} place={{ width: tile.w, height: tile.h, top: Math.floor(i / across) * height, left: (i % across) * (tile.w + 10) }} />
-      : <RowOf key={id} {...shared} {...state} {...does} line={line} top={i * height} height={height} index={i} />;
+      : <RowOf key={id} {...shared} {...state} {...does} line={line} top={topOf(i)} height={height} index={i} />;
   };
   const activeId = index >= 0 && at !== null ? `nb-${at}` : undefined;
 
@@ -299,7 +312,7 @@ export function Browse<T>(props: BrowseProps<T>) {
           {hasMenu && <span role="columnheader" aria-label="More" />}
         </div>
       )}
-      <div ref={box} className="nb-rows" role="rowgroup" style={{ height: height * lines.length }}>
+      <div ref={box} className="nb-rows" role="rowgroup" style={{ height: topOf(lines.length) }}>
         {shown.map((line, i) => cell(line, from + i))}
       </div>
     </div>
@@ -341,6 +354,7 @@ interface RowProps<T> extends CellProps<T> {
   index: number;
   phone: boolean;
   two: boolean;
+  three: boolean;
   tree: boolean;
   kept: readonly Column<T>[];
   grid: string;
@@ -350,7 +364,7 @@ interface RowProps<T> extends CellProps<T> {
   onOpenInside: BrowseProps<T>['onOpenInside'];
 }
 
-function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMenu, ids, onOpen, top, height, index, phone, two, tree, kept, grid, hasSync, hasMenu, swipe, onOpenInside }: RowProps<T>) {
+function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMenu, ids, onOpen, top, height, index, phone, two, three, tree, kept, grid, hasSync, hasMenu, swipe, onOpenInside }: RowProps<T>) {
   const { one, thing, level } = line;
   const drops = useDrops();
   const naming = useNaming(thing.id, 'row');
@@ -396,6 +410,7 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
           {naming ? <Naming name={thing.name} {...naming} /> : (
             <span className="nb-browse-label">
               <b style={grows(thing.id)} title={thing.name.length > 40 ? thing.name : undefined}>{thing.name}</b>
+              {three && <small>{thing.start}</small>}
               {two && <small>{thing.live ? <Status live={thing.live} /> : thing.note}</small>}
             </span>
           )}

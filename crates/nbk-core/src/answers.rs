@@ -89,6 +89,8 @@ answers! {
         pub inside: Option<Rev>,
         /// The size of its contents, if it has any.
         pub bytes: Option<u64>,
+        /// The hash of its contents, so that a device knows whether it has them.
+        pub hash: Option<String>,
         /// Its size with everything in it. Null if there is something in it that
         /// you may not open, because the number would tell.
         pub total: Option<u64>,
@@ -102,7 +104,7 @@ answers! {
         pub limited: bool,
         /// Where it leads, if it is a link.
         pub link: Option<Ref>,
-        /// Set if it is in the trash.
+        /// Set if it is in the trash, by itself or with a folder it is in.
         pub trashed: Option<Trashed>,
         /// What else its driver says about it. Only for something a driver
         /// lists.
@@ -241,6 +243,37 @@ answers! {
         pub rev: Rev,
         /// Whether there are more after the last one.
         pub more: bool,
+    }
+
+    /// Records that changed, for a device that keeps a copy.
+    struct ChangedRecords {
+        /// The records.
+        pub items: Vec<ChangedRecord>,
+        /// The revision this has everything up to. Send it as `after` for what
+        /// comes next.
+        pub rev: Rev,
+        /// Whether there is more already.
+        pub more: bool,
+    }
+
+    /// A record that changed.
+    struct ChangedRecord {
+        /// The type of record.
+        pub kind: String,
+        /// Its ID.
+        pub id: String,
+        /// The revision that changed it last.
+        pub rev: Rev,
+        /// What it is now. Null if it was removed.
+        pub record: Option<Record>,
+    }
+
+    /// How far an upload in parts has come.
+    struct Uploaded {
+        /// How many bytes are there. Send what comes after them.
+        pub have: u64,
+        /// What to mention it by, once all of it is there.
+        pub blob: Option<Blob>,
     }
 
     /// What an action did.
@@ -465,6 +498,25 @@ answers! {
         pub said: Vec<Said>,
         /// Whether you can take it back.
         pub can_undo: bool,
+    }
+
+    /// What happened while a device was away.
+    struct CaughtUp {
+        /// What happened.
+        pub items: Vec<Happened>,
+        /// Every node in `items`, once, as it is now. One that is missing is
+        /// gone, or closed to you.
+        pub entries: Vec<Entry>,
+        /// The number this has everything up to, also if the last ones are not
+        /// for you to see. Send it as `after` for what comes next.
+        pub last: i64,
+        /// Whether there is more already.
+        pub more: bool,
+        /// Whether what you may open or change may be different since, also
+        /// because time ran out, or because something was moved or put in the
+        /// trash together with a folder you cannot see. `items` cannot say what,
+        /// so look again at everything you keep.
+        pub access: bool,
     }
 
     /// What a change changed.
