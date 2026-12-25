@@ -11,8 +11,10 @@ test('a name says what a file is, whatever its letters', () => {
 });
 
 test('a list asks for small pictures, and only where there are any', () => {
-  const asked = (name: string) => smallOf(name, ({ below = 'all of it' } = {}) => below);
+  const asked = (name: string, rev: number | null = 3) => smallOf({ name, rev }, ({ below = 'all of it' } = {}) => below);
   assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
+  // In a repository, which has no small copies.
+  assert.deepEqual([asked('a.png', null), asked('a.heic', null)], ['all of it', undefined]);
 });
 
 test('two people who change different lines both get their change', () => {
