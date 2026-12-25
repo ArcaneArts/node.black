@@ -7,6 +7,10 @@ export const BROWSERS: Record<string, BrowserType> = { chromium, webkit };
 export const DESKTOP: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
 export const PHONE: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 
+const held = new WeakMap<Page, () => void>();
+/** Lets the late files of a check arrive. */
+export const arrive = (page: Page) => held.get(page)?.();
+
 export interface Site {
   /** Opens a case of the workbench. Whatever goes wrong on it is written down.
    * A context in place of options opens one more page in it. */
@@ -37,10 +41,13 @@ export async function start(names: readonly string[]): Promise<Site> {
         if (!r.url().startsWith(base) && !/^(?:data|blob):/.test(r.url())) wrong.push(`asked for ${r.url()}`);
       });
       await before?.(page);
-      if (slow) await page.route(slow, async (route) => {
-        await new Promise((done) => setTimeout(done, 1500));
-        await route.continue();
-      });
+      if (slow) {
+        const come = new Promise<void>((done) => held.set(page, done));
+        await page.route(slow, async (route) => {
+          await come;
+          await route.continue();
+        });
+      }
       await page.goto(`${base}#/${id}`);
       await page.locator(slow ? 'textarea' : '.cm-content').first().waitFor();
       return page;

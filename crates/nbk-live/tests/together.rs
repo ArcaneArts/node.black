@@ -196,12 +196,14 @@ impl World {
             Change::replace(whole, at, at + many, "")
         } else {
             let word = format!(
-                "<{i}.{}{}>",
+                "<{}{}{}>",
+                ["Dana", "Sam", "Lee", "Kim"][i % 4],
                 self.words.len(),
-                ["", "é", "👍", "\n"][self.dice.roll(4)]
+                ["", "é", "👍"][self.dice.roll(3)]
             );
             self.words.push(word.clone());
-            Change::replace(whole, at, at, &word)
+            let line = ["", "", "", "\n"][self.dice.roll(4)];
+            Change::replace(whole, at, at, &(line.to_owned() + &word))
         };
         if !change.is_nothing() {
             self.editors[i].mine.push(change);
@@ -213,7 +215,7 @@ impl World {
         self.server.say(&json!({ "settle": "page" }));
         let file = self.wait_for("file");
         let text = file["text"].as_str().unwrap().to_owned();
-        let word = format!("<ai.{}>", self.words.len());
+        let word = format!("<ai{}>", self.words.len());
         let text = match self.dice.roll(3) {
             0 => format!("{word}\r\n{text}"),
             1 if text.contains("\r\n") => text.replacen("\r\n", &format!(" {word}\r\n"), 1),
