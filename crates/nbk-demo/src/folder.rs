@@ -5,11 +5,14 @@
 
 use crate::post::Post;
 use crate::{Clock, Error, Filled, Large, Result, Size, fill_with};
+use nbk_store::Store;
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// The file that says a folder is ours.
 const MARK: &str = "demo.json";
@@ -177,17 +180,47 @@ impl Demo {
         self.post.is_some()
     }
 
-    /// Fills the tree in this folder, unless that was done before. `password` is
-    /// what the doors keep for [`PASSWORD`](crate::PASSWORD).
-    pub async fn fill(&mut self, tree: &Tree, password: &str) -> Result<&Filled> {
+    /// Makes the organization in this folder, unless that was done before. After
+    /// that the store can be opened like any other.
+    ///
+    /// `grow` opens a tree over the store it is given, with this
+    /// [`clock`](Self::clock). `password` is what the doors keep for
+    /// [`PASSWORD`](crate::PASSWORD).
+    ///
+    /// One that was interrupted is made again anyway, so nothing waits for the
+    /// disk on the way. All of it is flushed at the end.
+    pub async fn fill(
+        &mut self,
+        grow: impl FnOnce(Arc<Store>) -> nbk_core::Result<Tree>,
+        password: &str,
+    ) -> Result<&Filled> {
         if self.mark.filled.is_none() {
+            let (store, filling) = Store::open_to_fill(&self.folder)?;
+            let store = Arc::new(store);
+            let tree = grow(store.clone())?;
             let Mark { size, large, .. } = &self.mark;
             let post = self.post.as_ref();
-            let filled = fill_with(tree, &self.clock, *size, large, post, password).await?;
+            let filled = fill_with(&tree, &self.clock, *size, large, post, password).await?;
+            drop(tree);
+            close(store).await;
+            filling.finish()?;
+            // Only now, because this says that all of it is there.
             self.mark.filled = Some(filled);
             self.write()?;
         }
         Ok(self.mark.filled.get_or_insert_default())
+    }
+}
+
+/// Closes a store once nobody else has it. What a tree was still doing when it
+/// was dropped ends by itself, within moments. If it does not, the store is still
+/// in use, and finishing it says so.
+async fn close(store: Arc<Store>) {
+    for _ in 0..6_000 {
+        if Arc::strong_count(&store) == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
 }
 

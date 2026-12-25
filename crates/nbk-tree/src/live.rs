@@ -188,6 +188,7 @@ impl Inner {
             for changed in page {
                 *last = changed.number;
                 self.after_change(&changed);
+                self.after_change_elsewhere(&changed);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
         }

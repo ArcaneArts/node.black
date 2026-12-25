@@ -17,6 +17,7 @@ mod calls;
 mod choices;
 mod contents;
 mod drivers;
+mod errands;
 mod faces;
 mod find;
 mod forms;
@@ -109,6 +110,8 @@ pub(crate) struct Inner {
     started: Time,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// Which nodes wait for something to happen somewhere else.
+    listening: Mutex<errands::Listening>,
     /// The way to other servers, once somebody needs it.
     reach: OnceLock<nbk_reach::Reach>,
     /// What makes stand-ins for secrets impossible to guess, once it is needed.
