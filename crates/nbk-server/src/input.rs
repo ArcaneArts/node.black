@@ -95,10 +95,17 @@ fn read(name: &str, text: &str, shape: &Shape) -> Result<Value> {
 }
 
 /// Whether an operation has input that it cannot do without.
-pub(crate) fn needs_some(op: &Operation) -> bool {
+pub fn needs_some(op: &Operation) -> bool {
     let schema = op.input_schema();
     let required = schema.get("required").and_then(Value::as_array);
     required.is_some_and(|all| !all.is_empty())
+}
+
+/// The input of an operation from names and values that somebody typed, such as
+/// `ref=/projects limit=10`. A list repeats its name.
+pub fn read_input(op: &Operation, pairs: &[(&str, &str)]) -> Result<Map<String, Value>> {
+    let mut query = url::form_urlencoded::Serializer::new(String::new());
+    from_query(op, &query.extend_pairs(pairs).finish())
 }
 
 /// The input of an operation from the part of an address after the `?`. Names
@@ -189,6 +196,7 @@ mod tests {
             "set_quiet.hours",
             "set_settings.own",
             "signal.values",
+            "signal_call.values",
             "tally.query",
         ];
         assert_eq!(json, want);

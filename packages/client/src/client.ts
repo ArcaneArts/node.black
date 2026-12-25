@@ -97,6 +97,10 @@ const isEntry = (one: unknown): one is Entry => typeof one === 'object' && one !
 /** The node an answer is about, such as the one that was just made. */
 const entryIn = (answer: unknown): Entry | undefined => (isEntry(answer) ? answer : typeof answer === 'object' && answer !== null && 'entry' in answer && isEntry(answer.entry) ? answer.entry : undefined);
 
+export interface Place extends Pick<Keep, 'get' | 'set' | 'remove'> {
+  keys(): Promise<string[]>;
+}
+
 /** One question that was asked, and what is known of the answer. */
 class Held {
   readonly op: OpId;
@@ -188,6 +192,9 @@ export class Client {
   private readonly hears = new Set<(event: Extract<Event, { type: 'live' }>) => void>();
   private stopNamed: (() => void) | undefined;
   private readonly known: Known;
+  private awake = () => {};
+  /** Once what was still waiting from last time is known again. */
+  readonly woken = new Promise<void>((done) => { this.awake = done; });
 
   constructor(options: ClientOptions) {
     this.options = options;
@@ -265,6 +272,20 @@ export class Client {
     void this.fetch(held, true);
   }
 
+  /** Something a screen knows better than the last answer, such as a text that was
+   * just written there. Without it, the text would be older when it is opened
+   * again without a connection. */
+  know<O extends OpId>(op: O, input: Input<O>, answer: Answer<O>): void {
+    const held = this.hold(op, input);
+    held.base = answer;
+    held.at = this.now();
+    held.stale = true;
+    // An answer that is on its way is from before.
+    held.turn += 1;
+    void this.keep.set(`answer:${held.key}`, { base: answer, at: held.at }).catch(() => {});
+    this.notify(held);
+  }
+
   /** Asks again for something that is on screen, when nothing changed that this
    * could hear of. */
   again<O extends OpId>(op: O, input: Input<O>): void {
@@ -295,6 +316,26 @@ export class Client {
     if (!said) return undefined;
     return this.pending.reduce((now, one) => (one.guess ? (one.guess('get', { ref: said.ref } as Input<'get'>, now) as Entry) : now), said);
   };
+
+  /** A place on this device for what a screen keeps by itself. It belongs to the
+   * account, like everything that is kept here. */
+  place(name: string): Place {
+    const start = `${name}:`;
+    return {
+      get: (key) => this.keep.get(start + key),
+      set: (key, value) => this.keep.set(start + key, value),
+      remove: (key) => this.keep.remove(start + key),
+      keys: async () => (await this.keep.all(start)).map(([key]) => key.slice(start.length)),
+    };
+  }
+
+  /** Puts somebody's words into their own folder, because the page they belong to
+   * does not take them any more, and says so. */
+  async rescue(name: string, text: string): Promise<Entry> {
+    const { entry } = await this.do('create', { in: `node:${this.me}`, name, rename: true } as Input<'create'>, { bytes: new Blob([text]), quiet: true }).done;
+    this.options.onElsewhere?.(entry);
+    return entry;
+  }
 
   // Changing.
 
@@ -510,6 +551,7 @@ export class Client {
       this.pending = [...woken, ...this.pending];
       this.changed();
     }
+    this.awake();
     if (this.wire.online.get()) await this.flush();
   }
 

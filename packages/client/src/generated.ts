@@ -1147,6 +1147,17 @@ export type RunnerDef = {
   id: string;
   /** When it runs. */
   when: When;
+  /**
+   * What it returns depends on everything in the node, as with an action. If
+   * anything changed since the run began, nothing is saved and it runs again
+   * at once. Without this, only the records it changes are looked at, which is
+   * right for something long, such as fetching mail while people read.
+   *
+   * It is needed wherever a runner works something out of the rest, such as
+   * the next free number. Such a run should be quick, does nothing outside,
+   * and saves only once, at its end.
+   */
+  whole?: boolean | undefined;
 };
 
 /**
@@ -1503,6 +1514,11 @@ export type When = {
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
+  /**
+   * What they are called if they have no account here, such as the author of
+   * something that was brought in.
+   */
+  name?: string | null | undefined;
   /** Who it really was, if someone acted as this user. */
   really: UserName | null;
   /** The AI, script or device they used, if it has a name. */

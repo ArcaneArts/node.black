@@ -159,7 +159,12 @@ async fn what_one_browser_tells_another_reaches_nobody_else() {
         .await;
     stage.ok(&sam, "join_call", screen(&list, "s1")).await;
     let on = json!({ "on": [list] });
-    let mut sams = watch(&stage, &sam, on.clone()).await;
+    // The time zone of a laptop on a train changes, and it is still the same one.
+    let on_the_way = Caller {
+        zone: Some("Europe/Lisbon".into()),
+        ..sam.clone()
+    };
+    let mut sams = watch(&stage, &on_the_way, on.clone()).await;
     let mut lees = watch(&stage, &lee, on.clone()).await;
     let mut ais = watch(&stage, &ai, on).await;
 
