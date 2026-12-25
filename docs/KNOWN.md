@@ -27,6 +27,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Mail
 
+- The flags of England, Scotland and Wales are shown as a black flag. They are spelled with invisible letters, and those are taken out.
+- A message that arrives with the ID, sender, time and subject of another counts as a copy of it, and only the first is shown. Somebody who got a mail earlier than you could send you a changed one in its place.
+- Only the first 200 files and addresses of a message are listed. `message.eml` has all of them.
+- Whoever knows the ID and the subject of a mail can write a letter that lands in its conversation.
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
 - Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
 - Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.

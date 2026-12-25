@@ -284,7 +284,7 @@ async fn a_message_that_was_not_fetched_yet_can_be_read() {
     assert!(String::from_utf8(whole).unwrap().contains("Shall we?"));
 }
 
-const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\nand so on";
+const PIXEL: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01and so on";
 
 /// A page with everything in it that a page should not have.
 fn newsletter() -> String {
@@ -306,7 +306,7 @@ fn newsletter() -> String {
         --b\r\nContent-Type: text/plain\r\n\r\nSomething else entirely\r\n\
         --b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n{page}\r\n--b--\r\n\
         --a\r\nContent-Type: image/png\r\nContent-ID: <logo@1>\r\n\
-        Content-Transfer-Encoding: base64\r\n\r\niVBORw0KGgphbmQgc28gb24=\r\n\
+        Content-Transfer-Encoding: base64\r\n\r\niVBORw0KGgoAAAANSUhEUgAAAAEAAAABYW5kIHNvIG9u\r\n\
         --a\r\nContent-Type: text/html\r\nContent-ID: <not-a-picture>\r\n\r\n\
         <script>alert(3)</script>\r\n--a--\r\n"
     )
@@ -372,6 +372,11 @@ async fn a_picture_from_outside_is_fetched_when_asked_for() {
     for (status, bytes) in [
         (200, b"<svg onload=alert(1)>".as_slice()),
         (200, b"<html>"),
+        // 100,000 pixels wide and high, in a few bytes.
+        (
+            200,
+            b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\x01\x86\xa0\0\x01\x86\xa0",
+        ),
         (404, PIXEL),
     ] {
         case.rig.will_answer(answer(status, bytes));
@@ -382,5 +387,5 @@ async fn a_picture_from_outside_is_fetched_when_asked_for() {
         let path = format!("{id}/outside-400/{n}.png");
         assert!(read(&case, &path).await.is_err(), "{n}");
     }
-    assert_eq!(case.rig.asked().len(), 4);
+    assert_eq!(case.rig.asked().len(), 5);
 }

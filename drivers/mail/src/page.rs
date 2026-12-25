@@ -124,20 +124,6 @@ fn host(text: &str) -> Option<&str> {
     fits.then_some(host)
 }
 
-/// Whether these are the bytes of a picture that nothing can run in. An SVG is
-/// not one of them.
-pub(crate) fn is_picture(bytes: &[u8]) -> bool {
-    let starts = |with: &[u8]| bytes.starts_with(with);
-    let inside = |from: usize, what: &[u8]| bytes.get(from..from + what.len()) == Some(what);
-    starts(b"\x89PNG\r\n\x1a\n")
-        || starts(b"\xff\xd8\xff")
-        || starts(b"GIF87a")
-        || starts(b"GIF89a")
-        || starts(b"BM")
-        || (starts(b"RIFF") && inside(8, b"WEBP"))
-        || (inside(4, b"ftypavif") || inside(4, b"ftypavis"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
