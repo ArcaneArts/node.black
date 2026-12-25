@@ -6,7 +6,7 @@ use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
 use nbk_search::Index;
-use nbk_server::{Door, Settings, Web};
+use nbk_server::{Door, Relay, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
 use std::io::Write as _;
@@ -41,6 +41,11 @@ pub struct Serve {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
+    /// Passes calls on for people in different networks, who cannot reach each
+    /// other directly. The address where they reach this computer, with a port for
+    /// UDP, such as calls.example.org:3478. Left out, it passes nothing on
+    #[arg(long, env = "NBK_RELAY")]
+    relay: Option<String>,
     /// The first time: what to call the organization
     #[arg(long, default_value = "Home")]
     name: String,
@@ -96,6 +101,7 @@ impl Serve {
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
         let house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let house = house.passing_on(self.relay.as_deref())?;
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
         house
@@ -202,8 +208,15 @@ impl House {
                 uploads: folder.join("uploads"),
                 texts: folder.join("texts"),
                 web,
+                relay: None,
             },
         })
+    }
+
+    /// Passes calls on, if there is an address for that.
+    pub fn passing_on(mut self, relay: Option<&str>) -> Result<Self> {
+        self.settings.relay = relay.map(Relay::new).transpose()?;
+        Ok(self)
     }
 
     pub fn folder(&self) -> &Path {

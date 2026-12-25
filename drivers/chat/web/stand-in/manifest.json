@@ -1409,7 +1409,8 @@
       "runners": [
         {
           "id": "later",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         },
         {
           "id": "remind",
@@ -2888,7 +2889,8 @@
       "runners": [
         {
           "id": "later",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         },
         {
           "id": "remind",

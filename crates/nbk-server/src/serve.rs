@@ -145,6 +145,12 @@ pub async fn serve(
         .keep_alive_timeout(Duration::from_secs(20))
         .max_concurrent_streams(200)
         .max_header_list_size(64 << 10);
+    // If somebody else has the port, that is worth ending for: whoever turned it on
+    // would wonder why calls do not work.
+    let _relay = match &door.settings.relay {
+        Some(relay) => Some(relay.open().await?),
+        None => None,
+    };
     let ending = GracefulShutdown::new();
     let mut tidy = tokio::time::interval(TIDY);
     let mut end = std::pin::pin!(end);

@@ -32,7 +32,10 @@ export const canShare = (): boolean => typeof navigator !== 'undefined' && typeo
 export const canPickSpeaker = (): boolean => typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
 
 const KEY = 'call.devices';
-type Chosen = Partial<Record<Device, string>>;
+type Chosen = Partial<Record<Device, string>> & {
+  /** Never connect directly, because that shows the others an address. */
+  hidden?: boolean;
+};
 export function chosen(): Chosen {
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Chosen;
@@ -40,9 +43,9 @@ export function chosen(): Chosen {
     return {};
   }
 }
-export function choose(device: Device, id: string): void {
+export function choose(what: Chosen): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...chosen(), [device]: id }));
+    localStorage.setItem(KEY, JSON.stringify({ ...chosen(), ...what }));
   } catch { /* It lasts as long as the call. */ }
 }
 

@@ -7,16 +7,19 @@
 // of their own, made by this file, so it can tell whose sound and picture arrives
 // at whom. What counts is what was received: the pitch in the sound, and the color
 // in the picture. A connection that only says it is there does not count.
+//
+// With WEBKIT=1 Jo uses the engine of Safari. It has no made-up devices, so the
+// page makes the sound and the picture itself.
 
 import { type ChildProcess, spawn } from 'node:child_process';
 import { createSocket, type Socket } from 'node:dgram';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { type Browser, chromium, type Page } from 'playwright';
+import { type Browser, chromium, type Page, webkit } from 'playwright';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -66,8 +69,8 @@ function picture({ color: [r, g, b] }: Who): Buffer {
 
 let nbk: ChildProcess | undefined;
 let origin = '';
-async function serve(listen: string): Promise<void> {
-  const mine = spawn(NBK, ['demo', '--folder', join(folder, 'demo'), '--listen', listen, '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
+async function serve(listen: string, more: readonly string[] = []): Promise<void> {
+  const mine = spawn(NBK, ['demo', '--folder', join(folder, 'demo'), '--listen', listen, '--web', WEB, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
   nbk = mine;
   if (!mine.stdout) throw new Error('nbk says nothing');
   for await (const line of createInterface(mine.stdout)) {
@@ -116,7 +119,7 @@ interface Here { who: Who; browser: Browser; page: Page }
 
 /** Keeps the connections of a page where the check can look at them, and takes
  * care that no real screen is ever shown. */
-function watchful(): void {
+function watchful(made: { pitch: number; color: readonly number[] } | undefined): void {
   const all: RTCPeerConnection[] = [];
   const Real = RTCPeerConnection;
   const { door } = window as unknown as { door: (address: string, port: number) => Promise<number> };
@@ -125,6 +128,8 @@ function watchful(): void {
   const through = async (line: string): Promise<string | undefined> => {
     const parts = line.split(' ');
     const [address, port] = [parts[4] ?? '', Number(parts[5])];
+    // On the server, and that way stays as it is.
+    if (parts[7] === 'relay') return line;
     if (parts[2]?.toLowerCase() !== 'udp' || !/^[\d.]+$/.test(address)) return undefined;
     parts[5] = String(await door(address, port));
     return parts.join(' ');
@@ -143,6 +148,35 @@ function watchful(): void {
       await super.setRemoteDescription({ type: one.type, sdp: lines.filter((line) => line !== undefined).join('\r\n') });
     }
   };
+  if (made) {
+    navigator.mediaDevices.getUserMedia = ({ audio }: MediaStreamConstraints = {}) => {
+      if (audio) {
+        const context = new AudioContext();
+        const [note, loud, slow, deep, to] = [context.createOscillator(), context.createGain(), context.createOscillator(), context.createGain(), context.createMediaStreamDestination()];
+        note.frequency.value = made.pitch;
+        slow.frequency.value = 2.5;
+        [loud.gain.value, deep.gain.value] = [0.2, 0.2];
+        slow.connect(deep).connect(loud.gain);
+        note.connect(loud).connect(to);
+        note.start();
+        slow.start();
+        void context.resume();
+        return Promise.resolve(to.stream);
+      }
+      const sheet = document.createElement('canvas');
+      [sheet.width, sheet.height] = [320, 240];
+      const pen = sheet.getContext('2d');
+      let n = 0;
+      setInterval(() => {
+        if (!pen) return;
+        pen.fillStyle = `rgb(${made.color.join(' ')})`;
+        pen.fillRect(0, 0, 320, 240);
+        pen.fillStyle = '#fff';
+        pen.fillRect((n += 14) % 300, 0, 20, 24);
+      }, 100);
+      return Promise.resolve(sheet.captureStream(10));
+    };
+  }
   const paper = document.createElement('canvas');
   [paper.width, paper.height] = [1280, 800];
   navigator.mediaDevices.getDisplayMedia = () => {
@@ -165,14 +199,15 @@ async function come(who: Who): Promise<Here> {
   const [wav, y4m] = [join(folder, `${who.id}.wav`), join(folder, `${who.id}.y4m`)];
   writeFileSync(wav, sound(who));
   writeFileSync(y4m, picture(who));
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, `--use-file-for-fake-video-capture=${y4m}`, '--autoplay-policy=no-user-gesture-required',
+  const safari = process.env.WEBKIT !== undefined && who.id === 'jo';
+  const browser = safari ? await webkit.launch() : await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, `--use-file-for-fake-video-capture=${y4m}`, '--autoplay-policy=no-user-gesture-required',
     // Or it gives a made-up name in place of its address, and no door leads there.
     '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const context = await browser.newContext(who.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   await page.exposeFunction('door', async (address: string, port: number) => (await doorOf(address, port)).port);
-  await page.addInitScript(watchful);
+  await page.addInitScript(watchful, safari ? { pitch: who.pitch, color: who.color } : undefined);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}, ${who.name}: ${e.message}`));
   page.on('request', (r) => !r.url().startsWith(origin) && !/^(data|blob):/.test(r.url()) && wrong.push(`${at}, ${who.name}: asked for ${r.url()}`));
@@ -442,6 +477,34 @@ try {
     await card.getByRole('button', { name: 'Answer' }).click();
     await everybody([mika, jo], hears, 'sound between two');
     await show(mika, 'between two');
+    await bar(jo).getByRole('button', { name: 'Leave the call' }).click();
+    await bar(mika).getByRole('button', { name: 'Leave the call' }).click();
+  });
+  await step('without a direct way it goes through the server', async () => {
+    const [here] = Object.values(networkInterfaces()).flat().filter((one) => one?.family === 'IPv4' && !one.internal);
+    if (!here) return 'left out, because this computer is in no network';
+    const old = nbk;
+    old?.kill('SIGKILL');
+    if (old) await once(old, 'exit');
+    isCut = true;
+    await serve(`127.0.0.1:${new URL(origin).port}`, ['--relay', `${here.address}:${(await doorOf('0.0.0.0', 0)).port + 1}`]);
+    await until(async () => { await run(mika, 'me', {}); return undefined; }, 'the server');
+    await mika.page.reload();
+    await jo.page.goto(`${origin}/notices`);
+    await press(mika, 'Start a call');
+    await jo.page.getByRole('alertdialog').getByRole('button', { name: 'Answer' }).click();
+    const time = await everybody([mika, jo], hears, 'sound through the server', 40_000);
+    const ways = await mika.page.evaluate(async () => {
+      const out: string[] = [];
+      for (const pc of (window as unknown as { all: RTCPeerConnection[] }).all) {
+        const all = [...(await pc.getStats()).values()] as { id: string; type: string; nominated?: boolean; state?: string; remoteCandidateId?: string; localCandidateId?: string; candidateType?: string }[];
+        for (const pair of all) if (pair.type === 'candidate-pair' && pair.nominated && pair.state === 'succeeded') out.push(...[pair.localCandidateId, pair.remoteCandidateId].map((id) => all.find((one) => one.id === id)?.candidateType ?? '?'));
+      }
+      return out;
+    });
+    if (ways.join() !== 'relay,relay') throw new Error(`it went another way: ${ways.join()}`);
+    isCut = false;
+    return `sound after ${time} ms`;
   });
   if (wrong.length > 0) throw new Error([...new Set(wrong)].join('\n'));
   console.log('Everything works');

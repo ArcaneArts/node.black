@@ -15,6 +15,7 @@
 //! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `guard` slows down guessing.
+//! - `relay` passes calls on between people in different networks.
 
 mod arriving;
 mod connect;
@@ -31,6 +32,7 @@ mod origin;
 mod passkeys;
 mod password;
 mod protocols;
+mod relay;
 mod reply;
 mod serve;
 mod sign_in;
@@ -39,6 +41,8 @@ mod uploads;
 mod web;
 
 pub use door::{Door, Settings};
+pub use input::{needs_some as needs_input, read_input};
+pub use relay::Relay;
 pub use serve::serve;
 pub use web::Web;
 

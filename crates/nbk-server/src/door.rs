@@ -7,6 +7,7 @@ use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::password::Passwords;
 use crate::protocols::Keys;
+use crate::relay::Relay;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
 use crate::texts::Texts;
@@ -15,7 +16,7 @@ use crate::web::Web;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
 use nbk_core::op::Read;
-use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Request};
+use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Op, Request};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -35,6 +36,8 @@ pub struct Settings {
     pub texts: PathBuf,
     /// The web app.
     pub web: Web,
+    /// Passes calls on, if somebody wants that.
+    pub relay: Option<Relay>,
 }
 
 /// Everything the doors share.
@@ -150,8 +153,18 @@ impl Door {
     /// Does an operation to the end, even if the caller hangs up.
     pub(crate) async fn run(&self, caller: &Caller, request: Request) -> Result<Answer, Error> {
         self.texts.settle(&*self.core, caller, &request.op).await;
+        let screen = match (&self.settings.relay, &request.op) {
+            (Some(relay), Op::JoinCall(join)) => Some((relay, join.screen.clone())),
+            _ => None,
+        };
         let (core, caller) = (self.core.clone(), caller.clone());
-        crate::see_through(async move { core.run(&caller, request).await }).await?
+        let done = crate::see_through(async move { core.run(&caller, request).await });
+        let mut answer = done.await??;
+        // Only the core knows who is in a call, and only a door how to pass it on.
+        if let (Some((relay, screen)), Answer::JoinCall(joined)) = (screen, &mut answer) {
+            joined.relay = Some(relay.told(&joined.call, &screen));
+        }
+        Ok(answer)
     }
 
     /// The same for one that takes contents.

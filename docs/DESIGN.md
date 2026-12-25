@@ -272,6 +272,27 @@ A calendar app usually needs only the name of the server. It finds the rest thro
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
 
+### On the command line
+
+`nbk` is the server and also everything a person can do from a terminal.
+
+```sh
+nbk login files.example.org            # opens the browser
+nbk ls /projects
+nbk put plan.md /projects              # a new file, or a new version of it
+nbk cat /projects/plan.md
+nbk share /projects dana --as write --until friday
+nbk do /team/calendar                  # what this node can do
+nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
+nbk op                                 # every operation there is
+nbk op history ref=/projects/plan.md
+```
+
+- **There is no code for any driver.** `nbk do` asks the server what a node can do and what each action takes. `nbk op` is made from the one list, so `nbk` can do whatever a person can.
+- **A program can use it.** `--json` prints the answer as it came. `NBK_SERVER` and `NBK_KEY` take the place of signing in.
+- **The key** is in a file that only its owner can read. It is never an option, because everybody on a computer can read the options of a running program.
+- What comes from the server can hold signs that move the cursor or change what stands above. They are taken out of everything that is printed, apart from the contents of a file.
+
 ### Over MCP
 
 [`crates/nbk-server/src/mcp`](../crates/nbk-server/src/mcp/mod.rs) follows the [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28), where every message stands alone. Programs that begin with `initialize`, as before, are answered too.
@@ -893,7 +914,7 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
 - **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
-- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
@@ -1095,6 +1116,7 @@ packages/
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share

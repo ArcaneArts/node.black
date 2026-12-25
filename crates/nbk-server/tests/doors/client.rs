@@ -33,6 +33,7 @@ impl Server {
             uploads: uploads.path().to_owned(),
             texts: texts.path().to_owned(),
             web,
+            relay: None,
         };
         let door = Door::new(core.clone(), core.clone(), settings).expect("doors");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");

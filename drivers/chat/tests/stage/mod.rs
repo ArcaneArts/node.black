@@ -34,7 +34,7 @@ impl Driver for Basics {
 }
 
 pub struct Stage {
-    tree: Tree,
+    pub tree: Tree,
     /// Runs the organization.
     pub dana: Caller,
     pub sam: Caller,

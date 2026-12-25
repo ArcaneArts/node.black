@@ -336,6 +336,11 @@ fn kind(id: &str, name: &str) -> Kind {
         ],
         runners: ["later", "remind", "polls", RUNNER]
             .map(|id| RunnerDef::new(id, When::Asked))
+            // These give their messages the next numbers.
+            .map(|def| match &*def.id {
+                "later" | RUNNER => def.whole(),
+                _ => def,
+            })
             .into(),
         // Sent with the thread somebody is typing in, if it is one.
         live: vec![LiveDef {

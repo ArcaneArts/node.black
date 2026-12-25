@@ -45,6 +45,8 @@ export interface Going {
   sharing: boolean;
   /** What does not work on this side, in a sentence. */
   trouble: string | undefined;
+  /** The server can pass the call on. */
+  relayed: boolean;
   /** The browser waits for somebody to press something before it plays sound. */
   mute: boolean;
 }
@@ -138,7 +140,8 @@ export class Calling {
           me: screen,
           tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to, values: { ...values } }).catch(() => {}),
           changed: () => this.draw(),
-          config: () => ({ iceServers: talk.relay ? [talk.relay] : [] }),
+          // Nobody else's server is ever asked, also not for our own address.
+          config: () => ({ iceServers: talk.relay ? [talk.relay] : [], iceTransportPolicy: talk.relay && chosen().hidden ? 'relay' : 'all' }),
         }),
       };
       this.talk = talk;
@@ -253,7 +256,7 @@ export class Calling {
     const { sound, camera, screen } = talk.mesh.tracks;
     this.play(talk);
     this.set({
-      is: 'in', ref: talk.ref, id: talk.call.id, started: talk.call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: screen !== null, trouble: this.trouble, mute: this.mute,
+      is: 'in', ref: talk.ref, id: talk.call.id, started: talk.call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: screen !== null, trouble: this.trouble, relayed: talk.relay !== undefined, mute: this.mute,
       guests: talk.call.who.map((one): Guest => {
         const you = one.screen === talk.screen;
         const peer = you ? undefined : talk.mesh.get(one.screen);
@@ -370,7 +373,7 @@ export class Calling {
 
   /** Another microphone, camera or speaker, from now on. */
   async pick(device: Device, id: string): Promise<void> {
-    choose(device, id);
+    choose({ [device]: id });
     const { talk } = this;
     if (!talk) return;
     if (device === 'speaker') {
@@ -382,6 +385,12 @@ export class Calling {
       await this.open('sound');
       if (!on) await this.sound(false);
     }
+  }
+
+  /** Whether to go through the server also where there is a shorter way. */
+  hide(on: boolean): void {
+    choose({ hidden: on });
+    this.talk?.mesh.wake();
   }
 
   leave(): void {

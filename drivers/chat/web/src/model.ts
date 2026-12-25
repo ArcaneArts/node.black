@@ -29,6 +29,11 @@ export interface Said {
   /** Files that came from a device and are only in this message. */
   attached: readonly Attached[];
   pinnedBy: string | undefined;
+  /** The answers, if it is a poll. Its text is the question. */
+  options: readonly string[];
+  many: boolean;
+  until: number | undefined;
+  closed: number | undefined;
   /** Somebody wrote it in another service, and `from` only brought it here. */
   brought: Brought | undefined;
   /** It is no message but a call that is over. */
@@ -78,6 +83,7 @@ export function readSaid({ id, fields }: NodeRecord): Said {
     ai: fields.ai === true, through: text(fields.through), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
     edited: fields.edited != null, gone: fields.gone != null, replies: number(fields.replies) ?? 0, lastAt: number(fields.last_at), people: texts(fields.people),
     files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by), brought: readBrought(fields.brought), call: readCall(fields.call),
+    options: texts(fields.options), many: fields.many === true, until: number(fields.until), closed: number(fields.closed),
   };
 }
 
@@ -155,6 +161,27 @@ export const repliesQuery = (root: string, limit: number): Query => ({
   kind: 'message', limit, sort: [{ field: 'spot', down: true }],
   only: [{ field: 'spot', is: 'at_least', value: `${root}/` }, { field: 'spot', is: 'below', value: `${root}0` }],
 });
+export const votesOf = (message: string): Query => ({ kind: 'vote', limit: 1000, only: [{ field: 'message', is: 'equal', value: message }] });
+
+/** What somebody wrote and will send later. Only they see it. */
+export interface Later {
+  id: string;
+  /** Null if it could not be sent then. */
+  at: number | null;
+  why: string | undefined;
+  text: string;
+  thread: string | undefined;
+  answers: string | undefined;
+  files: readonly string[];
+  attached: readonly Attached[];
+  through: string | undefined;
+}
+export const LATER: Query = { kind: 'later', limit: 100 };
+export const readLater = ({ id, fields }: NodeRecord): Later => ({
+  id, at: number(fields.at) ?? null, why: text(fields.why), text: text(fields.text) ?? '', thread: text(fields.thread), answers: text(fields.answers),
+  files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), through: fields.ai === true ? (text(fields.through) ?? 'AI') : undefined,
+});
+
 export const PINNED: Query = { kind: 'message', limit: 50, sort: [{ field: 'pinned', down: true }], only: [{ field: 'pinned', is: 'there' }] };
 /** Its first words, or what it is if there are none. */
 export const inShort = ({ text: words, files, attached }: Pick<Said, 'text' | 'files' | 'attached'>): string => {

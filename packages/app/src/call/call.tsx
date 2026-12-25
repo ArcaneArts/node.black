@@ -2,7 +2,7 @@
 // says who is talking, the bar that stays, the page with everybody, and ringing.
 
 import { type CallNow, type Client, type Entry, nodeOf, refOf, useAsk, useClient, useGoing, useList, useNode } from '@node-black/client';
-import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Dialog, type Live, Nothing, type Pickable, PickOne, Ringing, Screen, Section, show, Strip, Text, useClock } from '@node-black/ui';
+import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Dialog, type Live, Nothing, type Pickable, PickOne, Ringing, Screen, Section, show, Strip, Switch, Text, useClock } from '@node-black/ui';
 import { Headphones, LogIn, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useOfflineStrip } from '../node-screen.tsx';
@@ -182,7 +182,7 @@ const ABOUT = { microphone: ['Microphone', Mic], camera: ['Camera', Video], spea
 /** Which microphone, camera and speaker. It counts from now on, on this
  * device. */
 function Devices({ onClose }: { onClose: () => void }) {
-  const [calling] = useCalling();
+  const [calling, state] = useCalling();
   const [found, setFound] = useState<Readonly<Record<Device, readonly Known[]>>>();
   const [now, setNow] = useState(chosen);
   const look = useCallback(() => void devices().then(setFound, () => {}), []);
@@ -204,6 +204,12 @@ function Devices({ onClose }: { onClose: () => void }) {
           </Section>
         );
       })}
+      {state.is === 'in' && state.relayed && (
+        <Switch
+          name="Hide my address" on={now.hidden ?? false} onSwitch={(hidden) => { setNow({ ...now, hidden }); calling.hide(hidden); }}
+          note={now.hidden ? 'Everything goes through the server' : 'Whoever is in the call can find out your IP address'}
+        />
+      )}
       {found && kinds.length === 0 && <Text>The browser names them once one of them is in use.</Text>}
       {found && !kinds.includes('speaker') && kinds.length > 0 && <Text>The sound comes out where this device plays everything else.</Text>}
     </Dialog>

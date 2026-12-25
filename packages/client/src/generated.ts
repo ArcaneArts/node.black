@@ -116,7 +116,7 @@ export type CallDef = {
   needs: Level;
   /**
    * The runner that runs once when a call is over, as nobody. In place of its
-   * memo it gets a `CallOver`, and nobody else can give it one. It is one
+   * memo it gets a `CallOver` to `read`, and nobody else can give it one. It is one
    * that runs when `Asked`.
    */
   over: string;
@@ -1147,6 +1147,17 @@ export type RunnerDef = {
   id: string;
   /** When it runs. */
   when: When;
+  /**
+   * What it returns depends on everything in the node, as with an action. If
+   * anything changed since the run began, nothing is saved and it runs again
+   * at once. Without this, only the records it changes are looked at, which is
+   * right for something long, such as fetching mail while people read.
+   *
+   * It is needed wherever a runner works something out of the rest, such as
+   * the next free number. Such a run should be quick, does nothing outside,
+   * and saves only once, at its end.
+   */
+  whole?: boolean | undefined;
 };
 
 /**
@@ -2498,6 +2509,8 @@ export interface Operations {
   /** Joins the call at a node, or starts one. Sound and pictures go from browser to browser, and this is how they learn of each other. Say it again every few seconds with the `id` of the call, or you are out of it. */
   join_call: {
     input: {
+      /** Whether you started it. Only heard together with `since`. */
+      began?: boolean | undefined;
       /** Whether others can see you. */
       camera?: boolean | undefined;
       /** The call you are in already. Left out, whichever goes on there now. */

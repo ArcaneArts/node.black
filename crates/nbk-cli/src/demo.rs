@@ -25,9 +25,13 @@ pub struct Demo {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
-    /// Also makes far more than anybody has, to measure with: nodes, files, rows
-    /// and messages, or some of them. A number can follow, as in files=1000. It
-    /// takes a while, and is kept apart from the usual demo
+    /// Passes calls on for people in different networks, as in nbk serve
+    #[arg(long, env = "NBK_DEMO_RELAY")]
+    relay: Option<String>,
+    /// Also makes far more than anybody has, to measure with: nodes, files, rows,
+    /// messages, events, mail, commits and people, or some of them. A number can
+    /// follow, as in files=1000. It takes a while, and is kept apart from the
+    /// usual demo
     #[arg(long, value_delimiter = ',', value_name = "WHAT")]
     large: Vec<Large>,
     /// Only the people and a few files, for tests
@@ -60,6 +64,7 @@ impl Demo {
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
         let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        let house = house.passing_on(self.relay.as_deref())?;
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
