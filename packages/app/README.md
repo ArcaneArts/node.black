@@ -68,7 +68,7 @@ export default function Repository({ node, at }: KindScreen) {
 
 `useRoute().query` has the rest of the address, such as the line. [The page of a repository](../../drivers/repository/web/src/repository.tsx) is a whole one.
 
-In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: the text saves itself, meets what others typed, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
+In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: several people write in it at once, it saves itself, what was typed offline goes out later, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
 
 ```tsx
 export default function Note({ node }: KindScreen) {
