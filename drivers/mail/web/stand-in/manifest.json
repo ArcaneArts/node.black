@@ -106,6 +106,7 @@
                   "fetching",
                   "fine",
                   "stuck",
+                  "refused",
                   "away"
                 ]
               },

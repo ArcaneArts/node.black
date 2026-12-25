@@ -1,0 +1,3 @@
+/* A comparison between other things on a page is as tall as its lines. */
+.rp-difference.ed-compare { height: auto; }
+.rp-difference.ed-compare .cm-content { padding: 0; }

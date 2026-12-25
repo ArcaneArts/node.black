@@ -16,7 +16,13 @@
       "takes": [
         "*/*"
       ],
-      "exact": true
+      "exact": true,
+      "adds": [
+        {
+          "name": "Search",
+          "link": "/?search"
+        }
+      ]
     }
   }
 }
