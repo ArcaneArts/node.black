@@ -12,11 +12,12 @@
 use crate::db::{Db, Fault, Result, fact, set_fact};
 use crate::map::{DEEP, GONE, HOLDS, MARKED, MOST, Map, Mark, Node, Num, TRASHED};
 use crate::place::{self, Place, SLOTS, minute};
-use crate::sections::{self, sections};
+use crate::sections::{self, Sheet, sections};
 use crate::source::{Moved, Opened, Scraped, Source, Spot, Touched};
 use crate::words::{Words, tidy};
 use crate::{Index, guess, hold, tags};
 use nbk_core::{NodeId, Part, Ref, Time, UserId};
+use nbk_driver::Value;
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -116,6 +117,12 @@ impl New {
         let nodes = self.nodes.iter();
         let named = nodes.filter_map(|(num, spot)| Some((*num, tidy(&spot.as_ref()?.name))));
         named.collect()
+    }
+
+    /// Nodes that something is still to be read of.
+    pub fn waiting(&self) -> HashSet<Num> {
+        let looks = self.looks.keys().filter(|(what, _)| *what != What::Remove);
+        looks.map(|(_, num)| *num).collect()
     }
 
     /// Nodes with something in them that may be different from what was read.
@@ -1155,6 +1162,7 @@ pub(crate) fn node_id(conn: &Connection, num: Num) -> Result<Option<NodeId>> {
 struct Text {
     title: String,
     text: String,
+    author: String,
     at: Option<Time>,
     time: Time,
     tags: Vec<String>,
@@ -1201,6 +1209,7 @@ fn read(scraped: Scraped) -> Option<Text> {
     let mut out = Text {
         title: String::new(),
         text: String::new(),
+        author: String::new(),
         at: None,
         time: 0,
         tags: vec![],
@@ -1219,6 +1228,11 @@ fn read(scraped: Scraped) -> Option<Text> {
         }
         out.text.push_str(&tidy(&piece.text));
         out.at = out.at.or(piece.when);
+        if let (true, Some(from)) = (out.author.is_empty(), piece.facts.get("from")) {
+            let one = from.as_array().map_or(Some(from), |all| all.first());
+            let one = one.and_then(Value::as_str).unwrap_or_default();
+            out.author = tidy(one.trim());
+        }
         out.tags.extend(tags::facts(&piece.facts));
     }
     out.time = out.at.or(scraped.changed).unwrap_or(0);
@@ -1240,8 +1254,29 @@ struct Row {
     place: Place,
 }
 
-/// A section of text: how many characters come before it, and the text.
-type Section = (i64, String);
+/// A section of text, with where it is in the whole of it.
+#[derive(PartialEq)]
+struct Section {
+    /// How many characters come before it.
+    begins: i64,
+    /// The page it starts on.
+    sheet: Sheet,
+    text: String,
+}
+
+impl Section {
+    /// From a row with these four in this order, from `first` on.
+    fn read(row: &rusqlite::Row<'_>, first: usize) -> rusqlite::Result<Self> {
+        Ok(Self {
+            begins: row.get(first)?,
+            sheet: Sheet {
+                number: row.get(first + 1)?,
+                name: row.get(first + 2)?,
+            },
+            text: row.get(first + 3)?,
+        })
+    }
+}
 
 impl Row {
     fn read(conn: &Connection, num: Num) -> Result<Option<Self>> {
@@ -1296,6 +1331,7 @@ impl Row {
             shared,
             stamp: "",
             needs: "",
+            author: "",
         };
         item.write(conn, place, texts, worker)?;
         Ok(place)
@@ -1321,6 +1357,8 @@ struct Item<'a> {
     stamp: &'a str,
     /// The types of other records it was made with.
     needs: &'a str,
+    /// Who it is from. Of a node that is known anyway.
+    author: &'a str,
 }
 
 impl Item<'_> {
@@ -1342,14 +1380,29 @@ impl Item<'_> {
         put.execute((place, &of_title, &more.out))?;
         worker.learn(conn, &title)?;
         worker.learn_shared(conn, &self.shared)?;
-        for (at, (begins, text)) in texts.iter().enumerate() {
+        for (at, one) in texts.iter().enumerate() {
+            let (text, sheet) = (&one.text, &one.sheet);
             let place = place + at as i64;
             let mut put = conn.prepare_cached(
-                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                "INSERT INTO texts
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
             )?;
             put.execute(rusqlite::params![
-                place, self.num, self.part, at as i64, begins, self.title, self.at, self.time,
-                self.tags, text, self.stamp, self.needs
+                place,
+                self.num,
+                self.part,
+                at as i64,
+                one.begins,
+                self.title,
+                self.at,
+                self.time,
+                self.tags,
+                text,
+                self.stamp,
+                self.needs,
+                self.author,
+                sheet.number,
+                sheet.name
             ])?;
             let words = Words::of(text);
             if words.is_empty() {
@@ -1564,20 +1617,25 @@ fn forget_node(conn: &Connection, num: Num) -> Result<()> {
 
 fn own_text(conn: &Connection, num: Num) -> Result<Vec<Section>> {
     let mut ask = conn.prepare_cached(
-        "SELECT begins, text FROM texts WHERE num = ?1 AND part = '' ORDER BY section",
+        "SELECT begins, page, sheet, text FROM texts WHERE num = ?1 AND part = '' ORDER BY section",
     )?;
-    let rows = ask.query_map([num], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows = ask.query_map([num], |row| Section::read(row, 0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The sections of a text, with how many characters come before each.
+/// The sections of a text, each with what comes before it.
 fn in_sections(text: &str) -> Vec<Section> {
-    let mut before = 0;
+    let (mut before, mut sheet) = (0, Sheet::default());
     let all = sections(text, SLOTS as usize).into_iter();
     all.map(|section| {
         let begins = before;
         before += section.encode_utf16().count() as i64;
-        (begins, section.to_owned())
+        let next = sheet.at(section, section.len());
+        Section {
+            begins,
+            sheet: std::mem::replace(&mut sheet, next),
+            text: section.to_owned(),
+        }
     })
     .collect()
 }
@@ -1639,19 +1697,18 @@ fn write_part(
     let needs = text.needs.join(" ");
     let texts = in_sections(&text.text);
     let mut ask = conn.prepare_cached(
-        "SELECT title, at, time, tags, begins, text FROM texts WHERE num = ?1 AND part = ?2 ORDER BY section",
+        "SELECT title, at, time, tags, author, begins, page, sheet, text FROM texts
+         WHERE num = ?1 AND part = ?2 ORDER BY section",
     )?;
     let mut rows = ask.query((num, part))?;
     let (mut same, mut count) = (true, 0);
     while let Some(row) = rows.next()? {
         let (title, at, time): (String, Option<Time>, Time) =
             (row.get(0)?, row.get(1)?, row.get(2)?);
-        let was: (String, i64, String) = (row.get(3)?, row.get(4)?, row.get(5)?);
+        let was: (String, String) = (row.get(3)?, row.get(4)?);
         same &= (title, at, time) == (text.title.clone(), text.at, text.time);
-        same &= was.0 == tags;
-        same &= texts
-            .get(count)
-            .is_some_and(|(b, t)| (*b, t) == (was.1, &was.2));
+        same &= (&was.0, &was.1) == (&tags, &text.author);
+        same &= texts.get(count) == Some(&Section::read(row, 5)?);
         count += 1;
     }
     drop(rows);
@@ -1685,6 +1742,7 @@ fn write_part(
         shared,
         stamp: &text.stamp,
         needs: &needs,
+        author: &text.author,
     };
     item.write(conn, place, &texts, worker)
 }
