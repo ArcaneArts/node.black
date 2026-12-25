@@ -109,6 +109,8 @@ Most drivers use none of these.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 
+**Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
+
 ## Asking for records
 
 A query has tests that must all hold, fields to sort by, and a limit. Tests can be put together with all, any and none. A test on an indexed field is fast. `tally` counts instead, for each value of a field, and can add up others.

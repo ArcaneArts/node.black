@@ -18,6 +18,7 @@ mod contents;
 mod drivers;
 mod faces;
 mod find;
+mod forms;
 mod host;
 mod ids;
 mod links;
