@@ -52,7 +52,8 @@ export const AUTOMATION: Check[] = [
       must(!(await isOn(page)), 'it is still on');
       await page.getByRole('button', { name: 'Turn on' }).click();
       await page.getByText('It is on, and acts for you').waitFor();
-      must(await isOn(page), 'it did not go on');
+      // The switch follows what the server says, a moment after the message.
+      await page.getByRole('switch', { name: /^On (It|Whoever)/, checked: true }).waitFor();
     },
   },
   {
