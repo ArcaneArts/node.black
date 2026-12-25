@@ -3,7 +3,7 @@
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
@@ -57,7 +57,7 @@ function useConnectionActs(page: AccountPage): Acts<Connection> {
       change: { label: 'Change what it can reach', icon: SlidersHorizontal, fits: (on) => page.keeps && !avatar && on.on && (on.kind === 'ai' || on.kind === 'key'), not, does: (on) => { show((close) => <ConnectHere page={page} changing={on} onClose={close} />); } },
       opened: { label: 'What it opened', icon: ArrowRight, fits: (on) => !avatar && (on.kind === 'ai' || on.kind === 'key'), does: (on) => go(withQuery(query, { through: on.id, opened: '' })) },
       cut: {
-        label: (on) => (on && !on.on ? 'Let it back in' : on?.kind === 'device' || on?.kind === 'browser' ? 'Sign out' : 'Cut off'), icon: Unplug, not, command: (on) => `nbk connections ${on.on ? '--cut' : '--let-in'} ${quoted(on.name)}`,
+        label: (on) => (on && !on.on ? 'Let it back in' : on?.kind === 'device' || on?.kind === 'browser' ? 'Sign out' : 'Cut off'), icon: Unplug, not, command: (on) => `nbk op set_connection id=${on.id} on=${on.on ? 'false' : 'true'}`,
         does: (on) => {
           const it = act('set_connection', { id: on.id, on: !on.on });
           it.done.then(() => say(on.on ? `${on.name} can reach nothing any more` : `${on.name} is back`, () => { act('set_connection', { id: on.id, on: on.on }); }), () => {});
