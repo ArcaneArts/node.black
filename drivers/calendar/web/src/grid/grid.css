@@ -72,8 +72,8 @@
 .cal-event[data-kind='light']:hover { background: var(--fill-1); }
 
 .cal-event[data-thin] { padding: 2px 0 1px 6px; --line: 14px; }
-.cal-event[data-thin] b { overflow-wrap: normal; hyphens: none; }
-.cal-event[data-thin][data-short] b { text-overflow: clip; }
+/* A long word breaks where a word may, or else ends in dots. */
+.cal-event[data-thin] :is(b, small) { display: block; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; hyphens: auto; }
 /* The name of a bar stays in sight while its beginning scrolls away. That needs
  * `clip`, since `hidden` would make the bar the thing that scrolls. */
 .cal-event[data-bar] { padding-block: 3px; line-height: 16px; overflow: clip; }
