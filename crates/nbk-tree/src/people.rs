@@ -587,8 +587,10 @@ impl Inner {
             ConnectionKind::Link => "link",
             _ => "nbk",
         })?;
-        let to = new.limits.only.iter().flatten();
-        let to = to.filter(|_| new.kind == ConnectionKind::Link).next();
+        let to = match new.kind {
+            ConnectionKind::Link => new.limits.only.iter().flatten().next(),
+            _ => None,
+        };
         let within = match to {
             Some(to) => self.place(to)?.0.lists().cloned().collect(),
             None => BTreeSet::new(),
