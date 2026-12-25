@@ -2323,6 +2323,7 @@ name = "nbk-tree"
 version = "0.0.0"
 dependencies = [
  "getrandom",
+ "imara-diff",
  "nbk-core",
  "nbk-driver",
  "nbk-example-calendar",

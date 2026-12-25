@@ -384,22 +384,26 @@ impl Source for World {
             let Some(it) = state.nodes.get(node) else {
                 return Ok(None);
             };
+            let stamp = stamp(it, thing).unwrap_or_default();
             let Some(moved) = thing else {
                 let pieces = it.contents.clone().map(|piece| vec![piece]);
                 return Ok(pieces.map(|pieces| Scraped {
                     pieces,
+                    stamp,
                     ..Scraped::default()
                 }));
             };
-            let owner = moved.owner.as_ref().map_or("", NodeId::as_str);
-            let key = (crate::feed::rest(node, &moved.part), owner.to_owned());
-            let thing = it.things.get(&key).filter(|thing| !thing.gone);
+            let thing = it.thing(moved);
             Ok(thing.map(|thing| Scraped {
                 pieces: vec![thing.piece.clone()],
                 people: thing.people.clone(),
                 changed: Some(thing.changed),
+                stamp,
             }))
         })
+    }
+    fn stamp(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<String>> {
+        Ok(self.with(|state| stamp(state.nodes.get(node)?, thing)))
     }
     fn people(&self) -> Result<Vec<Person>> {
         Ok(self.with(|state| state.people.clone()))
@@ -423,6 +427,27 @@ impl Source for World {
             let leads = link.is_none_or(|to| state.opens(viewer, &to));
             !state.refuses && leads && state.opens(viewer, node)
         }))
+    }
+}
+
+impl Node {
+    fn thing(&self, moved: &Moved) -> Option<&Thing> {
+        let owner = moved.owner.as_ref().map_or("", NodeId::as_str);
+        let key = (
+            crate::feed::rest(&self.spot.id, &moved.part),
+            owner.to_owned(),
+        );
+        self.things.get(&key).filter(|thing| !thing.gone)
+    }
+}
+
+fn stamp(node: &Node, thing: Option<&Moved>) -> Option<String> {
+    match thing {
+        None => {
+            let piece = node.contents.as_ref()?;
+            Some(format!("{} {piece:?}", node.spot.name))
+        }
+        Some(moved) => node.thing(moved).map(|thing| format!("{:?}", thing.piece)),
     }
 }
 
