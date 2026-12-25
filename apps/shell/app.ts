@@ -5,11 +5,12 @@
 //   node apps/shell/app.ts main iphone --device   for a real phone, unsigned
 //   node apps/shell/app.ts main android
 //   node apps/shell/app.ts main android --x86     also for an emulator on a computer with another chip
+//   node apps/shell/app.ts main icons             only its icons, which Cargo wants to see
 //
 // Add --release for a small and fast build. The last line it prints is the file it made.
 
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 
@@ -110,6 +111,7 @@ function android(): string {
   callTauri(join(app, 'gen', 'android', 'buildSrc'));
   manifest(join(app, 'gen', 'android', 'app', 'src', 'main', 'AndroidManifest.xml'));
   icons();
+  anotherApp();
   tauri('android', 'build', '--apk', '--target', 'aarch64', ...(flags.includes('--x86') ? ['x86_64'] : []), ...shared, ...(release ? [] : ['--debug']));
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
 }
@@ -163,6 +165,16 @@ function addsFor(res: string): string {
   return '<meta-data android:name="android.app.shortcuts" android:resource="@xml/nbk_adds" />';
 }
 
+// All apps share what is compiled. Tauri writes a few files into an app while it compiles, and does
+// not notice that this is another app than last time. It does notice when such a file has changed.
+function anotherApp() {
+  const apps = join(shell, '..');
+  for (const one of readdirSync(apps)) {
+    const file = join(apps, one, 'gen', 'android', 'app', 'src', 'main', 'java', 'black', 'node', one, 'generated', 'TauriActivity.kt');
+    if (existsSync(file)) utimesSync(file, new Date(), new Date());
+  }
+}
+
 // Gradle calls Tauri back to build the Rust half. What Tauri writes there only works when a package
 // manager started it, so this puts in the path of the tool itself.
 function callTauri(folder: string) {
@@ -183,9 +195,13 @@ function newestFile(folder: string, end: string): string {
   return first;
 }
 
+if (platform === 'icons') {
+  icons();
+  process.exit();
+}
 const build = { desktop, iphone, android }[platform];
 if (!build) {
-  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android> [--device] [--release]');
+  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release]');
   process.exit(2);
 }
 page();

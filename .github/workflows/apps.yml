@@ -171,7 +171,7 @@ jobs:
       - if: env.platform == 'desktop'
         name: Format and lint
         working-directory: apps
-        run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
+        run: for app in $apps; do node shell/app.ts $app icons; done && cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
       - if: env.platform == 'desktop'
         name: Test what the apps do without a window
         working-directory: apps
