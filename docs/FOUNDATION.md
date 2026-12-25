@@ -1,6 +1,6 @@
 # Building the foundation
 
-Status: steps 0, 1 and 2 are done. The tree still answers "not built yet" to three questions: reading a file in another format, an earlier version of a record as a file, and uploading in parts. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
+Status: steps 0, 1 and 2 are done. The tree still answers "not built yet" to reading a file in another format. Uploads in parts are kept by the doors, and the tree gets the whole. This is stage 0 of the [build order](DESIGN.md#build-order), split into pieces of work. When it is finished, drivers can be built side by side.
 
 ## The steps
 
