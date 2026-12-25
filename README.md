@@ -8,7 +8,12 @@ It starts with people, files, repositories, sync and basic documents. Other kind
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: building the foundation.** The driver contract and storage are done, and the tree is next. There is nothing to run yet beyond `cargo test`.
+**Status: being built.** The server runs, with files, chat, mail and accounts in it. The web app still shows made-up data and is connected to it next.
+
+```text
+pnpm install && pnpm --filter @node-black/web build     the web app, which goes into the program
+cargo run --release -p nbk-cli -- serve                 prints an address, and a link that lets you in
+```
 
 The first screens can be opened in a browser: `pnpm install`, then `pnpm --dir apps/web dev`. They use made-up data. [More about them](packages/app/README.md).
 

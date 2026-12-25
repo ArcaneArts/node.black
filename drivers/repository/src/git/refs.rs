@@ -54,6 +54,21 @@ impl RefChange {
     }
 }
 
+/// One time a branch or tag moved.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Move {
+    /// Where it was.
+    pub old: Option<Id>,
+    /// Where it went.
+    pub new: Option<Id>,
+    /// Who did it, as [`used_by`](Repo::used_by) said.
+    pub by: String,
+    /// When, in seconds since 1970.
+    pub time: i64,
+    /// The reason that was given.
+    pub why: String,
+}
+
 /// A branch.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Branch {
@@ -364,24 +379,38 @@ impl Repo {
         Ok(all)
     }
 
-    /// Who moved a branch last, as [`used_by`](Repo::used_by) said, and when.
-    /// `None` if nobody knows, as for a branch that is gone.
-    pub fn moved(&self, full: &str) -> Result<Option<(String, i64)>> {
+    /// How a branch or tag got from `since` to where it is, the latest move at
+    /// the end. Everything Git remembers if it was never at `since`, and nothing
+    /// for one that is gone.
+    pub fn moves(&self, full: &str, since: Option<Id>) -> Result<Vec<Move>> {
         let name = full_name(full)?;
         let file = self.folder.join("logs").join(name);
         let text = match std::fs::read(&file) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
             text => text.map_err(|e| Error::disk(&file, &e))?,
         };
-        // Two IDs, a person, and then why.
-        let last = text
-            .lines()
-            .next_back()
-            .and_then(|line| line.split_str(b"\t").next());
-        let person = last
-            .and_then(|line| line.get(82..))
-            .map(|p| Person::read(p, None));
-        Ok(person.map(|p| (p.email, p.time)))
+        let mut moves = Vec::new();
+        for line in text.lines().rev() {
+            // Two IDs, a person, and then why.
+            let (about, why) = line.split_once_str(b"\t").unwrap_or((line, b""));
+            let (Some(old), Some(new)) = (about.get(..40), about.get(41..81)) else {
+                continue;
+            };
+            let (old, new) = (Id::from_git(old)?, Id::from_git(new)?);
+            if new.is_some() && new == since {
+                break;
+            }
+            let person = Person::read(about.get(82..).unwrap_or_default(), None);
+            moves.push(Move {
+                old,
+                new,
+                by: person.email,
+                time: person.time,
+                why: why.to_str_lossy().into_owned(),
+            });
+        }
+        moves.reverse();
+        Ok(moves)
     }
 
     /// Every name there is, to compare new ones with.

@@ -614,6 +614,14 @@ Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in pl
 
 An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
 
+**Pull requests** are records in the node.
+
+- They follow their branch. When somebody merges by hand and pushes the result, or a crash comes between moving the branch and writing it down, the pull request still ends up as merged.
+- A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
+- Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
+- Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
+- Conflicts can be solved in the browser, while merging or on the branch itself.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
@@ -725,6 +733,17 @@ The text of everything is kept in the index, cut the same way every time. So emb
 
 The right column is the first real target: one operator hosting for people they know.
 
+```text
+nbk serve                                              only for this computer
+nbk serve --listen 0.0.0.0:4747                        for everybody on the network
+nbk serve --address https://files.example.org          behind a proxy that does the encryption
+```
+
+- Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
+- The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
+- Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
+
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
 ## Code layout
@@ -739,7 +758,7 @@ crates/
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors. HTTP and signing in exist.
-  nbk-cli         The nbk program, including the server
+  nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/

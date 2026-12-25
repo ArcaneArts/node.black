@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Only } from '@node-black/client';
+import { frameOf, inWords, quoteAt, textPage } from '../src/page.ts';
+import { borderOf, slicesOf } from '../src/slices.ts';
+import { passes } from '../src/views.ts';
+import { answerHere } from '../src/answer.ts';
+import { type Letter, personOf } from '../src/model.ts';
+import { soon } from '../src/when.ts';
+import { wordsFor } from '../../../../packages/ui/src/words.ts';
+
+test('folds away what a text quotes, and nothing else', () => {
+  const at = (text: string) => quoteAt(text.split('\n'));
+  assert.equal(at('Yes\n\nDana wrote:\n> a\n> b'), 2);
+  assert.equal(at('Yes\n\nOn Thu, 24 Dec 2026\nDana <d@x.org> wrote:\n> a\n\n> b\n'), 2);
+  assert.equal(at('I agree\nDana wrote:\n> a'), 1, 'words of their own stay in sight');
+  assert.equal(at('Yes\n> a\nI agree with that.'), 3, 'answers between the lines stay in sight');
+  assert.equal(at('No quote:\n'), 2);
+  assert.equal(at('> only a quote'), 0);
+  const page = textPage('Yes\n\nDana wrote:\n> a');
+  assert.match(page, /<div class="text">Yes<\/div><details>/);
+});
+
+test('a text can never be more than text', () => {
+  const page = textPage('<img src=x onerror=alert(1)> https://a.example/?q="><script>x</script> http://b.example/x.');
+  assert.doesNotMatch(page, /<img|<script/);
+  assert.match(page, /<a href="http:\/\/b\.example\/x">/);
+  assert.match(page, /href="https:\/\/a\.example\/\?q=&amp;?|href="https:\/\/a\.example\/\?q=/);
+  assert.doesNotMatch(page, /javascript:/);
+});
+
+test('outside pictures come from our server, and only when asked for', () => {
+  const page = { text: '', html: '<p><img alt="x" data-outside="3" width="9"></p>' };
+  const closed = frameOf(page, '');
+  assert.doesNotMatch(closed, /<img/);
+  assert.match(closed, /default-src 'none'/);
+  const open = frameOf(page, '', (path) => `/read/${path}?a=1&b=2`);
+  assert.match(open, /<img src="\/read\/outside\/3\?a=1&amp;b=2" alt="x"/);
+});
+
+test('every warning has words', () => {
+  assert.match(inWords({ what: 'link', says: 'a.example', goes: 'b.example' }), /a\.example.*b\.example/);
+  assert.match(inWords({ what: 'hidden_text' }), /hidden/);
+});
+
+test('slices of time touch and do not overlap', () => {
+  assert.deepEqual(slicesOf([]), [{ from: undefined, below: undefined }]);
+  assert.deepEqual(slicesOf([90, 50]), [{ from: 90, below: undefined }, { from: 50, below: 90 }, { from: undefined, below: 50 }]);
+  const rows = (...at: number[]) => at.map((one) => ({ kind: 'thread', id: String(one), fields: { at: one } }));
+  // The second has nothing older than 60 yet, so what is below that is not sure.
+  assert.equal(borderOf([{ items: rows(100, 40), more: true }, { items: rows(90, 60), more: true }], 'at'), 60);
+  assert.equal(borderOf([{ items: rows(100, 40), more: true }, { items: rows(90), more: false }], 'at'), 40);
+  assert.equal(borderOf([{ items: rows(1), more: false }], 'at'), undefined);
+});
+
+test('tests on fields hold as they do on the server', () => {
+  const fields = { inbox: 5, folders: ['inbox', 'sent'], subject: 'Big Plans', unread: null };
+  const holds = (field: string, is: Only['is'], value: unknown) => passes([{ field, is, value }], fields);
+  assert.ok(holds('inbox', 'there', null) && holds('unread', 'missing', null) && holds('snoozed', 'missing', null));
+  assert.ok(holds('folders', 'has', 'sent') && !holds('folders', 'has', 'sen'));
+  const [yes, no] = [{ field: 'inbox', is: 'there' as const, value: null }, { field: 'unread', is: 'there' as const, value: null }];
+  assert.ok(passes([{ any: [no, yes] }, { none: [no] }, { all: [] }], fields));
+  assert.ok(!passes([{ all: [yes, no] }], fields) && !passes([{ any: [] }], fields) && !passes([{ none: [yes] }], fields));
+  assert.ok(holds('subject', 'has', 'plans') && !holds('inbox', 'below', 5) && holds('inbox', 'at_least', 5));
+});
+
+test('names and addresses', () => {
+  assert.deepEqual(personOf('"Lee, Dana" <d@x.org>'), { name: 'Lee, Dana', address: 'd@x.org' });
+  assert.deepEqual(personOf('d@x.org'), { name: 'd@x.org', address: 'd@x.org' });
+  assert.deepEqual(personOf('<d@x.org>'), { name: 'd@x.org', address: 'd@x.org' });
+});
+
+test('later means a time on the clock of whoever says it', () => {
+  const at = (timeZone: string, now: string) => {
+    const time = Date.parse(now);
+    const says = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return Object.fromEntries(soon(wordsFor({ now: () => time, timeZone, hour12: false }), time).map((one) => [one.name, says.format(one.at).replace(/\bat /, '')]));
+  };
+  // A Thursday afternoon, and in Auckland already Friday morning.
+  const berlin = at('Europe/Berlin', '2026-12-24T14:00:00Z');
+  assert.deepEqual([berlin['This evening'], berlin.Tomorrow, berlin['On the weekend'], berlin['Next week']], ['Thu 24 Dec, 18:00', 'Fri 25 Dec, 08:00', 'Sat 26 Dec, 09:00', 'Mon 28 Dec, 08:00']);
+  const auckland = at('Pacific/Auckland', '2026-12-24T21:00:00Z');
+  assert.deepEqual([auckland.Tomorrow, auckland['On the weekend'], auckland['Next week']], ['Sat 26 Dec, 08:00', 'Sat 26 Dec, 09:00', 'Mon 28 Dec, 08:00']);
+  // The clocks change on the Sunday between.
+  assert.equal(at('Europe/Berlin', '2027-03-27T12:00:00Z')['Next week'], 'Mon 29 Mar, 08:00');
+  assert.equal(at('Europe/Berlin', '2026-12-24T18:00:00Z')['This evening'], undefined, 'it is evening already');
+});
+
+test('an answer made here is the one the driver would make', () => {
+  const own = [{ address: 'sam@x.org', signature: 'Sam' }, { address: 'support@x.org', signature: 'Support' }];
+  const letter = { id: 'm1', from: 'dana@y.org', name: 'Dana', to: ['Sam <Support@x.org>', 'lee@y.org'], cc: ['Sam <sam@x.org>', 'LEE@y.org'], replyTo: [], subject: 'Plans', mine: false } as unknown as Letter;
+  assert.deepEqual(answerHere(letter, 'reply', own), { answers: 'm1', how: 'reply', quote: true, to: ['Dana <dana@y.org>'], cc: [], from: 'support@x.org', text: '\n\nSupport', subject: 'Re: Plans' });
+  assert.deepEqual(answerHere(letter, 'all', own).cc, ['lee@y.org'], 'everybody once, and never ourselves');
+  assert.deepEqual(answerHere({ ...letter, replyTo: ['list@y.org'] }, 'reply', own).to, ['list@y.org']);
+  assert.deepEqual(answerHere({ ...letter, mine: true, from: 'sam@x.org', to: ['dana@y.org'] }, 'reply', own).to, ['dana@y.org'], 'writing again to whoever did not answer');
+  const forward = answerHere({ ...letter, subject: 'fwd: Plans' }, 'forward', own);
+  assert.deepEqual([forward.to, forward.subject], [[], 'fwd: Plans']);
+  assert.equal(answerHere(letter, 'reply', []).text, undefined);
+});
