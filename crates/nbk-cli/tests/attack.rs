@@ -544,6 +544,7 @@ fn a_private_event_says_busy_and_nothing_else() {
         }
     }
     assert!(told.is_empty(), "{}", told.join("\n"));
+}
 
 /// Following another calendar takes an Admin, because nobody can put anything of
 /// their own in it after that. Lee has Write.
