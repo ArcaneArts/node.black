@@ -1,0 +1,129 @@
+// What an app may ask for, and what that is in the language of node.black. The
+// page asks this before anything leaves it, and never passes on what an app
+// wrote: every request is put together here, from what is on these lists.
+//
+// This is a list of what is allowed. A kind nobody thought of can be read if it
+// has records, and never changed.
+
+import type { ActionDef, Holds, Kind } from '@node-black/client';
+
+/** A place the person agreed to. */
+export interface Place {
+  /** `node:k29x`. Found by the page and never by the app. */
+  ref: string;
+  kind: string;
+  may: 'read' | 'write';
+}
+
+/** A request that was not passed on. */
+export class No extends Error {}
+
+type Input = Readonly<Record<string, unknown>>;
+/** An operation from the one list, with its input. */
+export interface Request {
+  op: 'query' | 'call' | 'read' | 'list';
+  input: Record<string, unknown>;
+}
+
+const MOST_ROWS = 1000;
+const MOST_FILES = 500;
+/** One change with everything in it. Larger ones are for an import. */
+const LARGEST = 100_000;
+
+/** What can be done in a place with Write, by its kind. Rows, events, lines and
+ * messages. Not here: columns, rules and views of a table, because a rule goes on
+ * working when the app is closed. Guests, subscriptions and files of a calendar,
+ * because those send something out or bring something in. */
+const ACTIONS: Readonly<Record<string, readonly string[]>> = {
+  table: ['add', 'add_many', 'set', 'change', 'move', 'done', 'copy', 'archive', 'remove'],
+  calendar: ['add', 'change', 'move', 'remove'],
+  note: ['add', 'tick', 'replace'],
+  channel: ['send'],
+};
+/** Input that reaches somebody outside, whatever else it says. */
+const OUTSIDE: Readonly<Record<string, readonly string[]>> = {
+  calendar: ['guests', 'optional', 'before'],
+};
+/** For words such as "add rows" on the page that asks the person. */
+export const canChange = (kind: string): boolean => Object.hasOwn(ACTIONS, kind);
+
+const some = (input: Input, names: readonly string[]): Record<string, unknown> => Object.fromEntries(names.filter((name) => input[name] !== undefined && input[name] !== null).map((name) => [name, input[name]]));
+const limited = (limit: unknown, most: number, usual: number): number => (typeof limit === 'number' && limit >= 1 ? Math.min(Math.floor(limit), most) : usual);
+const nameIn = (place: Place): string => `This is a ${place.kind}`;
+
+/** What it takes to look at something in a place. */
+export function lookIn(place: Place, what: string, given: unknown): Request {
+  const input = (typeof given === 'object' && given !== null ? given : {}) as Input;
+  if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one question.');
+  const { ref } = place;
+  switch (what) {
+    case 'rows':
+      if (place.kind !== 'table') throw new No(`${nameIn(place)}, and useRows is for a table.`);
+      return { op: 'call', input: { ref, action: 'look', input: { ...some(input, ['view', 'filter', 'sort', 'search', 'archived']), limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
+    case 'events':
+      if (place.kind !== 'calendar') throw new No(`${nameIn(place)}, and useEvents is for a calendar.`);
+      return { op: 'call', input: { ref, action: 'look', input: { ...some(input, ['from', 'to', 'text']), limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
+    case 'records': {
+      const { type } = input;
+      // Names with an underscore in front are the core's own, such as comments.
+      if (typeof type !== 'string' || !/^[a-z][a-z0-9_]*$/.test(type)) throw new No('Say which type of record. node_describe lists them.');
+      return { op: 'query', input: { ref, query: { kind: type, only: Array.isArray(input['only']) ? input['only'] : [], sort: Array.isArray(input['sort']) ? input['sort'] : [], limit: limited(input['limit'], MOST_ROWS, MOST_ROWS) } } };
+    }
+    case 'text':
+      if (place.kind === 'folder') throw new No('This is a folder. Name the file itself in `uses`.');
+      return { op: 'read', input: { ref } };
+    case 'inside':
+      if (place.kind !== 'folder') throw new No(`${nameIn(place)}, and useInside is for a folder.`);
+      return { op: 'list', input: { ref, limit: limited(input['limit'], MOST_FILES, MOST_FILES) } };
+    default: throw new No(`There is nothing called ${what}.`);
+  }
+}
+
+const inside = (holds: Holds): Holds => (typeof holds === 'object' && 'many' in holds ? inside(holds.many) : holds);
+
+/** What it takes to change something in a place. `kind` is what the node says of
+ * itself right now, with the columns people gave a table. */
+export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, on: unknown): Request {
+  if (place.may !== 'write') throw new No('The app was only given Read here.');
+  const all = Object.hasOwn(ACTIONS, place.kind) ? (ACTIONS[place.kind] as readonly string[]) : [];
+  if (all.length === 0) throw new No(`An app can read a ${place.kind} and not change it.`);
+  if (typeof action !== 'string' || !all.includes(action)) throw new No(`An app cannot use ${String(action)} here. There are ${all.join(', ')}.`);
+  const def = kind.actions.find((one: ActionDef) => one.id === action);
+  if (kind.id !== place.kind || !def || def.needs === 'admin' || def.undo === 'never') throw new No(`An app cannot use ${action} here.`);
+  if (given !== undefined && given !== null && (typeof given !== 'object' || Array.isArray(given))) throw new No('What the action takes has to be an object.');
+  const input: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries((given ?? {}) as Input)) {
+    if (value === undefined) continue;
+    if (Object.hasOwn(OUTSIDE, place.kind) && (OUTSIDE[place.kind] as readonly string[]).includes(name)) throw new No(`An app cannot send ${name}. That would write to people outside.`);
+    const field = def.input.find((one) => one.id === name);
+    if (!field) throw new No(`${action} takes no ${name}. There are ${def.input.map((one) => one.id).join(', ')}.`);
+    const holds = inside(field.holds);
+    // A ref to any file the person can open would be turned into that file.
+    if (holds === 'blob' || holds === 'secret') throw new No(`An app cannot send files or keys, and ${name} is one.`);
+    input[name] = value;
+  }
+  if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one change.');
+  if (on !== undefined && on !== null && typeof on !== 'string') throw new No('`on` is the ID of one thing.');
+  if (def.on && !on) throw new No(`Say which ${def.on}, by its ID, after the input.`);
+  return { op: 'call', input: { ref: place.ref, action, input, ...(def.on && { on }) } };
+}
+
+/** An event with guests tells them when it changes, also those outside. */
+export const tellsGuests = (place: Place, action: string): boolean => place.kind === 'calendar' && action !== 'add';
+
+/** What an app gets of an answer. Only what it has a use for: no hashes, no
+ * folders above, nobody's address. */
+export function given(what: string, answer: unknown): unknown {
+  const it = answer as Record<string, any>;
+  switch (what) {
+    case 'rows': return { rows: it['reply'].rows, fields: it['reply'].fields ?? [], count: it['reply'].count ?? 0 };
+    case 'events': return { events: it['reply'].events };
+    case 'records': return { records: (it['items'] ?? it['records'] ?? []).map((one: { id: string; fields: object }) => ({ ...one.fields, id: one.id })) };
+    case 'text': {
+      if (typeof it['text'] !== 'string') throw new No('This is no text, or a very long one.');
+      return { text: it['text'] };
+    }
+    case 'inside': return { files: (it['items'] as Record<string, unknown>[]).filter((one) => one['level'] !== null).map((one) => ({ id: String(one['ref']), name: one['name'], kind: one['kind'], changed: one['changed'] ?? null, bytes: one['bytes'] ?? null })) };
+    default: return null;
+  }
+}
