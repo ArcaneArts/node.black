@@ -8,7 +8,7 @@ use crate::place::Place;
 use crate::{Inner, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
-use nbk_store::{By, Create, Entry as Stored, Line, To};
+use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -230,6 +230,16 @@ impl Inner {
         work: &Work,
     ) -> Result<Made> {
         self.takes_nodes(folder)?;
+        if let (Some(id), Some(request)) = (&ask.id, &by.request)
+            && self.storage.entry(id.as_str()).is_ok()
+        {
+            // Whoever asked may never have heard that it worked, and asks again.
+            let before = self.storage.answered(id.as_str(), request);
+            if let Some(Saved { reply, .. }) = before.map_err(|e| self.wrong(e))? {
+                let entry = self.entry_now(me, id)?;
+                return Ok(Made { entry, reply });
+            }
+        }
         let upload = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
         let kind = match ask.kind {
             Some(kind) => kind,
