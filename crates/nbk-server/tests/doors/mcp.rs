@@ -368,10 +368,20 @@ async fn a_value_bomb_is_refused_before_it_is_read() {
     );
     let got = ai.send("POST", "/mcp/claude", bomb).await;
     assert_eq!(got.status.as_u16(), 400, "{got:?}");
-    let message = got.json()["error"]["message"].as_str().unwrap_or_default().to_owned();
+    let message = got.json()["error"]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
     assert!(message.contains("values"), "{message}");
     // A stranger with no key is still turned away before any of this.
     let no_key = server.stranger();
     let huge = format!(r#"{{"x":[{}0]}}"#, "0,".repeat(300_000));
-    assert_eq!(no_key.send("POST", "/mcp/claude", huge).await.status.as_u16(), 401);
+    assert_eq!(
+        no_key
+            .send("POST", "/mcp/claude", huge)
+            .await
+            .status
+            .as_u16(),
+        401
+    );
 }

@@ -668,7 +668,8 @@ impl Inner {
     /// What somebody has comes from the folders above. So a move could give them
     /// more than they were given, most of all by carrying something home. Nobody
     /// gets more by moving. An Admin has everything already, and can do it.
-    /// `back` is for whoever takes back their own move: they had this.
+    /// `back` is for whoever takes back their own move and has lost nothing since:
+    /// they had this.
     ///
     /// Admins from above can also open what is limited. So a folder that has
     /// something limited in it would open to the Admins of wherever it goes.

@@ -165,6 +165,7 @@ The first drivers are Rust modules inside the program. Later ones can run outsid
 So "what did Claude open today", "what is using the space" and "is anything broken" are each one screen, and they already cover kinds of node that do not exist yet.
 
 - Repeated opens of the same thing by the same user within a few minutes are one line in the access log.
+- Whoever reads many things in a node at once, such as a week of a calendar or a whole conversation, opened that node. So an AI or a key that copies all of it leaves a line as well. What is only your own is in no log.
 - A folder's Admins can read its logs. Everyone can read their own.
 - Storage use counts a file's full size, even when the disk keeps identical files only once. Old versions and trash count too, and are shown as their own line.
 
@@ -353,7 +354,7 @@ Search results are filtered by access before they are counted. A count is a leak
 
 [`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
 
-- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since.
+- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since, and nothing was taken from you on the way up.
 - **Moving something limited**, or a folder with something limited in it, needs Admin of that. Admins from above can open what is limited, so it would open to other people.
 - **Deleting for good** needs Admin of everything inside, not only of the folder.
 - **What is closed says one thing:** no access, this needs Read. Not what else it would have taken, and not that it is in the trash.
@@ -377,7 +378,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
-- Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
+- Undo needs what the change itself needed. That is kept with the change, so a driver cannot forget it. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 

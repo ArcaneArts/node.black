@@ -126,6 +126,7 @@ fn save(node: &str, kind: Arc<Kind>, changes: Vec<Change>) -> Save {
         tell: vec![],
         only_for: None,
         undo: Undo::Automatic,
+        needs: None,
     }
 }
 

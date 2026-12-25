@@ -334,6 +334,10 @@ impl Inner {
             }
         };
         me.may_change_own()?;
+        let which = match me.is_small() {
+            true => self.for_the_small(me, which)?,
+            false => which,
+        };
         // Somebody who acts as them has seen it, and not they. Otherwise it would
         // hide that somebody did.
         if me.really.is_none() {
@@ -341,6 +345,29 @@ impl Inner {
             seen.map_err(|e| self.wrong(e))?;
         }
         Ok(Done {})
+    }
+
+    /// Those of some notices that an AI with a few folders hears of itself. It must
+    /// not hide the others from whoever it works for.
+    fn for_the_small(&self, me: &Me, which: Which) -> Result<Which> {
+        let wanted = |number: &i64| match &which {
+            Which::These(all) => all.contains(number),
+            _ => true,
+        };
+        let (mut before, mut theirs) = (None, Vec::new());
+        loop {
+            let page = self.storage.notices(me.id().as_str(), true, before, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Which::These(theirs));
+            };
+            before = Some(last.number);
+            for it in page.iter().filter(|it| wanted(&it.number)) {
+                if self.is_for(me, it)? {
+                    theirs.push(it.number);
+                }
+            }
+        }
     }
 
     pub fn notice_settings(&self, me: &Me) -> Result<NoticeSettings> {
@@ -394,6 +421,10 @@ impl Inner {
     }
 
     pub fn set_quiet(&self, me: &Me, ask: op::SetQuiet) -> Result<NoticeSettings> {
+        if me.is_small() {
+            let why = "this is about everything on the account, and only a part of it is yours";
+            return Err(Error::refused(why));
+        }
         let day = 24 * 60;
         if ask
             .hours

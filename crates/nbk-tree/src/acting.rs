@@ -65,6 +65,8 @@ pub(crate) struct Vetted {
     pub also: Vec<nbk_store::Tell>,
     /// How it can be taken back.
     pub undo: Undo,
+    /// The level the action needed, which taking it back needs as well.
+    pub needs: Option<Level>,
 }
 
 impl Inner {
@@ -206,6 +208,7 @@ impl Inner {
                 notices,
                 also,
                 undo,
+                needs,
             } = vetted.map_err(trouble)?;
             if me.only_looks() && noticed {
                 let needs = Level::Write;
@@ -250,6 +253,7 @@ impl Inner {
                 woken: None,
                 tell,
                 undo,
+                needs,
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
@@ -360,9 +364,14 @@ impl Inner {
             let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
             Ok(Vetted {
                 undo: def.undo.clone(),
+                needs: Some(def.needs),
                 ..vetted
             })
         })?;
+        // An action that shows what is in there, and nothing else.
+        if working == Working::Looking && !saved.reply.is_null() {
+            self.was_read(me, at);
+        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
@@ -505,6 +514,7 @@ impl Inner {
             notices,
             also: vec![],
             undo: Undo::Automatic,
+            needs: None,
         })
     }
 

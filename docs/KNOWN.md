@@ -184,7 +184,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
+- What points at something from inside a text is found when the search index reads that text. So it can be a moment late, also when that text was just made private, and it is missing for texts above 8 MB.
+- There can be 250 folders in each other, but moving a chain of folders to the end of another makes more. Nothing breaks from it.
 - Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
 - A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
 - Connections to other servers do not go through a proxy.

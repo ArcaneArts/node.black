@@ -4,6 +4,7 @@ use crate::bag::Bag;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
+use crate::place::Place;
 use crate::{Inner, stored};
 use nbk_core::*;
 use nbk_driver::{Activity, Change, Fields, Outcome, Record, Value};
@@ -395,6 +396,30 @@ impl Inner {
         }
     }
 
+    /// Whether somebody may have less at a node than when a change was made: a share
+    /// of theirs on the way up was changed or ran out, or something up there was
+    /// limited or went somewhere else.
+    fn lost_since(&self, me: &Me, place: &Place, number: i64, then: Time) -> Result<bool> {
+        let them = me.id().as_str();
+        for up in place.up() {
+            let share = up.shares.get(me.id());
+            let end = share.and_then(|share| share.until);
+            if end.is_some_and(|end| end > then && end <= me.now) {
+                return Ok(true);
+            }
+            let less = |changed: &Changed| match &*changed.what {
+                "share" => changed.was.get("user").and_then(Value::as_str) == Some(them),
+                "limited" => true,
+                "place" => up.id != place.id,
+                _ => false,
+            };
+            if self.last_after(up.id.as_str(), number, less)?.is_some() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Whether this very request took back a part of a node before, with the
     /// number of the change that did it.
     fn taken_back_before(&self, by: &By, node: &str, preview: bool) -> Result<Option<Option<i64>>> {
@@ -471,6 +496,12 @@ impl Inner {
                 return Ok(Some(Err(Skip::CannotBeUndone)));
             }
         }
+        // As much as the change itself. A driver that lets only an Admin use an
+        // action may guard what it does nowhere else.
+        let needs = changes.iter().filter_map(|changed| changed.needs).max();
+        if at.level < needs {
+            return Ok(Some(Err(Skip::NoAccess)));
+        }
         let back: BTreeSet<Rev> = changes.iter().map(|changed| changed.after).collect();
         let mut records = BTreeSet::new();
         for rev in &back {
@@ -525,7 +556,7 @@ impl Inner {
         }
         let base = base.unwrap_or(0);
         if in_folder {
-            return self.folder_back(me, by, at, puts, base, work);
+            return self.folder_back(me, by, at, puts, (base, needs), work);
         }
         // Whoever works on a folder must not find the records changed.
         let own = self.is_own(&at.entry.kind);
@@ -535,7 +566,8 @@ impl Inner {
             turn.ok_or(Error::Unavailable { what: what() })
         });
         let _turn = turn.transpose()?;
-        let saved = self.put_back(me, by, at, puts, vec![], Base::Whole(base), personal, work);
+        let base = Base::Whole(base);
+        let saved = self.put_back(me, by, at, puts, vec![], base, needs, personal, work);
         match saved {
             Ok(change) => Ok(change.map(Ok)),
             // The driver says that this cannot be.
@@ -589,7 +621,7 @@ impl Inner {
         by: &By,
         at: &Found,
         puts: Vec<Change>,
-        seen: Rev,
+        (seen, needs): (Rev, Option<Level>),
         work: &Work,
     ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let known = self.drivers.get(&at.entry.kind)?;
@@ -620,7 +652,11 @@ impl Inner {
             // makes sense, as for every other undo.
             let vetted = self.vet_undo(now, known, outcome, work)?;
             let undo = nbk_driver::Undo::Driver;
-            Ok(crate::acting::Vetted { undo, ..vetted })
+            Ok(crate::acting::Vetted {
+                undo,
+                needs,
+                ..vetted
+            })
         });
         match saved {
             Ok(saved) => Ok(Some(Ok(saved.change))),
@@ -691,7 +727,7 @@ impl Inner {
         };
         let puts = vec![Change::Contents(blob)];
         let base = Base::Touched(now.rev);
-        match self.put_back(me, by, at, puts, held, base, false, work) {
+        match self.put_back(me, by, at, puts, held, base, None, false, work) {
             Err(Error::NoAccess { .. }) => Ok(Some(Err(Skip::NoAccess))),
             saved => Ok(saved?.map(Ok)),
         }
@@ -711,6 +747,7 @@ impl Inner {
         changes: Vec<Change>,
         held: Vec<nbk_store::Held>,
         base: Base,
+        needs: Option<Level>,
         personal: bool,
         work: &Work,
     ) -> Result<Option<Option<i64>>> {
@@ -743,6 +780,7 @@ impl Inner {
             tell: vec![],
             only_for: personal.then(|| me.id().to_string()),
             undo: nbk_driver::Undo::Automatic,
+            needs,
         });
         match saved {
             Ok(saved) => {
@@ -810,7 +848,9 @@ impl Inner {
                     by.user.as_deref() == Some(me.id().as_str()) && by.really.is_none()
                 };
                 if elsewhere {
-                    let back = changes.iter().all(mine);
+                    let last = &changes[0];
+                    let back = changes.iter().all(mine)
+                        && !self.lost_since(me, &at.place, last.number, last.by.at)?;
                     match self.may_go(me, &at.place, &folder, back) {
                         Err(Error::Full { .. }) => return Ok(Err(Skip::CannotBeUndone)),
                         Err(Error::Refused { .. }) => return Ok(Err(Skip::NoAccess)),

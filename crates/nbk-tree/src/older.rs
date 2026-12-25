@@ -113,8 +113,9 @@ impl Inner {
                 sized(name_of(&record.fields, blob).unwrap_or_else(|| "file".into()))
             }
             None => {
-                let all = self.storage.versions(&at.entry.id);
-                let mut all = all.map_err(|e| self.wrong(e))?.into_iter();
+                // Not what it said where they could not open it. Knowing the name
+                // of those bytes, from a list or a copy, is not having them.
+                let mut all = self.versions_for(me, at)?.into_iter();
                 let found = all.find(|version| version.blob.id == blob);
                 Ok((at.entry.name.clone(), found.ok_or_else(missing)?.blob))
             }

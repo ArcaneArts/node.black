@@ -587,3 +587,111 @@ async fn nobody_takes_the_id_of_something_that_was_deleted() {
     }
     panic!("{}", wrong.join("\n"));
 }
+
+/// "Knowing the hash of a file is not having it." Dana cleans up a file before it
+/// goes where Ada can open it. Ada was in the closed folder once and still has the
+/// list of it, with the hash of what the file said then.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_hash_of_an_earlier_version_opens_nothing() {
+    let ground = Ground::new().await;
+    let ada = ground.person("Ada").await;
+    ground.make("/", "closed", "folder").await;
+    ground.make("/", "work", "folder").await;
+    ground.share("/work", "ada", "read").await;
+    let file = ground.text("/closed", "plan.txt", "we let Ada go").await;
+    let get = json!({ "ref": file });
+    let then = ground.ok(&ground.dana, "get", get).await;
+    let write = json!({ "ref": file, "text": "a party" });
+    ground.ok(&ground.dana, "write", write).await;
+    let to = json!({ "ref": file, "to": "/work" });
+    ground.ok(&ground.dana, "move", to).await;
+    let now = ground.ok(&ada, "read", json!({ "ref": file })).await;
+    assert_eq!(now["text"], "a party");
+    let hash = then["hash"].as_str().expect("a hash");
+    let mut told = Vec::new();
+    for input in [
+        json!({ "ref": file, "rev": then["rev"] }),
+        json!({ "ref": file, "blob": hash }),
+        json!({ "ref": file, "blob": hash, "rev": then["rev"] }),
+        json!({ "ref": file, "blob": hash, "rev": now["rev"] }),
+    ] {
+        let got = ground.run(&ada, "read", input.clone()).await;
+        if got.is_ok() {
+            told.push(format!("{input}: {got:?}"));
+        }
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
+
+/// A comment is about words in a text, and says which ones. Ada may write where
+/// the file is now, and comments on what it said in the closed folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_comment_does_not_quote_what_was_closed() {
+    let ground = Ground::new().await;
+    let ada = ground.person("Ada").await;
+    ground.make("/", "closed", "folder").await;
+    ground.make("/", "work", "folder").await;
+    ground.share("/work", "ada", "write").await;
+    let file = ground.text("/closed", "plan.txt", "we let Ada go").await;
+    let write = json!({ "ref": file, "text": "a party, and more" });
+    ground.ok(&ground.dana, "write", write).await;
+    let to = json!({ "ref": file, "to": "/work" });
+    ground.ok(&ground.dana, "move", to).await;
+    let mut told = Vec::new();
+    for rev in 0..6 {
+        for place in [
+            json!({ "from": 0, "to": 13 }),
+            json!({ "line": 1 }),
+            json!({ "quote": "Ada" }),
+        ] {
+            let ask = json!({ "ref": file, "text": "?", "place": place, "rev": rev });
+            let got = ground.run(&ada, "comment", ask.clone()).await;
+            // The question has some of the words in it already.
+            let said = format!("{got:?}").replace(&place.to_string(), "");
+            if said.contains("we let") || (got.is_ok() && !place["quote"].is_null()) {
+                told.push(format!("{ask}: {said}"));
+            }
+        }
+    }
+    let all = ground.run(&ada, "comments", json!({ "ref": file })).await;
+    if format!("{all:?}").contains("we let") {
+        told.push("and it stays there, for everybody who can read".into());
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}
+
+/// Dana wrote it over in the closed folder, and Ada takes that back where the file
+/// is now.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_does_not_bring_back_what_was_closed() {
+    let ground = Ground::new().await;
+    let ada = ground.person("Ada").await;
+    ground.make("/", "closed", "folder").await;
+    ground.make("/", "work", "folder").await;
+    ground.share("/work", "ada", "write").await;
+    let file = ground.text("/closed", "plan.txt", "we let Ada go").await;
+    let write = json!({ "ref": file, "text": "a party" });
+    ground.ok(&ground.dana, "write", write).await;
+    let to = json!({ "ref": file, "to": "/work" });
+    ground.ok(&ground.dana, "move", to).await;
+    let read = async || {
+        let read = ground.run(&ada, "read", json!({ "ref": file })).await;
+        format!("{read:?}")
+    };
+    assert!(read().await.contains("a party"));
+    let mut told = Vec::new();
+    for number in 0..60 {
+        let undo = json!({ "changes": [number] });
+        let got = ground.run(&ada, "undo", undo).await;
+        if read().await.contains("we let") {
+            told.push(format!("change {number}: {got:?}"));
+            break;
+        }
+    }
+    let since = json!({ "since": 0, "user": "dana", "under": "/work" });
+    let got = ground.run(&ada, "undo_since", since).await;
+    if read().await.contains("we let") {
+        told.push(format!("everything Dana did: {got:?}"));
+    }
+    assert!(told.is_empty(), "{}", told.join("\n"));
+}

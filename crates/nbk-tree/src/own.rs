@@ -261,6 +261,7 @@ impl Inner {
                 only_for: None,
                 // The driver knows how to put the folder back.
                 undo: Undo::Driver,
+                needs: None,
             });
             match saved {
                 Ok(_) => {

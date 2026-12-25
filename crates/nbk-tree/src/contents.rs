@@ -213,6 +213,17 @@ impl Inner {
         Ok((contents, bytes))
     }
 
+    /// Writes down for the access log that somebody read many things in a node at
+    /// once, such as a week of a calendar or all of a conversation. It says nothing
+    /// about what they like to open, because apps ask for this all the time.
+    pub fn was_read(&self, me: &Me, at: &Found) {
+        self.storage.opened(nbk_store::Opened {
+            node: at.place.id.to_string(),
+            item: None,
+            by: me.by(None),
+        });
+    }
+
     /// Writes down for the access log that somebody opened something. Not if it is
     /// only theirs, because then that it is there is nobody else's business.
     pub fn looked_at(&self, me: &Me, at: &Found, kind: &nbk_driver::Kind) {
