@@ -408,6 +408,71 @@ async fn history_says_what_happened_in_words() {
     assert_eq!(count(&activity) + count(&rest), count(&all));
 }
 
+/// Whoever has a few things hears what happened to those, each once and in order,
+/// however much happens elsewhere. That is found in another way than for people
+/// who can open everything, so it is compared with what Dana hears of the same.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_few_things_have_the_same_past_for_everybody() {
+    let (stage, _) = office().await;
+    let lee = stage.person("Lee").await;
+    let inner = stage.make("/work", "inner", "folder").await;
+    let deep = stage.make("/work/inner", "deep.txt", "text").await;
+    stage.make("/", "far", "folder").await;
+    let note = stage.make("/far", "note.txt", "text").await;
+    stage.make("/far", "other.txt", "text").await;
+    // One in another, one alone, and one with a folder in it that stays closed.
+    stage.share("/work", "lee", "read").await;
+    stage.share("/work/inner", "lee", "write").await;
+    stage.share(&note, "lee", "read").await;
+    let near = stage.make("/", "near", "folder").await;
+    stage.make("/near", "closed", "folder").await;
+    let hidden = stage.make("/near/closed", "hidden.txt", "text").await;
+    let only = json!({ "ref": near, "user": "lee", "level": "read", "only_here": true });
+    stage.ok(&stage.dana, "share", only).await;
+    for n in 0..60 {
+        stage.wait(1000);
+        let at = match n % 20 {
+            3 => &deep,
+            7 => &note,
+            11 => &hidden,
+            _ => "/far/other.txt",
+        };
+        write(&stage, &stage.dana, at, &format!("{n}")).await;
+    }
+
+    let list = async |who: &Caller, limit: usize| {
+        let (mut out, mut after) = (Vec::new(), Value::Null);
+        loop {
+            let ask = json!({ "limit": limit, "after": after });
+            let page = stage.ok(who, "activity", ask).await;
+            out.extend(page["items"].as_array().unwrap().iter().cloned());
+            after = page["next"].clone();
+            if after.is_null() {
+                return out;
+            }
+        }
+    };
+    let mut expected = Vec::new();
+    for line in list(&stage.dana, 1000).await {
+        let get = stage.run(&lee, "get", json!({ "ref": line["ref"] })).await;
+        if get.is_ok_and(|entry| !entry["level"].is_null()) {
+            expected.push(line);
+        }
+    }
+    let of = |at: &str| expected.iter().filter(|line| line["ref"] == at).count();
+    assert!(of(&deep) >= 3 && of(&note) >= 3 && of(&inner) >= 1);
+    assert_eq!(of(&hidden), 0);
+    assert_eq!(list(&lee, 4).await, expected);
+
+    // An AI on Dana's account that was given one file hears only of that.
+    let only = [note.as_str()];
+    let helper = stage.connected(&stage.dana, None, "read", Some(&only));
+    let helper = helper.await;
+    let of_note = expected.iter().filter(|line| line["ref"] == json!(note));
+    let of_note: Vec<_> = of_note.cloned().collect();
+    assert_eq!(list(&helper, 2).await, of_note);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_catches_up_on_what_it_may_know() {
     let (stage, sam) = office().await;

@@ -261,8 +261,8 @@ impl Logs {
                     ..ask.clone()
                 };
                 let (from, values) = lines.ask(&ask, limit);
-                let mut find =
-                    conn.prepare_cached(&format!("SELECT line.at, line.number, line.rowid {from}"))?;
+                let mut find = conn
+                    .prepare_cached(&format!("SELECT line.at, line.number, line.rowid {from}"))?;
                 let mut found = find.query(params_from_iter(values))?;
                 while let Some(r) = found.next()? {
                     newest.insert(Reverse((r.get(0)?, r.get(1)?, r.get(2)?)));
