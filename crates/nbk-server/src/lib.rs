@@ -13,6 +13,7 @@
 //!   several people write in.
 //! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
+//! - `open` shows one thing to anybody who has the link.
 //! - `guard` slows down guessing.
 
 mod arriving;
@@ -25,6 +26,7 @@ mod input;
 mod kinds;
 mod live;
 mod mcp;
+mod open;
 mod operations;
 mod origin;
 mod passkeys;

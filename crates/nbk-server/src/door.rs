@@ -3,6 +3,7 @@
 use crate::connect::Connecting;
 use crate::cookies;
 use crate::guard::Guard;
+use crate::open;
 use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::password::Passwords;
@@ -119,6 +120,15 @@ impl Door {
 
     /// A key that was sent counts before a cookie, even if it is wrong.
     fn key(&self, headers: &HeaderMap) -> Result<Key, Error> {
+        match self.sent(headers)? {
+            // Anybody may have the key of a link, and the password of one is only
+            // asked for where links are opened.
+            Key::Sent(key) | Key::Cookie(key) if open::is_link(&key) => Err(Error::SignedOut),
+            key => Ok(key),
+        }
+    }
+
+    fn sent(&self, headers: &HeaderMap) -> Result<Key, Error> {
         if let Some(sent) = headers.get(header::AUTHORIZATION) {
             let sent = sent.to_str().ok().and_then(|text| text.split_once(' '));
             return match sent {

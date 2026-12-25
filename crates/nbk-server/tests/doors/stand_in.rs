@@ -392,6 +392,7 @@ impl State {
                     limited: false,
                     kept_out: Vec::new(),
                     asked: Vec::new(),
+                    links: Vec::new(),
                 })
             }
             Op::GetMe(_) => {
