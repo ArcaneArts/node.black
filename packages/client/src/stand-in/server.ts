@@ -52,18 +52,22 @@ export interface Acting {
   now: number;
   /** What everybody sees, and of the personal types only this person's. */
   records: readonly NodeRecord[];
+  /** What it says, for a kind that is one text. */
+  text: string | undefined;
   newId: () => string;
 }
 /** A driver, played by a few lines of TypeScript. */
 export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
-  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; text?: string; said?: string; values?: Record<string, unknown>; reply?: unknown };
   /** What is in a new node, from what its kind asks for. */
   create?: (made: { kind: string; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[] };
   /** How a node is doing, for whoever asks, such as how much they have not
    * read. Without it a node says what its seed says. */
   status?: (cx: Acting) => Answer<'get_status'>;
+  /** The ID of what was uploaded and is listed below its node under a path. */
+  blobAt?: (path: string, cx: Acting) => string | undefined;
   /** The text of something below its node, such as a file in a repository. */
   read?: (path: string, cx: Acting) => string | undefined;
 }
@@ -137,6 +141,10 @@ const fail = (wrong: Wrong): never => {
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
+/** Markdown without its marks, near enough. */
+const plain = (text: string) => text.replace(/^---\n[^]*?\n---\n/, '').replace(/\]\([^)]*\)/g, '').replace(/^\s*(?:#+|[-*]|\d+\.|>)\s+(?:\[[ x]\]\s*)?/gm, '').replace(/[*_`~[\]|]/g, '').replace(/\s+/g, ' ').trim();
+/** What the driver of notes says about one. */
+const noted = (text: string) => ({ text: plain(text), facts: { tag: [...text.matchAll(/(?<=^|\s)#([\p{L}\p{N}-]+)/gu)].map(([, tag = '']) => tag), done: !/^\s*[-*] \[ \]/m.test(text) } });
 /** The types of record with words that a search finds. */
 const FOUND: ReadonlySet<string> = new Set(['message', 'event', 'row']);
 
@@ -276,6 +284,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const need = (target: string, level: Level): Node => {
     const node = find1(target);
     if (reach(node.id, caller) < RANK[level]) fail({ error: 'no_access', needs: level });
+    return node;
+  };
+
+  /** To put something in it. In the trash it can only be looked at. */
+  const usable = (target: string): Node => {
+    const node = need(target, 'write');
+    for (let one: Node | undefined = node; one; one = one.parent ? nodes.get(one.parent) : undefined) if (one.trashed) return fail({ error: 'refused', why: `${one.name} is in the trash` });
     return node;
   };
 
@@ -422,7 +437,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const entry = entryOf(node);
       const above = entry.above.map((one) => one.name);
       const last = node.versions.at(-1);
-      if (node.id !== top) yield { ref: entry.ref, entry, title: node.called ?? node.name, text: node.scraped ?? last?.text ?? '', when: null, changed: node.changed, by: userName(node.by), from: null, facts: {}, above };
+      if (node.id !== top) yield { ref: entry.ref, entry, title: node.called ?? node.name, text: node.scraped ?? last?.text ?? '', when: null, changed: node.changed, by: userName(node.by), from: null, facts: {}, above, ...(node.kind === 'note' && noted(last?.text ?? '')) };
       const inside = [...above, node.name];
       for (const one of [...node.records.values(), ...(node.own.get(caller)?.values() ?? [])]) {
         if (!FOUND.has(one.kind) || one.fields.gone) continue;
@@ -474,7 +489,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     node.own.set(user, own);
     return own;
   };
-  const acting = (node: Node): Acting => ({ node: refOf(node.id), me: caller, now: now(), records: [...node.records.values(), ...(node.own.get(caller)?.values() ?? [])], newId: () => `r${(made += 1)}` });
+  const acting = (node: Node): Acting => ({ node: refOf(node.id), me: caller, now: now(), records: [...node.records.values(), ...(node.own.get(caller)?.values() ?? [])], text: node.versions.at(-1)?.text, newId: () => `r${(made += 1)}` });
   const apply = (node: Node, changes: readonly Change[]): (() => void) => {
     const who = caller;
     // What each of them replaces, so taking it back leaves everything else.
@@ -544,6 +559,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
 
   /** Every operation it knows, by name. */
+  /** What was uploaded and is mentioned by a record. */
+  const blobs = new Map<string, { text: string; size: number; picture: string | undefined }>();
   const does: { [O in OpId]?: (input: Input<O>, options: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined) => Answer<O> } = {
     // Whoever sees a name in a list cannot ask about it if they may not open it.
     get: ({ ref }) => { const { node, into } = aim(ref); need(ref, 'read'); return into ? listed(node, into) : entryOf(node); },
@@ -580,9 +597,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const first = (one: Answer<'suggest'>[number]) => Math.min(1, one.marks[0]?.[0] ?? 0);
       return [...people, ...inTree].sort((a, b) => first(a) - first(b) || used(a) - used(b) || a.name.length - b.name.length).slice(0, limit ?? 8);
     },
+    backlinks: ({ ref, after, limit }) => {
+      const to = refOf(need(ref, 'read').id);
+      return page(readable().filter((one) => refOf(one.id) !== to && (one.versions.at(-1)?.text ?? '').includes(`(${to})`)).sort((a, b) => b.changed - a.changed).map((one) => ({ ref: refOf(one.id), entry: entryOf(one) })), after, limit);
+    },
     kinds: () => world.drivers.map((one) => one.manifest),
     create: ({ in: into, id, name, kind, text, rename, input }, _, bytes) => {
-      const folder = need(into, 'write');
+      const folder = usable(into);
       if (id && nodes.has(id)) fail({ error: 'refused', why: 'something else has this ID' });
       if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
       checkName(name);
@@ -672,7 +693,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: some ?? null };
     },
     write: ({ ref, text, base, blob }, _, bytes) => {
-      const node = need(ref, 'write');
+      const node = usable(ref);
       const latest = node.versions.at(-1);
       if (base !== undefined && base !== null && latest && latest.rev > base) fail({ error: 'conflict', what: node.name, current: latest.rev });
       const next = bytes?.text ?? text ?? undefined;
@@ -685,7 +706,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       });
       return entryOf(node);
     },
-    upload: (_, __, bytes) => ({ id: `blob${(made += 1)}`, bytes: bytes?.size ?? 0 }),
+    upload: (_, __, bytes) => {
+      const id = `blob${(made += 1)}`;
+      if (bytes) blobs.set(id, bytes);
+      return { id, bytes: bytes?.size ?? 0 };
+    },
     get_record: ({ ref }) => {
       const node = need(ref, 'read');
       const part = partOf(ref);
@@ -709,6 +734,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const record = on ? recordsOf(node, def.on ?? '').get(`${def.on}/${on}`) : undefined;
       if (on && !record) fail({ error: 'not_found', what: on });
       const out = played.driver.act?.({ action, on: record, input: input ?? {} }, acting(node)) ?? {};
+      if (out.text !== undefined) {
+        const before = node.versions.at(-1);
+        node.versions.push({ rev: node.rev + 1, by: caller, at: now(), text: out.text, picture: undefined, bytes: new TextEncoder().encode(out.text).length });
+        const change = did(node, 'contents', out.said ?? def.name.toLowerCase(), out.values, () => { if (before) node.versions.push({ ...before, rev: (node.rev += 1), by: caller, at: now() }); });
+        return { reply: out.reply ?? null, rev: node.inside, change };
+      }
       if (!out.changes?.length) return { reply: out.reply ?? null, rev: node.inside, change: null };
       const undo = apply(node, out.changes);
       // What is somebody's own is nobody else's news.
@@ -1004,7 +1035,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       await wait();
       return answer(user, op, input, {}, undefined);
     },
-    address({ ref, rev }) {
+    address({ ref, rev, blob }) {
+      const below = isRef(ref) ? partOf(ref) : undefined;
+      const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
+      if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
+      if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
       const version = rev ? node?.versions.findLast((one) => one.rev <= rev) : node?.versions.at(-1);

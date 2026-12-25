@@ -72,8 +72,11 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       if (spot.bottom <= bottom + 4 || spot.top <= top) lastWhole = id;
     }
     seen.current = next;
+    // Whoever is at the end leaves it by scrolling. If it only grew, such as by a
+    // picture that arrived, they are still there and it goes along.
+    const stays = follows.current && outer.scrollTop === scrolled.current;
     scrolled.current = outer.scrollTop;
-    follows.current = outer.scrollHeight - outer.scrollTop - outer.clientHeight < NEAR && !more.current;
+    follows.current = (stays || outer.scrollHeight - outer.scrollTop - outer.clientHeight < NEAR) && !more.current;
     return lastWhole;
   }, []);
 
@@ -128,6 +131,7 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       const el = elementOf(to.to);
       if (el) {
         wish.current = null;
+        follows.current = false;
         const edge = outer.getBoundingClientRect();
         const spot = el.getBoundingClientRect();
         const room = to.block === 'middle' ? Math.max(0, (edge.height - spot.height) / 2) : edge.height * 0.3;

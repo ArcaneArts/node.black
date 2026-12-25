@@ -2475,6 +2475,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "futures-util",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2483,6 +2484,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
+ "nbk-notes",
  "nbk-remote",
  "nbk-repository",
  "nbk-search",
@@ -2496,6 +2498,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
  "url",
 ]
@@ -2661,6 +2664,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-notes"
+version = "0.0.0"
+dependencies = [
+ "nbk-driver",
+ "nbk-driver-test",
+ "pulldown-cmark",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
@@ -2818,6 +2832,7 @@ dependencies = [
  "nbk-example-note",
  "nbk-search",
  "nbk-store",
+ "nbk-sync",
  "serde",
  "serde_json",
  "sha2",
