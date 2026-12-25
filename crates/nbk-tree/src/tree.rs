@@ -222,7 +222,7 @@ impl Inner {
 
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
-    fn refused(&self, me: &Me, op: &Op, e: &Error) {
+    pub(crate) fn refused(&self, me: &Me, op: &Op, e: &Error) {
         // Something that looks around for them is not them asking.
         if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
@@ -334,6 +334,11 @@ impl Inner {
             // tree. See `nbk-import`.
             Op::ReadExport(_) | Op::Imports(_) | Op::RunImport(_) | Op::StopImport(_) => {
                 return Err(Error::unsupported("bringing things in"));
+            }
+
+            // The same, by whoever holds the connections. See `nbk-computers`.
+            Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
+                return Err(Error::unsupported("programs that dial in"));
             }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),

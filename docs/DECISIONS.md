@@ -274,6 +274,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
 | A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
 | A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
+| A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
+| A133 | Which program stands for a computer is a key, made on that computer, and never a name. A code lets one in, for 15 minutes and once. A computer that joins later at the same node takes the place of the first. |
+| A134 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
+| A135 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
+| A136 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
 
 ## Open questions
 

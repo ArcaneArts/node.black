@@ -22,6 +22,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 
+## Computers
+
+- The computer believes the server about who asks. A server that somebody took over can say that it is Sam. What is off in the settings stays off.
+- A code is only in memory. If the server is started again, somebody makes a new one.
+- Who used a computer for what is in `programs.db`, which is not in the backups.
+- `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
+- Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
+- Never run on Windows.
+
 ## Chat
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.

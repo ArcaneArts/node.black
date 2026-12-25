@@ -156,6 +156,15 @@ impl Drivers {
         all.cloned().collect()
     }
 
+    /// The kinds that a program somewhere else stands for.
+    pub fn that_dial(&self) -> Vec<String> {
+        let dial = self
+            .kinds
+            .values()
+            .filter(|known| known.kind.dials.is_some());
+        dial.map(|known| known.kind.id.clone()).collect()
+    }
+
     /// Whether other nodes can be in one of these.
     pub fn holds_nodes(&self, kind: &str) -> bool {
         let known = self.kinds.get(kind);

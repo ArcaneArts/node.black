@@ -61,6 +61,8 @@ pub(crate) enum Bell {
     Between(Arc<Message>, Caller),
     /// A call at a node, or that it is over.
     Call(NodeId, Arc<Option<CallNow>>),
+    /// The program that stands for a node came or left, or is used by others now.
+    Program(NodeId),
     /// These users were told something.
     Told(Arc<Vec<String>>),
     /// This user chose something for themselves.
@@ -457,6 +459,13 @@ impl Inner {
                 Ok((place, _)) if me.sees(&place) => vec![Event::Call {
                     r#ref: node.clone().into(),
                     call: Option::clone(call),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
+            Bell::Program(node) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Program {
+                    r#ref: node.clone().into(),
                 }],
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],
                 Err(e) => return Err(e),

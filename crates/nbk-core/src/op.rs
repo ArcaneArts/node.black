@@ -1139,6 +1139,52 @@ operations! {
         values: Fields,
     }
 
+    // Programs somewhere else.
+
+    /// Makes a code that lets a program join and stand for a node, such as the one
+    /// on a computer: `nbk worker join <address> <code>`. It works once and for
+    /// fifteen minutes. If another program stood for the node, that one is out as
+    /// soon as the new one is in.
+    JoinCode "join_code" (Changes, Needs::Level(Level::Write), of r#ref) -> CodeToJoin {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// The programs that stand for nodes you can open, and whether each is there
+    /// right now. Where you have Write, also who is using it for what.
+    Programs "programs" (Looks, Needs::SignIn) -> Vec<Program> {
+        /// Only this one.
+        r#ref: Option<Target>,
+    }
+
+    /// Forgets the program that stands for a node, and hangs up on it. It has to
+    /// join again with a new code.
+    CutOff "cut_off" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Who used the program of a node and for what, newest first. Also what goes on
+    /// right now. This is for whoever may use it, and not for everybody who sees
+    /// that it is there.
+    Uses "uses" (Looks, Needs::Level(Level::Write), of r#ref) -> Page<UseOf> {
+        /// The node.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Ends something that somebody is doing with a program, such as a terminal
+    /// that is still open. Whoever does it can always end it themselves.
+    EndUse "end_use" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// Which use, from `programs`.
+        id: String,
+    }
+
     /// Tells you when something changes, as it happens.
     Watch "watch" (Looks, Needs::SignIn, with Events) -> Event {
         /// What to watch, each with everything in it. Left out, everything you
