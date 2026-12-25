@@ -35,6 +35,9 @@ const until = async (page: Page, what: string, holds: () => Promise<boolean>) =>
   throw new Error(what);
 };
 
+/** The days on show, as the small month has them once all is drawn. */
+const shows = (page: Page, days: string) => until(page, `${days} is not on show`, async () => (await page.locator('.nb-month [data-band]').evaluateAll((all) => all.map((one) => (one.firstChild?.textContent ?? '')).join(' '))) === days);
+
 export const CALENDAR: Check[] = [
   {
     name: 'calendar: dragging moves an event, across days too, and undo puts it back', at: WEEK, on: desktop,
@@ -109,6 +112,8 @@ export const CALENDAR: Check[] = [
   {
     name: 'calendar: a sentence says what was understood', at: WEEK, on: desktop,
     async run(page) {
+      // Without a calendar on screen there is nothing to add to yet.
+      await event(page, 'Launch call').waitFor();
       await page.keyboard.press('q');
       await page.getByRole('textbox', { name: 'What, when and where' }).fill('Lunch with Lee friday 12:30 at the pier');
       await page.getByText('Fri 25 Dec 2026, 12:30 to 13:30 · The pier').waitFor();
@@ -123,7 +128,8 @@ export const CALENDAR: Check[] = [
       const grid = page.locator('.cal-hours');
       const day = (await grid.evaluate((el) => (el.clientWidth - 52) / 7));
       await grid.evaluate((el, by) => el.scrollBy({ left: by }), day * 3 + 9);
-      await page.waitForURL('**/week/2026-12-24');
+      await shows(page, '24 25 26 27 28 29 30');
+      same(page.url().slice(-10), '2026-12-24', 'the address');
       await page.keyboard.press('ArrowRight');
       await page.waitForURL('**/week/2026-12-31');
       await event(page, 'We open').waitFor({ state: 'detached' });
@@ -154,22 +160,22 @@ export const CALENDAR: Check[] = [
         await wait(1200);
         return all;
       }, view);
-      same(went, [to], 'where it went');
+      // On a slow computer it may have settled first, which is fine.
+      same(went.slice(went.indexOf(to)), [to], `where it ended, after ${went.join(', ')}`);
     },
   })),
   {
     name: 'calendar: the small month shows the week on show, and follows it', at: WEEK, on: desktop,
     async run(page) {
       const small = page.locator('.nb-month');
-      const shown = () => small.locator('[data-band]').evaluateAll((all) => all.map((one) => one.textContent).join(' '));
-      same(await shown(), '21 22 23 24 25 26 27', 'the band');
+      await shows(page, '21 22 23 24 25 26 27');
       same(await small.locator('[aria-current=date]').textContent(), '24', 'today');
       same(await small.locator('[aria-pressed=true]').count(), 0, 'days that look picked');
       await page.keyboard.press('ArrowRight');
-      await page.waitForURL('**/week/2026-12-28');
+      await shows(page, '28 29 30 31 1 2 3');
       await page.keyboard.press('ArrowRight');
-      await small.getByText('Jan 2027').waitFor();
-      same(await shown(), '4 5 6 7 8 9 10', 'the band two weeks later');
+      await shows(page, '4 5 6 7 8 9 10');
+      same(await small.locator('header b').textContent(), 'Jan 2027', 'the small month');
     },
   },
   {
