@@ -22,6 +22,7 @@ export function goWith(leads: Leads | undefined): (to: string) => void {
     const other = readOther(to);
     if (!other) return go(to);
     if (!leads) return go(other.address);
-    void leads(other.app, other.address).catch(() => false).then((went) => { if (!went) go(other.address); });
+    // What went wrong on the way is in the log of the app, and the page opens here.
+    void leads(other.app, other.address).then((went) => { if (!went) go(other.address); }, (e: unknown) => { go(other.address); throw e; });
   };
 }

@@ -56,7 +56,7 @@ function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' 
         for (const one of new Set([app ?? 'main', 'main'])) if (await phone.leave(`nbk-${one}:${origin}${address}`)) return true;
         return false;
       },
-      onWaiting: (count: number) => void phone.badge(count).catch(() => {}),
+      onWaiting: (count: number) => void phone.badge(count),
     }),
   };
 }
