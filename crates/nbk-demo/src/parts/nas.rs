@@ -11,7 +11,7 @@ pub const DISK: &str = "/boathouse disk";
 pub fn write(s: &mut Script, settings: Value) {
     s.make(s.at(-43, 9, 0), "dana", DISK, "mount", settings);
     s.share(s.at(-43, 9, 5), "dana", DISK, "lee", Admin);
-    // Nobody but the two of them needs to know what somebody earned.
+    // Only those who look after the disk or the money need to know what somebody earned.
     let wages = format!("{DISK}/wages");
     let list = |at: &str| json!({ "ref": at });
     s.run(s.at(-43, 9, 6), "dana", "list", list(DISK));

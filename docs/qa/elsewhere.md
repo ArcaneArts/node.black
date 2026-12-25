@@ -1,6 +1,6 @@
 # A folder on another server
 
-Done step by step on the demo and with the servers below by whoever built it. It never met a real provider. [How to start](../QA.md#start).
+[How to start](../QA.md#start). Most of this was done in a browser by whoever built it, on the demo and with the servers below. AWAY-6, 8, 9, 10, 17 and 21 were only tried in tests of the core. AWAY-22 to 26 were not tried at all, because nothing here has met a real provider.
 
 The demo has one already: `boathouse disk`. It is on a small WebDAV server that the demo starts itself, and its files are in a real folder on this computer. `nbk demo` prints where. Whatever you do in there with Finder is somebody else working on that disk.
 
