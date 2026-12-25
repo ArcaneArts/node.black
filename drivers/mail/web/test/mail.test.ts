@@ -41,6 +41,20 @@ test('outside pictures come from our server, and only when asked for', () => {
   assert.match(open, /<table background="\/read\/outside-700\/4\.png/);
 });
 
+test('pictures may come from where the server is, also in an app for a phone', () => {
+  const page = { text: 'Hello' };
+  const from = (address: string) => /img-src (\S*) /.exec(frameOf(page, '', (path) => address + path))?.[1];
+  Object.assign(globalThis, { location: { href: 'tauri://localhost/apps/mail' } });
+  try {
+    assert.equal(from('nbk://localhost/read/'), 'nbk:');
+    assert.equal(from('http://nbk.localhost/read/'), 'http://nbk.localhost');
+    Object.assign(globalThis, { location: { href: 'https://files.example.org/apps/mail' } });
+    assert.equal(from('/v1/read/'), 'https://files.example.org');
+  } finally {
+    Reflect.deleteProperty(globalThis, 'location');
+  }
+});
+
 test('a page without looks of its own gets ours', () => {
   assert.equal(isRich({ text: '', html: '<div>Hello, what color is it? <b>Red</b></div>' }), false);
   assert.equal(isRich({ text: '', html: '<div style="color:#333">Hello</div>' }), true);

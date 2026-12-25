@@ -65,13 +65,15 @@ export interface Pickable extends Lead {
 }
 
 /** A field to find something in, and the list under it. */
-function Finder({ label, options, value, onPick, none }: { label: string; options: readonly Pickable[] | ((text: string) => readonly Pickable[] | Promise<readonly Pickable[]>); value: readonly string[]; onPick: (one: Pickable) => void; none: string }) {
+function Finder({ label, options, value, onPick, onDone, none }: { label: string; options: readonly Pickable[] | ((text: string) => readonly Pickable[] | Promise<readonly Pickable[]>); value: readonly string[]; onPick: (one: Pickable) => void; onDone?: (() => void) | undefined; none: string }) {
   const [text, setText] = useState('');
   /** What a search brought, and for which words. */
   const [brought, setBrought] = useState<{ text: string; all: readonly Pickable[] } | null>(null);
   /** Enter came before the answer did. */
   const early = useRef(false);
   const [at, setAt] = useState(0);
+  /** Nothing was typed or moved since somebody was picked. */
+  const picked = useRef(false);
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -101,14 +103,23 @@ function Finder({ label, options, value, onPick, none }: { label: string; option
     do to += step; while (shown[to]?.not !== undefined);
     if (!shown[to]) return;
     setAt(to);
+    picked.current = false;
     box.current?.querySelectorAll('[role=option]')[to]?.scrollIntoView({ block: 'nearest' });
+  };
+  /** The next name starts from an empty field. */
+  const take = (one: Pickable) => {
+    onPick(one);
+    picked.current = true;
+    if (onDone && text) { setText(''); setAt(0); }
   };
   const keys = (e: KeyboardEvent) => {
     const one = shown[at];
     if (e.key === 'ArrowDown') go(1);
     else if (e.key === 'ArrowUp') go(-1);
     else if (e.key === 'Enter' && at === 0 && typeof options === 'function' && brought?.text !== text) early.current = true;
-    else if (e.key === 'Enter' && one && one.not === undefined) onPick(one);
+    // Right after picking somebody, Enter is for what comes next.
+    else if (e.key === 'Enter' && onDone && picked.current && value.length > 0) onDone();
+    else if (e.key === 'Enter' && one && one.not === undefined) take(one);
     else return;
     e.preventDefault();
   };
@@ -117,13 +128,13 @@ function Finder({ label, options, value, onPick, none }: { label: string; option
       {searches && (
         <label className="nb-find" data-first>
           <Search size={16} aria-hidden />
-          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; }} />
+          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; picked.current = false; }} />
         </label>
       )}
       <div className="nb-options" id={list} role="listbox" aria-label={label} data-scroll>
         {shown.map((one, i) => [
           one.group && one.group !== shown[i - 1]?.group && <h3 key={`group-${one.group}`}>{one.group}</h3>,
-          <button key={one.id} id={`${list}-${i}`} type="button" role="option" tabIndex={-1} aria-selected={value.includes(one.id)} disabled={one.not !== undefined} data-at={i === at || undefined} onPointerMove={() => i !== at && setAt(i)} onClick={() => onPick(one)}>
+          <button key={one.id} id={`${list}-${i}`} type="button" role="option" tabIndex={-1} aria-selected={value.includes(one.id)} disabled={one.not !== undefined} data-at={i === at || undefined} onPointerMove={() => i !== at && setAt(i)} onClick={() => take(one)}>
             <LeadMark lead={one} size={16} />
             <span>{one.name}</span>
             {(one.not ?? one.note) && <small>{one.not ?? one.note}</small>}
@@ -158,13 +169,16 @@ export function PickOne({ label, options, value, onPick, clears = false, none = 
 }
 
 /** People and avatars, one or several. */
-export function PickPerson({ label, people, value, onPick, several = false, why, not }: {
+export function PickPerson({ label, people, value, onPick, several = false, onDone, why, not }: {
   label: string;
   /** The IDs of everyone who could be picked. */
   people: readonly string[];
   value: readonly string[];
   onPick: (ids: string[]) => void;
   several?: boolean;
+  /** For a dialog that asks for nothing else: the list is there at once, without
+   * a button to open it. Called when Enter is pressed after the last one. */
+  onDone?: () => void;
   /** Why someone cannot be picked, such as `Cannot open this`. */
   why?: (id: string) => string | undefined;
   not?: string;
@@ -176,20 +190,22 @@ export function PickPerson({ label, people, value, onPick, several = false, why,
   }).sort((a, b) => Number(a.not !== undefined) - Number(b.not !== undefined)), [people, person, me, why]);
   const names = value.map((id) => person(id).name);
   const [first] = value;
+  const finder = (close: () => void) => (
+    <Finder
+      label={label} options={options} value={value} none="Nobody" onDone={onDone}
+      onPick={({ id }) => {
+        if (!several) {
+          onPick([id]);
+          return close();
+        }
+        onPick(value.includes(id) ? value.filter((one) => one !== id) : [...value, id]);
+      }}
+    />
+  );
+  if (onDone) return finder(() => {});
   return (
     <PickButton label={label} shown={names.length > 2 ? `${names[0]} and ${names.length - 1} others` : names.join(' and ') || null} lead={value.length === 1 && first ? { face: first } : undefined} onClear={() => onPick([])} not={not}>
-      {(close) => (
-        <Finder
-          label={label} options={options} value={value} none="Nobody"
-          onPick={({ id }) => {
-            if (!several) {
-              onPick([id]);
-              return close();
-            }
-            onPick(value.includes(id) ? value.filter((one) => one !== id) : [...value, id]);
-          }}
-        />
-      )}
+      {finder}
     </PickButton>
   );
 }
