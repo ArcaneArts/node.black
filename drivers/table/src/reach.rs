@@ -263,15 +263,26 @@ impl Known {
         if let Some(known) = self.under.get(id) {
             return Ok(known.clone());
         }
-        let under = Query::of("row", 0).only("parent", Is::Equal, id).up("pos");
         let mut out = Vec::new();
-        for row in cx.all(under).await? {
+        for row in directly_under(cx, id).await? {
             out.push(row.id.clone());
             self.rows.entry(row.id).or_insert(row.fields);
         }
         self.under.insert(id.into(), out.clone());
         Ok(out)
     }
+}
+
+/// The subtasks of a row, in order.
+///
+/// They are sorted here. Asked for in order, SQLite would go through the whole
+/// table by place, and look at the parent of every row on the way.
+pub(crate) async fn directly_under(cx: &Cx, id: &str) -> Result<Vec<Record>> {
+    let mut rows = cx
+        .all(Query::of("row", 0).only("parent", Is::Equal, id))
+        .await?;
+    rows.sort_by(|a, b| (a.text("pos"), &a.id).cmp(&(b.text("pos"), &b.id)));
+    Ok(rows)
 }
 
 /// How many rows are read at a time.

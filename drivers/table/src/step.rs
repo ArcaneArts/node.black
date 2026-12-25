@@ -9,6 +9,7 @@ use crate::dates::{self, Repeat};
 use crate::field::{DONE, Field, Type};
 use crate::formula;
 use crate::order;
+use crate::reach::directly_under;
 use crate::table::{Input, Sheet};
 use crate::value::{self, Cell, No, before};
 use nbk_driver::*;
@@ -580,11 +581,8 @@ impl<'a> Step<'a> {
             if next != id {
                 out.push(next.clone());
             }
-            let query = Query::of("row", 0)
-                .only("parent", Is::Equal, next.as_str())
-                .up("pos");
             let mut found = Vec::new();
-            for row in self.cx.all(query).await? {
+            for row in directly_under(self.cx, &next).await? {
                 let known = row.id.clone();
                 if seen.insert(known.clone()) {
                     if !self.drafts.contains_key(&known) {

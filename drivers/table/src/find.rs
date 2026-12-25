@@ -172,9 +172,23 @@ impl Wish {
         first: bool,
     ) -> Result<Found> {
         let mut out = Found::default();
+        // The groups come first, because they say which stretches are empty. To
+        // find nothing in one, every row would have to be looked at.
+        let mut empty: Vec<usize> = Vec::new();
+        if first {
+            self.add_up(cx, sheet, &only, &mut out).await?;
+            empty = self.empty_runs(sheet, &out, runs.len());
+        } else {
+            let known = after["empty"].as_array().into_iter().flatten();
+            empty.extend(known.filter_map(Value::as_u64).map(|n| n as usize));
+        }
         let mut run = after["run"].as_u64().unwrap_or_default() as usize;
         let mut place: Option<Place> = serde_place(&after["place"]);
         while let Some((tests, sort)) = runs.get(run) {
+            if empty.contains(&run) {
+                run += 1;
+                continue;
+            }
             let query = Query {
                 kind: "row".into(),
                 only: [only.clone(), tests.clone()].concat(),
@@ -189,18 +203,24 @@ impl Wish {
                 out.rows.extend(rows);
                 let place = out.rows.last().map(|last| query.place(last));
                 let place = place.map(|p| json!({ "values": p.values, "id": p.id }));
-                out.next = json!({ "run": run, "place": place });
+                out.next = json!({ "run": run, "place": place, "empty": empty });
                 break;
             }
             out.rows.extend(rows);
             run += 1;
         }
-        if !first {
-            return Ok(out);
+        if !self.grouped {
+            out.groups.clear();
         }
+        Ok(out)
+    }
+
+    /// Counts the rows, and adds up what is asked for. For each value of the
+    /// first field to sort by, if that has a stretch for each.
+    async fn add_up(&self, cx: &Cx, sheet: &Sheet, only: &[Test], out: &mut Found) -> Result<()> {
         let query = Query {
             kind: "row".into(),
-            only,
+            only: only.to_vec(),
             ..Query::default()
         };
         let keys: Vec<&str> = self
@@ -208,16 +228,21 @@ impl Wish {
             .iter()
             .map(|(at, _)| sheet.fields[*at].key())
             .collect();
-        let group = self.sort.first().filter(|_| self.grouped);
-        let by = group.map(|(at, _)| sheet.fields[*at].key());
+        let chosen = |at: &usize| {
+            let kind = sheet.fields[*at].kind;
+            kind == Type::Checkbox || kind.chosen()
+        };
+        let group = self.sort.first();
+        let group = group.filter(|(at, _)| self.grouped || chosen(at));
         if group.is_none() && keys.is_empty() && query.only == [not_archived()] {
             // Nearly every table is opened like this. Both of these come out of
             // an index, and nobody has to read all the rows to count them.
             let archived = Query::of("row", 0).only("archived", Is::Equal, true);
             let all = cx.count(&Query::of("row", 0)).await?;
             out.count = all.saturating_sub(cx.count(&archived).await?);
-            return Ok(out);
+            return Ok(());
         }
+        let by = group.map(|(at, _)| sheet.fields[*at].key());
         let mut groups: Vec<(Val, u64, Vec<f64>)> = Vec::new();
         let mut sums = vec![0.0; keys.len()];
         for tally in cx.tally(&query, by, &keys).await? {
@@ -252,7 +277,43 @@ impl Wish {
             out.groups = groups.collect();
         }
         out.totals = nums(sums);
-        Ok(out)
+        Ok(())
+    }
+
+    /// The stretches nothing is in, going by the groups. Only if the first
+    /// field to sort by has a stretch for each of its values.
+    fn empty_runs(&self, sheet: &Sheet, found: &Found, runs: usize) -> Vec<usize> {
+        let Some((at, down)) = self.sort.first() else {
+            return Vec::new();
+        };
+        let field = &sheet.fields[*at];
+        let has = |fits: &dyn Fn(&Val) -> bool| found.groups.iter().any(|(v, ..)| fits(v));
+        let is = |id: &str| has(&|v| matches!(v, Val::Pick(found, _) if found == id));
+        // In the same order as `runs` makes them.
+        let mut there: Vec<bool> = match field.kind {
+            Type::Status | Type::OneOf => {
+                let mut there: Vec<bool> = field.options.iter().map(|o| is(&o.id)).collect();
+                there.push(has(
+                    &|v| matches!(v, Val::Pick(id, _) if field.choice(id).is_none()),
+                ));
+                there
+            }
+            Type::Checkbox => vec![
+                has(&|v| *v == Val::Yes(false)),
+                has(&|v| *v == Val::Yes(true)),
+            ],
+            _ => return Vec::new(),
+        };
+        if *down {
+            there.reverse();
+        }
+        if field.kind != Type::Checkbox {
+            there.push(has(&|v| v.is_empty()));
+        }
+        // The fields after the first one split each stretch further.
+        let each = runs / there.len().max(1);
+        let gone = there.iter().enumerate().filter(|(_, there)| !**there);
+        gone.flat_map(|(n, _)| n * each..(n + 1) * each).collect()
     }
 
     async fn read_all(
