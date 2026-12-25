@@ -73,5 +73,4 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 
 - Safari and Firefox. Every step was done in Chromium.
 - WHO-31 with a real finger. The browser played a device that knows one.
-- WHO-29 and WHO-30 with an AI app that people use. A small program did what such an app does: it registered, opened the page, and traded the code for a key.
 - Two people who change the access to the same folder at the same moment.

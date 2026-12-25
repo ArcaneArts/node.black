@@ -185,7 +185,7 @@ function Turn({ page: { user, online } }: { page: AccountPage }) {
   if (!user) return null;
   const off = user.state === 'off';
   return <Act do={{
-    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk users ${off ? '--on' : '--off'} ${user.handle}`,
+    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk op turn_user user=${quoted(user.handle)} on=${off}`,
     does: () => { act('turn_user', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_user', { user: user.id, on: !off }); }), () => {}); },
   }} />;
 }
