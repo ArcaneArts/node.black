@@ -718,7 +718,7 @@ mod tests {
             json!({ "quote": "the" }),
             json!({ "quote": "submarine", "from": 3 }),
             json!({ "quote": " " }),
-            json!({ "quote": "**" , "from": 99 }),
+            json!({ "quote": "%%" , "from": 99 }),
             json!({ "quote": format!("Ahoy there {}", "and more ".repeat(20)) }),
             json!({ "from": 3, "to": 3 }),
             json!({ "from": 3, "to": 999 }),
