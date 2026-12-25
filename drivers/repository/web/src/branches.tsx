@@ -1,17 +1,17 @@
 // Every branch, with how far it is from the main one, and every tag.
 
 import type { Entry } from '@node-black/client';
-import { Ago, Browse, type Column, count, List, Section, Tag, type Thing, useWords } from '@node-black/ui';
+import { Ago, Browse, type Column, List, Section, Tag, type Thing, useWords } from '@node-black/ui';
 import { GitBranch, Tag as TagIcon } from 'lucide-react';
 import { useCallback } from 'react';
 import { type Branch, type Tag as GitTag, useLook } from './data.ts';
 import { usePlaces } from './places.ts';
 
-/** `3 commits ahead, 1 behind` */
+/** `3 ahead, 1 behind` */
 export function apart({ ahead, behind, default: main }: Pick<Branch, 'ahead' | 'behind' | 'default'>): string {
   if (main || ahead === null || behind === null) return '';
   if (ahead === 0) return behind === 0 ? 'The same' : `All merged, ${behind} behind`;
-  return `${count(ahead, 'commit')} ahead${behind > 0 ? `, ${behind} behind` : ''}`;
+  return `${ahead} ahead${behind > 0 ? `, ${behind} behind` : ''}`;
 }
 
 const COLUMNS: readonly Column<Branch>[] = [

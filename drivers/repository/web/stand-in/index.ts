@@ -5,7 +5,7 @@
 
 import type { Manifest } from '@node-black/client';
 import type { PlayedDriver, World } from '@node-black/client/stand-in';
-import type { Branch, Commit, FileChange, Tag } from '../src/data.ts';
+import type { Branch, Commit, FileChange, Tag } from '../src/model.ts';
 import manifest from './manifest.json' with { type: 'json' };
 import { BRANCHES, type Made, MADE, TAGS } from './seeds.ts';
 

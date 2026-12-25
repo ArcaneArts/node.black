@@ -25,7 +25,7 @@ export function CommitPage({ node, id }: { node: Entry; id: string }) {
     { id: 'commit.link', label: 'Copy link to this commit', icon: Link2, does: () => links.copy(`${toRef(node.ref)}?commit=${id}`) },
   ];
   return (
-    <NodeScreen node={node} room="reading" title={commit?.title || `Commit ${short(id)}`} back={{ to: places.home('history'), name: 'History' }} acts={acts}>
+    <NodeScreen node={node} room="reading" title={`Commit ${short(id)}`} back={{ to: places.home('history'), name: 'History' }} acts={acts} panel={null}>
       {error ? <Nothing title={`There is no commit ${short(id)} here`}>It may have been on a branch that was removed.</Nothing> : !commit ? <Loading as="page" /> : (
         <>
           <Heading lead={{ face: whoIs(commit.author) }} name={commit.title || 'No message'}>{commit.author.name}, <Ago at={commit.author.time} /></Heading>
@@ -33,7 +33,6 @@ export function CommitPage({ node, id }: { node: Entry; id: string }) {
           <Text quiet small>
             Commit <Code>{short(commit.id)}</Code>{commit.parents.length > 0 && ' after '}
             {commit.parents.map((one, i) => <Go key={one} to={places.toCommit(one)}>{`${i > 0 ? ' and ' : ''}${short(one)}`}</Go>)}
-            {commit.committer.name !== commit.author.name && `. ${commit.committer.name} put it in.`}
           </Text>
           {!changes ? <Loading /> : changes.total === 0 ? <Text quiet>It changed no files.</Text> : (
             <Section title={`${count(changes.total, 'file')} changed`} act={<Go quiet to={places.to({ name: commit.id, path: '' })}>All files at this commit</Go>}>

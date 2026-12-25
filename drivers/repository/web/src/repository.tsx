@@ -2,14 +2,14 @@
 // for all of it, so what is around a file stays while somebody looks around.
 
 import { type KindScreen, NodeScreen, replace, toRef, useLinks } from '@node-black/app';
-import { type Entry, type Part, refInto, useNode } from '@node-black/client';
+import { type Entry, hasPath, type Part, pathOf as treePath, refInto, useNode } from '@node-black/client';
 import { type Acts, Copy, Dialog, Loading, Nothing, show, Tabs, Text } from '@node-black/ui';
 import { Link2, Terminal } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { Branches } from './branches.tsx';
 import { CommitPage } from './commit.tsx';
 import { type Branch, type Place, pathOf, placeOf, useBranches } from './data.ts';
-import { File } from './file.tsx';
+import { useFile } from './file.tsx';
 import { Files } from './files.tsx';
 import { History } from './history.tsx';
 import { usePlaces } from './places.ts';
@@ -44,20 +44,20 @@ function Version({ node, at, place, branches, main, around }: { node: Entry; at:
   const away = top && at.kind === 'path';
   useEffect(() => { if (away) replace(places.to(place, places.side)); }, [away, places, place.name]);
   const isFile = here !== undefined && here.kind !== 'folder';
-  if (isFile && places.side === 'files') return <File node={node} at={at} place={place} file={here} acts={acts} />;
-  return (
-    <NodeScreen node={node} at={at} acts={acts} {...(top && around)}>
-      <Tabs
-        label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' ? { name: place.name, path: '' } : place, side)}
-        tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }]}
-      />
-      {places.side === 'history' ? <History key={pathOf(place)} node={node} place={place} />
-        : places.side === 'branches' ? <Branches node={node} main={main} branches={branches} />
-        : error ? <Nothing title={`There is no ${place.path} here`} act={{ label: 'Go to the top', does: () => places.open({ name: place.name, path: '' }) }}>It may be on another branch, or it was moved.</Nothing>
-        : !top && !here ? <Loading />
-        : <Files key={pathOf(place)} node={node} place={place} branches={branches} main={main} />}
-    </NodeScreen>
+  const file = useFile(node, place, isFile && places.side === 'files' ? here : null, acts);
+  const { body, ...frame } = file ?? { acts, body: null };
+  const tabs = (
+    <Tabs
+      label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' ? { name: place.name, path: '' } : place, side)}
+      tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }]}
+    />
   );
+  const part = places.side === 'history' ? <History key={pathOf(place)} node={node} place={place} />
+    : places.side === 'branches' ? <Branches node={node} main={main} branches={branches} />
+    : error ? <Nothing title={`There is no ${place.path} here`} act={{ label: 'Go to the top', does: () => places.open({ name: place.name, path: '' }) }}>It may be on another branch, or it was moved.</Nothing>
+    : !top && !here ? <Loading />
+    : <Files key={pathOf(place)} node={node} place={place} branches={branches} main={main} />;
+  return <NodeScreen node={node} at={at} {...frame} {...(top && around)}>{body ?? <>{tabs}{part}</>}</NodeScreen>;
 }
 
 /** What can be done with a place in a repository. */
@@ -77,11 +77,13 @@ export function useActs(node: Entry, place: Place, branches: readonly Branch[]):
 
 function Clone({ node, onClose }: { node: Entry; onClose: () => void }) {
   const links = useLinks();
-  const id = node.ref.replace(/^node:/, '');
+  // By its path, which people can read. Somebody who cannot see the way to it
+  // has its ID, which also survives a rename.
+  const path = hasPath(node) ? treePath(node).split('/').map(encodeURIComponent).join('/') : `/${node.ref}`;
   return (
     <Dialog title={`Clone ${node.name}`} onClose={onClose}>
-      <Copy text={`git clone ${links.to(`/git/${id}.git`)} ${/^[\w.-]+$/.test(node.name) ? node.name : `'${node.name.replaceAll("'", "'\\''")}'`}`} />
-      <Text quiet>Git asks for a name and a password. The name is yours, and the password is a key you make on your own page.</Text>
+      <Copy text={`git clone ${links.to(`/git${path}.git`)} ${/^[\w.-]+$/.test(node.name) ? node.name : `'${node.name.replaceAll("'", "'\\''")}'`}`} />
+      <Text quiet>Git asks for a name and a password. The name is yours. The password is a key that you make on your own page, and not the one you sign in with.</Text>
     </Dialog>
   );
 }
