@@ -221,11 +221,7 @@ impl Inner {
                 (contents, Box::new(from))
             }
         };
-        self.storage.opened(nbk_store::Opened {
-            node: at.entry.id.clone(),
-            item: at.part.as_ref().map(|_| at.at().to_string()),
-            by: me.by(None),
-        });
+        self.was_opened(me, &at.place.id, at.part.as_ref());
         let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
     }
