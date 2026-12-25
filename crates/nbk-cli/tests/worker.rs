@@ -2,7 +2,11 @@
 
 mod working;
 
-use serde_json::json;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use working::{Computer, House};
 
 #[test]
@@ -36,4 +40,59 @@ fn a_computer_joins_comes_back_and_is_cut_off() {
     house.ok("cut_off", &json!({ "ref": at }));
     house.soon(&at, |it| it["here"] == false && it["joined"] == false);
     computer.hear("nobody knows this program here any more");
+}
+
+/// What somebody hears who opens something at a computer, up to the end.
+fn open(house: &House, key: &str, wants: &Value) -> Vec<String> {
+    let address = house.address.replace("http://", "ws://") + "/v1/program";
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    runtime.block_on(async {
+        let mut ask = address.into_client_request().unwrap();
+        let bearer = format!("Bearer {key}").parse().unwrap();
+        ask.headers_mut().insert("authorization", bearer);
+        let Ok((mut line, _)) = connect_async(ask).await else {
+            return vec!["not let in".into()];
+        };
+        let wants = Message::text(wants.to_string());
+        line.send(wants).await.unwrap();
+        let mut heard = Vec::new();
+        while let Some(Ok(message)) = line.next().await {
+            if let Message::Text(text) = message {
+                heard.push(text.to_string());
+            }
+        }
+        heard
+    })
+}
+
+#[test]
+fn a_person_opens_something_and_the_computer_answers() {
+    let house = House::new();
+    let (at, code) = house.computer("workshop");
+    let folder = tempfile::tempdir().unwrap();
+    let wants = json!({ "ref": at, "what": "desktop", "ask": {} });
+
+    // Nobody is there yet.
+    let heard = open(&house, &house.key, &wants);
+    assert!(heard[0].contains("unavailable"), "{heard:?}");
+    let computer = Computer::join(&house, folder.path(), &code);
+    house.soon(&at, |it| it["here"] == true);
+    // Closed on the computer, and it says so itself.
+    let settings = folder.path().join("settings.toml");
+    std::fs::write(&settings, "[desktop]\non = false\nto = [\"*\"]\n").unwrap();
+    computer.hear("different now");
+    let heard = open(&house, &house.key, &wants);
+    assert!(
+        heard[0].contains("switched off on this computer"),
+        "{heard:?}"
+    );
+    // It is written down on both ends.
+    let uses = house.ok("uses", &json!({ "ref": at }))["items"].clone();
+    let how = uses[0]["how"].as_str().unwrap();
+    assert!(how.contains("switched off"), "{uses}");
+    let log = std::fs::read_to_string(folder.path().join("log.jsonl")).unwrap();
+    assert!(log.contains("refused") && log.contains("sam-reed"), "{log}");
+
+    // Without a key, nobody even gets to ask.
+    assert_eq!(open(&house, "wrong", &wants), ["not let in"]);
 }

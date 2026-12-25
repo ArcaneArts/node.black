@@ -210,11 +210,12 @@ async fn pass_on(opened: Opened, mut socket: WebSocket) {
     let mut waits: Option<Piece> = None;
     let code = loop {
         tokio::select! {
-            place = to.reserve(), if waits.is_some() => match (place, waits.take()) {
-                (Ok(place), Some(piece)) => place.send(piece),
-                // The other direction says why.
-                (_, _) => {}
-            },
+            place = to.reserve(), if waits.is_some() => {
+                // If nobody takes it any more, the other direction says why.
+                if let (Ok(place), Some(piece)) = (place, waits.take()) {
+                    place.send(piece);
+                }
+            }
             said = socket.recv(), if waits.is_none() => {
                 heard = true;
                 waits = match said {
