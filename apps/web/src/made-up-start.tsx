@@ -5,7 +5,8 @@
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
 // for nobody with a calendar. ?invited brings an invitation and an answer to
-// one. ?only=chat is the app that is only that one, and ?app what every app for a
+// one. ?beside puts a calendar and a file next to the channels of the crew.
+// ?only=chat is the app that is only that one, and ?app what every app for a
 // phone has.
 // Never part of what a server sends.
 
@@ -27,7 +28,7 @@ const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
-  const others = withChannels(THEN, asked.has('large'))(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
@@ -103,7 +104,7 @@ if (innerWidth >= 700) {
 }
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
-Object.assign(window, { wire: played, backStill });
+Object.assign(window, { share: (id: string, it: { text: string; files: readonly File[] }) => DRIVERS.flatMap((one) => one.apps ?? []).find((one) => one.id === id)?.takes?.(it), wire: played, backStill });
 
 const keep = memoryKeep();
 const signIn = auth();

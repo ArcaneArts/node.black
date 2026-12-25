@@ -249,7 +249,7 @@ try {
   };
   await step('two people talk in a channel, and see each other write', sam, async () => {
     await sam.goto(`${origin}/apps/chat`);
-    await sam.getByRole('button', { name: 'New channel' }).last().click();
+    await sam.getByRole('button', { name: 'New', exact: true }).click(); await sam.getByRole('menuitem', { name: 'New channel' }).click();
     await sam.getByRole('dialog').getByRole('button', { name: /^Folder/ }).click();
     await sam.getByRole('dialog').last().getByText('projects').click();
     await sam.getByRole('button', { name: 'Choose' }).click();
@@ -276,7 +276,7 @@ try {
     if (times.some((one) => one !== 1)) throw new Error(`it is there ${times.join(' and ')} times`);
   });
   await step('what one says to the other alone comes first in their list', sam, async () => {
-    await sam.getByRole('button', { name: 'New message' }).click();
+    await sam.getByRole('button', { name: 'New', exact: true }).click(); await sam.getByRole('menuitem', { name: 'New message' }).click();
     await sam.getByRole('dialog').getByRole('option', { name: /Lee/ }).click();
     await sam.getByRole('dialog').getByRole('button', { name: 'Write', exact: true }).click();
     await heading(sam, 'Lee');

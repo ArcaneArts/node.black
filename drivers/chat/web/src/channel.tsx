@@ -1,13 +1,15 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, toRef, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, toRef, useAddress, pathLinks, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, refToRecord, Unreachable, useAsk, useClient } from '@node-black/client';
 import { Act, type Acts, acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, Nothing, NotHere, type Panel, say, Screen, Thread, type ThreadHandle, useWidth, WithFoot } from '@node-black/ui';
 import { ArrowUpToLine, ChartNoAxesColumn, Info, MessageSquare, MessageSquareDot } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
 import * as doing from './doing.ts';
+import { between, useCommands, useHappened } from './folder.tsx';
 import { lineActs, type Line, numberAt, useLines, usePeople, useWhen } from './lines.tsx';
+import { takenFor } from './given.ts';
 import { inShort, type Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
 import { askPoll } from './polls.tsx';
@@ -100,7 +102,10 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const { begin, newFrom: first } = useBegin(ref, wanted);
   const talk = useTalk(ref, begin);
   const laters = useLaters(ref);
-  const lines = useLines(node, talk, laters, false);
+  const messages = useLines(node, talk, laters, false);
+  const happened = useHappened(node);
+  const lines = useMemo(() => between(messages, happened, { all: !talk.older, now: !talk.newer }), [messages, happened, talk.older, talk.newer]);
+  const commands = useCommands(node);
   const { suggest } = usePeople(node);
   const when = useWhen();
   const { typing, tell, wrote } = doing.useTyping(ref);
@@ -112,6 +117,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   const [editing, setEditing] = useState<Said | null>(null);
   const [answering, setAnswering] = useState<Said | null>(null);
   const [about, setAbout] = useState(false);
+  const paths = useMemo(() => pathLinks(client, (words, by) => bar.current?.swap(words, by)), [client]);
   const into = useFolder(node);
 
   // The line above what is new stays while somebody reads. It moves when they
@@ -134,6 +140,16 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   }, [said, me]);
   const newest = said.at(-1);
   useEffect(() => { if (newest) wrote(newest.from); }, [newest?.id, wrote]);
+
+  // What they shared from another app goes into the bar, and not out by itself.
+  const writes = draft.start !== null;
+  useEffect(() => {
+    const given = writes ? takenFor(ref) : undefined;
+    if (!given) return;
+    if (given.text) bar.current?.put(given.text);
+    bar.current?.add(given.files);
+    bar.current?.focus();
+  }, [writes, ref]);
 
   // Somebody came for another message while this was open already.
   const came = useRef(wanted?.id);
@@ -178,10 +194,10 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     : !mayWrite || draft.start === null ? undefined
     : (
       <Compose
-        ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest }}
+        ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest, '/': commands.suggest }}
         label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : home?.name.includes(' / ') ? `Message ${short(home.name)}` : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
-          : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
+          : { start: draft.start, onText: (text) => { draft.keep(text); if (!commands.is(text)) paths.look(text); }, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
         onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought && one.options.length === 0); if (own && !editing) setEditing(own); }}
         files={!editing}
         {...(!editing && {
@@ -199,7 +215,8 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
             setEditing(null);
             return undefined;
           }
-          outboxOf(client).send(ref, text, answering ? { answers: answering.id } : {}, files, into);
+          if (files.length === 0 && commands.run(text)) return undefined;
+          outboxOf(client).send(ref, paths.finish(text), answering ? { answers: answering.id } : {}, files, into);
           setAnswering(null);
           handle.current?.goToEnd();
           return undefined;

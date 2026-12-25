@@ -118,6 +118,11 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
   useImperativeHandle(ref, () => ({
     focus: () => (editor.current ? editor.current.view.focus() : plain.current?.focus()),
     clear: () => (editor.current ? editor.current.clear() : write('')),
+    swap: (words, by) => {
+      if (editor.current) return editor.current.swap(words, by);
+      const from = kept.current.lastIndexOf(words);
+      if (from >= 0 && words !== '') write(kept.current.slice(0, from) + by + kept.current.slice(from + words.length));
+    },
     put: (words) => {
       if (editor.current) return editor.current.put(words);
       const box = plain.current;

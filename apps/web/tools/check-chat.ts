@@ -338,6 +338,9 @@ export const CHAT: Check[] = [
       await page.getByRole('menuitem', { name: 'Delete' }).click();
       await id(page, 'heavy').getByText('This message was deleted.').waitFor();
       await id(page, 'heavy').getByText('4 replies').waitFor();
+      // The notice with Undo does not lie on Send.
+      const [notice, writing] = [await page.locator('.nb-notices').boundingBox(), await page.locator('.nb-foot .nb-compose').boundingBox()];
+      must(notice !== null && writing !== null && notice.y + notice.height <= writing.y, `the notice ends at ${notice && notice.y + notice.height}, and the bar begins at ${writing?.y}`);
       await page.getByRole('button', { name: 'Undo' }).click();
       await id(page, 'heavy').getByText('Then we do the two heavy ones first.').waitFor();
     },
@@ -384,6 +387,30 @@ export const CHAT: Check[] = [
       // Also on another device of theirs, and for nobody else.
       await until(page, async () => (await wire<{ items: unknown[] }>(page, 'query', { ref: 'node:harbor', query: { kind: 'draft', limit: 5 } })).items.length === 1, 'the server does not have it');
       same((await wire<{ items: unknown[] }>(page, 'query', { ref: 'node:harbor', query: { kind: 'draft', limit: 5 } }, 'dana')).items.length, 0, 'Dana sees it');
+      // A file added right after the last word was taken out of it still counts.
+      await bar(page).click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.locator('.nb-foot input[type=file]').setInputFiles([{ name: 'tide.csv', mimeType: 'text/csv', buffer: Buffer.from('high,low\n') }]);
+      await page.locator('.nb-compose-files').getByText('tide.csv').waitFor();
+    },
+  },
+  {
+    name: 'chats: what is marked as unread stays so, also right after something new came in', at: `${APP}/harbor`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'harbor');
+      await open(page);
+      await page.waitForTimeout(1200);
+      await call(page, 'dana', 'send', { text: 'The tide is in.' });
+      await line(page, 'The tide is in.').waitFor();
+      await id(page, 'heavy').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Mark as unread' }).click();
+      await row(page, 'weather').click();
+      await open1(page, 'weather');
+      await page.waitForTimeout(1200);
+      await row(page, 'harbor').click();
+      await open1(page, 'harbor');
+      same(await page.locator('.nb-thread-new + [data-message]').getAttribute('data-message'), 'heavy', 'the first new message');
     },
   },
   {
@@ -581,7 +608,7 @@ export const CHAT: Check[] = [
     name: 'chats: a message to somebody opens what there is, and starts what there is not', at: APP, on: { ...desktop, ...still },
     async run(page) {
       const pick = async (...who: string[]) => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New message' }).click();
         for (const one of who) await page.getByRole('option', { name: one }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
       };
@@ -620,7 +647,7 @@ export const CHAT: Check[] = [
         Object.assign(line, { run: slow });
       });
       const pick = async () => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New message' }).click();
         await page.getByRole('option', { name: 'Lee' }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });
@@ -634,7 +661,7 @@ export const CHAT: Check[] = [
     name: 'chats: a new channel is made beside the others and opens', at: `${APP}/weather`, on: { ...desktop, ...still },
     async run(page) {
       await open1(page, 'weather');
-      await page.getByRole('button', { name: 'New channel' }).click();
+      await page.getByRole('button', { name: 'New', exact: true }).click(); await page.getByRole('menuitem', { name: 'New channel' }).click();
       await page.getByRole('dialog').getByText('crew').waitFor();
       await page.keyboard.type('winter storage');
       await page.keyboard.press('Enter');
@@ -774,6 +801,109 @@ export const CHAT: Check[] = [
       await page.keyboard.press('Escape');
       await open1(page, 'weather');
       must(!page.url().includes('new'), 'the address would open it again');
+    },
+  },
+  {
+    name: 'chat: a line after a slash uses what is beside the channel, or asks for the rest', at: `${CREW}/general?beside`, on: { ...desktop, ...still },
+    async run(page) {
+      const sent = async () => (await messages(page, 'node:general')).length;
+      const before = await sent();
+      await bar(page).click();
+      await page.keyboard.type('/sea');
+      await page.getByRole('option', { name: /season quick_add/ }).first().waitFor();
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await bar(page).innerText()).startsWith('/season quick_add '), 'the command is not in the bar');
+      await page.keyboard.type('Paint the small one tomorrow 15:00');
+      await page.keyboard.press('Enter');
+      const events = async () => (await wire<{ items: { fields: Record<string, unknown> }[] }>(page, 'query', { ref: 'node:season', query: { kind: 'event' } })).items.map((one) => one.fields.title);
+      await until(page, async () => (await events()).includes('Paint the small one'), 'the calendar does not have it');
+      must(!(await bar(page).innerText()).includes('Paint'), 'it is still in the bar');
+      await page.locator('.nb-notice', { hasText: 'season' }).getByRole('button', { name: 'Undo' }).click();
+      await until(page, async () => !(await events()).includes('Paint the small one'), 'undo did not take it back');
+      // Without a time it asks, and keeps what was written.
+      await bar(page).click();
+      await page.keyboard.type('/season add Dry');
+      await page.keyboard.press('Enter');
+      const form = page.getByRole('dialog');
+      same(await form.getByRole('textbox', { name: 'Title' }).inputValue(), 'Dry', 'the title in the form');
+      await page.keyboard.press('Escape');
+      await form.waitFor({ state: 'detached' });
+      // What the calendar refuses is not lost either.
+      await bar(page).click();
+      await page.keyboard.type('/season add "Dry the ropes" tomorrow 15:00');
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await form.getByRole('textbox', { name: 'Title' }).inputValue().catch(() => '')) === 'Dry the ropes', 'the refused one is lost');
+      await page.keyboard.press('Escape');
+      await form.waitFor({ state: 'detached' });
+      await bar(page).click();
+      await page.keyboard.type('/poll Who paints?');
+      await page.keyboard.press('Enter');
+      same(await page.getByRole('dialog').getByRole('textbox', { name: 'Question' }).inputValue(), 'Who paints?', 'the question');
+      await page.keyboard.press('Escape');
+      same(await sent(), before, 'messages');
+    },
+  },
+  {
+    name: 'chat: what happens in the folder stands between the messages, if an Admin wants it', at: `${CREW}/general?beside&me=dana`, on: { ...desktop, ...still },
+    async run(page) {
+      await open(page);
+      const notes = page.locator('.nb-noted');
+      await notes.getByText('changed packing list.md, 3 times').waitFor();
+      // Only the very same is one line.
+      for (const title of ['Dry the ropes', 'Paint the small one']) must(await notes.getByText(`added ${title} in season`).count() === 1, `no line of its own for ${title}`);
+      const order = await page.locator('.nb-thread .nb-said, .nb-thread .nb-noted').allInnerTexts();
+      const at = (words: string) => order.findIndex((one) => one.includes(words));
+      must(at('own hook now') < at('Lift the pontoons') && at('Lift the pontoons') < at('Closed between the years') && at('launch call to 15:00') < at('packing list'), `the order: ${order.join(' / ')}`);
+      await notes.getByRole('link', { name: 'packing list.md' }).click();
+      await page.waitForURL(/packing/);
+      await page.goBack();
+      await open(page);
+      // Only until they do not want it any more.
+      await page.getByRole('button', { name: 'About' }).click();
+      await page.getByRole('switch', { name: 'Show what happens in the folder' }).click();
+      await until(page, async () => (await notes.count()) === 0, 'the lines are still there');
+      // The last line is not a message, and what was read still counts.
+      await page.getByRole('switch', { name: 'Show what happens in the folder' }).click();
+      await notes.first().waitFor();
+      await call(page, 'lee', 'send', { text: 'Seen?' }, null, 'node:general');
+      await page.getByText('Seen?').waitFor();
+      await until(page, async () => ((await wire<{ stats: { id: string; count: number }[] }>(page, 'get_status', { ref: 'node:general' })).stats.find((one) => one.id === 'unread')?.count ?? 1) === 0, 'it was not read');
+    },
+  },
+  {
+    name: 'chat: a path becomes a link while somebody writes, and when it goes out', at: `${CREW}/weather?beside`, on: { ...desktop, ...still },
+    async run(page) {
+      await bar(page).click();
+      await page.keyboard.type('It is in /projects/crew/packing list.md, I think. More in /projects/crew');
+      await until(page, async () => !(await bar(page).innerText()).includes('/projects/crew/packing'), 'the path is still there');
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await messages(page, 'node:weather')).length > 0, 'it did not go out');
+      same((await messages(page, 'node:weather')).at(-1)?.fields.text, 'It is in [packing list.md](node:packing), I think. More in [crew](node:crew)', 'what went out');
+      await page.locator('[data-message]').last().getByRole('list', { name: 'Things in this message' }).getByText('packing list.md').waitFor();
+    },
+  },
+  {
+    name: 'chats: what is shared from another app goes where somebody says, and not out by itself', at: APP, on: { ...phone, ...still },
+    async run(page) {
+      await row(page, 'weather').waitFor();
+      await page.evaluate(() => {
+        (window as unknown as { share: (id: string, it: { text: string; files: File[] }) => void }).share('chat', { text: 'Look at this', files: [new File(['wind,3'], 'wind.csv', { type: 'text/csv' })] });
+        history.pushState(null, '', '/apps/chat?new');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const where = page.getByRole('dialog');
+      await where.getByText('Send to').waitFor();
+      await where.getByRole('searchbox', { name: 'Find a conversation' }).fill('wea');
+      await where.getByRole('button', { name: 'weather' }).click();
+      await open1(page, 'weather');
+      await page.locator('.nb-compose-files').getByText('wind.csv').waitFor();
+      await until(page, async () => (await bar(page).innerText()).includes('Look at this'), 'the text is not in the bar');
+      same((await messages(page, 'node:weather')).length, 0, 'messages before they press Send');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await line(page, 'Look at this').getByText('wind.csv').waitFor();
+      // The keyboard of a phone stays open for the next one.
+      must(await bar(page).evaluate((el) => el === document.activeElement), 'the cursor is not in the bar any more');
     },
   },
   {
