@@ -39,6 +39,10 @@ export interface KindWeb {
   now?: (status: Status, node: Entry) => Live | undefined;
   /** More for its menu. The actions every node has are there already. */
   acts?: Acts<Entry>;
+  /** Which of the actions in the manifest are in its menu, by their IDs. Left
+   * out, all of them. Give this where the screen does most of it by itself, or
+   * where some of them only answer a question. */
+  menu?: readonly string[];
   /** What "Add" says for a new one, if people make them by hand. With `does`
    * it asks for more than a name first, and `in: 'users'` is only offered in the
    * folder of all people. */
@@ -107,6 +111,10 @@ export interface DriverWeb {
   /** What it draws when somebody opens a notice that came with one of its
    * files. `fits` looks at the text. */
   brought?: { fits: (text: string) => boolean; body: Lazy<NoticeBody> };
+  /** Pages with nothing around them, by their address: `connect` for `/connect`.
+   * For something to decide, where a way to other places would be in the way.
+   * They begin with `Front`. */
+  pages?: Readonly<Record<string, Lazy<object>>>;
 }
 
 /** `export default driver({ id: 'calendar', … })` */

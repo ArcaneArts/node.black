@@ -251,6 +251,7 @@ impl World {
             user: Some(user),
             through: None,
             really: None,
+            name: None,
         }
     }
 
@@ -896,7 +897,7 @@ impl Server for Line {
         ))
     }
 
-    fn watch(&self, _: op::Watch) -> Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(&self, _: op::Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         Ok(Box::new(std::iter::empty()))
     }
 }

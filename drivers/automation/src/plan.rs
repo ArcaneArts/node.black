@@ -417,6 +417,9 @@ impl Step {
     /// Reads a step, and those that are in it. `names` is what is known before it.
     fn read(record: &Record, all: &[Record], names: &[&str], deep: usize) -> Result<Self> {
         let fields = &record.fields;
+        let title = all
+            .iter()
+            .find(|it| it.kind == "title" && it.id == record.id);
         let does = needed(fields, "does")?;
         if !DOES.contains(&does.as_str()) {
             let why = format!(
@@ -477,7 +480,7 @@ impl Step {
         }
         Ok(Self {
             id: record.id.clone(),
-            title: text(fields, "title")?,
+            title: title.map_or_else(String::new, |title| title.text("text").to_owned()),
             does,
         })
     }
@@ -485,7 +488,8 @@ impl Step {
     fn read_in(inside: &str, all: &[Record], names: &[&str], deep: usize) -> Result<Vec<Self>> {
         let mut names = names.to_vec();
         let mut out = Vec::new();
-        for record in all.iter().filter(|record| record.text("inside") == inside) {
+        let steps = all.iter().filter(|record| record.kind == "step");
+        for record in steps.filter(|record| record.text("inside") == inside) {
             let step = Self::read(record, all, &names, deep).map_err(|e| match e {
                 Error::BadInput { field, why } => wrong(&format!("{}.{field}", record.id), why),
                 e => e,
@@ -515,13 +519,14 @@ impl Plan {
             return Ok(None);
         };
         let start = Start::read(&records.remove(at).fields)?;
-        if records.len() > STEPS {
+        let steps = || records.iter().filter(|record| record.kind == "step");
+        if steps().count() > STEPS {
             return Err(wrong("steps", format!("are more than {STEPS}")));
         }
-        for record in &records {
+        for record in steps() {
             let inside = record.text("inside");
             let holds = |other: &Record| other.id == inside && other.text("does") == "for_each";
-            if !inside.is_empty() && !records.iter().any(holds) {
+            if !inside.is_empty() && !steps().any(holds) {
                 return Err(wrong(
                     &format!("{}.inside", record.id),
                     "is no step for each of several things",
@@ -670,7 +675,8 @@ fn lay_out(
         Value::Array(all) => all,
         _ => return Err(wrong("steps", "are a list")),
     };
-    if deep > DEEP + 1 || out.len() + all.len() > STEPS + 1 {
+    let known = out.iter().filter(|record| record.kind == "step").count();
+    if deep > DEEP + 1 || known + all.len() > STEPS {
         return Err(wrong(
             "steps",
             format!("are more than {STEPS}, or too deep in each other"),
@@ -693,6 +699,15 @@ fn lay_out(
                 free
             }
         };
+        if let Some(title) = fields.remove("title").filter(|title| !title.is_null()) {
+            let title = title
+                .as_str()
+                .ok_or_else(|| wrong("title", "is a text"))?
+                .trim();
+            if !title.is_empty() {
+                out.push(Record::new("title", id.clone()).with("text", title));
+            }
+        }
         let mut record = Record::new("step", id.clone());
         record.fields = fields;
         let record = record.with("pos", pos as i64);
@@ -723,6 +738,12 @@ fn steps_in(records: &[Record], inside: &str) -> Value {
         out.remove("pos");
         out.remove("inside");
         out.insert("id".into(), step.id.as_str().into());
+        if let Some(title) = records
+            .iter()
+            .find(|it| it.kind == "title" && it.id == step.id)
+        {
+            out.insert("title".into(), title.text("text").into());
+        }
         if step.text("does") == "for_each" {
             out.insert("steps".into(), steps_in(records, &step.id));
         }
@@ -747,8 +768,8 @@ mod tests {
     #[test]
     fn steps_are_kept_flat_and_come_back_the_same() {
         let steps = json!([
-            { "id": "s1", "does": "call", "at": "node:bugs", "action": "add",
-              "input": { "title": "{start.subject}" } },
+            { "id": "s1", "title": "Write it down", "does": "call", "at": "node:bugs",
+              "action": "add", "input": { "title": "{start.subject}" } },
             { "id": "all", "does": "for_each", "over": "{start.attached}", "steps": [
                 { "id": "s2", "does": "create", "at": "node:inbox", "name": "{each.name}",
                   "file": "{each}" },
@@ -756,9 +777,11 @@ mod tests {
             { "id": "s3", "does": "comment", "at": "{s1.ref}", "text": "{start|link}" },
         ]);
         let records = records(&mail(), &steps).unwrap();
-        assert_eq!(records.len(), 5);
+        // The start, four steps, and one title.
+        assert_eq!(records.len(), 6);
         assert_eq!(written(&records), (mail(), steps.clone()));
         let plan = read(mail(), steps).unwrap();
+        assert_eq!(plan.steps[0].title, "Write it down");
         assert!(plan.wants_attached());
         let places = plan.places();
         let places: Vec<_> = places

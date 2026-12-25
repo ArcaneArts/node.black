@@ -47,7 +47,6 @@ fn records() -> Vec<RecordDef> {
     let step = vec![
         number("pos", "Place among the steps").required(),
         text("inside", "The step it is in"),
-        text("title", "Title"),
         one_of("does", "Does", DOES).required(),
         text("at", "Where"),
         text("to", "Where to"),
@@ -108,6 +107,10 @@ fn records() -> Vec<RecordDef> {
     vec![
         RecordDef::new("start", start),
         RecordDef::new("step", step),
+        // What people call a step, with the ID of that step. By itself, because it
+        // is not a part of what the automation does: with better words for a step
+        // it goes on, and everything else about a step stops it.
+        RecordDef::new("title", vec![text("text", "Title").required()]),
         RecordDef::new("run", run),
         RecordDef::new("press", press),
         RecordDef::new("switch", switch),

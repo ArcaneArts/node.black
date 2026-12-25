@@ -6,6 +6,7 @@ When this happens, do these things. [docs/DRIVERS.md](../../docs/DRIVERS.md) say
 | --- | --- |
 | `start` | What starts it, one of these |
 | `step` | One step, with its place and the step it is in |
+| `title` | What people call a step. Apart from the step, so that better words for it do not stop the automation. |
 | `run` | One run: what started it, what each step did, what went wrong |
 | `press` | Somebody wants it to run, to run again, or to stop. A runner takes it from there. |
 | `switch` | When it was turned on or off, and by whom. Only to show. |

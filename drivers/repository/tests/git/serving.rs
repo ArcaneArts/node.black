@@ -569,6 +569,60 @@ fn a_push_of_two_thousand_branches() {
     assert_eq!(web.pushed().len(), 1800);
 }
 
+/// Looking at many branches takes a while, and by then somebody may not push any
+/// more. Then none of them moves, also those that were fine.
+#[test]
+fn the_last_look_decides_about_all_of_it() {
+    let lab = Lab::new();
+    let work = lab.work("work");
+    let one = work.save("a", "1", "one");
+    let repo = lab.import("code", &work);
+    let zeros = "0".repeat(40);
+    let lines = [
+        format!("{zeros} {one} refs/heads/first\0 report-status"),
+        format!("{zeros} {one} refs/heads/second"),
+    ];
+    let mut push = String::new();
+    for line in lines {
+        push += &format!("{:04x}{line}", line.len() + 4);
+    }
+    let mut push = format!("{push}0000").into_bytes();
+    push.extend(b"PACK\0\0\0\x02\0\0\0\0");
+    push.extend(
+        b"\x02\x9d\x08\x82\x3b\xd8\xa8\xea\xb5\x10\xad\x6a\xc7\x5c\x82\x3c\xfd\x3e\xd3\x1e",
+    );
+    for goes in [false, true] {
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let (count, seen) = (asked.clone(), asked);
+        let order = std::sync::atomic::Ordering::SeqCst;
+        let may = move |_: &Repo, _: &RefChange| {
+            count.fetch_add(1, order);
+            Ok(())
+        };
+        let last = move || match (seen.load(order), goes) {
+            (2, true) => Ok(()),
+            (2, false) => Err("you left".to_owned()),
+            (n, _) => Err(format!("asked after {n}")),
+        };
+        let session = repo.push_and_look_again(&Door::new(Style::Ask), may, last);
+        let mut said = Vec::new();
+        let pushed = session.unwrap().answer(&push[..], &mut said);
+        let said = String::from_utf8_lossy(&said);
+        assert_eq!(
+            pushed.unwrap_or_default().len(),
+            if goes { 2 } else { 0 },
+            "{said}"
+        );
+        assert_eq!(
+            said.matches("you left").count(),
+            if goes { 0 } else { 2 },
+            "{said}"
+        );
+        assert_eq!(repo.branch("first").unwrap().is_some(), goes);
+        assert_eq!(repo.branch("second").unwrap().is_some(), goes);
+    }
+}
+
 /// What a client could send that wants to be clever: it says it knows where the
 /// branch is, under another name.
 fn crafted(repo: &Repo, name: &str, old: Id, new: Option<Id>) -> Vec<RefChange> {

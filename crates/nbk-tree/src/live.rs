@@ -235,6 +235,7 @@ impl Inner {
                 user: None,
                 through: None,
                 really: None,
+                name: None,
             };
             it.rev = None;
             let it = Box::new(it);
@@ -402,7 +403,7 @@ impl Inner {
             }],
             Bell::Live(it) if opens(&it.node)? => vec![Event::Live {
                 r#ref: it.node.clone().into(),
-                who: it.who.clone(),
+                who: Box::new(it.who.clone()),
                 message: it.message.clone(),
                 values: it.values.clone(),
             }],

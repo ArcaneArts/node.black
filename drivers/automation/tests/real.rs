@@ -49,6 +49,12 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>, trouble: &Arc<Mutex<Vec<String>>>
     .unwrap()
 }
 
+/// Lets what runs all the time begin. The inbox listens for mail that way, and
+/// whoever waits for everything that is due would wait for that as well.
+async fn begin(tree: &Tree) {
+    let _ = tokio::time::timeout(Duration::from_millis(200), tree.tend_once()).await;
+}
+
 async fn enter(tree: &Tree, code: &str) -> Caller {
     let user = tree.accept(code).await.unwrap();
     let browser = Admit {
@@ -120,10 +126,11 @@ impl Stage {
         stage.ok("share", share).await;
         let new = json!({ "in": "/shared", "name": "Mail to bugs", "kind": "automation" });
         stage.ok("create", new).await;
+        begin(&stage.tree).await;
         stage
     }
 
-    fn again(self) -> Self {
+    async fn again(self) -> Self {
         let Self {
             tree,
             dana,
@@ -132,9 +139,14 @@ impl Stage {
             trouble,
             folder,
         } = self;
+        // Whatever runs is cut off, wherever it is.
+        let _ = tokio::time::timeout(Duration::from_millis(50), tree.tend()).await;
         drop(tree);
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let tree = open(folder.path(), &clock, &trouble);
+        begin(&tree).await;
         Self {
-            tree: open(folder.path(), &clock, &trouble),
+            tree,
             dana,
             jo,
             clock,
@@ -327,6 +339,38 @@ async fn whoever_changes_it_gets_nothing_that_is_not_theirs() {
     assert_eq!(stage.names("/shared").await.len(), 2);
 }
 
+/// Somebody finds better words for a step. It goes on, and nobody hears of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_title_stops_nothing() {
+    let stage = Stage::new().await;
+    stage.act_as(&stage.dana, "save", all(true)).await.unwrap();
+    let shown = stage.act_as(&stage.jo, "show", json!({})).await.unwrap();
+    let (start, mut steps) = (shown["start"].clone(), shown["steps"].clone());
+    steps[0]["title"] = json!("Write it down");
+    steps[1]["title"] = json!("Every file");
+    let new = json!({ "start": start, "steps": steps });
+    let reply = stage.act_as(&stage.jo, "save", new.clone()).await.unwrap();
+    assert_eq!(reply["on"], true);
+    let shown = stage.act_as(&stage.dana, "show", json!({})).await.unwrap();
+    assert_eq!(shown["steps"], new["steps"]);
+    assert_eq!(shown["behind"]["stopped"], Value::Null);
+    stage.arrives("Boat leaks", "m1").await;
+    stage.tend().await;
+    assert_eq!(stage.records("/bugs", "row").await.len(), 1);
+    let notices = stage.ok("notices", json!({ "unseen": true })).await;
+    let mut all = notices["items"].as_array().unwrap().iter();
+    assert!(all.all(|it| it["said"]["id"] != "changed"), "{notices}");
+
+    // One other letter in what it does, and it stops.
+    let mut steps = new["steps"].clone();
+    steps[0]["input"]["title"] = json!("{start.subject}!");
+    let reply = stage.act_as(&stage.jo, "save", json!({ "start": start, "steps": steps }));
+    assert_eq!(reply.await.unwrap()["on"], false);
+    stage.arrives("Mast broke", "m2").await;
+    stage.tend().await;
+    assert_eq!(stage.records("/bugs", "row").await.len(), 1);
+}
+
 /// The button does no more than whoever presses it could.
 #[tokio::test(flavor = "multi_thread")]
 async fn by_hand_it_works_for_those_who_could_do_it_themselves() {
@@ -398,7 +442,7 @@ async fn a_restart_loses_nothing_and_repeats_nothing() {
     stage.act_as(&stage.dana, "save", plan).await.unwrap();
     stage.arrives("Boat leaks", "m1").await;
     stage.tend().await;
-    let stage = stage.again();
+    let stage = stage.again().await;
     stage.tend().await;
     assert_eq!(stage.runs().await[0]["fields"]["state"], "waiting");
     assert_eq!(stage.records("/bugs", "row").await.len(), 1);
@@ -406,10 +450,10 @@ async fn a_restart_loses_nothing_and_repeats_nothing() {
     // Something arrives, and the program ends before anybody looked.
     stage.arrives("Mast broke", "m2").await;
     stage.clock.fetch_add(3_700_000, Ordering::SeqCst);
-    let stage = stage.again();
+    let stage = stage.again().await;
     stage.tend().await;
     stage.clock.fetch_add(3_700_000, Ordering::SeqCst);
-    let stage = stage.again();
+    let stage = stage.again().await;
     stage.tend().await;
     let runs = stage.runs().await;
     let states: Vec<_> = runs.iter().map(|run| &run["fields"]["state"]).collect();

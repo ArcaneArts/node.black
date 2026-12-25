@@ -3,10 +3,17 @@
 
 #[path = "attack/live.rs"]
 mod live;
+#[path = "attack/mcp.rs"]
+mod mcp;
+#[path = "attack/phone.rs"]
+mod phone;
+#[path = "attack/texts.rs"]
+mod texts;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 struct Server {
@@ -30,12 +37,18 @@ impl Drop for Server {
     }
 }
 
+/// Keeps its connections. One for each request would use up every port there is.
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    let agent = ureq::Agent::config_builder().http_status_as_error(false);
+    let agent = agent.timeout_global(Some(Duration::from_secs(120)));
+    let agent = agent
+        .max_idle_connections(64)
+        .allow_non_standard_methods(true);
+    agent.max_idle_connections_per_host(16).build().new_agent()
+});
+
 fn send(address: &str, key: &str, path: &str, headers: &[(&str, &str)], body: &Value) -> Got {
-    let agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .new_agent();
+    let agent = &*AGENT;
     let mut got = if body.is_null() {
         let mut ask = agent.get(format!("{address}{path}"));
         for (name, value) in headers {

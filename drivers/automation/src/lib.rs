@@ -31,18 +31,29 @@ const EACH_TRIED: usize = 5;
 /// Adds the kind `automation`.
 pub struct Automations;
 
+/// The records that say what it does and what its steps are called.
+const PLAN: [&str; 3] = ["start", "step", "title"];
+
 /// What it does as it is kept, and a short name for exactly that. A run belongs to
 /// one version.
 async fn stored(cx: &Cx) -> Result<(Vec<Record>, String)> {
-    let mut records = cx.all(Query::of("start", 0)).await?;
-    records.extend(cx.all(Query::of("step", 0)).await?);
+    let mut records = Vec::new();
+    for kind in PLAN {
+        records.extend(cx.all(Query::of(kind, 0)).await?);
+    }
     let of = version(&records);
     Ok((records, of))
+}
+
+/// Whether two of them do the same, whatever the steps are called.
+fn same(a: &[Record], b: &[Record]) -> bool {
+    version(a) == version(b)
 }
 
 fn version(records: &[Record]) -> String {
     let mut lines: Vec<_> = records
         .iter()
+        .filter(|record| record.kind != "title")
         .map(|record| {
             let fields: std::collections::BTreeMap<_, _> = record.fields.iter().collect();
             format!("{} {} {}", record.kind, record.id, json!(fields))
@@ -143,13 +154,24 @@ async fn save(cx: &Cx, input: &Fields) -> Result<Outcome> {
         }
     }
     let start = new[0].clone();
+    let unchanged = same(&old, &new);
     for record in new {
         if !old.contains(&record) {
             out = out.put(record);
         }
     }
-    out = out.say("saved", &start).wake("look", cx.now);
+    out = out.say("saved", &start);
+    // Only other words. Whoever stands behind it still does.
+    if unchanged && given("on").is_null() {
+        let on = cx.behind().await?;
+        let on = on.is_some_and(|behind| behind.stopped.is_none());
+        return Ok(out.reply(json!({ "on": on })));
+    }
+    out = out.wake("look", cx.now);
     let on = given("on") == true;
+    if given("on") == false {
+        out = out.stand(Stand::Down).wake("work", cx.now);
+    }
     if on {
         let avatar = given("avatar").as_str().map(str::to_owned);
         let stand = stand(cx, &plan, avatar).await?;
@@ -270,7 +292,7 @@ impl Driver for Automations {
         for edit in edits {
             let record = edit.after.as_ref().or(edit.before.as_ref());
             let Some(record) = record else { continue };
-            plan |= matches!(record.kind.as_str(), "start" | "step");
+            plan |= PLAN.contains(&record.kind.as_str());
             let Some(user) = &cx.caller.user else {
                 continue;
             };
@@ -297,10 +319,7 @@ impl Driver for Automations {
                 records.retain(|it| (&it.kind, &it.id) != (&record.kind, &record.id));
             }
             let new = edit.after.iter();
-            records.extend(
-                new.filter(|r| matches!(r.kind.as_str(), "start" | "step"))
-                    .cloned(),
-            );
+            records.extend(new.filter(|r| PLAN.contains(&r.kind.as_str())).cloned());
         }
         Plan::read(records).map(drop)
     }
@@ -327,18 +346,14 @@ impl Driver for Automations {
             return Ok(vec![]);
         };
         // Runs would fill the search with something nobody looks for.
-        if record.kind != "step" {
-            return Ok(vec![]);
-        }
-        let words = [
-            record.text("title"),
-            record.text("text"),
-            record.text("name"),
-        ];
-        let words: Vec<_> = words.into_iter().filter(|word| !word.is_empty()).collect();
+        let title = match record.kind.as_str() {
+            "title" => record.text("text"),
+            "step" => record.text("name"),
+            _ => return Ok(vec![]),
+        };
         Ok(vec![Piece {
-            title: record.text("title").to_owned(),
-            text: words.join("\n"),
+            title: title.to_owned(),
+            text: record.text("text").to_owned(),
             ..Piece::default()
         }])
     }

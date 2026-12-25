@@ -279,6 +279,27 @@ pub async fn undo(cx: &Cx, back: Vec<Change>) -> Result<Outcome> {
             main = then.map(|then| then.text("main").to_owned());
         }
     }
+    // An Admin chooses the main branch. Everybody else only takes it along when
+    // it gets its old name back.
+    if let Some(then) = &main
+        && cx.caller.user.is_some()
+        && cx.caller.level < Level::Admin
+    {
+        let now = cx.find(ABOUT, ABOUT).await?;
+        let now = now.map(|now| format!("{HEADS}{}", now.text("main")));
+        let then = format!("{HEADS}{then}");
+        let left = moves
+            .iter()
+            .find(|m| Some(&m.name) == now.as_ref() && m.new.is_none());
+        let made = moves.iter().find(|m| m.name == then && m.old.is_none());
+        let renamed = left
+            .zip(made)
+            .is_some_and(|(left, made)| left.old == made.new);
+        if !renamed {
+            let needs = Level::Admin;
+            return Err(Error::NoAccess { needs });
+        }
+    }
     let first = moves.first().map(|m: &RefChange| short(&m.name).to_owned());
     let name = first.or(main.clone()).unwrap_or_default();
     let (repo, rules) = (open(cx).await?, Rules::of(cx).await?);

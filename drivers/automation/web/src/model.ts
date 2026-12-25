@@ -54,10 +54,11 @@ const without = (fields: Readonly<Record<string, unknown>>, names: readonly stri
 export function readPlan(records: readonly NodeRecord[]): Plan | null {
   const start = records.find((one) => one.kind === 'start');
   if (!start) return null;
+  const titles = new Map(records.filter((one) => one.kind === 'title').map((one) => [one.id, String(one.fields.text)]));
   const inside = (parent: string): Step[] => records
     .filter((one) => one.kind === 'step' && (one.fields.inside ?? '') === parent)
     .sort((a, b) => Number(a.fields.pos) - Number(b.fields.pos))
-    .map((one) => ({ ...without(one.fields, ['pos', 'inside']), id: one.id, ...(one.fields.does === 'for_each' && { steps: inside(one.id) }) }) as unknown as Step);
+    .map((one) => ({ ...without(one.fields, ['pos', 'inside']), id: one.id, ...(titles.has(one.id) && { title: titles.get(one.id) }), ...(one.fields.does === 'for_each' && { steps: inside(one.id) }) }) as unknown as Step);
   return {
     start: without(start.fields, OURS) as unknown as Start,
     steps: inside(''),
