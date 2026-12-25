@@ -351,10 +351,17 @@ impl Inner {
 
     fn has_gone(&self, id: &NodeId, before: Waits, went: Going) -> Result<()> {
         let now = (self.clock)();
+        let went_later = matches!(went, Ok(Went::Later));
         let (why, wait) = match went {
             Ok(Went::Well) => return self.is_done(id),
-            Ok(Went::Again | Went::Later) => (None, 1000),
+            Ok(Went::Again) => (None, 1000),
+            // Others go first, and that may take a while.
+            Ok(Went::Later) => (None, 1000 << before.later.min(6)),
             Err(Stuck { why }) => (Some(why), 1000 << before.tries.min(10)),
+        };
+        let later = match went_later {
+            true => before.later + 1,
+            false => 0,
         };
         let now_noted = self.waits(id)?.unwrap_or_default();
         let tries = before.tries + u32::from(why.is_some());
@@ -368,6 +375,7 @@ impl Inner {
         }
         let waits = Waits {
             tries,
+            later,
             until: now + wait.min(LONGEST_PAUSE),
             why: why.map(|why| in_words(&why)),
             back: now_noted.back || before.back,
@@ -671,7 +679,7 @@ impl Inner {
             // died before anybody noted where it is.
             return match self.bring(id, &now.blob, Lane::Held, work) {
                 Ok(held) => {
-                    self.lies_now(id, now.rev, Settled::Here(held))?;
+                    self.is_brought(id, now, held)?;
                     Ok(Went::Again)
                 }
                 Err(Error::NotFound { .. }) => self.is_it_there(id, entry, &way, &at, known, work),
@@ -682,7 +690,7 @@ impl Inner {
         if let Some(file) = known.as_ref().and_then(|known| known.file.as_ref()) {
             if way.promises().versions {
                 self.note_was(id, &file.blob, (&root.id, &at), &file.version)?;
-            } else if let Some(old) = versions.iter().find(|old| old.blob.id == file.blob) {
+            } else if let Some(old) = versions.iter().find(|old| file.is(&old.blob.id)) {
                 match self.keep_copy(root, id, old, work) {
                     // Somebody changed it there. That is found out in a moment.
                     Err(Error::Conflict { .. } | Error::NotFound { .. }) => {
@@ -766,11 +774,7 @@ impl Inner {
             folder: self.folder_of(entry)?,
             name: name.to_owned(),
             shown: (name != entry.name).then(|| entry.name.clone()),
-            file: Some(KnownFile {
-                version: file.version.clone(),
-                bytes: file.bytes,
-                blob: blob.id.clone(),
-            }),
+            file: Some(KnownFile::new(&file.version, file.bytes, &blob.id)),
             at: (self.clock)(),
             looked: None,
         };
@@ -996,7 +1000,7 @@ impl Inner {
             // Unless somebody wrote something else here since.
             let its = versions
                 .iter()
-                .find(|v| Some(&v.blob.id) == file.map(|file| &file.blob));
+                .find(|v| file.is_some_and(|file| file.is(&v.blob.id)));
             if let Some(version) = its.filter(|version| version.lies != Lies::Here) {
                 let held = match self.bring(id, &version.blob, Lane::Held, work) {
                     Err(Error::Conflict { .. } | Error::NotFound { .. }) => {
@@ -1004,7 +1008,7 @@ impl Inner {
                     }
                     held => held?,
                 };
-                self.lies_now(id, version.rev, Settled::Here(held))?;
+                self.is_brought(id, version, held)?;
             }
         }
         Ok(match self.remove_there(id, entry, known, work)? {
@@ -1115,7 +1119,7 @@ impl Inner {
             }
             let all = self.storage.versions(id.as_str());
             let all = all.map_err(|e| self.wrong(e))?;
-            let Some(version) = all.iter().find(|version| version.blob.id == file.blob) else {
+            let Some(version) = all.iter().find(|version| file.is(&version.blob.id)) else {
                 continue;
             };
             match self.keep_copy(root, id, version, work) {

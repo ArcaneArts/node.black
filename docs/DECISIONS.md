@@ -271,6 +271,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
+| A129 | What somebody has seen in a folder on another server is an ordinary node, and what nobody has come to is not in the tree. [ELSEWHERE.md](ELSEWHERE.md) says why, and what the other way would have cost. |
+| A130 | A change in such a folder is confirmed when it is safe here, and goes over right after. It is not lost if the other server is gone, and the file says that it is on its way. |
+| A131 | If a file was changed on both sides, theirs keeps the name and ours stands beside it, because other programs over there may rely on that name. |
+| A132 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
+| A133 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
+| A134 | Letting go of a connection never removes anything over there. |
 
 ## Open questions
 

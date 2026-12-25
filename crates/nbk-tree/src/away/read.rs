@@ -103,7 +103,7 @@ impl Inner {
         blob: &str,
     ) -> Result<Option<(NodeId, String, String)>> {
         let known = self.known(node)?.and_then(|known| known.file);
-        if let Some(file) = known.filter(|file| file.blob == blob) {
+        if let Some(file) = known.filter(|file| file.is(blob)) {
             let way = self.way_there(node)?;
             return Ok(way.map(|(root, at)| (root, at, file.version)));
         }
@@ -207,6 +207,28 @@ impl Inner {
                 Err(Error::not_found("a copy of that version"))
             }
             None => Err(self.wrong(missing)),
+        }
+    }
+
+    /// Looks into the folder of a file that was not what it should be. `None` if
+    /// that finds nothing new.
+    pub fn look_at_it_again(&self, node: &NodeId, was: &Blob, work: &Work) -> Result<Option<Blob>> {
+        let Some(known) = self.known(node)? else {
+            return Ok(None);
+        };
+        self.look_into(&known.folder, Lane::Front, work)?;
+        self.not_gone(node)?;
+        let now = self.storage.contents(node.as_str());
+        let now = now.map_err(|e| self.wrong(e))?.it;
+        Ok(now.filter(|now| now.id != was.id))
+    }
+
+    /// An error if something turned out to be gone over there.
+    fn not_gone(&self, node: &NodeId) -> Result<()> {
+        let (place, entry) = self.place(node)?;
+        match place.in_trash() {
+            Some(_) => Err(Error::not_found(entry.name)),
+            None => Ok(()),
         }
     }
 

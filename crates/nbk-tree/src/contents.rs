@@ -299,11 +299,25 @@ impl Inner {
             }
         };
         let mut contents = of(name, Some(rev.unwrap_or(at.entry.rev)));
-        let Some(blob) = blob else {
+        let Some(mut blob) = blob else {
             contents.bytes = Some(0);
             return Ok((contents, Box::new(io::empty())));
         };
-        let bytes = self.bytes_of(&at.place.id, &blob, from, work)?;
+        let bytes = match self.bytes_of(&at.place.id, &blob, from, work) {
+            // Somebody changed it on another server since anybody looked. Whoever
+            // opens it wants what is there now.
+            Err(e @ Error::Conflict { .. }) if rev.is_none() => {
+                match self.look_at_it_again(&at.place.id, &blob, work)? {
+                    Some(now) => {
+                        contents.rev = Some(self.place(&at.place.id)?.1.rev);
+                        blob = now;
+                        self.bytes_of(&at.place.id, &blob, from, work)?
+                    }
+                    None => return Err(e),
+                }
+            }
+            bytes => bytes?,
+        };
         contents.bytes = Some(blob.bytes);
         contents.blob = Some(blob);
         Ok((contents, bytes))

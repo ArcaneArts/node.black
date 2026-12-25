@@ -17,6 +17,12 @@ use nbk_store::{Base, Create, Edit, Entry as Stored, Held, Keep, Line, Save, To}
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::RecvTimeoutError;
+use std::time::Duration;
+
+/// How often a look begins again because somebody was faster.
+const TRIES: usize = 5;
 
 /// How many things of one folder come into the tree. Whatever is beyond that is
 /// found by its whole name.
@@ -77,9 +83,9 @@ struct Looking<'a> {
 
 impl Inner {
     /// Makes sure that somebody who lists a folder sees what is there. The first
-    /// time they wait for it. After that they get what is known at once, and the
-    /// rest comes as it is found.
-    pub fn look_there_for(&self, at: &Found, work: &Work) -> Result<()> {
+    /// time they wait for it, but not for more than fits on their page. After that
+    /// they get what is known at once, and the rest comes as it is found.
+    pub fn look_there_for(&self, at: &Found, after: Option<&str>, limit: usize) -> Result<()> {
         if at.place.root_away().is_none() || !at.place.holds_nodes {
             return Ok(());
         }
@@ -91,23 +97,44 @@ impl Inner {
             // It was made here a moment ago, and what is in it as well.
             return Ok(());
         };
-        if known.looked.is_none() {
-            return match self.look_into(folder, Lane::Front, work) {
+        if known.looked.is_some() {
+            let looked = hold(&self.away.looked).get(folder).copied();
+            let fresh = looked.is_some_and(|looked| (self.clock)() - looked <= FRESH);
+            if after.is_none() && !fresh {
+                self.look_soon(folder);
+            }
+            return Ok(());
+        }
+        // A very long folder goes on coming in after they have their page.
+        let (done, wait) = std::sync::mpsc::channel();
+        let (tree, all) = (self.arc(), folder.clone());
+        tokio::task::spawn_blocking(move || {
+            let looked = tree.look_into(&all, Lane::Front, &Work::new());
+            // They may have left with a full page.
+            let _ = done.send(looked);
+        });
+        loop {
+            match wait.recv_timeout(Duration::from_millis(20)) {
                 // Something may be in it already that was put there from here.
-                Err(Error::Unavailable { .. }) if self.has_any(folder)? => Ok(()),
-                looked => looked,
-            };
+                Ok(Err(Error::Unavailable { .. })) if self.has_so_many(folder, None, 1)? => {
+                    return Ok(());
+                }
+                Ok(looked) => return looked,
+                Err(RecvTimeoutError::Timeout) if self.has_so_many(folder, after, limit + 1)? => {
+                    return Ok(());
+                }
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err(Error::broken("looking into a folder ended without a word"));
+                }
+            }
         }
-        let looked = hold(&self.away.looked).get(folder).copied();
-        if looked.is_none_or(|looked| (self.clock)() - looked > FRESH) {
-            self.look_soon(folder);
-        }
-        Ok(())
     }
 
-    fn has_any(&self, folder: &NodeId) -> Result<bool> {
-        let some = self.storage.children(folder.as_str(), None, 1);
-        Ok(!some.map_err(|e| self.wrong(e))?.is_empty())
+    /// Whether so many things in a folder come after a name.
+    fn has_so_many(&self, folder: &NodeId, after: Option<&str>, many: usize) -> Result<bool> {
+        let some = self.storage.children(folder.as_str(), after, many);
+        Ok(some.map_err(|e| self.wrong(e))?.len() >= many)
     }
 
     /// Looks into a folder without anybody waiting for it.
@@ -203,16 +230,33 @@ impl Inner {
 
     /// Looks into one folder over there.
     pub(super) fn look_into(&self, folder: &NodeId, lane: Lane, work: &Work) -> Result<()> {
-        let asked = (self.clock)();
+        let before = self.away.looks.load(Ordering::Acquire);
         let turn = self.look_turn(folder);
         let _one = hold(&turn);
-        // Somebody else did while this one waited.
-        if hold(&self.away.looked)
-            .get(folder)
-            .is_some_and(|at| *at > asked)
+        // Somebody else looked, all of it while this one waited.
+        if let Some((number, began, why)) = hold(&self.away.ended).get(folder).cloned()
+            && began >= before
+            && number > before
         {
-            return Ok(());
+            return why.map_or(Ok(()), Err);
         }
+        let began = self.away.looks.fetch_add(1, Ordering::AcqRel) + 1;
+        let mut looked = self.look_now(folder, lane, work);
+        for _ in 0..TRIES {
+            // Somebody changed one of these nodes at that moment, here or while looking
+            // into another folder. What is there now is compared again.
+            if !matches!(looked, Err(Error::Conflict { .. })) {
+                break;
+            }
+            looked = self.look_now(folder, lane, work);
+        }
+        let ended = self.away.looks.fetch_add(1, Ordering::AcqRel) + 1;
+        let how = (ended, began, looked.as_ref().err().cloned());
+        hold(&self.away.ended).insert(folder.clone(), how);
+        looked
+    }
+
+    fn look_now(&self, folder: &NodeId, lane: Lane, work: &Work) -> Result<()> {
         let Some((root, at)) = self.way_there(folder)? else {
             return Ok(());
         };
@@ -481,11 +525,7 @@ impl Inner {
             saved => saved.map_err(|e| self.wrong(e))?,
         };
         let known = Known {
-            file: Some(KnownFile {
-                version: is.version,
-                bytes: is.bytes,
-                blob,
-            }),
+            file: Some(KnownFile::new(&is.version, is.bytes, &blob)),
             at: (self.clock)(),
             ..known.clone()
         };
@@ -793,11 +833,8 @@ impl Inner {
                 outcome
                     .changes
                     .push(Change::Contents(Blob::clone(held.blob())));
-                file = Some(KnownFile {
-                    version: there.version.clone(),
-                    bytes: there.bytes,
-                    blob: held.blob().id.clone(),
-                });
+                let blob = &held.blob().id;
+                file = Some(KnownFile::new(&there.version, there.bytes, blob));
                 blobs.push(held);
             }
             let said = Line {
@@ -924,11 +961,9 @@ impl Inner {
         self.forget_gone(&it.root.id, id)?;
         // What the tree has may be newer than what was there back then.
         let file = thing.file.as_ref().map(|file| {
-            was.cloned().unwrap_or_else(|| KnownFile {
-                version: String::new(),
-                bytes: file.bytes,
-                blob: entry.hash.clone().unwrap_or_default(),
-            })
+            let blob = entry.hash.as_deref().unwrap_or_default();
+            was.cloned()
+                .unwrap_or_else(|| KnownFile::new("", file.bytes, blob))
         });
         let known = Known {
             root: it.root.id.clone(),
@@ -976,12 +1011,11 @@ impl Inner {
             // The one here is on its way there. Whoever carries it finds this one.
             // In the trash it stays here, and the other one is another thing.
             (Some(_), false) if entry.lies == nbk_store::Lies::Here => return Ok(!it.thrown),
-            (Some(_), false) => Some(KnownFile {
-                // Not known, so the contents are compared by the next look.
-                version: String::new(),
-                bytes: entry.bytes.unwrap_or_default(),
-                blob: entry.hash.clone().unwrap_or_default(),
-            }),
+            // Which version nobody knows, so its contents count as changed.
+            (Some(_), false) => {
+                let blob = entry.hash.as_deref().unwrap_or_default();
+                Some(KnownFile::new("", entry.bytes.unwrap_or_default(), blob))
+            }
             _ => return Ok(false),
         };
         let known = Known {

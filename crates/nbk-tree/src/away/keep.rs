@@ -84,6 +84,22 @@ impl Inner {
         }])
     }
 
+    /// Notes that the bytes of a version are here now. The tree may name them by their
+    /// hash from here on, so what is known over there has to know that first. If it
+    /// did not, the file would look as if somebody had changed it.
+    pub(super) fn is_brought(&self, node: &NodeId, version: &Version, held: Held) -> Result<()> {
+        if let Some(mut known) = self.known(node)?
+            && let Some(file) = known.file.as_mut().filter(|file| file.is(&version.blob.id))
+        {
+            file.read = Some(held.blob().id.clone());
+            self.note_known(vec![(node.clone(), Some(known))])?;
+        }
+        let settled = self
+            .storage
+            .settle(node.as_str(), version.rev, Settled::Here(held));
+        settled.map_err(|e| self.wrong(e))
+    }
+
     /// Makes sure that a version can be taken back after it is gone over there.
     pub(super) fn keep_copy(
         &self,
@@ -99,10 +115,7 @@ impl Inner {
         self.make_room_for(root, bytes)?;
         if version.lies != Lies::Here {
             let held: Held = self.bring(node, &version.blob, Lane::Held, work)?;
-            let settled = self
-                .storage
-                .settle(node.as_str(), version.rev, Settled::Here(held));
-            settled.map_err(|e| self.wrong(e))?;
+            self.is_brought(node, version, held)?;
         }
         let copy = Copy {
             node: node.clone(),

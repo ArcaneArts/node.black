@@ -189,7 +189,9 @@ fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option
         None => Value::Null,
     };
     // Some of it may be somewhere else, and takes up nothing here.
-    if new.away != HERE || some_is_away(conn, node)? {
+    if new.away != HERE && old.is_none() {
+        // The first there is, so there is nothing to count.
+    } else if new.away != HERE || some_is_away(conn, node)? {
         count_again(conn, node)?;
     } else {
         let mut usage: BTreeMap<String, Usage> = usage_here(conn, node)?;

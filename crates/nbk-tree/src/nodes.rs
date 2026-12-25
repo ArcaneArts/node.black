@@ -301,9 +301,7 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        if after.is_none() {
-            self.look_there_for(at, work)?;
-        }
+        self.look_there_for(at, after, limit)?;
         let found = self.storage.children(at.place.id.as_str(), after, limit);
         let found = found.map_err(|e| self.wrong(e))?;
         let full = found.len() == limit;

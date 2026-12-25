@@ -42,7 +42,7 @@ use nbk_driver::{Caller, Cx, Elsewhere, Node, Promises, Stat, Value};
 use nbk_store::{By, Entry as Stored, Keep, Lies};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::atomic::AtomicUsize;
+use std::sync::atomic::{AtomicU64, AtomicUsize};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::runtime::Handle;
@@ -108,6 +108,26 @@ struct KnownFile {
     bytes: u64,
     /// The contents that are over there, as the tree names them.
     blob: String,
+    /// The hash of those, if they were brought here since and the tree names them by
+    /// that now.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    read: Option<String>,
+}
+
+impl KnownFile {
+    fn new(version: &str, bytes: u64, blob: &str) -> Self {
+        Self {
+            version: version.to_owned(),
+            bytes,
+            blob: blob.to_owned(),
+            read: None,
+        }
+    }
+
+    /// Whether some contents of the tree are the ones over there.
+    fn is(&self, blob: &str) -> bool {
+        self.blob == blob || self.read.as_deref() == Some(blob)
+    }
 }
 
 impl Known {
@@ -123,8 +143,11 @@ impl Known {
 
     /// Whether the contents of a node are the ones over there.
     fn is_written(&self, entry: &Stored) -> bool {
-        let there = self.file.as_ref().map(|file| &file.blob);
-        there == entry.hash.as_ref()
+        match (&self.file, &entry.hash) {
+            (Some(file), Some(hash)) => file.is(hash),
+            (None, None) => true,
+            _ => false,
+        }
     }
 }
 
@@ -141,6 +164,9 @@ struct Waits {
     /// How often it did not work.
     #[serde(default)]
     tries: u32,
+    /// How often others had to go first.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    later: u32,
     /// Not before this.
     #[serde(default)]
     until: Time,
@@ -152,6 +178,10 @@ struct Waits {
     so_far: Value,
 }
 
+fn is_zero(number: &u32) -> bool {
+    *number == 0
+}
+
 /// What is remembered while the program runs.
 #[derive(Default)]
 pub(crate) struct Aways {
@@ -161,6 +191,11 @@ pub(crate) struct Aways {
     lanes: Mutex<HashMap<NodeId, Lanes>>,
     /// Folders somebody is looking into right now.
     looking: Mutex<HashMap<NodeId, Arc<Mutex<()>>>>,
+    /// How the last look into each folder went, and when it ended and began, counted
+    /// in looks. So everybody who waited for it has the same answer, and nobody waits
+    /// again for a server that did not answer the one before.
+    ended: Mutex<HashMap<NodeId, (u64, u64, Option<Error>)>>,
+    looks: AtomicU64,
     /// When each folder was looked into.
     looked: Mutex<HashMap<NodeId, Time>>,
     /// What is wrong with a server.

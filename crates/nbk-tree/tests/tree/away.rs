@@ -140,6 +140,17 @@ async fn what_is_there_is_seen_when_somebody_looks() {
     assert_eq!(all_of(&yard, "/shed/notes.txt", Some(8)).await, "three");
     // Whoever knows the way does not have to look at every folder on it.
     assert_eq!(yard.text("/shed/work/deep/far.txt").await, "far away");
+    // Somebody there wrote it anew, and nobody here has looked since.
+    yard.stage.wait(1000);
+    yard.shed.now().put("notes.txt", "one two three four");
+    assert_eq!(yard.text("/shed/notes.txt").await, "one two three four");
+    yard.stage.wait(1000);
+    yard.shed.now().remove("notes.txt");
+    let gone = yard
+        .stage
+        .run(yard.dana(), "read", json!({ "ref": "/shed/notes.txt" }));
+    let gone = gone.await;
+    assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
     let missing = json!({ "ref": "/shed/work/nothing.txt" });
     let missing = yard.stage.run(yard.dana(), "get", missing).await;
     assert!(
@@ -210,10 +221,12 @@ async fn what_people_do_here_happens_there() {
         .iter()
         .map(|it| &it["name"])
         .collect();
+    let mut mine = mine;
+    mine.sort_by_key(|name| name.to_string());
     // Only the folder nobody had opened so far.
     assert_eq!(
         mine,
-        ["pay.txt", "far.txt"]
+        ["far.txt", "pay.txt"]
             .map(Value::from)
             .iter()
             .collect::<Vec<_>>()
@@ -414,11 +427,18 @@ async fn a_server_that_hangs_holds_up_nobody() {
         "{:?}",
         start.elapsed()
     );
-    yard.shed.now().hangs = false;
+    // They stand in one line, and none of them waits for each one before it.
     for one in stuck {
-        // Each of them has an end.
-        let _ = one.await.unwrap();
+        let never = one.await.unwrap();
+        assert!(matches!(never, Err(Error::Unavailable { .. })), "{never:?}");
     }
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    yard.shed.now().hangs = false;
+    assert_eq!(yard.names("/shed/work").await, ["deep", "plan.txt"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -854,6 +874,15 @@ async fn a_long_folder_comes_page_by_page() {
     let files: Vec<_> = names.iter().map(|name| (name.as_str(), "x")).collect();
     let yard = Yard::with("long", &files, json!({})).await;
     yard.shed.now().page = 100;
+    // Whoever asks for a few does not wait for all of them.
+    let some = json!({ "ref": "/shed/many", "limit": 50 });
+    assert_eq!(
+        yard.ok("list", some).await["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        50
+    );
     let first = yard
         .ok("list", json!({ "ref": "/shed/many", "limit": 1000 }))
         .await;
