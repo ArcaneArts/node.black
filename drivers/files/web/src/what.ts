@@ -27,6 +27,9 @@ export function whatIs(name: string): What {
   const dot = name.lastIndexOf('.');
   return NAMES[name.toLowerCase()] ?? (dot > 0 ? BY_ENDING.get(name.slice(dot + 1).toLowerCase()) : undefined) ?? 'other';
 }
+/** Word files that can be changed here. The older `.doc` cannot be, and one with
+ * programs in it is only read. */
+export const isWord = (name: string): boolean => /\.docx$/i.test(name);
 /** What is shown as something else can still be text inside, and is changed as
  * that. */
 export function writtenAs(name: string): 'code' | 'plain' | undefined {

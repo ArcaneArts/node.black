@@ -90,24 +90,18 @@ A document would be one real file, `.nbdoc`, that holds the text and its editing
 
 ## Word files
 
-A `.docx` should open in our own editor and save back to the same `.docx`. The danger is losing something, so:
+Built: [FORMATS.md](FORMATS.md#changing-word-files) says how, and what is kept. The open part of [EigenPal's docx-editor](https://github.com/eigenpal/docx-editor) does it. Its core, fonts and translations are Apache-2.0. Four other packages (`pro`, `editor-api`, `docx-to-pdf`, `telemetry`) need a paid license and are not used. [SuperDoc](https://github.com/superdoc/docx-editor) was ruled out, because it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says that it is proprietary and cannot be redistributed.
 
-- What we cannot edit is shown as a locked block and written back unchanged.
-- A save changes the parts you touched and leaves the rest alone.
-- Things only we have, such as a live embed, are saved into a Word file as a link.
+What could come next, none of it from the paid packages:
 
-We should not write this from nothing. Two libraries were checked, and the license decided it:
-
-| Library | License | Verdict |
-| --- | --- | --- |
-| [EigenPal docx-editor](https://github.com/eigenpal/docx-editor) | Core and React parts are Apache-2.0. Some extras need a paid license. | First to try, using only the open parts |
-| [SuperDoc](https://github.com/superdoc/docx-editor) | The editor is AGPL-3.0, but it needs an engine whose [license](https://docs.superdoc.dev/resources/docx-engine-license) says it is proprietary and cannot be redistributed | Ruled out |
-
-[One comparison](https://benchmarks.law/editors-trial/round-trip) found EigenPal kept everything it checked, but that was a single document opened and saved without edits. Before choosing, take about twenty real Word files, change one sentence in each, save, and look at the result in Word.
+- Word's own comments beside the page, and marking changes. The file keeps both, and we would draw them ourselves.
+- Several people in one Word file at once.
+- Charts drawn on the page.
+- Something only we have, such as a live embed, saved into a Word file as a link.
 
 ## Spreadsheets and slides
 
-Editing `.xlsx` and `.pptx` in the browser. [Euro-Office](https://github.com/Euro-Office/DocumentServer) can do it: AGPL-3.0, works in Microsoft's formats internally and speaks WOPI, the standard way to plug an editor into a file host. It is a whole server, and it looks like Office and not like us. It is also the fallback for Word files if our own editor cannot do them justice.
+Editing `.xlsx` and `.pptx` in the browser. [Euro-Office](https://github.com/Euro-Office/DocumentServer) can do it: AGPL-3.0, works in Microsoft's formats internally and speaks WOPI, the standard way to plug an editor into a file host. It is a whole server, and it looks like Office and not like us.
 
 For Pages, Numbers and Keynote, Apple does not document the format. [iwork-rs](https://github.com/zebra-pig/iwork-rs) is a young Rust library that writes it and needs testing on real files.
 
