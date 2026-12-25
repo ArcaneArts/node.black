@@ -167,7 +167,7 @@ impl Inner {
         Ok(found.map(|person| person.id.clone()))
     }
 
-    /// Notes in the access log that somebody opened something, and remembers it
+    /// Writes in the access log that somebody opened something, and remembers it
     /// for what they look for next.
     pub fn was_opened(&self, me: &Me, node: &NodeId, part: Option<&Part>) {
         let at = nbk_core::Ref {
@@ -213,8 +213,8 @@ impl Reading<'_> {
             None => Gate::Open,
         };
         let has_contents = entry.bytes.is_some();
-        // An inbox changes with every mail in it. That says nothing about the
-        // inbox itself.
+        // Something made of records changes with every one of them. That says
+        // nothing about when it was made or named.
         let changed = match entry.inside.is_some() && !has_contents {
             true => entry.made,
             false => entry.changed,
