@@ -25,8 +25,6 @@ await few(jobs, 5, async ({ browser, check }) => {
   const wrong: string[] = [];
   try {
     const page = await site.open(browser, check.at, check.phone ? PHONE : DESKTOP, wrong, check.slow);
-    // Long, for a slow machine without a graphics card. Nothing waits this long.
-    page.setDefaultTimeout(20_000);
     await check.run(page);
     await page.context().close();
   } catch (e) {

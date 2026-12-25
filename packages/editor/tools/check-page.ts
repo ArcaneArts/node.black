@@ -188,6 +188,29 @@ export const PAGE_CHECKS: Check[] = [
     },
   },
   {
+    name: 'page: a cell is still the place to write after a look at another window',
+    at: 'brief',
+    async run(page) {
+      await page.locator('td').first().click();
+      await press(page, 'End');
+      await page.keyboard.type('est');
+      // What a browser says when the window goes to the back: the focus leaves for
+      // nowhere, and the element that had it still has it.
+      const stayed = await page.evaluate(() => {
+        const had = document.activeElement;
+        had?.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: null }));
+        return had === document.activeElement;
+      });
+      must(stayed, 'the cell was closed');
+      await press(page, 'Tab', `${MOD}+a`);
+      await page.keyboard.type('5');
+      must((await text(page)).includes('| Smallest |      5 |'), await text(page));
+      // Pressing beside the table still leaves it.
+      await page.locator('.cm-line').first().click();
+      same(await page.locator('.ed-cell-on').count(), 0);
+    },
+  },
+  {
     name: 'page: replacing a word everywhere, also in tables, code and bold',
     at: 'empty',
     async run(page) {
@@ -226,7 +249,6 @@ export const PAGE_CHECKS: Check[] = [
       await page.keyboard.type('\n/tab');
       await page.locator('.ed-offers li', { hasText: 'Table' }).waitFor();
       await press(page, 'Enter');
-      await page.locator('.ed-cell-on').waitFor();
       await page.keyboard.type('Who');
       same((await text(page)).split('\n').slice(0, 5), ['# Plan', '', 'Ask [@Dana](node:dana) about [Handbook](node:h4ndb) today.', '', '| Who |     |     |']);
       must(!/node:|\]\(/.test(await seen(page)), 'an address is showing');

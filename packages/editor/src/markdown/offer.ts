@@ -91,8 +91,7 @@ function put(view: EditorView, name: Thing['name'], from: number, to: number): v
 
 /** Into the first cell of a table that was just made. */
 export function enterTable(view: EditorView): void {
-  const { head } = view.state.selection.main;
-  requestAnimationFrame(() => focusTable(view, head, 'first'));
+  focusTable(view, view.state.selection.main.head, 'first');
 }
 
 /** Asks for a picture from this device. */

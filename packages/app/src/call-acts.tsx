@@ -1,8 +1,8 @@
 // Every action in a driver's manifest, as a menu entry with a form. A driver
 // needs no code for these, and can bring something better where it matters.
 
-import { type ActionDef, type Client, type Entry, type FieldDef, type Kind, Problem, useAsk, useClient, useList } from '@node-black/client';
-import { type Action, Dialog, type Field, Form, say, show, type Value } from '@node-black/ui';
+import { type ActionDef, type Client, type Entry, type FieldDef, type Kind, Problem, targetOf, useAsk, useClient, useList } from '@node-black/client';
+import { type Action, Dialog, type Field, Form, quoted, say, show, type Value } from '@node-black/ui';
 import { useMemo } from 'react';
 import { useSetup } from './setup.tsx';
 
@@ -69,7 +69,7 @@ export function useCallActs(): Action<Entry>[] {
       label: action.name,
       fits: (on) => on.kind === kind.id && on.level !== null,
       not: (on) => (on.level && RANK[on.level] < RANK[action.needs] ? `Needs ${NEEDS[action.needs]}` : undefined),
-      command: (on) => `nbk do ${on.name} ${action.id}${action.input.length > 0 ? ' …' : ''}`,
+      command: (on) => `nbk do ${quoted(targetOf(on))} ${action.id}${action.input.length > 0 ? ' …' : ''}`,
       does: (on) => callAction({ client, kind, action, node: on, people }),
     })));
   }, [client, manifests, users, drivers]);
