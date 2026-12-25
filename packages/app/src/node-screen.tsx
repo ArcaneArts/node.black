@@ -2,9 +2,9 @@
 // and what to show when it cannot be opened. A driver fills the middle.
 
 import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
-import { type Acts, Comments, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, Screen, Strip, type Talk, Act, useWords } from '@node-black/ui';
+import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toPath, useRoute, withQuery } from './route.ts';
@@ -67,17 +67,40 @@ export function useTalks(ref: string): readonly Talk[] {
 }
 
 /** The panel every node can have. */
-export function NodeComments({ node, about = node.ref }: { node: Entry; about?: string }) {
+export function NodeComments({ node, about = node.ref, talks: given, chosen: held, onChoose, place, onWritten, tools, ref }: {
+  node: Entry;
+  /** The ref of one thing in it, if they are about that. */
+  about?: string;
+  /** With more in them than the words, such as the version they are about. */
+  talks?: readonly Talk[];
+  chosen?: string | null;
+  onChoose?: (id: string | null) => void;
+  /** What a new one points at. `value` is kept as it is, and only the screens of
+   * this kind have to understand it. */
+  place?: { value: unknown; shown: ReactNode; onNot: () => void } | null;
+  onWritten?: () => void;
+  /** Beside the field, such as a button to point at something. */
+  tools?: ReactNode;
+  ref?: Ref<ComposeHandle>;
+}) {
   const client = useClient();
-  const talks = useTalks(about);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const found = useTalks(about);
+  const { online } = useGoing();
+  const talks = given ?? found;
+  const [own, setOwn] = useState<string | null>(null);
+  const [chosen, setChosen] = [held === undefined ? own : held, onChoose ?? setOwn];
   const { admins } = useAdmins(node);
   return (
     <Comments
       talks={talks} chosen={chosen} onChoose={setChosen}
-      onWrite={(text) => client.do('comment', { ref: about, text })}
+      onWrite={(text) => {
+        const it = client.do('comment', { ref: about, text, ...(place && { place: place.value }) });
+        say(online ? 'Comment added' : 'It goes out when you are back online', it.undo);
+        onWritten?.();
+      }}
       onReply={(thread, text) => client.do('comment', { ref: about, thread, text })}
-      onDone={(thread) => client.do('resolve', { ref: about, thread, on: true })}
+      onDone={(thread) => say('Comment done', client.do('resolve', { ref: about, thread, on: true }).undo)}
+      {...(place && { about: place.shown, onNotAbout: place.onNot })} {...(tools && { tools })} {...(ref && { ref })}
       not={node.level === 'read' ? <><span>You can read this. Commenting needs Write.</span><Act plain do={{ label: admins.length === 1 ? 'Ask' : 'Ask them', does: () => { client.do('ask_access', { ref: node.ref, level: 'write' }); } }} /></> : undefined}
     />
   );

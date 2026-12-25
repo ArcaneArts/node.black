@@ -1,0 +1,175 @@
+// Text somebody can read, and type in right where they read it. It saves by
+// itself, and what others changed meanwhile comes in.
+
+import { NodeCard, textHosts, useMe } from '@node-black/app';
+import { type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
+import { type Editor, TextEditor } from '@node-black/editor';
+import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Changes } from './changes.tsx';
+import type { FileVersion } from './versions.ts';
+import { weave } from './weave.ts';
+
+export type Saving = 'saved' | 'typing' | 'saving' | 'stuck';
+
+/** So long after the last letter it is saved. */
+const REST = 1200;
+/** And at least this often while somebody goes on typing. */
+const MOST = 10_000;
+
+export function Words({ node, what, can, past, before, onSaving, onEditor }: {
+  node: Entry;
+  what: 'page' | 'code' | 'plain';
+  can: boolean;
+  /** An older version to look at. */
+  past: FileVersion | undefined;
+  /** The one before that, to show what it changed. */
+  before: FileVersion | undefined;
+  onSaving: (how: Saving) => void;
+  /** Once somebody has put the cursor in it. */
+  onEditor: (editor: Editor | null) => void;
+}) {
+  const { data, error } = useAsk('read', { ref: node.ref });
+  const old = useAsk('read', past ? { ref: node.ref, rev: past.rev } : null).data;
+  const older = useAsk('read', before && what !== 'page' ? { ref: node.ref, rev: before.rev } : null).data;
+  const client = useClient();
+  const folder = node.above.at(-1)?.ref;
+  const hosts = useMemo(() => textHosts(client, node), [client, folder]);
+  const { editor, change, save } = useSaving(node, data, onSaving);
+  const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : { kind: what, name: node.name }), [what, hosts, node.name]);
+  // What it said when it was opened. After that the editor has it.
+  const [start, setStart] = useState(data?.text ?? undefined);
+  useEffect(() => {
+    if (start === undefined && typeof data?.text === 'string') setStart(data.text);
+  }, [data, start]);
+  const made = useRef<Editor | null>(null);
+
+  if (past) {
+    if (typeof old?.text !== 'string' || (before && what !== 'page' && !older)) return <Loading />;
+    return what !== 'page' && typeof older?.text === 'string'
+      ? <Changes name={node.name} before={older.text} after={old.text} />
+      : <Canvas reason="A page as it looks when it is done" label={`${node.name}, as it was`} tall={what !== 'page'}><TextEditor id={`${node.ref}@${past.rev}`} file={old.text} show={show} locked Card={NodeCard} /></Canvas>;
+  }
+  if (start === undefined) {
+    if (data) return <Nothing title="This is too large to show here">It can be downloaded, and opened with a program on your computer.</Nothing>;
+    return error ? <NotHere name={node.name} /> : <Loading />;
+  }
+  return (
+    <Canvas reason="Text is changed right where it is read" label={node.name} tall={what !== 'page'}>
+      <div style={{ height: what === 'page' ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
+        <TextEditor id={node.ref} file={start} show={show} locked={!can} onChange={change} onSave={save} onReady={(one) => { made.current = one; editor.current = one; if (!one) onEditor(null); }} Card={NodeCard} />
+      </div>
+    </Canvas>
+  );
+}
+
+/** Saves what somebody types, and lets in what others typed. */
+function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void) {
+  const client = useClient();
+  const { online } = useGoing();
+  const me = useMe();
+  const editor = useRef<Editor | null>(null);
+  const now = useRef({ node, data, online, onSaving, name: me?.user.name ?? 'mine' });
+  now.current = { node, data, online, onSaving, name: me?.user.name ?? 'mine' };
+  /** The text the server has, as far as this window knows, and what is not
+   * there yet. */
+  const kept = useRef<{ rev: number | null; text: string; dirty: boolean; since: number; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined }>({ rev: null, text: '', dirty: false, since: 0, sending: null, timer: undefined });
+
+  const save = useCallback(() => {
+    const [one, k] = [editor.current, kept.current];
+    clearTimeout(k.timer);
+    if (!one || !k.dirty) return;
+    if (k.sending) {
+      // While it is on its way the next one waits for its answer. Without a
+      // connection this newer one goes in its place.
+      if (now.current.online) return;
+      k.sending.undo();
+    }
+    k.dirty = false;
+    const text = one.text;
+    const it = client.do('write', { ref: now.current.node.ref, base: k.rev }, { bytes: new Blob([one.bytes as Uint8Array<ArrayBuffer>]), quiet: true });
+    k.sending = it;
+    now.current.onSaving('saving');
+    it.done.then((entry) => {
+      if (k.sending !== it) return;
+      Object.assign(k, { sending: null, rev: entry.rev, text });
+      if (k.dirty) save();
+      else now.current.onSaving('saved');
+    }, (e: unknown) => {
+      if (k.sending !== it) return;
+      k.sending = null;
+      if (e instanceof Problem && e.wrong.error === 'conflict') void meet(text);
+      else {
+        k.dirty = true;
+        now.current.onSaving('stuck');
+        say(e instanceof Error ? `Not saved. ${e.message}` : 'Not saved');
+      }
+    });
+  }, [client]);
+
+  /** Somebody else saved first. */
+  const meet = useCallback(async (sent: string) => {
+    const k = kept.current;
+    const { node: on, name } = now.current;
+    const theirs = await client.ask('read', { ref: on.ref }).catch(() => null);
+    if (typeof theirs?.text !== 'string') return now.current.onSaving('stuck');
+    const mine = editor.current?.text ?? sent;
+    const both = weave(k.text, mine, theirs.text);
+    Object.assign(k, { text: theirs.text, rev: theirs.rev });
+    if (both !== null && editor.current) {
+      editor.current.replace(both);
+      k.dirty = true;
+      return save();
+    }
+    // The same line, twice. Both stay, side by side.
+    const dot = on.name.lastIndexOf('.');
+    const beside = dot > 0 ? `${on.name.slice(0, dot)}, ${name}${on.name.slice(dot)}` : `${on.name}, ${name}`;
+    const folder = on.above.at(-1)?.ref;
+    const copy = folder && (await client.do('create', { in: folder, name: beside, rename: true }, { bytes: new Blob([mine]), quiet: true }).done.catch(() => null));
+    if (copy) say(`Somebody changed the same line. Yours is beside it, as ${copy.entry.name}`);
+    else {
+      // No room beside it, so it goes on top. Theirs is in the history.
+      await client.do('write', { ref: on.ref, text: mine }).done.catch(() => {});
+      say('Somebody changed the same line. Theirs is in the history');
+    }
+    if (copy) editor.current?.replace(theirs.text);
+    k.dirty = false;
+    now.current.onSaving('saved');
+  }, [client, save]);
+
+  const change = useCallback(() => {
+    const k = kept.current;
+    if (!k.dirty) k.since = Date.now();
+    k.dirty = true;
+    now.current.onSaving('typing');
+    clearTimeout(k.timer);
+    k.timer = setTimeout(save, Math.max(0, Math.min(REST, k.since + MOST - Date.now())));
+  }, [save]);
+
+  // What somebody else saved.
+  useEffect(() => {
+    const k = kept.current;
+    if (typeof data?.text !== 'string' || data.rev === k.rev || k.sending) return;
+    if (k.rev === null || !k.dirty) {
+      if (k.rev !== null) editor.current?.replace(data.text);
+      Object.assign(k, { rev: data.rev, text: data.text });
+      return;
+    }
+    const both = editor.current && weave(k.text, editor.current.text, data.text);
+    // On the same line it meets when this is saved.
+    if (both === null || !editor.current) return;
+    editor.current.replace(both);
+    Object.assign(k, { rev: data.rev, text: data.text });
+  }, [data]);
+
+  useEffect(() => {
+    const leave = () => { if (document.visibilityState === 'hidden') save(); };
+    document.addEventListener('visibilitychange', leave);
+    addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', leave);
+      removeEventListener('pagehide', save);
+    };
+  }, [save]);
+  return { editor, change, save };
+}

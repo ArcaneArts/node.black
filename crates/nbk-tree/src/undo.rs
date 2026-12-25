@@ -454,6 +454,8 @@ impl Inner {
             blobs: held,
             tell: vec![],
             only_for: personal.then(|| me.id().to_string()),
+            // Taking something back can be taken back.
+            undo: nbk_driver::Undo::Automatic,
         });
         let saved = saved.map_err(|e| self.wrong(e))?;
         self.tell();

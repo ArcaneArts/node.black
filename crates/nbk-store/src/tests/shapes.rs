@@ -62,6 +62,7 @@ async fn a_calendar_fits() {
             blobs: vec![],
             tell: vec![],
             only_for: None,
+            undo: Undo::Automatic,
         };
         store.save(save).unwrap().reply
     };
@@ -142,6 +143,7 @@ async fn a_note_fits() {
             blobs: vec![held],
             tell: vec![],
             only_for: None,
+            undo: Undo::Automatic,
         };
         store.save(save).unwrap();
     }

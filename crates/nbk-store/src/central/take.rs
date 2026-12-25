@@ -9,7 +9,7 @@ use crate::logs::Numbered;
 use crate::note::Note;
 use crate::types::{By, Rev};
 use crate::{Error, Hash, Result};
-use nbk_driver::Value;
+use nbk_driver::{Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 
@@ -66,6 +66,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
                 revs: (note.before, note.after),
                 was: &Value::Null,
                 only_for: note.only_for.as_deref(),
+                undo: note.undo.clone().unwrap_or(Undo::Automatic),
             };
             list(conn, &happened)?;
             let sql = "UPDATE nodes SET inside = ?2 WHERE id = ?1";

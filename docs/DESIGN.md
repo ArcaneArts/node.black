@@ -354,7 +354,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Several changes in one step.** Edits of several nodes can be made together, all or none. A new user is their node, their account and their first share in one step.
 
-**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. Every version of a file's contents is kept.
+**What came before.** Each change keeps the values it replaced and nothing more. Following those back from a record gives every earlier state and the revision that set each field, which is what undo, history and merging need. The list of changes says which request made each one, so whoever made it can take it back. A change that is only about one person's own records, such as how far they have read, says so and does not count as a change for others. It also says how it can be taken back: automatically, by the driver, or not at all, like a mail that was sent. Every version of a file's contents is kept.
 
 **Totals.** Every record counts the full size of its own blobs, even if another record has the same one. What only older versions still have is counted once, on its own line. It is what clearing the history would free.
 
@@ -474,7 +474,7 @@ Changes made offline wait. Actions do not, unless the driver says it is safe. An
 
 ### On your computer
 
-The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. [Tauri](https://v2.tauri.app/learn/system-tray/) is the first candidate for the shell, since it is Rust and has a tray built in.
+The desktop app lives in the menu bar or system tray, because syncing has to continue with every window closed. The tray shows what is moving, what is stuck and what needs a decision, and can pause everything. Its window is the same web app. It is built with Tauri, which is Rust and has a tray. [APPS.md](APPS.md#on-the-desktop) has what works.
 
 It puts the whole tree in Finder, with contents arriving as you open things. Each kind has its form on disk, so an inbox is a folder of `.eml` files and a calendar is a folder of `.ics` files, and other programs can open them.
 
@@ -484,7 +484,7 @@ Computers holding the same data pass pieces directly to each other when they can
 
 ### In a browser and on a phone
 
-For now there is one app, in React and Vite, for browsers, phones and the desktop. Calendar, Mail and the document editor may get native apps later. That is undecided.
+The screens are React and Vite everywhere. In a browser that is the web app. On phones and the desktop, the same screens run inside small apps built with Tauri, one for everything and one per job, with our Rust and SQLite in each. [APPS.md](APPS.md) says how, and what was tried.
 
 The web app keeps what you use in the browser's own storage, and that storage is not ours to promise. Safari [deletes it after 7 days](https://webkit.org/tracking-prevention/) without a visit, unless the site was added to the home screen. So "Always sync" appears in the desktop app and in the installed web app, and an ordinary browser tab does not offer it.
 
@@ -642,6 +642,7 @@ packages/
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share
+  main            The app with everything, for desktop and phones
   ...             One folder per separate app
 drafts/           Throwaway screens. See UI.md.
 ```
