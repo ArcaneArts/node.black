@@ -1004,7 +1004,8 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
-  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
+  nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.

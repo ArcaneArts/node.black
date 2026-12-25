@@ -2568,6 +2568,7 @@ dependencies = [
  "jiff 0.2.46",
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-tree-test",
  "tokio",
 ]
 
@@ -2577,6 +2578,7 @@ version = "0.0.0"
 dependencies = [
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-tree-test",
  "tokio",
 ]
 
@@ -2833,6 +2835,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-tree-test"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-search",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
  "tempfile",
  "tokio",
 ]
