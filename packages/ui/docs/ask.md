@@ -144,3 +144,22 @@ const [text, setText] = useState('');
 const [on, setOn] = useState<Record<string, string>>({});
 return <Find label="Search mail" value={text} onFind={setText} filters={[{ id: 'from', name: 'From', options: [{ id: 'dana', name: 'Dana' }] }]} on={on} onFilter={setOn}>12 found</Find>;
 ```
+
+- An option with `does` opens something to pick from, such as `Another folder`.
+- `focus` where somebody comes to type.
+
+## Found
+
+What a search found, a few lines for each: the words marked, who it is from, where and when. For a search over text. A list that is only narrowed by name stays a `Browse`.
+
+- The arrow down in a `Find` above goes into it, and so does Enter. The arrow up at the first one goes back.
+- `marks` are pairs of places in the text: the first letter, and the one after the last.
+- `chosen` is the one somebody comes back from. Keep it outside the page.
+
+```tsx
+<Found
+  label="Results"
+  lines={[{ id: 'k29x', name: 'harbor plan.pdf', marks: [[0, 6]], text: '…to open the harbor on the 14th.', textMarks: [[13, 19]], where: 'Dana · projects / api · Page 4', at: Date.now(), icon: NotebookText, to: '/projects/api/harbor plan.pdf' }]}
+  onEnd={() => {}}
+/>
+```

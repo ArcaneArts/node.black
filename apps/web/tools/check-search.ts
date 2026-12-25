@@ -1,0 +1,132 @@
+// Finding things: the way in, the command bar, and the page with everything.
+
+import { type Check, desktop, menu, must, phone, same } from '@node-black/ui/testing';
+import type { Page } from 'playwright';
+
+const wire = <T>(page: Page, run: string) => page.evaluate(run) as Promise<T>;
+const field = (page: Page) => page.getByRole('searchbox');
+const results = (page: Page) => page.getByRole('list', { name: 'Results' }).locator('b');
+const bar = (page: Page) => page.getByRole('combobox', { name: 'Search, or do something' });
+const query = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
+const choose = async (page: Page, ...names: string[]) => {
+  await page.getByRole('button', { name: 'Filter' }).click();
+  for (const name of names) await page.getByRole('menuitem', { name, exact: true }).click();
+};
+
+export const SEARCH: Check[] = [
+  {
+    name: 'search: everybody can see that one can', at: '/at', on: desktop,
+    async run(page) {
+      const way = page.locator('.nb-side').getByRole('button', { name: /^Search/ });
+      must(/K$/.test((await way.innerText()).trim()), 'its key is not shown');
+      await way.click();
+      await bar(page).waitFor();
+      // What was used last is there before anything is typed.
+      await page.getByText('Lately', { exact: true }).last().waitFor();
+      await page.keyboard.press('Escape');
+      same(await page.evaluate(() => document.activeElement?.textContent?.startsWith('Search')), true, 'focus goes back');
+    },
+  },
+  {
+    name: 'search: on a phone it is in the bar at the bottom', at: '/at', on: phone,
+    async run(page) {
+      await page.locator('.nb-tabbar').getByRole('link', { name: 'Search' }).tap();
+      await field(page).waitFor();
+      same(new URL(page.url()).pathname, '/search', 'address');
+      await page.getByRole('list', { name: 'Lately' }).waitFor();
+      // Shared things moved to the page with the apps.
+      await page.goto(new URL('/apps', page.url()).href);
+      await page.getByRole('link', { name: 'Shared with me' }).tap();
+      await page.getByRole('heading', { name: 'Shared with me' }).waitFor();
+    },
+  },
+  {
+    name: 'search: the bar has names, people, what is inside, and all of it', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator('[role=row] b').first().waitFor();
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
+      await bar(page).fill('dan');
+      await page.getByRole('option', { name: /Dana.*Person/ }).waitFor();
+      await bar(page).fill('slipway');
+      const inside = page.getByRole('option', { name: /lease 2026\.pdf/ });
+      await inside.waitFor();
+      must((await inside.innerText()).includes('Page 3'), 'the page is not named');
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter');
+      await results(page).getByText('lease 2026.pdf').waitFor();
+      same(query(page), { q: 'slipway' }, 'address');
+    },
+  },
+  {
+    name: 'search: what is typed and what is chosen are the same', at: '/search', on: desktop,
+    async run(page) {
+      await field(page).pressSequentially('boats from:dana ');
+      await page.getByRole('button', { name: 'From Dana' }).waitFor();
+      same(await field(page).inputValue(), 'boats ', 'field');
+      await choose(page, 'Kind', 'File');
+      await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats kind:file from:dana');
+      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found');
+      // The address is all of it.
+      await page.goto(page.url());
+      await page.getByRole('button', { name: 'Kind File' }).waitFor();
+      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found again');
+      await page.getByRole('button', { name: 'Any from' }).click();
+      await page.getByRole('button', { name: 'Any kind' }).click();
+      await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats');
+      must((await results(page).count()) > 2, 'the choices still count');
+    },
+  },
+  {
+    name: 'search: inside a folder, and everywhere instead', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator('[role=row] b').first().waitFor();
+      await page.keyboard.press(process.platform === 'darwin' ? 'Meta+Shift+F' : 'Control+Shift+F');
+      await field(page).fill('budget');
+      await page.getByText('Nothing found in api').waitFor();
+      same(query(page), { q: 'budget', in: 'node:api' }, 'address');
+      await page.getByRole('button', { name: 'Search everywhere' }).click();
+      await results(page).getByText('budget.md').waitFor();
+      same(query(page), { q: 'budget' }, 'address, everywhere');
+      // Another folder is picked from the tree.
+      await choose(page, 'In', 'Pick a folder');
+      await page.getByRole('dialog').getByRole('button', { name: /^projects/ }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Search here' }).click();
+      await page.getByRole('button', { name: 'In projects' }).waitFor();
+      same(query(page), { q: 'budget', in: 'node:projects' }, 'address, picked');
+    },
+  },
+  {
+    name: 'search: the keyboard opens a result, and Back returns to it', at: '/search?q=harbor', on: desktop,
+    async run(page) {
+      await results(page).first().waitFor();
+      await field(page).focus();
+      for (const key of ['Enter', 'ArrowDown', 'ArrowDown', 'ArrowDown']) await page.keyboard.press(key);
+      const name = await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent ?? '');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => !location.pathname.startsWith('/search'));
+      await page.goBack();
+      await page.locator('[data-chosen] b').waitFor();
+      same(await page.locator('[data-chosen] b').innerText(), name, 'where it was');
+      await page.locator('[data-chosen]').click({ button: 'right' });
+      same(await menu(page), ['Open', 'Show in folder', 'Copy link'], 'menu');
+    },
+  },
+  {
+    name: 'search: says that something was not read yet, and looks again', at: '/search', on: desktop,
+    async run(page) {
+      await wire(page, 'wire.behind(true)');
+      await field(page).fill('lighthouse');
+      await page.getByText('Nothing found so far').waitFor();
+      await wire(page, "wire.other('dana', 'create', { in: 'node:api', name: 'tides.md', text: 'The lighthouse is on again.' })");
+      await wire(page, 'wire.behind(false)');
+      await results(page).getByText('tides.md').waitFor();
+      same(await page.getByText('so more may turn up').count(), 0, 'it still says so');
+    },
+  },
+  {
+    name: 'search: a folder somebody cannot open tells them nothing', at: '/search?q=lease&in=node:legal', on: desktop,
+    async run(page) {
+      await page.getByText('This did not work').or(page.getByText(/^Nothing found/)).waitFor();
+      same(await results(page).count(), 0, 'results');
+    },
+  },
+];
