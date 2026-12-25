@@ -26,7 +26,7 @@ class Line {
     this.hears.message(JSON.stringify(tell));
   }
   welcome(text: string | null, more: Partial<Extract<Tell, { type: 'welcome' }>> = {}): void {
-    this.say({ type: 'welcome', session: 's', version: 0, revision: 1, text, updates: [], here: [], can_write: true, accepted: 0, ...more });
+    this.say({ type: 'welcome', client: 'sam/a', session: 's', version: 0, revision: 1, text, updates: [], here: [], can_write: true, accepted: 0, ...more });
   }
 }
 
@@ -101,7 +101,7 @@ test('a connection that says nothing is given up, and what was typed is sent aga
   assert.equal(live.now.safe, false);
   // The words had arrived, and only the answer had not.
   line(1).hears.open();
-  line(1).welcome(null, { version: 1, updates: [{ client: line(0).said.flatMap((said) => ('client' in said ? [said.client] : []))[0] ?? '', by: 'sam', change: [[0, 'words']] }], accepted: 1 });
+  line(1).welcome(null, { version: 1, updates: [{ client: 'sam/a', by: 'sam', change: [[0, 'words']] }], accepted: 1 });
   assert.equal(live.now.safe, true);
   await pass(t, 50);
   assert.equal(line(1).said.filter((said) => 'type' in said && said.type === 'push').length, 0);
@@ -127,4 +127,18 @@ for (const works of [true, false]) test(`closing the page ${works ? 'asks nothin
   if (works) assert.match(kept.at(-1) ?? '', /words/);
   live.end();
   assert.equal(asks(window), false);
+});
+
+test('somebody who uses the name of this editor does not answer for it', async (t) => {
+  const { live, line, page, type } = start(t);
+  line(0).hears.open();
+  line(0).welcome('one');
+  type(' word');
+  await pass(t, 50);
+  const own = line(0).said.flatMap((said) => ('client' in said ? [said.client] : []))[0] ?? '';
+  line(0).say({ type: 'updates', version: 0, updates: [{ client: `eve/${own}`, by: 'eve', change: [[0, 'Eve, '], 3] }] });
+  assert.equal(live.now.safe, false);
+  line(0).say({ type: 'updates', version: 1, updates: [{ client: 'sam/a', by: 'sam', change: [8, [0, ' word']] }] });
+  assert.equal(live.now.safe, true);
+  assert.equal(page.state.doc.toString(), 'Eve, one word');
 });

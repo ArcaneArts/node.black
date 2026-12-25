@@ -3,8 +3,8 @@
 //! They stand side by side in one folder, each under its own name. Nobody has to walk through
 //! `projects/api/design` to find the one folder they keep.
 
-use crate::Folder;
-use nbk_core::{NodeId, free_name, name_key};
+use crate::{Engine, Folder, FolderState};
+use nbk_core::{Error, NodeId, free_name, name_key};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -32,6 +32,12 @@ pub enum Step {
         /// Which folder, by its ID.
         folder: String,
     },
+    /// It was put away with files that stayed, and somebody wants it back. Those files are left
+    /// alone, and it gets a new folder the next time.
+    Again {
+        /// Which folder, by its ID.
+        folder: String,
+    },
 }
 
 /// Compares what somebody chose with the folders there are. `there` says whether a name is on the
@@ -50,13 +56,18 @@ pub fn plan(
     };
     let kept: Vec<&Chosen> = chosen.iter().filter(|one| !inside(one)).collect();
 
-    let mut steps: Vec<Step> = folders
-        .iter()
-        .filter(|folder| folder.made && !kept.iter().any(|one| one.node == folder.node))
-        .map(|folder| Step::Remove {
-            folder: folder.id.clone(),
-        })
-        .collect();
+    let step = |of: &Folder| {
+        let wanted = kept.iter().any(|one| one.node == of.node);
+        let away = matches!(of.state, FolderState::PutAway { .. });
+        let folder = of.id.clone();
+        match (wanted, away) {
+            (false, false) => Some(Step::Remove { folder }),
+            (true, true) => Some(Step::Again { folder }),
+            _ => None,
+        }
+    };
+    let made = folders.iter().filter(|folder| folder.made);
+    let mut steps: Vec<Step> = made.filter_map(step).collect();
 
     // Also those that are about to go. Their files may still be there for a while.
     let mut taken: HashSet<String> = folders
@@ -93,6 +104,34 @@ pub fn plan(
         });
     }
     steps
+}
+
+/// Puts what is always synced on the disk, and has the engine take away what is not any more.
+///
+/// Answers with what did not work. The rest is done all the same.
+pub fn arrange(engine: &dyn Engine, root: &Path) -> Result<Vec<String>, Error> {
+    let folders = engine.status()?.folders;
+    let there = |path: &Path| path.symlink_metadata().is_ok();
+    let mut wrong = Vec::new();
+    let mut note = |what: &Path, done: Result<(), Error>| {
+        if let Err(error) = done {
+            wrong.push(format!("{}: {error}", what.display()));
+        }
+    };
+    for step in plan(root, &engine.chosen()?, &folders, there) {
+        match step {
+            Step::Put { node, folder } => note(&folder, engine.put(&node, &folder)),
+            Step::Remove { folder } => {
+                let one = folders.iter().find(|one| one.id == folder);
+                // While something is still going on in it, it waits.
+                if let Some(one) = one.filter(|one| one.state == FolderState::InStep) {
+                    note(&one.path, engine.put_away(&one.id));
+                }
+            }
+            Step::Again { folder } => note(Path::new(&folder), engine.let_go(&folder)),
+        }
+    }
+    Ok(wrong)
 }
 
 /// A name every disk can hold. Only for the folder at the top, which nobody renames by syncing.
@@ -160,7 +199,7 @@ mod tests {
                 let name = folder.file_name()?.to_str()?;
                 Some((node.to_string(), name.to_owned()))
             }
-            Step::Remove { .. } => None,
+            _ => None,
         };
         steps.iter().filter_map(name).collect()
     }
@@ -249,6 +288,127 @@ mod tests {
             )
             .is_empty()
         );
+    }
+
+    /// Writes down what is done, in the order it is done.
+    struct Watched {
+        chosen: Vec<Chosen>,
+        folders: Vec<Folder>,
+        did: std::sync::Mutex<Vec<String>>,
+    }
+    impl Watched {
+        fn note(&self, what: String) -> Result<(), Error> {
+            self.did.lock().unwrap().push(what);
+            Ok(())
+        }
+    }
+    impl Engine for Watched {
+        fn status(&self) -> Result<crate::Status, Error> {
+            let folders = self.folders.clone();
+            Ok(crate::Status {
+                folders,
+                ..crate::Status::default()
+            })
+        }
+        fn chosen(&self) -> Result<Vec<Chosen>, Error> {
+            Ok(self.chosen.clone())
+        }
+        fn put(&self, node: &NodeId, _: &Path) -> Result<(), Error> {
+            match node.as_str() {
+                "bad" => Err(Error::refused("no")),
+                _ => self.note(format!("put {node}")),
+            }
+        }
+        fn put_away(&self, folder: &str) -> Result<(), Error> {
+            self.note(format!("put away {folder}"))
+        }
+        fn let_go(&self, folder: &str) -> Result<(), Error> {
+            self.note(format!("let go {folder}"))
+        }
+        fn pause(&self, _: bool) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn again(&self) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn bring(&self, _: &Path, _: Option<&NodeId>) -> Result<crate::Brought, Error> {
+            unreachable!()
+        }
+        fn moved(&self, _: &str, _: &Path) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn decide(&self, _: &str, _: crate::Decide) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn save(&self, _: i64, _: &Path) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn dismiss(&self, _: i64) -> Result<(), Error> {
+            unreachable!()
+        }
+        fn quiet(&self) -> nbk_core::NoticeSettings {
+            unreachable!()
+        }
+        fn hear(&self) -> std::sync::mpsc::Receiver<crate::Heard> {
+            unreachable!()
+        }
+    }
+    fn arranged(chosen: Vec<Chosen>, folders: Vec<Folder>) -> (Vec<String>, Vec<String>) {
+        let engine = Watched {
+            chosen,
+            folders,
+            did: Default::default(),
+        };
+        let wrong = arrange(&engine, Path::new(ROOT)).unwrap();
+        (engine.did.into_inner().unwrap(), wrong)
+    }
+
+    /// Nothing in here touches a file. Whether one may go is for the engine to say.
+    #[test]
+    fn only_the_engine_takes_files_away() {
+        let old = folder("old", "/home/sam/node.black/old", true);
+        let (did, wrong) = arranged(vec![], vec![old]);
+        assert_eq!(did, ["put away f-old"]);
+        assert!(wrong.is_empty());
+    }
+
+    /// Something is still going on in it, or somebody still has to say what they want.
+    #[test]
+    fn a_folder_that_is_not_in_step_waits() {
+        for state in [
+            FolderState::Working,
+            FolderState::Away,
+            FolderState::Asks { gone: 1, of: 2 },
+            FolderState::Lost,
+            FolderState::PutAway { kept: 1 },
+        ] {
+            let old = Folder {
+                state,
+                ..folder("old", "/home/sam/node.black/old", true)
+            };
+            assert_eq!(arranged(vec![], vec![old]).0, [""; 0], "{state:?}");
+        }
+    }
+
+    #[test]
+    fn what_was_put_away_can_be_kept_again() {
+        let state = FolderState::PutAway { kept: 1 };
+        let old = Folder {
+            state,
+            ..folder("api", "/home/sam/node.black/api", true)
+        };
+        let (did, _) = arranged(vec![chosen("api", "projects/api")], vec![old]);
+        assert_eq!(did, ["let go f-api"]);
+        // After that, the files that stayed are in the way, and nobody touches them.
+        let there = names(&[chosen("api", "projects/api")], &[], &["api"]);
+        assert_eq!(there, ["api (projects)"]);
+    }
+
+    #[test]
+    fn one_that_does_not_work_does_not_stop_the_others() {
+        let (did, wrong) = arranged(vec![chosen("bad", "a"), chosen("good", "b")], vec![]);
+        assert_eq!(did, ["put good"]);
+        assert_eq!(wrong.len(), 1);
     }
 
     #[test]
