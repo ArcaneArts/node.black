@@ -24,7 +24,9 @@ test('counts in words', () => {
   assert.equal(listed([{ what: 'channels', count: 12 }, { what: 'messages', count: 4310 }, { what: 'people', count: 38 }]), '12 channels, 4,310 messages and 38 people');
   assert.equal(listed([{ what: 'cards', count: 8 }]), '8 cards');
   assert.equal(listed([]), '');
-  assert.equal(howFar({ done: 1200, total: 4310, holds: [{ what: 'people', count: 38 }, { what: 'messages', count: 4310 }] }), '1,200 of 4,310 messages');
+  const with_ = (...holds: { what: string; count: number }[]) => ({ ...part('a'), holds });
+  assert.equal(howFar({ done: 1200, total: 4310, parts: [with_({ what: 'messages', count: 4310 })] }), '1,200 of 4,310 messages');
+  assert.equal(howFar({ done: 5, total: 12, parts: [with_({ what: 'cards', count: 8 }, { what: 'comments', count: 4 })] }), '5 of 12');
 });
 
 test('what is closed only comes along if somebody says so', () => {
