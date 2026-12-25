@@ -43,7 +43,10 @@ turn=0
 # Does something in a window of the app, `main` or `tray`, and prints what came of it.
 page() {
   local id=$1-$((turn += 1))-$RANDOM; { cat "$here/person.js"; echo "$2"; } > "$drive/$id.new"; mv "$drive/$id.new" "$drive/$id.js"
-  for _ in $(seq 450); do if grep "^$id: " "$said"; then return; fi; sleep 0.1; done | sed "s/^$id: //"
+  local came; for _ in $(seq 450); do came=$(grep "^$id: " "$said") && break; sleep 0.1; done; came=${came#"$id: "}
+  # Whoever throws the answer away still hears that something on the page did not work.
+  case ${came:-nothing} in failed,*|nothing) echo "  WRONG in the page: ${came:-it never answered}, after: ${2:0:120}" | tee -a "$all/failed" >&2 ;; esac
+  echo "$came"
 }
 # The demo prints a link for everybody. This is the end of it.
 code() { sed -n "s|.*/in/\($1-[^ ]*\).*|\1|p" "$all/demo.txt" | tail -1; }
@@ -67,7 +70,7 @@ done
 page main 'location.reload(); return 1' > /dev/null; sleep 2
 is "sign_in sam 'always be on' | grep -q 'Your own folder'" "Sam is asked what to keep"
 page main 'await until(() => seen().includes("booking")); [...document.querySelectorAll("[role=switch]")].find((it) => it.closest("label, div")?.innerText.startsWith("booking") || document.getElementById(it.getAttribute("aria-labelledby") ?? "")?.innerText.startsWith("booking"))?.click(); await wait(100); await press("Done"); return 1' > /dev/null
-soon '[ -f "$disk/booking/settings.toml" ] && [ -f "$disk/sam/journal/this month.md" ]' "both folders are on the disk"
+soon '[ -f "$disk/booking/settings.toml" ] && [ -f "$disk/sam/what Claude may do.md" ]' "both folders are on the disk"
 
 echo "Both ways"
 echo "wind at seven" >> "$disk/booking/how it works.md"; soon 'reads "/booking/how it works.md" | grep -q "wind at seven"' "changed on the disk"
@@ -124,5 +127,6 @@ start; soon 'tray | grep -q "was cut off"' "the tray says so"
 soon '[ ! -e "$disk/sam/what Claude may do.md" ]' "what the server has leaves the disk"
 is '[ -f "$disk/sam/lost at sea.md" ] && [ -f "$home/Documents/Sail plans/late.txt" ] && [ -f "$home/Documents/Sail plans/plan.txt" ]' "what was never sent stays, and so does the folder they had"
 
+[ -s "$all/failed" ] && wrong=1
 if ((wrong)); then echo "What the app said:"; grep -v "^main-\|^tray-" "$said" | tail -20; fi
 exit $wrong
