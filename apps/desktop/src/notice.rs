@@ -139,7 +139,7 @@ impl Notices {
             show.push(Show {
                 id: "several".into(),
                 title: format!("{} things need you", new.len()),
-                body: "node.black has them in the menu bar.".into(),
+                body: format!("node.black has them {}.", crate::say::TRAY),
                 opens: Opens::Tray,
                 quiet,
             });

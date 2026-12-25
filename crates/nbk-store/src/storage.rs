@@ -111,7 +111,9 @@ pub trait Storage: Send + Sync {
         since: Time,
         limit: usize,
     ) -> Result<Vec<Changed>>;
-    /// The numbers of the changes that a request made.
+    /// The numbers of the changes that a request made. Something that is saved in
+    /// several parts gives each its own request, which is that of the whole, a
+    /// `U+001F` and the name of the part. Those are found by the whole as well.
     fn changed_by_request(&self, request: &str) -> Result<Vec<i64>>;
 
     /// Keeps or forgets things that are in no node, all in one step.

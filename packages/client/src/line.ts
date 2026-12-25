@@ -16,7 +16,7 @@ interface Watch {
 /** Closed by the server because the key does not work any more: signed out, or
  * cut off by somebody. */
 const OUT = [4401, 4403];
-const OPEN = 1;
+export const OPEN = 1;
 /** How long to wait before trying again, at first and at most. */
 const FIRST = 500;
 const LONGEST = 30_000;

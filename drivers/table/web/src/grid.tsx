@@ -4,7 +4,7 @@
 // reader. What is selected is drawn over the cells, so moving it draws no row.
 
 import { Canvas, count, say as tell, useWords } from '@node-black/ui';
-import { ChevronRight, CornerDownRight } from 'lucide-react';
+import { ChevronRight, CornerDownRight, Maximize2 } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dayIn, kept } from './adds.ts';
 import { sayBlock } from './block.ts';
@@ -47,6 +47,7 @@ export interface GridProps {
   onRemove: (ids: readonly string[]) => void;
   /** A new row under this one. It is selected as soon as it is there. */
   onInsert: (after: string | undefined) => string | undefined;
+  onOpen: (id: string) => void;
   adds: (group: number) => ReactNode;
   children?: ReactNode;
 }
@@ -54,7 +55,7 @@ export interface GridProps {
 interface Seen { top: number; bottom: number; left: number; right: number }
 
 // inside a canvas: one row of the grid
-const RowLine = memo(function RowLine({ line, top, number, row, before, seen, first, gap, names, height, onFold }: {
+const RowLine = memo(function RowLine({ line, top, number, row, before, seen, first, gap, names, height, onFold, onOpen }: {
   line: Extract<Line, { is: 'row' }>;
   top: number;
   number: number;
@@ -68,6 +69,7 @@ const RowLine = memo(function RowLine({ line, top, number, row, before, seen, fi
   names: Names;
   height: number;
   onFold: (what: 'open' | 'shut', id: string) => void;
+  onOpen: (id: string) => void;
 }) {
   let left = SIDE;
   const draw = ({ field, width }: Column, index: number, stays: boolean) => {
@@ -80,6 +82,7 @@ const RowLine = memo(function RowLine({ line, top, number, row, before, seen, fi
         {title && line.has > 0 && <button type="button" className="tb-fold" tabIndex={-1} aria-expanded={line.open} aria-label={`${count(line.has, 'subtask')}`} onClick={() => onFold('open', line.id)}><ChevronRight size={14} aria-hidden /></button>}
         {row ? <CellView field={field} row={row} names={names} /> : title && <span className="tb-wait" />}
         {title && row?.subtasks && row.subtasks.count > 0 && <small>{row.subtasks.done}/{row.subtasks.count}</small>}
+        {title && <button type="button" className="tb-open" tabIndex={-1} aria-label="Open" title="Open  Space" onClick={() => onOpen(line.id)}><Maximize2 size={13} aria-hidden /></button>}
       </div>
     );
   };
@@ -94,7 +97,7 @@ const RowLine = memo(function RowLine({ line, top, number, row, before, seen, fi
 });
 
 export function Grid(props: GridProps) {
-  const { label, table, columns, height, lines, store, names, steps, people, may, grouped, onFold } = props;
+  const { label, table, columns, height, lines, store, names, steps, people, may, grouped, onFold, onOpen } = props;
   const frozen = Math.max(1, Math.min(props.frozen, columns.length));
   const box = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -382,7 +385,9 @@ export function Grid(props: GridProps) {
       if (id !== undefined) wanted.current = { id, column: 0 };
     } else if (e.key === 'Enter') { done(); if (isOne(now)) begin(null); else go('enter'); }
     else if (e.key === 'F2') { done(); begin(null); }
+    // Space switches a box, and everywhere else it opens the row.
     else if (e.key === ' ' && active?.type === 'checkbox') { done(); begin(null); }
+    else if (e.key === ' ' && !mod) { done(); if (row) onOpen(row.id); }
     else if (e.key === 'Escape') { if (!isOne(now)) { done(); setNow(one(now.from.line, now.from.column)); } }
     else if (mod && e.key === 'Backspace') { done(); if (why) tell(why); else props.onRemove(rowsIn(area.top, area.bottom)); }
     else if (e.key === 'Backspace' || e.key === 'Delete') { done(); clear(); }
@@ -550,7 +555,7 @@ export function Grid(props: GridProps) {
               if (line.is === 'group') return <GroupLine key={`g${line.group}`} line={line} top={top} height={height} lines={lines} columns={wide} starts={starts} grouped={grouped} names={names} onFold={onFold} />;
               if (line.is === 'add') return <div key={`a${line.group}`} className="tb-add" data-own style={{ top, height }}>{props.adds(line.group)}</div>;
               number += 1;
-              return <RowLine key={line.id} line={line} top={top} height={height} number={number} row={store.row(line.id)} before={staying} seen={passing} first={seen.left} gap={(starts[seen.left] ?? stay) - stay} names={names} onFold={onFold} />;
+              return <RowLine key={line.id} line={line} top={top} height={height} number={number} row={store.row(line.id)} before={staying} seen={passing} first={seen.left} gap={(starts[seen.left] ?? stay) - stay} names={names} onFold={onFold} onOpen={onOpen} />;
             })}
           </div>
         </div>

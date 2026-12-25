@@ -321,13 +321,16 @@ impl Inner {
         let merge = op::Merge {
             r#ref: Target::from(id.clone()),
             base: *base,
+            // Which of the later revisions are from here is not kept yet. Then
+            // the server takes those of the same person for ours.
+            mine: None,
             changes: changes.clone(),
             at: Some(wait.at),
         };
         let attached = self.upload_attached(wait)?;
         match self.request(wait, merge.into()) {
-            Ok(op::Answer::Merge(done)) => {
-                self.sent(wait, |tx, _| records::sent(tx, id, changes, done.rev))
+            Ok(op::Answer::Merge(met)) => {
+                self.sent(wait, |tx, _| records::sent(tx, id, changes, &met))
             }
             Ok(_) => Err(wrong_answer()),
             // The server started again in between, and has to get the files once

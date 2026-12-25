@@ -3,7 +3,7 @@
 //! Clearing removes everything in a folder, so it only ever happens to one that
 //! was empty when the demo took it, and that has our mark in it.
 
-use crate::{Clock, Error, Filled, Result, Size, fill};
+use crate::{Clock, Error, Filled, Large, Result, Size, fill};
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
@@ -21,6 +21,8 @@ struct Mark {
     /// For whoever finds the folder.
     about: String,
     size: Size,
+    #[serde(default)]
+    large: Vec<Large>,
     /// Null until it was filled to the end.
     filled: Option<Filled>,
 }
@@ -61,7 +63,7 @@ impl Demo {
     /// Opens the demo in a folder, or takes the folder for a new one if there is
     /// nothing in it. One that was interrupted while it was filled is started
     /// over.
-    pub fn open(folder: &Path, size: Size) -> Result<Self> {
+    pub fn open(folder: &Path, size: Size, large: &[Large]) -> Result<Self> {
         let folder = std::path::absolute(folder).map_err(io(folder))?;
         let found = mark(&folder)?;
         if found.is_none() && !is_empty(&folder)? {
@@ -77,6 +79,7 @@ impl Demo {
                             removes everything in this folder."
                         .into(),
                     size,
+                    large: large.to_vec(),
                     filled: None,
                 }
             }
@@ -152,14 +155,10 @@ impl Demo {
     /// what the doors keep for [`PASSWORD`](crate::PASSWORD).
     pub async fn fill(&mut self, tree: &Tree, password: &str) -> Result<&Filled> {
         if self.mark.filled.is_none() {
-            let filled = fill(tree, &self.clock, self.mark.size, password).await?;
+            let Mark { size, large, .. } = &self.mark;
+            let filled = fill(tree, &self.clock, *size, large, password).await?;
             self.mark.filled = Some(filled);
             self.write()?;
-            // So that the first search finds everything. If the index has a
-            // problem it catches up later, and that is no reason to stop here.
-            while let Ok(Some(index)) = tree.indexed().await
-                && index.waiting > 0
-            {}
         }
         Ok(self.mark.filled.get_or_insert_default())
     }
@@ -201,7 +200,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let letter = folder.path().join("letter.txt");
         fs::write(&letter, "mine").unwrap();
-        let taken = Demo::open(folder.path(), Size::Tiny);
+        let taken = Demo::open(folder.path(), Size::Tiny, &[]);
         assert!(matches!(taken, Err(Error::NotOurs { .. })));
         let cleared = Demo::reset(folder.path());
         assert!(matches!(cleared, Err(Error::NotOurs { .. })));
@@ -220,19 +219,19 @@ mod tests {
     fn a_demo_that_was_not_finished_is_made_again() {
         let above = tempfile::tempdir().unwrap();
         let folder = above.path().join("demo");
-        let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+        let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
         fs::create_dir(folder.join("nodes")).unwrap();
         fs::write(folder.join("nodes/half.db"), "half").unwrap();
         assert!(demo.filled().is_none());
         // It is opened again without having been filled.
-        let again = Demo::open(&folder, Size::Tiny).unwrap();
+        let again = Demo::open(&folder, Size::Tiny, &[]).unwrap();
         assert!(again.filled().is_none());
         assert_eq!(names(&folder), [MARK]);
         // Once it was, it stays.
         demo.mark.filled = Some(Filled::default());
         demo.write().unwrap();
         fs::write(folder.join("org.db"), "everything").unwrap();
-        let again = Demo::open(&folder, Size::Normal).unwrap();
+        let again = Demo::open(&folder, Size::Normal, &[]).unwrap();
         assert!(again.filled().is_some());
         assert_eq!(names(&folder), [MARK, "org.db"]);
         Demo::reset(&folder).unwrap();
@@ -242,7 +241,7 @@ mod tests {
     #[test]
     fn a_running_demo_is_not_cleared() {
         let folder = tempfile::tempdir().unwrap();
-        Demo::open(folder.path(), Size::Tiny).unwrap();
+        Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
         let lock = File::create(folder.path().join(LOCK)).unwrap();
         lock.lock().unwrap();
         let cleared = Demo::reset(folder.path());
@@ -259,7 +258,7 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let elsewhere = tempfile::tempdir().unwrap();
         fs::write(elsewhere.path().join("letter.txt"), "mine").unwrap();
-        Demo::open(folder.path(), Size::Tiny).unwrap();
+        Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
         std::os::unix::fs::symlink(elsewhere.path(), folder.path().join("blobs")).unwrap();
         Demo::reset(folder.path()).unwrap();
         assert_eq!(names(folder.path()), [""; 0]);

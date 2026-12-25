@@ -35,10 +35,10 @@ pub(crate) async fn send(
     let (contents, bytes) = if let Some(wanted) = &wanted {
         let mut other = read.clone();
         other.r#as = Some(wanted.clone());
-        match door.core.open(caller, other.clone()).await {
+        match door.open(caller, other.clone()).await {
             // It may be that type already, and its driver offers no others.
             Err(no @ Error::Unsupported { .. }) => {
-                let found = door.core.open(caller, read.clone()).await?;
+                let found = door.open(caller, read.clone()).await?;
                 let mime = kinds::of(&found.0.name).mime;
                 let mime = mime.split(';').next().unwrap_or_default();
                 if kinds::ending(mime) != Some(wanted) {
@@ -52,7 +52,7 @@ pub(crate) async fn send(
             }
         }
     } else {
-        door.core.open(caller, read.clone()).await?
+        door.open(caller, read.clone()).await?
     };
     let kind = kinds::of(&contents.name);
     let size = contents.blob.as_ref().map(|blob| blob.bytes);
@@ -96,7 +96,7 @@ pub(crate) async fn send(
                 // The same revision, or this could be a part of something else.
                 read.rev = contents.rev;
                 (read.from, read.to) = (Some(from), Some(to));
-                let (_, bytes) = door.core.open(caller, read).await?;
+                let (_, bytes) = door.open(caller, read).await?;
                 let part = value(&format!("bytes {from}-{}/{size}", to - 1))?;
                 set.insert(header::CONTENT_RANGE, part);
                 set.insert(header::CONTENT_LENGTH, HeaderValue::from(to - from));

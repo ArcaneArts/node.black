@@ -60,6 +60,7 @@ export function tasks(now: number): NodeRecord[] {
     row('t1b', ['Tell the fishing boats', 'to_do', 'lee', 0], 1, 't1'),
     { kind: 'view', id: 'all', fields: { name: 'All tasks', type: 'grid', pos: place(1) } },
     { kind: 'view', id: 'by_status', fields: { name: 'By status', type: 'grid', pos: place(2), group: 'status', totals: { cost: 'sum', hours: 'sum' } } },
+    { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
 }
 
@@ -121,7 +122,7 @@ function look(records: readonly NodeRecord[], input: Fields): Looked {
       return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
     });
   }
-  const group = fields.find((one) => one.id === view?.group);
+  const group = fields.find((one) => one.id === (input.group ?? view?.group));
   let groups: Group[] | undefined;
   if (group) {
     const of = (one: NodeRecord) => (one.fields as Fields)[group.id] ?? null;

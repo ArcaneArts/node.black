@@ -614,3 +614,31 @@ fn a_repeated_request_is_known_before_anything_is_done_again() {
         Err(Error::NotFound { .. })
     ));
 }
+
+/// An undo of several nodes is saved in several parts. All of them are found by
+/// the request that was sent, and those of another request that starts the same
+/// way are not.
+#[test]
+fn a_request_is_found_with_all_of_its_parts() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let ids = [
+        "undo",
+        "undo\u{1f}a",
+        "undo\u{1f}b\u{1f}place",
+        "undo 2",
+        "undo/x",
+        "und",
+    ];
+    let mut numbers = Vec::new();
+    for (n, request) in ids.into_iter().enumerate() {
+        let name = format!("n{n}");
+        let made = create(&name, Some("top"), page(), by(n as i64, request));
+        numbers.push(store.create(made).unwrap().change.unwrap());
+    }
+    let found = |request: &str| store.changed_by_request(request).unwrap();
+    assert_eq!(found("undo"), numbers[..3]);
+    assert_eq!(found("undo\u{1f}b"), numbers[2..3]);
+    assert_eq!(found("undo 2"), numbers[3..4]);
+    assert_eq!(found("un"), [0; 0]);
+}
