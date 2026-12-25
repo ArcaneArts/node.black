@@ -123,7 +123,7 @@ async fn an_action_does_not_finish_after_access_ended() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Somebody was invited, or lost their password. Then their account was turned
+/// Somebody was invited, or lost every way in. Then their account was turned
 /// off. The old link must not turn it on again.
 #[tokio::test(flavor = "multi_thread")]
 async fn an_old_invitation_does_not_turn_an_account_back_on() {

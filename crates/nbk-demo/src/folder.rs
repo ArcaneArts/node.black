@@ -4,7 +4,8 @@
 //! was empty when the demo took it, and that has our mark in it.
 
 use crate::post::Post;
-use crate::{Clock, Error, Filled, Large, Result, Size, fill_with};
+use crate::{Clock, Error, Filled, HashOf, Large, Result, Size, fill_with};
+use nbk_core::{Accounts, WayIn};
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, TryLockError};
@@ -76,6 +77,10 @@ impl Demo {
             return Err(Error::NotOurs { at: folder });
         }
         let good = found.filter(|mark| mark.filled.is_some());
+        let codes = |mark: &Mark| mark.filled.as_ref().is_some_and(|it| !it.codes.is_empty());
+        if good.as_ref().is_some_and(|mark| !codes(mark)) {
+            return Err(Error::Old { at: folder });
+        }
         let mark = match good {
             Some(mark) => mark,
             None => {
@@ -177,17 +182,33 @@ impl Demo {
         self.post.is_some()
     }
 
-    /// Fills the tree in this folder, unless that was done before. `password` is
-    /// what the doors keep for [`PASSWORD`](crate::PASSWORD).
-    pub async fn fill(&mut self, tree: &Tree, password: &str) -> Result<&Filled> {
+    /// Fills the tree in this folder, unless that was done before. Then it makes
+    /// sure that everybody's code still opens the door, whatever somebody did to
+    /// their account while trying it.
+    pub async fn fill(&mut self, tree: &Tree, hash: HashOf) -> Result<&Filled> {
         if self.mark.filled.is_none() {
             let Mark { size, large, .. } = &self.mark;
             let post = self.post.as_ref();
-            let filled = fill_with(tree, &self.clock, *size, large, post, password).await?;
+            let filled = fill_with(tree, &self.clock, *size, large, post, hash).await?;
             self.mark.filled = Some(filled);
             self.write()?;
         }
-        Ok(self.mark.filled.get_or_insert_default())
+        let filled = self.mark.filled.get_or_insert_default();
+        for (who, code) in &filled.codes {
+            // Somebody may have removed them, or given them another name.
+            let Ok(user) = tree.account(who).await else {
+                continue;
+            };
+            let hash = hash(code);
+            if !tree.way_in(&user.id).await?.codes.contains(&hash) {
+                let add = Box::new(move |way: &mut WayIn| {
+                    way.codes.push(hash);
+                    Ok(())
+                });
+                tree.change_way_in(&user.id, add).await?;
+            }
+        }
+        Ok(filled)
     }
 }
 
@@ -256,6 +277,14 @@ mod tests {
         assert_eq!(names(&folder), [MARK]);
         // Once it was, it stays.
         demo.mark.filled = Some(Filled::default());
+        demo.write().unwrap();
+        // One from when there were passwords is not opened, and not removed either.
+        let old = Demo::open(&folder, Size::Normal, &[]);
+        assert!(matches!(old, Err(Error::Old { .. })));
+        assert_eq!(names(&folder), [MARK]);
+        let mut filled = Filled::default();
+        filled.codes.insert("dana".into(), "dana-1".into());
+        demo.mark.filled = Some(filled);
         demo.write().unwrap();
         fs::write(folder.join("org.db"), "everything").unwrap();
         let again = Demo::open(&folder, Size::Normal, &[]).unwrap();

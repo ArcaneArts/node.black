@@ -386,7 +386,7 @@ async fn a_key_cannot_change_how_its_owner_signs_in() {
         "new_codes",
         "sign_out_others",
     ];
-    let script = server.program("sam");
+    let script = server.program("sam").with("origin", &server.origin());
     // A key that never showed anything stands in for one that did long ago.
     let device = server.core.key("sam", nbk_core::ConnectionKind::Device);
     let device = holds(&server, &device).with("origin", &server.origin());

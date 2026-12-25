@@ -67,14 +67,27 @@ pub fn browser() -> Admit {
 
 impl Stage {
     pub async fn new() -> Self {
+        let mut stage = Self::empty();
+        assert!(stage.tree.is_new());
+        let code = stage.tree.found("Tidewater", "Dana").await.unwrap().code;
+        stage.dana = enter(&stage.tree, &code).await;
+        stage
+    }
+
+    /// Storage with nothing in it, so there is no Dana either.
+    pub fn empty() -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
         let hooks = Hooks::default();
         let tree = open(folder.path(), &clock, &trouble, &hooks);
-        assert!(tree.is_new());
-        let code = tree.found("Tidewater", "Dana").await.unwrap().code;
-        let dana = enter(&tree, &code).await;
+        let dana = Caller {
+            user: "nobody".parse().unwrap(),
+            connection: None,
+            really: None,
+            zone: None,
+            proved: None,
+        };
         Self {
             tree,
             dana,
@@ -97,6 +110,46 @@ impl Stage {
         } = self;
         drop(tree);
         let tree = open(folder.path(), &clock, &trouble, &hooks);
+        Self {
+            tree,
+            dana,
+            clock,
+            trouble,
+            hooks,
+            folder,
+        }
+    }
+
+    /// The same organization the way it was kept when somebody had a password.
+    pub fn with_a_password(self, user: &nbk_core::UserId) -> Self {
+        let path = self.folder.path().to_owned();
+        let Self {
+            tree,
+            dana,
+            clock,
+            trouble,
+            hooks,
+            folder,
+        } = self;
+        drop(tree);
+        {
+            use nbk_store::{By, Edit, Storage, To};
+            let store = Store::open(&path).unwrap();
+            let mut kept = store.settings(user.as_str()).unwrap();
+            let account = kept["user"].as_object_mut().unwrap();
+            account.remove("way_in").expect("there is one now");
+            account.insert("secrets".into(), json!({ "password": "a hash" }));
+            let edit = Edit {
+                node: user.to_string(),
+                by: By::default(),
+                base: store.entry(user.as_str()).unwrap().rev,
+                to: To::Settings(kept),
+                said: vec![],
+                tell: vec![],
+            };
+            store.edit_all(vec![edit]).unwrap();
+        }
+        let tree = open(&path, &clock, &trouble, &hooks);
         Self {
             tree,
             dana,

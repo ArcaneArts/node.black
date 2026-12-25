@@ -6,7 +6,7 @@
 
 use crate::door::hex;
 use crate::guard::fill;
-use nbk_core::Result;
+use nbk_core::{Result, plain_code};
 use sha2::{Digest, Sha256};
 
 const LETTERS: &[u8; 32] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -43,20 +43,9 @@ pub(crate) fn short() -> Result<String> {
     letters(SHORT)
 }
 
-/// A code as we compare it, however somebody typed it.
-pub(crate) fn plain(typed: &str) -> String {
-    let letters = typed.chars().filter(|c| c.is_ascii_alphanumeric());
-    let same = letters.map(|c| match c.to_ascii_uppercase() {
-        'O' => '0',
-        'I' | 'L' => '1',
-        c => c,
-    });
-    same.collect()
-}
-
 /// What is kept of a code. For whoever gives the people of a demo theirs.
 pub fn hash(code: &str) -> String {
-    hex(&Sha256::digest(plain(code)))
+    hex(&Sha256::digest(plain_code(code)))
 }
 
 #[cfg(test)]

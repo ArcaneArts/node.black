@@ -1,8 +1,12 @@
-//! `nbk login`: signs in through the browser, so that no password is ever typed
-//! into a terminal. The browser brings the answer back to a port on this computer
-//! that is only open for as long as that takes.
+//! `nbk login`: signs in through the browser, because that is where passkeys work.
+//! The browser brings the answer back to a port on this computer that is only open
+//! for as long as that takes. On a computer without one, a phone that is signed in
+//! reads a picture from the terminal.
+//!
+//! `nbk prove` shows in the same way that it is still them.
 
-use crate::there::{Kept, Login, address, runtime, shown};
+use crate::serve::for_a_phone;
+use crate::there::{Kept, Login, There, address, runtime, shown};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use clap::Args;
@@ -27,6 +31,24 @@ pub struct LogIn {
     #[arg(long)]
     key: bool,
     /// Only print the link, and open it yourself
+    #[arg(long)]
+    no_browser: bool,
+    /// Show a picture to scan with a phone that is signed in, and no browser
+    #[arg(long, conflicts_with = "key")]
+    phone: bool,
+}
+
+/// Shows that it is you, for what asks for it, such as a vault. You say yes in the
+/// browser or on a phone, with a passkey or a code from your app. It counts for an
+/// hour at most.
+#[derive(Args)]
+pub struct Prove {
+    #[command(flatten)]
+    there: There,
+    /// What your authenticator app shows. Left out, the browser asks
+    #[arg(long)]
+    code: Option<String>,
+    /// Only print the link, with a picture for a phone
     #[arg(long)]
     no_browser: bool,
 }
@@ -89,6 +111,7 @@ impl LogIn {
                 read.map_err(|e| format!("the key: {e}"))?;
                 key.trim().to_owned()
             }
+            false if self.phone => through_a_phone(&address)?,
             false => self.through_the_browser(&address)?,
         };
         let me = post(&address, "/v1/me", Some(&key), Some(&json!({})))?;
@@ -132,6 +155,61 @@ impl LogIn {
         let key = got["key"].as_str();
         key.map(str::to_owned)
             .ok_or_else(|| "the server gave no key".into())
+    }
+}
+
+/// What the server asks somebody beside this computer. `key` is the one that this
+/// computer has already, if they only show who they are. Gives what the server
+/// said to the yes.
+fn beside(address: &Url, key: Option<&str>, browser: bool) -> Result<Value> {
+    let ask = match key {
+        Some(_) => json!({ "prove": true }),
+        None => json!({ "app": format!("nbk on {}", computer()) }),
+    };
+    let asked = post(address, "/auth/ask", key, Some(&ask))?;
+    let text = |name: &str| asked[name].as_str().unwrap_or_default().to_owned();
+    let link = text("link");
+    println!("Open this where you are signed in, and say yes:\n{link}");
+    if !browser {
+        println!("{}", for_a_phone(&link));
+    }
+    let _ = std::io::stdout().flush();
+    if browser {
+        open(&link);
+    }
+    let answer = json!({ "code": text("code"), "secret": text("secret") });
+    let lasts = asked["lasts"].as_u64().unwrap_or(300);
+    let end = Instant::now() + Duration::from_secs(lasts);
+    while Instant::now() < end {
+        let got = post(address, "/auth/ask_answer", key, Some(&answer))?;
+        if got.get("waiting").is_none() {
+            return Ok(got);
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    Err("nobody said yes".into())
+}
+
+fn through_a_phone(address: &Url) -> Result<String> {
+    let got = beside(address, None, false)?;
+    let key = got["key"].as_str().map(str::to_owned);
+    key.ok_or_else(|| "the server gave no key".into())
+}
+
+impl Prove {
+    pub fn run(self) -> Result<()> {
+        let (address, key) = self.there.login()?;
+        match self.code {
+            Some(code) => {
+                let digits = json!({ "digits": code });
+                post(&address, "/auth/prove", Some(&key), Some(&digits))?;
+            }
+            None => {
+                beside(&address, Some(&key), !self.no_browser)?;
+            }
+        }
+        println!("You showed that it is you. What asks for it works now, for an hour at most.");
+        Ok(())
     }
 }
 

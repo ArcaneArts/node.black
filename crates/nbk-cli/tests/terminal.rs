@@ -1,5 +1,7 @@
 //! `nbk` as somebody uses it in a terminal, against a server that is `nbk` too.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -43,11 +45,7 @@ impl Server {
         let link = link.expect("a link for Sam").trim().to_owned();
         let (address, code) = link.split_once("/invite/").expect("just looked");
         std::thread::spawn(move || lines.for_each(drop));
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let mut got = ureq::post(format!("{address}/auth/accept"))
-            .send_json(accept)
-            .expect("let in");
-        let got: Value = got.body_mut().read_json().expect("JSON");
+        let got = common::let_in(address, code);
         Self {
             child,
             address: address.to_owned(),

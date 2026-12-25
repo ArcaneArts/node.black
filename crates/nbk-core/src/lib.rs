@@ -31,7 +31,7 @@ pub use names::{LONGEST_NAME, check_name, free_name, has_invisible, name_key};
 pub use nbk_driver::{Level, Time};
 pub use op::{Answer, Ask, OPERATIONS, Op};
 pub use refs::{NodeId, Part, Ref, Target, TreePath, UserId};
-pub use way_in::{Authenticator, Passkey, WayIn};
+pub use way_in::{Authenticator, Passkey, WayIn, plain_code};
 
 /// The version of what a server and an app say to each other: the operations,
 /// signing in, uploads and live changes. A server tells it to anybody who asks,

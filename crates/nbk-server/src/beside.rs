@@ -12,7 +12,7 @@
 use crate::codes;
 use crate::door::random_id;
 use crate::guard::Network;
-use nbk_core::{Caller, Error, Result, UserId};
+use nbk_core::{Caller, Error, Result, UserId, plain_code};
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -98,21 +98,21 @@ impl Beside {
             at: Instant::now(),
             yes: None,
         };
-        all.insert(codes::plain(&code), one);
+        all.insert(plain_code(&code), one);
         Ok((code, secret))
     }
 
     /// What asks with a code, as long as nobody has answered.
     pub(crate) fn look(&self, code: &str) -> Result<Asking> {
         let all = self.hold();
-        let found = all.get(&codes::plain(code));
+        let found = all.get(&plain_code(code));
         let found = found.filter(|one| one.yes.is_none());
         found.cloned().ok_or_else(over)
     }
 
     /// Answers. The first answer counts, and a no is the end of it.
     pub(crate) fn answer(&self, code: &str, yes: Option<Yes>) -> Result<()> {
-        let (mut all, code) = (self.hold(), codes::plain(code));
+        let (mut all, code) = (self.hold(), plain_code(code));
         let one = all.get_mut(&code).filter(|one| one.yes.is_none());
         let one = one.ok_or_else(over)?;
         match yes {
@@ -124,7 +124,7 @@ impl Beside {
 
     /// Whether there is an answer, for the one who asked. A yes is given once.
     pub(crate) fn hear(&self, code: &str, secret: &str) -> Result<Heard> {
-        let (mut all, code) = (self.hold(), codes::plain(code));
+        let (mut all, code) = (self.hold(), plain_code(code));
         let one = all.get(&code);
         let one = one.filter(|one| one.secret == codes::hash(secret));
         if one.ok_or_else(over)?.yes.is_none() {

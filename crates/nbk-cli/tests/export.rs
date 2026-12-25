@@ -1,5 +1,7 @@
 //! Everything comes out as plain files, with the real program and a real server.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -44,11 +46,8 @@ impl Server {
             sam: String::new(),
             home,
         };
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        server.sam = server.ok("/auth/accept", "", &accept)["key"]
-            .as_str()
-            .unwrap()
-            .into();
+        let came = common::let_in(&server.address, code);
+        server.sam = came["key"].as_str().unwrap().into();
         server
     }
 
@@ -177,11 +176,9 @@ fn nobody_gets_out_what_they_cannot_open() {
     let share = json!({"ref": "/Open", "user": dana, "level": "read"});
     server.ok("/v1/share", sam, &share);
     let invited = server.ok("/v1/invite", sam, &json!({"user": dana}));
-    let accept = json!({"code": invited["code"], "password": "another sentence", "app": "A test"});
-    let key = server.ok("/auth/accept", "", &accept)["key"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let code = invited["code"].as_str().unwrap();
+    let came = common::let_in(&server.address, code);
+    let key = came["key"].as_str().unwrap().to_owned();
     let (to, _, said) = server.export(&key, "/", "hers");
     let all: Vec<_> = index(&to)
         .iter()

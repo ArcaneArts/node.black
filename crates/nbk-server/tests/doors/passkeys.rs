@@ -276,6 +276,8 @@ async fn changing_ways_in_takes_somebody_who_just_showed_who_they_are() {
     old.post("/auth/remove_passkey", json!({"id": id}))
         .await
         .ok();
+    let got = old.post("/auth/remove_passkey", json!({"id": id})).await;
+    assert_eq!(got.error(), "not_found");
     assert_eq!(phone.sign_in(&server.browser()).await.error(), "refused");
 }
 
@@ -294,27 +296,6 @@ async fn another_key_does_not_open_it() {
     assert_eq!(phone.sign_in(&browser).await.error(), "refused");
     phone.page = page;
     phone.sign_in(&browser).await.ok();
-}
-
-#[tokio::test]
-async fn nobody_locks_themselves_out() {
-    let server = Server::start().await;
-    let mut phone = Phone::new(&server);
-    let sam = sam(&server, &mut phone).await;
-    let ways = sam.post("/auth/ways", json!({})).await.ok().json();
-    let id = json!({"id": ways["passkeys"][0]["id"]});
-    assert_eq!(
-        sam.post("/auth/remove_passkey", id.clone()).await.error(),
-        "refused"
-    );
-    let password = json!({"password": "a long sentence"});
-    sam.post("/auth/set_password", password).await.ok();
-    sam.post("/auth/remove_passkey", id.clone()).await.ok();
-    assert_eq!(
-        sam.post("/auth/remove_passkey", id).await.error(),
-        "not_found"
-    );
-    assert_eq!(phone.sign_in(&server.browser()).await.error(), "refused");
 }
 
 #[tokio::test]

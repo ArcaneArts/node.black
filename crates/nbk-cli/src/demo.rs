@@ -1,9 +1,10 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, for_whom, home};
+use crate::reach::Others;
+use crate::serve::{House, for_a_phone, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
-use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
+use nbk_demo::{Filled, Large, PEOPLE, Size};
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -71,7 +72,8 @@ impl Demo {
             web,
             clock,
         )
-        .await?;
+        .await?
+        .made_up();
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -81,10 +83,8 @@ impl Demo {
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
-        let hash = nbk_server::password_hash(PASSWORD).await;
-        let hash = hash.map_err(|e| e.to_string())?;
         let (new, began) = (demo.filled().is_none(), Instant::now());
-        let filled = demo.fill(&house.tree, &hash).await;
+        let filled = demo.fill(&house.tree, nbk_server::code_hash).await;
         let filled = filled.map_err(|e| e.to_string())?.clone();
         let made = began.elapsed().as_secs_f32();
         nbk_demo::read_for_search(&house.tree).await;
@@ -94,28 +94,39 @@ impl Demo {
                 "Made in {made:.0} s, and read for the search in another {read:.0} s."
             ))?;
         }
-        let mut told = tell(&house, &filled);
+        let others = house.others().await;
+        let mut told = tell(&house, &filled, &others);
         if demo.has_mail() {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
         }
-        told += &house.others().await;
+        told += &others.text;
         house.serve(|| say(&told)).await
     }
 }
 
 /// Everything somebody needs to start trying.
-fn tell(house: &House, filled: &Filled) -> String {
+fn tell(house: &House, filled: &Filled, others: &Others) -> String {
+    let address = house.address();
     let mut out = format!(
-        "Tidewater is at {}\n\
+        "Tidewater is at {address}\n\
          Everything is kept in {}. With --reset it starts over.\n\n\
-         Everybody signs in with the same password: {PASSWORD}\n\n",
-        house.address(),
+         Open one of these to be that person. They work as often as you like:\n\n",
         house.folder().display()
     );
-    let widest = PEOPLE.iter().map(|p| p.handle.len()).max().unwrap_or(0);
+    let code = |handle: &str| filled.codes.get(handle).map_or("", String::as_str);
+    let widest = PEOPLE.iter().map(|p| code(p.handle).len()).max();
+    let widest = widest.unwrap_or(0) + address.len() + 4;
     for person in PEOPLE {
-        out += &format!("  {:widest$}  {}\n", person.handle, person.about);
+        let link = format!("{address}/in/{}", code(person.handle));
+        out += &format!("  {link:widest$}  {}\n", person.about);
+    }
+    out += &format!(
+        "\nIn an app or on another device, type only the end of it as the code, such as {}.\n",
+        code("dana")
+    );
+    if let Some(best) = &others.best {
+        out += &for_a_phone(&format!("{best}/in/{}", code("dana")));
     }
     out + &format!(
         "\nThe key of Claude, who is an avatar, for a program that acts as it:\n  {}\n",

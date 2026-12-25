@@ -2,7 +2,7 @@
 //! what comes out is what people will look at.
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op};
-use nbk_demo::{Clock, Demo, Large, PEOPLE, Size, fill};
+use nbk_demo::{Clock, Demo, Filled, Large, PEOPLE, Size, fill};
 use nbk_driver::{Value, json};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
@@ -40,6 +40,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
 struct Stage {
     tree: Tree,
     clock: Clock,
+    filled: Filled,
     _folder: tempfile::TempDir,
 }
 
@@ -53,7 +54,7 @@ impl Stage {
         let clock = Clock::new();
         let tree = open(folder.path(), &clock);
         let start = std::time::Instant::now();
-        let filled = fill(&tree, &clock, size, large, "a hash").await;
+        let filled = fill(&tree, &clock, size, large, str::to_owned).await;
         let filled = filled.unwrap_or_else(|e| panic!("{e}"));
         println!("{size:?} took {:?}", start.elapsed());
         // Refs in texts are found by whoever reads them for searching.
@@ -64,6 +65,7 @@ impl Stage {
         Self {
             tree,
             clock,
+            filled,
             _folder: folder,
         }
     }
@@ -140,8 +142,10 @@ async fn a_tiny_one_has_the_people_and_their_access() {
     for person in PEOPLE {
         let user = stage.tree.account(person.handle).await.unwrap();
         assert_eq!(user.name, person.name);
-        let hash = stage.tree.secret(&user.id, "password").await.unwrap();
-        assert_eq!(hash, "a hash");
+        // The one way in they have is the code that the terminal shows.
+        let way = stage.tree.way_in(&user.id).await.unwrap();
+        assert_eq!(way.codes, [stage.filled.codes[person.handle].clone()]);
+        assert!(!way.lasts());
     }
     let [dana, sam, lee, ines, jo, noor] = [
         stage.enter("dana").await,
@@ -416,7 +420,12 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     let folder = above.path().join("demo");
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let key = demo
+        .fill(&tree, str::to_owned)
+        .await
+        .unwrap()
+        .claude
+        .clone();
     let claude = tree.enter(&key, None).await.unwrap();
     let note = json!({ "in": "/launch", "name": "kept.md", "text": "Still here" });
     let made = tree.run(&claude, Op::parse("create", note).unwrap().into());
@@ -426,7 +435,7 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     // The next start finds everything, and does not fill it again.
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
-    assert_eq!(demo.fill(&tree, "another").await.unwrap().claude, key);
+    assert_eq!(demo.fill(&tree, str::to_owned).await.unwrap().claude, key);
     let claude = tree.enter(&key, None).await.unwrap();
     let read = |path: &str| Op::parse("read", json!({ "ref": path })).unwrap().into();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_ok());
@@ -438,7 +447,12 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     Demo::reset(&folder).unwrap();
     let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
-    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let key = demo
+        .fill(&tree, str::to_owned)
+        .await
+        .unwrap()
+        .claude
+        .clone();
     let claude = tree.enter(&key, None).await.unwrap();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_err());
 }

@@ -48,6 +48,18 @@ pub struct Authenticator {
     pub wrong: u32,
 }
 
+/// A code as we compare it, however somebody typed it: `k7qf-93md` is the same as
+/// `K7QF 93MD`, and so are letters and digits that look alike.
+pub fn plain_code(typed: &str) -> String {
+    let letters = typed.chars().filter(char::is_ascii_alphanumeric);
+    let same = letters.map(|c| match c.to_ascii_uppercase() {
+        'O' => '0',
+        'I' | 'L' => '1',
+        c => c,
+    });
+    same.collect()
+}
+
 impl WayIn {
     /// Whether somebody can sign in with it.
     pub fn opens(&self) -> bool {

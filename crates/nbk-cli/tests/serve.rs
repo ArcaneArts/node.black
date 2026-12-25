@@ -1,6 +1,8 @@
 //! Starts the real program on an empty folder and uses it like an app does.
 //! Everything there is meets here: the store, the tree, every driver, the doors.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
@@ -95,8 +97,7 @@ impl Server {
     /// Sam's key, from the printed link.
     fn let_sam_in(&mut self) -> String {
         let code = self.code();
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let got = self.ok("/auth/accept", "", accept);
+        let got = common::let_in(&self.address, &code);
         assert_eq!(got["user"]["name"], "Sam Reed");
         got["key"].as_str().expect("a key").to_owned()
     }
@@ -193,12 +194,9 @@ fn until_somebody_is_in_every_start_prints_a_link() {
     let folder = tempfile::tempdir().unwrap();
     let first = Server::start(folder.path()).code();
     let mut server = Server::start(folder.path());
-    let old = json!({"code": first, "password": "a long sentence", "app": "A test"});
-    assert_eq!(
-        server.post("/auth/accept", "", &old).0,
-        404,
-        "only the last one works"
-    );
+    let old = json!({"code": first});
+    let got = server.post("/auth/new_authenticator", "", &old);
+    assert_eq!(got.0, 404, "only the last one works");
     server.let_sam_in();
 }
 

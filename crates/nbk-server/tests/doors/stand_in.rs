@@ -669,6 +669,11 @@ impl StandIn {
         sent: Option<Vec<u8>>,
     ) -> Result<Answer> {
         let mut state = self.state();
+        let through = caller.connection.as_ref();
+        let mut all = state.connections.iter();
+        if through.is_some_and(|id| !all.any(|c| c.it.id == *id && c.it.on)) {
+            return Err(Error::SignedOut);
+        }
         let once = request.id.map(|id| (caller.user.clone(), id));
         if let Some(before) = once.as_ref().and_then(|once| state.done.get(once)) {
             return Ok(before.clone());

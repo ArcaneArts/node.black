@@ -29,8 +29,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum What {
-    /// Starts the server. The first time, it makes an organization and prints a
-    /// link that lets you in.
+    /// Starts the server. The first time, it prints a link, and whoever opens that
+    /// makes the organization.
     Serve(serve::Serve),
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
@@ -39,6 +39,8 @@ enum What {
     Login(login::LogIn),
     /// Signs out, and forgets the key
     Logout(login::LogOut),
+    /// Shows that it is still you, for what asks for it, such as a vault
+    Prove(login::Prove),
     /// Lists a folder
     Ls(acts::Ls),
     /// Prints a file
@@ -96,6 +98,7 @@ fn main() -> ExitCode {
         What::Demo(demo) => demo.run(),
         What::Login(it) => it.run(),
         What::Logout(it) => it.run(),
+        What::Prove(it) => it.run(),
         What::Ls(it) => it.run(),
         What::Cat(it) => it.run(),
         What::Get(it) => it.run(),

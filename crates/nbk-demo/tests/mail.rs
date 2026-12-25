@@ -76,7 +76,7 @@ async fn letters_are_there_and_new_ones_arrive() {
     let mut demo = Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
     demo.open_mail().await.unwrap();
     let tree = open(&demo);
-    demo.fill(&tree, "a hash").await.unwrap();
+    demo.fill(&tree, str::to_owned).await.unwrap();
     let [dana, sam, lee, jo] = [
         enter(&tree, "dana").await,
         enter(&tree, "sam").await,
@@ -142,7 +142,7 @@ async fn letters_are_there_and_new_ones_arrive() {
     let mut demo = Demo::open(folder.path(), Size::Tiny, &[]).unwrap();
     demo.open_mail().await.unwrap();
     let tree = open(&demo);
-    demo.fill(&tree, "a hash").await.unwrap();
+    demo.fill(&tree, str::to_owned).await.unwrap();
     let runs = tree.clone();
     let runs = tokio::spawn(async move { runs.tend().await });
     let lee = enter(&tree, "lee").await;

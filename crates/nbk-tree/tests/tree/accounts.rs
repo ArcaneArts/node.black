@@ -2,8 +2,9 @@
 
 use crate::stage::{Stage, browser};
 use nbk_core::op::Write;
-use nbk_core::{Accounts, Caller, Core, Error, Level, UserState};
+use nbk_core::{Accounts, Caller, Core, Error, Level, UserState, WayIn};
 use nbk_driver::{Value, json};
+use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_ai_on_an_account_has_only_what_was_picked() {
@@ -97,10 +98,7 @@ async fn cutting_off_works_at_once() {
     // It ended by itself.
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
 
-    // An account that is turned off cuts off everything on it. Lee has a way to
-    // sign in, or the account would wait for an invitation again after that.
-    let (user, hash) = (&lee.user, json!("a hash"));
-    stage.tree.set_secret(user, "password", hash).await.unwrap();
+    // An account that is turned off cuts off everything on it.
     let new = json!({ "user": "lee", "name": "x", "kind": "device", "level": "admin" });
     let made = stage.ok(&lee, "connect", new).await;
     let key = made["key"].as_str().unwrap();
@@ -271,15 +269,17 @@ async fn an_invitation_works_once_and_not_forever() {
 async fn accounts_survive_a_restart_and_secrets_stay_secret() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
-    let hash = json!("a hash of a password");
-    stage
-        .tree
-        .set_secret(&sam.user, "password", hash.clone())
-        .await
-        .unwrap();
+    let known = json!("a hash of a browser");
+    let tree = &stage.tree;
+    let kept = tree.set_secret(&sam.user, "browsers", known.clone());
+    kept.await.unwrap();
+    let way = app("a hash of nothing");
+    tree.change_way_in(&sam.user, way).await.unwrap();
+    let way = tree.way_in(&sam.user).await.unwrap();
     let ai = stage.connected(&sam, None, "write", None).await;
     let stage = stage.again();
-    assert_eq!(stage.tree.secret(&sam.user, "password").await, Ok(hash));
+    assert_eq!(stage.tree.secret(&sam.user, "browsers").await, Ok(known));
+    assert_eq!(stage.tree.way_in(&sam.user).await, Ok(way));
     stage.ok(&ai, "me", json!({})).await;
 
     // Nothing anybody can ask for has the secret or the hash of a key in it.
@@ -312,4 +312,210 @@ async fn two_people_never_share_a_handle() {
         .ok(&stage.dana, "users", json!({ "text": "sa" }))
         .await;
     assert_eq!(users["items"].as_array().unwrap().len(), 1);
+}
+
+/// Adds an authenticator app with this secret.
+fn app(secret: &str) -> nbk_core::ChangeWayIn {
+    let secret = nbk_core::Hidden::new(secret);
+    Box::new(move |way| {
+        way.authenticator = Some(nbk_core::Authenticator {
+            secret,
+            made: 1,
+            used: 0,
+            wrong: 0,
+        });
+        Ok(())
+    })
+}
+
+/// Takes every way in away.
+fn nothing() -> nbk_core::ChangeWayIn {
+    Box::new(|way| {
+        *way = WayIn::default();
+        Ok(())
+    })
+}
+
+fn passkey(way_id: &str, id: &str) -> nbk_core::ChangeWayIn {
+    let (way_id, id) = (way_id.to_owned(), id.to_owned());
+    Box::new(move |way| {
+        way.id = way_id;
+        way.passkeys.push(nbk_core::Passkey {
+            id,
+            name: "Phone".into(),
+            made: 1,
+            key: json!({}),
+        });
+        Ok(())
+    })
+}
+
+/// Somebody has the code from the terminal, and names the organization and
+/// themselves. Then nobody can do that again.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_first_person_names_everything_once() {
+    let stage = Stage::empty();
+    assert!(stage.tree.is_new());
+    let first = stage.tree.found("Home", "admin").await.unwrap().code;
+    let code = stage.tree.found("Home", "admin").await.unwrap().code;
+    assert_ne!(first, code);
+    assert!(Accounts::is_new(&stage.tree).await);
+    let begin = |code: String, organization: &'static str, name: &'static str| {
+        let tree = stage.tree.clone();
+        async move { tree.begin(&code, organization, name).await }
+    };
+    let gone = begin(first, "Harbor", "Eve").await;
+    assert_eq!(gone.unwrap_err(), Error::SignedOut);
+    for (organization, name, field) in [
+        ("", "Dana", "organization"),
+        ("a/b", "Dana", "organization"),
+        ("Harbor", " ", "name"),
+    ] {
+        let answer = begin(code.clone(), organization, name).await;
+        let Err(Error::BadInput { field: wrong, .. }) = answer else {
+            panic!("{answer:?}");
+        };
+        assert_eq!(wrong, field);
+    }
+    // However somebody types it.
+    let typed = code.to_uppercase().replace('-', " ");
+    begin(typed.clone(), "Tidewater", "Mika").await.unwrap();
+    let dana = begin(typed, "Harbor", "Dana Whitcombe").await.unwrap();
+    assert_eq!(
+        (&*dana.name, &*dana.handle),
+        ("Dana Whitcombe", "dana-whitcombe")
+    );
+    let user = stage.tree.accept(&code, app("x")).await.unwrap();
+    assert_eq!(user.id, dana.id);
+    assert!(!Accounts::is_new(&stage.tree).await);
+    let late = begin(code, "Mine", "Eve").await;
+    assert_eq!(late.unwrap_err(), Error::SignedOut);
+
+    let (_, key) = stage.tree.admit(&user.id, browser()).await.unwrap();
+    let caller = stage.tree.enter(&key, None).await.unwrap();
+    let me = stage.ok(&caller, "me", json!({})).await;
+    assert_eq!(
+        (&me["top"]["name"], &me["level"]),
+        (&json!("Harbor"), &json!("admin"))
+    );
+    let refused = stage.tree.found("Home", "admin").await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+}
+
+/// An organization from when there were passwords: there is an Admin, and nobody
+/// can sign in. Whoever starts the server gets a link for them, and nobody else
+/// gets one from that.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_runs_the_server_lets_an_admin_back_in() {
+    let stage = Stage::new().await;
+    stage.person("Sam").await;
+    let refused = stage.tree.found("x", "x").await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+    let dana = stage.dana.user.clone();
+    let stage = stage.with_a_password(&dana);
+    let old = &stage.tree;
+    let made = old.found("x", "x").await.unwrap();
+    assert_eq!(made.user.name, "Dana");
+    old.accept(&made.code, app("x")).await.unwrap();
+    let refused = old.found("x", "x").await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+    // For one person, whoever they are.
+    assert_eq!(old.let_in("sam").await.unwrap().user.name, "Sam");
+    assert!(matches!(
+        old.let_in("nobody").await,
+        Err(Error::NotFound { .. })
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_last_admin_keeps_a_way_in() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let (dana, tree) = (&stage.dana.user, &stage.tree);
+    let refused = |answer: Result<(), Error>| {
+        assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
+    };
+    refused(tree.change_way_in(dana, nothing()).await);
+    // Sam is nobody's last Admin.
+    tree.change_way_in(&sam.user, nothing()).await.unwrap();
+    // An Admin who cannot sign in does not count.
+    stage.share("/", "sam", "admin").await;
+    refused(tree.change_way_in(dana, nothing()).await);
+    let away = json!({ "ref": "/", "user": "dana" });
+    let answer = stage.run(&stage.dana, "unshare", away).await;
+    refused(answer.map(drop));
+    tree.change_way_in(&sam.user, app("x")).await.unwrap();
+    tree.change_way_in(dana, nothing()).await.unwrap();
+}
+
+/// Two accounts with the same passkey would both open with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_passkey_opens_one_account() {
+    let stage = Stage::new().await;
+    let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
+    let tree = &stage.tree;
+    tree.change_way_in(&sam.user, passkey("a", "k1"))
+        .await
+        .unwrap();
+    for (way, id) in [("b", "k1"), ("a", "k2")] {
+        let answer = tree.change_way_in(&lee.user, passkey(way, id)).await;
+        assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
+    }
+    tree.change_way_in(&lee.user, passkey("b", "k2"))
+        .await
+        .unwrap();
+    assert_eq!(tree.with_way_in("a").await.unwrap().id, sam.user);
+    assert_eq!(tree.with_way_in("b").await.unwrap().id, lee.user);
+    // Neither an empty one nor one that nobody has finds anybody.
+    for nobody in ["", "c"] {
+        assert_eq!(
+            tree.with_way_in(nobody).await.unwrap_err(),
+            Error::SignedOut
+        );
+    }
+    let gone = json!({ "user": "sam", "to": "dana" });
+    stage.ok(&stage.dana, "remove_user", gone).await;
+    assert_eq!(tree.with_way_in("a").await.unwrap_err(), Error::SignedOut);
+}
+
+/// A driver asks whether somebody showed a moment ago who they are.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_driver_can_ask_for_somebody_who_just_showed_who_they_are() {
+    let stage = Stage::new().await;
+    stage.make("/", "box", "box").await;
+    let open = json!({ "ref": "/box", "action": "open_up" });
+    let ago = |who: &Caller, seconds: u64| Caller {
+        proved: Some(Duration::from_secs(seconds)),
+        ..who.clone()
+    };
+    let dana = &stage.dana;
+    let no = Err(Error::Prove);
+    assert_eq!(stage.run(dana, "call", open.clone()).await, no);
+    for (seconds, opens) in [
+        (0, true),
+        (59, true),
+        (60, true),
+        (61, false),
+        (3600, false),
+    ] {
+        let answer = stage.run(&ago(dana, seconds), "call", open.clone()).await;
+        assert_eq!(answer.is_ok(), opens, "after {seconds} s: {answer:?}");
+    }
+    // Whatever a door says, an AI and a script never showed anything.
+    let ai = stage.connected(dana, None, "write", None).await;
+    let new = json!({ "name": "x", "kind": "key", "level": "write" });
+    let made = stage.ok(dana, "connect", new).await;
+    let key = made["key"].as_str().unwrap();
+    let script = stage.tree.enter(key, None).await.unwrap();
+    for who in [&ai, &script] {
+        let answer = stage.run(&ago(who, 0), "call", open.clone()).await;
+        assert_eq!(answer, no);
+    }
+    // Dana showed that they are Dana, and not that they are Sam.
+    stage.person("Sam").await;
+    stage.share("/box", "sam", "write").await;
+    let (_, key) = stage.tree.admit(&dana.user, browser()).await.unwrap();
+    let as_sam = stage.tree.enter(&key, Some("sam")).await.unwrap();
+    let answer = stage.run(&ago(&as_sam, 0), "call", open).await;
+    assert!(matches!(answer, Err(Error::Refused { .. })), "{answer:?}");
 }

@@ -681,7 +681,7 @@ impl Inner {
     }
 
     pub fn invited(&self, code: &str) -> Result<Arc<Person>> {
-        let (hash, now) = (ids::hash(code), (self.clock)());
+        let (hash, now) = (ids::hash_code(code), (self.clock)());
         let everybody = self.everybody();
         let mut all = everybody.all.values();
         let found = all.find(|p| {
@@ -1086,10 +1086,10 @@ impl Inner {
     pub fn invitation(&self, user: &NodeId, days: u32, by: &By) -> Result<Invitation> {
         let days = i64::from(days.clamp(1, 90));
         let until = by.at + days * 24 * 60 * 60 * 1000;
-        let code = ids::key("in")?;
+        let code = ids::code()?;
         let (person, ()) = self.change_account(user, by, |account| {
             self.only_once(user, by)?;
-            account.invited = Some((ids::hash(&code), until));
+            account.invited = Some((ids::hash_code(&code), until));
             Ok(())
         })?;
         let user = person.user();
