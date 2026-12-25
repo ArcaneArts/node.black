@@ -303,6 +303,12 @@ impl Driver for Careless {
                 action("draft", Level::Read, draft.clone()),
                 action("draft_aloud", Level::Read, draft),
                 action("sign", Level::Write, vec![text("text")]),
+                action(
+                    "mention",
+                    Level::Write,
+                    vec![FieldDef::new("who", "Who", Holds::User), text("text")],
+                ),
+                action("post_later", Level::Read, vec![text("text")]),
                 action("open_blob", Level::Read, vec![text("id")]),
                 action("look_at", Level::Read, vec![text("node")]),
             ],
@@ -310,6 +316,11 @@ impl Driver for Careless {
                 ActivityDef::new("added", "added something"),
                 ActivityDef::new("drafted", "wrote a draft: {text}"),
             ],
+            notices: vec![NoticeDef::new("mentioned", "mentioned you: {text}")],
+            runners: vec![RunnerDef {
+                id: "post".into(),
+                when: When::Asked,
+            }],
             live: vec![LiveDef {
                 id: "typing".into(),
                 needs: Level::Read,
@@ -361,6 +372,16 @@ impl Driver for Careless {
                 let id = signed.id.clone();
                 Ok(Outcome::default().put(signed).reply(json!(id)))
             }
+            "mention" => {
+                let who = To::User(text("who").to_owned());
+                let about = Record::new("note", "x").with("text", text("text"));
+                Ok(Outcome::default().tell(who, "mentioned", &about))
+            }
+            // Waits where only its writer sees it, and is posted as them.
+            "post_later" => {
+                let draft = Record::new("draft", "later").with("text", text("text"));
+                Ok(Outcome::default().put(draft).wake_me("post", cx.now + 1000))
+            }
             "open_blob" => {
                 let bytes = cx.blob(text("id")).await?;
                 let text = String::from_utf8_lossy(&bytes).into_owned();
@@ -374,6 +395,17 @@ impl Driver for Careless {
             }
             other => Err(nbk_driver::Error::unsupported(other)),
         }
+    }
+
+    /// Posts what somebody wrote for later. One that says so takes its time.
+    async fn run(&self, cx: &Cx, _runner: &str, _memo: Value) -> Did<Outcome> {
+        let draft = cx.record("draft", "later").await?;
+        if draft.text("text").starts_with("slowly") {
+            self.0.arrived.add_permits(1);
+            self.0.open.acquire().await.unwrap().forget();
+        }
+        let note = Record::new("note", cx.new_id()).with("title", draft.text("text"));
+        Ok(Outcome::default().put(note).remove(&draft))
     }
 
     /// What is signed is only for whoever signed it, and for Admins.
