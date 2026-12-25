@@ -236,3 +236,32 @@ fn files_from_elsewhere_become_a_store_all_at_once() {
     assert!(Unfinished::begin(&from).is_err_and(|e| e.is_refusal()));
     assert!(bytes(&from) == before, "it was touched");
 }
+
+/// A store is only as safe as the name of the folder it is in, and of those
+/// above that.
+#[test]
+fn every_folder_that_is_made_is_flushed() {
+    let name = "flush the name of a new folder";
+    type Make = fn(&Path) -> crate::Result<()>;
+    let ways: [Make; 3] = [
+        |to| Unfinished::begin(to).map(drop),
+        |to| Store::open_to_fill(to).map(drop),
+        |to| Store::open(to).map(drop),
+    ];
+    for make in ways {
+        let home = tempfile::tempdir().unwrap();
+        let to = home.path().join("deep/inside/to");
+        for made in ["deep", "deep/inside", "deep/inside/to"] {
+            // Those above are there from the last time.
+            faults::fails_once(name, 1);
+            assert!(make(&to).is_err(), "{made}");
+            faults::works_again();
+            assert!(!home.path().join(made).exists(), "{made}");
+            std::fs::create_dir(home.path().join(made)).unwrap();
+        }
+        // Nothing is left to be made, so nothing can fail.
+        faults::fails_once(name, 1);
+        assert!(make(&to).is_ok());
+        faults::works_again();
+    }
+}

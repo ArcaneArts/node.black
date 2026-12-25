@@ -246,6 +246,29 @@ fn hand_over(path: &Path) -> Result<()> {
     handed.map_err(about)
 }
 
+/// Makes a folder, and each above it that is not there. The name of every one
+/// that was made is flushed, or all that is ever put in it could be gone after
+/// losing power.
+pub(crate) fn make_folders(folder: &Path) -> Result<()> {
+    match (std::fs::create_dir(folder), folder.parent()) {
+        (Ok(()), Some(above)) => flush_new(above).inspect_err(|_| {
+            // Or the next try would find it, and take it for safe.
+            let _ = std::fs::remove_dir(folder);
+        }),
+        (Err(e), Some(above)) if e.kind() == io::ErrorKind::NotFound => {
+            make_folders(above)?;
+            make_folders(folder)
+        }
+        (Err(_), _) if folder.is_dir() => Ok(()),
+        (made, _) => made.map_err(|e| Error::io(folder, &e)),
+    }
+}
+
+fn flush_new(above: &Path) -> Result<()> {
+    step!("flush the name of a new folder");
+    flush_folder(above)
+}
+
 /// See [`Disk::flush_folder`].
 pub(crate) fn flush_folder(folder: &Path) -> Result<()> {
     let flushed = ThisDisk.flush_folder(folder);

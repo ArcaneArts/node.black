@@ -7,7 +7,7 @@
 //! everything else is.
 
 use super::{Lock, is_used, lock};
-use crate::disk::{flush_all, flush_folder};
+use crate::disk::{flush_all, flush_folder, make_folders};
 use crate::{Error, Result};
 use std::fs::File;
 use std::io::Write;
@@ -49,7 +49,7 @@ impl Unfinished {
     /// Refuses a folder that has a store in it, or had one, and does not touch it.
     pub fn begin(folder: &Path) -> Result<Self> {
         let folder = std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
-        std::fs::create_dir_all(&folder).map_err(|e| Error::io(&folder, &e))?;
+        make_folders(&folder)?;
         let lock = lock(&folder)?;
         Ok(Self {
             lock: Some(lock),

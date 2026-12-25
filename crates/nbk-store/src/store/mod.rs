@@ -14,7 +14,7 @@ pub use unfinished::Unfinished;
 use crate::blobs::Blobs;
 use crate::central::{self, Found};
 use crate::db::{Db, IfMissing};
-use crate::disk::{Disk, Flush, ThisDisk};
+use crate::disk::{Disk, Flush, ThisDisk, make_folders};
 use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
 use crate::seal::Seal;
@@ -112,7 +112,7 @@ impl Store {
         flush: Flush,
     ) -> Result<(Self, Option<Unfinished>)> {
         let folder = &std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
-        std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
+        make_folders(folder)?;
         let lock = lock(folder)?;
         let unfinished = match flush {
             Flush::Always => {
