@@ -238,6 +238,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A124 | A new branch with a protected name has to start from a commit that is protected already. |
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
+| A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 
 ## Open questions
 
