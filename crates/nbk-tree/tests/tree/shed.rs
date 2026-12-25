@@ -358,6 +358,9 @@ impl Elsewhere for Sheds {
                 if !shed.has_folder(to.rsplit_once('/').map_or("", |(folder, _)| folder)) {
                     return Err(Error::not_found("the folder"));
                 }
+                if format!("{to}/").starts_with(&format!("{from}/")) {
+                    return Err(Error::bad_input("file", "is inside itself"));
+                }
                 shed.rename(from, to);
             }
         }

@@ -470,23 +470,26 @@ fn in_words(why: &Error) -> String {
 
 /// Putting something where it is in the tree.
 impl Inner {
-    /// Where the folder of a node is over there. If it is not there yet, or
-    /// somewhere else, it goes first.
+    /// Where the folder of a node is over there. If it is not there yet, or any folder
+    /// on the way to it is still somewhere else, that one goes first. Otherwise
+    /// something could be put into a folder that is about to come out of it.
     fn folder_there(&self, place: &Place) -> Result<Option<(NodeId, String)>> {
         let missing = || Error::broken("a node that is nowhere");
         let folder = place.above.as_ref().ok_or_else(missing)?;
-        let entry = self.place(&folder.id)?.1;
-        match self.known(&folder.id)? {
-            Some(known) if known.root == folder.id || known.is_in_place(&entry) => {
-                self.way_there(&folder.id)
+        for above in folder.up().take_while(|above| above.elsewhere.is_none()) {
+            let entry = self.place(&above.id)?.1;
+            if self
+                .known(&above.id)?
+                .is_some_and(|known| known.is_in_place(&entry))
+            {
+                continue;
             }
-            _ => {
-                if self.waits(&folder.id)?.is_none() {
-                    self.note_waits(vec![(folder.id.clone(), Some(Waits::default()))])?;
-                }
-                Ok(None)
+            if self.waits(&above.id)?.is_none() {
+                self.note_waits(vec![(above.id.clone(), Some(Waits::default()))])?;
             }
+            return Ok(None);
         }
+        self.way_there(&folder.id)
     }
 
     fn carry_folder(
