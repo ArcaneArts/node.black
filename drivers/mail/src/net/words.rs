@@ -46,6 +46,11 @@ impl Word {
             other => other.text().into_bytes(),
         }
     }
+    /// What it takes up besides its letters, with everything in it.
+    pub fn room(&self) -> usize {
+        let inside: usize = self.list().iter().map(Self::room).sum();
+        inside + size_of::<Self>() + 16
+    }
     pub fn is(&self, name: &str) -> bool {
         matches!(self, Self::Atom(text) if text.eq_ignore_ascii_case(name))
     }

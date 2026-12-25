@@ -66,6 +66,10 @@ pub(crate) type Went = Option<(u32, Vec<(u32, u32)>)>;
 const HEADERS: &str = "DATE FROM SENDER REPLY-TO TO CC BCC SUBJECT MESSAGE-ID IN-REPLY-TO \
     REFERENCES LIST-ID LIST-UNSUBSCRIBE PRECEDENCE AUTO-SUBMITTED X-NODE-BLACK";
 
+/// What a line counts that makes no sense, so that a few do no harm and an
+/// endless number of them does not keep us busy for long.
+const ODD: usize = 4096;
+
 /// How to sign in.
 pub(crate) struct SignIn<'a> {
     pub user: &'a str,
@@ -168,9 +172,13 @@ impl Imap {
 
     /// Sends a command, and `then` once the server is ready for it.
     async fn ask_with(&mut self, line: &str, then: &[u8]) -> Heard<Vec<Reply>> {
+        // Whatever comes after a line break would be a command of its own.
+        if line.contains(['\r', '\n', '\0']) {
+            return Err(Trouble::Refused("a line break in a command".into()));
+        }
         self.tag += 1;
         let tag = format!("n{}", self.tag);
-        self.talk.taken = 0;
+        self.talk.begin();
         self.talk
             .send(format!("{tag} {line}\r\n").as_bytes())
             .await?;
@@ -194,7 +202,9 @@ impl Imap {
             }
             let text = String::from_utf8_lossy(&line).into_owned();
             let Some(rest) = text.strip_prefix(&tag).and_then(|t| t.strip_prefix(' ')) else {
-                // Not ours, and not something to stop for.
+                // Not ours, and not something to stop for. But a server that
+                // says nothing else has to come to an end.
+                self.talk.count(ODD)?;
                 continue;
             };
             let (how, why) = rest.split_once(' ').unwrap_or((rest, ""));
@@ -231,7 +241,11 @@ impl Imap {
             line = self.talk.line().await?;
         }
         pieces.push(Piece::Line(line));
-        Ok(words(pieces).ok().map(Reply::Data))
+        let words = words(pieces).ok();
+        // A word of one letter takes up far more here than it did on the way.
+        let room = words.iter().flatten().map(Word::room).sum();
+        self.talk.count(room)?;
+        Ok(words.map(Reply::Data))
     }
 
     /// Every folder that can hold mail.
@@ -416,9 +430,9 @@ impl Imap {
             // System labels such as \Inbox go without quotes.
             true => what
                 .iter()
-                .map(|l| match l.starts_with('\\') {
-                    true => Ok(l.clone()),
-                    false => quoted(l),
+                .map(|l| match l.strip_prefix('\\') {
+                    Some(own) if own.chars().all(|c| c.is_ascii_alphabetic()) => Ok(l.clone()),
+                    _ => quoted(l),
                 })
                 .collect::<Heard<Vec<_>>>()?
                 .join(" "),
@@ -518,7 +532,7 @@ impl Imap {
     pub async fn wait(&mut self, wait: Duration) -> Heard<bool> {
         self.tag += 1;
         let tag = format!("n{}", self.tag);
-        self.talk.taken = 0;
+        self.talk.begin();
         self.talk.send(format!("{tag} IDLE\r\n").as_bytes()).await?;
         let until = Instant::now() + wait;
         let mut news = false;
@@ -665,4 +679,58 @@ fn went(replies: &[Reply]) -> Went {
         let pairs = old.iter().copied().zip(new.iter().copied()).collect();
         (old.len() == new.len()).then_some((validity, pairs))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::net::talk::tests::open;
+    use tokio::io::AsyncWriteExt;
+
+    /// What an answer takes up in memory counts, and not how short it was on
+    /// the way.
+    #[tokio::test]
+    async fn many_short_words_are_a_large_answer() {
+        for (word, fine) in [
+            ("* a\r\n", 1_000),
+            ("* 1 FETCH (UID 1 FLAGS ())\r\n", 1_000),
+        ] {
+            for (many, works) in [(fine, true), (100_000, false)] {
+                let limits = Limits {
+                    answer: 1 << 20,
+                    ..Limits::default()
+                };
+                let (talk, mut there) = open(limits);
+                tokio::spawn(async move {
+                    let all = word.repeat(many) + "n1 OK done\r\n";
+                    let _ = there.write_all(all.as_bytes()).await;
+                });
+                let mut imap = Imap {
+                    talk,
+                    can: BTreeSet::new(),
+                    tag: 0,
+                    open: None,
+                };
+                let got = imap.ask("NOOP").await;
+                assert_eq!(got.is_ok(), works, "{many} times {word:?}");
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn one_command_is_one_line() {
+        let (talk, _there) = open(Limits::default());
+        let mut imap = Imap {
+            talk,
+            can: BTreeSet::new(),
+            tag: 0,
+            open: None,
+        };
+        let label = "\\x)\r\nn9 DELETE INBOX".to_owned();
+        for labels in [true, false] {
+            let label = std::slice::from_ref(&label);
+            let got = imap.store(&[1], true, labels, label).await;
+            assert!(matches!(got, Err(Trouble::Refused(_))), "{got:?}");
+        }
+    }
 }
