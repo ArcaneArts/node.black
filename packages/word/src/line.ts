@@ -42,7 +42,8 @@ export type ToFrame =
   | { say: 'open'; bytes: ArrayBuffer; locked: boolean }
   | { say: 'lock'; locked: boolean }
   | { say: 'run'; command: Command }
-  | { say: 'save'; id: number }
+  /** Answers without a file if there are no more changes than `had`. */
+  | { say: 'save'; id: number; had: number }
   | { say: 'asset'; name: string; bytes: ArrayBuffer | null };
 
 export type FromFrame =
@@ -53,7 +54,7 @@ export type FromFrame =
   | { say: 'now'; now: Now }
   /** Somebody changed something. `at` counts the changes. */
   | { say: 'changed'; at: number }
-  | { say: 'saved'; id: number; at: number; bytes: ArrayBuffer }
+  | { say: 'saved'; id: number; at: number; bytes: ArrayBuffer | null }
   | { say: 'not-saved'; id: number; why: string }
   | { say: 'asset'; name: string }
   /** A key that belongs to the app. */

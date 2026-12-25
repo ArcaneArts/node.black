@@ -94,6 +94,16 @@ function tell() {
   telling = requestAnimationFrame(() => editor && say({ say: 'now', now: now(editor) }));
 }
 
+/** Paper in its real size, or smaller if the widest page would not fit. */
+function fit() {
+  if (!editor?.surface) return;
+  const zoom = editor.getZoom();
+  const sides = paper.offsetWidth - page.offsetWidth;
+  const next = Math.min(1, Math.max(0.3, (desk.clientWidth - sides) / (page.offsetWidth / zoom)));
+  if (Number.isFinite(next) && Math.abs(next - zoom) > 0.005) editor.setZoom(next);
+}
+new ResizeObserver(fit).observe(desk);
+
 function whyNot(error: unknown): Refused {
   const said = `${typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : ''} ${String(error)}`;
   return /password/i.test(said) ? 'password' : /limit|large|deep/i.test(said) ? 'large' : /legacy/i.test(said) ? 'old' : 'damaged';
@@ -106,11 +116,12 @@ async function open(bytes: ArrayBuffer, locked: boolean) {
   try {
     original = new Original(new Uint8Array(bytes));
     const mine = createDocxEditor({
-      container: page, document: new Uint8Array(bytes), mode: 'view', zoomMode: { type: 'fit', fit: 'pageWidth' },
+      container: page, document: new Uint8Array(bytes), mode: 'view',
       fonts: packagedFonts({ fetcher: globalThis.fetch }),
     });
     editor = mine;
     await opened(mine);
+    fit();
     // Saved once before anybody touches it. What is missing then is what would
     // get lost, whatever it is, and nobody has to have thought of it before.
     const losses = original.losses(new Uint8Array(await mine.save()));
@@ -162,8 +173,9 @@ async function run(command: Command) {
   tell();
 }
 
-async function save(id: number) {
+async function save(id: number, had: number) {
   const at = changes;
+  if (at <= had) return say({ say: 'saved', id, at, bytes: null });
   try {
     if (!editor || !original) throw new Error('nothing is open');
     const bytes = original.mend(new Uint8Array(await editor.save()));
@@ -179,7 +191,7 @@ function hear(message: ToFrame) {
     case 'open': return void open(message.bytes, message.locked);
     case 'lock': editor?.setMode(message.locked ? 'view' : 'edit'); return tell();
     case 'run': return void run(message.command);
-    case 'save': return void save(message.id);
+    case 'save': return void save(message.id, message.had);
     case 'asset': {
       const all = waiting.get(message.name) ?? [];
       waiting.delete(message.name);

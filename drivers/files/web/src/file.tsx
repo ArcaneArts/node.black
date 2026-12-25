@@ -90,7 +90,8 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const { day } = useWords();
   const { online } = useGoing();
   const device = useDevice();
-  const roomy = useWidth() === 'desktop';
+  const width = useWidth();
+  const roomy = width === 'desktop';
   const { nameOf, viewerOf } = useKinds();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
@@ -161,7 +162,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   // it cannot be opened that way, its text.
   const [asText, setAsText] = useState(false);
   const [around, setAround] = useState<Around>({});
-  const word = isWord(node.name) && !where && node.rev !== null && roomy && !asText;
+  const word = isWord(node.name) && !where && node.rev !== null && width !== 'phone' && !asText;
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const Own = viewerOf(node.name);
   const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);

@@ -12,12 +12,18 @@ import './word.css';
 
 export interface WordHandle {
   /** The file with everything that was changed. `at` is how many changes are in
-   * it. */
-  save(): Promise<{ bytes: ArrayBuffer; at: number }>;
+   * it. Null if there are no more than `had`: the last letters may not have been
+   * told yet, so only this knows for sure. */
+  save(had: number): Promise<Saved | null>;
   /** For whoever takes this off the page: saves once more, and only then lets go
    * of the frame. Call it before it is gone. Nothing where a browser cannot
    * move a frame without starting it over. */
-  leave(): Promise<{ bytes: ArrayBuffer; at: number }> | undefined;
+  leave(had: number): Promise<Saved | null> | undefined;
+}
+
+export interface Saved {
+  bytes: ArrayBuffer;
+  at: number;
 }
 
 export interface WordProps {
@@ -48,7 +54,7 @@ export function pageOf(from: string): string {
 export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const line = useRef<MessagePort | null>(null);
-  const saves = useRef(new Map<number, { done: (it: { bytes: ArrayBuffer; at: number }) => void; fail: (e: Error) => void }>());
+  const saves = useRef(new Map<number, { done: (it: Saved | null) => void; fail: (e: Error) => void }>());
   const last = useRef(0);
   const leaving = useRef(false);
   const now = useRef({ ...tells, bytes, locked });
@@ -81,7 +87,7 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
         case 'not-saved': {
           const one = saves.current.get(message.id);
           saves.current.delete(message.id);
-          if (message.say === 'saved') one?.done({ bytes: message.bytes, at: message.at });
+          if (message.say === 'saved') one?.done(message.bytes && { bytes: message.bytes, at: message.at });
           else one?.fail(new Error(message.why));
           return;
         }
@@ -126,15 +132,15 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
   useEffect(() => { if (open) say({ say: 'lock', locked }); }, [open, locked]);
 
   useImperativeHandle(ref, () => {
-    const save = () => new Promise<{ bytes: ArrayBuffer; at: number }>((done, fail) => {
+    const save = (had: number) => new Promise<Saved | null>((done, fail) => {
       if (!line.current) return fail(new Error('It is not open'));
       const id = (last.current += 1);
       saves.current.set(id, { done, fail });
-      say({ say: 'save', id });
+      say({ say: 'save', id, had });
     });
     return {
       save,
-      leave() {
+      leave(had) {
         const [one, port] = [frame.current, line.current];
         if (!one || !port || !('moveBefore' in document.body)) return undefined;
         const aside = document.createElement('div');
@@ -142,7 +148,7 @@ export function Word({ label, bytes, locked, ref, ...tells }: WordProps) {
         document.body.append(aside);
         aside.moveBefore(one, null);
         leaving.current = true;
-        return save().finally(() => {
+        return save(had).finally(() => {
           port.close();
           aside.remove();
         });

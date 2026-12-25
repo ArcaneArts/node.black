@@ -14,7 +14,7 @@ const word = useRef<WordHandle>(null);
   onChange={() => later(save)}
 />
 
-const { bytes, at } = await word.current.save();
+const saved = await word.current.save(0);   // null if nothing was changed
 ```
 
 Put it in a `Canvas`, and load it with `lazy`. The app that contains it needs the plugin in its `vite.config.ts`: `wordFrame()` from `@node-black/word/vite`. [The page of a file](../../drivers/files/web/src/word-page.tsx) shows how to save, and what to do when two people change it.

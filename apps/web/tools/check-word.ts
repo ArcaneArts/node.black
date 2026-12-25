@@ -1,7 +1,8 @@
 // Changes Word files in the app, on the demo and a real server, and looks at what
 // was saved. It needs the program:
 //   cargo build -p nbk-cli && pnpm --dir apps/web check:word
-// NBK is another path to it, and SHOW keeps a picture of every step there.
+// NBK is another path to it, SHOW keeps a picture of every step there, and
+// BROWSER=webkit takes that one.
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -13,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { compare } from '@node-black/word/keep';
 import { MADE, png } from '@node-black/word/made';
 import { pack, unpack } from '@node-black/word/zip';
-import { chromium, type FrameLocator, type Page } from 'playwright';
+import { chromium, type FrameLocator, type Page, webkit } from 'playwright';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -30,7 +31,7 @@ for await (const line of createInterface(nbk.stdout)) {
 if (!origin || !password) throw new Error('the demo did not start');
 if (SHOW) mkdirSync(SHOW, { recursive: true });
 
-const browser = await chromium.launch();
+const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();
 const wrong: string[] = [];
 
 /** Somebody's own browser, signed in. */
@@ -43,7 +44,8 @@ async function as(who: string, size = { width: 1400, height: 950 }): Promise<Pag
   await page.keyboard.press('Enter');
   await page.locator('.nb-shell').waitFor();
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${who}: ${m.text()}`));
-  page.on('pageerror', (e) => wrong.push(`${who}: ${e.message}`));
+  // WebKit says the second when somebody leaves while a page is still loading.
+  page.on('pageerror', (e) => !/Importing a module script failed/.test(e.message) && wrong.push(`${who}: ${e.message}`));
   page.on('request', (one) => { if (!/^(?:data|blob|about):/.test(one.url()) && !one.url().startsWith(origin)) wrong.push(`${who}: it asked for ${one.url()}`); });
   return page;
 }
@@ -203,7 +205,8 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     await dana.keyboard.type(' as Dana sees it');
     await saved(dana);
     await ines.waitForTimeout(1500);
-    await ines.context().setOffline(false);
+    // She goes on typing while it is sorted out.
+    await Promise.all([ines.context().setOffline(false), ines.keyboard.type(' and she goes on for a while, without looking up', { delay: 20 })]);
     await until(async () => (await names(dana)).some((name) => /^two \(from Ines\).*\.docx$/.test(name)), 'there is no copy of what Ines wrote');
     const copy = (await names(dana)).find((name) => name.startsWith('two (from Ines)')) ?? '';
     must((await textIn(dana, '/legal/two.docx')).includes('as Dana sees it'), 'what Dana wrote is gone');
@@ -251,6 +254,8 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     const frame = await go(page, 'leaving.docx');
     await after(page, frame, 'Harbor plan');
     await page.keyboard.type(' to the last letter');
+    // Safari cannot move a frame aside, so there it takes this much of a rest.
+    if (process.env.BROWSER === 'webkit') await page.waitForTimeout(400);
     await page.getByRole('link', { name: 'legal' }).first().click();
     await page.locator('[role=row]').first().waitFor();
     await until(async () => (await textIn(page, '/legal/leaving.docx')).includes('to the last letter'), 'the last words are gone');
@@ -263,6 +268,19 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     await page.goto(`${origin}/at/legal/${encodeURIComponent(AGREEMENT)}`);
     await page.getByText('Spruce with knots goes back.').first().waitFor();
     must((await page.locator('iframe').count()) === 0, 'a phone loads the pages');
+    // A tablet has room for them, and they fit into it.
+    await page.setViewportSize({ width: 820, height: 1100 });
+    await page.locator('iframe[data-open]').waitFor();
+    const frame = page.frameLocator('iframe[data-open]');
+    await words(frame, 'Lee decides what a knot is.').waitFor();
+    must(await frame.locator('main').evaluate((it) => it.scrollWidth <= it.clientWidth + 1), 'the page is wider than the window');
+    if (SHOW) await page.screenshot({ path: join(SHOW, 'tablet.png') });
+    await put(page, 'smaller.docx', MADE.notes?.() ?? new Uint8Array());
+    await after(page, await go(page, 'smaller.docx'), 'Harbor plan');
+    await page.keyboard.type(' in a small window');
+    if (process.env.BROWSER === 'webkit') await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await until(async () => (await textIn(page, '/legal/smaller.docx')).includes('in a small window'), 'making the window smaller lost the last words');
     await page.setViewportSize({ width: 1400, height: 950 });
     await page.goto(`${origin}/at/legal/broken.docx`);
     await page.getByText('this is no Word file at all').waitFor();

@@ -28,7 +28,7 @@ function Bench() {
     setFile({ bytes: new Uint8Array(bytes).buffer, locked });
   });
   window.saveWord = async () => {
-    const it = await word.current?.save();
+    const it = await word.current?.save(-1);
     if (!it) throw new Error('nothing is open');
     return { bytes: [...new Uint8Array(it.bytes)], at: it.at };
   };
