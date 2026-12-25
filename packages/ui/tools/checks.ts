@@ -211,6 +211,22 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'form: a value goes in where the cursor is', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const form = part(page, 'Form: with values to put in');
+      const title = form.getByRole('textbox', { name: 'Title' });
+      await title.click();
+      await page.keyboard.press('End');
+      await form.getByRole('button', { name: 'Put in' }).first().click();
+      await page.getByRole('menuitem', { name: 'Subject of the mail' }).click();
+      // The field has the focus again, with the value in it, and typing goes on
+      // right behind it.
+      await page.waitForFunction(() => document.activeElement instanceof HTMLInputElement && document.activeElement.value === 'New: {start.subject}');
+      await page.keyboard.type('!');
+      same(await title.inputValue(), 'New: {start.subject}!', 'the title after typing');
+    },
+  },
+  {
     name: 'form: steps keep what was filled in', at: '/sheet/ask', on: desktop,
     async run(page) {
       const form = part(page, 'Form: in steps');
