@@ -347,6 +347,15 @@ operations! {
         bytes: Option<u64>,
     }
 
+    /// Says which servers in private networks the drivers of this organization
+    /// may connect to, such as one at home. They reach the public
+    /// internet without this. An AI cannot do it.
+    AllowServers "allow_servers" (Changes, Needs::Top) -> Settings {
+        /// All of them, as names or addresses, with a port if only one service
+        /// is meant: `nas.home.arpa`, `192.168.1.10:993`.
+        servers: Vec<String>,
+    }
+
     /// Keeps a password or key that a node uses for another server. Nobody can
     /// read it again, and neither can the node's driver.
     SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {

@@ -193,6 +193,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
@@ -567,6 +568,28 @@ What the central database alone had is lost with it: the tree as it was, access,
 A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
 
 Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
+
+### Other servers
+
+A mail server, a calendar somebody follows, a picture in a mail: every connection to somewhere else goes through [`nbk-reach`](../crates/nbk-reach/src/lib.rs).
+
+**Where it may go.** A name is looked up once, each address is checked, and the connection goes to one that was checked. So a name cannot lead somewhere else a moment later.
+
+| Who chose the address | Public internet | Private network, or this computer |
+| --- | --- | --- |
+| A stranger, such as in a mail | Yes, with a limit of bytes and time | Never |
+| Somebody with Admin on the node | Yes, encrypted | Only a server that is on the list |
+| Another server that sends us on | Checked again each time | Never from the internet into a private network |
+
+The list belongs to the organization. Only an Admin of all of it can change it, as a person and not through an AI, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
+
+Private means everything that is not certainly public: this computer, also under its public address, networks at home, what a cloud tells its own machines, and every range that is kept for something else.
+
+**Where a secret may go.** A password belongs to the servers it was tried with while somebody typed it. After that it goes nowhere else. Somebody with Write can use the inbox, and cannot point it at a server of theirs to get the password. If it was not tried right away, it belongs to the first server it goes to. An address that is secret itself, such as a private calendar's, says by itself where it belongs.
+
+It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
+
+**Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
 
 ### What is proven and what is trusted
 
@@ -1016,6 +1039,7 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-reach       Connections to other servers. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files and records exist.

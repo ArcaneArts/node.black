@@ -1181,6 +1181,11 @@ export type Settings = {
   quota: number | null;
   /** The revision they belong to. */
   rev: number;
+  /**
+   * Servers in private networks that drivers may connect to. Only the top
+   * of the organization has them, and only its Admins see them.
+   */
+  servers: string[];
 };
 
 /** What one user was given at one node. */
@@ -1809,6 +1814,17 @@ export interface Operations {
       bytes?: number | null | undefined;
       /** The folder. */
       ref: Target;
+    };
+    answer: Settings;
+  };
+  /** Says which servers in private networks the drivers of this organization may connect to, such as one at home. They reach the public internet without this. An AI cannot do it. */
+  allow_servers: {
+    input: {
+      /**
+       * All of them, as names or addresses, with a port if only one service
+       * is meant: `nas.home.arpa`, `192.168.1.10:993`.
+       */
+      servers: string[];
     };
     answer: Settings;
   };
@@ -2571,6 +2587,7 @@ export const OPERATIONS = {
   get_settings: { does: 'looks', body: 'none' },
   set_settings: { does: 'changes', body: 'none' },
   set_quota: { does: 'changes', body: 'none' },
+  allow_servers: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },
