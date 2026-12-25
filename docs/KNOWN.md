@@ -29,6 +29,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Who used a computer for what is in `programs.db`, which is not in the backups.
 - `nbk worker` does not start by itself when the computer does. Until then, `launchd`, `systemd` or the Task Scheduler can do it.
 - A command without a container that leaves its process group on purpose, as a daemon does, goes on after its job.
+- Commands without a container that run at the same time on one computer run as the same user, so one can read the files and variables of another.
 - A job in a container can reach the network the computer is in, and what listens there.
 - A container can use any image that is on the computer already, and whatever its owner is signed in to with Docker.
 - In an image that does not run as root, `/work` belongs to root. Such a job cannot write there.

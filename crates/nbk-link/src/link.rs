@@ -63,6 +63,7 @@ pub enum Side {
 
 /// Something that came over the line and is about no stream we know.
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant, reason = "few wait at a time")]
 pub enum Heard {
     /// The other side opened a stream.
     Opened(Open, Stream),
