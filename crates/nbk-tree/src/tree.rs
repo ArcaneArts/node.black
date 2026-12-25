@@ -3,7 +3,7 @@
 use crate::bag::Account;
 use crate::drivers::{Drivers, Work};
 use crate::find::Found;
-use crate::people::{Me, Rights};
+use crate::people::Me;
 use crate::{Inner, Setup, TOP, USERS, hold, live, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::async_trait;
@@ -139,7 +139,7 @@ impl Inner {
             }
         };
         let top = stored::id(TOP)?;
-        let (_, entry) = self.place(&top)?;
+        let (place, entry) = self.place(&top)?;
         let share = Share {
             level: Level::Admin,
             only_here: false,
@@ -149,7 +149,7 @@ impl Inner {
             user: person.id.to_string(),
             share: Some(stored::share(share)),
         };
-        self.edit(&top, &by, entry.rev, to)?;
+        self.edit(&place, &by, entry.rev, to)?;
         self.invitation(&person.id, 7, &by)
     }
 
@@ -174,6 +174,9 @@ impl Inner {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
         };
+        if let Some(at) = &at {
+            trashed(op, at)?;
+        }
         let has = |level: Option<Level>, needs: Level| match level >= Some(needs) {
             true => Ok(()),
             false => Err(Error::NoAccess { needs }),
@@ -257,24 +260,27 @@ impl Inner {
                 return Err(Error::unsupported(why));
             }
 
-            Op::Find(_) => return not_yet("find"),
+            Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
+            Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
+            Op::Trash(_) => Answer::Trash(self.trash(by, &at()?)?),
+            Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
+            Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
+            Op::Delete(_) => Answer::Delete(self.delete(by, &at()?)?),
+            Op::SetQuota(it) => Answer::SetQuota(self.set_quota(by, &at()?, it.bytes)?),
+            Op::GetUsage(_) => Answer::GetUsage(self.usage(&at()?)?),
+            Op::History(it) => Answer::History(self.history(me, &at()?, &it)?),
+            Op::Activity(it) => Answer::Activity(self.activity(me, &it)?),
+            Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
+            Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),
+            Op::OpenedBy(it) => Answer::OpenedBy(self.opened_by(me, &it)?),
+            Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
+            Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
+
             Op::Search(_) => return not_yet("search"),
             Op::Backlinks(_) => return not_yet("backlinks"),
-            Op::Trash(_) | Op::ListTrash(_) | Op::Restore(_) | Op::Delete(_) => {
-                return not_yet("the trash");
-            }
-            Op::SetQuota(_) | Op::GetUsage(_) => return not_yet("counting bytes"),
             Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
             Op::AskAccess(_) | Op::RefuseAccess(_) => return not_yet("asking for access"),
-            Op::Shared(_) => return not_yet("listing what is shared with you"),
             Op::RemoveUser(_) => return not_yet("removing a user"),
-            Op::History(_) | Op::Activity(_) | Op::Changes(_) => return not_yet("history"),
-            Op::Undo(_) | Op::UndoSince(_) => return not_yet("undo"),
-            Op::Opened(_) => return not_yet("the access log"),
-            Op::OpenedBy(it) => {
-                self.account_of(me, it.user.as_deref(), Rights::Look)?;
-                return not_yet("the access log");
-            }
             Op::Comments(_) | Op::Comment(_) | Op::SetComment(_) | Op::Resolve(_) => {
                 return not_yet("comments");
             }
@@ -285,6 +291,22 @@ impl Inner {
             | Op::Silence(_) => return not_yet("notices"),
         })
     }
+}
+
+/// What is in the trash can be looked at by whoever may put it back, and nothing
+/// else can be done with it.
+fn trashed(op: &Op, at: &Found) -> Result<()> {
+    let Some(thrown) = at.place.in_trash() else {
+        return Ok(());
+    };
+    if at.level < Some(Level::Write) {
+        return Err(Error::not_found(at.at().to_string()));
+    }
+    let fine = matches!(op, Op::Trash(_) | Op::Restore(_) | Op::Delete(_));
+    if op.about().does == Does::Changes && !fine {
+        return Err(Error::refused(format!("{} is in the trash", thrown.name)));
+    }
+    Ok(())
 }
 
 /// Whether an operation on a link is about what it leads to. The ones that
