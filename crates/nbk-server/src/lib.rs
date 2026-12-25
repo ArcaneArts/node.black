@@ -17,6 +17,7 @@
 //! - `open` shows one thing to anybody who has the link.
 //! - `guard` slows down guessing.
 //! - `crowd` decides who leaves when too many are connected.
+//! - `left` takes the rest of a request that was answered early.
 
 mod arriving;
 mod connect;
@@ -27,6 +28,7 @@ mod door;
 mod guard;
 mod input;
 mod kinds;
+mod left;
 mod live;
 mod mcp;
 mod open;
