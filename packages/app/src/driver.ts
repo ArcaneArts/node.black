@@ -39,6 +39,10 @@ export interface KindWeb {
   now?: (status: Status, node: Entry) => Live | undefined;
   /** More for its menu. The actions every node has are there already. */
   acts?: Acts<Entry>;
+  /** Which of the actions in the manifest are in its menu, by their IDs. Left
+   * out, all of them. Give this where the screen does most of it by itself, or
+   * where some of them only answer a question. */
+  menu?: readonly string[];
   /** What "Add" says for a new one, if people make them by hand. With `does`
    * it asks for more than a name first, and `in: 'users'` is only offered in the
    * folder of all people. */

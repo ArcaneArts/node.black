@@ -115,4 +115,14 @@ export const WAY_BACK: Check[] = [
       await page.waitForURL(/calendar\/month/);
     },
   })),
+  ...([['a table', '/at/projects/boathouse/launch%20tasks'], ['a note', '/at/projects/api/launch%20brief.md'], ['a channel', '/node/weather']] as const).map(([what, at]): Check => ({
+    name: `menu: ${what} has what somebody would look for, and nothing twice`, at, on: desktop,
+    async run(page) {
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).last().click();
+      const all = await menu(page);
+      must(all.length <= 14, `${all.length} entries: ${all.join(', ')}`);
+      same(all.filter((one, i) => all.indexOf(one) !== i), [], 'twice');
+      must(all.includes('Rename') && all.includes('Move to trash'), 'the usual ones are gone');
+    },
+  })),
 ];

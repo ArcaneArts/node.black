@@ -15,8 +15,8 @@ const screen: KindWeb['screen'] = () => import('./src/channel.tsx');
 export default driver({
   id: 'chat',
   kinds: {
-    channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' } },
-    direct: { icon: MessageCircle, screen, now },
+    channel: { icon: Hash, screen, now, adds: { label: 'Channel', name: 'talk' }, menu: ['poll', 'later', 'topic', 'bring_in'] },
+    direct: { icon: MessageCircle, screen, now, menu: ['poll', 'later', 'topic'] },
   },
   apps: [{
     id: 'chat',

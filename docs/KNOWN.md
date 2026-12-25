@@ -29,7 +29,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A message has cards for the first three things it leads to.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
-- The menu of a channel lists everything its driver can do, also what the page does by itself.
 
 ## Mail
 

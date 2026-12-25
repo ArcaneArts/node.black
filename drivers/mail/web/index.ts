@@ -15,6 +15,7 @@ export default driver({
       look: () => import('./src/look.tsx'),
       now: (status) => (stat(status, 'unread') > 0 ? { tone: 'quiet', text: `${stat(status, 'unread')} unread` } : undefined),
       adds: { label: 'Inbox', name: 'inbox' },
+      menu: ['connect', 'check_now', 'disconnect'],
     },
   },
   apps: [{

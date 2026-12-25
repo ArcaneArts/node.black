@@ -132,6 +132,7 @@ Found by going through every screen as somebody new. Each of these was broken so
 - **The tab is called what is on the screen.** Ten tabs called "node.black" are one tab ten times.
 - **What is chosen looks chosen in one way**, a light gray fill, whether it is one of a few or several. Black is for the one thing a screen is for. In a menu, one of a few has a check mark, and a switch is for something that is on by itself.
 - **A line about people begins with who and what they did.** "Mika mentioned you", and below it where, when and the words. Not a name by itself.
+- **A menu is for what somebody would look for there**, about ten entries at most. `menu` in a driver's `web/index.ts` names the actions that belong in it. The rest stays in the command line and in MCP.
 - **A column that is empty for everybody is left out.**
 - **The same thing has one word.** `Open`, `Put back`, `Add`. A person reads Note, not Document in one menu and Note in the next.
 - **Nobody reads our words.** No driver, node, ref or kind on a screen.
