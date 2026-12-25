@@ -18,6 +18,10 @@ pub struct Caller {
     /// Who it really is, if someone acts as that user. Checked again at every
     /// call, so it ends when their rights do.
     pub really: Option<UserId>,
+    /// The time zone of the device they are at, such as `Europe/Berlin`, if it
+    /// said so. A door passes on what it hears. One that nobody knows does not
+    /// count, and is no error.
+    pub zone: Option<String>,
 }
 
 /// Bytes on their way in or out. Reading them may wait, for the disk or for

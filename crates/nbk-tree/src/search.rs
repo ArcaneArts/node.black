@@ -662,6 +662,7 @@ impl Source for Reading<'_> {
                 user: user.clone(),
                 connection: None,
                 really: None,
+                zone: None,
             })?),
             None => None,
         };

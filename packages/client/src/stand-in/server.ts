@@ -167,6 +167,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const onlineTells = new Set<() => void>();
   const settings = new Map<string, NoticeSettings>();
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: null, until: null, nodes: [] };
+  /** The time zones people chose. The others follow their device. */
+  const zones = new Map<string, string>();
+  const zoneOf = (who: string) => ({ zone: zones.get(who) ?? Intl.DateTimeFormat().resolvedOptions().timeZone, zone_chosen: zones.has(who) });
   const askedAccess = new Map<string, Access['asked']>();
   const connections = (world.connections ?? []).map((one) => ({ ...one }));
   /** Through which connection a change was made, by its number. */
@@ -803,7 +806,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
-      return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length };
+      return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length, ...zoneOf(caller) };
     },
     users: ({ text, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
     history: ({ ref, after, limit }) => {
@@ -856,6 +859,19 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return userOf(node);
     },
     invite: ({ user, days }) => ({ user: userOf(looksAfter(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
+    set_user: ({ user, name, handle, zone }) => {
+      const node = nodes.get(user ?? caller) ?? fail({ error: 'not_found', what: 'this user' });
+      if (node.id !== caller && levelOf(node.id) !== 'admin') fail({ error: 'no_access', needs: 'admin' });
+      if (zone) {
+        try { new Intl.DateTimeFormat('en', { timeZone: zone }); } catch { fail({ error: 'bad_input', field: 'zone', why: 'is not one we know. One looks like Europe/Berlin' }); }
+      }
+      if (name) node.called = name;
+      if (handle) node.name = handle;
+      if (zone === '') zones.delete(node.id);
+      else if (zone) zones.set(node.id, zone);
+      did(node, 'nothing', 'changed their account');
+      return userOf(node);
+    },
     turn_user: ({ user, on }) => {
       const node = looksAfter(user);
       node.off = !on;
@@ -885,7 +901,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     comments: ({ ref, resolved, after, limit }) => {
       const node = need(ref, 'read');
-      const all = (threads.get(node.id) ?? []).filter((one) => (resolved || !one.resolved) && (partOf(ref).kind === 'node' || one.ref === ref));
+      const part = partOf(ref);
+      // One conversation by itself, also if it is done.
+      const only = part.kind === 'record' && part.type === '_talk' ? part.id : undefined;
+      const all = (threads.get(node.id) ?? []).filter((one) => (only !== undefined ? one.id === only : (resolved || !one.resolved) && (part.kind === 'node' || one.ref === ref)));
+      if (only !== undefined && all.length === 0) fail({ error: 'not_found', what: 'this conversation' });
       return page(all.map((one) => ({ ...one, passage: passageOf(node, one.place) })), after, limit);
     },
     comment: ({ ref, text, thread, place: where }) => {

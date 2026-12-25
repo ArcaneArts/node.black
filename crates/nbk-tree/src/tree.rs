@@ -136,6 +136,7 @@ impl Inner {
                     picture: None,
                     email: None,
                     zone: None,
+                    zone_chosen: false,
                     invited: None,
                     connections: vec![],
                     secrets: BTreeMap::new(),
@@ -169,7 +170,11 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Answer> {
-        self.run_as(&self.me(caller)?, request, bytes, work)
+        let mut me = self.me(caller)?;
+        if self.follow_zone(&me, &request.op) {
+            me = self.me(caller)?;
+        }
+        self.run_as(&me, request, bytes, work)
     }
 
     fn run_as(
