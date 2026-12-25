@@ -16,7 +16,11 @@ import { PeopleIn } from './people.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
-import { isText, type What, whatIs, writtenAs } from './what.ts';
+import { isText, isWord, type What, whatIs, writtenAs } from './what.ts';
+import type { Around } from './word-page.tsx';
+
+/** Large, and only for Word files. */
+const WordPage = lazy(() => import('./word-page.tsx'));
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
 /** The server takes these apart below the file, and nobody waits for all of it as
@@ -94,7 +98,8 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const { day } = useWords();
   const { online } = useGoing();
   const device = useDevice();
-  const roomy = useWidth() === 'desktop';
+  const width = useWidth();
+  const roomy = width === 'desktop';
   const { nameOf, viewerOf } = useKinds();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
@@ -161,10 +166,15 @@ function Media({ node, where, what, probing, tools, onWritten }: {
       It opens in whatever {device.name} uses for it.
     </Nothing>
   );
+  /** Its text, where we could show its pages. */
+  const [asText, setAsText] = useState(false);
+  // On its pages where there is room for them. In an archive, on a phone, and if
+  // it cannot be opened that way, its text.
+  const [around, setAround] = useState<Around>({});
+  const word = isWord(node.name) && !where && node.rev !== null && width !== 'phone' && !asText;
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const Own = viewerOf(node.name);
   const [framed] = useState(framesPdf);
-  const [asText, setAsText] = useState(false);
   /** We draw the pages ourselves, and their text can be read instead. */
   const pages = what === 'pdf' && !(roomy && framed);
   const reading = what === 'reading' || (pages && asText && !past);
@@ -191,6 +201,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
     : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
+    : word ? <Suspense fallback={<Loading />}><WordPage key={node.ref} node={node} can={can} past={past} onRefused={() => setAsText(true)} onAround={setAround} /></Suspense>
     // The text is always that of the newest version.
     : reading && !past ? <Reading node={node} not={nothing} found={found} />
     : pages ? <Suspense fallback={<Loading />}><Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} /></Suspense>
@@ -202,10 +213,10 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const box = mailbox?.path ? (mailbox.path.split('/').at(-1) ?? '') : (where?.holder.name ?? '');
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} room={reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
-      foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
+      foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
       panel={{
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
