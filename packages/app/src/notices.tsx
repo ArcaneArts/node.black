@@ -18,7 +18,7 @@ export function aboutOf(one: Notice, said: string, when: string): string {
   return [
     `${said}${one.times > 1 ? `, ${one.times} times` : ''}`,
     // Often the words name it already, or the line begins with it.
-    one.name && one.who?.user && !said.includes(one.name) ? one.name : undefined,
+    one.name && one.who?.user && one.name !== one.who.user.name && !said.includes(one.name) ? one.name : undefined,
     when,
     typeof text === 'string' && text.trim() && !said.includes(text) ? `"${plainly(text)}"` : undefined,
   ].filter(Boolean).join(' · ');
