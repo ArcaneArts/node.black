@@ -151,6 +151,7 @@ The contract stays at version 0 until files, a records driver, repositories and 
 ## Working on drivers in parallel
 
 - One driver is one folder in `drivers/`, screens included. Work on a driver stays in that folder.
+- It is in the program once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
 - Drivers never use each other. If two need to meet, they do it through a shape such as `events`.
 - If the contract is missing something, that is a separate change to `nbk-driver`, reviewed by itself, before the driver that needs it.
 - A driver is ready when `problems` finds none and its own tests pass.

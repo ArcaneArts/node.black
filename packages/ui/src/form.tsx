@@ -155,7 +155,7 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     const options = holds.one_of.map((one) => ({ id: one, name: field.options?.[one]?.name ?? one, note: field.options?.[one]?.note, tint: field.options?.[one]?.tint, not: field.options?.[one]?.not }));
     const now = typeof value === 'string' ? value : null;
     // Short ones share a line. Anything else would be cut off on a phone.
-    const fits = options.length <= 5 && (options.some((one) => one.note) || options.reduce((sum, one) => sum + one.name.length, 0) <= 30);
+    const fits = options.length <= 5 && (options.some((one) => one.note) || options.reduce((sum, one) => sum + one.name.length, 0) <= (options.length === 2 ? 36 : 30));
     return fits && !options.some((one) => one.tint) ? <OneOf label={name} options={options} value={now} onPick={onSet} /> : <PickOne label={name} options={options} value={now} clears={!field.required} onPick={onSet} />;
   }
   if (typeof holds === 'object') {
