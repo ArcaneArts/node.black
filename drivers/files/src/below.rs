@@ -1,6 +1,6 @@
 //! What stands below a file without being stored.
 
-use crate::{Files, kept, room::Held};
+use crate::{Files, kept, letters, room::Held};
 use nbk_driver::*;
 use nbk_formats::archive::Entry;
 use nbk_formats::kind::{Group, Kind};
@@ -11,6 +11,12 @@ const TEXT: &str = "text.md";
 const ABOUT: &str = "about.json";
 const INSIDE: &str = "inside";
 const SMALL: &str = "small.jpg";
+const PARTS: &str = "parts";
+const MAILS: &str = "mails";
+const LETTER: &str = "letter.json";
+const PEOPLE: &str = "people.json";
+/// How wide the page of a letter is laid out. Most are made for this.
+const WIDTH: u32 = 600;
 /// How many rows of a table are given at a time.
 const ROWS: usize = 100;
 /// The longest side of a small copy, enough for a large tile on a sharp screen.
@@ -18,7 +24,7 @@ const SIDE: u32 = 640;
 /// The largest file that is taken apart because somebody looks.
 const LARGEST: u64 = 128 << 20;
 
-/// How many archives in archives are opened on the way to a file.
+/// How many files in files are opened on the way to one.
 const DEEP: usize = 4;
 
 /// The end of a path: a file, and what is asked of it.
@@ -51,8 +57,30 @@ impl Files {
         if !before.is_empty() && !before.ends_with('/') {
             before.push('/');
         }
+        let inner = |path: &str| path.strip_prefix(before.as_str()).map(str::to_owned);
         let found = if way.rest.is_empty() {
             self.forms(&way.file.bytes, &way.name).await?
+        } else if way.rest == PARTS {
+            self.expect(&way, Group::Mail).await?;
+            letters::parts(&self.reader.mail(way.file.bytes).await?)
+        } else if way.rest == MAILS {
+            self.expect(&way, Group::Mailbox).await?;
+            // A mailbox can be long, so it is read from where the last page ended.
+            let last = after.and_then(inner);
+            let last = last
+                .as_deref()
+                .and_then(letters::letter_at)
+                .map(|(at, _)| at);
+            let (from, over) = last.map_or((0, 0), |at| (at, 1));
+            let page = self
+                .reader
+                .mailbox(way.file.bytes, from, limit.saturating_add(over));
+            let found = letters::letters(&page.await?.messages);
+            let found = found.into_iter().skip(over).map(|one| Thing {
+                path: format!("{before}{}", one.path),
+                ..one
+            });
+            return Ok(found.collect());
         } else {
             let folder = inside(way.rest).ok_or_else(|| Error::not_found(at))?;
             let found = children(&self.entries(&way.file, &way.name).await?, folder);
@@ -85,9 +113,16 @@ impl Files {
         if has_small(&kind) && real {
             out.push(thing(SMALL, What::File, None));
         }
+        if kind.group == Group::Mail {
+            out.push(thing(PARTS, What::Folder, None));
+        }
+        if kind.group == Group::Mailbox {
+            out.push(thing(MAILS, What::Folder, None));
+        }
         if has_text(&kind) {
             out.push(thing(TEXT, What::File, None));
         }
+        out.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(out)
     }
 
@@ -133,6 +168,19 @@ impl Files {
                 }
                 Ok(Body::of(about.to_string()))
             }
+            LETTER | PEOPLE => {
+                let group = self.reader.kind(&file, name).await?.group;
+                whole(all)?;
+                let answer = match (way.rest, group) {
+                    (LETTER, Group::Mail) => {
+                        let (mail, page) = self.reader.letter(file, WIDTH).await?;
+                        letters::letter(&mail, page.as_ref())
+                    }
+                    (PEOPLE, Group::Contacts) => json!(self.reader.people(file).await?),
+                    _ => return Err(Error::not_found(at)),
+                };
+                Ok(Body::of(answer.to_string()))
+            }
             SMALL => {
                 if file.is_empty() {
                     return Err(Error::not_found(at));
@@ -155,7 +203,9 @@ impl Files {
     async fn way<'a>(&self, cx: &Cx, at: &'a str) -> Result<Way<'a>> {
         // First this and then the room for the file. The other way round, two of
         // these could wait for each other.
-        let deeper = inside(at).is_some_and(|path| !path.is_empty());
+        let deeper = inside(at).is_some_and(|path| !path.is_empty())
+            || letters::part_at(at).is_some()
+            || letters::letter_at(at).is_some();
         let _unpacked = match deeper {
             true => Some(self.room.unpack().await?),
             false => None,
@@ -167,6 +217,20 @@ impl Files {
             _unpacked,
         };
         for _ in 0..DEEP {
+            if let Some((index, name, rest)) = letters::part_at(way.rest) {
+                self.expect(&way, Group::Mail).await?;
+                let file = std::mem::take(&mut way.file.bytes);
+                way.file = Held::unpacked(self.reader.mail_part(file, index).await?);
+                (way.name, way.rest) = (name.to_owned(), rest);
+                continue;
+            }
+            if let Some((start, rest)) = letters::letter_at(way.rest) {
+                self.expect(&way, Group::Mailbox).await?;
+                let file = std::mem::take(&mut way.file.bytes);
+                way.file = Held::unpacked(self.reader.mailbox_one(file, start).await?);
+                (way.name, way.rest) = (format!("{start}.eml"), rest);
+                continue;
+            }
             let Some(path) = inside(way.rest).filter(|path| !path.is_empty()) else {
                 break;
             };
@@ -183,6 +247,15 @@ impl Files {
             way.rest = rest;
         }
         Ok(way)
+    }
+
+    /// An error if a file is of another kind, or too large.
+    async fn expect(&self, way: &Way<'_>, group: Group) -> Result<()> {
+        whole(way.file.all || way.file.bytes.is_empty())?;
+        match self.reader.kind(&way.file.bytes, &way.name).await?.group == group {
+            true => Ok(()),
+            false => Err(Error::not_found(way.rest)),
+        }
     }
 
     async fn entries(&self, file: &Held, name: &str) -> Result<Vec<Entry>> {
