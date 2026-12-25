@@ -23,3 +23,16 @@ export function whatIs(name: string): What {
   return NAMES[name.toLowerCase()] ?? (dot > 0 ? BY_ENDING.get(name.slice(dot + 1).toLowerCase()) : undefined) ?? 'other';
 }
 export const isText = (what: What): what is 'page' | 'code' | 'plain' => what === 'page' || what === 'code' || what === 'plain';
+
+/** Pictures that the server can make smaller. */
+const SHRINK = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico']);
+/** Browsers draw these at any size, or have no smaller copy to ask for. */
+const WHOLE = new Set(['svg', 'avif']);
+
+/** The address of a small picture of a file, for a list. A folder with a
+ * thousand photos would otherwise load all of them in full. */
+export function smallOf(name: string, address: (options?: { below?: string }) => string): string | undefined {
+  const ending = name.slice(name.lastIndexOf('.') + 1).toLowerCase();
+  if (whatIs(name) !== 'picture') return undefined;
+  return SHRINK.has(ending) ? address({ below: 'small.jpg' }) : WHOLE.has(ending) ? address() : undefined;
+}

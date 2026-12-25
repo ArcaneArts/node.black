@@ -56,6 +56,19 @@ test('a change shows before the server has answered', async (t) => {
   assert.ok(!names(list.now())?.includes('README.md'), 'back after asking again');
 });
 
+test('something new does not go away while the list is asked for again', async (t) => {
+  const { client } = open(t, { wire: standIn({ wait: 30 }) });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const seen: boolean[] = [];
+  const { done } = client.do('create', { in: 'node:api', name: 'oars.txt' }, { bytes: new Blob(['two']) });
+  await done;
+  t.after(client.subscribe('list', { ref: 'node:api' }, () => seen.push(Boolean(names(list.now())?.includes('oars.txt')))));
+  assert.ok(names(list.now())?.includes('oars.txt'), 'gone right after the answer');
+  await calm();
+  assert.ok(seen.length > 0 && seen.every(Boolean), 'gone for a moment');
+  assert.equal(names(list.now())?.filter((one) => one === 'oars.txt').length, 1);
+});
+
 test('a refused change is taken back, and somebody is told', async (t) => {
   const { client, problems } = open(t, { wire: standIn({ wait: 10 }) });
   const list = await look(t, client, 'list', { ref: 'node:api' });
@@ -286,6 +299,19 @@ test('undo puts it back, also while it waits', async (t) => {
   wire.plug(true);
   await calm();
   assert.ok(names(list.now())?.includes('README.md'), 'and it was never sent');
+});
+
+test('undo shows at once, also if nothing is heard from the server', async (t) => {
+  const { watch: _, ...rest } = standIn();
+  const { client } = open(t, { wire: { ...rest, watch: () => () => {} } });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const sent = client.do('trash', { ref: 'node:readme' });
+  await sent.done;
+  await calm();
+  assert.ok(!names(list.now())?.includes('README.md'));
+  sent.undo();
+  await calm();
+  assert.ok(names(list.now())?.includes('README.md'));
 });
 
 test('undo leaves alone what somebody else changed since, and says so', async (t) => {

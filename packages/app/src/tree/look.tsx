@@ -1,7 +1,7 @@
 // The chosen thing beside the list. Every kind has the same parts in the same
 // order, and its driver fills the frame at the top.
 
-import { type Entry, pathOf, useAsk, useInside } from '@node-black/client';
+import { type Entry, targetOf, TOP, useAsk, useInside } from '@node-black/client';
 import { Act, type Action, count, Largest, Look, type LookAt, type Part, size, Summary } from '@node-black/ui';
 import { Suspense } from 'react';
 import { useNodeActs } from '../node-acts.tsx';
@@ -35,13 +35,13 @@ export function NodeLook({ node, isPlace }: {
   const look = web(node.kind)?.look;
   const Own = look && load(look);
   const bytes = bytesOf(node);
-  const kind = node.above.length === 0 && node.holds_nodes ? 'Organization' : nameOf(node);
+  const kind = node.ref === TOP ? 'Organization' : nameOf(node);
   const things = node.holds_nodes ? (items.length === 0 ? 'empty' : `${count(items.length, 'thing')}${more ? ' or more' : ''}`) : undefined;
   const find = (id: string) => acts.find((one): one is Action<Entry> => one !== '-' && one.id === id);
   const [open, share] = [find('node.open'), find('node.share')];
   return (
     <Summary
-      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={pathOf(node)} live={nowOf(node, status) ?? trouble}
+      name={node.name} note={[kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} path={targetOf(node)} live={nowOf(node, status) ?? trouble}
       lead={leadOf(node)}
       look={Own ? <Suspense fallback={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Suspense> : node.holds_nodes ? folder : { as: 'nothing' }}
       acts={<>{!isPlace && open && <Act main do={open} on={node} />}{share && <Act do={share} on={node} />}</>}

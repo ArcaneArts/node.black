@@ -15,7 +15,7 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-const WRITERS: usize = 6;
+pub const WRITERS: usize = 6;
 const SHARED: [&str; 3] = ["one", "two", "three"];
 
 fn text(who: usize, n: usize) -> String {
@@ -132,7 +132,7 @@ fn act(store: &Store, who: usize, n: usize) -> Result<Saved> {
     }
 }
 
-fn prepare(folder: &Path) {
+pub fn prepare(folder: &Path) {
     let store = Store::open(folder).unwrap();
     store
         .create(create("top", None, page(), by(1, "")))
@@ -224,6 +224,30 @@ fn found(store: &Store, who: usize) -> Mine {
         }
     }
     mine
+}
+
+/// The same for a store that is from some moment in between: everything that was
+/// confirmed by then is there, and nothing that was only tried later. Both are
+/// numbers of changes, one for each writer.
+#[cfg(target_os = "macos")]
+pub fn look_between(folder: &Path, confirmed: &[usize], tried: &[usize]) {
+    let store = Store::open(folder).unwrap();
+    assert_eq!(recount(folder), Vec::<String>::new());
+    store.clean_up().unwrap();
+    for who in 0..WRITERS {
+        let found = found(&store, who);
+        let mut model = Mine::default();
+        let mut is_there = false;
+        for n in 0..=tried[who] {
+            is_there |= n >= confirmed[who] && model == found;
+            expect(&mut model, who, n);
+        }
+        let (from, to) = (confirmed[who], tried[who]);
+        assert!(
+            is_there,
+            "writer {who}, somewhere from {from} to {to}: {found:#?}"
+        );
+    }
 }
 
 fn look(folder: &Path) {

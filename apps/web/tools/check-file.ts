@@ -111,9 +111,11 @@ export const FILE: Check[] = [
       // A comment that is out of sight comes in.
       await page.mouse.dblclick(box.x + 60, box.y + box.height - 60);
       await page.locator('.nb-panel').getByRole('button', { name: /^Sam: The headline/ }).click();
-      const pin = await boxOf(page, '[data-pin=sky]');
       const room = await boxOf(page, '.nb-picture');
-      must(pin.x > room.x && pin.x < room.x + room.width && pin.y > room.y && pin.y < room.y + room.height, 'the pin is out of sight');
+      await until(page, async () => {
+        const pin = await boxOf(page, '[data-pin=sky]');
+        return pin.x > room.x && pin.x < room.x + room.width && pin.y > room.y && pin.y < room.y + room.height;
+      }, 'the pin is out of sight');
     },
   },
   {
@@ -152,7 +154,8 @@ export const FILE: Check[] = [
       await page.waitForFunction(() => document.activeElement?.closest('.nb-compose'));
       await page.keyboard.type('Whose buoy is this?');
       await page.keyboard.press('Enter');
-      const pin = page.locator('.nb-picture').getByRole('button', { name: 'Sam: Whose buoy' });
+      // It is called `new` until the server has given it an ID.
+      const pin = page.locator('.nb-picture [data-pin]:not([data-pin=new])').and(page.getByRole('button', { name: 'Sam: Whose buoy' }));
       await pin.waitFor();
       const id = await pin.getAttribute('data-pin');
       same((await lie(page, id ?? '')).pin, point, 'where it is');

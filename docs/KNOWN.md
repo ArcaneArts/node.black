@@ -9,7 +9,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
-- Never tried on Windows, on a network disk, or by cutting the power.
+- Never tried on Windows, on a network disk, or by cutting the power of a real computer. Copies of a small disk stood in for that, on macOS only.
 - What programs such as Git write in a node's folder is not flushed by the store.
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
@@ -92,7 +92,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
-- Small copies are made again each time somebody asks for one.
+- The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
 - A PDF from our server was only looked at in Chromium.
@@ -109,8 +109,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `understand` and `quick_add` know English only.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
-- Passkeys were written and only tried with a made-up server.
+- On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
+- Passkeys were tried with a device that the browser plays, and with no real one.
+- Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
