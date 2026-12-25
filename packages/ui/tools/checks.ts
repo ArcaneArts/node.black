@@ -484,6 +484,34 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'panel: its foot stays in sight while the rest scrolls, beside the page and as a flyout', at: '/screen/chat', on: { viewport: { width: 1440, height: 460 } },
+    async run(page) {
+      for (const [width, box] of [[1440, '.nb-panel'], [1000, '[role=dialog]'], [390, '[role=dialog]']] as const) {
+        await page.setViewportSize({ width, height: 460 });
+        if (!(await page.locator(`${box} .nb-footed`).count())) await page.getByRole('button', { name: 'About', exact: true }).click();
+        const scroller = page.locator(`${box} .nb-footed > [data-scroll]`);
+        await scroller.waitFor();
+        same(await scroller.locator('.nb-feed p').nth(2).locator('span').nth(1).innerText(), 'Sam, through Claude on my laptop, moved boat 28', 'who did it');
+        await page.waitForTimeout(400);
+        must(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 40), `${width}: there is nothing to scroll`);
+        for (const top of [0, 9999]) {
+          await scroller.evaluate((el, to) => { el.scrollTop = to; }, top);
+          const at = await page.locator(`${box} .nb-footed-foot`).boundingBox();
+          must(at !== null && at.height > 30 && at.y > 200 && at.y + at.height <= 461, `${width}, scrolled to ${top}: the foot is at ${JSON.stringify(at)}`);
+        }
+        await page.keyboard.press('Escape');
+      }
+    },
+  },
+  {
+    name: 'comments: say which AI wrote one on somebody\'s account', at: '/sheet/talk', on: desktop,
+    async run(page) {
+      const said = part(page, 'Comments: one chosen').locator('.nb-remark', { hasText: 'The harbor office says' });
+      same(await said.locator('b').innerText(), 'Sam', 'whose account');
+      same(await said.locator('i').innerText(), 'Claude on my laptop', 'who wrote it');
+    },
+  },
+  {
     name: 'history: the slider moves with the keyboard', at: '/sheet/looks', on: desktop,
     async run(page) {
       const shown = part(page, 'History: now');

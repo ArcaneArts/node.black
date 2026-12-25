@@ -4,10 +4,7 @@
 import { Backups, Lending } from './briefs.tsx';
 import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Act, ActMenu, Browse, Board, Canvas, Checklist, CommandBar, Comments, Compose, closeMenu, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, say, show,
-  type Place, Screen, Section, Shell, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords,
-} from '../../src/index.ts';
+import { Act, ActMenu, Board, Browse, Canvas, Checklist, closeMenu, CommandBar, Comments, Compose, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, type Place, say, Screen, Section, Shell, show, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords, WithFoot } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Example } from '../bench.ts';
 import { adding, ago, DAY, drawNode, HOURS, host, mailActs, MovePlace, node, type Node, nodeActs, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -170,7 +167,7 @@ function Channel() {
   return (
     <Screen
       title="harbor" back={{ to: '/screen/chats', name: 'Chat' }} lead={{ icon: Hash }} who={{ ids: ALL, here: ['dana', 'claude'], onPress: () => {} }}
-      panel={{ name: 'About', closed: true, children: <><Heading lead={{ icon: Hash }} name="harbor">For everything on the water</Heading><People who={ALL} onPress={() => {}} /></> }}
+      panel={{ name: 'About', closed: true, children: <WithFoot foot={<Compose label="Ask about harbor" onSend={() => {}} />}><Heading lead={{ icon: Hash }} name="harbor">For everything on the water</Heading><People who={ALL} onPress={() => {}} /><Feed most={30} happened={Array.from({ length: 30 }, (_, i) => ({ id: `d${i}`, who: 'sam', through: i === 2 ? 'Claude on my laptop' : undefined, did: `moved boat ${30 - i}`, at: ago(30 + i * 7) }))} /></WithFoot> }}
       foot={<Compose label="Message #harbor" files onSend={() => {}} suggest={{ '@': (typed) => ALL.map((id) => ({ id, name: host.person(id).name, face: id })).filter((one) => one.name.toLowerCase().startsWith(typed.toLowerCase())) }} />}
     >
       <Thread
