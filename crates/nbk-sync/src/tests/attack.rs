@@ -121,7 +121,7 @@ impl Desk {
 /// then writes something else. The phone makes room. The photo is nowhere else
 /// yet.
 #[test]
-fn a_file_of_a_waiting_event_is_not_cleared() {
+pub fn a_file_of_a_waiting_event_is_not_cleared() {
     let mut desk = Desk::new();
     let calendar = desk.make(MAC, "days.cal", None);
     let notes = desk.make(MAC, "notes.txt", Some("old"));
@@ -146,7 +146,7 @@ fn a_file_of_a_waiting_event_is_not_cleared() {
 /// The same, and the room is needed right after the photo was handed over, before
 /// anything mentions it. An app does the two one after the other.
 #[test]
-fn a_file_that_was_just_handed_over_is_not_cleared() {
+pub fn a_file_that_was_just_handed_over_is_not_cleared() {
     let mut desk = Desk::new();
     let calendar = desk.make(MAC, "days.cal", None);
     let notes = desk.make(MAC, "notes.txt", Some("old"));
@@ -301,7 +301,7 @@ fn rest(device: &Device) {
 /// another thread of the device hears of that. Only then the answer to Sam's
 /// change arrives. What Dana wrote is newer, and has to stay on the screen.
 #[test]
-fn a_late_answer_does_not_hide_what_is_newer() {
+pub fn a_late_answer_does_not_hide_what_is_newer() {
     let mut desk = Desk::new();
     let calendar = desk.make(MAC, "days.cal", None);
     desk.settle();

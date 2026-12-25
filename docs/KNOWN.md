@@ -219,6 +219,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
+- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.

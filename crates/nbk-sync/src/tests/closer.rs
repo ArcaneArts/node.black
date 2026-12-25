@@ -788,13 +788,13 @@ fn somebody_else_gets_nothing_and_changes_nothing() {
     assert!(read(&device).is_ok());
 }
 
-/// These tests are worth something only if they fail when it is wrong.
+/// Tests are worth something only if they fail when it is wrong.
 #[test]
-fn what_is_closed_is_noticed() {
+fn flaws_are_noticed_one_by_one() {
+    use super::attack;
     let closed = "puts a copy of something closed where others can open it";
-    let out = "shows everything to somebody who is signed out";
-    let other = "shows somebody what is not theirs";
-    let tests: [(&'static str, fn()); 6] = [
+    let only_copy = "clears what the server does not have";
+    let tests: [(&'static str, fn()); 9] = [
         (
             closed,
             a_second_version_of_something_closed_shows_it_to_nobody,
@@ -805,8 +805,23 @@ fn what_is_closed_is_noticed() {
         ),
         (closed, a_closed_folder_does_not_come_back_as_an_open_one),
         (closed, a_closed_folder_that_was_moved_out_is_not_copied),
-        (out, signed_out_shows_nothing_and_keeps_everything),
-        (other, somebody_else_gets_nothing_and_changes_nothing),
+        (
+            "shows everything to somebody who is signed out",
+            signed_out_shows_nothing_and_keeps_everything,
+        ),
+        (
+            "shows somebody what is not theirs",
+            somebody_else_gets_nothing_and_changes_nothing,
+        ),
+        (only_copy, attack::a_file_of_a_waiting_event_is_not_cleared),
+        (
+            only_copy,
+            attack::a_file_that_was_just_handed_over_is_not_cleared,
+        ),
+        (
+            "takes a late answer for the newest",
+            attack::a_late_answer_does_not_hide_what_is_newer,
+        ),
     ];
     for (at, (flaw, test)) in tests.into_iter().enumerate() {
         let done = std::panic::catch_unwind(|| with_flaw(Some(flaw), test));
