@@ -305,7 +305,10 @@ const CHECKS: Check[] = [
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');
-      await dialog(page).getByRole('button', { name: /Claude/ }).click();
+      await dialog(page).getByRole('button', { name: /Claude/ }).waitFor();
+      // On the word itself, which is where most people press.
+      const add = (await dialog(page).getByText('Add', { exact: true }).boundingBox())!;
+      await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
       await dialog(page).getByText('Whoever is Admin of Claude can connect AIs to it').waitFor();
       await dialog(page).getByRole('radio', { name: /Write/ }).click();
       await dialog(page).getByText('nbk share /projects/boathouse claude --as write').waitFor();
