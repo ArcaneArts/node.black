@@ -1155,6 +1155,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2477,6 +2497,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2748,6 +2779,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-import",
+ "nbk-jobs",
  "nbk-link",
  "nbk-mail",
  "nbk-mail-testserver",
@@ -2981,6 +3013,29 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-jobs"
+version = "0.0.0"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom 0.4.4",
+ "nbk-computer",
+ "nbk-core",
+ "nbk-dial",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "rusqlite",
  "serde",
  "serde_json",
  "sha2",
@@ -3318,8 +3373,10 @@ dependencies = [
  "async-trait",
  "futures-util",
  "getrandom 0.4.4",
+ "landlock",
  "nbk-link",
  "reqwest",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

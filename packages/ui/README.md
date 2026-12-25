@@ -28,6 +28,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | Messages between people | `Thread` with `Compose` in the `foot` |
 | A mail somebody writes | `Letter` |
 | Remarks about a thing | `Comments`, in the `panel` |
+| What a program printed | `Printed` |
 | Several fields to fill in | `Form` |
 | One setting that is on or off | `Switch` |
 | What a search found, with some of its text | `Found` |

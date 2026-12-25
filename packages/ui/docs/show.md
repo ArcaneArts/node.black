@@ -78,6 +78,14 @@ What stands in the text when the thing itself does not. `closed` is the same for
 <EmbedEmpty why="closed" />
 ```
 
+## Printed
+
+What a program printed, with its colors. It has a window of its own, stays at the end while more comes, and offers the way back there once somebody scrolled up. `before` is for saying that the beginning is missing. For a file with code use the editor.
+
+```tsx
+<Printed label="What the job printed" live text={'Compiling harbor v0.4.0\n\u001b[32m    Finished\u001b[0m in 12 s\n'} />
+```
+
 ## Checklist
 
 Things to tick off. For settings use `Switch`.

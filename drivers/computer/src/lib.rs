@@ -166,7 +166,10 @@ impl Driver for Computers {
                     ActionDef::new("set_tags", "Set tags").input(vec![tags().required()]),
                 ],
                 activity: vec![
-                    ActivityDef::new("joined", "let the computer in"),
+                    ActivityDef::new(
+                        "joined",
+                        "let the computer in, with a code from {joined_by}",
+                    ),
                     ActivityDef::new("cut_off", "cut the computer off"),
                     ActivityDef::new("tagged", "set its tags to {tags}"),
                     ActivityDef::new("untagged", "took all of its tags away"),

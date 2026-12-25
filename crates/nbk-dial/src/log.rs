@@ -71,12 +71,12 @@ impl Log {
         Ok(Self(Mutex::new(conn)))
     }
 
-    /// Writes down that something begins. Again with the same ID, nothing happens.
+    /// Writes down that something begins. Again with the same ID, it goes on.
     pub fn begin(&self, it: &Use) -> Result<()> {
         let who = serde_json::to_string(&it.who).map_err(wrong)?;
         let sql =
             "INSERT INTO uses (id, node, what, who, at, about) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-                   ON CONFLICT DO NOTHING";
+                   ON CONFLICT (id) DO UPDATE SET ended = NULL, how = NULL";
         let node = it.node.as_str();
         let done = hold(&self.0).execute(sql, params![it.id, node, it.what, who, it.at, it.about]);
         done.map(drop).map_err(wrong)

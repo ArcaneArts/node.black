@@ -617,6 +617,9 @@ export class Client {
       case 'program':
         for (const held of this.held.values()) if (held.op === 'programs' || held.op === 'uses') this.refresh(held, FAST);
         return;
+      case 'job':
+        for (const held of this.held.values()) if (held.op === 'jobs' || (held.op === 'get_job' && (held.input as { id: string }).id === event.id)) this.refresh(held, FAST);
+        return;
       case 'notice':
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;

@@ -3,7 +3,7 @@
 //! printed as it is.
 
 use crate::acts::level;
-use nbk_core::{Access, Description, Entry, Hit, Operation, Time, Who};
+use nbk_core::{Access, Description, Entry, Hit, Job, Operation, Time, Who};
 use nbk_driver::{ActionDef, FieldDef, Holds, Undo};
 use serde_json::Value;
 
@@ -126,6 +126,65 @@ pub fn entries(all: &[Entry]) -> String {
         ]
     });
     table(&rows.collect::<Vec<_>>())
+}
+
+/// Jobs, one in each line.
+pub fn jobs(all: &[Job]) -> String {
+    if all.is_empty() {
+        return "There are none.".into();
+    }
+    let rows = all.iter().map(|job| {
+        let on = job.turns.last().and_then(|turn| turn.computer.as_ref());
+        vec![
+            job.id.clone(),
+            crate::job::word(job).to_owned(),
+            time(job.asked),
+            who(&job.who),
+            on.map(|on| plain(&on.name)).unwrap_or_default(),
+            plain(&job.title),
+        ]
+    });
+    table(&rows.collect::<Vec<_>>())
+}
+
+/// Everything about one job.
+pub fn job(job: &Job) -> String {
+    let mut rows = vec![
+        vec!["job".to_owned(), job.id.clone()],
+        vec!["title".into(), plain(&job.title)],
+        vec!["state".into(), crate::job::word(job).into()],
+        vec!["for".into(), who(&job.who)],
+        vec!["started".into(), time(job.asked)],
+    ];
+    let mut add = |name: &str, value: Option<String>| {
+        if let Some(value) = value.filter(|value| !value.is_empty()) {
+            rows.push(vec![name.into(), plain(&value)]);
+        }
+    };
+    add("why", job.why.clone());
+    add("next try", job.due.map(time));
+    add("image", job.image.clone());
+    add("script", job.run.clone());
+    add("program", Some(job.args.join(" ")));
+    add("tags", Some(job.tags.join(", ")));
+    add("only on", job.computer.as_ref().map(|on| on.name.clone()));
+    add("secrets", Some(job.secrets.join(", ")));
+    let left: Vec<_> = job.left.iter().map(ToString::to_string).collect();
+    add("left", Some(left.join(", ")));
+    for turn in &job.turns {
+        let on = turn.computer.as_ref();
+        let on = on.map_or("a computer you cannot see".to_owned(), |on| on.name.clone());
+        let how = match (turn.code, &turn.why, turn.ended) {
+            (_, Some(why), _) => why.clone(),
+            (Some(code), None, _) => format!("ended with {code}"),
+            (None, None, None) => "running".into(),
+            (None, None, Some(_)) => "nobody knows how it ended".into(),
+        };
+        let name = if turn.refused { "refused" } else { "try" };
+        let line = format!("{name} {}, {}, {on}: {how}", turn.turn, time(turn.began));
+        rows.push(vec![String::new(), plain(&line)]);
+    }
+    table(&rows)
 }
 
 pub fn hits(all: &[Hit]) -> String {

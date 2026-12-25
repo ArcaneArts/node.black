@@ -42,7 +42,7 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
     nobody_is_forgotten(&save.outcome)?;
     let ran = ran(&save);
     let outcome = save.outcome;
-    let asked = outcome.wakes;
+    let (asked, jobs) = (outcome.wakes, outcome.jobs);
     let wakes = Wakes { ran, asked };
     for change in outcome.changes {
         saving.apply(change)?;
@@ -72,7 +72,7 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
     // revision, no history and no note. The first save always leaves one, so the
     // central database knows there is a file.
     let worth_a_note = changed
-        || !(lines.is_empty() && save.tell.is_empty() && wakes.is_empty())
+        || !(lines.is_empty() && save.tell.is_empty() && wakes.is_empty() && jobs.is_empty())
         || memo.is_some()
         || noted == 0;
     let note = worth_a_note.then(|| Note {
@@ -91,6 +91,7 @@ pub(super) fn save(conn: &Connection, save: Save) -> Result<(Saved, Option<Note>
         lines,
         tell: save.tell,
         wakes,
+        jobs,
     });
     if let Some(note) = &note {
         let sql = "UPDATE about SET rev = ?1, noted = ?2";

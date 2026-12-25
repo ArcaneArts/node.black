@@ -1,6 +1,7 @@
 //! Hearing from node files.
 
 use super::common::{Counted, Happened, changed_by, list, read_json, say, set_usage};
+use super::keep::ask_for_jobs;
 use super::point::note_points;
 use super::save::set_memo;
 use super::tell::{tell, wake};
@@ -87,6 +88,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
         say(conn, node, &note.by, note.lines)?;
         tell(conn, node, &note.by, &note.tell)?;
         wake(conn, node, &note.by, &note.wakes)?;
+        ask_for_jobs(conn, node, &note.by, &note.jobs)?;
         note_points(conn, node, &note.points)?;
         if let Some((runner, memo)) = &note.memo {
             set_memo(conn, node, runner, memo)?;

@@ -1,13 +1,11 @@
-//! The real server and real computers, as programs of their own on this one.
+//! Joining, coming back, and opening something at a computer.
 
-mod working;
-
+use crate::working::{self, Computer, House};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
-use working::{Computer, House};
 
 #[test]
 fn a_computer_joins_comes_back_and_is_cut_off() {

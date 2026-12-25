@@ -82,5 +82,6 @@ pub(super) fn untold(conn: &Connection, heard: Heard) -> Result<Option<Note>> {
         lines: Vec::new(),
         tell: Vec::new(),
         wakes: Wakes::default(),
+        jobs: vec![],
     }))
 }
