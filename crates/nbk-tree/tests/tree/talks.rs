@@ -135,6 +135,23 @@ async fn people_talk_about_a_file() {
     assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
 }
 
+/// A program can say a lot in one millisecond, and a clock can be put back.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_was_said_first_stays_first() {
+    let stage = office().await;
+    let at = "/work/plan.txt";
+    let first = say(&stage, &stage.dana, at, "0").await;
+    for n in 1..12 {
+        if n == 6 {
+            stage.wait(-60_000);
+        }
+        let ask = json!({ "ref": at, "text": n.to_string(), "thread": first["id"] });
+        stage.ok(&stage.dana, "comment", ask).await;
+    }
+    let expected: Vec<_> = (0..12).map(|n| format!("Dana: {n}")).collect();
+    assert_eq!(said(&stage, &stage.dana, at).await, [expected]);
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_emoji_counts_once_for_everybody() {
     let stage = office().await;
