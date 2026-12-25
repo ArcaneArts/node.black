@@ -85,7 +85,7 @@ export function useLines(): Lines {
       suggested: ({ ref, name, kind, user, above, marks }) => ({
         id: ref, name, marks,
         // Only what its look needs. Everything else is asked for when it opens.
-        ...(user ? { face: user.id, note: user.avatar ? 'Avatar' : 'Person', to: toRef(ref) } : {
+        ...(user ? { face: user.id, note: 'Avatar', to: toRef(ref) } : {
           ...leadOf({ ref, name, kind, above, level: 'read', holds_nodes: false, link: null } as Partial<Entry> as Entry), note: names(above), to: address({ ref: ref as Entry['ref'], name, kind, above }),
         }),
       }),

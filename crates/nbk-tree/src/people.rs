@@ -968,10 +968,9 @@ impl Inner {
             let mut all = account.connections.iter_mut();
             if let Some(left) = all.find(|other| other.id == one.id) {
                 left.on = false;
-                if to.is_some() {
-                    // Its name stays for history. The key belongs to the other one.
-                    left.key = String::new();
-                }
+                // Its name stays for history. The key belongs to the other one, or to
+                // nobody, so this one never comes back.
+                left.key = String::new();
             }
             Ok(())
         })?;
@@ -1508,7 +1507,7 @@ impl Inner {
             }
             // There is one at a time, and one that went elsewhere does not come back.
             if ask.on == Some(true) && (one.key.is_empty() || (is_mcp && another)) {
-                let why = "something else is connected over MCP, or this went to another avatar";
+                let why = "something else is connected over MCP, or this was taken off for good";
                 return Err(Error::refused(why));
             }
             // Whoever lets it back in answers for it from now on.

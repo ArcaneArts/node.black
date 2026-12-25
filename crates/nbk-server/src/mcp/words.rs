@@ -26,17 +26,16 @@ const SINCE_1973: i64 = 100_000_000_000;
 /// What an AI hears before anything else.
 pub(super) fn instructions(me: &Me) -> String {
     let user = &me.user;
-    let who = format!(
-        "You are {}. You can do here what {} can.",
-        user.name, user.name
-    );
+    let name = &user.name;
     let who = match user.person {
         true => format!(
-            "{who} A person signs in as {} as well, and what you do stands in the history as \
-             theirs. So do nothing in their name that they would not expect.",
-            user.name
+            "You work as {name}, and can do here what {name} can. A person signs in as {name} as \
+             well, and what you do stands in the history as theirs. So do nothing in their name \
+             that they would not expect.",
         ),
-        false => who,
+        false => format!(
+            "You are {name}. You can open your own folder, and what has been shared with you.",
+        ),
     };
     format!(
         "This is node.black, where an organization keeps its files and everything else it works \

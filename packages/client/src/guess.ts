@@ -57,7 +57,7 @@ export function newEntry({ in: into, id, name, kind, text }: Input<'create'>, kn
   if (!id || !to.startsWith('node:')) return null;
   // The folder itself may never have been asked for, only what is in it.
   const folder = known.entry(to) ?? { ref: to as Entry['ref'], name: '', above: [], level: 'write' as const };
-  const who = { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null };
+  const who = { user: { id: known.me, name: known.entry(known.me)?.name ?? '' }, through: null, really: null };
   const bytes = text === undefined || text === null ? null : new TextEncoder().encode(text).length;
   return {
     ref: `node:${id}`, name, kind: kind ?? 'file', above: [...folder.above, { ref: folder.ref, name: folder.name }], level: folder.level, holds_nodes: kind === 'folder', bytes, total: bytes,
@@ -184,7 +184,7 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       // Several comments may be waiting offline. Each needs a stable key
       // while the server's thread and remark IDs are still unknown.
       const id = `pending-${request}`;
-      const remark = { id, who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
+      const remark = { id, who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '' }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
       return only((op, input, answer) => {
         if (op !== 'comments' || at(String(input.ref)) !== at(ref)) return answer;
         const page = answer as Page<Thread>;

@@ -22,9 +22,10 @@ test('the map has the own folder first, what is closed last, and no other people
   assert.deepEqual(shut.children[0], { id: 'sam', name: "Sam's own folder", shut: true, children: [] });
 });
 
-test('an AI has at most what its person has, and never Admin', () => {
+test('a key has at most what its avatar has', () => {
   const all = { level: 'write' as const, only: null };
   assert.equal(throughLimits('admin', all, map, 'scans'), 'write');
+  assert.equal(throughLimits('admin', { level: 'admin', only: null }, map, 'scans'), 'admin');
   assert.equal(throughLimits('read', all, map, 'scans'), 'read');
   assert.equal(throughLimits(null, all, map, 'legal'), null);
   const one = { level: 'read' as const, only: ['api'] };

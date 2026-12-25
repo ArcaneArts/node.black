@@ -2,7 +2,7 @@
 // operations, because whoever is at the door is nobody yet. There are no
 // passwords.
 
-import type { Connection, Level, Ref, User } from './generated.ts';
+import type { Connection, User } from './generated.ts';
 import { ask, type HttpOptions } from './http.ts';
 import { Problem } from './wire.ts';
 
@@ -68,11 +68,9 @@ export interface Asked {
 /** A program that sent somebody here, so that they let it in. */
 export interface Asking {
   /** `device` is an app of ours. It signs in as them. */
-  kind: 'ai' | 'device';
+  kind: 'mcp' | 'device';
   /** What it calls itself. Anybody can write any name there. */
   app: string;
-  /** The avatar it wants to be, by the name of its folder, and not the person. */
-  avatar: string | null;
   /** Who gets the answer. Null for a program on this computer or phone. */
   goes_to: string | null;
 }
@@ -165,7 +163,7 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
     asking: (id: string) => step<Asking>('connect_request', { id }),
     /** Lets it in. Go to the address in the answer then: the program waits there.
      * An app of ours needs no limits, because it is the person. */
-    letIn: (id: string, limits: { name?: string; level?: Level; only?: readonly Ref[] | null } = {}) => step<{ go: string }>('connect_answer', { id, yes: true, ...limits }),
+    letIn: (id: string, as: { avatar?: string; name?: string } = {}) => step<{ go: string }>('connect_answer', { id, yes: true, ...as }),
     /** Does not. The program hears that too. */
     turnAway: (id: string) => step<{ go: string }>('connect_answer', { id, yes: false }),
     /** Ends this session, on the server as well. */

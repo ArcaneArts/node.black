@@ -48,9 +48,9 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (r
   const folder = !node ? '/' : parent && hasPath(parent) ? pathOf(parent) : null;
   return {
     find: async (query, want) => {
-      if (want === 'people') return (await client.ask('avatars', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.avatar ? 'AI' : one.handle, person: true }));
+      if (want === 'people') return (await client.ask('avatars', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.handle, person: true }));
       const found = (await client.ask('suggest', { text: query, limit: 8 }).catch(() => [])).map((one) => (one.user
-        ? { address: `node:${one.user.id}`, name: one.name, about: one.user.avatar ? 'AI' : 'Person', person: true }
+        ? { address: `node:${one.user.id}`, name: one.name, about: 'Avatar', person: true }
         : { address: one.ref, name: titleOf(one.name), about: one.above.map((each) => each.name).join(' / ') }));
       // A link can come before what it leads to.
       const name = query.trim();

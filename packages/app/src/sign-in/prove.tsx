@@ -1,7 +1,7 @@
 // "Is it still you?" Before somebody changes how they sign in, or opens what is
 // kept behind this, the server wants a passkey or a code once more.
 
-import { type AboutServer, Problem, type Ways } from '@node-black/client';
+import { type AboutServer, Problem, type Ways, type Wire } from '@node-black/client';
 import { Act, Dialog, Form, Loading, show, Strip } from '@node-black/ui';
 import { Fingerprint, KeyRound, Smartphone, StickyNote } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -17,10 +17,29 @@ export async function proven<T>(auth: Auth, does: () => Promise<T>): Promise<T |
   } catch (e) {
     if (!(e instanceof Problem && e.prove)) throw e;
   }
-  const isThem = await new Promise<boolean>((answer) => {
+  return (await isThem(auth)) ? does() : null;
+}
+
+/** The same for every operation, so that no screen has to think of it. */
+export function withProof(wire: Wire, auth: Auth): Wire {
+  const run: Wire['run'] = async (op, input, options) => {
+    try {
+      return await wire.run(op, input, options);
+    } catch (e) {
+      if (!(e instanceof Problem && e.prove) || !(await isThem(auth))) throw e;
+      return wire.run(op, input, options);
+    }
+  };
+  return Object.assign(Object.create(wire) as Wire, { run });
+}
+
+let asking: Promise<boolean> | undefined;
+/** Asks once, however many things want to know. */
+function isThem(auth: Auth): Promise<boolean> {
+  asking ??= new Promise<boolean>((answer) => {
     show((close) => <Prove auth={auth} onClose={(yes) => { close(); answer(yes); }} />);
-  });
-  return isThem ? does() : null;
+  }).finally(() => { asking = undefined; });
+  return asking;
 }
 
 type How = 'app' | 'code' | 'beside';

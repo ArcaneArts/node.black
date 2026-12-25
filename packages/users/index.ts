@@ -11,7 +11,7 @@ export default driver({
     user: {
       icon: UserRound,
       open: true,
-      adds: { label: 'Person or AI', in: 'users', does: () => { void import('./src/invite.tsx').then(({ Invite }) => show((close) => createElement(Invite, { onClose: close }))); } },
+      adds: { label: 'Avatar', in: 'users', does: () => { void import('./src/invite.tsx').then(({ Invite }) => show((close) => createElement(Invite, { onClose: close }))); } },
       lead: (node) => ({ face: nodeOf(node.ref) }),
       look: () => import('./src/look.tsx'),
       screen: () => import('./src/user.tsx'),

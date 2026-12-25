@@ -19,7 +19,7 @@ type Here = { is: 'asking' } | { is: 'out'; why?: string } | { is: 'in'; me: str
 
 /** What goes on after signing in, for a page that somebody was sent to. */
 const WHY: Readonly<Record<string, string>> = {
-  connect: 'A program wants to use your account. Sign in to see which one, and to decide.',
+  connect: 'A program wants to be let in. Sign in to see which one, and to decide.',
   'let-in': 'A device beside you wants to sign in. Sign in here first, and then decide.',
 };
 

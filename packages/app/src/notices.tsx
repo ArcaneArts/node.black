@@ -54,7 +54,7 @@ export function Notices() {
     if (!one.seen) see([one.id]);
     if (one.file) return void show((close) => <Brought notice={one} onClose={close} />);
     if (!one.ref) return;
-    // What a program on your own account may do is on your own page.
+    // What a program of your own may do is on your own page.
     if (one.what === 'asked' && me && one.who?.user?.id === me.user.id) return go(toRef(`node:${me.user.id}`));
     // Whoever is asked for access wants to give it, and not only to look.
     if (one.what === 'asked') return go(`${toRef(one.ref)}?share=${one.ref}`);
@@ -150,7 +150,7 @@ const AT = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:0
 
 function Hours({ settings }: { settings: NoticeSettings }) {
   const act = useDo();
-  // The screen knows one span. Several can be set by an app or an AI.
+  // The screen knows one span. Several can be set by an app or a program.
   const [hours] = settings.hours;
   const when = hours && (Object.keys(DAYS) as (keyof typeof DAYS)[]).find((one) => DAYS[one].length === hours.days.length && DAYS[one].every((day) => hours.days.includes(day)));
   const from = hours ? AT[Math.floor(hours.from / 60)] : undefined;

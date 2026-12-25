@@ -151,12 +151,23 @@ export const CASES: readonly Case[] = [
   { id: 'user-connect-address', to: '/at/avatars/sam', then: async (page) => { await page.getByRole('button', { name: 'Connect an AI' }).click(); } },
   { id: 'user-connect', to: '/at/avatars/sam', then: async (page) => {
     await page.getByRole('button', { name: 'Connect an AI' }).click();
-    await page.getByRole('button', { name: 'Make a key instead' }).click();
+    await page.getByRole('button', { name: 'A key for a script' }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill('backup script');
     await page.getByRole('dialog').getByRole('treeitem', { name: /^api/ }).click();
   } },
   { id: 'user-narrow', to: '/at/avatars/sam?through=editor' },
-  { id: 'user-idle', to: '/at/avatars/sam?through=phone-ai' },
+  { id: 'user-idle', to: '/at/avatars/sam?through=frame' },
+  { id: 'user-move', to: '/at/avatars/sam', then: async (page, phone) => {
+    if (phone) await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
+    await page.getByRole('button', { name: 'More for An AI, over MCP' }).click();
+    await page.getByRole('menuitem', { name: 'Move to another avatar' }).click();
+  } },
+  { id: 'user-off', to: '/at/avatars/sam', then: async (page, phone) => {
+    if (phone) await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
+    await page.getByRole('button', { name: 'More for A person' }).click();
+    await page.getByRole('menuitem', { name: 'Take off' }).click();
+  } },
+  { id: 'connect', to: '/connect?request=claude&me=dana', then: async (page) => { await page.getByRole('radio', { name: /Dana/ }).click(); } },
   { id: 'user-undone', to: '/at/avatars/sam', then: async (page) => {
     await page.getByRole('button', { name: /^Undo all since/ }).click();
     await page.getByRole('button', { name: 'Put it all back' }).scrollIntoViewIfNeeded();
@@ -226,7 +237,14 @@ export const CASES: readonly Case[] = [
   { id: 'let-in', to: '/let-in?code=K7QF-93MD' },
   { id: 'user-invite', to: '/at/avatars?me=dana', then: async (page) => {
     await page.getByRole('button', { name: 'Add', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Person or AI' }).click();
+    await page.getByRole('menuitem', { name: 'Avatar' }).click();
+  } },
+  { id: 'user-made', to: '/at/avatars?me=dana', then: async (page) => {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Avatar' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill('Mika Holm');
+    await page.getByRole('button', { name: 'Make it' }).click();
+    await page.getByText(/\/mcp$/).waitFor();
   } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },

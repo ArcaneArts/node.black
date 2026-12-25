@@ -65,7 +65,7 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
   const { ago } = useWords();
   const { items: users } = useList('avatars', {});
   const [text, setText] = useState('');
-  const [adding, setAdding] = useState<{ user: Pick<User, 'id' | 'name' | 'avatar'>; level: Level } | null>(null);
+  const [adding, setAdding] = useState<{ user: Pick<User, 'id' | 'name'>; level: Level } | null>(null);
   const edits = admin && online;
   const open = useMemo(() => new Set(access.users.map((one) => one.user.id)), [access]);
   const like = text.trim().toLowerCase();
@@ -86,13 +86,13 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
     id: one.user.id, face: one.user.id, name: one.user.name, aside: one.user.id === me ? 'You' : undefined, has: one,
     note: one.owner ? `This is ${one.user.id === me ? 'your' : 'their'} own folder` : [
       one.here?.until ? `Ends ${ago(one.here.until)}` : one.here?.only_here ? 'Only this folder' : from,
-      one.connects.length > 0 && `${listed(one.connects.map((each) => each.name), { most: 2 })} can connect AIs`,
+      one.connects.length > 0 && `${listed(one.connects.map((each) => each.name), { most: 2 })} ${one.connects.length === 1 ? 'looks' : 'look'} after it`,
     ].filter(Boolean).join(' · ') || undefined,
     end: LEVEL[one.level],
   });
   // Admins first, then whatever is unusual, because a long list only shows its
   // first few.
-  const weigh = (one: Has) => (one.owner ? 9 : one.level === 'admin' ? 8 : RANK[one.level] + (one.here?.until || one.here?.only_here || one.user.avatar ? 4 : 0));
+  const weigh = (one: Has) => (one.owner ? 9 : one.level === 'admin' ? 8 : RANK[one.level] + (one.here?.until || one.here?.only_here || one.connects.length > 0 ? 4 : 0));
   const shown = access.users.filter((one) => fits(one.user.name)).toSorted((a, b) => weigh(b) - weigh(a) || a.user.name.localeCompare(b.user.name));
   const here = shown.filter((one) => one.owner || (one.here && (!one.above || RANK[one.here.level] >= RANK[one.above.share.level])));
   const above = shown.filter((one) => !here.includes(one));
@@ -123,7 +123,7 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
       )}
       {others.length > 0 && (
         <Section title="Not here yet" quiet>
-          <List label="Not here yet" few={6} rows={others.map((one): Row => ({ id: one.id, face: one.id, name: one.name, note: one.state === 'off' ? 'Their account is turned off' : access.kept_out.some((out) => out.user.id === one.id) ? 'Kept out, since this has its own list' : undefined, dim: one.state === 'off', end: one.state === 'off' ? undefined : 'Add' }))} onOpen={(row) => { const user = users.find((one) => one.id === row.id); if (user && user.state !== 'off') setAdding({ user, level: 'read' }); }} />
+          <List label="Not here yet" few={6} rows={others.map((one): Row => ({ id: one.id, face: one.id, name: one.name, note: one.state === 'off' ? 'Turned off' : access.kept_out.some((out) => out.user.id === one.id) ? 'Kept out, since this has its own list' : undefined, dim: one.state === 'off', end: one.state === 'off' ? undefined : 'Add' }))} onOpen={(row) => { const user = users.find((one) => one.id === row.id); if (user && user.state !== 'off') setAdding({ user, level: 'read' }); }} />
         </Section>
       )}
       {here.length > 0 && <Section {...(node.ref !== TOP && { title: like ? 'Can open it' : 'Added here' })} quiet>{people(here.map((one) => rowOf(one)), 'Added here')}</Section>}
@@ -144,7 +144,7 @@ function Panel({ node, access, me, admin, person, onEdit, onDid }: {
           <List label="Kept out" rows={access.kept_out.map((one): Row => ({ id: one.user.id, face: one.user.id, name: one.user.name, dim: true, note: `${LEVEL[one.level]} on ${one.above?.from?.name ?? 'a folder above'} stops here`, end: 'Add' }))} onOpen={(row) => { const one = access.kept_out.find((each) => each.user.id === row.id); if (one) setAdding({ user: one.user, level: one.level }); }} />
         </Section>
       )}
-      {like && shown.length + others.length === 0 && <Text quiet>Nobody here is called "{text.trim()}". Whoever manages users can invite someone new.</Text>}
+      {like && shown.length + others.length === 0 && <Text quiet>Nobody here is called "{text.trim()}". Whoever manages avatars can invite someone new.</Text>}
     </>
   );
   // Keep expanded lists and the search field intact while editing on a phone.
@@ -169,16 +169,15 @@ function Asking({ node, access, me }: { node: Entry; access: Access; me: string 
   );
 }
 
-/** Whoever can connect an AI to an avatar sees what it sees. */
-function Connects({ has, node, open }: { has: Pick<Has, 'user'> & { connects: Has['connects'] | undefined }; node: Entry; open: ReadonlySet<string> }) {
-  if (!has.user.avatar) return null;
-  // Not being told who is no reason to say that nobody can.
-  if (!has.connects) return <Strip tone="attention">Whoever is Admin of {has.user.name} can connect AIs to it, and see whatever it sees.</Strip>;
+/** Nobody signs in to this avatar. So whoever looks after it can connect to it, and
+ * sees what it sees. */
+function Connects({ has, node, open }: { has: Pick<Has, 'user' | 'connects'>; node: Entry; open: ReadonlySet<string> }) {
   const all = has.connects.map((one) => one.name);
-  const fresh = letIn(has as Has, open);
+  if (all.length === 0) return null;
+  const fresh = letIn(has, open);
   return (
     <Strip tone={fresh.length > 0 ? 'attention' : 'quiet'} who={has.connects.map((one) => one.id)}>
-      {all.length > 0 ? `${listed(all, { most: 3 })} can connect AIs to ${has.user.name}, and see whatever it sees.` : `Nobody can connect an AI to ${has.user.name} yet.`}
+      {`${listed(all, { most: 3 })} ${all.length === 1 ? 'looks' : 'look'} after ${has.user.name}, and can see whatever it sees.`}
       {fresh.length > 0 &&  <Strong>{listed(fresh, { most: 3 })} cannot open {called(node)} without it.</Strong>}
     </Strip>
   );
@@ -222,7 +221,7 @@ function Card({ node, has, me, admins, open, onGive }: { node: Entry; has: Has; 
       {has.here && (
         <>
           <Command node={node} user={has.user.id} share={share} />
-          <ActRow><Go quiet to={`/node/${has.user.id}`}>{has.user.avatar ? `See what ${has.user.name} can reach` : `Open ${has.user.name}'s page`}</Go><Act do={{ label: from ? `Back to ${LEVEL[from.share.level]} from ${from.from?.name ?? 'above'}` : has.user.id === me ? 'Leave' : 'Remove', not: () => (last ? 'Nobody else is Admin here' : undefined), does: () => onGive(null) }} /></ActRow>
+          <ActRow><Go quiet to={`/node/${has.user.id}`}>{`Open ${has.user.name}'s page`}</Go><Act do={{ label: from ? `Back to ${LEVEL[from.share.level]} from ${from.from?.name ?? 'above'}` : has.user.id === me ? 'Leave' : 'Remove', not: () => (last ? 'Nobody else is Admin here' : undefined), does: () => onGive(null) }} /></ActRow>
         </>
       )}
     </>
@@ -232,16 +231,15 @@ function Card({ node, has, me, admins, open, onGive }: { node: Entry; has: Has; 
 /** Someone new. Nothing is shared until the button is pressed. */
 function Adding({ node, user, start, open, onCancel, onShare }: {
   node: Entry;
-  user: Pick<User, 'id' | 'name' | 'avatar'>;
+  user: Pick<User, 'id' | 'name'>;
   start: Level;
   open: ReadonlySet<string>;
   onCancel: () => void;
   onShare: (share: Share) => void;
 }) {
   const [share, setShare] = useState<Share>({ level: start, only_here: false, until: null });
-  // Who can connect an AI to an avatar is on the avatar's own list.
-  const { data } = useAsk('get_access', user.avatar ? { ref: `node:${user.id}` } : null);
-  const has = { user, connects: data?.users.filter((one) => one.level === 'admin').map((one) => one.user) };
+  const { items: users } = useList('avatars', {});
+  const has = { user, connects: users.find((one) => one.id === user.id)?.connects ?? [] };
   return (
     <>
       <Heading lead={{ face: user.id }} name={user.name}>Cannot open {called(node)} yet</Heading>

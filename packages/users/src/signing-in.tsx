@@ -52,14 +52,14 @@ function WaysIn({ auth, handle, signedOut }: { auth: Auth; handle: string; signe
     { id: 'way.change', label: 'Use another app', icon: KeyRound, fits: (on) => on.id === APP, not, does: addApp },
     {
       id: 'way.remove', label: 'Remove', fits: isWay, not: () => not() ?? (last ? 'This is your only way in' : undefined),
-      does: (on) => (on.id === APP ? change(() => auth.removeAuthenticator(), 'The app no longer opens your account') : change(() => auth.removePasskey(on.id), `${on.name} no longer opens your account`)),
+      does: (on) => (on.id === APP ? change(() => auth.removeAuthenticator(), 'The app does not let you in any more') : change(() => auth.removePasskey(on.id), `${on.name} does not let you in any more`)),
     },
   ];
   return (
     <Section title="Signing in">
       <List label="Ways to sign in" rows={rows} acts={acts} />
       <ActRow>
-        {auth.passkeysWork() && <Act do={{ label: 'Add a passkey', icon: Plus, not, does: () => change(async () => { await auth.addPasskey(); }, 'This device can open your account now') }} />}
+        {auth.passkeysWork() && <Act do={{ label: 'Add a passkey', icon: Plus, not, does: () => change(async () => { await auth.addPasskey(); }, 'This device lets you in now') }} />}
         {!ways.authenticator && <Act do={{ label: 'Add an authenticator app', icon: KeyRound, not, does: addApp }} />}
         <Act do={{ label: 'Let a device in', icon: Smartphone, not, does: () => { show((close) => <TypeCode onClose={close} />); } }} />
         <Act do={{ label: 'Sign out everywhere else', not, does: () => change(() => auth.signOutOthers(), 'Every other browser and device is signed out') }} />
@@ -72,7 +72,7 @@ function WaysIn({ auth, handle, signedOut }: { auth: Auth; handle: string; signe
 function NewApp({ auth, has, onClose, onDone }: { auth: Auth; has: boolean; onClose: () => void; onDone: () => void }) {
   return (
     <Dialog title={has ? 'Another authenticator app' : 'Add an authenticator app'} stays onClose={onClose}>
-      <AddApp auth={auth} onCancel={onClose} onAdded={() => { say(has ? 'Only the new app works now' : 'The app opens your account now'); onDone(); onClose(); }} />
+      <AddApp auth={auth} onCancel={onClose} onAdded={() => { say(has ? 'Only the new app works now' : 'The app lets you in now'); onDone(); onClose(); }} />
     </Dialog>
   );
 }

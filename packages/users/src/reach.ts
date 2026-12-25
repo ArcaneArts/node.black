@@ -1,4 +1,4 @@
-// What an account, or an AI that acts as one, can reach. The map, the sentences
+// What an avatar, or a key of it, can reach. The map, the sentences
 // and choosing folders all read this. It knows nothing about the screen.
 
 import type { Access, Entry, Level, Limits, Opened } from '@node-black/client';
@@ -12,7 +12,7 @@ export interface Spot {
   children: Spot[];
   /** Whoever is looking cannot open it, so nothing in it is told. */
   shut?: true;
-  /** The account cannot get in, whatever it is given. */
+  /** The avatar cannot get in, whatever it is given. */
   closed?: true;
   /** How many beside it are not shown. */
   more?: number;
@@ -33,7 +33,7 @@ const DEEP = 3;
 const WIDE = 12;
 const order = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
-/** A map from every folder somebody can see. `own` is the account's own folder,
+/** A map from every folder somebody can see. `own` is the avatar's own folder,
  * which comes first because it is the most private. */
 export function mapOf({ top, folders, own, users }: { top: { id: string; name: string }; folders: readonly Entry[]; own: { id: string; name: string; open: boolean } | null; users: string }): Spot {
   const inside = new Map<string, Entry[]>();
@@ -74,7 +74,7 @@ export function wayTo(map: Spot, id: string): Spot[] {
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
-/** What the list of a folder says about one account. */
+/** What the list of a folder says about one avatar. */
 export function hasIn(access: Access | undefined, user: string): Has {
   const found = access?.users.find((one) => one.user.id === user);
   const inside = new Set(access?.users.map((one) => one.user.id));
@@ -86,12 +86,10 @@ export function hasIn(access: Access | undefined, user: string): Has {
   };
 }
 
-/** An AI on somebody's account has at most what they have, in the folders it
- * was given, and never decides who gets in. */
+/** A key has at most what its avatar has, in the folders it was given. */
 export function throughLimits(own: Level | null, limits: Limits, map: Spot, id: string): Level | null {
   if (!own || (limits.only !== null && !covers(limits.only, map, id))) return null;
-  const least = RANK[own] < RANK[limits.level] ? own : limits.level;
-  return least === 'admin' ? 'write' : least;
+  return RANK[own] < RANK[limits.level] ? own : limits.level;
 }
 
 export const covers = (only: readonly string[], map: Spot, id: string): boolean => wayTo(map, id).some((one) => only.includes(one.id));
@@ -154,7 +152,7 @@ export function keptOut(spot: Spot, reaches: (id: string) => boolean): Spot[] {
   return spot.children.flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
 }
 
-/** What was given to an account, sorted for one sentence. A folder is named only
+/** What was given to an avatar, sorted for one sentence. A folder is named only
  * if it says more than the folder around it already did. */
 export function toSay(given: readonly Spot[], map: Spot, has: (id: string) => Pick<Has, 'level' | 'given'>): { change: Spot[]; open: Spot[]; only: Spot[]; decide: Spot[] } {
   const around = (spot: Spot) => {

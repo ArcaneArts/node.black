@@ -161,7 +161,7 @@ async function openings(who: Person, large: Large, size: Record<keyof Large, str
   const open = (what: string, size: string, run: Measure['run'], more: Partial<Measure> = {}) => measure({ what, size, limit: 'open', who, run, cold: true, ...more });
 
   await open('Start the web app', 'all of it', async (me) => {
-    await me.screen([['me'], ['users'], ['kinds'], ['find', { kind: 'inbox' }], ['find', { kind: 'channel' }], ['find', { kind: 'direct' }]]);
+    await me.screen([['me'], ['avatars'], ['kinds'], ['find', { kind: 'inbox' }], ['find', { kind: 'channel' }], ['find', { kind: 'direct' }]]);
   });
   await open('Open a folder, first page as a list', size.files, (me) => me.ask('list', { ref: large.files }));
   await open('Open a folder, everything on its screen', size.files, (me) => openFolder(me, large.files));
@@ -226,7 +226,7 @@ async function openings(who: Person, large: Large, size: Record<keyof Large, str
  * that happens is none of their business, and has to be passed over. */
 async function outside(noor: Person): Promise<void> {
   const open = (what: string, size: string, run: Measure['run'], more: Partial<Measure> = {}) => measure({ what, size, limit: 'open', who: noor, run, cold: true, times: 20, ...more });
-  await open('Start the web app', 'all of it', (me) => me.screen([['me'], ['users'], ['kinds'], ['find', { kind: 'inbox' }], ['find', { kind: 'channel' }], ['find', { kind: 'direct' }]]));
+  await open('Start the web app', 'all of it', (me) => me.screen([['me'], ['avatars'], ['kinds'], ['find', { kind: 'inbox' }], ['find', { kind: 'channel' }], ['find', { kind: 'direct' }]]));
   await open('Open what was shared with me', 'one folder', (me) => me.ask('shared', {}));
   await open('Open the activity of everything', 'the newest 30', (me) => me.ask('activity', { limit: 30 }));
   await open('Open the notices', 'the newest 100', (me) => me.ask('notices', { limit: 100 }));
@@ -466,7 +466,7 @@ async function main(): Promise<void> {
   const { items: users } = await dana.ask('avatars', { limit: 1000 });
   const known = ['dana', 'sam', 'lee', 'mika', 'ines', 'jo', 'noor', 'vera'];
   const people: Person[] = [];
-  for (const user of users.filter((one: Answer) => !one.avatar && !known.includes(one.handle))) people.push(await enter(user.handle));
+  for (const user of users.filter((one: Answer) => one.person && !known.includes(one.handle))) people.push(await enter(user.handle));
   const large = await find(dana);
   const size = await counts(dana, large);
   say(JSON.stringify(size));

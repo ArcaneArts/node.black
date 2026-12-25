@@ -40,10 +40,9 @@ const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
 
 const ASKING: Readonly<Record<string, Asking>> = {
-  claude: { kind: 'ai', app: 'Claude', avatar: null, goes_to: 'ai.example' },
-  'claude-here': { kind: 'ai', app: 'Claude Code', avatar: null, goes_to: null },
-  'as-claude': { kind: 'ai', app: 'Claude', avatar: 'claude', goes_to: 'ai.example' },
-  phone: { kind: 'device', app: 'Phone of Sam', avatar: null, goes_to: null },
+  claude: { kind: 'mcp', app: 'Claude', goes_to: 'ai.example' },
+  'claude-here': { kind: 'mcp', app: 'Claude Code', goes_to: null },
+  phone: { kind: 'device', app: 'Phone of Sam', goes_to: null },
 };
 const tooOld = (): never => { throw new Problem({ error: 'refused', why: 'this request is too old. Start again in the program that wants to connect' }); };
 /** Where the program would wait. Here it is only a picture, so nothing leaves. */
@@ -66,11 +65,11 @@ function auth(): Auth {
   let proven = false;
   let fresh = asked.has('new');
   const named = !asked.has('number');
-  const lee = { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
+  const lee = { id: 'lee', handle: 'lee', name: 'Lee', person: false, mcp: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
   const enter = async (id: string): Promise<SignedIn> => {
     played.as(id);
     isOut = false;
-    return { user: (await played.run('me', {})).user, connection: { id: 'here', name: 'This browser', kind: 'browser', user: { id, name: id, avatar: false }, made: THEN, made_by: { id, name: id, avatar: false }, used: THEN, until: null, on: true, limits: { level: 'admin', only: null } } };
+    return { user: (await played.run('me', {})).user, connection: { id: 'here', name: 'This browser', kind: 'browser', user: { id, name: id }, made: THEN, made_by: { id, name: id }, used: THEN, until: null, on: true, limits: { level: 'admin', only: null } } };
   };
   const refuse = (why: string): never => { throw new Problem({ error: 'refused', why }); };
   const sure = () => { if (!proven) throw new Problem({ error: 'refused', why: 'show that it is you first' }, undefined, true); };
@@ -99,15 +98,14 @@ function auth(): Auth {
     removeAuthenticator: async () => { sure(); ways = { ...ways, authenticator: null }; },
     newCodes: async () => { sure(); ways = { ...ways, codes: 10 }; return { codes: CODES }; },
     signOutOthers: async () => { sure(); },
-    // `?request=claude` is an AI, `claude-here` one on this device, `as-claude` one
-    // that wants to be the avatar, and `phone` an app of ours.
+    // `?request=claude` is an AI, `claude-here` one on this device, and `phone` an app
+    // of ours.
     asking: async (id) => ASKING[id] ?? tooOld(),
-    letIn: async (id, limits = {}) => {
+    letIn: async (id, { avatar, name } = {}) => {
       sure();
-      const { kind, app, avatar } = ASKING[id] ?? tooOld();
-      const { name = app, level = 'read', only = null } = limits;
-      if (kind === 'ai') await played.run('connect', { user: avatar, name, kind, level, only: only && [...only] });
-      return back({ code: 'made-up', name, ...(kind === 'ai' && { level, only: only?.join(' ') ?? 'everything' }) });
+      const { kind, app } = ASKING[id] ?? tooOld();
+      if (kind === 'mcp') await played.run('connect', { user: avatar, name: name ?? app, kind });
+      return back({ code: 'made-up', name: name ?? app, ...(avatar && { avatar }) });
     },
     turnAway: async () => back({ error: 'access_denied' }),
     signOut: async () => { isOut = true; },

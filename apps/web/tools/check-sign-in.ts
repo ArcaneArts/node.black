@@ -109,10 +109,10 @@ export const SIGN_IN: Check[] = [
       await dialog.getByRole('button', { name: 'Use my authenticator app' }).click();
       await dialog.getByRole('textbox', { name: 'Code from your authenticator app' }).fill('123456');
       await dialog.getByRole('button', { name: 'It is me' }).click();
-      await page.getByText('Phone no longer opens your account').waitFor();
+      await page.getByText('Phone does not let you in any more').waitFor();
       await page.getByRole('button', { name: 'More for MacBook' }).last().click();
       await page.getByRole('menuitem', { name: 'Remove' }).click();
-      await page.getByText('MacBook no longer opens your account').waitFor();
+      await page.getByText('MacBook does not let you in any more').waitFor();
       // The app is the last one, and codes run out.
       await page.getByRole('button', { name: 'More for Authenticator app' }).last().click();
       const remove = page.getByRole('menuitem', { name: 'Remove' });
@@ -146,22 +146,37 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
-    name: 'sign in: who manages users makes a person a link, and an AI an address', at: '/at/avatars?me=dana', on: desktop,
+    name: 'sign in: an avatar is made first, and then a person gets a link', at: '/at/avatars?me=dana', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Add', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Person or AI' }).click();
+      await page.getByRole('menuitem', { name: 'Avatar' }).click();
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('textbox', { name: 'Name' }).fill('Mika Holm');
+      await dialog.getByRole('button', { name: 'Make it' }).click();
+      await dialog.getByText(/\/mcp$/).waitFor();
       await dialog.getByRole('button', { name: 'Make a link' }).click();
       await dialog.getByText(/\/invite\/[a-z0-9-]+$/).waitFor();
       await dialog.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('heading', { name: 'mika-holm', level: 1 }).waitFor();
+      await page.getByText('Nobody comes in as Mika Holm yet.').waitFor();
     },
   },
   {
-    name: 'let in: an AI gets the folders somebody picks, after they showed that it is them', at: '/connect?request=claude&out', on: { ...desktop, reducedMotion: 'reduce' },
+    name: 'sign in: anybody makes an avatar, and only somebody who manages them lets a person in', at: '/at/avatars?me=lee', on: desktop,
     async run(page) {
-      await page.getByText('A program wants to use your account.').waitFor();
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Avatar' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('Helper');
+      await dialog.getByRole('button', { name: 'Make it' }).click();
+      await dialog.getByText(/\/mcp$/).waitFor();
+      must(await dialog.getByRole('button', { name: 'Make a link' }).isDisabled(), 'Lee can ask for what the server would refuse');
+    },
+  },
+  {
+    name: 'let in: an AI becomes the avatar somebody picks, after they showed that it is them', at: '/connect?request=claude&out', on: { ...desktop, reducedMotion: 'reduce' },
+    async run(page) {
+      await page.getByText('A program wants to be let in.').waitFor();
       await page.getByRole('button', { name: 'Use a passkey' }).click();
       await page.getByRole('heading', { name: 'Let Claude in?' }).waitFor();
       await page.getByText('ai.example', { exact: true }).waitFor();
@@ -169,14 +184,23 @@ export const SIGN_IN: Check[] = [
       const go = page.getByRole('button', { name: 'Let it in' });
       const [yes, not, height] = [await go.boundingBox(), await page.getByRole('button', { name: 'No', exact: true }).boundingBox(), page.viewportSize()?.height ?? 0];
       must(yes !== null && not !== null && yes.y + yes.height <= height && not.y === yes.y && not.x + not.width <= yes.x && not.x > 200, `the answers are at ${JSON.stringify([not, yes])} of ${height}`);
+      // Nothing is picked for them, because it can do everything the avatar can.
       await go.click();
-      await page.getByText('Choose at least one folder below').waitFor();
-      await page.getByRole('treeitem', { name: /^photos/ }).click();
-      await page.getByText('It can open photos.').waitFor();
+      await page.getByText('Which avatar does it become? is needed').waitFor();
+      await page.getByRole('radio', { name: /Sam, which is you/ }).click();
+      await page.getByText('History shows what it does as yours.').waitFor();
+      await page.getByText('Something is connected to Sam now.').waitFor();
+      await page.getByRole('button', { name: 'Make a new avatar for it' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Helper');
+      await page.getByRole('dialog').getByRole('button', { name: 'Make it' }).click();
+      await page.getByRole('radio', { name: /Helper/, checked: true }).waitFor();
+      same(await page.getByText('Something is connected to').count(), 0, 'a warning about an avatar with nothing connected');
       await go.click();
       await page.getByRole('dialog', { name: 'Is it still you?' }).getByRole('button', { name: 'Use a passkey' }).click();
       await page.waitForURL((url) => url.pathname === '/icon.svg');
-      same(Object.fromEntries(new URL(page.url()).searchParams), { code: 'made-up', name: 'Claude', level: 'read', only: 'node:photos' }, 'what it gets');
+      const { avatar, ...got } = Object.fromEntries(new URL(page.url()).searchParams);
+      same(got, { code: 'made-up', name: 'Claude' }, 'what it gets');
+      must(avatar !== undefined && avatar !== 'sam', `it became ${avatar}`);
     },
   },
   {
@@ -190,14 +214,14 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
-    name: 'let in: as an avatar only by its Admin, and an old request says so', at: '/connect?request=as-claude', on: desktop,
+    name: 'let in: only avatars that somebody looks after are offered, and an old request says so', at: '/connect?request=claude&me=dana', on: desktop,
     async run(page) {
-      await page.getByText('Only somebody who is Admin of Claude can let an AI in').waitFor();
-      same(await page.getByRole('button', { name: 'Let it in' }).count(), 0, 'a way in');
-      await page.goto(page.url().replace('as-claude', 'as-claude&me=dana'));
-      await page.getByRole('heading', { name: 'Let Claude in as Claude?' }).waitFor();
-      same(await page.getByText('Which folders may it use?').count(), 0, 'folders to choose');
-      await page.goto(page.url().replace('as-claude', 'long-gone'));
+      await page.getByRole('radio', { name: /Claude/ }).waitFor();
+      same(await page.getByRole('radio').count(), 2, 'Dana and Claude');
+      await page.goto(page.url().replace('request=claude&me=dana', 'request=claude&me=sam'));
+      await page.getByRole('radio', { name: /Sam/ }).waitFor();
+      same(await page.getByRole('radio').count(), 1, 'only Sam');
+      await page.goto(page.url().replace('request=claude', 'request=long-gone'));
       await page.getByText('This request is too old.').waitFor();
     },
   },

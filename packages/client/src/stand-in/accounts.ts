@@ -1,4 +1,4 @@
-// What acts as somebody in the made-up organization: their AIs, scripts and
+// What acts as somebody in the made-up organization: an AI over MCP, keys and
 // devices, and what each of those did.
 
 import type { Answer, Connection, Level } from '../generated.ts';
@@ -53,7 +53,7 @@ export function accounts(now: number): PlayedConnection[] {
   const upload = { name: 'upload.rs', in: 'code', since: { who: 'lee', at: now - 2 * HOUR } };
   return [
     {
-      id: 'laptop', user: 'sam', name: 'Claude on my laptop', kind: 'ai', by: 'sam', only: null, level: 'write', made: now - 51 * DAY, used: now, on: true,
+      id: 'laptop', user: 'sam', name: 'Claude on my laptop', kind: 'mcp', by: 'sam', only: null, level: 'admin', made: now - 51 * DAY, used: now, on: true,
       opened: { scans: 212, taxes: 2, boathouse: 31, api: 14 },
       changed: [
         { at: today(8, 52), ...brief }, { at: today(8, 57), ...brief }, scan(9, 21, 'mooring receipt'), scan(9, 22, 'mooring receipt 2'), scan(9, 22, 'engine manual'), scan(9, 24, 'engine manual 2'), scan(9, 29, 'harbor map 1988'), scan(9, 31, 'boat papers'),
@@ -61,20 +61,20 @@ export function accounts(now: number): PlayedConnection[] {
         scan(10, 7, 'crane permit 2'), scan(10, 7, 'dock drawing'), scan(10, 21, 'dock drawing 2'), scan(10, 22, 'winter storage'), scan(10, 24, 'winter storage 2'), scan(10, 36, 'keys and who has them'),
       ],
     },
-    { id: 'phone-ai', user: 'sam', name: 'Phone assistant', kind: 'ai', by: 'sam', only: null, level: 'read', made: now - 120 * DAY, used: now - 84 * DAY, on: true },
+    { id: 'frame', user: 'sam', name: 'photo frame', kind: 'key', by: 'sam', only: null, level: 'read', made: now - 120 * DAY, used: now - 84 * DAY, on: true },
     {
-      id: 'editor', user: 'sam', name: 'Editor at work', kind: 'ai', by: 'sam', only: ['api'], level: 'write', made: now - 33 * DAY, used: now - 2 * HOUR, on: true, opened: { code: 240, launch: 3 },
+      id: 'editor', user: 'sam', name: 'Editor at work', kind: 'key', by: 'sam', only: ['api'], level: 'write', made: now - 33 * DAY, used: now - 2 * HOUR, on: true, opened: { code: 240, launch: 3 },
       changed: [{ at: today(8, 3), name: 'slots.rs', in: 'code' }, { at: today(8, 11), name: 'slots.rs', in: 'code' }, { at: today(8, 14), name: 'main.rs', in: 'code', since: { who: 'lee', at: now - 2 * HOUR } }, { at: today(8, 37), name: 'weather.rs', in: 'code' }],
     },
     { id: 'tides', user: 'sam', name: 'tide table script', kind: 'key', by: 'sam', only: ['launch'], level: 'read', made: now - 12 * DAY, used: now - 4 * HOUR, on: true, opened: { launch: 24 } },
     { id: 'macbook', user: 'sam', name: 'MacBook', kind: 'device', by: 'sam', only: null, level: 'admin', made: now - 660 * DAY, used: now, on: true },
     { id: 'phone', user: 'sam', name: 'Phone', kind: 'device', by: 'sam', only: null, level: 'admin', made: now - 400 * DAY, used: now - 35 * MINUTE, on: true },
     { id: 'old-laptop', user: 'sam', name: 'Old laptop', kind: 'device', by: 'sam', only: null, level: 'admin', made: now - 800 * DAY, used: now - 71 * DAY, on: true },
-    { id: 'mail-helper', user: 'lee', name: 'Mail helper', kind: 'ai', by: 'lee', only: ['support'], level: 'write', made: now - 70 * DAY, used: now - 12 * MINUTE, on: true, opened: { support: 64 } },
+    { id: 'mail-helper', user: 'lee', name: 'Mail helper', kind: 'mcp', by: 'lee', only: null, level: 'admin', made: now - 70 * DAY, used: now - 12 * MINUTE, on: true, opened: { support: 64 } },
     { id: 'lee-phone', user: 'lee', name: 'Phone', kind: 'device', by: 'lee', only: null, level: 'admin', made: now - 500 * DAY, used: now - 12 * MINUTE, on: true },
     { id: 'studio', user: 'lee', name: 'Studio PC', kind: 'device', by: 'lee', only: null, level: 'admin', made: now - 500 * DAY, used: now - 2 * DAY, on: true },
     {
-      id: 'dana-desk', user: 'claude', name: "Dana's desk", kind: 'ai', by: 'dana', only: null, level: 'write', made: now - 60 * DAY, used: now, on: true, opened: { api: 58, code: 101, contracts: 2, launch: 12 },
+      id: 'dana-desk', user: 'claude', name: "Dana's desk", kind: 'mcp', by: 'dana', only: null, level: 'admin', made: now - 60 * DAY, used: now, on: true, opened: { api: 58, code: 101, contracts: 2, launch: 12 },
       changed: [
         { at: today(9, 2), name: 'Launch call', in: 'launch', since: { who: 'dana', at: now - 26 * MINUTE } }, { at: today(9, 4), name: 'Try it on the water', in: 'launch' },
         ...[19, 23, 24, 31, 37].map((minute) => ({ at: today(10, minute), name: 'launch brief.md', in: 'api' })),

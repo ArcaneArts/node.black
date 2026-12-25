@@ -71,7 +71,7 @@ export function inWords(wrong: Wrong): string {
     case 'signed_out':
       return 'You are signed out';
     case 'cut_off':
-      return 'This was cut off from your account';
+      return 'This was cut off';
     case 'prove':
       return 'Show that it is you first';
     case 'not_found':

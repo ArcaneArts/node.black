@@ -37,7 +37,7 @@ export function useLines(node: Entry, { said, signs, outs }: { said: readonly Sa
   };
   return useMemo(() => [
     ...said.map((one): Line => ({
-      id: one.id, who: one.brought ? { name: one.brought.name, address: '' } : one.from, aside: one.brought && `from ${one.brought.service}, brought in by ${nameOf(one.from)}`, through: one.ai ? (one.through ?? 'AI') : undefined, at: one.at, said: one,
+      id: one.id, who: one.brought ? { name: one.brought.name, address: '' } : one.from, aside: one.brought && `from ${one.brought.service}, brought in by ${nameOf(one.from)}`, through: one.ai ? undefined : one.through, at: one.at, said: one,
       body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text, pinned: one.pinnedBy,
       under: !one.gone && one.options.length > 0 ? <PollIn node={node} said={one} /> : !one.gone && (one.files.length + one.attached.length > 0 || one.text.includes('](node:') || one.text.includes('://')) && <Carried node={node} said={one} />,
       edited: one.edited && !one.gone, loud: callsFor(one, me), answers: quote(one.answers), reactions: one.gone ? undefined : withThose(signs.get(one.id), one.brought),
@@ -139,7 +139,7 @@ export function usePeople(node: Entry): { ids: readonly string[]; suggest: (type
   return useMemo(() => {
     const people = (data?.users ?? []).map((one) => one.user);
     const all: Offer[] = [
-      ...people.filter((one) => one.id !== me).map((one) => ({ id: one.id, name: one.name, face: one.id, address: refOf(one.id), note: one.avatar ? 'AI' : undefined })),
+      ...people.filter((one) => one.id !== me).map((one) => ({ id: one.id, name: one.name, face: one.id, address: refOf(one.id) })),
       { id: 'everyone', name: 'everyone', note: people.length === 1 ? 'Only you' : `All ${people.length} people` },
       { id: 'here', name: 'here', note: 'Whoever is here now' },
     ];

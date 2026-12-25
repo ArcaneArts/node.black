@@ -283,7 +283,7 @@ export type Connected = {
   key: string;
 };
 
-/** Something that acts as a user: an AI, a script, a device or a browser. */
+/** Something that acts as an avatar: a browser, a device, a key or MCP. */
 export type Connection = {
   /** Its ID. */
   id: string;
@@ -293,7 +293,7 @@ export type Connection = {
   limits: Limits;
   /** When. */
   made: number;
-  /** Who connected it, which can be someone else for an avatar. */
+  /** Who connected it, which can be whoever looks after the avatar. */
   made_by: UserName;
   /** The name it was given. */
   name: string;
@@ -303,12 +303,12 @@ export type Connection = {
   until: number | null;
   /** When it was last used. */
   used: number | null;
-  /** Whose account it uses. */
+  /** Whose avatar it uses. */
   user: UserName;
 };
 
 /** What a connection is. */
-export type ConnectionKind = "ai" | "key" | "device" | "browser";
+export type ConnectionKind = "mcp" | "key" | "device" | "browser";
 
 /** The contents of a node, or of something in one. */
 export type Contents = {
@@ -547,7 +547,10 @@ export type HappenedPage = {
 export type Has = {
   /** What they have from above. */
   above: Above | null;
-  /** For an avatar, who can connect AIs to it and so sees what it sees. */
+  /**
+   * Who looks after this avatar as long as nobody signs in to it. They can
+   * connect to it, and so see what it sees.
+   */
   connects: UserName[];
   /** What they were given at this very node. */
   here: Share | null;
@@ -737,7 +740,7 @@ export type Invitation = {
   code: string;
   /** When it stops working. */
   until: number;
-  /** Whose account it opens. */
+  /** Whose avatar it opens. */
   user: User;
 };
 
@@ -851,15 +854,16 @@ export type Label = {
 export type Level = "read" | "write" | "admin";
 
 /**
- * What someone chose for one of their connections: an AI, a script or a
- * device. It never has more than the account it belongs to.
+ * What someone chose for a key of theirs, for a script or another program. It
+ * never has more than the avatar it belongs to. What comes over MCP has no limits
+ * of its own: for less, there is another avatar.
  */
 export type Limits = {
   /** The most it may do anywhere. */
   level: Level;
   /**
    * The folders it may use, with everything in them. `None` is everything the
-   * account can reach, now and later.
+   * avatar can reach, now and later.
    */
   only: NodeId[] | null;
 };
@@ -913,12 +917,12 @@ export type Me = {
   top: Crumb;
   /** Notices you have not seen. */
   unseen: number;
-  /** Your account. */
+  /** Your avatar. */
   user: User;
-  /** The folder everybody's account is in. */
+  /** The folder everybody's avatar is in. */
   users: Ref;
   /**
-   * The time zone of your account, such as `Europe/Berlin`. It counts for
+   * The time zone of your avatar, such as `Europe/Berlin`. It counts for
    * what happens while you are away, such as reminders. For what you do
    * yourself, that of your device counts.
    */
@@ -944,7 +948,7 @@ export type Merged = {
   rev: number;
 };
 
-/** The permanent ID of a node or a user. */
+/** The permanent ID of a node or an avatar. */
 export type NodeId = string;
 
 /** One record inside a node, such as an event. */
@@ -1007,7 +1011,7 @@ export type NoticeDef = {
   reaches: boolean;
   /**
    * What people see: `{who} mentioned you: {text}`. A value that holds a
-   * user is shown as their name.
+   * avatar is shown as their name.
    */
   text: string;
 };
@@ -1215,9 +1219,9 @@ export type RecordDef = {
   /** Unique inside the kind, such as `event`. */
   id: string;
   /**
-   * The field with the user that each of these is about, for what everyone
-   * sees and only that user says: whether they come, a vote, a reaction, a
-   * review. That user may add, change and remove it with no more than Read,
+   * The field with the avatar that each of these is about, for what everyone
+   * sees and only that avatar says: whether they come, a vote, a reaction, a
+   * review. That avatar may add, change and remove it with no more than Read,
    * as long as the field names them before and after.
    */
   of: string | null;
@@ -1252,7 +1256,7 @@ export type Relay = {
 export type Remark = {
   /** When. */
   at: number;
-  /** Users it mentions who cannot open this. They were not told. */
+  /** Avatars it mentions who cannot open this. They were not told. */
   cannot_open: UserName[];
   /** When it was last changed. */
   edited: number | null;
@@ -1260,28 +1264,29 @@ export type Remark = {
   id: string;
   /** Emojis people put on it, in the order they were first used. */
   reactions: Reaction[];
-  /** The text. Refs in it are links, and a ref to a user mentions them. */
+  /** The text. Refs in it are links, and a ref to an avatar mentions them. */
   text: string;
   /** Who said it. */
   who: Who;
 };
 
-/** What removing a user did, or would do. */
+/** What removing an avatar did, or would do. */
 export type Removal = {
   /**
    * Where they were Admin, and the other person is now. Not at the top and
    * not in the folders of other people.
    */
   admin_of: Crumb[];
-  /** The avatars that lost an AI that way. */
+  /** The avatars that lost something that way. */
   avatars: UserName[];
   /** What all of it takes up. */
   bytes: number;
   /** How many more of those there are that you cannot open. */
   closed: number;
   /**
-   * How many browsers, devices, keys and AIs were cut off. Also the AIs
-   * they had connected to avatars, because they still have those keys.
+   * How many browsers, devices and keys were cut off. Also what they had
+   * connected to avatars they looked after, because they still have those
+   * keys.
    */
   connections: number;
   /**
@@ -1391,7 +1396,7 @@ export type Settings = {
   servers: string[];
 };
 
-/** What one user was given at one node. */
+/** What one avatar was given at one node. */
 export type Share = {
   /** Their level. */
   level: Level;
@@ -1526,7 +1531,7 @@ export type Suggestion = {
   name: string;
   /** The node. For a person, their folder. */
   ref: Ref;
-  /** Who it is, if it is a person or an avatar. */
+  /** Who it is, if it is an avatar. */
   user: UserName | null;
 };
 
@@ -1657,22 +1662,31 @@ export type Usage = {
   trash: number;
 };
 
-/** Someone in the organization. */
+/**
+ * An avatar: somebody in the organization. A person signs in to it, or an AI
+ * connects to it over MCP, or both. That makes no difference to anything
+ * else.
+ */
 export type User = {
-  /** Whether this is an avatar, the account of an AI. */
-  avatar: boolean;
-  /** For an avatar, who can connect AIs to it and so sees what it sees. */
-  connects: UserName[];
-  /** The name of their folder, which is also what they sign in with. */
-  handle: string;
-  /** Their ID. Their folder is the node with the same ID. */
-  id: NodeId;
-  /** When the account was made. */
-  made: number;
-  /** What people call them. */
-  name: string;
   /**
-   * A picture, as a blob. Read it with `read`, the user as `ref` and this
+   * Who looks after it as long as nobody signs in to it. They can connect to
+   * it, and so see what it sees.
+   */
+  connects: UserName[];
+  /** The name of its folder, which a person also signs in with. */
+  handle: string;
+  /** Its ID. Its folder is the node with the same ID. */
+  id: NodeId;
+  /** When it was made. */
+  made: number;
+  /** Whether something is connected to it over MCP. */
+  mcp: boolean;
+  /** What people call it. */
+  name: string;
+  /** Whether a person can sign in to it. */
+  person: boolean;
+  /**
+   * A picture, as a blob. Read it with `read`, the avatar as `ref` and this
    * as `blob`.
    */
   picture: string | null;
@@ -1681,19 +1695,17 @@ export type User = {
    * a sound.
    */
   quiet: boolean;
-  /** Whether they can use their account. */
+  /** Whether it can be used. */
   state: UserState;
   /** What they say they are up to, until it ends. */
   status: UserStatus | null;
 };
 
-/** A user, by name. */
+/** An avatar, by name. */
 export type UserName = {
-  /** Whether this is an avatar, the account of an AI. */
-  avatar: boolean;
-  /** The user. */
+  /** Its ID. */
   id: NodeId;
-  /** What people call them. */
+  /** What people call it. */
   name: string;
 };
 
@@ -1705,7 +1717,7 @@ export type UserPage = {
   next: string | null;
 };
 
-/** Whether someone can use their account. */
+/** Whether an avatar can be used. */
 export type UserState = "new" | "on" | "off" | "gone";
 
 /** What somebody says they are up to. */
@@ -1718,6 +1730,9 @@ export type UserStatus = {
   until: number | null;
 };
 
+/** One of the two ways in that an avatar can have. */
+export type WayKind = "person" | "mcp";
+
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
 
@@ -1729,15 +1744,15 @@ export type When = {
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
   /**
-   * What they are called if they have no account here, such as the author of
+   * What they are called if they have no avatar here, such as the author of
    * something that was brought in.
    */
   name?: string | null | undefined;
-  /** Who it really was, if someone acted as this user. */
+  /** Who it really was, if someone acted as this avatar. */
   really: UserName | null;
   /** The AI, script or device they used, if it has a name. */
   through: Through | null;
-  /** The user. Null when a node did it by itself. */
+  /** The avatar. Null when a node did it by itself. */
   user: UserName | null;
 };
 
@@ -1853,7 +1868,7 @@ export interface Operations {
        * text.
        */
       ahead?: number | null | undefined;
-      /** Only what this user wrote, sent or made. */
+      /** Only what this avatar wrote, sent or made. */
       by?: string | null | undefined;
       /**
        * Only what happened or was written at this time or later, in
@@ -2037,7 +2052,7 @@ export interface Operations {
     };
     answer: Settings;
   };
-  /** Limits how much can be in a folder. A user's quota is the one on their folder. */
+  /** Limits how much can be in a folder. An avatar's quota is the one on their folder. */
   set_quota: {
     input: {
       /** The most it may take up, or null for no limit. */
@@ -2315,7 +2330,7 @@ export interface Operations {
     };
     answer: Access;
   };
-  /** Gives a user access to a node and to everything in it, or changes what they were given there. This cannot take away what they have from above. */
+  /** Gives an avatar access to a node and to everything in it, or changes what they were given there. This cannot take away what they have from above. */
   share: {
     input: {
       /** What they may do. */
@@ -2326,17 +2341,17 @@ export interface Operations {
       ref: Target;
       /** When it ends by itself, in milliseconds since 1970. */
       until?: number | null | undefined;
-      /** The user. */
+      /** The avatar. */
       user: string;
     };
     answer: Access;
   };
-  /** Takes back what a user was given at a node. */
+  /** Takes back what an avatar was given at a node. */
   unshare: {
     input: {
       /** The node. */
       ref: Target;
-      /** The user. */
+      /** The avatar. */
       user: string;
     };
     answer: Access;
@@ -2389,11 +2404,11 @@ export interface Operations {
     answer: Me;
   };
   /** Everybody in the organization, by name. */
-  users: {
+  avatars: {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
-      /** Also those who were removed, for the names in history. */
+      /** Also those that were removed, for the names in history. */
       gone?: boolean | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
@@ -2402,39 +2417,37 @@ export interface Operations {
     };
     answer: UserPage;
   };
-  /** Adds a person, or an avatar for an AI. Both get a folder of their own and nothing else. A person needs an invitation next. */
+  /** Adds an avatar, with a folder of its own and nothing else. It needs a way in next: an invitation for a person, or an AI that connects to it over MCP. Until a person signs in to it, whoever made it looks after it. */
   add_avatar: {
     input: {
-      /** Whether this is an avatar. */
-      avatar?: boolean | undefined;
       /**
-       * The name of their folder, which they also sign in with. Left out, it
-       * is made from their name.
+       * The name of its folder, which a person also signs in with. Left out, it
+       * is made from the name.
        */
       handle?: string | null | undefined;
-      /** What people call them. */
+      /** What people call it. */
       name: string;
     };
     answer: User;
   };
-  /** Changes a user's name, picture or time zone. What is left out stays. */
+  /** Changes the name, picture or time zone of an avatar. What is left out stays. */
   set_avatar: {
     input: {
-      /** The name of their folder. */
+      /** The name of its folder. */
       handle?: string | null | undefined;
-      /** What people call them. */
+      /** What people call it. */
       name?: string | null | undefined;
       /**
        * A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
-       * takes it away. Everybody here can read it, as the `blob` of the user.
+       * takes it away. Everybody here can read it, as the `blob` of the avatar.
        */
       picture?: string | null | undefined;
-      /** The user. Left out, you. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
       /**
        * The time zone for what happens while they are away, such as
        * `Europe/Berlin`. An empty text lets it follow the device they used
-       * last, as it does until one is chosen. An AI or a script cannot set it.
+       * last, as it does until one is chosen. Only a person can set it.
        */
       zone?: string | null | undefined;
     };
@@ -2452,81 +2465,96 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Makes a link that lets a person in for the first time, or back in if they lost every way to sign in. It replaces an earlier link. For somebody who has signed in before this needs Admin on the whole organization, because the link opens everything they have. */
+  /** Makes a link that lets a person in to an avatar, for the first time or because they lost every way in. It replaces an earlier link. If somebody signs in to it already, this needs Admin on the whole organization, because the link opens everything they have. Asks for proof that it is you. */
   invite: {
     input: {
       /** How many days it works. Left out, 7. */
       days?: number | null | undefined;
-      /** The person. */
+      /** The avatar. */
       user: string;
     };
     answer: Invitation;
   };
-  /** Turns an account off or back on. Nothing they have is lost. */
+  /** Turns an avatar off or back on. Nothing it has is lost. */
   turn_avatar: {
     input: {
-      /** Whether they can use it. */
+      /** Whether it can be used. */
       on: boolean;
-      /** The user. */
+      /** The avatar. */
       user: string;
     };
     answer: User;
   };
-  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. Their connections, their keys and everything shared with them end at once. History keeps their name. `undo` brings them back. */
+  /** Removes an avatar and gives what it has to another one. Its folder arrives as "From Sam", and where it was Admin the other one is. Every way in to it and everything shared with it end at once. History keeps the name. `undo` brings it back. */
   remove_avatar: {
     input: {
       /** Only say what would happen. */
       preview?: boolean | undefined;
-      /** Who gets what they have. */
+      /** Who gets what it has. */
       to: string;
       /** Who to remove. */
       user: string;
     };
     answer: Removal;
   };
-  /** The AIs, scripts, devices and browsers that act as a user. */
+  /** The browsers, devices, keys and the one MCP connection that act as an avatar. */
   connections: {
     input: {
-      /** The user. Left out, you. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
     };
     answer: Connection[];
   };
-  /** Connects an AI, a script or a device to an account, with what it may use. The answer has its key, once. An AI cannot do this. */
+  /** Connects something to an avatar: an AI over MCP, or a key for a script or another program. The answer has its key, once. An avatar has one MCP connection, so the one before is cut off. Asks for proof that it is you. */
   connect: {
     input: {
       /** What it is. */
       kind: ConnectionKind;
-      /** The most it may do. An AI on a person's account gets Write at most. */
-      level: Level;
+      /**
+       * The most a key may do. Left out, everything the avatar can. MCP always
+       * can. For less, make another avatar.
+       */
+      level?: Level | null | undefined;
       /** A name to recognize it by. */
       name: string;
       /**
-       * The folders it may use, with everything in them. Left out,
-       * everything the account can reach.
+       * The folders a key may use, with everything in them. Left out,
+       * everything the avatar can reach.
        */
       only?: Target[] | null | undefined;
       /** When it ends by itself, in milliseconds since 1970. */
       until?: number | null | undefined;
-      /** Whose account it uses. Left out, yours. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
     };
     answer: Connected;
   };
-  /** Changes a connection, cuts it off, or lets it back in. What is left out stays. */
+  /** Takes a way in off an avatar: what a person signs in with, or MCP. It ends, or it goes to another avatar that you look after and that has none of that kind. Everything that was signed in or connected that way is out at once. Asks for proof that it is you. */
+  take_way_in: {
+    input: {
+      /** The avatar that gets it. Left out, nobody does. */
+      to?: string | null | undefined;
+      /** The avatar. Left out, you. */
+      user?: string | null | undefined;
+      /** Which one. */
+      way: WayKind;
+    };
+    answer: User;
+  };
+  /** Changes a connection, cuts it off, or lets it back in. What is left out stays. Letting it back in or changing what it may do asks for proof that it is you. Cutting it off does not. */
   set_connection: {
     input: {
       /** Its ID. */
       id: string;
-      /** The most it may do. */
+      /** The most a key may do. */
       level?: Level | null | undefined;
       /** Its new name. */
       name?: string | null | undefined;
       /** Whether it works. */
       on?: boolean | null | undefined;
       /**
-       * The folders it may use, with everything in them. `/` is everything
-       * the account can reach.
+       * The folders a key may use, with everything in them. `/` is everything
+       * the avatar can reach.
        */
       only?: Target[] | null | undefined;
     };
@@ -2559,7 +2587,7 @@ export interface Operations {
     };
     answer: Undone;
   };
-  /** Takes back everything a user or one of their connections did since a moment. What somebody else changed afterwards stays, and is listed. */
+  /** Takes back everything an avatar or one of its connections did since a moment. What somebody else changed afterwards stays, and is listed. */
   undo_since: {
     input: {
       /** Only say what would happen. */
@@ -2570,7 +2598,7 @@ export interface Operations {
       through?: string | null | undefined;
       /** Only what is somewhere below this. */
       under?: Target | null | undefined;
-      /** The user. Left out, you. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
     };
     answer: Undone;
@@ -2586,7 +2614,7 @@ export interface Operations {
       through?: string | null | undefined;
       /** Only what is somewhere below this. */
       under?: Target | null | undefined;
-      /** Only what this user did. */
+      /** Only what this avatar did. */
       user?: string | null | undefined;
     };
     answer: HappenedPage;
@@ -2600,12 +2628,12 @@ export interface Operations {
       limit?: number | null | undefined;
       /** The folder or node. */
       ref: Target;
-      /** Only this user. */
+      /** Only this avatar. */
       user?: string | null | undefined;
     };
     answer: OpenedPage;
   };
-  /** What a user or one of their connections opened, newest first. */
+  /** What an avatar or one of its connections opened, newest first. */
   opened_by: {
     input: {
       /** Where the last page ended. */
@@ -2616,19 +2644,19 @@ export interface Operations {
       since?: number | null | undefined;
       /** Only through this connection. */
       through?: string | null | undefined;
-      /** The user. Left out, you. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
     };
     answer: OpenedPage;
   };
-  /** In which folders a user or one of their connections opened things, and how often. Each folder counts with everything in it, most used first. */
+  /** In which folders an avatar or one of their connections opened things, and how often. Each folder counts with everything in it, most used first. */
   opened_in: {
     input: {
       /** Only since this moment, in milliseconds since 1970. */
       since?: number | null | undefined;
       /** Only through this connection. */
       through?: string | null | undefined;
-      /** The user. Left out, you. */
+      /** The avatar. Left out, you. */
       user?: string | null | undefined;
     };
     answer: OpenedIn[];
@@ -2687,7 +2715,7 @@ export interface Operations {
       ref: Target;
       /** The revision of the contents that `place` is in. Left out, the newest. */
       rev?: number | null | undefined;
-      /** The text. A link to a user in it mentions them: ``@Dana``. */
+      /** The text. A link to an avatar in it mentions them: ``@Dana``. */
       text: string;
       /** The conversation to reply in. Left out, this starts one. */
       thread?: string | null | undefined;
@@ -2954,7 +2982,7 @@ export const OPERATIONS = {
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
   me: { does: 'looks', body: 'none' },
-  users: { does: 'looks', body: 'none' },
+  avatars: { does: 'looks', body: 'none' },
   add_avatar: { does: 'changes', body: 'none' },
   set_avatar: { does: 'changes', body: 'none' },
   set_status: { does: 'changes', body: 'none' },
@@ -2963,6 +2991,7 @@ export const OPERATIONS = {
   remove_avatar: { does: 'changes', body: 'none' },
   connections: { does: 'looks', body: 'none' },
   connect: { does: 'changes', body: 'none' },
+  take_way_in: { does: 'changes', body: 'none' },
   set_connection: { does: 'changes', body: 'none' },
   history: { does: 'looks', body: 'none' },
   undo: { does: 'changes', body: 'none' },

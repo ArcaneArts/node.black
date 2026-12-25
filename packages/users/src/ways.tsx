@@ -9,7 +9,7 @@ export interface Way {
   id: string;
   name: string;
   look: (id: string) => Lit;
-  /** Missing for the account itself. */
+  /** Missing for the avatar itself. */
   of?: Connection;
 }
 
@@ -17,19 +17,19 @@ const MONTH = 30 * 86_400_000;
 const NOW = 2 * 60_000;
 export const isIdle = (one: Connection, now: number): boolean => one.on && now - (one.used ?? one.made) > MONTH;
 
-/** Every way into the account side by side. Whichever is brightest can reach
+/** Everything that works as an avatar side by side. Whichever is brightest can reach
  * the most. */
 export function Ways({ ways, map, chosen, now, acts, onChoose }: { ways: readonly Way[]; map: Spot; chosen: string; now: number; acts: Acts<Connection>; onChoose: (id: string) => void }) {
   const { ago } = useWords();
   const said = ({ of }: Way) => {
     if (!of) return { tone: 'quiet' as const, text: 'Their own access' };
     if (!of.on) return { tone: 'quiet' as const, text: 'Cut off' };
-    const may = of.limits.level === 'read' ? 'Read' : 'Write';
+    const may = of.kind === 'mcp' ? 'Everything' : of.limits.level === 'read' ? 'Read' : of.limits.level === 'write' ? 'Write' : 'Admin';
     if (isIdle(of, now)) return { tone: 'attention' as const, text: `${may}, ${of.used ? `unused since ${ago(of.used)}` : 'never used'}` };
     return of.used && now - of.used < NOW ? { tone: 'moving' as const, text: `${may}, working now` } : { tone: 'quiet' as const, text: `${may}, ${of.used ? ago(of.used) : 'not used yet'}` };
   };
   return (
-    <Canvas reason="Small maps side by side, to compare how much each can reach" label="What can act on this account">
+    <Canvas reason="Small maps side by side, to compare how much each can reach" label="What works as this avatar">
       <div className="usr-ways">
         {ways.map((one) => {
           const { of } = one;

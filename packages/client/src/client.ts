@@ -77,7 +77,7 @@ export interface ClientOptions {
  * among them: a change that arrives hours late is worse than an error. */
 const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices']);
 /** These look at everything, so any change may matter to them. */
-const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
+const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'avatars', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
@@ -603,7 +603,7 @@ export class Client {
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;
       case 'people':
-        for (const held of this.held.values()) if (held.op === 'users' || held.op === 'me') this.refresh(held, FAST);
+        for (const held of this.held.values()) if (held.op === 'avatars' || held.op === 'me') this.refresh(held, FAST);
         return;
       case 'access':
       case 'behind':

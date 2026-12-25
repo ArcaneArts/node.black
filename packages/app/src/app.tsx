@@ -13,6 +13,7 @@ import { FindBar } from './find/bar.tsx';
 import { TALK } from './find/lines.ts';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
+import { withProof } from './sign-in/prove.tsx';
 import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
@@ -59,9 +60,15 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
     const timer = setTimeout(() => { for (const one of drivers.flatMap((each) => Object.values(each.kinds))) void one.look?.().catch(() => {}); }, 300);
     return () => clearTimeout(timer);
   }, [drivers]);
+  // Whatever asks who it is, from whichever screen, gets its answer here.
+  const sure = useMemo(() => (auth ? withProof(wire, auth) : wire), [wire, auth]);
   const client = useMemo(() => new Client({
-    wire, me, now, keep: keep ?? browserKeep(me),
-    onProblem: (e) => say(e instanceof Problem || e instanceof Unreachable ? e.message : `This did not work: ${e.message}`),
+    wire: sure, me, now, keep: keep ?? browserKeep(me),
+    onProblem: (e) => {
+      // They closed the question themselves.
+      if (e instanceof Problem && e.prove) return;
+      say(e instanceof Problem || e instanceof Unreachable ? e.message : `This did not work: ${e.message}`);
+    },
     onUndone: ({ skipped }) => {
       const [first] = skipped;
       if (first) say(first.why.why === 'changed_since' ? `${first.name} was changed by ${first.why.who.user?.name ?? 'someone else'} since, so it stays` : `${first.name} could not be put back`);
@@ -71,7 +78,7 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
       say(`What you did offline is in ${!folder || folder.ref === `node:${me}` ? 'your own folder' : folder.name} now, called ${name}`);
     },
     onSignedOut: () => onSignedOut?.('You were signed out.'),
-  }), [wire, me]);
+  }), [sure, me]);
   return (
     <ClientProvider client={client}>
       <SetupProvider drivers={drivers} device={here} only={only} auth={auth} origin={origin} share={share === undefined ? sheet : (share ?? undefined)} signedOut={(why) => onSignedOut?.(why)}>
@@ -90,7 +97,7 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const { origin } = useSetup();
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
-    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
+    const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
   return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;
@@ -271,7 +278,7 @@ function At({ target, on }: { target: string; on: Part }) {
   const shows = holder && web(holder.kind)?.screen ? holder : undefined;
   const node = asking ? undefined : (shows ?? entry);
   const at: Part = inHome !== null ? { kind: 'path', path: inHome } : shows ? into : on;
-  // Real children of a folder (including a user account) have their own
+  // Real children of a folder (including an avatar) have their own
   // screens. Only paths provided by a driver belong to its current screen.
   home.current = node && !node.holds_nodes && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
   const rest = new URLSearchParams(route.query);
@@ -325,7 +332,7 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
     const Offer = load(offer.page);
     return <Offer node={node} />;
   }
-  // A user is an account and also a folder. `?files` is the folder.
+  // An avatar has a page and is also a folder. `?files` is the folder.
   if (own && !shut(node) && !route.query.has('files')) {
     const Own = load(own);
     return <Own node={node} at={at} />;

@@ -42,7 +42,7 @@ const MAY: [node: string, dana: string | null, sam: string | null, lee: string |
   // Running the organization does not open what is somebody's own.
   ['sam', null, 'admin', null, null],
   ['taxes-2025', null, 'admin', null, null],
-  ['claude', 'admin', null, 'admin', 'write'],
+  ['claude', 'admin', null, 'admin', 'admin'],
 ];
 
 test('everybody gets the level that the rules give them', async () => {
@@ -160,10 +160,11 @@ test('what a driver lists in a node can be listed, read, and reached by its path
   assert.equal(await wrong(wire.other('claude', 'list', { ref: 'node:boathouse' })), 'not_found');
 });
 
-test('an AI has at most what it was given, and its morning can be undone and put back', async () => {
+test('there is one AI at a time, a key has at most what it was given, and a morning can be undone and put back', async () => {
   const wire = standIn({ me: 'sam' });
   const all = await wire.run('connections', {});
-  assert.deepEqual(all.filter((one) => one.kind === 'ai').map((one) => one.name), ['Claude on my laptop', 'Phone assistant', 'Editor at work']);
+  assert.deepEqual(all.filter((one) => one.kind === 'mcp').map((one) => one.name), ['Claude on my laptop']);
+  assert.deepEqual(all.filter((one) => one.kind === 'key').map((one) => one.name), ['photo frame', 'Editor at work', 'tide table script']);
   assert.equal(await wrong(wire.other('lee', 'connections', { user: 'sam' })), 'no_access');
   assert.equal((await wire.other('dana', 'connections', { user: 'lee' })).length, 3);
 
@@ -177,9 +178,26 @@ test('an AI has at most what it was given, and its morning can be undone and put
   assert.equal((await wire.run('undo_since', { since: day, through: 'laptop', preview: true })).changes.length, 19);
 
   const { connection, key } = await wire.run('connect', { name: 'backup', kind: 'key', level: 'admin', only: ['/photos'] });
-  assert.deepEqual([connection.limits, key.startsWith('nbk_')], [{ level: 'write', only: ['photos'] }, true]);
+  assert.deepEqual([connection.limits, key.startsWith('nbk_')], [{ level: 'admin', only: ['photos'] }, true]);
   await wire.run('set_connection', { id: connection.id, on: false });
   assert.equal((await wire.run('connections', {})).find((one) => one.id === connection.id)?.on, false);
+});
+
+test('a way in goes to another avatar, and there is one of each', async () => {
+  const wire = standIn({ me: 'sam' });
+  const on = async (user?: string) => (await wire.run('connections', { user })).filter((one) => one.kind === 'mcp' && one.on).map((one) => one.name);
+  const made = await wire.run('add_avatar', { name: 'Helper' });
+  assert.deepEqual([made.person, made.mcp, made.connects.map((one) => one.id)], [false, false, ['sam']]);
+  await wire.run('take_way_in', { way: 'mcp', to: made.id });
+  assert.deepEqual([await on(), await on(made.id)], [[], ['Claude on my laptop']]);
+  assert.equal(await wrong(wire.run('take_way_in', { way: 'mcp' })), 'refused');
+  await wire.run('connect', { name: 'Another', kind: 'mcp', user: made.id });
+  assert.deepEqual(await on(made.id), ['Another']);
+  // A person who moves looks after the avatar they leave.
+  const next = await wire.run('add_avatar', { name: 'Sam at work' });
+  const left = await wire.run('take_way_in', { way: 'person', to: next.id });
+  assert.deepEqual([left.person, left.connects.map((one) => one.id)], [false, [next.id]]);
+  assert.equal((await wire.run('avatars', {})).items.find((one) => one.id === next.id)?.person, true);
 });
 
 test('what is personal is given to its owner, and told to nobody else', async () => {
@@ -224,7 +242,7 @@ test('somebody who is removed leaves their things to somebody else, and can come
   const plan = await wire.run('remove_avatar', { ...input, preview: true });
   assert.equal(plan.folder, null);
   assert.equal(await wrong(wire.run('remove_avatar', { user: 'dana', to: 'sam' })), 'refused');
-  assert.equal(await wrong(wire.run('remove_avatar', { user: 'lee', to: 'claude' })), 'bad_input');
+  assert.equal(await wrong(wire.run('remove_avatar', { user: 'lee', to: 'lee' })), 'bad_input');
   assert.equal(await wrong(wire.other('sam', 'remove_avatar', input)), 'no_access');
   const names = async (more = {}) => (await wire.run('avatars', more)).items.map((one) => `${one.name} ${one.state}`);
   const before = await names();
