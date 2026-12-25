@@ -18,6 +18,7 @@ apart = ["dep:nix", "dep:rustix", "dep:tokio"]
 nbk-driver.workspace = true
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
+html5ever = "0.40.1"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "serde"] }
 mail-parser = { version = "0.11.9", features = ["full_encoding"] }
 serde.workspace = true

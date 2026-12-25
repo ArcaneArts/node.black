@@ -80,3 +80,35 @@ fn wide(bytes: &[u8]) -> Option<&'static Encoding> {
         _ => None,
     }
 }
+
+/// Splits text into what a person sees and what was smuggled in.
+///
+/// There are characters that show nothing and spell out letters, which an AI
+/// reads and a person does not. Those are given apart. Other invisible
+/// characters are left out: they hide a word from a search, or make text read
+/// in another order than it is stored.
+pub fn seen(text: &str) -> (String, String) {
+    let (mut seen, mut smuggled) = (String::with_capacity(text.len()), String::new());
+    for c in text.chars() {
+        match c {
+            '\u{e0000}'..='\u{e007f}' => {
+                let letter = char::from_u32(c as u32 - 0xe0000);
+                smuggled.extend(letter.filter(|l| !l.is_control()));
+            }
+            '\u{ad}'
+            | '\u{34f}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{180e}'
+            | '\u{200b}'
+            | '\u{202a}'..='\u{202e}'
+            | '\u{2060}'..='\u{2064}'
+            | '\u{3164}'
+            | '\u{feff}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{e0100}'..='\u{e01ef}' => {}
+            c => seen.push(c),
+        }
+    }
+    (seen, smuggled)
+}
