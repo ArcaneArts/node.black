@@ -93,6 +93,20 @@ export function setCells(table: Table, cells: readonly Cell[]): Did {
   return table.client.do('call', { ref: table.ref as `node:${string}`, action: 'change', input: { cells: sent } }, { waits: true, guess: guessCells(table, rows) });
 }
 
+export interface OneFile { blob: string; name?: string; type?: string; bytes?: number }
+/** The files of one cell. They have an action of their own: the core only takes
+ * an uploaded file where an action says that it wants one, and "Change several"
+ * takes anything, so there it would be refused. */
+export function setFiles(table: Table, row: string, field: Field, files: readonly OneFile[]): Did {
+  const about = Object.fromEntries(files.map(({ blob, ...facts }) => [blob, facts]));
+  const ids = files.map((one) => one.blob);
+  const guess = guessLook(table.ref, (looked) => (!looked.rows?.some((one) => one.id === row) ? looked : {
+    ...looked, rows: looked.rows.map((one) => (one.id === row ? { ...one, values: { ...one.values, [field.id]: ids.length > 0 ? ids : null, [`${field.id}__about`]: about } } : one)),
+  }));
+  // Every name each time. What is not said is forgotten.
+  return table.client.do('call', { ref: table.ref as `node:${string}`, action: 'set', on: row, input: { [field.id]: ids, [`${field.id}__about`]: about } }, { guess });
+}
+
 /** A block that was copied somewhere. Lines past the last row become new ones. */
 export function pasteCells(table: Table, input: { text: string; fields: readonly Field[]; rows: readonly string[]; fill: boolean }): Did {
   const lines = readBlock(input.text);

@@ -48,6 +48,8 @@ struct Memo {
     uploads: BTreeSet<String>,
     /// How often in a row it did not work.
     fails: u32,
+    /// How often in a row we asked for what the server owes us.
+    asked: u32,
 }
 
 /// A folder as the server last described it.
@@ -68,6 +70,9 @@ struct Base {
     step: u32,
     /// Numberings from before, still to be forgotten.
     old: Vec<u32>,
+    /// Messages that the server lists and did not give us so far, and whether
+    /// they are new.
+    owed: BTreeMap<u32, bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +91,9 @@ impl From<&Status> for Said {
         }
     }
 }
+
+/// How often in a row something may go wrong before people hear of it.
+const PATIENT: u32 = 5;
 
 /// How many messages share one page of numbers. A new message rewrites one page,
 /// and history keeps what it was, so it should be small.
@@ -147,6 +155,13 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
     let Some(mut account) = account(cx).await? else {
         return done(Outcome::default(), &memo);
     };
+    // The account can be there a moment before its password. That is no reason to
+    // tell anybody that it is wrong.
+    if cx.secret("password").await?.is_none() && memo.fails < PATIENT {
+        memo.fails += 1;
+        return done(Outcome::default().wake("sync", cx.now + 1000), &memo);
+    }
+    let before = owing(&memo);
     let (trouble, more, gmail) = match Sync::start(mail, cx, &account, memo.clone()).await {
         Ok(mut sync) => {
             let gmail = sync.folders.gmail;
@@ -179,34 +194,59 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
     match &more {
         Ok(more) => {
             memo.fails = 0;
-            let state = if *more { "fetching" } else { "fine" };
+            let owed = owing(&memo);
+            let state = match *more || !owed.is_empty() {
+                true => "fetching",
+                false => "fine",
+            };
             if account.text("state") != state {
                 account.set("since", Some(cx.now));
             }
             account.set("state", Some(state));
-            account.set("problem", trouble.map(|t| t.words()));
+            let asked = match owed.is_subset(&before) && !owed.is_empty() {
+                true => memo.asked + 1,
+                false => 0,
+            };
+            let problem = trouble.map(|t| t.words()).or_else(|| {
+                let n = owed.len();
+                let all = if n == 1 { "a message" } else { "messages" };
+                (asked >= PATIENT).then(|| {
+                    format!("The server lists {all} it does not hand over ({n}). We keep asking.")
+                })
+            });
+            account.set("problem", problem);
             let counts = memo.folders.values().filter_map(|f| f.said);
             account.set("total", Some(counts.map(|s| s.count).sum::<u64>()));
             work.put(account);
             out = work.take();
             if *more {
                 out = out.wake("sync", cx.now);
+            } else if !owed.is_empty() {
+                // Soon at first, and then once an hour for as long as it takes.
+                let pause = (5_i64 << asked.min(10)).min(60 * 60);
+                out = out.wake("sync", cx.now + pause * 1000);
             }
+            memo.asked = asked;
         }
         Err(trouble) => {
             memo.fails += 1;
             let password = matches!(trouble, Trouble::SignIn(_));
             // Servers are restarted, and trains go through tunnels.
-            let bad = password || memo.fails >= 5;
+            let bad = password || memo.fails >= PATIENT;
             let was = account.text("state").to_owned();
-            if bad && was != "stuck" {
-                account.set("state", Some("stuck"));
+            // It stays refused until signing in works, whatever else breaks.
+            let state = match password || was == "refused" {
+                true => "refused",
+                false => "stuck",
+            };
+            if bad && was != state {
+                account.set("state", Some(state));
                 account.set("since", Some(cx.now));
             }
             account.set("problem", Some(trouble.words()));
             work.put(account.clone());
             out = work.take();
-            if password && was != "stuck" {
+            if password && was != "refused" {
                 out = out.tell(To::Admins, "stuck", &account);
             }
             let pause = match password {
@@ -218,6 +258,13 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
         }
     }
     done(out, &memo)
+}
+
+/// What the server lists and did not give us, by folder.
+fn owing(memo: &Memo) -> BTreeSet<(String, u32)> {
+    let all = memo.folders.iter();
+    all.flat_map(|(id, base)| base.owed.keys().map(|uid| (id.clone(), *uid)))
+        .collect()
 }
 
 fn done(mut out: Outcome, memo: &Memo) -> Result<Outcome> {
@@ -392,7 +439,7 @@ pub(crate) async fn listen(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome>
     let end = Instant::now() + mail.patience.min(Duration::from_secs(60));
     let account = loop {
         let found = account(cx).await?;
-        if let Some(account) = found.filter(|a| a.text("state") != "stuck") {
+        if let Some(account) = found.filter(|a| a.text("state") != "refused") {
             break account;
         }
         if Instant::now() >= end {
@@ -403,28 +450,41 @@ pub(crate) async fn listen(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome>
         }
         tokio::time::sleep(LOOK.min(mail.patience)).await;
     };
-    let mut imap = connect(mail, cx, &account).await.map_err(as_error)?;
+    match hear(mail, cx, &account, &memo).await {
+        Ok(out) => Ok(out),
+        // The first time the sync has a look, and says what is wrong. After that
+        // it is tried less and less often. Without a memo the first time that it
+        // works again counts as news.
+        Err(trouble) if !matches!(trouble, Trouble::Ours(_)) && !memo.is_null() => {
+            Ok(Outcome::default().wake("sync", cx.now))
+        }
+        Err(trouble) => Err(as_error(trouble)),
+    }
+}
+
+async fn hear(mail: &Mail, cx: &Cx, account: &Record, memo: &Value) -> Heard<Outcome> {
+    let mut imap = connect(mail, cx, account).await?;
     let path = "INBOX";
-    let status = imap.status(&[path]).await.map_err(as_error)?;
+    let status = imap.status(&[path]).await?;
     // Whatever came in before we started to listen.
     let now = status
         .get(path)
         .map(|s| json!([s.validity, s.next, s.count]));
     let now = now.unwrap_or_default();
-    if now != memo {
+    if now != *memo {
         let mut out = Outcome::default().wake("sync", cx.now);
         out.memo = now;
         return Ok(out);
     }
     let news = if imap.can("IDLE") {
-        imap.select(path, false).await.map_err(as_error)?;
+        imap.select(path, false).await?;
         // And whatever came between counting and listening.
         let next = status.get(path).map_or(0, |s| s.next);
         let new = match next {
             0 => vec![],
-            next => imap.numbers(next, u32::MAX).await.map_err(as_error)?,
+            next => imap.numbers(next, u32::MAX).await?,
         };
-        !new.is_empty() || imap.wait(mail.patience).await.map_err(as_error)?
+        !new.is_empty() || imap.wait(mail.patience).await?
     } else {
         tokio::time::sleep(mail.patience.min(Duration::from_secs(30))).await;
         true

@@ -22,6 +22,7 @@ tokio = { workspace = true, features = ["io-util"] }
 [dev-dependencies]
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
+nbk-tree-test.workspace = true
 nbk-store.workspace = true
 nbk-tree.workspace = true
 tempfile.workspace = true

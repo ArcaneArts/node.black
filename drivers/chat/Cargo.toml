@@ -16,6 +16,7 @@ pulldown-cmark = { version = "0.13.6", default-features = false }
 [dev-dependencies]
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
+nbk-tree-test.workspace = true
 nbk-store.workspace = true
 nbk-tree.workspace = true
 serde_json.workspace = true
