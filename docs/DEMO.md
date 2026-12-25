@@ -30,6 +30,17 @@ Also in there: the code of the booking service with two pull requests that were 
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
 
+## Much more than anybody has
+
+```sh
+nbk demo --large files,rows          # or nodes, messages
+nbk demo --large files=1000          # with a number
+```
+
+For measuring. It adds a folder called `large` with 2,000,000 files in many folders (`nodes`), 50,000 in one folder (`files`), a table of 100,000 rows (`rows`) or a channel with 100,000 messages (`messages`). It is kept apart from the usual demo, and says how long it took.
+
+It goes through the same operations, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush.
+
 ## How it is made
 
 [`fill`](../crates/nbk-demo/src/lib.rs) plays three months into an empty tree through the operations every door uses, as the people who would have done it. A [clock](../crates/nbk-demo/src/clock.rs) stands at the time of each step and goes back to the real time at the end. Nothing is written into the store directly. So history, undo and access are what they would be, and a mistake in the script is refused like anybody else's. While it was written, the core refused Jo in a channel and Claude in the handbook, because nobody had given them access.
