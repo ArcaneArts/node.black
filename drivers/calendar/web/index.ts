@@ -9,7 +9,7 @@ export default driver({
       icon: CalendarDays,
       look: () => import('./src/look.tsx'),
       adds: { label: 'Calendar', name: 'new calendar' },
-      menu: ['quick_add', 'look_like', 'remind_all', 'receive', 'subscribe', 'unsubscribe'],
+      menu: ['add', 'quick_add', 'look_like', 'remind_all', 'receive', 'subscribe', 'unsubscribe'],
       now: ({ stats }) => {
         const waiting = stats.find((one) => one.id === 'waiting')?.count ?? 0;
         return waiting > 0 ? { tone: 'attention', text: `${waiting} to send` } : undefined;
