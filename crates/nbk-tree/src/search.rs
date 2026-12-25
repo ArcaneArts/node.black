@@ -344,7 +344,7 @@ fn in_short(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// What a driver sees while it is asked for the text of something. It notes which
+/// What a driver sees while it is asked for the text of something. It keeps which
 /// other records the driver looks at, because the text may have words of theirs.
 struct Looks {
     eyes: Arc<Eyes>,
@@ -354,7 +354,7 @@ struct Looks {
 }
 
 impl Looks {
-    fn note(&self, kind: &str) {
+    fn saw(&self, kind: &str) {
         let mut kinds = hold(&self.kinds);
         if !kinds.contains(kind) {
             kinds.insert(kind.to_owned());
@@ -379,12 +379,12 @@ impl Host for Looks {
             .as_ref()
             .is_some_and(|item| (item.0.as_str(), item.1.as_str()) == (kind, id));
         if !itself {
-            self.note(kind);
+            self.saw(kind);
         }
         self.eyes.record(node, kind, id).await
     }
     async fn records(&self, node: &str, query: &Query) -> Answered<Vec<Record>> {
-        self.note(&query.kind);
+        self.saw(&query.kind);
         self.eyes.records(node, query).await
     }
     async fn everyones(&self, _: &str, _: &Query) -> Answered<Vec<(String, Record)>> {
@@ -398,7 +398,7 @@ impl Host for Looks {
         by: Option<&str>,
         sums: &[&str],
     ) -> Answered<Vec<Tally>> {
-        self.note(&query.kind);
+        self.saw(&query.kind);
         self.eyes.tally(node, query, by, sums).await
     }
     async fn other(&self, _: &str) -> Answered<(nbk_driver::Node, Level, Arc<dyn Host>)> {
@@ -415,7 +415,7 @@ impl Host for Looks {
         after: i64,
         limit: usize,
     ) -> Answered<Vec<nbk_driver::Moved>> {
-        self.note(kind);
+        self.saw(kind);
         self.eyes.changed(node, kind, after, limit).await
     }
     async fn save(&self, _: &str, _: Outcome) -> Answered<()> {
