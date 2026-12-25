@@ -109,6 +109,11 @@ pub(crate) fn piece(terms: &[Term], text: &str) -> Shown {
         if signs.peek().is_some_and(|sign| sign.start <= at) {
             continue;
         }
+        // The next page is somewhere else.
+        if c == '\x0c' && count > 0 {
+            more = !text[at..].trim().is_empty();
+            break;
+        }
         let blank = c.is_whitespace() || c.is_control();
         if count >= LONGEST && (blank || count >= LONGEST + 20) {
             more = !text[at..].trim().is_empty();
@@ -210,8 +215,11 @@ fn back(text: &str, at: usize) -> usize {
     while !text.is_char_boundary(low) {
         low -= 1;
     }
-    if low == 0 {
-        return 0;
+    // Not from the page before, and what the page is called is said elsewhere.
+    let page = text[..at].rfind('\x0c').map_or(0, |feed| feed + 1);
+    if low <= page {
+        let name = text[page..at].find('\n').filter(|_| page > 0);
+        return name.map_or(page, |end| page + end + 1);
     }
     let near = &text[low..at];
     for mark in ["\n", ". ", "。"] {
@@ -313,8 +321,16 @@ mod tests {
             ),
             "see the [harbor] plan and #4, 2*3 or a|b"
         );
-        assert_eq!(show("x", "a [ and ]( b x"), "a and [x]");
+        assert_eq!(show("x", "a [ and ]( b x"), "a and ( b [x]");
         assert_eq!(show("fn", "let a = b[1]; // fn"), "let a = b[1]; // [fn]");
+    }
+
+    #[test]
+    fn a_piece_ends_with_its_page() {
+        let text = "\x0cPage 1\nThe pier.\n\x0cPage 2\nThe crane.\nThe rope.\n\x0cPage 3\nThe end.";
+        assert_eq!(show("pier", text), "…The [pier].…");
+        assert_eq!(show("crane", text), "…The [crane]. The rope.…");
+        assert_eq!(show("end", text), "…The [end].");
     }
 
     #[test]

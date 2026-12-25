@@ -1099,7 +1099,12 @@ impl<'a, 'c> Look<'a, 'c> {
                 true => 0.0,
                 false => self.uses.score(doc.num, ""),
             };
-            let score = score(terms, &doc, whom, used, beside);
+            // With only facts, a time or a place, what is closest to now comes
+            // first, and not what somebody opens most.
+            let score = match terms.is_empty() {
+                true => -((whom.now - doc.time).abs() as f64),
+                false => score(terms, &doc, whom, used, beside),
+            };
             let key = (doc.num, doc.part.clone());
             let new = Scored { doc, score };
             match best.get(&key) {
