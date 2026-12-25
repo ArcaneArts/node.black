@@ -15,7 +15,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
-| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us |
+| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, and zip and office files |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
@@ -24,6 +24,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, and finding mentions in a message |
+| [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, stopping a program, and the pipes a push is decided through |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |

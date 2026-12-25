@@ -457,6 +457,12 @@ fn what_is_said_is_true_of_what_is_shown() {
             "",
         ),
         ("<pre>\n\n a</pre>", "a", ""),
+        // In a frame, the table ends the paragraph.
+        (
+            "<p hidden>SECRET<table><tr><td>SHOWN</table>",
+            "SHOWN",
+            "SECRET",
+        ),
     ] {
         let made = page(html);
         is_safe(&made.html);
