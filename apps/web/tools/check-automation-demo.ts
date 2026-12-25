@@ -152,7 +152,7 @@ try {
   });
   await step('AUTO-11', sam, async () => {
     await sam.getByRole('button', { name: 'Turn on' }).click();
-    await says(sam, /you cannot open one of its places/);
+    await says(sam, /It cannot act for you/);
     must(!(await isOn(sam)), 'Sam turned it on, for an inbox that is closed to Sam');
   });
   await step('AUTO-12', dana, async () => {

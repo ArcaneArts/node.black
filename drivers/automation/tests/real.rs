@@ -166,8 +166,15 @@ impl Stage {
         answer.unwrap_or_else(|e| panic!("{id} {sent}: {e}"))
     }
 
+    /// Uses an action of the automation. Turning it on takes saying what they have
+    /// seen, and here everybody has seen the latest.
     async fn act_as(&self, who: &Caller, action: &str, input: Value) -> Answer {
-        let call = json!({ "ref": "/shared/Mail to bugs", "action": action, "input": input });
+        let at = "/shared/Mail to bugs";
+        let mut call = json!({ "ref": at, "action": action, "input": input });
+        if ["save", "turn_on"].contains(&action) {
+            let seen = self.ok("describe", json!({ "ref": at })).await;
+            call["base"] = json!(seen["entry"]["inside"].as_i64().unwrap_or(0));
+        }
         Ok(self.run_as(who, "call", call).await?["reply"].clone())
     }
 
@@ -529,7 +536,9 @@ async fn a_real_circle_ends() {
                     "input": { "title": "{start.text}" } }],
         "on": true,
     });
-    stage.call("/shared/Back", "save", back).await;
+    // It was just made, and nobody has written anything in it.
+    let save = json!({ "ref": "/shared/Back", "action": "save", "input": back, "base": 0 });
+    stage.ok("call", save).await;
     stage.call("/bugs", "add", json!({ "title": "Ping" })).await;
     for _ in 0..8 {
         stage.tend().await;

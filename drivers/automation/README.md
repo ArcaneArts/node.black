@@ -31,6 +31,8 @@ When this happens, do these things. [docs/DRIVERS.md](../../docs/DRIVERS.md) say
 }
 ```
 
+To turn it on, with `"on": true` or with `turn_on`, the call needs a `base`: the revision of what one has seen. For one that was just made that is 0. If somebody changed what it does since then, the answer is a conflict.
+
 | Starts | With |
 | --- | --- |
 | `happens` | `at`, and `what`: `made`, `wrote`, `moved`, `shared`, `trashed`, `restored` for a node, `added`, `changed`, `removed` for a record in it. `kind`, `record`, `field` and `to` narrow it. |

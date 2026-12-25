@@ -93,6 +93,7 @@ fn save(
     steps: nbk_driver::Value,
 ) {
     let input = json!({ "start": start, "steps": steps, "on": true });
-    let call = json!({ "ref": path, "action": "save", "input": input });
+    // It was just made, so there is nothing in it that they have not seen.
+    let call = json!({ "ref": path, "action": "save", "input": input, "base": 0 });
     s.run(at, who, "call", call);
 }

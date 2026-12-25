@@ -23,7 +23,6 @@ mod work;
 
 use nbk_driver::*;
 use plan::{Plan, When};
-use source::look;
 
 /// How many of several things a trial shows.
 const EACH_TRIED: usize = 5;
@@ -82,47 +81,37 @@ async fn with_refs(cx: &Cx, records: &mut [Record], old: &[Record]) -> Result<()
             if at.is_empty() || value::is_open(&at) {
                 continue;
             }
-            let found = look(cx, "get", json!({ "ref": at }), None).await?;
-            if let Some(at) = found.as_ref().and_then(|entry| entry["ref"].as_str()) {
-                record.fields.insert(name.into(), at.into());
+            // What was there stays, also if it leads somewhere they cannot open.
+            // Somebody else put it there, and has to turn it on.
+            let same = |old: &Record| old.id == record.id && old.text(name) == at;
+            if old.iter().any(same) {
                 continue;
             }
-            // It leads somewhere they cannot open. If it did before, it stays:
-            // somebody else put it there, and has to turn it on.
-            let same = |old: &Record| old.id == record.id && old.text(name) == at;
-            if !old.iter().any(same) {
-                let field = match record.kind.as_str() {
-                    "start" => name.to_owned(),
-                    _ => format!("{}.{name}", record.id),
-                };
-                let why = "is nothing that you can open";
-                return Err(Error::bad_input(field, why));
+            match cx.named(&at).await {
+                Ok(at) => drop(record.fields.insert(name.into(), at.into())),
+                Err(e @ (Error::Broken { .. } | Error::Unavailable { .. })) => return Err(e),
+                Err(_) => {
+                    let field = match record.kind.as_str() {
+                        "start" => name.to_owned(),
+                        _ => format!("{}.{name}", record.id),
+                    };
+                    return Err(Error::bad_input(field, "is nothing that you can open"));
+                }
             }
         }
     }
     Ok(())
 }
 
-/// Lets it act for whoever asks, after a look at whether they may do all of it.
-async fn stand(cx: &Cx, plan: &Plan, avatar: Option<String>) -> Result<Stand> {
-    let mut places = Vec::new();
-    for (at, writes) in plan.places() {
-        let found = look(cx, "get", json!({ "ref": at }), None).await?;
-        let level = found.map(|entry| entry["level"].clone());
-        // An avatar may have more than whoever chose it, or less. It finds out.
-        if avatar.is_none() {
-            match level {
-                None => return Err(Error::bad_input("on", "you cannot open one of its places")),
-                Some(level) if writes && level == "read" => {
-                    let why = "you can only read in one of the places it changes";
-                    return Err(Error::bad_input("on", why));
-                }
-                Some(_) => {}
-            }
-        }
-        places.push(at);
+/// Lets it act for whoever asks. The core finds out whether they may do all of it.
+fn stand(plan: &Plan, avatar: Option<String>) -> Stand {
+    let places = plan.places();
+    let changes = places.iter().filter(|(_, writes)| *writes);
+    Stand::Behind {
+        changes: changes.map(|(at, _)| at.clone()).collect(),
+        places: places.iter().map(|(at, _)| at.clone()).collect(),
+        avatar,
     }
-    Ok(Stand::Behind { places, avatar })
 }
 
 /// Everything that has to run once it is on.
@@ -174,7 +163,7 @@ async fn save(cx: &Cx, input: &Fields) -> Result<Outcome> {
     }
     if on {
         let avatar = given("avatar").as_str().map(str::to_owned);
-        let stand = stand(cx, &plan, avatar).await?;
+        let stand = stand(&plan, avatar);
         out = out.say("on", &start).stand(stand);
         out = woken(&plan, cx.now, out);
     }
@@ -189,7 +178,7 @@ async fn turn_on(cx: &Cx, input: &Fields) -> Result<Outcome> {
         .get("avatar")
         .and_then(Value::as_str)
         .map(str::to_owned);
-    let stand = stand(cx, &plan, avatar).await?;
+    let stand = stand(&plan, avatar);
     let on = switch(cx, true);
     let out = Outcome::default().say("on", &on).put(on).stand(stand);
     Ok(woken(&plan, cx.now, out).wake("look", cx.now))

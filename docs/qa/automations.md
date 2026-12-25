@@ -27,7 +27,7 @@ Sam runs the folder this is in, and cannot open the inbox of support.
 | AUTO-8 | As Sam, open `/booking/letters to bugs` | "in a place you cannot open". Not even the name of the inbox |
 | AUTO-9 | In the menu of "Tell the booking chat", "Change". Give the step another name and save | It has the new name and is still on |
 | AUTO-10 | "Change" the same step again, write another message and save | "It was changed, and does nothing until somebody turns it on again" |
-| AUTO-11 | Press "Turn on" | Refused, because Sam cannot open one of its places |
+| AUTO-11 | Press "Turn on" | "It cannot act for you", because Sam cannot open one of its places |
 | AUTO-12 | As Dana, wait up to five minutes and open Notices. Then open the automation and press "Turn on" | One notice says why it stopped. After that it is on and acts for Dana again |
 
 ## By the clock, and one of your own

@@ -71,12 +71,10 @@ fn a_mail_becomes_a_row_and_a_message() {
     ]);
     let start = json!({ "when": "happens", "at": "/support", "what": "added",
                         "record": "message", "only": [has] });
-    let saved = it.call(
-        "/work/letters",
-        "save",
-        json!({ "start": start, "steps": steps, "on": true }),
-    );
-    assert_eq!(saved["on"], true);
+    // It was just made, so there is nothing in it that Dana has not seen.
+    let save = json!({ "ref": "/work/letters", "action": "save", "base": 0,
+                       "input": { "start": start, "steps": steps, "on": true } });
+    assert_eq!(it.ok("call", save)["reply"]["on"], true);
 
     // The demo is full of letters, and none of them has just arrived.
     let letter = json!({ "to": ["support@tidewater.example"],

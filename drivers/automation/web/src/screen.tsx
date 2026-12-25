@@ -2,7 +2,7 @@
 // whom, its steps, and its runs.
 
 import { type KindScreen, NodeScreen, useKinds, useMe } from '@node-black/app';
-import { type Description, Problem, useAskAll, useClient, useList, useRecords } from '@node-black/client';
+import { type Description, type NodeRecord, Problem, useAsk, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, ActMenu, ActRow, type Acts, Headline, List, Loading, Mark, Nothing, type Row, say, Section, Strip, Switch, Text } from '@node-black/ui';
 import { ArrowDown, ArrowUp, Clock, FilePlus, Files, Filter, FlaskConical, MessageSquare, Pencil, Play, Plus, Trash2, UserRound, Workflow } from 'lucide-react';
 import { type ReactNode, useMemo } from 'react';
@@ -21,6 +21,7 @@ const STEPS = { kind: 'step', limit: 200 };
 const TITLES = { kind: 'title', limit: 200 };
 const RUNS = { kind: 'run', sort: [{ field: 'at', down: true }], limit: 50 };
 const time = new Intl.DateTimeFormat(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const NONE: readonly NodeRecord[] = [];
 const EMPTY: Plan = { start: { when: 'hand' }, steps: [], on: false, behind: null };
 
 /** What is at every place it uses. A place that this person cannot open has
@@ -36,13 +37,18 @@ export default function Automation({ node }: KindScreen): ReactNode {
   const me = useMe();
   const { leadOf } = useKinds();
   const { items: users } = useList('users', {});
-  const start = useRecords(node.ref, START);
-  const steps = useRecords(node.ref, STEPS);
+  const start = useAsk('query', { ref: node.ref, query: START });
+  const steps = useAsk('query', { ref: node.ref, query: STEPS });
   const titles = useRecords(node.ref, TITLES);
   const { records: runs } = useRecords(node.ref, RUNS);
-  const records = useMemo(() => [...start.records, ...steps.records, ...titles.records], [start.records, steps.records, titles.records]);
+  const first = start.data?.items ?? NONE;
+  const others = steps.data?.items ?? NONE;
+  /** What this person sees. Turning it on is about that, and not about what
+   * somebody made of it a moment ago. */
+  const base = Math.min(start.data?.rev ?? 0, steps.data?.rev ?? 0);
+  const records = useMemo(() => [...first, ...others, ...titles.records], [first, others, titles.records]);
   const plan = useMemo(() => readPlan(records), [records]);
-  const refs = useMemo(() => (start.records[0]?.fields.places ?? []) as string[], [start.records]);
+  const refs = useMemo(() => (first[0]?.fields.places ?? []) as string[], [first]);
   const places = usePlaces(refs);
   const kinds: KindsAt = useMemo(() => Object.fromEntries([...places].map(([ref, one]) => [ref, one.kind ?? undefined])), [places]);
   const names: Names = useMemo(() => ({
@@ -54,12 +60,18 @@ export default function Automation({ node }: KindScreen): ReactNode {
   const not = () => (may ? undefined : 'Needs Write');
 
   const act = async (action: string, input: Record<string, unknown>, said: string | ((reply: unknown) => string)) => {
-    const doing = client.do('call', { ref: node.ref, action, on: null, input }, { quiet: true });
+    const stands = action === 'save' || action === 'turn_on';
+    const doing = client.do('call', { ref: node.ref, action, on: null, input, ...(stands && { base }) }, { quiet: true });
     try {
       const { reply } = await doing.done;
       say(typeof said === 'string' ? said : said(reply), action === 'save' ? doing.undo : undefined);
     } catch (e) {
-      say(e instanceof Problem ? e.message : 'That did not work');
+      const error = e instanceof Problem ? e.wrong.error : '';
+      say(
+        stands && error === 'conflict' ? 'Somebody changed what it does just now. Look at it again'
+          : stands && error === 'no_access' ? 'It cannot act for you, because you cannot open one of its places or only read there'
+            : e instanceof Problem ? e.message : 'That did not work',
+      );
     }
   };
   /** Whoever it acts for goes on standing behind it when they change it. If
