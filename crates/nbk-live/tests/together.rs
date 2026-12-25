@@ -112,7 +112,7 @@ impl World {
         let connection = format!("{i}-{}", self.connections);
         let editor = &mut self.editors[i];
         self.server.say(&json!({
-            "join": connection, "node": "page", "client": editor.client,
+            "join": connection, "node": "page", "client": editor.client, "name": editor.client,
             "session": editor.session, "version": editor.version,
         }));
         editor.connection = Some(connection);

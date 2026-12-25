@@ -19,13 +19,13 @@ const device = flags.includes('--device');
 const profile = release ? 'release' : 'debug';
 
 const app = join(shell, '..', name);
-const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string };
+const config = JSON.parse(readFileSync(join(app, 'tauri.conf.json'), 'utf8')) as { productName: string; build: { frontendDist: string } };
 const target = process.env['CARGO_TARGET_DIR'] ?? join(shell, '..', 'target');
 const env: NodeJS.ProcessEnv = { ...process.env, CARGO_TARGET_DIR: target };
 
-function run(command: string, args: string[]) {
+function run(command: string, args: string[], cwd = app) {
   const windows = process.platform === 'win32';
-  const done = spawnSync(command, args, { cwd: app, env, stdio: ['inherit', 2, 2], shell: windows });
+  const done = spawnSync(command, args, { cwd, env, stdio: ['inherit', 2, 2], shell: windows });
   if (done.error) throw done.error;
   if (done.status !== 0) process.exit(done.status ?? 1);
 }
@@ -38,7 +38,15 @@ const shared = ['--ci', '--config', join('..', 'shell', 'shell.json')];
 // this replaces it, so it comes after `init`.
 const icons = () => tauri('icon', 'icon.svg');
 
+/** The window of the tray, beside the page of the app. */
+function trayWindow() {
+  const from = join(shell, '..', 'desktop');
+  const to = join(app, config.build.frontendDist, 'tray');
+  run('node', [join(from, 'node_modules', 'vite', 'bin', 'vite.js'), 'build', '--logLevel', 'warn', '--outDir', to, '--emptyOutDir'], from);
+}
+
 function desktop(): string {
+  trayWindow();
   icons();
   tauri('build', ...shared, ...(release ? [] : ['--debug']), ...flags.filter((f) => f !== '--release'));
   return join(target, profile, 'bundle');

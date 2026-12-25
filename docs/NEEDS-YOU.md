@@ -28,6 +28,7 @@ Everything builds without an account. [APPS.md](APPS.md#real-phones) has the det
 - **An Android phone.** A signing key has to be made once and kept safe. Every update needs the same one.
 - **Sharing into an app, widgets and push on an iPhone.** One explicit profile per app, made once.
 - **Push.** An Apple key and a Firebase project. Without them, a phone hears about news when it is opened, or when the system lets the app look.
-- **Links that open an app without asking.** A real domain with two small files on it.
+- **Links that open an app without asking.** A real domain with two small files on it. Until then a link to the server opens in the browser. On a computer, `nodeblack:` in front of it opens the app.
+- **Marks on the icons in Finder**, such as "on its way". That takes a Finder extension, which has to be allowed once in System Settings. One was tried, signed without an account, and Finder loaded it. "Sync with node.black" in the menu of a folder works without it.
 - **Macs and Windows computers of other people.** An Apple developer account to notarize, and a Windows certificate. Without them the system warns.
 - **Simulators.** Xcode 27.3 is installed here with an iOS 27.0 simulator. Installing the 27.3 one in Xcode's settings makes Tauri's own commands work too.

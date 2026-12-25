@@ -1,5 +1,6 @@
 //! What the desktop needs from the sync engine, and nothing more of it.
 
+use crate::places::Chosen;
 use nbk_core::{Error, NodeId, Time};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -14,12 +15,21 @@ pub trait Engine: Send + Sync {
     fn pause(&self, on: bool) -> Result<(), Error>;
     /// Tries what is stuck again, now.
     fn again(&self) -> Result<(), Error>;
+    /// The folders of the tree that somebody chose to always sync.
+    fn chosen(&self) -> Result<Vec<Chosen>, Error>;
     /// Makes a node from a folder somebody has, and keeps both in step. The folder stays where it
     /// is. Without `into` it goes in the person's own folder. Answers with the new node.
     fn bring(&self, folder: &Path, into: Option<&NodeId>) -> Result<Brought, Error>;
     /// Puts what is in a node in a folder that this app makes, and keeps both in step.
     fn put(&self, node: &NodeId, folder: &Path) -> Result<(), Error>;
-    /// Ends that. The files on the disk stay as they are.
+    /// Takes a folder this app made off the disk. Only files whose exact contents the server has
+    /// confirmed go, and the engine looks at each once more before that. Everything else stays, and
+    /// the folder is [`PutAway`](FolderState::PutAway) with it.
+    ///
+    /// Nobody but the engine may move or delete what is in a folder. It alone knows what the server
+    /// has.
+    fn put_away(&self, folder: &str) -> Result<(), Error>;
+    /// Stops keeping a folder in step. The files on the disk stay as they are.
     fn let_go(&self, folder: &str) -> Result<(), Error>;
     /// Somebody said where a folder is now.
     fn moved(&self, folder: &str, to: &Path) -> Result<(), Error>;
@@ -29,6 +39,8 @@ pub trait Engine: Send + Sync {
     fn save(&self, note: i64, to: &Path) -> Result<(), Error>;
     /// Forgets a note, once somebody has read it. The work it kept goes with it.
     fn dismiss(&self, note: i64) -> Result<(), Error>;
+    /// When this person wants to be left alone.
+    fn quiet(&self) -> nbk_core::NoticeSettings;
     /// Rings whenever something is different, so that whoever shows it asks again.
     fn hear(&self) -> Receiver<Heard>;
 }
@@ -139,6 +151,11 @@ pub enum FolderState {
     },
     /// This person cannot open the node any more. The files stay on this disk.
     Lost,
+    /// Nobody keeps it any more, and some files stayed, because the server does not have them.
+    PutAway {
+        /// How many.
+        kept: usize,
+    },
 }
 
 /// Something about one file that keeps it from being in step.

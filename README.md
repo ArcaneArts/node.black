@@ -13,6 +13,7 @@ Open source and self-hostable, including on a machine that never touches the int
 ```text
 pnpm install && pnpm --filter @node-black/web build     the web app, which goes into the program
 cargo run --release -p nbk-cli -- serve                 prints an address, and a link that lets you in
+cargo run --release -p nbk-cli -- demo                  the same on a made-up organization, with people to sign in as
 ```
 
 To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`. That opens a made-up organization. [More about it](packages/app/README.md#trying-it).
@@ -21,6 +22,7 @@ To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order
 - [Drivers](docs/DRIVERS.md): the contract for adding a kind of node
 - [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
+- [The demo](docs/DEMO.md): who is in it, what to try, and how to add to it
 - [Apps](docs/APPS.md): the desktop and phone apps, how to build one and how to add one
 - [Interface](docs/UI.md): how screens get made and turned into components
 - [Later](docs/LATER.md): notes on everything that waits

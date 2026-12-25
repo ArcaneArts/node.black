@@ -4,6 +4,7 @@
     "title": "One thing needs you",
     "note": "Everything else goes on",
     "paused": false,
+    "resumes": null,
     "needs": [
       {
         "id": "stuck budget",
@@ -98,6 +99,7 @@
     "title": "Everything is in step",
     "note": null,
     "paused": false,
+    "resumes": null,
     "needs": [],
     "moving": [],
     "more": 0,
@@ -145,6 +147,7 @@
     "title": "3 things on their way",
     "note": "Less than a minute left",
     "paused": false,
+    "resumes": null,
     "needs": [],
     "moving": [
       {
@@ -217,6 +220,7 @@
     "title": "Everything is in step",
     "note": null,
     "paused": false,
+    "resumes": null,
     "needs": [],
     "moving": [],
     "more": 0,
@@ -228,6 +232,7 @@
     "title": "No connection",
     "note": "4 changes go out when it is back",
     "paused": false,
+    "resumes": null,
     "needs": [],
     "moving": [],
     "more": 4,
@@ -273,8 +278,9 @@
   "paused": {
     "glance": "paused",
     "title": "Paused",
-    "note": "Goes on at 15:00. 2 changes wait",
+    "note": "2 changes wait",
     "paused": true,
+    "resumes": 2700000,
     "needs": [],
     "moving": [],
     "more": 2,
@@ -322,6 +328,7 @@
     "title": "Signed out",
     "note": "Nothing is synced until you sign in",
     "paused": false,
+    "resumes": null,
     "needs": [],
     "moving": [],
     "more": 0,
@@ -369,6 +376,7 @@
     "title": "3 things need you",
     "note": null,
     "paused": false,
+    "resumes": null,
     "needs": [
       {
         "id": "folder folder-Harbor photos",

@@ -18,10 +18,12 @@ clap = { version = "4.6.10", default-features = false, features = ["derive", "en
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-core.workspace = true
+nbk-demo.workspace = true
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-search.workspace = true
 nbk-server.workspace = true
 nbk-store.workspace = true
 nbk-table = { path = "../../drivers/table" }

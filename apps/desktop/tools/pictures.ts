@@ -22,6 +22,8 @@ await Promise.all((['light', 'dark'] as const).map(async (colorScheme) => {
     await page.setViewportSize({ width: 372, height: Math.min(620, Math.max(180, height)) });
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     if (wide > 0) wrong.push(`${scene}: scrolls ${wide}px sideways`);
+    const over = await page.evaluate(() => { const it = document.querySelector('.nb-scroll')!; return it.scrollHeight - it.clientHeight; });
+    if (height < 620 && over > 0) wrong.push(`${scene}: scrolls ${over}px, although all of it fits`);
     await page.waitForTimeout(100);
     await page.screenshot({ path: `${folder}${scene}-${colorScheme}.png` });
     await page.context().close();

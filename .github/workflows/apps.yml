@@ -67,7 +67,7 @@ jobs:
             xvfb dbus-x11 imagemagick
       - if: matrix.platform == 'android'
         run: echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
-      - run: pnpm install --frozen-lockfile --filter @node-black/shell
+      - run: pnpm install --frozen-lockfile --filter @node-black/shell... --filter @node-black/desktop...
       # What a release build prints on an iPhone does not reach the log, and a check below reads it.
       - run: node apps/shell/app.ts main ${{ matrix.platform }} ${{ matrix.platform != 'iphone' && '--release' || '' }}
       - if: matrix.platform == 'iphone'

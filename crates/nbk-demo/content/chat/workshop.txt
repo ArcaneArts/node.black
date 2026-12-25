@@ -1,0 +1,22 @@
+-45 07:50 lee [stock] Stock is in a table now: [stock.csv]({{ref /workshop/stock.csv}}). Whoever takes the last one of something writes it down. Whoever takes the second to last one too.
+-45 08:30 +👍 stock mika
+-38 12:15 lee Hull 6 is off the floor
+-37 09:00 mika The drawing has the frames 4 mm lower than the cutting list. Which one did you cut?
+-37 09:12 lee The list. It fits. Change the drawing
+-22 15:40 ines Contract with Aldersund is signed. 200 lengths of spruce, no knots, and you decide what a knot is.
+-22 15:41 lee [knot] I will be fair
+-22 15:41 +😂 knot jo
+-10 07:35 lee Glue day. Jo is with me until noon. Nobody opens the big door
+-10 12:10 jo I am allowed to say that I am good at this
+-6 08:20 lee Bandsaw blade is new. It cuts now, so watch your fingers more and not less
+-3 11:05 lee [bubble] Hull 9 has a bubble in the seam, back left, size of a coin. Take it out and fill it, or leave it?
+-3 11:19 mika >bubble Below the water line?
+-3 11:20 lee >bubble Yes
+-3 11:20 mika >bubble Then you know the answer
+-3 11:24 lee >bubble I wanted somebody else to say it
+-1 08:05 lee Aldersund called. Truck comes on {{day 2}}, before noon. I need two people for an hour
+-1 08:09 jo me
+-1 08:30 sam me, if I may wear gloves
+-1 08:31 +😄 lee
+~130 lee Oarlocks: 6 pairs here, 12 needed. Kell says "soon". That is one word too few
+~118 ines I call them after lunch

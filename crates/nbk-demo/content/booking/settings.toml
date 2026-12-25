@@ -1,0 +1,19 @@
+# Read again every minute. A mistake in here keeps the old settings.
+
+[rows]
+minutes = 30
+hold_minutes = 10
+per_person = 2          # at the same time, not ever
+
+[boats]
+hulls = [6, 7]
+people = 2
+
+[weather]
+station = "breakwater"
+close_above = 5         # wind force
+decide_at = "07:00"
+
+[letters]
+from = "rows@tidewater.example"
+evening_before = "18:00"

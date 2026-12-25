@@ -277,6 +277,33 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: a message becomes a task, with a day or a time as the list keeps it', at: '/apps/mail/inbox/support/t3?tasks', on: desktop,
+    async run(page) {
+      const ask = page.getByRole('dialog', { name: 'Make a task' });
+      const add = async (list: string, pick: () => Promise<void>) => {
+        await row(page, 'Crane on Friday').click({ button: 'right' });
+        await page.getByRole('menuitem', { name: /^Make a task/ }).click();
+        await ask.getByRole('radio', { name: list }).click();
+        const due = ask.getByRole('button', { name: 'Due', exact: true });
+        await due.click();
+        await pick();
+        // Where the time of day can be set too, it stays open.
+        if (await due.getAttribute('aria-expanded') === 'true') await page.keyboard.press('Escape');
+        await ask.getByRole('button', { name: 'Make the task' }).click();
+        await page.getByText(`Crane on Friday is in ${list}`).waitFor();
+      };
+      const day = () => page.getByRole('button', { name: 'Thu 31 Dec' }).click();
+      const rows = async (ref: string) => ((await run(page, 'query', { ref, query: { kind: 'row', limit: 10 } })) as { items: Rec[] }).items.map((one) => one.fields);
+      await add('Harbor work', day);
+      const days = await rows('node:by-day');
+      same(days.map((one) => [one.title, one.done, one.deadline]), [['Crane on Friday', false, '2026-12-31']], 'a list of days');
+      await add('Today', day);
+      const [task] = await rows('node:by-time');
+      must(typeof task?.due === 'number', `a list of moments has ${JSON.stringify(task)}`);
+      must(JSON.stringify(await run(page, 'comments', { ref: 'node:by-day' })).includes('node:support#message/m5'), 'nothing leads back to the message');
+    },
+  },
+  {
     name: 'mail: who may only read can look, and nothing more', at: '/apps/mail/inbox/sams-mail/u1?me=lee', on: desktop,
     async run(page) {
       await title(page, 'Dinner on Saturday');
