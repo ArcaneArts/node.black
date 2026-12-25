@@ -1,7 +1,6 @@
 //! Questions to the central database.
 
-use super::common::read_json;
-use super::edit::level;
+use super::common::{choice, read_json};
 use super::total::keep_up;
 use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Usage, Version};
 use crate::{Error, Hash, Result};
@@ -159,7 +158,7 @@ pub(crate) fn settings(conn: &Connection, node: &str) -> Result<Value> {
 /// A share, from the columns `level`, `only_here` and `until`.
 fn share(r: &Row<'_>) -> Result<Share> {
     Ok(Share {
-        level: level(&r.get::<_, String>("level")?)?,
+        level: choice(&r.get::<_, String>("level")?)?,
         only_here: r.get("only_here")?,
         until: r.get("until")?,
     })
@@ -204,7 +203,8 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
 /// Changes that a condition finds.
 fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Changed>> {
     let sql = format!(
-        "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for
+        "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for,
+                undo
          FROM changes {sql}"
     );
     let mut find = conn.prepare_cached(&sql)?;
@@ -226,6 +226,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
             after: r.get(7)?,
             was: read_json(&r.get::<_, String>(8)?)?,
             only_for: r.get(10)?,
+            undo: choice(&r.get::<_, String>(11)?)?,
         });
     }
     Ok(out)
@@ -239,6 +240,10 @@ pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec
 pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
     let sql = "SELECT ifnull(max(number), 0) FROM changes";
     Ok(conn.query_row(sql, [], |r| r.get(0))?)
+}
+
+pub(crate) fn change(conn: &Connection, number: i64) -> Result<Option<Changed>> {
+    Ok(list(conn, "WHERE number = ?1", [number])?.pop())
 }
 
 /// What happened to one node, newest first.

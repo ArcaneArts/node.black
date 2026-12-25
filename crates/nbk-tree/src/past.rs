@@ -236,9 +236,9 @@ impl Inner {
         let mine = self.storage.shared_with(me.id().as_str());
         let mine = mine.map_err(|e| self.wrong(e))?;
         // A share that ran out in the meantime leaves no line in the list.
-        let known = self.storage.changes(after.saturating_sub(1), 1);
+        let known = self.storage.change(after);
         let since = known.map_err(|e| self.wrong(e))?;
-        let since = since.first().map_or(0, |change| change.by.at);
+        let since = since.map_or(0, |change| change.by.at);
         let over = |until: Time| until > since && until <= me.now;
         out.access = mine.iter().any(|(_, share)| share.until.is_some_and(over));
         let mut shared = Vec::new();

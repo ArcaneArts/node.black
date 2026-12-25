@@ -9,7 +9,7 @@ use crate::note::{Note, Points, Wakes};
 use crate::types::{Base, By, Did, Line, Rev, Save, Saved, Usage};
 use crate::{Error, Hash, Held, Result};
 use nbk_core::Ref;
-use nbk_driver::{Change, Fields, Holds, Kind, RecordDef, SyncWay, Value};
+use nbk_driver::{Change, Fields, Holds, Kind, RecordDef, SyncWay, Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,6 +84,7 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
         by: save.by.clone(),
         request: save.by.request.clone(),
         only_for: save.only_for,
+        undo: (save.undo != Undo::Automatic).then_some(save.undo),
         before: current,
         after,
         usage: saving.usage,
@@ -119,9 +120,14 @@ pub(super) fn save(conn: &Connection, save: Save, floor: Floor) -> Result<(Saved
 }
 
 fn first_answer(conn: &Connection, node: &str, by: &By) -> Result<Option<Saved>> {
-    let Some(request) = &by.request else {
-        return Ok(None);
-    };
+    match &by.request {
+        Some(request) => answered(conn, node, request),
+        None => Ok(None),
+    }
+}
+
+/// The answer a request got when it was first saved, if it was.
+pub(super) fn answered(conn: &Connection, node: &str, request: &str) -> Result<Option<Saved>> {
     let mut find = conn.prepare_cached("SELECT rev, reply FROM requests WHERE id = ?1")?;
     let found = find.query_row([request], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)));
     let Some((rev, reply)) = found.optional()? else {

@@ -77,6 +77,12 @@ pub trait Storage: Send + Sync {
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
     /// The number of the last change there is, or 0.
     fn last_change(&self) -> Result<i64>;
+    /// One entry of that list.
+    fn change(&self, number: i64) -> Result<Option<Changed>>;
+    /// The answer that a request for this node got when it was first saved.
+    /// Nothing is saved by asking. For an action that reaches outside, ask
+    /// before letting the driver do its work again.
+    fn answered(&self, node: &str, request: &str) -> Result<Option<Saved>>;
     /// The changes of one node, newest first, starting before a number.
     fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>>;
     /// What a user changed since a time, newest first. If `through` is given,
