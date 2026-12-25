@@ -1,5 +1,6 @@
 //! What every request passes first: who is calling?
 
+use crate::connect::Connecting;
 use crate::cookies;
 use crate::guard::Guard;
 use crate::origin;
@@ -48,6 +49,7 @@ pub struct Door {
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
     pub(crate) proofs: Proofs,
+    pub(crate) connecting: Connecting,
     /// Held while the ways somebody signs in are read, changed and written.
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
@@ -78,6 +80,7 @@ impl Door {
             passwords: Passwords::default(),
             passkeys: Passkeys::default(),
             proofs: Proofs::default(),
+            connecting: Connecting::default(),
             changing: tokio::sync::Mutex::default(),
         }))
     }

@@ -28,8 +28,11 @@ async fn keep_busy(ground: &Ground) {
 async fn what_was_cleaned_up_before_sharing_is_not_found() {
     let ground = Ground::new().await.with_search().await;
     let sam = ground.person("Sam").await;
-    let file = ground.text("/", "letting Sam go.txt", "x").await;
+    let file = ground
+        .text("/", "letting Sam go.txt", "the old words")
+        .await;
     let folder = ground.make("/", "severance", "folder").await;
+    let inside = ground.text("/severance", "a.txt", "how to survive").await;
     let board = ground.make("/", "board", "board").await;
     let note = |title: &str| json!({ "ref": board, "action": "add", "input": { "title": title } });
     let changed = ground
@@ -56,12 +59,24 @@ async fn what_was_cleaned_up_before_sharing_is_not_found() {
     ]);
     let merge = json!({ "ref": board, "base": 0, "changes": changes });
     ground.ok(&ground.dana, "merge", merge).await;
+    let write = json!({ "ref": inside, "text": "how to survive" });
+    ground.ok(&ground.dana, "write", write).await;
+    let write = json!({ "ref": file, "text": "nothing" });
+    ground.ok(&ground.dana, "write", write).await;
     for at in [&file, &folder, &board] {
         ground.share(at, "sam", "read").await;
     }
 
     let mut leaks = Vec::new();
-    for word in ["letting", "severance", "expensive", "knows nothing"] {
+    for word in [
+        "letting",
+        "severance",
+        "expensive",
+        "knows nothing",
+        "in:severance survive",
+        "severance/a",
+        "\"the old words\"",
+    ] {
         let told = told(&ground, &sam, word).await;
         if told != "[[],[]]" {
             leaks.push(format!("{word}: {told}"));
@@ -69,6 +84,33 @@ async fn what_was_cleaned_up_before_sharing_is_not_found() {
     }
     ground.door.open.add_permits(1);
     assert!(leaks.is_empty(), "{}", leaks.join("\n"));
+}
+
+/// The text of one record can have words of another one in it, such as the name of
+/// a status in a table's row. Dana gives that status another name and then shares
+/// the table. The index has had all the time it needs.
+#[tokio::test(flavor = "multi_thread")]
+async fn words_from_another_record_are_not_found_either() {
+    let ground = Ground::new().await.with_search().await;
+    let lee = ground.person("Lee").await;
+    let board = ground.make("/", "board", "board").await;
+    let heading = |title: &str| {
+        let put = json!({ "kind": "note", "id": "heading", "fields": { "title": title } });
+        json!({ "ref": board, "base": 0, "changes": [{ "put": put }] })
+    };
+    ground
+        .ok(&ground.dana, "merge", heading("to be fired"))
+        .await;
+    let sign = json!({ "ref": board, "action": "sign", "input": { "text": "Lee" } });
+    ground.ok(&ground.dana, "call", sign).await;
+    ground.settle().await;
+    let before = told(&ground, &ground.dana, "fired lee").await;
+    assert!(before.contains("to be fired: Lee"), "{before}");
+    ground.ok(&ground.dana, "merge", heading("done")).await;
+    ground.settle().await;
+    ground.share(&board, "lee", "read").await;
+    let told = told(&ground, &lee, "fired").await;
+    assert_eq!(told, "[[],[]]");
 }
 
 /// The other way around: something was open, is closed, and says something new.

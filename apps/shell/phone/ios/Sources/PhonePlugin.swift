@@ -1,0 +1,171 @@
+import SwiftRs
+import Tauri
+import UIKit
+import UserNotifications
+import WebKit
+
+struct LookArgs: Decodable { let dark: Bool? }
+struct ShareArgs: Decodable {
+  let text: String?
+  let url: String?
+  let files: [String]?
+}
+
+/// The phone, for the pages and for Rust. Reminders and background work have files of their own.
+class PhonePlugin: Plugin {
+  private weak var web: WKWebView?
+
+  override init() {
+    super.init()
+    // Both have to be in place before the app has finished launching. This runs early enough,
+    // and `load` does not: it waits for a page.
+    Notices.shared.listen()
+    Work.shared.register()
+  }
+
+  @objc public override func load(webview: WKWebView) {
+    web = webview
+    // The page draws up to the edges and knows them. Before iOS 27 the web view took them off as well,
+    // and left an empty strip at the bottom.
+    webview.scrollView.contentInsetAdjustmentBehavior = .never
+    let center = NotificationCenter.default
+    center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+    center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
+    center.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
+  }
+
+  /// The page ends where the keyboard begins, and moves together with it. So whatever a screen has
+  /// at the bottom stays in sight, and no screen has to know about keyboards.
+  @objc private func keyboard(_ note: Notification) {
+    guard let web = web, let holder = web.superview, let info = note.userInfo, let end = info[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+    let keys = holder.convert(end, from: nil)
+    // On an iPad it may float somewhere, and then it covers nothing that matters.
+    let hides = note.name == UIResponder.keyboardWillHideNotification || keys.maxY < holder.bounds.maxY - 1
+    let covered = hides ? 0 : max(0, holder.bounds.maxY - keys.minY)
+    let time = info[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double ?? 0.25
+    let curve = info[UIResponder.keyboardAnimationCurveUserInfoKey] as? UInt ?? 7
+    UIView.animate(withDuration: time, delay: 0, options: [UIView.AnimationOptions(rawValue: curve << 16), .beginFromCurrentState]) {
+      web.frame = CGRect(x: 0, y: 0, width: holder.bounds.width, height: holder.bounds.height - covered)
+    }
+  }
+
+  /// Follows the system by itself. This is for a page that is dark while the phone is not.
+  @objc public func look(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(LookArgs.self)
+    DispatchQueue.main.async {
+      self.manager.viewController?.view.window?.overrideUserInterfaceStyle = args.dark.map { $0 ? .dark : .light } ?? .unspecified
+      invoke.resolve()
+    }
+  }
+
+  // Sharing.
+
+  @objc public func share(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(ShareArgs.self)
+    var items: [Any] = []
+    if let text = args.text, !text.isEmpty { items.append(text) }
+    if let url = args.url.flatMap(URL.init(string:)) { items.append(url) }
+    items += (args.files ?? []).map { URL(fileURLWithPath: $0) }
+    DispatchQueue.main.async {
+      guard let screen = self.manager.viewController else { return invoke.reject("there is no screen to share from") }
+      let sheet = UIActivityViewController(activityItems: items, applicationActivities: nil)
+      // An iPad wants to know where the sheet comes out of.
+      sheet.popoverPresentationController?.sourceView = screen.view
+      sheet.popoverPresentationController?.sourceRect = CGRect(x: screen.view.bounds.midX, y: screen.view.bounds.midY, width: 0, height: 0)
+      sheet.popoverPresentationController?.permittedArrowDirections = []
+      sheet.completionWithItemsHandler = { _, done, _, _ in invoke.resolve(["done": done]) }
+      screen.present(sheet, animated: true)
+    }
+  }
+
+  /// What other apps left for us, once. The share target puts each thing in a folder of its own.
+  @objc public func arrived(_ invoke: Invoke) { invoke.resolve(["shared": Inbox.take()]) }
+
+  // The commands are all here, and not beside what they use. A linker leaves out a file that only adds
+  // to a class, and then the command does not exist.
+
+  // Notices.
+
+  @objc public func mayTell(_ invoke: Invoke) {
+    UNUserNotificationCenter.current().getNotificationSettings { now in
+      invoke.resolve(["may": now.authorizationStatus == .notDetermined ? "ask" : now.authorizationStatus == .denied ? "no" : "yes"])
+    }
+  }
+
+  @objc public func askToTell(_ invoke: Invoke) {
+    UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { yes, _ in
+      // What was set before is only taken from here on.
+      if yes { Notices.shared.plan() }
+      invoke.resolve(["may": yes ? "yes" : "no"])
+    }
+  }
+
+  @objc public func tell(_ invoke: Invoke) throws {
+    Notices.shared.tell(try invoke.parseArgs(Notice.self)) { error in
+      if let error = error { invoke.reject(error.localizedDescription) } else { invoke.resolve() }
+    }
+  }
+
+  @objc public func remind(_ invoke: Invoke) throws {
+    try Notices.shared.remind(try invoke.parseArgs(AllNotices.self).all)
+    invoke.resolve()
+  }
+
+  /// What is really waiting in the phone, and not what we meant to set.
+  @objc public func reminders(_ invoke: Invoke) {
+    UNUserNotificationCenter.current().getPendingNotificationRequests { all in
+      let waiting: [JSObject] = all.map { one in
+        let next = (one.trigger as? UNTimeIntervalNotificationTrigger)?.nextTriggerDate()
+        return ["id": one.identifier, "title": one.content.title, "at": (next?.timeIntervalSince1970 ?? 0) * 1000]
+      }
+      invoke.resolve(["waiting": waiting, "all": Notices.shared.all().count])
+    }
+  }
+
+  // Secrets. Only Rust asks for these.
+
+  private func why(_ status: OSStatus) -> String { SecCopyErrorMessageString(status, nil) as String? ?? "the keychain said \(status)" }
+
+  @objc public func keepSecret(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(KeepSecretArgs.self)
+    let status = Secrets.keep(args.name, args.value)
+    if status == errSecSuccess { invoke.resolve() } else { invoke.reject(why(status)) }
+  }
+
+  @objc public func secret(_ invoke: Invoke) throws {
+    let (status, value) = Secrets.get(try invoke.parseArgs(SecretArgs.self).name)
+    if status != errSecSuccess { return invoke.reject(why(status)) }
+    invoke.resolve(value.map { ["value": $0] } ?? [:])
+  }
+
+  @objc private func back() {
+    if Inbox.waits() { trigger("arrived", data: [:]) }
+  }
+}
+
+/// The folder that the share target and the app can both open.
+enum Inbox {
+  static var folder: URL? {
+    let group = Bundle.main.object(forInfoDictionaryKey: "NBKGroup") as? String ?? ""
+    return FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group)?.appendingPathComponent("shared", isDirectory: true)
+  }
+
+  private static func all() -> [URL] {
+    guard let folder = folder else { return [] }
+    let found = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+    return (found ?? []).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+  }
+
+  static func waits() -> Bool { !all().isEmpty }
+
+  static func take() -> [JSObject] {
+    all().compactMap { file in
+      defer { try? FileManager.default.removeItem(at: file) }
+      guard let data = try? Data(contentsOf: file), let one = try? JSONSerialization.jsonObject(with: data) as? [AnyHashable: Any] else { return nil }
+      return JSTypes.coerceDictionaryToJSObject(one)
+    }
+  }
+}
+
+@_cdecl("init_plugin_nbk_phone")
+func initPlugin() -> Plugin { PhonePlugin() }

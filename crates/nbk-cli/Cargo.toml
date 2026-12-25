@@ -23,6 +23,7 @@ nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-notes = { path = "../../drivers/notes" }
 nbk-repository = { path = "../../drivers/repository" }
 nbk-search.workspace = true
 nbk-server.workspace = true
@@ -38,10 +39,12 @@ rustix.workspace = true
 
 [dev-dependencies]
 base64 = "0.23.1"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 nbk-remote.workspace = true
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 serde_json.workspace = true
 tempfile.workspace = true
+tokio-tungstenite = "0.29.0"
 ureq = { version = "3.6.0", default-features = false, features = ["json"] }
 
 [lints]

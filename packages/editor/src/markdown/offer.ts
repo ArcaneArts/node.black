@@ -120,16 +120,39 @@ async function links(context: CompletionContext): Promise<CompletionResult | nul
   const options = all.slice(0, 12).map((one): Completion => ({
     label: one.name,
     ...(one.about ? { detail: one.about } : {}),
-    apply: (view, _completion, start, end) => view.dispatch(linked(view.state, one, start, end)),
+    apply: (view, _completion, start, end) => choose(view, one, start, end),
   }));
   return { from, options, filter: false };
 }
 
+/** Puts in the link, right away or once what it leads to is there. */
+function choose(view: EditorView, one: Found, from: number, to: number): void {
+  if (!one.make) return view.dispatch(linked(view.state, one, from, to));
+  const typed = view.state.sliceDoc(from, to);
+  closeCompletion(view);
+  void one.make().then((made) => made && later(view, made, from, to, typed));
+}
+
+/** Puts in a link that took a moment. Whatever was typed meanwhile stays where it
+ * is, after the link. */
+function later(view: EditorView, one: Found, from: number, to: number, typed: string): void {
+  const now = view.state;
+  if (now.sliceDoc(from, to) !== typed) return;
+  const spec = linked(now, one, from, to);
+  if (now.selection.main.head === to) return view.dispatch(spec);
+  const changes = now.changes(spec.changes ?? []);
+  view.dispatch({ ...spec, selection: now.selection.map(changes, 1) });
+  // Until now that was part of an unfinished link. It may ask for something too.
+  startCompletion(view);
+}
+
 function linked(state: EditorState, { address, name, person }: Found, from: number, to: number): TransactionSpec {
   const { open, close } = linkTo(address);
-  const after = state.sliceDoc(to, to + 1);
-  const insert = `${open}${person ? '@' : ''}${literal(name)}${close}${/^\s/.test(after) ? '' : ' '}`;
-  return { changes: { from, to, insert }, selection: { anchor: from + insert.length + (/^\s/.test(after) ? 1 : 0) }, annotations: exact.of(true), userEvent: 'input.complete', scrollIntoView: true };
+  // One space after it, and the cursor behind that. A line that ends here is no
+  // space: going past it would be the next line.
+  const spaced = /^[ \t]/.test(state.sliceDoc(to, to + 1));
+  const insert = `${open}${person ? '@' : ''}${literal(name)}${close}${spaced ? '' : ' '}`;
+  return { changes: { from, to, insert }, selection: { anchor: from + insert.length + (spaced ? 1 : 0) }, annotations: exact.of(true), userEvent: 'input.complete', scrollIntoView: true };
 }
 
 /** Somebody who types fast presses Enter before the menu has caught up. */
@@ -152,18 +175,13 @@ function early(view: EditorView): boolean {
   const { from, query, want } = asked;
   const to = state.selection.main.head;
   const typed = state.sliceDoc(from, to);
-  void find(query, want).then(([first]) => {
-    // Whatever was typed in the meantime stays where it is, after the link.
+  void find(query, want).then(async ([first]) => {
     const now = view.state;
     if (now.sliceDoc(from, to) !== typed) return;
     if (!first) return void (now.doc === state.doc && view.dispatch(COMMANDS.enter(now) ?? {}));
     closeCompletion(view);
-    const spec = linked(now, first, from, to);
-    if (now.selection.main.head === to) return view.dispatch(spec);
-    const changes = now.changes(spec.changes ?? []);
-    view.dispatch({ ...spec, selection: now.selection.map(changes, 1) });
-    // Until now that was part of an unfinished link. It may ask for something too.
-    startCompletion(view);
+    const made = first.make ? await first.make() : first;
+    if (made) later(view, made, from, to, typed);
   });
   return true;
 }

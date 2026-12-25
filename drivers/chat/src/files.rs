@@ -1,6 +1,7 @@
 //! A channel as files: each message as Markdown, and what was sent with them.
 
 use crate::act;
+use crate::bring;
 use crate::send::{Draft, Sender, attached_names};
 use nbk_driver::*;
 
@@ -18,6 +19,9 @@ fn head(cx: &Cx, message: &Record) -> Result<String> {
         message.text("from"),
         time(at)?
     );
+    if let Some(name) = bring::written_by(message) {
+        out += &format!("written by: {name}\n");
+    }
     if message.yes("ai") {
         out += "ai: true\n";
     }

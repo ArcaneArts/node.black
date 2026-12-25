@@ -11,11 +11,10 @@ mod finder;
 mod notices;
 mod tray;
 
+use crate::{line, links};
 use nbk_desktop::{Opens, Show};
 use std::path::Path;
-use tauri::{
-    App, AppHandle, Builder, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wry,
-};
+use tauri::{App, AppHandle, Builder, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wry};
 
 /// Said by the system when it starts the app with the computer. Then no window opens.
 const QUIET: &str = "--quiet";
@@ -96,8 +95,7 @@ pub(crate) fn show(app: &AppHandle) {
 /// Opens a link that came from outside.
 pub(crate) fn open(app: &AppHandle, link: &str) {
     use nbk_desktop::{Link, read_link};
-    // TODO: the address of the server, once `line` is there.
-    match read_link(link, None) {
+    match read_link(link, line::address(app).as_ref()) {
         Some(Link::Here(to)) => go(app, &to),
         Some(Link::Home) => show(app),
         Some(Link::OtherServer { server, .. }) => {
@@ -120,10 +118,9 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
 
 /// Shows an address in the window of the app.
 pub(crate) fn go(app: &AppHandle, to: &str) {
-    // TODO: `links::opened`, once it is there.
     #[cfg(debug_assertions)]
     println!("opens {to}");
-    let _ = app.emit("arrived", to);
+    links::come(app, to);
     show(app);
 }
 
