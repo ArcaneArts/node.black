@@ -346,7 +346,9 @@ impl Inner {
                 return Err(Error::Busy { file: name.into() });
             }
         }
-        let moving = self.moving(name, Way::Down, size, have);
+        let moving = self
+            .moving(name, Way::Down, size, have)
+            .of(Some(node), None);
         if have < size || size == 0 {
             let read = op::Read {
                 r#ref: Target::from(node.clone()),

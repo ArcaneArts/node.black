@@ -15,6 +15,7 @@ mod feed;
 mod ics;
 mod look;
 mod manifest;
+mod post;
 mod remind;
 mod rule;
 mod series;
@@ -179,6 +180,7 @@ impl Driver for Calendars {
             ("remind_all", _) => acts::remind_all(book, given).await,
             ("look_like", _) => acts::look_like(cx, given).await,
             ("receive", _) => self.receive(book, given).await,
+            ("envelope", Some(letter)) => post::envelope(cx, letter, given).await,
             ("sent", Some(letter)) => Ok(Outcome::default().say("sent", letter).remove(letter)),
             ("subscribe", _) => feed::subscribe(cx, given).await,
             ("refresh", _) => Ok(Outcome::default().wake("fetch", cx.now)),

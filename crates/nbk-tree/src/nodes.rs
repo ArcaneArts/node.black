@@ -1,14 +1,14 @@
 //! Looking at nodes, making them, and moving them around.
 
-use crate::acting::weight;
-use crate::drivers::{LINK, Work};
+use crate::acting::{From, Working, weight};
+use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
-use nbk_store::{By, Create, Entry as Stored, Line, To};
+use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
 use std::collections::HashSet;
 use std::sync::Arc;
 
@@ -230,6 +230,16 @@ impl Inner {
         work: &Work,
     ) -> Result<Made> {
         self.takes_nodes(folder)?;
+        if let (Some(id), Some(request)) = (&ask.id, &by.request)
+            && self.storage.entry(id.as_str()).is_ok()
+        {
+            // Whoever asked may never have heard that it worked, and asks again.
+            let before = self.storage.answered(id.as_str(), request);
+            if let Some(Saved { reply, .. }) = before.map_err(|e| self.wrong(e))? {
+                let entry = self.entry_now(me, id)?;
+                return Ok(Made { entry, reply });
+            }
+        }
         let upload = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
         let kind = match ask.kind {
             Some(kind) => kind,
@@ -257,6 +267,9 @@ impl Inner {
         };
         let folder_id = &folder.place.id;
         let name = self.name_in(folder_id, &ask.name, ask.rename)?;
+        if known.kind.sync == SyncWay::Own {
+            return self.create_own(me, by, folder, known, id, &name, ask.input, work);
+        }
         let new = nbk_driver::Node {
             id: id.clone(),
             kind: kind.clone(),
@@ -278,7 +291,7 @@ impl Inner {
             }
             host.hold(held);
         }
-        let vetted = self.vet(&cx, &host, known, &known.kind, outcome, false, work)?;
+        let vetted = self.vet(&cx, &host, known, &known.kind, outcome, From::Driver, work)?;
         let more = weight(&vetted.outcome, &host.held());
         self.has_room(&folder.place, more)?;
         let doer = (!me.ai).then(|| me.id());
@@ -304,6 +317,75 @@ impl Inner {
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
         let reply = made.reply;
         Ok(Made { entry, reply })
+    }
+
+    /// Makes a node that has a folder of its own. The folder needs the node to be
+    /// there, so this takes two steps. If the driver refuses, the node goes again.
+    #[allow(clippy::too_many_arguments, reason = "it is a part of the one above")]
+    fn create_own(
+        &self,
+        me: &Me,
+        by: &By,
+        folder: &Found,
+        known: &Known,
+        id: String,
+        name: &str,
+        input: Fields,
+        work: &Work,
+    ) -> Result<Made> {
+        self.has_room(&folder.place, 1)?;
+        // From before it is there, so that nobody finds its folder half full.
+        let _turn = self.turn_for(&stored::id(&id)?, self.patience);
+        let made = self.storage.create(Create {
+            id,
+            parent: Some(folder.place.id.to_string()),
+            name: name.to_owned(),
+            kind: known.stored.clone(),
+            by: by.clone(),
+            outcome: Default::default(),
+            blobs: vec![],
+            also: vec![],
+            said: vec![said("_made", "added it")],
+            tell: vec![],
+        });
+        let made = made.map_err(|e| self.wrong(e))?;
+        let id = stored::id(&made.node)?;
+        let (_, entry) = self.place(&id)?;
+        if made.repeated {
+            let entry = self.entry_now(me, &id)?;
+            let reply = made.reply;
+            return Ok(Made { entry, reply });
+        }
+        // The request made the node, and is not to be answered by what follows.
+        let quiet = By {
+            request: None,
+            ..by.clone()
+        };
+        let making = Working::Making;
+        let filled = self.change_by(me, &quiet, &id, None, making, work, |now, eyes, cx| {
+            let create = known.driver.create(cx, input.clone());
+            let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
+            let kind = self.kind_of(&now.place, &now.entry)?;
+            self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)
+        });
+        match filled {
+            Ok(filled) => Ok(Made {
+                entry: self.entry_now(me, &id)?,
+                reply: filled.reply,
+            }),
+            Err(e) => {
+                let gone = self.storage.delete(nbk_store::Delete {
+                    node: id.to_string(),
+                    by: quiet,
+                    base: entry.rev,
+                    said: vec![],
+                });
+                self.places.forget();
+                self.tell();
+                gone.map_err(|e| self.wrong(e))?;
+                Err(e)
+            }
+        }
     }
 
     /// Makes a node that no driver has a say in, with all it needs in one step.

@@ -96,6 +96,9 @@ impl Storage for Hooked {
     fn changes_of(&self, node: &str, before: Option<i64>, limit: usize) -> Result<Vec<Changed>> {
         self.store.changes_of(node, before, limit)
     }
+    fn moves(&self, node: &str) -> Result<Vec<Changed>> {
+        self.store.moves(node)
+    }
     fn changes_by(
         &self,
         user: &str,

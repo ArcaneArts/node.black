@@ -2,13 +2,17 @@
 // exports one of these as its default. The main app loads all of them, and an
 // app for one job loads the ones it needs.
 
-import type { Entry, Part, Status } from '@node-black/client';
+import type { Entry, Notice, Part, Status } from '@node-black/client';
 import type { Acts, Icon, Lead, Live } from '@node-black/ui';
 import type { ComponentType } from 'react';
 
 /** Loaded when it is needed, so an app starts fast:
  * `screen: () => import('./screen.tsx')`. The file exports it as its default. */
 export type Lazy<P> = () => Promise<{ default: ComponentType<P> }>;
+
+/** Where a browser can load a node from: as it was at a revision, or something
+ * its driver lists below it, such as the `small.jpg` of a photo. */
+export type AddressOf = (options?: { rev?: number; below?: string }) => string;
 
 /** How one kind of node looks and opens. The words for it, such as its name and
  * its actions, come from the driver's manifest and are not repeated here. */
@@ -18,7 +22,7 @@ export interface KindWeb {
   iconOf?: (node: Entry) => Icon;
   /** What stands in front of its name instead of an icon, such as a small
    * picture or a face. */
-  lead?: (node: Entry, address: (options?: { rev?: number }) => string) => Lead | undefined;
+  lead?: (node: Entry, address: AddressOf) => Lead | undefined;
   /** Its page. Without one it opens as a folder if other nodes can be in it,
    * and otherwise says that there is no preview. Start from `NodeScreen`. */
   screen?: Lazy<KindScreen>;
@@ -28,7 +32,7 @@ export interface KindWeb {
    * such as somebody's account. The page gets a node whose `level` is null. */
   open?: true;
   /** A large picture, for a folder that is shown as pictures. */
-  cover?: (node: Entry, address: () => string) => string | undefined;
+  cover?: (node: Entry, address: AddressOf) => string | undefined;
   /** What is going on with it, in a few words, for its row: `4 unread`. It is
    * made from the numbers and the health the driver reports. Without this, a
    * node that is stuck still says why. */
@@ -74,12 +78,34 @@ export interface AppScreen {
   open: string | undefined;
 }
 
+/** A file, with the text of the version that is open. */
+export interface FileBody {
+  node: Entry;
+  text: string;
+}
+
+/** What came with a notice, such as an invitation. Whoever got it may read it,
+ * also if they cannot open what it is about. */
+export interface NoticeBody {
+  notice: Notice;
+  text: string;
+  onClose: () => void;
+}
+
 export interface DriverWeb {
   /** The ID from the manifest. */
   id: string;
   /** By the ID of the kind. */
   kinds: Readonly<Record<string, KindWeb>>;
   apps?: readonly AppWeb[];
+  /** What it draws on the page of a file that is really one of its own, by
+   * ending: `{ 'ics ical ifb': () => import('./src/file.tsx') }`. The page keeps
+   * its versions and comments. People rename files, so say it kindly if the
+   * text turns out to be something else. */
+  files?: Readonly<Record<string, Lazy<FileBody>>>;
+  /** What it draws when somebody opens a notice that came with one of its
+   * files. `fits` looks at the text. */
+  brought?: { fits: (text: string) => boolean; body: Lazy<NoticeBody> };
 }
 
 /** `export default driver({ id: 'calendar', … })` */

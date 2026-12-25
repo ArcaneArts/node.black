@@ -986,6 +986,12 @@ export type Said = {
   text: string;
   /** The values. */
   values: { [name: string]: unknown };
+  /**
+   * Who did it, if that is somebody else than who the whole change is by.
+   * It happens when two people change what is in one folder at the same
+   * moment.
+   */
+  who?: Who | null | undefined;
 };
 
 /** The settings of a node. */

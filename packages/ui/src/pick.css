@@ -47,7 +47,15 @@
 .nb-days > button[data-today] { font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--fill-3); }
 .nb-days > button[aria-pressed='true'] { background: var(--strong); color: var(--on-strong); font-weight: 600; }
 .nb-days > button:disabled { opacity: 0.35; }
+/* What is on show beside it, as one quiet band for each week. */
+.nb-days > button[data-band]::before { content: ''; position: absolute; inset: 0 -1px 0 0; z-index: -1; background: var(--fill-2); }
+.nb-days > button[data-band][data-from]::before { border-start-start-radius: 9px; border-end-start-radius: 9px; }
+.nb-days > button[data-band][data-to]::before { right: 0; border-start-end-radius: 9px; border-end-end-radius: 9px; }
+.nb-month[data-beside] .nb-days { isolation: isolate; }
+.nb-month[data-beside] .nb-days > button[data-today] { box-shadow: none; color: var(--on-strong); }
+.nb-month[data-beside] .nb-days > button[data-today]::after { content: ''; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; translate: -50% -50%; z-index: -1; border-radius: 50%; background: var(--strong); }
 .nb-days i { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; justify-content: center; gap: 2px; }
+.nb-month[data-beside] button[data-today] i { bottom: 1px; }
 .nb-days u { width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
 @media (hover: hover) { .nb-days > button:enabled:not([aria-pressed='true']):hover { background: var(--fill-2); } }
 .nb-pick-time { display: grid; gap: 8px; padding: 4px; }

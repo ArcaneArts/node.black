@@ -4,6 +4,7 @@
 
 use crate::ics::{self, Guest, Sheet};
 use crate::series::Occurrence;
+use crate::timing::Timing;
 use crate::whole::Whole;
 use nbk_driver::*;
 
@@ -42,9 +43,31 @@ pub fn sentence(whole: &Whole, one: &Occurrence) -> Fields {
         "title".into(),
         fields.get("title").cloned().unwrap_or("Untitled".into()),
     );
-    let start = one.timing.show(&crate::zones::Zone::utc()).remove("start");
-    out.insert("start".into(), start.unwrap_or_default());
+    when(&one.timing, &mut out);
     out
+}
+
+/// When something starts: `first` is a moment, which everybody sees on their own
+/// clock, and `day` is a whole day in words.
+pub fn when(timing: &Timing, out: &mut Fields) {
+    match timing {
+        Timing::Days { first, .. } => {
+            let day = first.strftime("%a %-d %b %Y").to_string();
+            out.insert("day".into(), day.into());
+        }
+        Timing::Clock { .. } => {
+            let start = timing.span(&crate::zones::Zone::utc()).0;
+            out.insert("first".into(), start.into());
+        }
+    }
+}
+
+/// `moved`, or its twin for something that takes whole days.
+pub fn worded(word: &'static str, values: &Fields) -> &'static str {
+    match word {
+        "moved" if values.contains_key("day") => "moved_day",
+        word => word,
+    }
 }
 
 /// Tells the guests of an event. `sheets` is what they should have in their own
@@ -88,7 +111,7 @@ pub async fn guests(
         for user in here {
             out.notices.push(Notice {
                 to: To::User(user.to_owned()),
-                id: news.notice().into(),
+                id: worded(news.notice(), &values).into(),
                 values: values.clone(),
                 about: Some(format!("#event/{event}")),
                 file: Some(file.clone()),
