@@ -53,6 +53,8 @@ pub(crate) enum Bell {
     Changed(Arc<Changed>),
     /// An account or a connection is different now.
     Accounts,
+    /// People have other names, pictures or statuses now.
+    People,
     Here(NodeId, Vec<Present>),
     Live(Arc<Message>),
     /// A message for one connection of one person, and nobody else.
@@ -132,6 +134,10 @@ impl Live {
     /// The number of the last change that everybody heard of.
     pub fn last(&self) -> i64 {
         *hold(&self.last)
+    }
+
+    pub fn people_changed(&self) {
+        let _ = self.bells.send(Bell::People);
     }
 
     pub fn accounts_changed(&self) {
@@ -422,6 +428,7 @@ impl Inner {
         Ok(match bell {
             Bell::Changed(changed) => self.about(&me, on, changed)?,
             Bell::Accounts => vec![],
+            Bell::People => vec![Event::People],
             Bell::Here(node, who) if opens(node)? => vec![Event::Here {
                 r#ref: node.clone().into(),
                 who: who.clone(),

@@ -171,7 +171,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** Servers in the network at home that an Admin allowed. */
   let allowed: string[] = [];
   const settings = new Map<string, NoticeSettings>();
-  const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: null, until: null, nodes: [] };
+  const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: [], zone: zoneOf(who).zone, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
   const zones = new Map<string, string>();
   const zoneOf = (who: string) => ({ zone: zones.get(who) ?? Intl.DateTimeFormat().resolvedOptions().timeZone, zone_chosen: zones.has(who) });
@@ -400,7 +400,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null, quiet: false };
     notices.unshift(notice);
     for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
   };
@@ -491,7 +491,16 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
     return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
   };
-  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.gone ? 'gone' : node.off ? 'off' : 'on', picture: null, made: node.made });
+  const statuses = new Map<string, NonNullable<Answer<'me'>['user']['status']>>();
+  const userOf = (node: Node): Answer<'me'>['user'] => {
+    const status = statuses.get(node.id);
+    return {
+      id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.gone ? 'gone' : node.off ? 'off' : 'on', picture: null, made: node.made,
+      status: status && (status.until === null || now() < status.until) ? status : null, quiet: (listens(node.id).until ?? 0) > now(),
+      connects: node.avatar ? [...node.shares].filter(([, share]) => share.level === 'admin').map(([id]) => userName(id)) : [],
+    };
+  };
+  const peopleChanged = () => { for (const watcher of watchers) queueMicrotask(() => watcher.hear({ type: 'people' })); };
   const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
 
   const isPersonal = (node: Node, type: string) => kinds.get(node.kind)?.kind.records.some((one) => one.id === type && one.personal) ?? false;
@@ -1015,7 +1024,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return {};
     },
     get_notice_settings: () => listens(caller),
-    set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? null, until: until ?? null }); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
+    set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? [], until: until ?? null }); peopleChanged(); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
+    set_status: ({ text = '', emoji = '', until }) => {
+      if (text || emoji) statuses.set(caller, { text, emoji, until: until ?? null });
+      else statuses.delete(caller);
+      peopleChanged();
+      return userOf(nodes.get(caller) as Node);
+    },
     silence: ({ ref, tell }) => {
       const node = need(ref, 'read');
       const now = listens(caller);
@@ -1081,7 +1096,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
   for (const [i, one] of (world.notices ?? []).entries()) if (one.file !== undefined) brought.set(`seed${i}`, one.file);
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.id ?? one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, quiet: false, file: one.file === undefined ? null : { id: `seed${i}-file`, bytes: one.file.length } });
   for (const one of world.threads ?? []) {
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
   }

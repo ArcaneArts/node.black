@@ -132,6 +132,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "name": format!("Nobody {n}") }),
         ),
         ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
             "turn_user",
@@ -161,6 +162,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ("activity", Anybody, json!({})),
         ("opened", Admin, at.clone()),
         ("opened_by", Manager, json!({ "user": "lee" })),
+        ("opened_in", Manager, json!({ "user": "lee" })),
         ("get_usage", Admin, at.clone()),
         ("changes", Anybody, json!({})),
         ("comments", Read, at.clone()),

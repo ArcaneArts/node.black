@@ -40,6 +40,7 @@ impl Tree {
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
+            statuses: Default::default(),
             index: Default::default(),
             this: Default::default(),
         };
@@ -47,6 +48,7 @@ impl Tree {
         let _ = inner.this.set(Arc::downgrade(&inner));
         inner.start_listening()?;
         inner.meet_everybody()?;
+        inner.read_statuses()?;
         Ok(Self(inner))
     }
 
@@ -226,6 +228,14 @@ impl Inner {
             false => Err(Error::NoAccess { needs }),
         };
         let level = at.as_ref().and_then(|at| at.level);
+        // Everybody here may see what everybody looks like.
+        if let (Op::Read(it), Some(found)) = (op, &at)
+            && found.part.is_none()
+            && let (Some(account), Some(_)) = (&found.place.bag.user, &it.blob)
+            && account.picture == it.blob
+        {
+            return Ok(at);
+        }
         if let Some(at) = &at {
             // For whoever cannot open it, that is all there is to say. Anything
             // more would tell what is there. Whoever looks after the folder above
@@ -297,6 +307,7 @@ impl Inner {
 
             Op::GetMe(_) => Answer::GetMe(self.get_me(me)?),
             Op::Users(it) => Answer::Users(self.users(it)),
+            Op::SetStatus(it) => Answer::SetStatus(self.set_status(me, it)?),
             Op::AddUser(it) => Answer::AddUser(self.add_user(me, it, by)?),
             Op::SetUser(it) => Answer::SetUser(self.set_user(me, it, by)?),
             Op::Invite(it) => Answer::Invite(self.invite(me, it, by)?),
@@ -335,6 +346,7 @@ impl Inner {
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
             Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),
             Op::OpenedBy(it) => Answer::OpenedBy(self.opened_by(me, &it)?),
+            Op::OpenedIn(it) => Answer::OpenedIn(self.opened_in(me, &it)?),
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 

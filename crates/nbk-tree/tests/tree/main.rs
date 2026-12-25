@@ -6,6 +6,7 @@ mod attack;
 mod beside;
 mod calls;
 mod drivers;
+mod faces;
 mod hooked;
 mod links;
 mod live;
