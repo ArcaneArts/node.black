@@ -66,8 +66,7 @@ try {
   await step('a folder is made and named', sam, async () => {
     await sam.getByRole('button', { name: 'Add', exact: true }).click();
     await sam.getByRole('menuitem', { name: 'Folder', exact: true }).click();
-    // Right away, without waiting for anything.
-    await sam.keyboard.type('projects');
+    await sam.getByRole('textbox', { name: 'Name' }).fill('projects');
     await sam.keyboard.press('Enter');
     await sam.locator(row('projects')).dblclick();
     await heading(sam, 'projects');

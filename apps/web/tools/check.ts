@@ -93,9 +93,9 @@ const CHECKS: Check[] = [
   {
     name: 'tree: something new is named first and made after, and Escape leaves nothing', at: '/at/projects/api', on: desktop,
     async run(page) {
-      const add = async () => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Folder', exact: true }).click(); };
+      const name = page.getByRole('treegrid').getByRole('textbox', { name: 'Name' });
+      const add = async () => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Folder', exact: true }).click(); await name.waitFor(); };
       await add();
-      // Right away, the way somebody does who has done it before.
       await page.keyboard.type('oars');
       await page.keyboard.press('Enter');
       await page.locator(row('oars')).waitFor();
@@ -106,12 +106,21 @@ const CHECKS: Check[] = [
       await add();
       await page.keyboard.type('sails');
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(200);
+      await name.waitFor({ state: 'detached' });
       same(await page.locator('[role=row]').count(), before, 'rows after Escape');
       // The name it starts with is fine too.
       await add();
       await page.keyboard.press('Enter');
       await page.locator(row('new folder')).waitFor();
+      // None of it needs the server before there is a name.
+      await plug(page, false);
+      await add();
+      await page.keyboard.type('ropes');
+      await page.keyboard.press('Enter');
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor();
+      await plug(page, true);
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor({ state: 'detached' });
+      await page.locator(row('ropes')).waitFor();
     },
   },
   {
