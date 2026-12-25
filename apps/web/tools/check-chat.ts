@@ -579,7 +579,7 @@ export const CHAT: Check[] = [
     name: 'chats: a message to somebody opens what there is, and starts what there is not', at: APP, on: { ...desktop, ...still },
     async run(page) {
       const pick = async (...who: string[]) => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.locator('.nb-bar').getByRole('button', { name: 'New message' }).click();
         for (const one of who) await page.getByRole('option', { name: one }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
       };
@@ -618,7 +618,7 @@ export const CHAT: Check[] = [
         Object.assign(line, { run: slow });
       });
       const pick = async () => {
-        await page.getByRole('button', { name: 'New message' }).click();
+        await page.locator('.nb-bar').getByRole('button', { name: 'New message' }).click();
         await page.getByRole('option', { name: 'Lee' }).click();
         await page.getByRole('button', { name: 'Write', exact: true }).click();
         await page.getByRole('dialog').waitFor({ state: 'detached' });

@@ -186,7 +186,7 @@ export const CASES: readonly Case[] = [
   { id: 'chats-group', to: '/apps/chat/d-three' },
   { id: 'chats-gone', to: '/apps/chat/nothing-here' },
   { id: 'chats-only', to: '/?only=chat' },
-  { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
+  { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.locator('.nb-bar').getByRole('button', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
   { id: 'chats-menu', to: '/apps/chat?me=dana', then: async (page) => { await page.getByRole('row', { name: 'weather' }).getByRole('button', { name: /^More/ }).click(); await page.locator('[role=menu]').waitFor(); } },
   { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New channel' }).first().click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'notices', to: '/notices' },
