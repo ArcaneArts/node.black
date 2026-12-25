@@ -13,6 +13,9 @@ const TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.doc
 /** Saves when they stop typing for this long, and at the latest after that. */
 const REST = 800;
 const MOST = 10_000;
+/** A long file takes a while to put together, and typing waits for that. So the
+ * longer it took the last time, the longer it rests. */
+const SHARE = 6;
 /** What others hear while somebody changes it. */
 const EDITING = { editing: true };
 
@@ -58,7 +61,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
   const now = useRef({ node, online, onRefused, name: me?.user.name ?? 'mine' });
   now.current = { node, online, onRefused, name: me?.user.name ?? 'mine' };
   /** What the server has as far as this window knows, and what is not there. */
-  const kept = useRef<{ rev: number | null; changes: number; saved: number; since: number; taking: boolean; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined; newest: number | null }>({ rev: null, changes: 0, saved: 0, since: 0, taking: false, sending: null, timer: undefined, newest: null });
+  const kept = useRef<{ rev: number | null; changes: number; saved: number; since: number; took: number; taking: boolean; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined; newest: number | null }>({ rev: null, changes: 0, saved: 0, since: 0, took: 0, taking: false, sending: null, timer: undefined, newest: null });
 
   /** Opens one version. */
   const open = useCallback(async (rev: number | null) => {
@@ -106,8 +109,10 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
     if (k.sending && now.current.online) return;
     setSaving('saving');
     k.taking = true;
+    const began = Date.now();
     word.current.save().then(({ bytes, at }) => {
       k.taking = false;
+      k.took = Date.now() - began;
       k.sending?.undo();
       send(bytes, at);
     }, (e: unknown) => {
@@ -165,7 +170,7 @@ export default function WordPage({ node, can, past, onRefused, onAround }: {
     k.changes = at;
     setEditing(true);
     clearTimeout(k.timer);
-    k.timer = setTimeout(save, Math.max(0, Math.min(REST, k.since + MOST - Date.now())));
+    k.timer = setTimeout(save, Math.max(0, Math.min(Math.max(REST, k.took * SHARE), k.since + Math.max(MOST, 2 * k.took * SHARE) - Date.now())));
   }, [save]);
 
   useEffect(() => {

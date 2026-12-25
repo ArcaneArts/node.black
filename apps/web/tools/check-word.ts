@@ -5,7 +5,7 @@
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -107,10 +107,15 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     // It stays open where it was, with everything that can be undone.
     must(await page.getByRole('button', { name: 'Undo' }).isEnabled(), 'saving forgot what can be undone');
     await page.keyboard.type(' if dry');
+    await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+    await page.getByRole('menuitem', { name: 'Row below' }).click();
     await saved(page);
+    const rows = new TextDecoder().decode(unpack(await get(page, path)).get('word/document.xml')).match(/<w:tr[ >]/g)?.length;
+    must(rows === 5, `the table has ${rows} rows`);
     const text = await textIn(page, path);
     for (const part of ['Two of three is enough.', '**Bold words**', '# A new part', '160 sheets or more if dry', 'Okoume plywood 6 mm', 'Ines, for Tidewater']) must(text.includes(part), `${part} is not in ${text}`);
     const { gone, other } = compare(before, unpack(await get(page, path)));
+    if (SHOW) writeFileSync(join(SHOW, 'agreement.docx'), await get(page, path));
     must(gone.length === 0 && other.join() === 'word/document.xml', `more changed than the text: ${[...gone, ...other].join(', ')}`);
     return [page];
   },
@@ -162,6 +167,9 @@ const checks: Readonly<Record<string, () => Promise<Page[]>>> = {
     await words(frame, 'Clear the pier').waitFor();
     await words(frame, 'today').waitFor({ state: 'detached' });
     must((await page.getByRole('toolbar', { name: 'Formatting' }).count()) === 0, 'an earlier version can be changed');
+    await page.getByRole('button', { name: /bring .*back/i }).click();
+    await until(async () => !(await textIn(page, '/legal/versions.docx')).includes('today'), 'the earlier version did not come back');
+    await page.getByRole('toolbar', { name: 'Formatting' }).waitFor();
     return [page, ines];
   },
   'two people: who comes second sees who is editing, and nobody loses anything': async () => {

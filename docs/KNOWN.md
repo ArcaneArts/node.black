@@ -112,7 +112,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
 - Word files: changes made here are never marked, also in a file that asks for it. The page says so.
 - Word files: closing the window within a second of the last letter makes the browser ask first. Where a browser cannot move a frame (`moveBefore`), going to another page of the app that fast loses that second.
-- Word files: a very long one takes a while to save, since all of it is compared each time. The largest we tried has 953 paragraphs.
+- Word files: a long one takes a while. One of 6,000 paragraphs opened in 6.5 seconds and needed 0.06 to 0.3 seconds for a letter, on a very busy Mac (load 550 on 16 cores). It saves less often the longer that takes.
 - Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
 - In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
