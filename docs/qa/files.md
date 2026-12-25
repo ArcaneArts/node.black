@@ -65,7 +65,7 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
 | FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |
-| FILE-35 | As a program, read `/v1/read?ref=/legal/lease of the boathouse.pdf/text.md` with a key | The text of the PDF as Markdown. The same works for every kind above that has text |
+| FILE-35 | In a terminal, with the address and the key of Claude that `nbk demo` printed: `curl -G ADDRESS/v1/read -H "Authorization: Bearer KEY" --data-urlencode "ref=/launch/talk at the boat fair.pptx/text.md"` | The text of the slides as Markdown, which is what an AI reads. The same with `/legal/lease of the boathouse.pdf/text.md` is refused, because Claude has no access there |
 
 ## What does not work yet
 
