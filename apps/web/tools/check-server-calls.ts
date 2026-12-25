@@ -34,6 +34,8 @@ const MIKA: Who = { id: 'mika', name: 'Mika', pitch: 440, color: [200, 40, 40] }
 const DANA: Who = { id: 'dana', name: 'Dana', pitch: 700, color: [40, 170, 60] };
 const JO: Who = { id: 'jo', name: 'Jo', pitch: 1100, color: [50, 70, 210], phone: true };
 const ALL = [MIKA, DANA, JO];
+/** Only with SIX=1, because it is a lot for one computer. */
+const MORE: Who[] = [{ id: 'sam', name: 'Sam', pitch: 1500, color: [230, 160, 30] }, { id: 'lee', name: 'Lee', pitch: 1900, color: [150, 60, 190] }, { id: 'ines', name: 'Ines', pitch: 2300, color: [40, 180, 190] }];
 
 /** Short notes with pauses, because a browser takes a steady one for noise. */
 function sound({ pitch }: Who): Buffer {
@@ -362,6 +364,26 @@ try {
     await until(async () => { const who = (await inCall(mika))?.who.join(', '); return who === names(people) ? undefined : `in it: ${who}`; }, 'the server');
   });
   await step('everybody hears everybody', async () => `the last one after ${await everybody(people, hears, 'sound')} ms`);
+  if (process.env.SIX) await step('six people hear each other, and see each other', async () => {
+    const more = await Promise.all(MORE.map(come));
+    for (const one of more) await press(one, 'Join the call');
+    const six = [...people, ...more];
+    const heard = await everybody(six, hears, 'sound between six', 60_000);
+    for (const one of six) {
+      await bar(one).getByRole('link').click();
+      await press(one, 'Turn on the camera');
+    }
+    const seen = await everybody(six, sees, 'pictures between six', 90_000);
+    await show(mika, 'six people');
+    await show(jo, 'six people');
+    for (const one of more) await one.browser.close();
+    for (const one of people) {
+      await press(one, 'Turn off the camera');
+      await one.page.goBack();
+    }
+    await until(async () => { const who = (await inCall(mika))?.who.join(', '); return who === names(people) ? undefined : `in it: ${who}`; }, 'the server');
+    return `sound after ${heard} ms, pictures after ${seen} ms`;
+  });
   await step('who speaks has a ring', async () => {
     await mika.page.locator('.nb-during [data-speaking]').first().waitFor();
     await show(mika, 'three talk');
