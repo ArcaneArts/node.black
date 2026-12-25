@@ -5,7 +5,7 @@
 //! what others write there.
 
 use super::{Store, check_id};
-use crate::disk::{Disk, ThisDisk, flush_folder};
+use crate::disk::{Disk, ThisDisk};
 use crate::{Error, Result, Storage, central};
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -24,7 +24,7 @@ impl Store {
             step!("make the folder of a node");
             let made = ThisDisk.make_folder(&folder);
             made.map_err(|e| Error::io(&folder, &e))?;
-            flush_folder(&self.folders)?;
+            self.flush.folder(&self.folders)?;
             passed!("a node has a folder");
         }
         Ok(folder)
@@ -36,7 +36,7 @@ impl Store {
         match std::fs::remove_dir_all(&folder) {
             Err(e) if e.kind() != ErrorKind::NotFound => Err(Error::io(&folder, &e)),
             Err(_) => Ok(()),
-            Ok(()) => flush_folder(&self.folders),
+            Ok(()) => self.flush.folder(&self.folders),
         }
     }
 

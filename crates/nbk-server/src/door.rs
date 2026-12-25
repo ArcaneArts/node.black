@@ -2,6 +2,7 @@
 
 use crate::connect::Connecting;
 use crate::cookies;
+use crate::crowd::Seat;
 use crate::guard::Guard;
 use crate::origin;
 use crate::passkeys::Passkeys;
@@ -35,6 +36,10 @@ pub struct Settings {
     pub texts: PathBuf,
     /// The web app.
     pub web: Web,
+    /// How many can be connected at once. Each takes up an open file, and the
+    /// store needs some too, so this has to be well below what the system
+    /// allows. Left out, there is no end.
+    pub connections: Option<usize>,
 }
 
 /// Everything the doors share.
@@ -105,14 +110,28 @@ impl Door {
             Key::Sent(key) => key,
             Key::Cookie(key) => {
                 let looks = matches!(parts.method, Method::GET | Method::HEAD);
-                if !looks && !origin::from_us(&parts.headers, self.address()) {
+                let ours = if looks {
+                    !origin::inside_another(&parts.headers)
+                } else {
+                    origin::from_us(&parts.headers, self.address())
+                };
+                if !ours {
                     let error = Error::refused("this request came from another site");
                     return Err(Fail::with(error, StatusCode::FORBIDDEN));
                 }
                 key
             }
         };
-        let mut caller = self.accounts.enter(&key, act_as).await?;
+        self.let_in(parts, &key, act_as).await
+    }
+
+    /// Finds out whose key it is. A connection with one that works belongs here,
+    /// and does not have to make room for anybody.
+    async fn let_in(&self, parts: &Parts, key: &str, act_as: Option<&str>) -> Reply<Caller> {
+        let mut caller = self.accounts.enter(key, act_as).await?;
+        if let Some(seat) = parts.extensions.get::<Seat>() {
+            seat.belongs();
+        }
         let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
         caller.zone = zone.and_then(short);
         Ok(caller)
@@ -121,15 +140,17 @@ impl Door {
     /// The key for a connection that stays open. Opening one is a `GET`, and a
     /// browser lets any site do that and sends our cookie along. So with a cookie
     /// it has to come from a page of ours, although it only looks.
-    pub(crate) fn key_for_live(&self, parts: &Parts) -> Reply<String> {
-        match self.key(&parts.headers)? {
-            Key::Sent(key) => Ok(key),
-            Key::Cookie(key) if origin::from_us(&parts.headers, self.address()) => Ok(key),
+    pub(crate) async fn key_for_live(&self, parts: &Parts) -> Reply<String> {
+        let key = match self.key(&parts.headers)? {
+            Key::Sent(key) => key,
+            Key::Cookie(key) if origin::from_us(&parts.headers, self.address()) => key,
             Key::Cookie(_) => {
                 let error = Error::refused("this request came from another site");
-                Err(Fail::with(error, StatusCode::FORBIDDEN))
+                return Err(Fail::with(error, StatusCode::FORBIDDEN));
             }
-        }
+        };
+        self.let_in(parts, &key, None).await?;
+        Ok(key)
     }
 
     /// A key that was sent counts before a cookie, even if it is wrong.
