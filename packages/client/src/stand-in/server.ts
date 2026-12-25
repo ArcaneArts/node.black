@@ -917,7 +917,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     opened_by: ({ user, through: by, since, after, limit }) => {
       const on = looksAfter(user ?? caller);
       const all = connections.filter((one) => one.user === on.id && (!by || one.id === by)).flatMap((one) => openedIn(one, now()).map((each) => ({
-        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, who: whoIs(one.user, one.name),
+        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, who: whoIs(one.user, one.kind === 'mcp' ? undefined : one.name),
         ref: refOf([...nodes.values()].find((node) => node.parent === each.in && node.name === each.name)?.id ?? each.in),
         ...(nodes.has(each.in) && { above: crumbsOf(each.in) }),
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);
@@ -1155,7 +1155,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (!node) continue;
       change += 1;
       through.set(change, one.id);
-      log.push({ it: { change, ref: refOf(node.id), name: each.name, who: whoIs(one.user, one.name), at: each.at, what: 'contents', rev: null, said: [{ id: 'seed', text: `changed ${each.name}`, values: {}, holds: {} }], can_undo: true }, request: undefined, undo: () => {}, touches: node.id, who: one.user, since: each.since ?? null });
+      log.push({ it: { change, ref: refOf(node.id), name: each.name, who: whoIs(one.user, one.kind === 'mcp' ? undefined : one.name), at: each.at, what: 'contents', rev: null, said: [{ id: 'seed', text: `changed ${each.name}`, values: {}, holds: {} }], can_undo: true }, request: undefined, undo: () => {}, touches: node.id, who: one.user, since: each.since ?? null });
     }
   }
 

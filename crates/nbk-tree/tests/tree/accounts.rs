@@ -321,7 +321,16 @@ async fn a_moved_mcp_connection_is_the_other_avatar() {
     assert!(matches!(full, Err(Error::Refused { .. })), "{full:?}");
     let ends = json!({ "user": "helper", "way": "mcp" });
     stage.ok(&sam, "take_way_in", ends.clone()).await;
-    assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
+    assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
+    // Taken off for good. Nobody lets it back in, as with one that was cut off.
+    let all = stage
+        .ok(&sam, "connections", json!({ "user": "helper" }))
+        .await;
+    for one in all.as_array().unwrap() {
+        let on = json!({ "id": one["id"], "on": true });
+        let back = stage.run(&sam, "set_connection", on).await;
+        assert!(matches!(back, Err(Error::Refused { .. })), "{back:?}");
+    }
     let none = stage.run(&sam, "take_way_in", ends).await;
     assert!(matches!(none, Err(Error::Refused { .. })), "{none:?}");
 }

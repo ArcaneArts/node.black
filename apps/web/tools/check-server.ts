@@ -40,7 +40,7 @@ let at = 'starting';
 async function open(address: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   // It really writes to the disk. A crowded one takes seconds to rename a file.
-  page.setDefaultTimeout(180_000);
+  page.setDefaultTimeout(Number(process.env.PATIENCE ?? 180_000));
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(address);
@@ -138,8 +138,9 @@ try {
     const me = await sam.evaluate(async () => (await (await fetch('/v1/me')).json()) as { users: string });
     await sam.goto(`${origin}/node/${me.users.slice(5)}`);
     await sam.getByRole('button', { name: 'Add', exact: true }).click();
-    await sam.getByRole('menuitem', { name: 'Person or AI' }).click();
+    await sam.getByRole('menuitem', { name: 'Avatar' }).click();
     await sam.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Lee');
+    await sam.getByRole('dialog').getByRole('button', { name: 'Make it' }).click();
     await sam.getByRole('dialog').getByRole('button', { name: 'Make a link' }).click();
     invitation = await sam.getByRole('dialog').getByText(/\/invite\//).innerText();
     await sam.getByRole('dialog').getByRole('button', { name: 'Done' }).click();
@@ -235,6 +236,69 @@ try {
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
+  const mine = async (page: Page) => page.locator('.nb-side').getByRole('link', { name: /(Lee|Helper)$/ }).click();
+  const into = (page: Page) => page.getByRole('list', { name: 'Ways in' });
+  const change = async (page: Page, way: string, what: string) => {
+    await page.getByRole('button', { name: `More for ${way}` }).click();
+    await page.getByRole('menuitem', { name: what }).click();
+  };
+  await step('an AI comes in as an avatar made for it, goes to another one, and is taken off', lee, async () => {
+    const back = 'http://127.0.0.1:9/back';
+    const post = async (path: string, body: string, headers: Record<string, string>) => {
+      const got = await fetch(`${origin}${path}`, { method: 'POST', headers, body });
+      return { status: got.status, body: (await got.json()) as Record<string, unknown> };
+    };
+    const { body: program } = await post('/auth/register', JSON.stringify({ client_name: 'Claude', redirect_uris: [back] }), { 'content-type': 'application/json' });
+    const verifier = 'only the program knows this, and nobody who listens does';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    let answer = '';
+    await lee.route(`${back}**`, (route) => { answer = route.request().url(); return route.fulfill({ body: 'The program has it.' }); });
+    await lee.goto(`${origin}/auth/authorize?${new URLSearchParams({ response_type: 'code', client_id: String(program.client_id), redirect_uri: back, code_challenge: challenge, code_challenge_method: 'S256' })}`);
+    await lee.getByRole('heading', { name: 'Let Claude in?' }).waitFor();
+    await lee.getByRole('button', { name: 'Make a new avatar for it' }).click();
+    await lee.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('Helper');
+    await lee.getByRole('dialog').getByRole('button', { name: 'Make it' }).click();
+    await lee.getByRole('radio', { name: /Helper/, checked: true }).waitFor();
+    await lee.getByRole('button', { name: 'Let it in' }).click();
+    await lee.getByText('The program has it.').waitFor();
+    const code = new URL(answer).searchParams.get('code') ?? '';
+    const { body: got } = await post('/auth/token', new URLSearchParams({ grant_type: 'authorization_code', code, client_id: String(program.client_id), redirect_uri: back, code_verifier: verifier }).toString(), { 'content-type': 'application/x-www-form-urlencoded' });
+    const who = async () => {
+      const ask = { jsonrpc: '2.0', id: 1, method: 'initialize', params: {} };
+      const { status, body } = await post('/mcp', JSON.stringify(ask), { 'content-type': 'application/json', authorization: `Bearer ${String(got.access_token)}` });
+      return status === 200 ? (/You (?:are|work as) (\w+)/.exec(JSON.stringify(body))?.[1] ?? 'nobody') : `${status}`;
+    };
+    const says = async (want: string) => { const is = await who(); if (is !== want) throw new Error(`the AI is ${is}, and not ${want}`); };
+    await says('Helper');
+    await lee.goto(origin);
+    const id = await lee.evaluate(async () => ((await (await fetch('/v1/avatars')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Helper')?.id);
+    await lee.goto(`${origin}/node/${id}`);
+    await into(lee).getByText(/^Claude/).waitFor();
+    await change(lee, 'An AI, over MCP', 'Move to another avatar');
+    await lee.getByRole('dialog').getByRole('button', { name: 'Which avatar gets it' }).click();
+    await lee.getByRole('option', { name: /Lee/ }).click();
+    await lee.getByRole('dialog').getByRole('button', { name: 'Move it' }).click();
+    await into(lee).getByText('Nothing is connected').waitFor();
+    await says('Lee');
+    await mine(lee);
+    await change(lee, 'An AI, over MCP', 'Take off');
+    await lee.getByRole('dialog').getByRole('button', { name: 'Take it off' }).click();
+    await into(lee).getByText('Nothing is connected').waitFor();
+    await says('401');
+  });
+  await step('a person goes to another avatar with their passkey, and comes back', lee, async () => {
+    for (const [from, to] of [['Lee', 'Helper'], ['Helper', 'Lee']] as const) {
+      await mine(lee);
+      await change(lee, 'A person', 'Move to another avatar');
+      await lee.getByRole('dialog').getByRole('button', { name: 'Which avatar gets it' }).click();
+      await lee.getByRole('option', { name: new RegExp(to) }).click();
+      await lee.getByRole('dialog').getByRole('button', { name: 'Move it' }).click();
+      await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+      await lee.getByRole('button', { name: 'Use a passkey' }).click();
+      await lee.locator('.nb-side').getByRole('link', { name: new RegExp(`${to}$`) }).waitFor();
+      if (await lee.locator('.nb-side').getByRole('link', { name: new RegExp(`${from}$`) }).count()) throw new Error(`they are still ${from}`);
+    }
+  });
   await step('somebody is removed, and comes back', sam, async () => {
     // Not from their folder, because that one is closed to Sam.
     const id = await sam.evaluate(async () => ((await (await fetch('/v1/avatars')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
@@ -245,7 +309,7 @@ try {
     await sam.getByRole('option', { name: /Sam/ }).click();
     await dialog.getByText('Lee loses', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: 'Remove Lee' }).click();
-    await heading(sam, 'users');
+    await heading(sam, 'avatars');
     await sam.locator(row('sam')).waitFor();
     await sam.locator(row('lee')).waitFor({ state: 'detached' });
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();

@@ -292,13 +292,14 @@ function Everything({ page }: { page: AccountPage }) {
 }
 
 function Side({ page, home, quota, onConnect }: { page: AccountPage; home: string; quota: boolean; onConnect: () => void }) {
-  const { user, who, me, free, keeps, manages, programs, devices, now } = page;
+  const { user, who, me, free, keeps, manages, programs, mcp, devices, now } = page;
   const { day, ago } = useWords();
   const connectionActs = useConnectionActs(page);
   const { data: usage } = useAsk('get_usage', quota ? { ref: home } : null);
   const { data: access } = useAsk('get_access', free && page.keeps ? { ref: home } : null);
   if (!user) return null;
-  const keepers = (access?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user);
+  const keepers = (access?.users ?? []).filter((one) => one.level === 'admin' && one.user.id !== who).map((one) => one.user);
+  const others = programs.filter((one) => one !== mcp);
   const nameOf = (one: { id: string; name: string }) => (one.id === me?.user.id ? 'You' : one.name);
   const row = (one: Connection): Row & Connection => ({
     ...one, icon: one.kind === 'key' ? KeyRound : one.kind === 'mcp' ? Plug : Laptop, dim: !one.on,
@@ -315,9 +316,9 @@ function Side({ page, home, quota, onConnect }: { page: AccountPage; home: strin
     <>
       <Heading lead={{ face: who }} name={user.name}>Here since {day(user.made)}</Heading>
       {(keeps || manages) && <WaysInto page={page} onConnect={onConnect} />}
-      {free && keeps && programs.length > 0 && (
-        <Section title="Connected">
-          <List label="Connections" rows={programs.map(row)} acts={connectionActs} />
+      {free && keeps && others.length > 0 && (
+        <Section title="Keys">
+          <List label="Connections" rows={others.map(row)} acts={connectionActs} />
         </Section>
       )}
       {free && keepers.length > 0 && <Strip who={keepers.map((one) => one.id)}>{listed(keepers.toSorted((a, b) => Number(b.id === me?.user.id) - Number(a.id === me?.user.id)).map(nameOf))} {keepers.length === 1 && keepers[0]?.id !== me?.user.id ? 'looks' : 'look'} after it, and can see what it sees. That ends when a person signs in to it.</Strip>}

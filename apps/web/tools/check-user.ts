@@ -46,7 +46,7 @@ export const USER: Check[] = [
       await map(page, 'Claude on my laptop').waitFor();
       must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the laptop cannot reach scans');
       await page.getByText('Claude on my laptop can do everything you can').waitFor();
-      await page.getByRole('button', { name: /^Editor at work/ }).click();
+      await page.getByRole('button', { name: /Editor at work/ }).first().click();
       await page.getByText('Editor at work can open and change projects/api').waitFor();
       same(await lit(page, 'Editor at work'), ['api', 'code', 'contracts', 'interviews', 'launch'], 'lit');
       await page.reload();

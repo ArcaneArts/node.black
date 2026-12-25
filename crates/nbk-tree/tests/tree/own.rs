@@ -328,7 +328,7 @@ async fn a_node_is_made_with_what_its_kind_takes() {
             (
                 json!({ "owner": "nobody" }),
                 "owner",
-                "there is no user nobody",
+                "there is no avatar nobody",
             ),
             // Its name is no secret, and what is in it may be.
             (json!({ "first": theirs }), "blob", "upload it first"),
