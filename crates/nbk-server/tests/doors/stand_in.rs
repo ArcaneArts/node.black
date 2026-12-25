@@ -3,7 +3,7 @@
 
 use nbk_core::op::{Answer, Op, Read, Watch};
 use nbk_core::*;
-use nbk_driver::{Blob, Value, async_trait};
+use nbk_driver::{Blob, Value, async_trait, json};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read as _};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -590,13 +590,40 @@ impl Core for StandIn {
         self.state().contents(caller, read)
     }
 
+    /// Every file here speaks a protocol of its own, and says back what it heard.
+    /// A header `say` is what it wants to have in the answer.
     async fn answer(
         &self,
-        _: &Caller,
+        caller: &Caller,
         node: &Target,
-        _: nbk_driver::Ask,
+        mut ask: nbk_driver::Ask,
     ) -> Result<nbk_driver::Answer> {
-        Err(Error::unsupported(format!("requests to {node}")))
+        let at = self.state().find(caller, node, Level::Read)?;
+        if self.state().nodes[&at].folder {
+            return Err(Error::unsupported(format!("requests to {node}")));
+        }
+        let (mut bytes, mut piece) = (0, vec![0; 64 << 10]);
+        loop {
+            let read = tokio::io::AsyncReadExt::read(&mut ask.body.from, &mut piece).await;
+            match read.map_err(|e| Error::bad_input("body", e.to_string()))? {
+                0 => break,
+                some => bytes += some,
+            }
+        }
+        let headers: BTreeMap<_, _> = ask.headers.into_iter().collect();
+        let mut says = vec![("content-type".into(), "application/x-git-heard".into())];
+        if let Some((name, value)) = headers.get("say").and_then(|say| say.split_once(": ")) {
+            says.push((name.into(), value.into()));
+        }
+        let heard = json!({
+            "node": at, "by": caller.user, "method": ask.method, "path": ask.path,
+            "query": ask.query, "headers": headers, "bytes": bytes,
+        });
+        Ok(nbk_driver::Answer {
+            status: 200,
+            headers: says,
+            body: nbk_driver::Body::of(heard.to_string()),
+        })
     }
 
     async fn watch(&self, caller: &Caller, watch: Watch) -> Result<Box<dyn Events>> {

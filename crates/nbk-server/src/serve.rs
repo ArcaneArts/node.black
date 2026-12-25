@@ -3,7 +3,9 @@
 use crate::contents::WORTH_IT;
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{connect, kinds, live, mcp, open, operations, sign_in, texts, uploads};
+use crate::{
+    connect, kinds, live, mcp, open, operations, protocols, sign_in, texts, uploads,
+};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderValue, header};
 use axum::response::Response;
@@ -97,6 +99,11 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/mcp/{avatar}", any(mcp::as_an_avatar))
         .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
+        .route("/git/{*rest}", any(protocols::git))
+        .route("/dav", any(protocols::dav))
+        .route("/dav/{*rest}", any(protocols::dav))
+        .route("/dav/", any(protocols::dav))
+        .route("/.well-known/caldav", any(protocols::well_known))
         .fallback(other)
         .layer(CompressionLayer::new().compress_when(WorthIt))
         .with_state(door)
@@ -105,9 +112,16 @@ fn routes(door: Arc<Door>) -> Router {
 /// Everything else is the web app, except where programs look for something.
 async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     let path = request.uri().path();
-    if ["/v1/", "/auth/", "/uploads/", "/mcp/", "/.well-known/"]
-        .iter()
-        .any(|ours| path.starts_with(ours))
+    if [
+        "/v1/",
+        "/auth/",
+        "/uploads/",
+        "/mcp/",
+        "/git/",
+        "/.well-known/",
+    ]
+    .iter()
+    .any(|ours| path.starts_with(ours))
     {
         return Err(Error::not_found(path).into());
     }

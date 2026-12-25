@@ -1,12 +1,21 @@
 //! Attempts to see or change what one should not, on the real program with every
 //! real driver, over HTTP, as several people. By somebody who wrote none of it.
 
+#[path = "attack/links.rs"]
+mod links;
 #[path = "attack/live.rs"]
 mod live;
+#[path = "attack/mcp.rs"]
+mod mcp;
+#[path = "attack/phone.rs"]
+mod phone;
+#[path = "attack/texts.rs"]
+mod texts;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 struct Server {
@@ -30,12 +39,18 @@ impl Drop for Server {
     }
 }
 
+/// Keeps its connections. One for each request would use up every port there is.
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+    let agent = ureq::Agent::config_builder().http_status_as_error(false);
+    let agent = agent.timeout_global(Some(Duration::from_secs(120)));
+    let agent = agent
+        .max_idle_connections(64)
+        .allow_non_standard_methods(true);
+    agent.max_idle_connections_per_host(16).build().new_agent()
+});
+
 fn send(address: &str, key: &str, path: &str, headers: &[(&str, &str)], body: &Value) -> Got {
-    let agent = ureq::Agent::config_builder()
-        .http_status_as_error(false)
-        .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .new_agent();
+    let agent = &*AGENT;
     let mut got = if body.is_null() {
         let mut ask = agent.get(format!("{address}{path}"));
         for (name, value) in headers {
@@ -205,6 +220,21 @@ fn answers_go_to_whoever_asked() {
     }
 }
 
+/// "Whoever runs the server could read it as well." Somebody else with an account
+/// on the same computer does not run it.
+#[cfg(unix)]
+#[test]
+fn nobody_else_on_the_computer_reads_what_is_kept() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = tempfile::tempdir().unwrap();
+    let at = folder.path().join("new/data");
+    let (_server, sam) = start_in(folder, &at);
+    let new = json!({ "in": sam.home(), "name": "diary.txt", "text": "Dear diary" });
+    sam.ok("create", new);
+    let mode = std::fs::metadata(&at).unwrap().permissions().mode();
+    assert_eq!(mode & 0o077, 0, "anybody can look into it: {mode:o}");
+}
+
 /// A browser asks whether its copy is still right by sending the hash. Whoever
 /// has the hash and not the access learns nothing from that.
 #[test]
@@ -271,6 +301,87 @@ fn messages(who: &Person, at: &str) -> Vec<Value> {
     let query = json!({ "ref": at, "query": { "kind": "message", "limit": 100 } });
     let found = who.ok("query", query);
     found["items"].as_array().unwrap().clone()
+}
+
+/// "Nobody can say something in somebody else's name, or change what somebody
+/// else said." Lee tries, with everything a member of a channel can send.
+#[test]
+fn a_member_of_a_channel_speaks_only_for_themselves() {
+    let (_server, sam) = start();
+    let (dana, lee, at, sent) = channel(&sam);
+    let before = messages(&sam, &at);
+    let id = before[0]["id"].clone();
+    let fields = &before[0]["fields"];
+    let patch =
+        |fields: Value| json!({ "patch": { "kind": "message", "id": id, "fields": fields } });
+    let mut forged = fields.clone();
+    forged["n"] = json!(2);
+    forged["line"] = json!(2);
+    let reaction = json!({ "message": id, "user": dana.id, "emoji": "👍" });
+    let merge = |change: Value| json!({ "ref": at, "base": 0, "changes": [change] });
+    let mut tries = vec![
+        (
+            "changing it",
+            "merge",
+            merge(patch(json!({ "text": "I never said this" }))),
+        ),
+        (
+            "taking it over",
+            "merge",
+            merge(patch(json!({ "from": lee.id }))),
+        ),
+        (
+            "emptying it",
+            "merge",
+            merge(patch(json!({ "text": "", "gone": 1 }))),
+        ),
+        (
+            "removing it",
+            "merge",
+            merge(json!({ "remove": { "kind": "message", "id": id } })),
+        ),
+        (
+            "a message from Dana",
+            "merge",
+            merge(json!({ "put": { "kind": "message", "id": "forged", "fields": forged } })),
+        ),
+        (
+            "a reaction from Dana",
+            "merge",
+            merge(json!({ "put": { "kind": "reaction", "id": "x", "fields": reaction } })),
+        ),
+    ];
+    for action in ["edit", "delete", "close"] {
+        let call = json!({ "ref": at, "action": action, "on": id, "input": {} });
+        tries.push((action, "call", call));
+    }
+    tries.push((
+        "taking it back",
+        "undo",
+        json!({ "changes": [sent["change"]] }),
+    ));
+    tries.push((
+        "all of Dana's",
+        "undo_since",
+        json!({ "since": 0, "user": "dana" }),
+    ));
+    let mut wrong = Vec::new();
+    let count = json!({ "ref": at, "query": { "kind": "reaction" } });
+    for (what, op, input) in tries {
+        let got = lee.run(op, input);
+        let now = messages(&sam, &at);
+        if now != before {
+            wrong.push(format!("{what} worked ({}): {}", got.status, json!(now)));
+            break;
+        }
+        // Undo says what it did not do, and everything else says no.
+        if op != "undo" && op != "undo_since" && got.status == 200 {
+            wrong.push(format!("{what} was taken: {got:?}"));
+        }
+        let reactions = sam.ok("tally", count.clone());
+        assert_eq!(reactions[0]["count"], 0, "{what}");
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 /// Waits until the channel has this many messages, and gives them.
@@ -456,6 +567,63 @@ fn a_draft_in_a_shared_inbox_is_its_writers() {
     assert_eq!(lee.run("call", send).status, 403);
 }
 
+/// What only an Admin may do is not undone by somebody with Write. Sam runs the
+/// inbox of support, and decides which addresses it writes from.
+#[test]
+fn undo_with_write_is_no_way_to_be_an_admin() {
+    let (_server, sam) = start();
+    let lee = person(&sam, "Lee");
+    let at = sam.make("/", "support", "inbox", json!({}));
+    sam.share(&at, &lee, "write");
+    let address =
+        |to: &str| json!({ "ref": at, "action": "save_identity", "input": { "address": to } });
+    let refused = lee.run("call", address("lee@example.org"));
+    assert_eq!(refused.status, 403, "{refused:?}");
+    let shown = || {
+        let query = json!({ "ref": at, "query": { "kind": "identity" } });
+        sam.ok("query", query)["items"].clone()
+    };
+    let made = sam.ok("call", address("boss@example.org"));
+    let id = shown()[0]["id"].clone();
+    let gone = json!({ "ref": at, "action": "remove_identity", "on": id, "input": {} });
+    let gone = sam.ok("call", gone);
+    assert_eq!(shown(), json!([]));
+    let mut wrong = Vec::new();
+    for (what, change) in [("removing", &gone), ("saving", &made)] {
+        let before = shown();
+        let undone = lee.run("undo", json!({ "changes": [change["change"]] }));
+        if shown() != before {
+            wrong.push(format!("Lee took back {what}: {undone:?}"));
+        }
+        // For the next one it is there again.
+        sam.ok("call", address("boss@example.org"));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Following another calendar takes an Admin, because nobody can put anything of
+/// their own in it after that. Lee has Write.
+#[test]
+fn a_calendar_follows_another_only_if_an_admin_says_so() {
+    let (_server, sam) = start();
+    let lee = person(&sam, "Lee");
+    let at = sam.make("/", "team", "calendar", json!({}));
+    sam.share(&at, &lee, "write");
+    let follow = json!({ "address": "https://example.org/a.ics" });
+    let follow = json!({ "ref": at, "action": "subscribe", "input": follow });
+    let refused = lee.run("call", follow);
+    assert_eq!(refused.status, 403, "{refused:?}");
+    let feed = json!({ "kind": "feed", "id": "feed", "fields": { "every": 6 } });
+    let merge = json!({ "ref": at, "base": 0, "changes": [{ "put": feed }] });
+    let merged = lee.run("merge", merge);
+    let new = json!({ "title": "Lunch", "start": "2026-12-28T12:00" });
+    let new = sam.run("call", json!({ "ref": at, "action": "add", "input": new }));
+    assert_ne!(
+        merged.status, 200,
+        "{merged:?}, and Sam's own event: {new:?}"
+    );
+}
+
 /// Dana has a private event in a calendar of the team. The others see that Dana
 /// is busy, and not a word more, wherever they look.
 #[test]
@@ -546,25 +714,46 @@ fn a_private_event_says_busy_and_nothing_else() {
     assert!(told.is_empty(), "{}", told.join("\n"));
 }
 
-/// Following another calendar takes an Admin, because nobody can put anything of
-/// their own in it after that. Lee has Write.
+/// Dana says something, changes it, deletes it, agrees, and votes. All of that is
+/// Dana's. Lee, who may write in the channel too, takes each of it back.
 #[test]
-fn a_calendar_follows_another_only_if_an_admin_says_so() {
-    let (_server, sam) = start();
-    let lee = person(&sam, "Lee");
-    let at = sam.make("/", "team", "calendar", json!({}));
-    sam.share(&at, &lee, "write");
-    let follow = json!({ "address": "https://example.org/a.ics" });
-    let follow = json!({ "ref": at, "action": "subscribe", "input": follow });
-    let refused = lee.run("call", follow);
-    assert_eq!(refused.status, 403, "{refused:?}");
-    let feed = json!({ "kind": "feed", "id": "feed", "fields": { "every": 6 } });
-    let merge = json!({ "ref": at, "base": 0, "changes": [{ "put": feed }] });
-    let merged = lee.run("merge", merge);
-    let new = json!({ "title": "Lunch", "start": "2026-12-28T12:00" });
-    let new = sam.run("call", json!({ "ref": at, "action": "add", "input": new }));
-    assert_ne!(
-        merged.status, 200,
-        "{merged:?}, and Sam's own event: {new:?}"
-    );
+fn nobody_takes_back_what_somebody_else_did_with_their_words() {
+    let mut wrong = Vec::new();
+    for what in ["edit", "delete", "react", "vote"] {
+        let (_server, sam) = start();
+        let (dana, lee, at, _) = channel(&sam);
+        let act = |action: &str, on: &Value, input: Value| {
+            let mut call = json!({ "ref": at, "action": action, "input": input });
+            if !on.is_null() {
+                call["on"] = on.clone();
+            }
+            dana.ok("call", call)
+        };
+        let mut id = messages(&dana, &at)[0]["id"].clone();
+        let done = match what {
+            "edit" => act("edit", &id, json!({ "text": "I take that back. Dana" })),
+            "delete" => act("delete", &id, json!({})),
+            "react" => act("react", &id, json!({ "emoji": "👍" })),
+            _ => {
+                let poll = json!({ "question": "Lunch?", "options": ["Yes", "No"] });
+                act("poll", &Value::Null, poll);
+                id = messages(&dana, &at)[1]["id"].clone();
+                act("vote", &id, json!({ "picks": [0] }))
+            }
+        };
+        let all = || {
+            let of = |kind: &str| {
+                let query = json!({ "ref": at, "query": { "kind": kind, "limit": 100 } });
+                sam.ok("query", query)["items"].clone()
+            };
+            json!([of("message"), of("reaction"), of("vote")])
+        };
+        let before = all();
+        let undone = lee.run("undo", json!({ "changes": [done["change"]] }));
+        let now = all();
+        if now != before {
+            wrong.push(format!("{what}: {undone:?}\n  was {before}\n  now {now}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

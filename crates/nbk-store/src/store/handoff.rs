@@ -161,10 +161,10 @@ impl Store {
         // theirs. Then there is nothing left to do once they are done.
         let mut heard = hold(&file.heard);
         let from = match *heard {
-            Some(heard) => heard,
-            None => *heard.insert(self.settle(file)?),
+            Some(from) => Ok(from),
+            None => self.settle(file).inspect(|told| *heard = Some(*told)),
         };
-        let passed = self.pass_on_after(file, from);
+        let passed = from.and_then(|from| self.pass_on_after(file, from));
         match &passed {
             Ok(last) => {
                 *heard = Some(*last);
