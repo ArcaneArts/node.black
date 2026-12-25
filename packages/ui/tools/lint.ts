@@ -1,6 +1,7 @@
 // Reads every screen and refuses what only components may do: raw HTML, class
 // names, styles, colors, pixels and style sheets. Says which component does the
-// job instead.
+// job instead. Also `location.origin`, because in an app for a phone the page has
+// another address than the server.
 //   pnpm lint              every screen in the repository
 //   pnpm lint drivers/mail only files with this in their path
 //
@@ -79,6 +80,9 @@ export function lint(file: string, text: string): { wrong: Finding[]; canvases: 
       if (!within) {
         for (const one of attributes) if (['className', 'style'].includes(nameOf(one.name))) say(one.start, `\`${nameOf(one.name)}\` is not for screens. Components decide how things look. If one looks wrong, fix it in packages/ui.`);
       }
+    }
+    if (!within && it.type === 'MemberExpression' && String((it.object as Node).name) === 'location' && String((it.property as Node).name) === 'origin' && !file.startsWith('packages/app/')) {
+      say(it.start, '`location.origin` is not where the server is in an app for a phone. Use `useLinks()` from @node-black/app.');
     }
     if (!within && (it.type === 'Literal' || it.type === 'TemplateElement')) {
       const words = it.type === 'Literal' ? it.value : (it.value as { cooked?: string } | undefined)?.cooked;
