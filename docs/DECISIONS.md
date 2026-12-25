@@ -308,6 +308,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 | A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
 | A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A166 | Going from one value to its place in the code is not a choice for the format. Only the button is. |
+| A167 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
+| A168 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
+| A169 | `.json`, `.jsonc` and `.json5` are one format for the choice between values and code, as `.yml` and `.yaml` are. Of the files without a fixed way to write them only `.ini` opens as values, not `.cfg` and `.conf`. |
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
 | A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
 | A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
@@ -339,6 +343,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A199 | Two letters with the same Message-ID (or, lacking one, the same date, sender and subject) but a different body or different headers are kept apart, not merged. So a letter sent ahead with a copied ID cannot take the place of the real one, and a real one that was passed on into spam before its sender brought it is brought back to the inbox when it arrives for real. |
 | A200 | A letter that comes to the mail door in the name of one of our own domains, and that nothing aligned (SPF or DKIM) proves, goes to spam, even if that domain says nothing about its mail. People here never write to each other through that door, so a name from here at the door has to be proven. A relay that legitimately uses such a name without a signature lands in spam; whoever gets it moves it back, and the inbox learns. |
 | A201 | When the check of the sender's domain cannot be carried out — a temporary or permanent DNS error, such as the one a malformed `From` (a trailing dot, a space) causes — a letter that is otherwise unproven goes to spam, the same as one that failed the check. |
+| A202 | What changes one value in a file with settings is written once, in Rust, and runs in the server and in the browser, there as WebAssembly. Two versions of it would disagree one day about what is safe. The price: building the web app needs `rustup target add wasm32-unknown-unknown`. |
+| A203 | After every such change the file is read again and compared before anything is written. If any other value would be another one, nothing happens, and the page leads to the code. |
 
 ## Open questions
 

@@ -44,12 +44,14 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [rquickjs](https://github.com/DelSkayn/rquickjs), with [QuickJS-ng](https://github.com/quickjs-ng/quickjs) inside | MIT | Trying a small app on the server, in the process that can open nothing |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
+| [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV, and XML files with settings. Also in the browser |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, how many files the server may open, stopping a program, the pipes a push is decided through, and letting two files change places in one step |
 | [rustls](https://github.com/rustls/rustls), with [aws-lc](https://github.com/aws/aws-lc-rs) inside and the certificates of [webpki-roots](https://github.com/rustls/webpki-roots) | MIT, Apache-2.0 or ISC. aws-lc also BSD-3-Clause, the certificates CDLA-Permissive-2.0 | TLS from a device to its server, the same on every system, and from there to others |
 | [tokio-rustls](https://github.com/rustls/tokio-rustls), [rustls-native-certs](https://github.com/rustls/rustls-native-certs) | MIT or Apache-2.0, and ISC | TLS to other servers, with the authorities the computer trusts |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
+| [saphyr-parser](https://github.com/saphyr-rs/saphyr), with [arraydeque](https://github.com/andylokandy/arraydeque) | MIT or Apache-2.0 | Where each value in a YAML file stands. Also in the browser |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
 | [sha1, sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
 | [notify-rust](https://github.com/hoodie/notify-rust), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | MIT or Apache-2.0 | Notices on Linux and on Windows |
@@ -61,7 +63,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
 | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps, in devices and on computers |
-| [toml](https://github.com/toml-rs/toml) | MIT or Apache-2.0 | The settings file of a computer |
+| [toml](https://github.com/toml-rs/toml), with `toml_parser` and [winnow](https://github.com/winnow-rs/winnow) | MIT or Apache-2.0, winnow MIT | The settings file of a computer, and where each value in a TOML file stands. The last two also in the browser |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
@@ -98,6 +100,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software, and [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), as a client in tests | MIT or Apache-2.0, MIT |
 | [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
 | Nine Word files from the tests of [Apache POI](https://github.com/apache/poi) and one from [python-docx](https://github.com/python-openxml/python-docx), in `packages/word/test/public` | Apache-2.0, MIT |
+| Files with settings of well-known programs, in `crates/nbk-settings/tests/known`, each with where it is from | MIT, Apache-2.0, CC0-1.0, AGPL-3.0 |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |

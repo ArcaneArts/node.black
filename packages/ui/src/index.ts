@@ -44,6 +44,7 @@ export { Dialog, show } from './dialog.tsx';
 export { DropArea } from './drop.tsx';
 
 // Ask
+export { type Setting, Settings, type SettingsProps } from './settings.tsx';
 export { type Field, Form, type Holds, type Value, type Values } from './form.tsx';
 export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
 export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';

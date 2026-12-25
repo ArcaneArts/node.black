@@ -237,6 +237,27 @@ export const CHECKS: Check[] = [
     },
   },
   {
+    name: 'settings: what is typed counts on Enter, and what is wrong stays there', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const it = part(page, 'Settings: every kind of value');
+      const first = it.getByRole('textbox', { name: 'lights › hours › 1' });
+      await first.fill('many');
+      await page.keyboard.press('Enter');
+      await it.getByRole('alert').getByText('This has to be a number.').waitFor();
+      same(await first.inputValue(), 'many', 'what was typed');
+      await first.fill('7');
+      await page.keyboard.press('Enter');
+      same(await it.getByRole('alert').count(), 0, 'alerts');
+      await it.getByRole('switch', { name: 'lights › enabled' }).click();
+      await it.getByText('no', { exact: true }).waitFor();
+      await it.getByRole('textbox', { name: 'title', exact: true }).fill('Dark');
+      await page.keyboard.press('Escape');
+      same(await it.getByRole('textbox', { name: 'title', exact: true }).inputValue(), 'Harbor lights', 'after Escape');
+      const locked = part(page, 'Settings: only to read');
+      same(await locked.locator('input, textarea').count(), 0, 'controls where it is only to read');
+    },
+  },
+  {
     name: 'form: says what is missing, and goes there', at: '/sheet/ask', on: desktop,
     async run(page) {
       const form = part(page, 'Form: empty, press the button to see what is missing');

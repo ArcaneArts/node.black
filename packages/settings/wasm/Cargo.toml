@@ -1,0 +1,21 @@
+[package]
+name = "nbk-settings-web"
+description = "nbk-settings for the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+nbk-settings.workspace = true
+
+# As everywhere, but a function that JavaScript calls needs a name of its own, and
+# that alone counts as unsafe.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"

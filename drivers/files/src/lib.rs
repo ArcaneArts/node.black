@@ -16,6 +16,9 @@
 //!
 //! A file in an archive, a letter or a mailbox has the same things below it.
 //!
+//! A file with settings, such as JSON or YAML, has an action that changes one value
+//! and nothing else in it, see `settings.rs`.
+//!
 //! `log.json` and `log/…` are for reading and searching a log of any length, see
 //! `log.rs`. `table/0/100` is a hundred rows of the first sheet of a table, from row 100
 //! on, as JSON. `letter.json` is a letter with its page made safe, and
@@ -28,6 +31,7 @@ mod letters;
 mod log;
 mod reader;
 mod room;
+mod settings;
 mod spots;
 
 use kept::Kept;
@@ -83,9 +87,17 @@ impl Driver for Files {
                     holds_nodes: true,
                     ..Kind::file("folder", "Folder")
                 },
-                Kind::file("file", "File"),
+                Kind {
+                    actions: vec![settings::action()],
+                    activity: settings::activity(),
+                    ..Kind::file("file", "File")
+                },
             ],
         }
+    }
+
+    async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
+        self.change_settings(cx, call).await
     }
 
     async fn scrape(&self, cx: &Cx, _item: &Item) -> Result<Vec<Piece>> {

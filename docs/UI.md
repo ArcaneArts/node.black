@@ -87,7 +87,7 @@ There is no color, size or class name to pass. An action is declared once, with 
 | A screen | `Screen`, `Split`, `Section`, `Tabs`, `Headline`, `Text` |
 | Show | `Browse`, `Board`, `List`, `Summary`, `Facts`, `Feed`, `History`, `Used`, `Trend`, `Status` |
 | Do | `Act`, `ActMenu`, `Dialog` |
-| Ask | `Form`, `Switch`, `OneOf`, `PickPerson`, `PickPlace`, `PickTime`, `Find` |
+| Ask | `Form`, `Settings`, `Switch`, `OneOf`, `PickPerson`, `PickPlace`, `PickTime`, `Find` |
 | Talk | `Comments`, `Thread`, `Compose` |
 | Tell | `say`, `Strip`, `Nothing`, `NoAccess`, `Offline`, `Loading` |
 

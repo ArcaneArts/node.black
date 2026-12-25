@@ -41,6 +41,38 @@ Asks for several things. Made from field definitions, which use the same words a
 />
 ```
 
+## Settings
+
+Many named values in sections that fold, each changed right where it stands: what is in a file with settings. It fills the page and scrolls by itself, and only draws what is in sight, so 20,000 cost the same as twenty. For something to fill in, use `Form`.
+
+- `rows` are the lines that are to be seen, one after the other. Whoever gives them decides what is folded or searched, and leaves the rest out. The `id` of a row has to stay the same while it is the same thing, also when others come before it, or somebody types into something else.
+- `onSet`, `onAdd` and `onTake` return why something cannot be, and nothing if it is done. What was typed counts after a short rest, on Enter and when somebody leaves. What is wrong is only said once they are done.
+- `code` is for what cannot be changed here. It says why in `not`, and leads to where it can with `onCode`.
+- `locked` shows the same lines without anything to press.
+- Command Z and Control Z call `onUndo`, unless somebody is in the middle of typing.
+
+| `holds` | Becomes |
+| --- | --- |
+| `section` | A name that folds what is below it |
+| `text`, `long`, `number`, `nothing` | A line, a box that grows, digits on a phone, an empty line |
+| `bool` | A switch, with the word if it is not `true` or `false` |
+| `date`, `color` | `PickTime`, and the color beside its number |
+| `add` | The place for one more, at the end of a list |
+
+```tsx
+const [port, setPort] = useState('8080');
+return (
+  <Settings
+    label="harbor.toml" onFold={() => {}} onCode={() => {}}
+    rows={[
+      { id: 's', name: 'server', above: -1, level: 0, holds: 'section', value: '', on: true },
+      { id: 'p', name: 'port', above: 0, level: 1, holds: 'number', value: port },
+    ]}
+    onSet={(row, to) => (Number(to) > 0 ? void setPort(String(to)) : `${row.name} has to be a number`)}
+  />
+);
+```
+
 ## Switch
 
 Something that is on or off, and changes the moment it is pressed. `not` says why it cannot.

@@ -1,6 +1,6 @@
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
-import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
+import { Act, type Address, Addresses, type Field, Find, Form, Found, Month, OneOf, PickOne, PickPerson, PickTime, type Setting, Settings, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
 
@@ -34,7 +34,32 @@ const OTHERS = [
 ];
 export const reach = (typed: string) => OTHERS.filter((one) => `${one.name} ${one.address}`.toLowerCase().includes(typed.toLowerCase()));
 
+const HARBOR: Setting[] = [
+  { id: 'title', name: 'title', above: -1, level: 0, holds: 'text', value: 'Harbor lights' },
+  { id: 'since', name: 'since', above: -1, level: 0, holds: 'date', value: '1987-06-05' },
+  { id: 'lights', name: 'lights', aside: 'used in other places too', above: -1, level: 0, holds: 'section', value: '', on: true },
+  { id: 'on', name: 'enabled', above: 2, level: 1, holds: 'bool', value: 'yes', on: true },
+  { id: 'color', name: 'color', above: 2, level: 1, holds: 'color', value: '#FFAA00' },
+  { id: 'hours', name: 'hours', aside: '2', above: 2, level: 1, holds: 'section', value: '', on: true },
+  { id: 'h1', name: 1, above: 5, level: 2, holds: 'number', value: '6', takes: true },
+  { id: 'h2', name: 2, above: 5, level: 2, holds: 'number', value: '18', takes: true },
+  { id: 'h+', name: 3, above: 5, level: 2, holds: 'add', value: 'number' },
+  { id: 'note', name: 'a note with a name that is far too long for the room there is', above: 2, level: 1, holds: 'long', value: 'Switch them on by hand\nwhen it is foggy.' },
+  { id: 'none', name: 'nothing', above: 2, level: 1, holds: 'nothing', value: '' },
+  { id: 'code', name: 'inherits', above: 2, level: 1, holds: 'code', value: '*defaults', not: 'It repeats another place in this file.' },
+  { id: 'boats', name: 'boats', aside: '12', above: -1, level: 0, holds: 'section', value: '', on: false },
+];
+const setting = (rows: readonly Setting[], id: string, to: string | boolean) => rows.map((one) => (one.id !== id ? one : typeof to === 'boolean' ? { ...one, on: to, value: to ? 'yes' : 'no' } : { ...one, value: to }));
+
 export const ASK: Specimen[] = [
+  {
+    of: 'Settings', state: 'every kind of value', wide: true, draw: () => (
+      <Held start={HARBOR as readonly Setting[]}>
+        {(now, set) => <div style={{ height: 620 }}><Settings label="Harbor" rows={now} onFold={() => {}} onCode={() => {}} onTake={(row) => { set(now.filter((one) => one.id !== row.id)); return undefined; }} onAdd={() => 'Nothing more fits'} onSet={(row, to) => { if (row.holds === 'number' && !/^\d+$/.test(String(to))) return 'This has to be a number.'; set(setting(now, row.id, to)); return undefined; }} /></div>}
+      </Held>
+    ),
+  },
+  { of: 'Settings', state: 'only to read', wide: true, draw: () => <div style={{ height: 420 }}><Settings label="Harbor" locked rows={HARBOR.filter((one) => one.holds !== 'add')} onFold={() => {}} onSet={() => undefined} /></div> },
   { of: 'Form', state: 'every kind of field', draw: () => <Form fields={EVENT} start={{ title: 'Launch call', start: NOW + 5 * 3_600_000 - 40 * 60_000, who: ['dana', 'claude'], repeats: 'week', days: ['Thu'], calendar: 'launch', length: 30, until: '2027-01-14', code: 'abcdefgh', remind: true }} does="Save" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'Form', state: 'empty, press the button to see what is missing', draw: () => <Form fields={EVENT.slice(0, 3)} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'Form', state: 'in steps', draw: () => <Form fields={EVENT} steps={[{ name: 'What', fields: ['title', 'calendar'] }, { name: 'When', fields: ['start', 'repeats', 'days'] }]} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },

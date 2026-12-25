@@ -5,7 +5,7 @@ use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
     Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
-    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
+    notebook, office, packed, pdf, photo, rtf, script, settings, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -159,6 +159,13 @@ questions! {
     }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
+    /// See [`settings::change`]. The file is UTF-8.
+    settings(wish: settings::Wish) -> settings::Done {
+        |file, limits| {
+            let file = file.bytes(limits.input)?;
+            Ok(settings::change(&String::from_utf8_lossy(&file), &wish))
+        }
+    }
     /// See [`office::read`].
     office() -> doc::Document { |file, _limits| office::read(file.parts()) }
 

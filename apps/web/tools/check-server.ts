@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32 } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
 import { comeIn, shows } from './come-in.ts';
+import { settingsTogether } from './server-settings.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -322,6 +323,7 @@ try {
     await heard.getByText(/shared/).waitFor();
     await heard.getByText(/Can you open that day/).waitFor();
   });
+  await settingsTogether({ sam, lee, origin, step });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
     await lee.getByRole('button', { name: 'Sign out', exact: true }).click();

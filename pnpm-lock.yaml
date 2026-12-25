@@ -105,6 +105,9 @@ importers:
       '@node-black/editor':
         specifier: workspace:*
         version: link:../../packages/editor
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -190,6 +193,9 @@ importers:
       '@node-black/repository-web':
         specifier: workspace:*
         version: link:../../drivers/repository/web
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../packages/settings
       '@node-black/table-web':
         specifier: workspace:*
         version: link:../../drivers/table/web
@@ -452,6 +458,9 @@ importers:
       '@node-black/editor':
         specifier: workspace:*
         version: link:../../../packages/editor
+      '@node-black/settings':
+        specifier: workspace:*
+        version: link:../../../packages/settings
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -465,6 +474,9 @@ importers:
         specifier: 6.5.438
         version: 6.5.438
     devDependencies:
+      '@codemirror/state':
+        specifier: 6.7.6
+        version: 6.7.6
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -797,6 +809,19 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.4.5(@types/node@26.6.12)
+
+  packages/settings:
+    dependencies:
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.5(@types/node@26.6.12)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   packages/speed:
     devDependencies:

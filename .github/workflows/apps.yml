@@ -44,7 +44,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
+      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt --target wasm32-unknown-unknown && rustup default 1.93.0
       - if: env.platform != 'desktop'
         run: rustup target add ${{ matrix.app == 'iphone' && 'aarch64-apple-ios-sim' || 'aarch64-linux-android x86_64-linux-android' }}
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1

@@ -1241,12 +1241,14 @@ crates/
   nbk-cli         The nbk program. `nbk serve` and `nbk sync` exist.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
+  nbk-settings    Changes one value in a file with settings, here and in the browser
 packages/
   client          Generated TypeScript client
   ui              Components. See UI.md.
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  settings        nbk-settings as WebAssembly
   speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite

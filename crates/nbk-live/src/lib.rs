@@ -34,7 +34,7 @@
 //! `request` twice must save once, because after a crash the same save is sent
 //! again to find out whether it had worked.
 
-mod bytes;
+pub mod bytes;
 mod change;
 mod journal;
 mod live;

@@ -9,6 +9,7 @@ Everything there is to try, by app. Each step has an ID, so a list of problems c
 From a fresh copy, with Rust, Node 24 and pnpm there:
 
 ```sh
+rustup target add wasm32-unknown-unknown
 pnpm install && pnpm --filter @node-black/web build
 cargo run --release -p nbk-cli -- demo --reset
 ```

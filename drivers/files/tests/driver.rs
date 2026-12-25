@@ -13,7 +13,19 @@ async fn keeps_the_contract() {
         create: Value::Null,
         steps: vec![],
     };
-    let samples = vec![sample("folder"), sample("file")];
+    let mut file = sample("file");
+    // A new file is empty, and the name of one here says nothing.
+    file.steps = vec![
+        (
+            "set_value",
+            json!({ "at": "", "typed": "80", "as": "yaml" }),
+        ),
+        (
+            "set_value",
+            json!({ "at": "", "value": "no", "as": "yaml" }),
+        ),
+    ];
+    let samples = vec![sample("folder"), file];
     let found = problems(Arc::new(Files::default()), samples.clone()).await;
     assert_eq!(found, Vec::<String>::new());
     let found = nbk_tree_test::problems(Arc::new(Files::default()), samples).await;

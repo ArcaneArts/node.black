@@ -15,6 +15,7 @@ import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
+import { SETTINGS } from './check-settings.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
@@ -621,6 +622,7 @@ const ALL = [
   CALENDAR,
   FILE,
   LOG,
+  SETTINGS,
   EMBED,
   MAIL,
   NOTES,
