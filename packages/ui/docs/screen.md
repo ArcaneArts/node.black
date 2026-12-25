@@ -88,7 +88,7 @@ The top of a page or panel about one thing or person. `Screen` already shows the
 The sentence a page is about, large. One per page at most. Mark what matters with `Mark`.
 
 ```tsx
-<Headline><b>Claude</b> can open <Mark>everything you can</Mark>, and <Mark full>opened 259 things</Mark>.</Headline>
+<Headline><Strong>Claude</Strong> can open <Mark>everything you can</Mark>, and <Mark full>opened 259 things</Mark>.</Headline>
 ```
 
 ## Mark

@@ -159,7 +159,9 @@ impl<R: Read> Tar<R> {
 
     /// Everything starts at a full block.
     fn pad(&mut self, size: u64) -> Result<()> {
-        let rest = size.next_multiple_of(BLOCK as u64) - size;
+        // Not by going to the next block, which some sizes do not have.
+        let block = BLOCK as u64;
+        let rest = (block - size % block) % block;
         std::io::copy(&mut (&mut self.from).take(rest), &mut std::io::sink())?;
         Ok(())
     }

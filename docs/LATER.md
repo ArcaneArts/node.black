@@ -28,7 +28,7 @@ provides:
 - Fields have permanent IDs, so renaming one breaks nothing. Removing one hides its values, and history keeps them.
 - Two offline edits to one record merge field by field. If the same field changed twice, the later one wins and history shows both.
 
-This needs one thing the contract does not have yet: kinds that are added while the server runs.
+Built as tables, in [`drivers/table`](../drivers/table/README.md). A table has its own columns, so the class is the table itself. What still waits is one view over the rows of several tables.
 
 ## Databases
 

@@ -131,12 +131,12 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     }
     case 'comment': {
       const { ref, text, thread, place } = all.input;
-      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text };
+      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
       return only((op, input, answer) => {
         if (op !== 'comments' || at(String(input.ref)) !== at(ref)) return answer;
         const page = answer as Page<Thread>;
         if (thread) return { ...page, items: page.items.map((one) => (one.id === thread ? { ...one, remarks: [...one.remarks, remark] } : one)) };
-        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, rev: null, remarks: [remark], resolved: null };
+        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, passage: null, rev: null, remarks: [remark], resolved: null };
         return { ...page, items: [...page.items, fresh] };
       });
     }
@@ -148,7 +148,7 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     case 'see_notices': {
       const { ids } = all.input;
       const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
-      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' && !ids ? { ...(answer as Answer<'me'>), unseen: 0 } : answer));
+      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' ? { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, (answer as Answer<'me'>).unseen - ids.length) : 0 } : answer));
     }
     default:
       return undefined;

@@ -189,7 +189,7 @@ const STEPS: &[Step] = &[
         let mut save = save("list", things(), by, inside(s, "list"), vec![]);
         // It was asked to run, and asks to run again.
         save.runner = Some("remind".into());
-        save.woken = s.due(i64::MAX, 1).unwrap().pop().map(|due| due.number);
+        save.woken = s.due(i64::MAX, 1)?.pop().map(|due| due.number);
         save.outcome.memo = json!({ "until": 5 });
         save.outcome.wakes = vec![wake("remind", i64::MAX)];
         s.save(save)
@@ -836,7 +836,10 @@ fn catches_a_store_that_mentions_a_blob_before_it_is_in_place() {
 #[test]
 fn catches_a_store_that_saves_records_and_their_note_separately() {
     let how = "saves records and their note separately";
-    catches(how, "org.db heard", "a change is saved without its note");
+    // The store works out most of such a note by itself, as after an older
+    // central database was put back. Who asked and what was said is gone.
+    let reason = "'inside', 0, 1, 'null', NULL, NULL, 'never'";
+    catches(how, reason, "a change is saved without its note");
 }
 
 #[test]
@@ -878,7 +881,8 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
+        "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
+         DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;

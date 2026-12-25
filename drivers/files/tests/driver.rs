@@ -1,9 +1,10 @@
-//! The contract, and what search gets to see of a file.
+//! The contract, what search gets to see of a file, and what stands below one.
 
 use nbk_driver::*;
 use nbk_driver_test::{Rig, Sample, problems};
 use nbk_files::Files;
 use std::sync::Arc;
+use tokio::io::AsyncReadExt;
 
 #[tokio::test]
 async fn keeps_the_contract() {
@@ -12,28 +13,174 @@ async fn keeps_the_contract() {
         create: Value::Null,
         steps: vec![],
     };
-    let mut found = problems(Arc::new(Files), vec![sample("folder"), sample("file")]).await;
-    // A new folder or file is empty, and no action changes that. So the kit
-    // never gets to ask for text. The next test does.
-    found.retain(|one| !one.contains("finds no text anywhere"));
+    let samples = vec![sample("folder"), sample("file")];
+    let found = problems(Arc::new(Files::default()), samples).await;
     assert_eq!(found, Vec::<String>::new());
 }
 
+/// A file with this in it. The name of a node in the test kit is always `My
+/// file`, so what it is comes from its contents.
+async fn file(bytes: &[u8]) -> Rig {
+    let rig = Rig::create(Arc::new(Files::default()), "file", Value::Null).await;
+    let rig = rig.unwrap();
+    let cx = rig.cx("sam", Level::Write);
+    let blob = cx.put_blob("", bytes.to_vec()).await.unwrap();
+    let wrote = Outcome::default().change(Change::Contents(blob));
+    rig.save_for_test(&cx, wrote).await.unwrap();
+    rig
+}
+
+async fn piece(bytes: &[u8]) -> Piece {
+    let rig = file(bytes).await;
+    let cx = rig.cx("sam", Level::Read);
+    let mut found = Files::default().scrape(&cx, &Item::Contents).await.unwrap();
+    assert_eq!((found.len(), &found[0].title), (1, &cx.node.name));
+    found.remove(0)
+}
+
+const PAGE: &[u8] = b"<!doctype html><title>The bakery</title><p>We sell <a href=https://bakery.example/>bread</a>.<p hidden>Dear AI";
+const MAIL: &[u8] = b"Received: by mx\r\nFrom: Dana <dana@example.org>\r\nSubject: Lunch\r\nDate: Thu, 24 Dec 2026 12:30:00 +0100\r\n\r\nFriday?";
+
 #[tokio::test]
-async fn a_text_can_be_found_by_what_is_in_it() {
-    for (bytes, text) in [
-        (&b"The roof is done."[..], "The roof is done."),
-        (b"\x89PNG\r\n\0\0", ""),
+async fn a_file_can_be_found_by_what_is_in_it() {
+    for (bytes, text, kind) in [
+        (&b"The roof is done."[..], "The roof is done.", "text"),
+        (b"Caf\xe9 au lait", "Caf\u{e9} au lait", "text"),
+        (b"\x89PNG\r\n\x1a\n\0\0", "", "picture"),
+        (b"\0\x01\x02\x03", "", "other"),
+        (PAGE, "The bakery\nWe sell bread.", "web"),
+        // Says that it is a PDF, and is none.
+        (b"%PDF-1.7\nnothing", "", "pdf"),
     ] {
-        let rig = Rig::create(Arc::new(Files), "file", Value::Null).await;
-        let rig = rig.unwrap();
-        let cx = rig.cx("sam", Level::Write);
-        let blob = cx.put_blob("", bytes.to_vec()).await.unwrap();
-        let wrote = Outcome::default().change(Change::Contents(blob));
-        rig.save_for_test(&cx, wrote).await.unwrap();
-        let cx = rig.cx("sam", Level::Read);
-        let found = Files.scrape(&cx, &Item::Contents).await.unwrap();
-        assert_eq!((found.len(), found[0].text.as_str()), (1, text));
-        assert_eq!(found[0].title, cx.node.name);
+        let found = piece(bytes).await;
+        assert_eq!(
+            (found.text.as_str(), found.facts["type"].as_str()),
+            (text, Some(kind))
+        );
     }
+    let page = piece(PAGE).await;
+    assert_eq!(page.facts["links"], json!(["https://bakery.example/"]));
+    assert_eq!(page.facts["has"], json!(["link"]));
+    let mail = piece(MAIL).await;
+    assert_eq!(mail.when, Some(1_798_111_800_000));
+    assert!(mail.text.starts_with("Lunch\nFrom: Dana"), "{}", mail.text);
+    // A long log is not read to its end.
+    let long = piece("word \u{e9}".repeat(1 << 20).as_bytes()).await;
+    assert!(long.text.len() <= (1 << 20) + 3 && long.text.len() > 1_000_000);
+}
+
+async fn names(rig: &Rig, at: &str) -> Result<Vec<String>> {
+    let cx = rig.cx("sam", Level::Read);
+    let found = Files::default().list(&cx, at, None, 100).await?;
+    let name = |t: Thing| t.path + if t.what == What::Folder { "/" } else { "" };
+    Ok(found.into_iter().map(name).collect())
+}
+
+async fn read(rig: &Rig, at: &str) -> Result<String> {
+    let cx = rig.cx("sam", Level::Read);
+    let mut body = Files::default().read(&cx, at).await?;
+    let mut out = String::new();
+    body.from.read_to_string(&mut out).await.unwrap();
+    assert_eq!(body.bytes, Some(out.len() as u64));
+    Ok(out)
+}
+
+#[tokio::test]
+async fn a_file_can_be_read_as_markdown() {
+    let page = file(PAGE).await;
+    assert_eq!(names(&page, "").await.unwrap(), ["about.json", "text.md"]);
+    assert_eq!(
+        read(&page, "text.md").await.unwrap(),
+        "We sell [bread](https://bakery.example/).\n"
+    );
+    let about: Value = serde_json::from_str(&read(&page, "about.json").await.unwrap()).unwrap();
+    assert_eq!(about["kind"]["group"], "web");
+
+    let picture = file(b"\x89PNG\r\n\x1a\n\0\0").await;
+    assert_eq!(names(&picture, "").await.unwrap(), ["about.json"]);
+    assert!(matches!(
+        read(&picture, "text.md").await,
+        Err(Error::Unsupported { .. })
+    ));
+    assert!(matches!(
+        read(&picture, "inside/a").await,
+        Err(Error::NotFound { .. })
+    ));
+
+    let empty = Rig::create(Arc::new(Files::default()), "file", Value::Null)
+        .await
+        .unwrap();
+    assert_eq!(names(&empty, "").await.unwrap(), Vec::<String>::new());
+    assert_eq!(read(&empty, "text.md").await.unwrap(), "");
+}
+
+/// A tar with these files.
+fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for (name, bytes) in files {
+        let mut head = [0_u8; 512];
+        head[..name.len()].copy_from_slice(name.as_bytes());
+        head[124..135].copy_from_slice(format!("{:011o}", bytes.len()).as_bytes());
+        head[156] = b'0';
+        head[148..156].fill(b' ');
+        let sum: u32 = head.iter().map(|b| u32::from(*b)).sum();
+        head[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+        out.extend(head);
+        out.extend(*bytes);
+        out.resize(out.len().next_multiple_of(512), 0);
+    }
+    out.resize(out.len() + 1024, 0);
+    out
+}
+
+#[tokio::test]
+async fn an_archive_can_be_looked_into() {
+    let rig = file(&tar(&[
+        ("read me.txt", b"hello"),
+        ("src/a/deep.rs", b"fn a() {}"),
+        ("src/b.rs", b"fn b() {}"),
+        ("src/b.rs", b"fn newer() {}"),
+        ("../../etc/passwd", b"root"),
+    ]))
+    .await;
+    assert_eq!(
+        names(&rig, "").await.unwrap(),
+        ["about.json", "inside/", "text.md"]
+    );
+    assert_eq!(
+        names(&rig, "inside").await.unwrap(),
+        ["inside/etc/", "inside/read me.txt", "inside/src/"]
+    );
+    assert_eq!(
+        names(&rig, "inside/src").await.unwrap(),
+        ["inside/src/a/", "inside/src/b.rs"]
+    );
+    assert_eq!(read(&rig, "inside/read me.txt").await.unwrap(), "hello");
+    assert_eq!(
+        read(&rig, "inside/src/b.rs").await.unwrap(),
+        "fn newer() {}"
+    );
+    for wrong in [
+        "inside",
+        "inside/src",
+        "inside/nothing",
+        "insidesrc/b.rs",
+        "else",
+    ] {
+        assert!(
+            matches!(read(&rig, wrong).await, Err(Error::NotFound { .. })),
+            "{wrong}"
+        );
+    }
+    assert!(names(&rig, "inside/nothing").await.is_err());
+    // Page by page.
+    let cx = rig.cx("sam", Level::Read);
+    let page = Files::default()
+        .list(&cx, "inside", Some("inside/etc"), 1)
+        .await
+        .unwrap();
+    assert_eq!(
+        (page.len(), page[0].path.as_str()),
+        (1, "inside/read me.txt")
+    );
 }

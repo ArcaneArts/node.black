@@ -1,6 +1,6 @@
 # File formats
 
-Status: mail, mailboxes, calendars, contacts, HTML, office files, tables, archives and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
+Status: mail, mailboxes, calendars, contacts, HTML, PDF, office files, tables, archives and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
 
 Each reader turns the bytes of a file into plain data. A screen, the search index and an AI all use the same answer.
 
@@ -15,6 +15,7 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
+| `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
 | `.csv`, `.tsv` | Any rows of a table. What stands between the cells, the encoding and whether there is a head are found out. | |
 | `.zip`, `.tar`, `.tar.gz`, `.gz` | A list, and one file from it, without unpacking the rest | |
 
@@ -30,20 +31,35 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 
 What a repeating event means is not decided here, and neither is which place `W. Europe Standard Time` is. That is for the calendar.
 
+## Below a file
+
+The files driver offers other forms of a file as things below it. They are made when somebody asks, and nothing is stored.
+
+| Read | To get |
+| --- | --- |
+| `node:k29x/text.md` | Its text as Markdown. This is what an AI should read, whatever the file is. |
+| `node:k29x/about.json` | What it is, by its contents |
+| `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+
+Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
+
 ## HTML from strangers
 
 A page is built anew out of what is on a list of elements, attributes and styles. What is not on it is gone, whether it looks harmless or not.
 
 - **Nothing runs and nothing loads.** No scripts, forms, frames, SVG or style sheets. Every picture from outside is taken out and listed with its address and size, and its place is marked so it can be put back.
 - **Styles are applied by us** and written on each element. Selectors with tags, classes and IDs are understood, and `@media` for the width that was asked for. Everything else is left out, such as `:hover`.
-- **Hidden text comes apart.** Text can be there for an AI that reads along and invisible to people. We work out what can be seen from the same styles that we pass on: not shown, too small, too faint, the color of what is behind it, cut off, or spelled in invisible characters. Tricks that move text out of sight, such as `position`, are not on the list, so that text simply shows up.
-- **Links keep their real address** next to the text a person sees.
-- **It checks itself.** Leaving something out can change how a browser puts the rest together. So the result is read again, and only given if it comes out the same.
+- **Hidden text comes apart.** Text can be there for an AI that reads along and invisible to people. We work out what can be seen from the same styles that we pass on: not shown, too small, too faint, the color of what is behind it, or spelled in invisible characters.
+- **Tricks that move, cover or cut off text are taken out**, so that the text simply shows up. A box is always as large as what is in it, nothing is pushed further to the side than two thirds of the page, and nothing is half see-through.
+- **Colors and sizes are written our way.** A browser may understand something else than we do, or nothing, so it gets what we understood and not what the page said.
+- **Links say where they really lead**, next to the text a person sees. A name in front of the server is left out, and invisible characters are spelled out.
+- **It checks itself.** Leaving something out can change how a browser puts the rest together. So the result is read again, until it comes out the same, and everything we say is about that.
+- **Pictures inside a page have a size.** A file of 48 KB can take three gigabytes to show. What is larger than 64 million pixels, all together, is left out.
 - **There is an end to it.** A page made to be endless work is given up, and the mail around it can still be read.
 
-37 pages made to run or load something were opened in headless Chromium with scripts allowed. As sent, 7 ran a script and they made 19 requests. Cleaned, none did either.
+[`tools/browsers.ts`](../crates/nbk-formats/tools/browsers.ts) looks at this in Chromium, WebKit and Firefox. It opens [pages made to run or load something](../crates/nbk-formats/tests/hostile.txt), as sent and cleaned, also in the frame of the Mail app, and counts what they do. It compares how each browser reads thousands of broken pages with how we wrote them. And it compares what we say about [hidden text](../crates/nbk-formats/tests/hiding.txt) with the pixels. Run it after changing anything about HTML.
 
-Show the result in a frame from `srcdoc`, with an empty `sandbox` all the same. What we say is hidden is worked out for such a frame. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
+Show the result in a frame from `srcdoc`, with a `sandbox` that does not have `allow-scripts`, all the same. What we say is hidden is worked out for such a frame. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
 
 What this cannot tell: words in a picture, text that is only white on a dark picture that was not loaded, and text that is plain to see and lies.
 
@@ -55,6 +71,19 @@ They are zip files with XML inside, and we read that ourselves. This is for read
 - A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
 - Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
 - Deleted text that Word still keeps is left out. Added text is there.
+
+## PDF
+
+A PDF only says which letter goes where. Words, lines and tables are worked out from that, so this is a good guess and not a promise. A browser shows what the page looks like. This is for searching, and for an AI.
+
+- The order in which a program wrote the text is kept, since that is nearly always the order in which people read it. So two columns come one after the other.
+- What stands at the edge of nearly every page is left out, such as "Page 3 of 10".
+- The list of places at the end of a PDF is often wrong, so we search the whole file for its parts. A damaged file gives what is still there.
+- Scanned pages are pictures. If the scanner added the words it found, we read those. If not, there is no text, and we say so.
+- Text without color is only taken for the words of a scan if there is a picture and hardly any other text. Otherwise it comes apart, as hidden text.
+- PDFs with a password are not read yet, and neither are those that open without one and only forbid printing.
+
+Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and `mandoc`, we find 90 to 100% of the same words, and at least 99% of ours are in its text too. Part of the rest is what we leave out at the edges. A manual of 1.9 MB took 0.1 seconds.
 
 ## What we do not read, and why
 
@@ -77,7 +106,7 @@ let mail = formats.mail(bytes).await?;
 | A file that | Gives |
 | --- | --- |
 | Crashes the reader | An error. The reader's last words are kept for a log. |
-| Keeps it busy | An error after 10 seconds |
+| Keeps it busy | An error after 10 seconds of work, or a minute if the computer is busy with something else |
 | Fills the memory | An error at 512 MB |
 | Has an endless answer | An error at 64 MB |
 | Tries to open files, use the network or start a program | Nothing to reach. The reader gives those up before it looks at the file. |
@@ -107,6 +136,6 @@ So a process for each file costs a few milliseconds. An import of 200,000 messag
 
 `html5ever`, from the Servo browser, reads HTML. Being safe depends on seeing a page exactly as a browser does, so this is no place for our own parser. The list of what may stay is ours. The usual library for that, `ammonia`, brings 57 packages, and cannot tell hidden text or mark pictures.
 
-`mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. `quick-xml` and `flate2` take apart the XML and the compression of office files, and what the pieces mean is our own code. So are zip and tar, which are a few hundred lines.
+`mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. `quick-xml` and `flate2` take apart the XML and the compression of office files, and what the pieces mean is our own code. The same goes for PDF: the usual libraries bring 53 to 60 packages, most of them for things other than text. So are zip and tar, which are a few hundred lines.
 
 Calendar and contact files are read by our own code. They share one simple form, and this way we keep everything in them.

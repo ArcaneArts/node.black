@@ -95,6 +95,10 @@ The same `App` with `only`, and the drivers it needs:
 
 It begins with that app instead of the tree. Everything else still opens by its address.
 
+## Signing in
+
+`Start` is `App` with what comes before it: signing in with a password or a passkey, and accepting an invitation at `/invite/<code>`. It takes an `auth`, which is `httpAuth()` for a server. `proven(auth, does)` does something that needs a password or a passkey from the last ten minutes, and asks for it if need be.
+
 ## Trying it
 
 ```sh
@@ -103,4 +107,4 @@ pnpm --dir apps/web check sharing      # uses it like a person, only checks with
 pnpm --dir apps/web pictures tree      # into apps/web/pictures, light and dark, both widths
 ```
 
-There is no server behind it yet. The address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.
+There is no server behind it yet. The address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the password is `harbor`), `/invite/welcome`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.
