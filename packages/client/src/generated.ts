@@ -2089,7 +2089,10 @@ export interface Operations {
   /** Makes a link that shows a node, and what is in it, to anybody who has the link. They need no account, and can look and download. A folder in it with a list of its own stays closed. The answer has the secret part of the link, once: `/open/` and the key. */
   make_link: {
     input: {
-      /** A name to recognize it by. Left out, the name of the node. */
+      /**
+       * A name to recognize it by. Admins of anything in the node read it. Left
+       * out, "A link".
+       */
       name?: string | null | undefined;
       /** The node. */
       ref: Target;
