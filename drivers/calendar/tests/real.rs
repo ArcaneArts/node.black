@@ -170,7 +170,8 @@ async fn an_invitation_an_answer_and_a_reminder() {
     let [(words, notice)] = &got[..] else {
         panic!("{got:?}")
     };
-    assert!(words.contains("invited you to Regatta"), "{words}");
+    assert_eq!(words, "invited you to Regatta");
+    assert_eq!(notice["who"]["user"]["name"], "Sam");
     let closed = stage.run_as(dana, "get", json!({ "ref": sams })).await;
     assert!(closed.is_err(), "Dana cannot open it");
 
@@ -195,10 +196,11 @@ async fn an_invitation_an_answer_and_a_reminder() {
     assert_eq!(answers("20261224").await, Value::Null);
     let got = told(&stage, &sam).await;
     let (words, notice) = &got[0];
-    assert!(words.contains("said yes to Regatta"), "{words}");
+    assert_eq!(words, "said yes to Regatta");
     let taken = take(&stage, &sam, notice, &sams).await;
     assert_eq!(taken["left_out"], json!([]));
     assert_eq!(answers("20261224").await, "yes");
+    assert_eq!(told(&stage, &sam).await.len(), 1, "it was said once");
     // Taking it in again changes nothing.
     take(&stage, &sam, notice, &sams).await;
     assert_eq!(answers("20261231").await, "yes");
@@ -214,6 +216,8 @@ async fn an_invitation_an_answer_and_a_reminder() {
         let got = told(&stage, who).await;
         assert_eq!(got.len(), 1, "{got:?}");
         assert!(got[0].0.starts_with("Regatta starts at"), "{got:?}");
+        // The app shows it on the clock of whoever reads it.
+        assert_eq!(got[0].1["said"]["holds"]["first"], "time");
     }
 
     // Sam moves next week's. Dana takes that over as well.
@@ -222,7 +226,8 @@ async fn an_invitation_an_answer_and_a_reminder() {
         .ok_as(&sam, "call", call(&id, &sams, "move", moved))
         .await;
     let got = told(&stage, dana).await;
-    assert!(got[0].0.contains("moved Regatta to"), "{got:?}");
+    assert!(got[0].0.starts_with("moved Regatta to"), "{got:?}");
+    assert_eq!(got[0].1["said"]["holds"]["first"], "time");
     take(&stage, dana, &got[0].1, &danas).await;
     assert_eq!(
         stage.seen(&danas, "2026-12-24", "2027-01-08").await,
