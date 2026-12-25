@@ -75,6 +75,15 @@ impl Line {
         }
     }
 
+    /// The next thing it says, or why it was closed.
+    pub async fn next_or_end(&mut self) -> Result<Value, u16> {
+        match self.hear().await {
+            Message::Text(text) => Ok(serde_json::from_str(&text).expect("JSON")),
+            Message::Close(Some(why)) => Err(why.code.into()),
+            other => panic!("{other:?}"),
+        }
+    }
+
     /// Why it was closed, after whatever else it still had to say.
     pub async fn closed_at_last(&mut self) -> u16 {
         loop {

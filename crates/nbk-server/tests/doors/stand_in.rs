@@ -510,6 +510,23 @@ impl StandIn {
         new
     }
 
+    /// Gives somebody another level on a node, or none, and tells nobody. This is
+    /// how it looks when access ends by the clock.
+    pub fn quietly(&self, node: &str, user: &str, level: Option<Level>) {
+        let mut state = self.state();
+        let user = id(&format!("u-{user}"));
+        let shares = &mut state.nodes.get_mut(&id(node)).expect("a node").shares;
+        shares.remove(&user);
+        if let Some(level) = level {
+            let share = Share {
+                level,
+                only_here: false,
+                until: None,
+            };
+            shares.insert(user, share);
+        }
+    }
+
     /// Who saved something a moment after typing it, one after the other.
     pub fn late(&self) -> Vec<Caller> {
         self.state().late.clone()
