@@ -16,16 +16,16 @@ import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-i
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
+import { withRepositories } from '@node-black/repository-web/stand-in';
 import { withTables } from '@node-black/table-web/stand-in';
 import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
-import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
-  const noted = withNotes(world, { now: THEN, many: Number(asked.get('notes') ?? 0) });
+  const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, asked.has('large'))(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
   const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
@@ -84,10 +84,9 @@ if (innerWidth >= 700) {
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
 Object.assign(window, { wire: played, backStill });
 
-const drivers = [...DRIVERS, madeUp];
 const keep = memoryKeep();
 const signIn = auth();
 // With ?app it is inside an app for a phone, where the page has another address
 // than the server, and there is a sheet for sending things.
 const inApp = asked.has('app') ? { origin: 'https://files.example.org', share: (what: object) => { Object.assign(window, { sent: what }); } } : { share: null };
-export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={drivers} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

@@ -30,6 +30,7 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 - **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
+- **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
 

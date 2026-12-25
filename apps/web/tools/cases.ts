@@ -55,6 +55,18 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'code-files', to: '/at/projects/api/code' },
+  { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
+  { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
+  { id: 'code-page', to: '/at/projects/api/code/main/README.md' },
+  { id: 'code-history', to: '/at/projects/api/code?show=history' },
+  { id: 'code-branches', to: '/at/projects/api/code?show=branches' },
+  { id: 'code-commit', to: '/at/projects/api/code?show=history', then: async (page) => {
+    await page.locator(row('Put three boats in the harbor')).dblclick();
+    await page.getByRole('button', { name: /^mod\.rs/ }).click();
+    await page.locator('.cm-deletedChunk').first().waitFor();
+  } },
+  { id: 'code-app', to: '/apps/code' },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },

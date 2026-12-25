@@ -1,0 +1,87 @@
+// The page of a repository: its files, its history and its branches. One screen
+// for all of it, so what is around a file stays while somebody looks around.
+
+import { type KindScreen, NodeScreen, replace, toRef, useLinks } from '@node-black/app';
+import { type Entry, type Part, refInto, useNode } from '@node-black/client';
+import { type Acts, Copy, Dialog, Loading, Nothing, show, Tabs, Text } from '@node-black/ui';
+import { Link2, Terminal } from 'lucide-react';
+import { useEffect, useMemo } from 'react';
+import { Branches } from './branches.tsx';
+import { CommitPage } from './commit.tsx';
+import { type Branch, type Place, pathOf, placeOf, useBranches } from './data.ts';
+import { File } from './file.tsx';
+import { Files } from './files.tsx';
+import { History } from './history.tsx';
+import { usePlaces } from './places.ts';
+
+/** In the Code app the way back is its list. */
+export interface Around {
+  title?: string;
+  back?: { to: string; name: string };
+}
+
+export default function Repository({ node, at, title, back }: KindScreen & Around) {
+  const places = usePlaces(node);
+  const { branches, main, error } = useBranches(node.ref);
+  const around: Around = { ...(title !== undefined && { title }), ...(back && { back }) };
+  if (places.commit) return <CommitPage node={node} id={places.commit} />;
+  if (at.kind === 'record') return <NodeScreen node={node} {...around}><Nothing title={at.type === 'pull' ? `Pull request ${at.id} has no page yet` : 'This has no page yet'}>The command line and AIs can work with it already.</Nothing></NodeScreen>;
+  if (!branches) return <NodeScreen node={node} at={at} {...around}>{error ? <Nothing title="This repository cannot be read">{error.message}</Nothing> : <Loading />}</NodeScreen>;
+  if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet">Push to it, and the files show up here.</Nothing></NodeScreen>;
+  const asked = at.kind === 'path' ? at.path : (places.at ?? main);
+  const place = placeOf(asked, branches);
+  if (!place) return <NodeScreen node={node} {...around}><Nothing title={`There is no branch called ${asked}`} act={{ label: 'Show the branches', does: () => places.open({ name: main, path: '' }, 'branches') }}>It may have been merged and removed.</Nothing></NodeScreen>;
+  return <Version node={node} at={at} place={place} branches={branches} main={main} around={around} />;
+}
+
+/** One place in one version of it. */
+function Version({ node, at, place, branches, main, around }: { node: Entry; at: Part; place: Place; branches: readonly Branch[]; main: string; around: Around }) {
+  const places = usePlaces(node);
+  const top = place.path === '';
+  const { data: here, error } = useNode(top ? null : refInto(node.ref, pathOf(place)));
+  const acts = useActs(node, place, branches);
+  // Somebody went up to the name of a branch in the path.
+  const away = top && at.kind === 'path';
+  useEffect(() => { if (away) replace(places.to(place, places.side)); }, [away, places, place.name]);
+  const isFile = here !== undefined && here.kind !== 'folder';
+  if (isFile && places.side === 'files') return <File node={node} at={at} place={place} file={here} acts={acts} />;
+  return (
+    <NodeScreen node={node} at={at} acts={acts} {...(top && around)}>
+      <Tabs
+        label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' ? { name: place.name, path: '' } : place, side)}
+        tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }]}
+      />
+      {places.side === 'history' ? <History key={pathOf(place)} node={node} place={place} />
+        : places.side === 'branches' ? <Branches node={node} main={main} branches={branches} />
+        : error ? <Nothing title={`There is no ${place.path} here`} act={{ label: 'Go to the top', does: () => places.open({ name: place.name, path: '' }) }}>It may be on another branch, or it was moved.</Nothing>
+        : !top && !here ? <Loading />
+        : <Files key={pathOf(place)} node={node} place={place} branches={branches} main={main} />}
+    </NodeScreen>
+  );
+}
+
+/** What can be done with a place in a repository. */
+export function useActs(node: Entry, place: Place, branches: readonly Branch[]): Acts<Entry> {
+  const links = useLinks();
+  return useMemo(() => {
+    const now = place.fixed ? place.name : branches.find((one) => one.name === place.name)?.commit.id;
+    return [
+      { id: 'repository.clone', label: 'Clone', icon: Terminal, does: () => show((close) => <Clone node={node} onClose={close} />) },
+      {
+        id: 'repository.permalink', label: 'Copy link to this version', icon: Link2, fits: () => now !== undefined,
+        does: () => links.copy(place.path ? toRef(refInto(node.ref, `${now}/${place.path}`)) : `${toRef(node.ref)}?at=${now}`, 'Link copied. It shows this version, whatever changes later.'),
+      },
+    ];
+  }, [node, place.name, place.path, branches, links]);
+}
+
+function Clone({ node, onClose }: { node: Entry; onClose: () => void }) {
+  const links = useLinks();
+  const id = node.ref.replace(/^node:/, '');
+  return (
+    <Dialog title={`Clone ${node.name}`} onClose={onClose}>
+      <Copy text={`git clone ${links.to(`/git/${id}.git`)} ${/^[\w.-]+$/.test(node.name) ? node.name : `'${node.name.replaceAll("'", "'\\''")}'`}`} />
+      <Text quiet>Git asks for a name and a password. The name is yours, and the password is a key you make on your own page.</Text>
+    </Dialog>
+  );
+}
