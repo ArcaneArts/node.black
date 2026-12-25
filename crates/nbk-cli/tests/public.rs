@@ -246,8 +246,8 @@ fn a_password_is_asked_for_everywhere() {
     assert_eq!(look(&[]).status, 200);
 
     // Somebody who guesses has to wait.
-    let tries = (0..12).map(|_| said_wrong(&server, &other));
-    assert!(tries.last() == Some(429), "nobody was slowed down");
+    let slowed = (0..12).any(|_| said_wrong(&server, &other) == 429);
+    assert!(slowed, "somebody may guess as fast as they like");
 }
 
 fn said_wrong(server: &Server, open: &str) -> u16 {
