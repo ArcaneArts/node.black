@@ -205,6 +205,24 @@ async fn an_invitation_an_answer_and_a_reminder() {
     take(&stage, &sam, notice, &sams).await;
     assert_eq!(answers("20261231").await, "yes");
 
+    // A phone knows before, and can say it without a connection.
+    let hour = json!({ "from": "2026-12-24T16:00:00Z", "to": "2026-12-24T17:00:00Z", "zone": "Europe/Amsterdam" });
+    let mut known = Vec::new();
+    for (who, at) in [(dana, &danas), (&sam, &sams)] {
+        let ask = call("", at, "reminders", hour.clone());
+        let reply = stage.ok_as(who, "call", ask).await["reply"].clone();
+        let [one] = &reply["reminders"].as_array().unwrap()[..] else {
+            panic!("{reply}")
+        };
+        assert_eq!(one["title"], "Regatta");
+        assert_eq!(one["body"], "Starts at 18:00");
+        assert_eq!(one["at"], 1_798_128_000_000_i64 + 50 * 60_000);
+        known.push((
+            format!("{at}{}", one["about"].as_str().unwrap()),
+            one["at"].as_i64().unwrap(),
+        ));
+    }
+
     // Ten minutes before, both are reminded, once.
     stage.ok_as(dana, "see_notices", json!({})).await;
     stage.ok_as(&sam, "see_notices", json!({})).await;
@@ -212,9 +230,16 @@ async fn an_invitation_an_answer_and_a_reminder() {
     assert_eq!(told(&stage, dana).await.len(), 0, "too early");
     stage.later(6).await;
     stage.later(1).await;
-    for who in [dana, &sam] {
+    for (who, known) in [dana, &sam].into_iter().zip(&known) {
         let got = told(&stage, who).await;
         assert_eq!(got.len(), 1, "{got:?}");
+        // What it is about and when it came tell the phone that this is the one
+        // it said already.
+        assert_eq!(got[0].1["ref"], known.0);
+        assert!(
+            (0..2 * 60_000).contains(&(got[0].1["at"].as_i64().unwrap() - known.1)),
+            "{got:?}"
+        );
         assert!(got[0].0.starts_with("Regatta starts at"), "{got:?}");
         // The app shows it on the clock of whoever reads it.
         assert_eq!(got[0].1["said"]["holds"]["first"], "time");
