@@ -8,10 +8,10 @@ GitHub builds it for a Mac with Apple silicon whenever something in it changes:
 
 ```sh
 gh run download --name mac --dir /tmp/nbk-app $(gh run list --workflow Apps --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-ditto -x -k /tmp/nbk-app/node.black.zip /Applications
+open $(find /tmp/nbk-app -name '*.dmg')
 ```
 
-Or build it: `pnpm install && node apps/shell/app.ts main desktop --release --bundles app`. It is then in `apps/target/release/bundle/macos`.
+Drag node.black into Applications. Or build it: `pnpm install && node apps/shell/app.ts main desktop --release --bundles app`. It is then in `apps/target/release/bundle/macos`.
 
 Start the demo as [the guide](../QA.md) says, and leave it running. Its address is `127.0.0.1:4748` here.
 
