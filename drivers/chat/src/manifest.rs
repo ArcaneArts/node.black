@@ -116,6 +116,7 @@ fn records() -> Vec<RecordDef> {
                 user("user", "Who").required(),
                 text("emoji", "Emoji").required(),
                 time("at", "When"),
+                yes("ai", "Made by an AI for them"),
             ],
         )
         .of("user"),
@@ -126,6 +127,7 @@ fn records() -> Vec<RecordDef> {
                 number("n", "Number of the message").required().indexed(),
                 user("user", "Who").required(),
                 many("picks", "Options, counted from 0", Holds::Number).required(),
+                yes("ai", "Made by an AI for them"),
             ],
         )
         .of("user"),

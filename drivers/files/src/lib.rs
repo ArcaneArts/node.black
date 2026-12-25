@@ -11,9 +11,11 @@
 //! | `inside/…` | The files in an archive |
 
 mod below;
+mod kept;
 mod reader;
 mod room;
 
+use kept::Kept;
 use nbk_driver::*;
 use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
@@ -25,6 +27,7 @@ use room::{Held, Room};
 pub struct Files {
     reader: Reader,
     room: Room,
+    kept: Kept,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the

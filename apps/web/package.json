@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "pictures": "vite build --logLevel warn --mode made-up && node tools/pictures.ts",
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
-    "dev:server": "vite --port 5182"
+    "dev:server": "vite --port 5182",
+    "check:server": "vite build --logLevel warn && node tools/check-server.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",

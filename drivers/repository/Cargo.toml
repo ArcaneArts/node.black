@@ -31,7 +31,13 @@ unicode-normalization.workspace = true
 rustix = { workspace = true, features = ["event", "fs", "process"] }
 
 [dev-dependencies]
+nbk-core.workspace = true
 nbk-driver-test.workspace = true
+nbk-files = { path = "../files" }
+nbk-store.workspace = true
+nbk-tree.workspace = true
+nbk-users = { path = "../users" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

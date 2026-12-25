@@ -8,7 +8,7 @@ It starts with people, files, repositories, sync and basic documents. Other kind
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: being built.** The server runs, with files, chat, mail and accounts in it. The web app still shows made-up data and is connected to it next.
+**Status: being built.** The server runs, with files, chat, mail and accounts in it, and the web app runs on it.
 
 ```text
 pnpm install && pnpm --filter @node-black/web build     the web app, which goes into the program
@@ -16,7 +16,7 @@ cargo run --release -p nbk-cli -- serve                 prints an address, and a
 cargo run --release -p nbk-cli -- demo                  the same on a made-up organization, with people to sign in as
 ```
 
-The first screens can be opened in a browser: `pnpm install`, then `pnpm --dir apps/web dev`. They use made-up data. [More about them](packages/app/README.md).
+To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`. That opens a made-up organization. [More about it](packages/app/README.md#trying-it).
 
 - [Decisions and notes](docs/DECISIONS.md): what is settled, what is assumed, and the open questions. Start here.
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order

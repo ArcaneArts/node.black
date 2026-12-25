@@ -111,9 +111,11 @@ export const FILE: Check[] = [
       // A comment that is out of sight comes in.
       await page.mouse.dblclick(box.x + 60, box.y + box.height - 60);
       await page.locator('.nb-panel').getByRole('button', { name: /^Sam: The headline/ }).click();
-      const pin = await boxOf(page, '[data-pin=sky]');
       const room = await boxOf(page, '.nb-picture');
-      must(pin.x > room.x && pin.x < room.x + room.width && pin.y > room.y && pin.y < room.y + room.height, 'the pin is out of sight');
+      await until(page, async () => {
+        const pin = await boxOf(page, '[data-pin=sky]');
+        return pin.x > room.x && pin.x < room.x + room.width && pin.y > room.y && pin.y < room.y + room.height;
+      }, 'the pin is out of sight');
     },
   },
   {
@@ -152,7 +154,8 @@ export const FILE: Check[] = [
       await page.waitForFunction(() => document.activeElement?.closest('.nb-compose'));
       await page.keyboard.type('Whose buoy is this?');
       await page.keyboard.press('Enter');
-      const pin = page.locator('.nb-picture').getByRole('button', { name: 'Sam: Whose buoy' });
+      // It is called `new` until the server has given it an ID.
+      const pin = page.locator('.nb-picture [data-pin]:not([data-pin=new])').and(page.getByRole('button', { name: 'Sam: Whose buoy' }));
       await pin.waitFor();
       const id = await pin.getAttribute('data-pin');
       same((await lie(page, id ?? '')).pin, point, 'where it is');
@@ -184,6 +187,43 @@ export const FILE: Check[] = [
       await page.getByRole('button', { name: 'Undo' }).click();
       await until(page, async () => (await textOf(page)) === now, 'it is not undone');
       await page.locator('.nb-canvas .cm-content', { hasText: 'Launch brief' }).waitFor();
+    },
+  },
+  {
+    name: 'file: words that somebody commented on are marked, and lead to the comment', at: BRIEF, on: desktop,
+    async run(page) {
+      const words = page.locator('.ed-talk-words', { hasText: 'about 140 of them' });
+      await words.click();
+      const remark = page.getByText('Is that people or boats?');
+      await remark.waitFor();
+      await page.locator('.ed-talk-words[data-on]', { hasText: 'about 140 of them' }).waitFor();
+      // The other way round, from the list to the words.
+      await page.getByRole('button', { name: /Yes, until March/ }).click();
+      await page.locator('.ed-talk-words[data-on]', { hasText: 'Do we keep the phone line open' }).waitFor();
+    },
+  },
+  {
+    name: 'file: a comment on what somebody selects', at: BRIEF, on: desktop,
+    async run(page) {
+      const line = page.locator('.cm-line', { hasText: 'Payments. Dana still' });
+      await line.click({ clickCount: 3 });
+      await page.locator('.ed-talk-offer button').click();
+      await page.locator('.nb-comments').getByText('Payments. Dana still').waitFor();
+      await page.getByRole('textbox', { name: /comment/ }).first().fill('Is that still true?');
+      await page.keyboard.press('Enter');
+      await page.locator('.ed-talk-words', { hasText: 'Payments. Dana still' }).waitFor();
+      const { items } = await wire<{ items: { place: { quote: string; from: number; words: string } }[] }>(page, 'comments', { ref: 'node:brief' });
+      const place = items.map((one) => one.place).find((one) => one?.quote.startsWith('Payments.'));
+      const text = await textOf(page);
+      same(text.slice(place?.from ?? 0, (place?.from ?? 0) + (place?.quote.length ?? 0)), place?.quote ?? '', 'its place');
+    },
+  },
+  {
+    name: 'file: an older version of a page shows what it changed', at: `${BRIEF}?rev=3`, on: desktop,
+    async run(page) {
+      await page.locator('.nb-canvas .ed-new').first().waitFor();
+      must((await page.locator('.nb-canvas .cm-content').innerText()).length > 20, 'the page is empty');
+      same(await page.locator('.nb-canvas .cm-content[contenteditable=true]').count(), 0, 'an old version can be changed');
     },
   },
   {

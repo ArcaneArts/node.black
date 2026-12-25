@@ -99,7 +99,9 @@ pub trait Driver: Send + Sync + 'static {
     ///
     /// Undo asks too, with nobody as the caller. So a rule about who may do
     /// something should let nobody through, and a rule about what is valid
-    /// should not.
+    /// should not. Before that, it asks as whoever takes the change back, and
+    /// [`Error::NoAccess`] means that they may not. An Admin of the node may take
+    /// back anything.
     async fn check(&self, _cx: &Cx, _edits: &[Edit]) -> Result<()> {
         Ok(())
     }
@@ -118,7 +120,9 @@ pub trait Driver: Send + Sync + 'static {
         Ok(records)
     }
 
-    /// For actions with [`Undo::Driver`]: takes back what happened in the folder.
+    /// For actions with [`Undo::Driver`], and for what [`settle`](Driver::settle)
+    /// found: takes back what happened in the folder. The caller is whoever takes
+    /// it back, so rules that hold for them in the folder hold here too.
     ///
     /// `back` is what would put the records back. Return those changes, or others
     /// if that is what it takes, or [`Error::Conflict`] if something else has
@@ -168,7 +172,7 @@ pub trait Driver: Send + Sync + 'static {
     /// Answers a request in a protocol of the driver's own. The level has been
     /// checked. If that was Write or more, the core calls
     /// [`settle`](Driver::settle) with the same caller when the answer has been
-    /// sent, or whoever asked has gone away.
+    /// sent, or it went wrong, or whoever asked has gone away.
     ///
     /// These never wait for each other or for anything else, because one can
     /// take as long as a slow connection. The folder has to cope with that.
