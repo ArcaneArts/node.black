@@ -4,7 +4,7 @@
 import type { Client } from '@node-black/client';
 import { type Acts, acts, type Action, quoted, say } from '@node-black/ui';
 import { Archive, BellOff, CalendarPlus, Clock, FolderInput, FolderSearch, Inbox, Link, ListPlus, Mail, MailOpen, Reply, ShieldAlert, Star, Tag, Trash2, UserPlus } from 'lucide-react';
-import { go, toRef } from '@node-black/app';
+import { go, type Links, toRef } from '@node-black/app';
 import { type Sorting, sort } from './do.ts';
 import type { Talk } from './model.ts';
 
@@ -15,6 +15,7 @@ export interface Asks {
   move: (talks: readonly Talk[]) => void;
   label: (talks: readonly Talk[]) => void;
   assign: (talks: readonly Talk[]) => void;
+  links: Links;
   /** Turns it into something else, with a link back. */
   turn: (talk: Talk, into: 'tasks' | 'events') => void;
 }
@@ -42,7 +43,7 @@ export function talkActs(asks: Asks): { one: Acts<Talk>; many: Acts<readonly Tal
     mute: { label: 'Mute', icon: BellOff, keys: 'M', on: (talk) => talk.muted, not: needsWrite, does: (talk) => sort(client, [talk], talk.muted ? { action: 'unmute', says: 'Not muted any more' } : { action: 'mute', says: 'Muted' }) },
     task: { label: 'Make a task', icon: ListPlus, keys: 'T', does: (talk) => asks.turn(talk, 'tasks') },
     event: { label: 'Make an event', icon: CalendarPlus, does: (talk) => asks.turn(talk, 'events') },
-    copy: { label: 'Copy link', icon: Link, does: (talk) => { void navigator.clipboard?.writeText(new URL(toRef(talk.key), location.href).href); say('Link copied'); } },
+    copy: { label: 'Copy link', icon: Link, does: (talk) => asks.links.copy(toRef(talk.key)) },
     show: { label: 'Show in tree', icon: FolderSearch, does: (talk) => go(`${toRef(talk.inbox.ref)}?files`) },
     spam: { label: 'This is spam', icon: ShieldAlert, fits: (talk) => !inside(talk, 'spam'), not: needsWrite, does: does({ action: 'spam', says: 'Moved to spam' }) },
     trash: { label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: (talk) => !inside(talk, 'trash'), not: needsWrite, command: command('trash'), does: does({ action: 'trash', says: 'In the trash' }) },

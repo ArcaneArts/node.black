@@ -230,6 +230,8 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - A connection that was cut off closes at once.
 - A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
+**One text for several people** is a connection of its own, `GET /v1/text?ref=…`. What is said on it belongs to the editor and is described under [Documents](#documents). The server only finds out who is there and what they may do, and keeps finding out while the connection is open. Whoever reads, changes or comments on the file in another way gets everything that was typed up to then, because it is saved first.
+
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
 1. What a file is depends on its ending and a fixed list. Anything unknown is a download, and no file is ever sent as a script or a style sheet.
@@ -304,7 +306,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
-- **Undoing an undo** puts everything back. It is a change like any other.
+- **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
 - Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
@@ -453,7 +455,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Two revisions.** One number cannot be kept in two files. So a node with its own file has one revision for its place in the tree and one for what is inside.
 
-**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again. Both are checked inside the write that saves.
+**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again, also if what it did is in its own way by now, such as a name that is taken by what it made. Both are checked inside the write that saves.
 
 **Records in any node.** A node gets its own file with the first record in it. So a picture can have comments, and a file nobody commented on costs nothing extra. Contents and records are kept in different files, so one save changes one or the other.
 
@@ -569,7 +571,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
-The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
+The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. Nobody else with an account on that computer can: the program makes its folder for its owner only, and says so at the start if an older folder is open to others. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
 
 ## Everything syncs
 
@@ -595,7 +597,7 @@ With Read, changes only flow to you. If you edit your copy anyway, yours is kept
 | Way | For | If two people change it while apart |
 | --- | --- | --- |
 | Files | Files, documents | Both versions are kept, side by side |
-| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. |
+| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. If one removed what the other edited, the edit wins, whichever arrives first, and the device is told. |
 | Its own | Repositories | The driver decides. Git has its own answer. |
 
 A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
@@ -775,6 +777,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 

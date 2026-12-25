@@ -1,7 +1,7 @@
 // Every calendar somebody can open, over each other. The address says which
 // view and which day: `week/2026-12-24`.
 
-import { type AppScreen, chooseIn, go, replace, toApp, toRef, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type AppScreen, chooseIn, go, replace, toApp, toRef, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
 import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
@@ -54,6 +54,7 @@ function useNow(clock: () => number): number {
 
 export default function Calendar({ at, open }: AppScreen) {
   const client = useClient();
+  const links = useLinks();
   const { me } = client;
   const { items: users } = useList('users', {});
   const others = useMemo(() => users.filter((it) => it.id !== me).map((it) => it.id), [users, me]);
@@ -174,7 +175,7 @@ export default function Calendar({ at, open }: AppScreen) {
       edit: { label: 'Open', icon: Pencil, keys: 'Enter', does: onOpen },
       yes: { label: 'Yes, I come', fits: (it) => it.seen.invited === true, does: (it) => whichOf(it, middle(), (which) => answer(client, it, 'yes', which)) },
       no: { label: 'No, I do not', fits: (it) => it.seen.invited === true, does: (it) => whichOf(it, middle(), (which) => answer(client, it, 'no', which)) },
-      copy: { label: 'Copy link', icon: Copy, does: (it) => { void navigator.clipboard.writeText(location.origin + (it.home ? toRef(it.home) : toEvent('week', begin('week', daysOf(it)[0]), refToRecord(it.calendar.ref, 'event', it.seen.id)))); say('The link is copied'); } },
+      copy: { label: 'Copy link', icon: Copy, does: (it) => links.copy(it.home ? toRef(it.home) : toEvent('week', begin('week', daysOf(it)[0]), refToRecord(it.calendar.ref, 'event', it.seen.id))) },
       tree: { label: 'Show in tree', icon: FolderSearch, does: (it) => showInTree(it.calendar) },
       remove: { label: 'Remove', icon: Trash2, keys: 'Backspace', not: no, does: (it) => whichOf(it, middle(), (which) => { remove(client, it, which); close(); }) },
     });

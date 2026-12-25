@@ -151,15 +151,15 @@ function MailApp({ chosen: start }: { chosen: string | null }) {
 }
 
 const CHANNELS = [
-  { id: 'harbor', name: 'harbor', in: 'crew', fresh: true, note: 'Dana, 12 min ago' }, { id: 'general', name: 'general', in: 'crew', note: 'Dana, 26 min ago' }, { id: 'weather', name: 'weather', in: 'crew', note: 'Nothing yet' },
-  { id: 'dana', name: 'Dana', in: 'People', face: 'dana', note: 'See you there' }, { id: 'lee', name: 'Lee', in: 'People', face: 'lee', fresh: true, note: 'Hook 7' },
+  { id: 'harbor', name: 'harbor', in: 'crew', fresh: true, count: 1, note: 'Dana, 12 min ago' }, { id: 'general', name: 'general', in: 'crew', note: 'Dana, 26 min ago' }, { id: 'weather', name: 'weather', in: 'crew', note: 'Nothing yet' },
+  { id: 'dana', name: 'Dana', in: 'People', face: 'dana', note: 'See you there' }, { id: 'lee', name: 'Lee', in: 'People', face: 'lee', fresh: true, count: 2, note: 'Hook 7' },
 ];
 
 function Chat({ open = true }: { open?: boolean }) {
   return (
     <Split
       label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />}
-      list={<Browse label="Channels" things={CHANNELS} draw={(one) => ({ id: one.id, name: one.name, note: one.note, fresh: one.fresh, ...(one.face ? { face: one.face } : { icon: Hash }) })} group={(one) => one.in} chosen={open ? 'harbor' : null} onOpen={() => {}} />}
+      list={<Browse label="Channels" things={CHANNELS} draw={(one) => ({ id: one.id, name: one.name, note: one.note, fresh: one.fresh, count: one.count, loud: true, ...(one.face ? { face: one.face } : { icon: Hash }) })} group={(one) => one.in} chosen={open ? 'harbor' : null} onOpen={() => {}} />}
     >
       {open && <Channel />}
     </Split>

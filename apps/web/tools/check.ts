@@ -93,6 +93,53 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'tree: something new is named first and made after, and Escape leaves nothing', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const name = page.getByRole('treegrid').getByRole('textbox', { name: 'Name' });
+      const add = async () => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Folder', exact: true }).click(); await name.waitFor(); };
+      await add();
+      await page.keyboard.type('oars');
+      await page.keyboard.press('Enter');
+      await page.locator(row('oars')).waitFor();
+      await page.locator('.nb-panel').getByText('Sam added oars').waitFor();
+      same(await page.locator('.nb-panel').getByText(/renamed/).count(), 0, 'renamed');
+      same(await page.locator('[role=row][aria-selected=true] b').innerText(), 'oars', 'chosen row');
+      const before = await page.locator('[role=row]').count();
+      await add();
+      await page.keyboard.type('sails');
+      await page.keyboard.press('Escape');
+      await name.waitFor({ state: 'detached' });
+      same(await page.locator('[role=row]').count(), before, 'rows after Escape');
+      // The name it starts with is fine too.
+      await add();
+      await page.keyboard.press('Enter');
+      await page.locator(row('new folder')).waitFor();
+      // None of it needs the server before there is a name.
+      await plug(page, false);
+      await add();
+      await page.keyboard.type('ropes');
+      await page.keyboard.press('Enter');
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor();
+      await plug(page, true);
+      await page.locator(row('ropes')).getByText('Waiting to send').waitFor({ state: 'detached' });
+      await page.locator(row('ropes')).waitFor();
+    },
+  },
+  {
+    name: 'tree: a picture that is damaged has the mark of its kind, in the list, beside it and as a picture', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const data = await page.evaluateHandle(() => { const all = new DataTransfer(); all.items.add(new File(['not a picture'], 'damaged.png', { type: 'image/png' })); return all; });
+      await page.dispatchEvent('.nb-screen', 'dragenter', { dataTransfer: data });
+      await page.dispatchEvent('.nb-screen', 'drop', { dataTransfer: data });
+      await page.locator(row('damaged.png')).locator('.nb-thumb svg').waitFor();
+      await page.locator(row('damaged.png')).click();
+      await page.locator('.nb-panel .nb-look[data-as=mark] svg').waitFor();
+      await page.getByRole('button', { name: 'Show as pictures' }).click();
+      await page.getByRole('option', { name: 'damaged.png' }).locator('.nb-tile-cover svg').waitFor();
+      same(await page.evaluate(() => [...document.querySelectorAll('img')].filter((one) => one.complete && one.naturalWidth === 0).length), 0, 'broken pictures');
+    },
+  },
+  {
     name: 'tree: enter opens, back returns to the same row', at: '/at/projects/api', on: desktop,
     async run(page) {
       await page.locator(row('contracts')).dblclick();
@@ -308,6 +355,75 @@ const CHECKS: Check[] = [
       await page.getByText('Add event: launch').waitFor();
       await page.goto(new URL('/apps/calendar', page.url()).href);
       await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
+    },
+  },
+  {
+    name: 'links: from an app they lead to the server, and the sheet of the phone gets them', at: '/at/projects/api?app', on: desktop,
+    async run(page) {
+      // All checks share one clipboard, so this has its own.
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { Object.assign(window, { copied: text }); } } }));
+      const pick = async (item: string) => { await page.locator(row('README.md')).click({ button: 'right' }); await page.getByRole('menuitem', { name: item }).click(); };
+      await pick('Copy link');
+      await page.getByText(/^Link copied/).waitFor();
+      same(await page.evaluate(() => (window as unknown as { copied: string }).copied), 'https://files.example.org/node/readme', 'copied');
+      await pick('Send link');
+      await page.waitForFunction(() => 'sent' in window);
+      same(await page.evaluate(() => (window as unknown as { sent: unknown }).sent), { text: 'README.md', url: 'https://files.example.org/node/readme' }, 'sent');
+    },
+  },
+  {
+    name: 'links: are copied where a browser has no clipboard, as without encryption', at: '/at/projects/api', on: desktop, alone: true,
+    async run(page) {
+      const address = new URL('/node/readme', page.url()).href;
+      await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined }));
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Copy link' }).click();
+      await page.getByText(/^Link copied/).waitFor();
+      await page.keyboard.press('ControlOrMeta+k');
+      await page.keyboard.press('ControlOrMeta+v');
+      same(await page.getByRole('dialog').getByRole('combobox').inputValue(), address, 'pasted');
+      await page.keyboard.press('Escape');
+      // If that does not work either, it says so.
+      await page.evaluate(() => { document.execCommand = () => false; });
+      await page.locator(row('README.md')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Copy link' }).click();
+      await page.getByText('This browser does not let us copy it').waitFor();
+    },
+  },
+  {
+    name: 'back: a finger from the edge of a phone goes back, and pulls no row', at: '/at/projects/api', on: phone,
+    async run(page) {
+      const { y } = await boxOf(page, row('contracts'));
+      await touch(page, 8, y + 20, { dx: 180 });
+      await page.waitForTimeout(150);
+      same(await dialog(page).count(), 0, 'dialogs');
+      await touch(page, 60, y + 20, { dx: 180 });
+      await dialog(page).waitFor();
+    },
+  },
+  {
+    name: 'back: nothing moves a second time after a finger has moved the page', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.evaluate(() => {
+        const real = document.startViewTransition.bind(document);
+        Object.assign(window, { moves: 0 });
+        document.startViewTransition = ((change: () => void) => { (window as unknown as { moves: number }).moves += 1; return real(change); }) as typeof document.startViewTransition;
+      });
+      const moves = () => page.evaluate(() => (window as unknown as { moves: number }).moves);
+      const into = async () => { await page.locator(row('contracts')).dblclick(); await heading(page, 'contracts'); };
+      await into();
+      same(await moves(), 1, 'going in');
+      await page.goBack();
+      await heading(page, 'api');
+      same(await moves(), 2, 'the browser going back');
+      await into();
+      await page.evaluate(() => (window as unknown as { backStill: () => Promise<void> }).backStill());
+      same([await page.getByRole('heading', { name: 'api', level: 1, exact: true }).count(), await moves()], [1, 3], 'going back still');
+      // What Safari does after its own swipe.
+      await into();
+      await page.evaluate(() => { history.replaceState(null, '', '/at/projects/api'); dispatchEvent(new PopStateEvent('popstate', { hasUAVisualTransition: true })); });
+      await heading(page, 'api');
+      same(await moves(), 4, 'after the swipe of a browser');
     },
   },
   {
