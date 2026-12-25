@@ -11,6 +11,7 @@ use std::sync::Arc;
 pub fn all(formats: &Apart) -> Vec<Arc<dyn Driver>> {
     vec![
         Arc::new(nbk_files::Files::default().apart(formats.clone())),
+        Arc::new(nbk_notes::Notes),
         Arc::new(nbk_users::Users),
         Arc::new(Mail::new(Reader::Apart(formats.clone()))),
         Arc::new(nbk_calendar::Calendars::default().apart(formats.clone())),

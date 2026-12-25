@@ -9,7 +9,7 @@ out="${CARGO_TARGET_DIR:-$app/../../target}"
 # Its PATH comes last, because the compiler in it does not know where the Mac's own headers are.
 set -- HOME="$HOME" PATH="${CARGO_HOME:-$HOME/.cargo}/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH" \
   IPHONEOS_DEPLOYMENT_TARGET="$IPHONEOS_DEPLOYMENT_TARGET" CARGO_TARGET_DIR="$out"
-for name in CARGO_HOME RUSTUP_HOME RUSTC_WRAPPER SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT CARGO_BUILD_JOBS DEVELOPER_DIR TMPDIR; do
+for name in CARGO_HOME RUSTUP_HOME RUSTC_WRAPPER SCCACHE_DIR SCCACHE_CACHE_SIZE SCCACHE_IDLE_TIMEOUT CARGO_BUILD_JOBS CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG DEVELOPER_DIR TMPDIR; do
   eval "value=\${$name:-}"; [ -z "$value" ] || set -- "$@" "$name=$value"
 done
 [ "$profile" = release ] && set -- "$@" cargo build --release || set -- "$@" cargo build
