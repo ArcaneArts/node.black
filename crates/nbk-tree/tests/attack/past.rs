@@ -12,11 +12,15 @@ async fn all(ground: &Ground, who: &nbk_core::Caller, id: &str, input: Value) ->
         ask["after"] = after.clone();
         let page = ground.ok(who, id, ask).await;
         out.extend(page["items"].as_array().unwrap().iter().cloned());
-        // The list of changes gives a place to go on from at its end as well.
-        if page["next"].is_null() || page["next"] == after {
+        // The list of changes counts on, and says whether there is more.
+        let next = match id {
+            "changes" => page["last"].clone(),
+            _ => page["next"].clone(),
+        };
+        if next.is_null() || page["more"] == json!(false) {
             return out;
         }
-        after = page["next"].clone();
+        after = next;
     }
 }
 
@@ -275,7 +279,6 @@ async fn moving_something_does_not_bring_its_past_along() {
         ("activity", json!({})),
         ("activity", json!({ "under": "/work" })),
         ("history", json!({ "ref": file })),
-        ("changes", json!({})),
         ("opened", json!({ "ref": "/work" })),
     ] {
         let sent = format!("{id} {input}");
@@ -531,4 +534,52 @@ async fn the_list_of_what_was_opened_ends() {
     let asked = ground.run(&ai, "opened_by", json!({}));
     let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;
     assert!(answer.is_ok(), "opened_by never ends");
+}
+
+/// A device may choose the ID of what it makes. Sam knew the ref of something
+/// that Dana deleted for good, and takes it. Links to it and its past must not
+/// become Sam's.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_takes_the_id_of_something_that_was_deleted() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.make("/", "closed", "folder").await;
+    let old = ground
+        .text("/closed", "letting Sam go.txt", "the plan")
+        .await;
+    let board = ground.make("/", "board", "board").await;
+    ground.share(&board, "sam", "read").await;
+    let about = json!({ "title": "read this", "about": old });
+    let add = json!({ "ref": board, "action": "add", "input": about });
+    let note = ground.ok(&ground.dana, "call", add).await["reply"].clone();
+    let link = json!({ "in": "/closed", "to": old, "name": "the plan" });
+    ground.ok(&ground.dana, "link", link).await;
+    for op in ["trash", "delete"] {
+        ground.ok(&ground.dana, op, json!({ "ref": old })).await;
+    }
+    // Sam saw the ref in a note that everybody can read.
+    let note = json!({ "ref": format!("{board}#note/{}", note.as_str().unwrap()) });
+    let note = ground.ok(&sam, "get_record", note).await;
+    let known = note["record"]["fields"]["about"].as_str().unwrap()[5..].to_owned();
+
+    let new = json!({ "in": "/users/sam", "id": known, "name": "mine.txt", "text": "a trap" });
+    let Ok(made) = ground.run(&sam, "create", new).await else {
+        return;
+    };
+    let mut wrong = vec![format!("Sam has {}", made["entry"]["ref"])];
+    for (op, input) in [("history", json!({ "ref": old })), ("activity", json!({}))] {
+        let told = all(&ground, &sam, op, input).await;
+        let old = told.iter().filter(|it| it["ref"] == json!(old));
+        if old.clone().any(|it| it["who"]["user"]["name"] == "Dana") {
+            wrong.push(format!("{op} tells what Dana did to the old one"));
+        }
+    }
+    let share = json!({ "ref": old, "user": "dana", "level": "read" });
+    ground.ok(&sam, "share", share).await;
+    let through = json!({ "ref": "/closed/the plan" });
+    let read = ground.run(&ground.dana, "read", through).await;
+    if read.is_ok_and(|it| it["text"] == "a trap") {
+        wrong.push("Dana's own link leads to what Sam wrote".into());
+    }
+    panic!("{}", wrong.join("\n"));
 }

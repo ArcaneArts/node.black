@@ -211,16 +211,9 @@ impl World {
         *turn += 1;
         let turn = *turn;
         // Nobody else does anything now, so the last change of all is this one.
-        let (mut after, dana) = (json!(null), self.seats[0].caller.clone());
-        loop {
-            let ask = json!({ "after": after, "limit": 1000 });
-            let next = self.ground.ok(&dana, "changes", ask).await["next"].clone();
-            if next == after || next.is_null() {
-                break;
-            }
-            after = next;
-        }
-        let number = after.as_str().unwrap().parse().unwrap();
+        let dana = &self.seats[0].caller;
+        let last = self.ground.ok(dana, "changes", json!({})).await;
+        let number = last["last"].as_i64().unwrap();
         let node = node.to_owned();
         self.done.push(Done {
             number,

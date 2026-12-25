@@ -284,18 +284,16 @@ impl World {
             let input = match op.id {
                 "watch" => continue,
                 "find" => json!({ "under": under }),
-                "search" => json!({ "text": "u", "under": under }),
+                "search" | "suggest" => json!({ "text": "u", "under": under }),
                 "list_trash" | "activity" => json!({ "under": under }),
-                "kinds"
-                | "shared"
-                | "me"
-                | "users"
-                | "changes"
-                | "notices"
-                | "get_notice_settings" => json!({}),
+                "kinds" | "shared" | "me" | "users" | "notices" | "get_notice_settings" => {
+                    json!({})
+                }
+                "changes" => json!({ "after": self.dice.one_in(4).then_some(0) }),
                 "connections" | "opened_by" => json!({ "user": user }),
                 "get_record" => json!({ "ref": format!("{at}#{kind}/mine") }),
                 "query" | "tally" => json!({ "ref": at, "query": { "kind": kind } }),
+                "record_changes" => json!({ "ref": at, "after": 0 }),
                 "read" => json!({ "ref": at, "rev": self.dice.one_in(3).then_some(1) }),
                 _ => json!({ "ref": at }),
             };
