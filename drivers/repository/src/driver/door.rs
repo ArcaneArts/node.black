@@ -5,12 +5,12 @@
 
 use super::access::Rules;
 use super::{open, wait};
-use crate::git::{Door, Output, Service, Session, Style, gunzip};
+use crate::git::{Door, Output, RefChange, Repo, Service, Session, Style, gunzip};
 use nbk_driver::*;
 use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::task::{Context, Poll};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt, DuplexStream, ReadBuf};
 use tokio::runtime::Handle;
@@ -84,8 +84,34 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
     let session = match service {
         Service::Fetch => wait(move || repo.fetch(&door)).await?,
         Service::Push => {
-            let rules = Rules::of(cx).await?;
-            wait(move || repo.push(&door, move |repo, change| rules.allow(repo, change))).await?
+            // Asked once everything has arrived, and not before. Somebody decides
+            // how long that takes, and by then they may have lost access, or an
+            // Admin may have protected something.
+            let (cx, handle) = (cx.clone(), Handle::current());
+            let look = move || {
+                let rules = handle.block_on(async {
+                    cx.still(Level::Write).await?;
+                    Rules::of(&cx).await
+                });
+                rules.map_err(|e| match e {
+                    Error::NoAccess { .. } => "you cannot push here any more".to_owned(),
+                    e => e.to_string(),
+                })
+            };
+            let rules = Arc::new(OnceLock::new());
+            let (first, again, asked) = (look.clone(), look, rules.clone());
+            let may = move |repo: &Repo, change: &RefChange| {
+                let rules = rules.get_or_init(&first).as_ref();
+                rules.map_err(Clone::clone)?.allow(repo, change)
+            };
+            // And right before the first branch moves.
+            let last = move || match (asked.get(), again()?) {
+                (Some(Ok(then)), now) if *then != now => {
+                    Err("somebody protected something just now. Push again".into())
+                }
+                _ => Ok(()),
+            };
+            wait(move || repo.push_and_look_again(&door, may, last)).await?
         }
     };
     let push = Arc::new(Push {

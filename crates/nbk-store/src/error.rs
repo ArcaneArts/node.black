@@ -50,6 +50,13 @@ pub enum Error {
         /// The store's folder.
         folder: String,
     },
+    /// Something was being put into the store as a whole, and that never ended.
+    /// It was not touched. See [`Unfinished`](crate::Unfinished).
+    #[error("{folder} was never completed. Remove what is in it and start again")]
+    Unfinished {
+        /// The store's folder.
+        folder: String,
+    },
     /// The file is not where it has to be, or there is nothing in it.
     #[error("{file} is missing or empty")]
     Missing {

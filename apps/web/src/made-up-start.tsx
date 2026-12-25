@@ -11,7 +11,7 @@
 
 import { type Auth, backStill, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
-import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
+import { type Asking, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
@@ -35,6 +35,16 @@ const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ?
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
+
+const ASKING: Readonly<Record<string, Asking>> = {
+  claude: { kind: 'ai', app: 'Claude', avatar: null, goes_to: 'ai.example' },
+  'claude-here': { kind: 'ai', app: 'Claude Code', avatar: null, goes_to: null },
+  'as-claude': { kind: 'ai', app: 'Claude', avatar: 'claude', goes_to: 'ai.example' },
+  phone: { kind: 'device', app: 'Phone of Sam', avatar: null, goes_to: null },
+};
+const tooOld = (): never => { throw new Problem({ error: 'refused', why: 'this request is too old. Start again in the program that wants to connect' }); };
+/** Where the program would wait. Here it is only a picture, so nothing leaves. */
+const back = (said: Record<string, string>) => ({ go: new URL(`/icon.svg?${new URLSearchParams(said)}`, location.href).href });
 
 /** Any name and `harbor` as the password. The code `welcome` is for Lee. */
 function auth(): Auth {
@@ -63,6 +73,17 @@ function auth(): Auth {
     setPassword: async () => { sure(); ways = { ...ways, password: true }; },
     addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
+    // `?request=claude` is an AI, `claude-here` one on this device, `as-claude` one
+    // that wants to be the avatar, and `phone` an app of ours.
+    asking: async (id) => ASKING[id] ?? tooOld(),
+    letIn: async (id, limits = {}) => {
+      sure();
+      const { kind, app, avatar } = ASKING[id] ?? tooOld();
+      const { name = app, level = 'read', only = null } = limits;
+      if (kind === 'ai') await played.run('connect', { user: avatar, name, kind, level, only: only && [...only] });
+      return back({ code: 'made-up', name, ...(kind === 'ai' && { level, only: only?.join(' ') ?? 'everything' }) });
+    },
+    turnAway: async () => back({ error: 'access_denied' }),
     signOut: async () => { isOut = true; },
   };
 }

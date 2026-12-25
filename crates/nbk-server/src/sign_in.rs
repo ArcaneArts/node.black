@@ -12,7 +12,7 @@ use crate::door::{Door, hex, random_id};
 use crate::guard::{Network, Who};
 use crate::origin;
 use crate::passkeys::Kept;
-use crate::password;
+use crate::password::{self, Line};
 use crate::reply::{Fail, Reply, ok};
 use crate::serve;
 use axum::extract::{Path, Request, State};
@@ -22,7 +22,7 @@ use axum::response::Response;
 use nbk_core::op::{Connections, GetMe, SetConnection};
 use nbk_core::{
     Admit, Caller, Connection, ConnectionKind, Error, Hidden, Limits, SINCE, SPEAKS, Time, User,
-    UserId, UserState,
+    UserId, UserState, name_key,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -33,6 +33,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use url::Url;
 use webauthn_rs::prelude::{PublicKeyCredential, RegisterPublicKeyCredential};
 
+/// The most anybody may send here. Strangers do, and it is held in memory. The
+/// answer of a passkey is the largest, with a few thousand bytes.
+pub(crate) const LARGEST: usize = 64 << 10;
 /// How long a browser stays signed in.
 const SESSION_LASTS: Duration = Duration::from_secs(90 * 24 * 3600);
 /// How long we remember a browser, which is as long as browsers allow.
@@ -123,7 +126,7 @@ pub(crate) async fn step(
         door,
         parts,
     };
-    let body = Arriving(body).small().await?;
+    let body = Arriving(body).small(LARGEST).await?;
     match step.as_str() {
         "password" => visit.password(read(&body)?).await,
         "passkey" => visit.passkey(read(&body)?).await,
@@ -343,7 +346,9 @@ impl Visit {
         // By ID if there is one, or both names of a user would count apart.
         let name = match user {
             Some(user) => user.id.to_string(),
-            None => hash(&name.to_lowercase()),
+            // And by what the core compares, or the count would tell whether two
+            // spellings of a name are one account.
+            None => hash(&name_key(name)),
         };
         Ok(vec![
             Who::Here(name.clone(), self.from),
@@ -359,13 +364,23 @@ impl Visit {
 
     /// Checks a password. Takes the same time and says the same whether the
     /// name, the password or the account is wrong.
-    async fn check(&self, name: &str, password: &Hidden) -> Reply<(User, Shown)> {
+    ///
+    /// `inside` is whether they are signed in already.
+    async fn check(&self, name: &str, password: &Hidden, inside: bool) -> Reply<(User, Shown)> {
         let user = match self.door.accounts.account(name).await {
             Ok(user) => Some(user),
             Err(Error::NotFound { .. } | Error::BadInput { .. }) => None,
             Err(e) => return Err(e.into()),
         };
         let counted = self.counted(name, user.as_ref()).await?;
+        let known = inside || matches!(counted[..], [Who::Known(_)]);
+        let line = if known {
+            Line::Known
+        } else {
+            Line::Strangers(self.from)
+        };
+        // Before the try is counted, because nothing is looked at if it is full.
+        let turn = self.door.passwords.line_up(line).map_err(Fail::wait)?;
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
         let hash: Option<String> = match &user {
@@ -374,7 +389,7 @@ impl Visit {
             }
             _ => None,
         };
-        let checked = self.door.passwords.check(password.reveal(), hash.clone());
+        let checked = turn.check(password.reveal(), hash.clone());
         match (user, hash, checked.await?) {
             (Some(user), Some(hash), true) => {
                 self.door.guard.was_right(&counted);
@@ -484,7 +499,7 @@ impl Visit {
     // The steps.
 
     async fn password(&self, it: WithPassword) -> Reply {
-        let (user, shown) = self.check(&it.user, &it.password).await?;
+        let (user, shown) = self.check(&it.user, &it.password, false).await?;
         self.let_in(user, &shown, it.app).await
     }
 
@@ -593,7 +608,7 @@ impl Visit {
 
     async fn prove(&self, it: Prove) -> Reply {
         let person = self.person().await?;
-        let checked = self.check(person.user.id.as_str(), &it.password);
+        let checked = self.check(person.user.id.as_str(), &it.password, true);
         let (_, shown) = checked.await?;
         self.is_fresh(&person, &shown).await?;
         Ok(ok(&json!({})))
