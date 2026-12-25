@@ -72,6 +72,7 @@ pub async fn live(folder: &Path, user: &str, connection: &str, id: &str) {
         user: user.parse().unwrap(),
         connection: Some(connection.to_owned()),
         really: None,
+        zone: None,
     };
     let run = op::RunImport {
         id: id.to_owned(),

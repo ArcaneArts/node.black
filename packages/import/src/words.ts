@@ -2,6 +2,7 @@
 
 import type { Import, ImportPart } from '@node-black/client';
 
+export const capital = (text: string): string => text.slice(0, 1).toUpperCase() + text.slice(1);
 export const number = (count: number): string => count.toLocaleString('en');
 
 /** `3 channels, 4,310 messages and 38 people` */

@@ -258,7 +258,7 @@ pub(crate) async fn bring(work: &Work<'_>) -> Did<()> {
         let why =
             "Only the people in them could read them there. You can bring them in for yourself.";
         job.leave("closed conversations", shut.len() as u64, why);
-        job.leave("channels", unwanted.len() as u64, "You left them out.");
+        job.leave("channels", unwanted.len() as u64, "That was your choice.");
     })?;
     debug_assert_eq!(work.job()?.import.state, ImportState::Running);
     Ok(())
