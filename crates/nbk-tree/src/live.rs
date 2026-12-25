@@ -268,17 +268,8 @@ impl Inner {
         } else if what == What::Place
             && let Some(from) = &from
         {
-            // It went somewhere they cannot follow. If it was in the trash, only
-            // people who could see it in there knew of it.
-            let next = self.storage.change(changed.number + 1);
-            let next = next.map_err(|e| self.wrong(e))?;
-            let taken_out = next.is_some_and(|next| {
-                next.node == changed.node
-                    && next.what == "trashed"
-                    && !next.was["trashed"].is_null()
-            });
-            let thrown = taken_out || place.trashed.is_some();
-            if (!thrown || me.level(from) >= Some(Level::Write)) && knew()? {
+            // It went somewhere they cannot follow.
+            if self.was_there(me, changed, &place, from)? && knew()? {
                 out.push(self.changed(changed, id.into(), old_name(), what, None));
             }
         }
@@ -293,14 +284,19 @@ impl Inner {
     fn may_open(&self, me: &Me, changed: &Changed, place: &Place) -> Result<bool> {
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         let near = || {
+            let above = place.above.as_ref();
+            me.sees(place) || above.is_some_and(|above| me.sees(above))
+        };
+        let left = || {
             let from = was("parent").and_then(|from| from.parse().ok());
             let from = from.and_then(|from| self.place(&from).ok());
-            let above = place.above.as_ref().into_iter().map(|above| &**above);
-            let above = above.chain(from.as_ref().map(|(from, _)| &**from));
-            me.sees(place) || above.into_iter().any(|above| me.sees(above))
+            match from.filter(|(from, _)| me.sees(from)) {
+                Some((from, _)) => self.was_there(me, changed, place, &from),
+                None => Ok(false),
+            }
         };
         Ok(match &*changed.what {
-            "place" => place.holds_nodes && near(),
+            "place" => place.holds_nodes && (near() || left()?),
             "limited" => near(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
@@ -312,6 +308,22 @@ impl Inner {
             }
             _ => false,
         })
+    }
+
+    /// Whether something was there for somebody in the folder that a change moved it
+    /// out of, which they can open. What is in the trash is only there for whoever
+    /// can put it back. That takes Write at the thing itself, and not in the folder:
+    /// with "only this folder", the folders in it are closed to them.
+    fn was_there(&self, me: &Me, changed: &Changed, place: &Place, from: &Place) -> Result<bool> {
+        // Taking something out of the trash to another folder is two changes: where
+        // it is, and then that it is out.
+        let next = self.storage.change(changed.number + 1);
+        let next = next.map_err(|e| self.wrong(e))?;
+        let taken_out = next.is_some_and(|next| {
+            next.node == changed.node && next.what == "trashed" && !next.was["trashed"].is_null()
+        });
+        let thrown = taken_out || place.trashed.is_some();
+        Ok(!thrown || me.level_in(place, from) >= Some(Level::Write))
     }
 
     /// Whether something was opened to somebody after a change. Whoever watches
