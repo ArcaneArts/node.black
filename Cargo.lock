@@ -2515,6 +2515,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
+ "nbk-mail-testserver",
  "nbk-notes",
  "nbk-remote",
  "nbk-repository",
