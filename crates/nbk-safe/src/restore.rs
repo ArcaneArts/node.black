@@ -147,13 +147,13 @@ impl Restoring<'_> {
             if !wrong.is_about_one_thing() {
                 return Err(wrong);
             }
-            self.from_another(found, &name, &wrong)?;
+            self.take_from_another(found, &name, &wrong)?;
         }
         Ok(())
     }
 
     /// Takes a database from the nearest state that has it whole.
-    fn from_another(&mut self, found: &Found, name: &str, wrong: &Error) -> Result<()> {
+    fn take_from_another(&mut self, found: &Found, name: &str, wrong: &Error) -> Result<()> {
         let others = self.others(found)?;
         let streams = others.iter().filter_map(|(state, all)| {
             let stream = all.get(name)?;
@@ -181,8 +181,8 @@ impl Restoring<'_> {
                 format!("it is damaged in every state: {wrong}"),
             ));
         }
-        let gone = std::fs::remove_file(self.into.join(name));
-        drop(gone); // It may never have been made.
+        // It may never have been made.
+        let _ = std::fs::remove_file(self.into.join(name));
         self.troubles
             .push(format!("{name} is lost. It is damaged in every state."));
         Ok(())

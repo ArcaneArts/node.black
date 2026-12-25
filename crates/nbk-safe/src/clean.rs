@@ -169,9 +169,11 @@ impl Backup {
     /// What is below a list that cannot be read is not among them. Nobody can get
     /// at it through this state either.
     pub(crate) fn need(&self, state: &State, needed: &mut Needed) -> Result<()> {
-        let mut all = vec![("the list of databases".to_owned(), state.databases.clone())];
-        all.push(("the list of files".into(), state.blobs.clone()));
-        all.push(("the list of folders".into(), state.folders.clone()));
+        let mut all = vec![
+            ("the list of databases".to_owned(), state.databases.clone()),
+            ("the list of files".into(), state.blobs.clone()),
+            ("the list of folders".into(), state.folders.clone()),
+        ];
         let list = |wrong: Result<Vec<_>>, needed: &mut Needed| match wrong {
             Err(e) if e.is_about_one_thing() => {
                 needed.missing.push(e.to_string());
