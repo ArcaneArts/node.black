@@ -9,5 +9,6 @@ mod passkeys;
 mod rude;
 mod sign_in;
 mod stand_in;
+mod texts;
 mod uploads;
 mod web;

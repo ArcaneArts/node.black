@@ -88,7 +88,15 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
 
 - **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
-- **Transfer.** When you remove someone, choose who gets their things. Their folder moves into the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+
+**Removing somebody** happens in one step, and the preview says what will:
+
+- "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
+- The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
+- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
@@ -229,6 +237,8 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - Somebody who reads too slowly gets `behind` as well. Nothing piles up for them.
 - A connection that was cut off closes at once.
 - A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
+
+**One text for several people** is a connection of its own, `GET /v1/text?ref=…`. What is said on it belongs to the editor and is described under [Documents](#documents). The server only finds out who is there and what they may do, and keeps finding out while the connection is open. Whoever reads, changes or comments on the file in another way gets everything that was typed up to then, because it is saved first.
 
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
@@ -781,6 +791,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 

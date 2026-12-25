@@ -17,6 +17,7 @@ export interface Narrowed {
   search?: string;
   filter?: unknown;
   sort?: readonly { field: string; down?: boolean }[];
+  group?: string;
 }
 
 export interface TableNow {
@@ -63,7 +64,7 @@ export function useTable(node: Entry, wanted: string | undefined): TableNow {
  * and from then on only what comes into sight. */
 export function useRows(ref: string, view: View | undefined, narrowed: Narrowed = {}): RowsNow {
   const client = useClient();
-  const says = JSON.stringify({ ...(view && { view: view.id }), ...(narrowed.search && { search: narrowed.search }), ...(narrowed.filter !== undefined && { filter: narrowed.filter }), ...(narrowed.sort && { sort: narrowed.sort }) });
+  const says = JSON.stringify({ ...(view && { view: view.id }), ...(narrowed.search && { search: narrowed.search }), ...(narrowed.filter !== undefined && { filter: narrowed.filter }), ...(narrowed.sort && { sort: narrowed.sort }), ...(narrowed.group && { group: narrowed.group }) });
   const look = useMemo(() => JSON.parse(says) as Record<string, unknown>, [says]);
   const store = useMemo(() => new RowStore(client, ref, look), [client, ref, look]);
   useEffect(() => () => store.stop(), [store]);
