@@ -11,7 +11,7 @@ const checks: Check[] = [
     name: 'a button hands back to Rust what came from it', at: 'stuck', on,
     async run(page) {
       await page.getByRole('button', { name: 'Put them back' }).click();
-      same(await asked(page), [['does', { do: 'decide', folder: 'folder-Harbor photos', what: 'put_back' }]], 'asked');
+      same(await asked(page), [['does', { do: 'decide', folder: 'Harbor photos'.length, what: 'put_back' }]], 'asked');
       await page.getByRole('button', { name: 'Put them back' }).waitFor({ state: 'detached' });
     },
   },

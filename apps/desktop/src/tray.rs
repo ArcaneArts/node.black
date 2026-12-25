@@ -1,6 +1,8 @@
 //! What the tray shows: one glance, and the few lines in its window.
 
-use crate::engine::{Decide, Folder, FolderState, Note, Problem, Status, Trouble, Why};
+use crate::engine::{
+    Away, Decide, Folder, FolderState, NoPlace, Note, Problem, Status, Trouble, Why,
+};
 use crate::say;
 use nbk_core::{NodeId, Time};
 use serde::{Deserialize, Serialize};
@@ -106,19 +108,24 @@ pub enum Does {
     /// Asks where a folder is now.
     Find {
         /// Which one.
-        folder: String,
+        folder: i64,
     },
     /// Says what it means that much of a folder is gone.
     Decide {
         /// Which one.
-        folder: String,
+        folder: i64,
         /// What it means.
         what: Decide,
     },
-    /// Stops keeping a folder in step. The files stay.
+    /// Stops syncing a node to a folder. The files stay where they are.
     LetGo {
         /// Which one.
-        folder: String,
+        folder: i64,
+    },
+    /// Takes a folder this app made off the disk. What the server does not have stays.
+    PutAway {
+        /// Which one.
+        folder: i64,
     },
     /// Tries again now.
     Again,
@@ -141,8 +148,6 @@ pub enum Does {
 pub struct MovingRow {
     /// The same for as long as it moves.
     pub id: String,
-    /// The node, if the server has it.
-    pub node: Option<NodeId>,
     /// What it is called.
     pub name: String,
     /// Whether it goes to the server.
@@ -160,7 +165,7 @@ pub struct Happened {
     pub node: NodeId,
     /// What it is called.
     pub name: String,
-    /// What was done, and by whom: `Changed by Dana`.
+    /// Who did what: `Dana changed it`.
     pub did: String,
     /// When.
     pub at: Time,
@@ -170,7 +175,7 @@ pub struct Happened {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FolderRow {
     /// Which one.
-    pub id: String,
+    pub id: i64,
     /// What it is called.
     pub name: String,
     /// Where it is, as people write it.
@@ -179,6 +184,8 @@ pub struct FolderRow {
     pub path: PathBuf,
     /// What it is in step with.
     pub node: NodeId,
+    /// Whether this app made the folder. Otherwise somebody had it before.
+    pub made: bool,
     /// How it is doing, if there is something to say.
     pub says: Option<String>,
 }
@@ -200,15 +207,28 @@ impl Tray {
 
 /// Works out what to show. `resumes` is when a pause ends.
 pub fn tray(status: &Status, resumes: Option<Time>, home: Option<&Path>) -> Tray {
+    // Nothing of a person is shown while they are not signed in, and that begins here and not in the
+    // window.
+    let nobody = Status {
+        signed_out: status.signed_out,
+        cut_off: status.cut_off,
+        ..Status::default()
+    };
+    let out = status.signed_out || status.cut_off;
+    let status = if out { &nobody } else { status };
     let needs = needs(status, home);
     let asks = needs.iter().filter(|need| need.asks).count();
     let wait = status.waiting + status.coming;
     let moving: Vec<MovingRow> = status.moving.iter().take(MOVING).map(moving_row).collect();
     let on_its_way = wait.max(status.moving.len());
 
-    let (glance, title, note) = if status.signed_out {
+    let (glance, title, note) = if status.signed_out && !status.cut_off {
         let note = "Nothing is synced until you sign in".to_owned();
         (Glance::SignedOut, "Signed out".to_owned(), Some(note))
+    } else if status.cut_off {
+        let title = format!("{} was cut off", say::here());
+        let note = "Somebody ended its access. What was never sent is still here".to_owned();
+        (Glance::SignedOut, title, Some(note))
     } else if status.paused {
         let note = match wait {
             0 => None,
@@ -280,7 +300,6 @@ fn moving_row(one: &crate::Moving) -> MovingRow {
     };
     MovingRow {
         id: one.id.to_string(),
-        node: one.node.clone(),
         name: one.name.clone(),
         up: one.up,
         bytes: one.bytes,
@@ -289,32 +308,36 @@ fn moving_row(one: &crate::Moving) -> MovingRow {
 }
 
 fn happened(one: &crate::Change) -> Happened {
-    let who = one.who.as_deref().unwrap_or("you");
-    let did = say::sentence(&format!("{} by {who}", one.did));
+    let who = one.who.as_deref().unwrap_or("You");
     Happened {
         node: one.node.clone(),
         name: one.name.clone(),
-        did: did.trim_end_matches('.').to_owned(),
+        did: format!("{who} {}", one.did),
         at: one.at,
     }
 }
 
 fn folder_row(one: &Folder, home: Option<&Path>) -> FolderRow {
-    let says = match one.state {
-        FolderState::InStep => None,
-        FolderState::Working if one.left == 0 => Some("Looking for changes".into()),
-        FolderState::Working => Some(format!("{} left", say::count(one.left, "file"))),
-        FolderState::Away => Some("Not found".into()),
+    let says = match &one.state {
+        FolderState::New => Some("Looking at it".into()),
+        FolderState::Fine if one.left == 0 => None,
+        FolderState::Fine => Some(format!("{} left", say::count(one.left, "file"))),
+        FolderState::Away(Away::Missing | Away::Another) => Some("Not found".into()),
+        FolderState::Away(Away::NotAllowed) => Some("Not allowed".into()),
+        FolderState::Away(Away::TakenBy(device)) => Some(format!("Synced by {device}")),
+        FolderState::Away(Away::Broken(_)) => Some("The disk does not answer".into()),
         FolderState::Asks { .. } => Some("Waits for you".into()),
         FolderState::Lost => Some("No access any more".into()),
-        FolderState::PutAway { kept } => Some(format!("{} stayed", say::count(kept, "file"))),
+        FolderState::Leaving => Some(format!("Leaves {}", say::HERE)),
+        FolderState::PutAway { kept } => Some(format!("{} stayed", say::count(*kept, "file"))),
     };
     FolderRow {
-        id: one.id.clone(),
+        id: one.id,
         name: one.name.clone(),
         place: say::place(&one.path, home),
         path: one.path.clone(),
         node: one.node.clone(),
+        made: one.made,
         says,
     }
 }
@@ -383,119 +406,141 @@ fn needs(status: &Status, home: Option<&Path>) -> Vec<Need> {
 }
 
 fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
-    let id = || folder.id.clone();
+    let id = folder.id;
     let place = say::place(&folder.path, home);
-    let let_go = button("Stop syncing it", Does::LetGo { folder: id() });
-    let whole = match folder.state {
-        FolderState::InStep | FolderState::Working | FolderState::PutAway { .. } => None,
-        FolderState::Away => Some((
+    let let_go = || button("Stop syncing it", Does::LetGo { folder: id });
+    let find = || button("Show where it is", Does::Find { folder: id });
+    let files = || {
+        let path = folder.path.clone();
+        button("Show the files", Does::Show { path })
+    };
+    let (why, does) = match &folder.state {
+        FolderState::New | FolderState::Fine | FolderState::Leaving => return of_files(folder),
+        // It is about to be forgotten.
+        FolderState::PutAway { kept: 0 } => return vec![],
+        FolderState::Away(Away::Missing) => (
             format!("It is not at {place} any more. Nothing was removed on the server."),
-            vec![
-                button("Show where it is", Does::Find { folder: id() }),
-                let_go,
-            ],
-        )),
+            vec![find(), let_go()],
+        ),
+        FolderState::Away(Away::Another) => (
+            format!("Another folder is at {place} now. Nothing was removed on the server."),
+            vec![find(), let_go()],
+        ),
+        FolderState::Away(Away::NotAllowed) => (
+            format!("{} does not let node.black open {place}.", say::here()),
+            match cfg!(target_os = "macos") {
+                true => vec![button("Allow it", Does::Settings), let_go()],
+                false => vec![files(), let_go()],
+            },
+        ),
+        FolderState::Away(Away::TakenBy(device)) => (
+            format!("{device} syncs this very folder already. It has to stop there first."),
+            vec![let_go()],
+        ),
+        FolderState::Away(Away::Broken(said)) => (
+            format!("Its disk does not answer. {}", say::sentence(said)),
+            vec![button("Try again", Does::Again), let_go()],
+        ),
         FolderState::Asks { gone, of } => {
             let what = match gone == of {
                 true => format!("All {of} files in {place} are gone"),
                 false => format!("{gone} of {of} files in {place} are gone"),
             };
-            let decide = |what| Does::Decide { folder: id(), what };
-            Some((
+            let decide = |what| Does::Decide { folder: id, what };
+            (
                 format!("{what}. The server still has them."),
                 vec![
                     button("Put them back", decide(Decide::PutBack)),
                     button("Move them to the trash", decide(Decide::RemoveEverywhere)),
                 ],
-            ))
+            )
         }
-        FolderState::Lost => Some((
-            format!("You cannot open it on the server any more. Your files are still in {place}."),
-            vec![
-                let_go,
-                button(
-                    "Show the files",
-                    Does::Show {
-                        path: folder.path.clone(),
-                    },
+        FolderState::Lost => (
+            match folder.made {
+                true => format!(
+                    "It is closed to you now, or in the trash. What only {} has is still in {place}.",
+                    say::HERE
                 ),
-            ],
-        )),
-    };
-    let whole = whole.or(match folder.state {
-        FolderState::PutAway { kept } => Some((
+                false => format!(
+                    "It is closed to you now, or in the trash. Your files are still in {place}."
+                ),
+            },
+            vec![let_go(), files()],
+        ),
+        FolderState::PutAway { kept } => (
             format!(
                 "It is not synced any more. {} stayed in {place}, because the server does not have {}.",
-                say::count(kept, "file"),
-                if kept == 1 { "it" } else { "them" },
+                say::count(*kept, "file"),
+                if *kept == 1 { "it" } else { "them" },
             ),
             vec![
-                button(
-                    "Show the files",
-                    Does::Show {
-                        path: folder.path.clone(),
-                    },
-                ),
-                button("Leave them there", Does::LetGo { folder: id() }),
+                files(),
+                button("Leave them there", Does::LetGo { folder: id }),
             ],
-        )),
-        _ => None,
-    });
-    let mut all: Vec<Need> = whole
-        .map(|(why, does)| Need {
-            id: format!("folder {}", folder.id),
-            name: folder.name.clone(),
-            why,
-            asks: true,
-            // A disk that is unplugged every evening is no news.
-            tells: folder.state != FolderState::Away,
-            does,
-        })
-        .into_iter()
-        .collect();
+        ),
+    };
     // While the folder itself is not there, its files are not the problem.
-    if all.is_empty() {
-        all.extend(of_files(folder));
-    }
-    all
+    vec![Need {
+        id: format!("folder {id}"),
+        name: folder.name.clone(),
+        why,
+        asks: true,
+        // A disk that is unplugged every evening is no news.
+        tells: !matches!(
+            folder.state,
+            FolderState::Away(Away::Missing | Away::Another)
+        ),
+        does,
+    }]
 }
 
 /// One line for each kind of problem. A hundred files with the same one are one line.
 fn of_files(folder: &Folder) -> Vec<Need> {
-    let mut kinds: Vec<(&Why, Vec<&str>)> = Vec::new();
-    for Problem { file, why } in &folder.problems {
-        match kinds.iter_mut().find(|(known, _)| *known == why) {
-            Some((_, files)) => files.push(file),
-            None => kinds.push((why, vec![file])),
+    let same = |a: &Why, b: &Why| std::mem::discriminant(a) == std::mem::discriminant(b);
+    let mut kinds: Vec<(&Why, Vec<&Path>)> = Vec::new();
+    for Problem { path, why, .. } in &folder.problems {
+        match kinds.iter_mut().find(|(known, _)| same(known, why)) {
+            Some((_, files)) => files.push(path),
+            None => kinds.push((why, vec![path])),
         }
     }
-    let row = |(why, files): (&Why, Vec<&str>)| {
+    let row = |(why, files): (&Why, Vec<&Path>)| {
+        let first = files.first().copied().unwrap_or(Path::new(""));
         let (name, says) = say::problem(&files, why);
-        let path = folder.path.join(files.first().copied().unwrap_or_default());
-        // On this disk there is nothing to show for a name it cannot have.
-        let here = !matches!(why, Why::Name | Why::TooLong | Why::SameName(_));
         let does = match why {
-            Why::NotAllowed if cfg!(target_os = "macos") => button("Allow it", Does::Settings),
-            _ if here => button("Show it", Does::Show { path }),
-            _ => button(
-                "Open the folder",
-                Does::Open {
-                    node: folder.node.clone(),
-                },
-            ),
+            // Not on this disk, so there is nothing to show.
+            Why::TooLong => {
+                let node = folder.node.clone();
+                button("Open the folder", Does::Open { node })
+            }
+            Why::Full => button("Try again", Does::Again),
+            _ => {
+                let path = folder.path.join(first);
+                button("Show it", Does::Show { path })
+            }
         };
-        // Left out on purpose. Good to know, and nothing to do about it.
-        let fine = matches!(why, Why::Leads | Why::Repository | Why::Elsewhere);
+        // Left out on purpose. Good to know, and nothing has to be done about it.
+        let fine = match why {
+            Why::Link
+            | Why::NotAFile
+            | Why::InTheCloud
+            | Why::Repository
+            | Why::AnotherDisk
+            | Why::InTheWay => true,
+            Why::Name(_)
+            | Why::TooLong
+            | Why::NotAllowed
+            | Why::Closed
+            | Why::Full
+            | Why::Disk(_) => false,
+        };
         Need {
-            id: format!(
-                "files {} {}",
-                folder.id,
-                files.first().copied().unwrap_or_default()
-            ),
+            id: format!("files {} {}", folder.id, first.display()),
             name: format!("{name} in {}", folder.name),
             why: says,
             asks: !fine,
-            tells: false,
+            // Somebody works on something that nobody else will ever see.
+            tells: *why == Why::Closed,
             does: vec![does],
         }
     };
@@ -518,19 +563,28 @@ fn of_note(id: i64, note: &Note) -> Need {
             false,
             vec![open(node), done],
         ),
-        Note::Kept { name } => (
+        Note::Kept { name, why, .. } => (
             name,
-            format!(
-                "The folder it was in is closed to you now. Only {} has your version.",
-                say::HERE
-            ),
+            match why {
+                NoPlace::Gone => format!(
+                    "What it belonged to is gone, or closed to you now. Only {} has your version.",
+                    say::HERE
+                ),
+                NoPlace::Closed => format!(
+                    "It is closed to others, and somebody else changed it too. A copy beside it \
+                     would be open to them. Only {} has your version, so you decide where it goes.",
+                    say::HERE
+                ),
+            },
             true,
             vec![
                 button("Save it somewhere", Does::Save { note: id }),
                 button("Throw it away", Does::Dismiss { note: id }),
             ],
         ),
-        Note::Refused { node, name, why } => (
+        Note::Refused {
+            node, name, why, ..
+        } => (
             name,
             format!("{} Your change was taken back.", say::refused(why)),
             true,
@@ -556,6 +610,10 @@ mod tests {
 
     fn scene(which: Scene) -> Status {
         StandIn::new(which).now()
+    }
+    fn problem(path: &str, why: Why) -> Problem {
+        let path = path.into();
+        Problem { path, why, at: 0 }
     }
     fn show(status: &Status) -> Tray {
         tray(status, None, Some(Path::new("/Users/sam")))
@@ -637,14 +695,8 @@ mod tests {
     fn the_same_problem_is_said_once() {
         let mut now = scene(Scene::InStep);
         now.folders[0].problems = (0..100)
-            .map(|n| Problem {
-                file: format!("deep/a:{n}"),
-                why: Why::Name,
-            })
-            .chain([Problem {
-                file: "deep/link".into(),
-                why: Why::Leads,
-            }])
+            .map(|n| problem(&format!("deep/a{n}|"), Why::Name("has a line in it".into())))
+            .chain([problem("deep/link", Why::Link)])
             .collect();
         let tray = show(&now);
         let names: Vec<&str> = tray.needs.iter().map(|need| need.name.as_str()).collect();
@@ -676,7 +728,7 @@ mod tests {
             }
         ));
 
-        now.folders[1].state = FolderState::Away;
+        now.folders[1].state = FolderState::Away(Away::Missing);
         let need = show(&now)
             .needs
             .into_iter()
@@ -696,19 +748,97 @@ mod tests {
         );
     }
 
-    /// "Always sync" was switched off. What the server does not have is still there, and says so.
+    /// Whatever the engine says about a folder or a file becomes a sentence and something to do.
     #[test]
-    fn files_that_stayed_are_not_forgotten() {
+    fn every_reason_has_words() {
+        let away = [
+            Away::Missing,
+            Away::Another,
+            Away::NotAllowed,
+            Away::TakenBy("Dana's iMac".into()),
+            Away::Broken("input/output error".into()),
+        ];
+        let files = [
+            Why::Name("is too long".into()),
+            Why::TooLong,
+            Why::Link,
+            Why::NotAFile,
+            Why::InTheCloud,
+            Why::NotAllowed,
+            Why::Repository,
+            Why::AnotherDisk,
+            Why::InTheWay,
+            Why::Closed,
+            Why::Full,
+            Why::Disk("input/output error".into()),
+        ];
         let mut now = scene(Scene::InStep);
-        now.folders[0].state = FolderState::PutAway { kept: 2 };
-        let need = show(&now).needs.remove(0);
-        // Windows writes the rest of the path its own way.
+        now.folders.truncate(1);
+        let check = |change: &dyn Fn(&mut Folder)| {
+            let mut now = now.clone();
+            change(&mut now.folders[0]);
+            let needs = show(&now).needs;
+            assert_eq!(needs.len(), 1);
+            let (why, does) = (&needs[0].why, &needs[0].does);
+            assert!(why.ends_with('.') && !why.contains(".."), "{why}");
+            assert!(why.starts_with(|c: char| c.is_uppercase()), "{why}");
+            assert!(!why.contains("  ") && !why.contains('\n'), "{why}");
+            assert!((1..=2).contains(&does.len()), "{does:?}");
+        };
+        for state in away
+            .map(FolderState::Away)
+            .into_iter()
+            .chain([FolderState::Lost, FolderState::PutAway { kept: 2 }])
+        {
+            check(&|folder| folder.state = state.clone());
+            check(&|folder| (folder.state, folder.made) = (state.clone(), false));
+        }
+        for why in files {
+            check(&|folder| folder.problems = vec![problem("a", why.clone())]);
+            check(&|folder| {
+                folder.problems = vec![problem("a", why.clone()), problem("b", why.clone())]
+            });
+        }
+    }
+
+    /// Signed out comes back by signing in. Cut off was done by somebody, and they should know.
+    #[test]
+    fn cut_off_is_not_the_same_as_signed_out() {
+        let mut now = scene(Scene::InStep);
+        (now.signed_out, now.cut_off) = (true, true);
+        let shown = show(&now);
+        assert_eq!(shown.glance, Glance::SignedOut);
+        assert!(shown.title.ends_with("was cut off"), "{}", shown.title);
         assert!(
-            need.asks && need.why.contains("2 files stayed in ~"),
-            "{need:?}"
+            shown
+                .note
+                .unwrap()
+                .contains("What was never sent is still here")
         );
-        let labels: Vec<&str> = need.does.iter().map(|one| one.label.as_str()).collect();
-        assert_eq!(labels, ["Show the files", "Leave them there"]);
+    }
+
+    #[test]
+    fn whoever_is_out_leaves_nothing_to_see() {
+        for scene_ in [Scene::Stuck, Scene::Moving] {
+            for (signed_out, cut_off) in [(true, false), (true, true), (false, true)] {
+                let mut now = scene(scene_);
+                (now.signed_out, now.cut_off) = (signed_out, cut_off);
+                let shown = show(&now);
+                assert_eq!(shown.glance, Glance::SignedOut);
+                let all = serde_json::to_string(&shown).unwrap();
+                for name in ["budget", "Harbor", "Dana", "survey", "api"] {
+                    assert!(!all.contains(name), "{name} in {all}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_only_this_computer_has_is_told() {
+        let mut now = scene(Scene::InStep);
+        now.folders[0].problems = vec![problem("plan.md", Why::Closed)];
+        let need = show(&now).needs.remove(0);
+        assert!(need.asks && need.tells, "{need:?}");
     }
 
     /// Taking the note away also takes the last copy away. So it is not called "Got it".
@@ -718,7 +848,11 @@ mod tests {
         now.notes = vec![(
             3,
             Note::Kept {
+                why: NoPlace::Gone,
                 name: "plan.md".into(),
+                hash: "0".repeat(64),
+                bytes: 5,
+                at: 0,
             },
         )];
         let need = show(&now).needs.remove(0);

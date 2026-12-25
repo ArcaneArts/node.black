@@ -30,6 +30,8 @@ pub(super) fn plugin() -> TauriPlugin<Wry> {
             pause,
             does,
             bring,
+            on_disk,
+            show,
             open_app,
             open_folder,
             close,
@@ -94,13 +96,13 @@ fn does(app: AppHandle, desk: State<'_, Desk>, what: Does) -> Done {
             return tauri_plugin_opener::open_url(page, None::<&str>).map_err(text);
         }
         Does::Find { folder } => match pick(&app, "Where is it now?") {
-            Some(to) => desk.engine()?.moved(&folder, &to),
+            Some(to) => desk.engine()?.moved(folder, &to),
             None => Ok(()),
         },
         Does::Save { note } => {
             let name = desk.engine()?.status().map_err(text)?;
             let name = name.notes.iter().find_map(|(id, one)| match one {
-                nbk_desktop::Note::Kept { name } if *id == note => Some(name.clone()),
+                nbk_desktop::Note::Kept { name, .. } if *id == note => Some(name.clone()),
                 _ => None,
             });
             let file = app.dialog().file().set_file_name(name.unwrap_or_default());
@@ -109,8 +111,9 @@ fn does(app: AppHandle, desk: State<'_, Desk>, what: Does) -> Done {
                 None => Ok(()),
             }
         }
-        Does::Decide { folder, what } => desk.engine()?.decide(&folder, what),
-        Does::LetGo { folder } => desk.engine()?.let_go(&folder),
+        Does::Decide { folder, what } => desk.engine()?.decide(folder, what),
+        Does::LetGo { folder } => return desk.let_go(folder).inspect(|()| desk.look()),
+        Does::PutAway { folder } => desk.engine()?.put_away(folder),
         Does::Again => desk.engine()?.again(),
         Does::Dismiss { note } => desk.engine()?.dismiss(note),
     };
@@ -123,13 +126,29 @@ fn pick(app: &AppHandle, title: &str) -> Option<PathBuf> {
     folder.and_then(|it| it.into_path().ok())
 }
 
-/// Asks for a folder and syncs it.
+/// Asks for a folder and syncs it: into a place in the tree, or into this person's own folder.
 #[tauri::command(async)]
-fn bring(app: AppHandle) -> Done {
+fn bring(app: AppHandle, into: Option<nbk_core::NodeId>) -> Done {
     match pick(&app, "Which folder?") {
-        Some(folder) => super::bring(&app, &folder),
+        Some(folder) => super::bring(&app, &folder, into.as_ref()),
         None => Ok(()),
     }
+}
+
+/// Which nodes are folders on this disk, for the page of the app.
+#[tauri::command(async)]
+fn on_disk(desk: State<'_, Desk>) -> Vec<nbk_core::NodeId> {
+    let folders = desk.tray().folders;
+    folders.into_iter().map(|one| one.node).collect()
+}
+
+/// Shows the folder of a node in Finder, or whatever this system has.
+#[tauri::command(async)]
+fn show(desk: State<'_, Desk>, node: nbk_core::NodeId) -> Done {
+    let folders = desk.tray().folders;
+    let found = folders.into_iter().find(|one| one.node == node);
+    let folder = found.ok_or("It is not on this disk")?;
+    tauri_plugin_opener::reveal_item_in_dir(folder.path).map_err(text)
 }
 
 #[tauri::command(async)]

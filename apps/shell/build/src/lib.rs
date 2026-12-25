@@ -15,6 +15,8 @@ const DESKTOP: &[&str] = &[
     "pause",
     "does",
     "bring",
+    "on_disk",
+    "show",
     "open_app",
     "open_folder",
     "close",

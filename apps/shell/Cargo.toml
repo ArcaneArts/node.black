@@ -26,6 +26,7 @@ tauri-plugin-dialog.workspace = true
 tauri-plugin-opener.workspace = true
 nbk-core = { path = "../../crates/nbk-core" }
 nbk-desktop.workspace = true
+nbk-sync = { path = "../../crates/nbk-sync" }
 jiff = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]

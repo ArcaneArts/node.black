@@ -16,6 +16,23 @@
           ]
         },
         {
+          "identifier": "folders",
+          "description": "What the page of the app may ask about folders on this computer",
+          "windows": [
+            "main"
+          ],
+          "platforms": [
+            "macOS",
+            "windows",
+            "linux"
+          ],
+          "permissions": [
+            "desktop:allow-bring",
+            "desktop:allow-on-disk",
+            "desktop:allow-show"
+          ]
+        },
+        {
           "identifier": "tray",
           "description": "What the window of the tray may ask of the app",
           "windows": [

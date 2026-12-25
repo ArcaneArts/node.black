@@ -17,7 +17,6 @@ export interface Need {
 }
 export interface Moving {
   id: string;
-  node: string | null;
   name: string;
   up: boolean;
   bytes: number;
@@ -30,11 +29,13 @@ export interface Happened {
   at: number;
 }
 export interface Folder {
-  id: string;
+  id: number;
   name: string;
   place: string;
   path: string;
   node: string;
+  /** Made by this app. Otherwise somebody had it before. */
+  made: boolean;
   says: string | null;
 }
 export interface Tray {

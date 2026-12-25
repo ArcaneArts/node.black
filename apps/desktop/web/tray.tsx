@@ -2,9 +2,11 @@
 // comes from `apps/desktop/src`, so the icon, a notice and this window never disagree.
 
 import { Act, ActMenu, ActRow, type Acts, acts, Ago, List, Screen, Section, size, Strong, SyncMark, Text, useWords } from '@node-black/ui';
-import { AppWindow, ArrowDown, ArrowUp, Folder as FolderIcon, FolderOpen, FolderPlus, LogIn, Pause as PauseIcon, Play, Power, Unlink } from 'lucide-react';
+import { AppWindow, ArrowDown, ArrowUp, CloudOff, Folder as FolderIcon, FolderOpen, FolderPlus, LogIn, Pause as PauseIcon, Play, Power, Unlink } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { Folder, Settings, Tray, Wire } from './wire.ts';
+
+const mac = navigator.userAgent.includes('Mac');
 
 export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; start: Settings }) {
   const [tray, setTray] = useState(first);
@@ -26,13 +28,14 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
     starts: { label: 'Start with this computer', icon: Power, on: () => settings.starts, does: async () => { await wire.starts(!settings.starts); setSettings(await wire.settings()); } },
     quit: { label: 'Quit', does: () => wire.quit() },
   });
-  const folder = acts<Folder>()('folder', {
-    show: { label: 'Show the files', icon: FolderOpen, does: (on) => wire.does({ do: 'show', path: on.path }) },
-    open: { label: 'Open in node.black', icon: AppWindow, does: (on) => wire.does({ do: 'open', node: on.node }) },
-    stop: { label: 'Stop syncing', icon: Unlink, does: (on) => wire.does({ do: 'let_go', folder: on.id }) },
+  const folder = acts<{ folder: Folder }>()('folder', {
+    show: { label: 'Show the files', icon: FolderOpen, does: ({ folder: on }) => wire.does({ do: 'show', path: on.path }) },
+    open: { label: 'Open in node.black', icon: AppWindow, does: ({ folder: on }) => wire.does({ do: 'open', node: on.node }) },
+    stop: { label: 'Stop syncing', icon: Unlink, fits: ({ folder: on }) => !on.made, does: ({ folder: on }) => wire.does({ do: 'let_go', folder: on.id }) },
+    away: { label: mac ? 'Remove from this Mac' : 'Remove from this computer', icon: CloudOff, fits: ({ folder: on }) => on.made, does: ({ folder: on }) => wire.does({ do: 'put_away', folder: on.id }) },
   });
   const trayActs: Acts<Tray> = [all.open, all.bring, all.folder, '-', all.starts, '-', all.quit];
-  const folderActs: Acts<Folder> = [folder.show, folder.open, '-', folder.stop];
+  const folderActs: Acts<{ folder: Folder }> = [folder.show, folder.open, '-', folder.stop, folder.away];
 
   if (tray.glance === 'signed_out') {
     return (
@@ -103,7 +106,7 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
           <List
             label="Folders"
             few={5}
-            rows={tray.folders.map((one) => ({ ...one, icon: FolderIcon, note: one.says ?? one.place }))}
+            rows={tray.folders.map((one) => ({ ...one, id: String(one.id), folder: one, icon: FolderIcon, note: one.says ?? one.place }))}
             acts={folderActs}
             onOpen={folder.show.does}
           />

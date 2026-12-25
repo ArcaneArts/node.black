@@ -59,12 +59,12 @@ fn id(text: &str) -> NodeId {
 
 fn folder(name: &str, path: &str, made: bool) -> Folder {
     Folder {
-        id: format!("folder-{name}"),
+        id: name.len() as i64,
         path: path.into(),
         node: id(&name.to_lowercase().replace(' ', "-")),
         name: name.into(),
         made,
-        state: FolderState::InStep,
+        state: FolderState::Fine,
         left: 0,
         problems: vec![],
     }
@@ -88,9 +88,9 @@ fn scene(which: Scene) -> Status {
             folder("Harbor photos", "/Users/sam/Pictures/Harbor photos", false),
         ],
         lately: vec![
-            change("Launch brief.md", Some("Dana"), "changed", -4 * 60_000),
-            change("harbor at dusk.png", None, "added", -26 * 60_000),
-            change("ropes.csv", Some("Claude"), "changed", -3 * 3_600_000),
+            change("Launch brief.md", Some("Dana"), "changed it", -4 * 60_000),
+            change("harbor at dusk.png", None, "added it", -26 * 60_000),
+            change("ropes.csv", Some("Claude"), "changed it", -3 * 3_600_000),
         ],
         ..Status::default()
     };
@@ -111,14 +111,14 @@ fn scene(which: Scene) -> Status {
                 moving(2, "harbor at dusk.png", true, 8_400_000, 1_200_000),
                 moving(3, "tide tables 2027.pdf", false, 21_000_000, 17_500_000),
             ];
-            now.folders[1].state = FolderState::Working;
             now.folders[1].left = 2;
         }
         Scene::Stuck => {
             now.folders[0].problems = ["notes: draft.md", "notes: final.md"]
                 .map(|file| Problem {
-                    file: file.into(),
-                    why: Why::Name,
+                    path: file.into(),
+                    why: Why::Name("has a colon in it, which Windows cannot have".into()),
+                    at: 0,
                 })
                 .into();
             now.folders[1].state = FolderState::Asks { gone: 214, of: 214 };
@@ -207,19 +207,23 @@ impl Engine for StandIn {
         };
         Ok(made.map(chosen).collect())
     }
-    fn bring(&self, path: &Path, _: Option<&NodeId>) -> Result<Brought, Error> {
+    fn always(&self, _: &NodeId, _: bool) -> Result<(), Error> {
+        self.change(|_| {})
+    }
+    fn bring(&self, path: &Path, into: Option<&NodeId>) -> Result<Brought, Error> {
         let name = path.file_name().and_then(|name| name.to_str());
         let name = name.ok_or_else(|| Error::refused("this folder has no name"))?;
         let node = id("new");
         self.change(|now| {
             let mut new = folder("new", "", false);
-            (new.name, new.path) = (name.into(), path.into());
+            (new.name, new.path, new.id) = (name.into(), path.into(), 100);
             now.folders.push(new);
         })?;
         Ok(Brought {
             node,
             name: name.into(),
             place: format!("/sam/{name}"),
+            mine: into.is_none(),
         })
     }
     fn put(&self, node: &NodeId, path: &Path) -> Result<(), Error> {
@@ -229,23 +233,23 @@ impl Engine for StandIn {
             now.folders.push(new);
         })
     }
-    fn put_away(&self, folder: &str) -> Result<(), Error> {
+    fn put_away(&self, folder: i64) -> Result<(), Error> {
         self.let_go(folder)
     }
-    fn let_go(&self, folder: &str) -> Result<(), Error> {
+    fn let_go(&self, folder: i64) -> Result<(), Error> {
         self.change(|now| now.folders.retain(|one| one.id != folder))
     }
-    fn moved(&self, folder: &str, to: &Path) -> Result<(), Error> {
+    fn moved(&self, folder: i64, to: &Path) -> Result<(), Error> {
         self.change(|now| {
             for one in now.folders.iter_mut().filter(|one| one.id == folder) {
-                (one.path, one.state) = (to.into(), FolderState::InStep);
+                (one.path, one.state) = (to.into(), FolderState::Fine);
             }
         })
     }
-    fn decide(&self, folder: &str, _: Decide) -> Result<(), Error> {
+    fn decide(&self, folder: i64, _: Decide) -> Result<(), Error> {
         self.change(|now| {
             for one in now.folders.iter_mut().filter(|one| one.id == folder) {
-                one.state = FolderState::InStep;
+                one.state = FolderState::Fine;
             }
         })
     }

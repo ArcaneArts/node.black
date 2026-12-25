@@ -18,6 +18,11 @@ pub(crate) const TRAY: &str = if cfg!(target_os = "macos") {
     "beside the clock"
 };
 
+/// The same at the start of one.
+pub(crate) fn here() -> String {
+    sentence(HERE).trim_end_matches('.').to_owned()
+}
+
 /// `1 file`, `3 files`.
 pub(crate) fn count(of: usize, one: &str) -> String {
     match of {
@@ -75,58 +80,63 @@ pub(crate) fn refused(why: &Error) -> String {
 }
 
 /// What is wrong with files. `files` has all of them with the same problem in one folder.
-pub(crate) fn problem(files: &[&str], why: &Why) -> (String, String) {
-    let one = files.first().copied().unwrap_or_default();
-    let name = match files.len() {
-        1 => one.rsplit('/').next().unwrap_or(one).to_owned(),
-        many => count(many, "file"),
-    };
+pub(crate) fn problem(files: &[&Path], why: &Why) -> (String, String) {
+    let one = files.first().copied().unwrap_or(Path::new(""));
     let several = files.len() != 1;
-    let (it, is) = if several {
-        ("Them", "are")
-    } else {
-        ("It", "is")
+    let name = match several {
+        true => count(files.len(), "file"),
+        false => one
+            .file_name()
+            .unwrap_or(one.as_os_str())
+            .to_string_lossy()
+            .into_owned(),
     };
-    let they = if several { "They" } else { "It" };
+    let here = here();
+    // `It is` or `They are`, and so on.
+    let of = |one: &'static str, many: &'static str| if several { many } else { one };
+    let they_are = of("It is", "They are");
+    let they = of("it", "them");
     let why = match why {
-        Why::Name if several => {
-            format!(
-                "{} cannot have files with these names.",
-                sentence_start(HERE)
-            )
+        Why::Name(why) if several => {
+            format!("Not every computer can have these names. The first one {why}.")
         }
-        Why::Name => format!(
-            "{} cannot have a file with this name.",
-            sentence_start(HERE)
-        ),
+        Why::Name(why) => format!("Not every computer can have this name. It {why}."),
         Why::TooLong => format!(
-            "The {} too long for this disk.",
-            if several { "names are" } else { "name is" }
+            "{} too long for {HERE}.",
+            of("The path to it is", "The paths to them are")
         ),
-        Why::SameName(other) => format!(
-            "For {HERE} this is the same name as {}.",
-            other.rsplit('/').next().unwrap_or(other)
+        Why::Link => format!(
+            "{} to another place, and {} here.",
+            of("It only leads", "They only lead"),
+            of("stays", "stay")
         ),
-        Why::Leads => format!(
-            "{they} only {} to something else.",
-            if several { "lead" } else { "leads" }
-        ),
-        Why::Repository => {
-            format!("{they} {is} a Git repository, which has its own place in node.black.")
+        Why::NotAFile => format!("There is nothing in {they} to send."),
+        Why::InTheCloud => {
+            format!("{they_are} in another cloud and not on this disk. Opening {they} once helps.")
         }
-        Why::NotAllowed => format!(
-            "{} does not let node.black open {}.",
-            sentence_start(HERE),
-            it.to_lowercase()
+        Why::NotAllowed => format!("{here} does not let node.black open {they}."),
+        Why::Repository => format!(
+            "{they_are} {}, and Git keeps those in step.",
+            of("a Git repository", "Git repositories")
         ),
-        Why::Elsewhere => format!("{they} {is} in another cloud and not on this disk."),
+        Why::AnotherDisk => {
+            format!("Another disk begins there, so what is in {they} is left alone.")
+        }
+        Why::InTheWay => format!(
+            "{} removed elsewhere, and something in {they} is only on {HERE}.",
+            of("It was", "They were")
+        ),
+        Why::Closed => format!(
+            "You cannot open the folder {} in on the server any more. Only {HERE} has {they}.",
+            of("it is", "they are")
+        ),
+        Why::Full => format!(
+            "The disk is full, so {} only on the server.",
+            of("it is", "they are")
+        ),
+        Why::Disk(said) => format!("The disk of {HERE} refuses. {}", sentence(said)),
     };
     (name, why)
-}
-
-fn sentence_start(text: &str) -> String {
-    let whole = sentence(text);
-    whole.trim_end_matches('.').to_owned()
 }
 
 /// How long it still takes, as far as anybody can tell.

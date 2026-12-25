@@ -24,6 +24,8 @@ pub(crate) struct Desk {
     kept: Mutex<Kept>,
     file: PathBuf,
     now: Mutex<Tray>,
+    /// Held while folders are put on the disk or let go, so that neither sees the other half done.
+    arranging: Mutex<()>,
     bell: mpsc::Sender<Wake>,
 }
 
@@ -48,6 +50,7 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
         kept: Mutex::new(Kept::read(&file)),
         file,
         now: Mutex::new(nbk_desktop::tray(&signed_out(), None, None)),
+        arranging: Mutex::default(),
         bell,
     });
     // For looking at the tray without a server: `NBK_SCENE=stuck`.
@@ -112,6 +115,12 @@ impl Desk {
         }
     }
 
+    /// Stops syncing a folder. Its files stay.
+    pub(super) fn let_go(&self, folder: i64) -> Result<(), String> {
+        let _only = lock(&self.arranging);
+        nbk_desktop::let_go(&*self.engine()?, folder).map_err(|error| error.to_string())
+    }
+
     /// Pauses for some time, or goes on.
     pub(super) fn pause(&self, long: Option<Pause>) -> Result<(), String> {
         self.engine()?
@@ -137,6 +146,7 @@ fn arrange(app: &AppHandle, desk: &Desk, said: &mut Vec<String>) {
     let (Ok(engine), Ok(root)) = (desk.engine(), desk.root(app)) else {
         return;
     };
+    let _only = lock(&desk.arranging);
     let wrong = nbk_desktop::arrange(&*engine, &root);
     let wrong = wrong.unwrap_or_else(|error| vec![error.to_string()]);
     if *said != wrong {
@@ -157,7 +167,7 @@ fn clock() -> Clock {
 }
 
 /// A moment, for a notice.
-fn moment(at: i64) -> String {
+pub(super) fn moment(at: i64) -> String {
     let at = jiff::Timestamp::from_millisecond(at).unwrap_or_default();
     let at = at.to_zoned(jiff::tz::TimeZone::system());
     at.strftime("%-d %b, %H:%M").to_string()
@@ -171,6 +181,7 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
     let mut drawn = None;
     let mut said = Vec::new();
     loop {
+        let began = Instant::now();
         arrange(app, &desk, &mut said);
         let status = match desk.engine() {
             Ok(engine) => engine.status().unwrap_or_else(|error| nbk_desktop::Status {
@@ -198,8 +209,10 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
         if *lock(&desk.now) != now {
             tray::say(app, &now);
             let _ = app.emit_to(tray::WINDOW, NEWS, &now);
-            let settings = desk.engine().map(|engine| engine.quiet()).ok();
-            let quiet = settings.as_ref().is_some_and(|it| is_quiet(it, clock));
+            let quiet = || {
+                let settings = desk.engine().map(|engine| engine.quiet());
+                settings.is_ok_and(|it| is_quiet(&it, clock))
+            };
             // Somebody who never signed in here is not told that they are signed out.
             if desk.engine().is_ok() {
                 let before: Vec<String> = notices.told().cloned().collect();
@@ -219,8 +232,11 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
             (_, Some(_)) => Duration::from_secs(20),
             _ => Duration::from_secs(600),
         };
+        // With very many files, looking takes a moment. Then it is done less often, so that most of
+        // the time is left for syncing.
+        let rest = SHORTLY.max(began.elapsed() * 5);
         let mut heard = rings.recv_timeout(wait).ok();
-        let until = Instant::now() + SHORTLY;
+        let until = Instant::now() + rest;
         while let Some(wake) = heard {
             if let Wake::Heard(Heard::Notice(notice)) = wake {
                 tell(app, &desk, &notices, &notice);

@@ -1,0 +1,400 @@
+//! The desktop on the real engine, with real files, and the real tree as its server. Only the way
+//! between them is missing: both are in this one process.
+#![cfg(unix)]
+
+use nbk_core::op::{Read, Watch};
+use nbk_core::{
+    Accounts, Admit, Answer, Bytes, Caller, ConnectionKind, Contents, Core, Entry, Error, Event,
+    Limits, NodeId, Op, Request,
+};
+use nbk_desktop::{Away, Engine, FolderState, Glance, Real, Status, arrange, let_go, tray};
+use nbk_sync::{Device, Server, Settings};
+use nbk_tree::{Kinds, Setup, Tree};
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use std::{fs, thread};
+use tempfile::TempDir;
+use tokio::runtime::Runtime;
+
+/// The tree, as a server that somebody is signed in to.
+#[derive(Clone)]
+struct Near {
+    tree: Tree,
+    who: Caller,
+    run: Arc<Runtime>,
+}
+
+impl Server for Near {
+    fn run(&self, request: Request) -> nbk_core::Result<Answer> {
+        self.run.block_on(self.tree.run(&self.who, request))
+    }
+    fn send(&self, request: Request, bytes: Bytes) -> nbk_core::Result<Answer> {
+        self.run.block_on(self.tree.send(&self.who, request, bytes))
+    }
+    fn open(&self, read: Read) -> nbk_core::Result<(Contents, Bytes)> {
+        self.run.block_on(self.tree.open(&self.who, read))
+    }
+    fn watch(&self, watch: Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>> {
+        let mut events = self.run.block_on(self.tree.watch(&self.who, watch))?;
+        let run = self.run.clone();
+        Ok(Box::new(std::iter::from_fn(move || {
+            run.block_on(events.next())
+        })))
+    }
+}
+
+/// One person with one computer.
+struct Stage {
+    server: Near,
+    device: Device,
+    engine: Real,
+    /// Where they keep their own things.
+    home: PathBuf,
+    /// Where the app puts what is always synced.
+    root: PathBuf,
+    _all: TempDir,
+}
+
+impl Stage {
+    fn new() -> Self {
+        let all = tempfile::tempdir().unwrap();
+        // The system's temporary folder is behind a link on a Mac.
+        let base = all.path().canonicalize().unwrap();
+        let run = Arc::new(Runtime::new().unwrap());
+        let tree = Tree::open(Setup {
+            storage: Arc::new(nbk_store::Store::open(&base.join("server")).unwrap()),
+            drivers: vec![
+                Arc::new(nbk_files::Files::default()),
+                Arc::new(nbk_users::Users),
+            ],
+            kinds: Kinds {
+                top: "folder".into(),
+                users: "folder".into(),
+                user: "user".into(),
+                file: "file".into(),
+            },
+            clock: Arc::new(|| {
+                let since = std::time::SystemTime::UNIX_EPOCH.elapsed().unwrap();
+                i64::try_from(since.as_millis()).unwrap()
+            }),
+            patience: Duration::from_secs(20),
+            trouble: Arc::new(|text| eprintln!("the tree: {text}")),
+        })
+        .unwrap();
+        let who = run.block_on(async {
+            let code = tree.found("Tidewater", "Sam").await.unwrap().code;
+            let sam = tree.accept(&code).await.unwrap();
+            let new = Admit {
+                name: "Sam's MacBook".into(),
+                kind: ConnectionKind::Device,
+                limits: Limits::NONE,
+                until: None,
+            };
+            let (_, key) = tree.admit(&sam.id, new).await.unwrap();
+            tree.enter(&key, None).await.unwrap()
+        });
+        let server = Near { tree, who, run };
+        let settings = Settings {
+            name: "Sam's MacBook".into(),
+            ..Settings::default()
+        };
+        let device =
+            Device::open(&base.join("device"), Arc::new(server.clone()), settings).unwrap();
+        device.start(2);
+        let engine = Real::new(device.clone(), |at| at.to_string());
+        let (home, root) = (base.join("home"), base.join("home/node.black"));
+        fs::create_dir_all(&home).unwrap();
+        Self {
+            server,
+            device,
+            engine,
+            home,
+            root,
+            _all: all,
+        }
+    }
+
+    /// Does something on the server, as if on another computer.
+    fn ask(&self, op: &str, input: Value) -> Result<Value, Error> {
+        let answer = self.server.run(Op::parse(op, input).unwrap().into())?;
+        Ok(serde_json::to_value(answer).unwrap())
+    }
+    fn text(&self, path: &str) -> Option<String> {
+        let read = self.ask("read", json!({ "ref": path })).ok()?;
+        read["text"].as_str().map(str::to_owned)
+    }
+    fn make(&self, within: &str, name: &str, text: Option<&str>) -> Entry {
+        let mut input = json!({ "in": within, "name": name });
+        match text {
+            Some(text) => input["text"] = text.into(),
+            None => input["kind"] = "folder".into(),
+        }
+        let made = self.ask("create", input).unwrap();
+        serde_json::from_value(made["entry"].clone()).unwrap()
+    }
+
+    /// Waits until something is so. The engine waits for a folder to be quiet before it reads it.
+    fn until(&self, what: &str, so: impl Fn(&Status) -> bool) -> Status {
+        let began = Instant::now();
+        loop {
+            let now = self.engine.status().unwrap();
+            if so(&now) {
+                return now;
+            }
+            assert!(
+                began.elapsed() < Duration::from_secs(60),
+                "never {what}: {now:#?}"
+            );
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    fn in_step(&self) -> Status {
+        self.until("in step", |now| {
+            let calm = |one: &nbk_desktop::Folder| one.state == FolderState::Fine && one.left == 0;
+            now.online && now.waiting + now.coming == 0 && now.folders.iter().all(calm)
+        })
+    }
+    fn arrange(&self) {
+        assert_eq!(arrange(&self.engine, &self.root).unwrap(), [""; 0]);
+    }
+}
+
+impl Drop for Stage {
+    fn drop(&mut self) {
+        self.device.stop();
+    }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let mut all: Vec<String> = fs::read_dir(folder)
+        .map(|all| {
+            all.map(|one| one.unwrap().file_name().into_string().unwrap())
+                .collect()
+        })
+        .unwrap_or_default();
+    // Ours, and nobody looks for it.
+    all.retain(|name| !name.starts_with('.'));
+    all.sort();
+    all
+}
+
+#[test]
+fn a_folder_somebody_has_goes_into_the_tree_and_stays_where_it_is() {
+    let stage = Stage::new();
+    let photos = stage.home.join("Harbor photos");
+    fs::create_dir_all(photos.join("boats")).unwrap();
+    fs::write(photos.join("list.txt"), "dusk, dawn").unwrap();
+    fs::write(photos.join("boats/ropes.txt"), "long ones").unwrap();
+
+    let brought = stage.engine.bring(&photos, None).unwrap();
+    assert!(brought.mine);
+    assert_eq!(brought.name, "Harbor photos");
+    stage.until("on the server", |_| {
+        stage
+            .text(&format!("{}/boats/ropes.txt", brought.place))
+            .as_deref()
+            == Some("long ones")
+    });
+    let now = stage.in_step();
+    assert_eq!(now.folders[0].path, photos);
+    assert_eq!(names(&photos), ["boats", "list.txt"]);
+    let shown = tray(&now, None, Some(&stage.home));
+    assert_eq!(
+        (shown.glance, shown.folders[0].place.as_str()),
+        (Glance::InStep, "~/Harbor photos")
+    );
+
+    // And both ways from here on.
+    fs::write(photos.join("list.txt"), "dusk, dawn, noon").unwrap();
+    let list = format!("{}/list.txt", brought.place);
+    stage.until("changed on the server", |_| {
+        stage.text(&list).as_deref() == Some("dusk, dawn, noon")
+    });
+    stage.make(&brought.place, "from elsewhere.txt", Some("hello"));
+    let there = photos.join("from elsewhere.txt");
+    stage.until("on the disk", |_| {
+        fs::read_to_string(&there).is_ok_and(|text| text == "hello")
+    });
+}
+
+#[test]
+fn it_can_go_into_any_place_in_the_tree() {
+    let stage = Stage::new();
+    let projects = stage.make("/", "projects", None);
+    let plans = stage.home.join("plans");
+    fs::create_dir(&plans).unwrap();
+    fs::write(plans.join("a.txt"), "a").unwrap();
+    let brought = stage
+        .engine
+        .bring(&plans, Some(&projects.r#ref.node))
+        .unwrap();
+    assert_eq!(
+        (brought.place.as_str(), brought.mine),
+        ("/projects/plans", false)
+    );
+    stage.until("on the server", |_| {
+        stage.text("/projects/plans/a.txt").is_some()
+    });
+}
+
+#[test]
+fn what_is_always_synced_stands_in_a_folder_of_its_name() {
+    let stage = Stage::new();
+    let mut both: Vec<NodeId> = vec![];
+    for within in ["sketches", "archive"] {
+        stage.make("/", within, None);
+        let api = stage.make(&format!("/{within}"), "api", None);
+        stage.make(&format!("/{within}/api"), "from.txt", Some(within));
+        both.push(api.r#ref.node);
+    }
+    // Something of theirs has the plain name already.
+    fs::create_dir_all(stage.root.join("api")).unwrap();
+    fs::write(stage.root.join("api/mine.txt"), "mine").unwrap();
+    for node in &both {
+        stage.engine.always(node, true).unwrap();
+    }
+    stage.arrange();
+    let (one, two) = (
+        stage.root.join("api (sketches)"),
+        stage.root.join("api (archive)"),
+    );
+    stage.until("on the disk", |_| {
+        [(&one, "sketches"), (&two, "archive")]
+            .iter()
+            .all(|(folder, text)| {
+                fs::read_to_string(folder.join("from.txt")).is_ok_and(|it| it == *text)
+            })
+    });
+    stage.in_step();
+    // Once is enough.
+    stage.arrange();
+    assert_eq!(
+        names(&stage.root),
+        ["api", "api (archive)", "api (sketches)"]
+    );
+    assert_eq!(names(&stage.root.join("api")), ["mine.txt"]);
+}
+
+/// Switching "Always sync" off takes files from the disk, so this is where one could be lost.
+#[test]
+fn what_leaves_this_computer_is_only_what_the_server_has() {
+    let stage = Stage::new();
+    let api = stage.make("/", "api", None);
+    stage.make("/api", "plan.txt", Some("the plan"));
+    stage.engine.always(&api.r#ref.node, true).unwrap();
+    stage.arrange();
+    let folder = stage.root.join("api");
+    stage.until("on the disk", |_| folder.join("plan.txt").exists());
+    stage.in_step();
+
+    // One is saved right before, and one the server never gets.
+    fs::write(folder.join("last words.txt"), "a moment ago").unwrap();
+    std::os::unix::fs::symlink("/etc/hosts", folder.join("hosts")).unwrap();
+    stage.engine.always(&api.r#ref.node, false).unwrap();
+    stage.arrange();
+    let away = |now: &Status| matches!(now.folders[0].state, FolderState::PutAway { .. });
+    let now = stage.until("put away", away);
+    assert_eq!(names(&folder), ["hosts"]);
+    assert_eq!(stage.text("/api/plan.txt").as_deref(), Some("the plan"));
+    assert_eq!(
+        stage.text("/api/last words.txt").as_deref(),
+        Some("a moment ago")
+    );
+
+    // The tray says that something stayed, and it is still there after that was read.
+    let need = tray(&now, None, Some(&stage.home)).needs.remove(0);
+    assert!(need.why.contains("stayed in ~/node.black/api"), "{need:?}");
+    let_go(&stage.engine, now.folders[0].id).unwrap();
+    stage.arrange();
+    assert_eq!(names(&stage.root), ["api"]);
+    assert_eq!(names(&folder), ["hosts"]);
+    assert!(stage.engine.status().unwrap().folders.is_empty());
+}
+
+/// The one that matters: nothing goes anywhere, and nothing comes back by itself.
+#[test]
+fn a_folder_that_is_let_go_stays_as_it_is() {
+    let stage = Stage::new();
+    let photos = stage.home.join("photos");
+    fs::create_dir(&photos).unwrap();
+    fs::write(photos.join("a.txt"), "a").unwrap();
+    let brought = stage.engine.bring(&photos, None).unwrap();
+    let there = format!("{}/a.txt", brought.place);
+    stage.until("on the server", |_| stage.text(&there).is_some());
+    let folder = stage.in_step().folders[0].id;
+
+    let_go(&stage.engine, folder).unwrap();
+    stage.arrange();
+    assert_eq!(names(&photos), ["a.txt"]);
+    assert_eq!(names(&stage.root), [""; 0]);
+    assert!(stage.engine.status().unwrap().folders.is_empty());
+    assert!(stage.engine.chosen().unwrap().is_empty());
+
+    // Neither side hears of the other any more.
+    fs::remove_file(photos.join("a.txt")).unwrap();
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(stage.text(&there).as_deref(), Some("a"));
+}
+
+#[test]
+fn a_folder_that_was_moved_removes_nothing_and_can_be_found_again() {
+    let stage = Stage::new();
+    let photos = stage.home.join("photos");
+    fs::create_dir(&photos).unwrap();
+    for n in 0..5 {
+        fs::write(photos.join(format!("{n}.txt")), "here").unwrap();
+    }
+    let brought = stage.engine.bring(&photos, None).unwrap();
+    let first = format!("{}/0.txt", brought.place);
+    stage.until("on the server", |_| stage.text(&first).is_some());
+    let folder = stage.in_step().folders[0].id;
+
+    let elsewhere = stage.home.join("old photos");
+    fs::rename(&photos, &elsewhere).unwrap();
+    stage.device.look_now(folder);
+    let now = stage.until("away", |now| {
+        now.folders[0].state == FolderState::Away(Away::Missing)
+    });
+    let shown = tray(&now, None, Some(&stage.home));
+    assert_eq!(shown.glance, Glance::Stuck);
+    assert!(
+        shown.needs[0]
+            .why
+            .contains("Nothing was removed on the server.")
+    );
+    let listed = stage.ask("list", json!({ "ref": brought.place })).unwrap();
+    assert_eq!(listed["items"].as_array().unwrap().len(), 5);
+
+    stage.engine.moved(folder, &elsewhere).unwrap();
+    fs::write(elsewhere.join("0.txt"), "found").unwrap();
+    stage.until("in step again", |_| {
+        stage.text(&first).as_deref() == Some("found")
+    });
+    stage.in_step();
+}
+
+#[test]
+fn what_changed_last_is_about_what_is_kept_here() {
+    let stage = Stage::new();
+    let plans = stage.make("/", "plans", None);
+    stage.make("/", "elsewhere.md", Some("one"));
+    stage.engine.always(&plans.r#ref.node, true).unwrap();
+    stage.make("/plans", "launch.md", Some("one"));
+    // The server is asked at most every fifteen seconds.
+    let now = stage.until("told", |now| {
+        now.lately.iter().any(|one| one.name == "launch.md")
+    });
+    let launch = now
+        .lately
+        .iter()
+        .find(|one| one.name == "launch.md")
+        .unwrap();
+    assert_eq!((launch.did.as_str(), &launch.who), ("added it", &None));
+    assert!(
+        !now.lately.iter().any(|one| one.name == "elsewhere.md"),
+        "{:?}",
+        now.lately
+    );
+}

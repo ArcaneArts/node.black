@@ -11,12 +11,18 @@ publish.workspace = true
 [dependencies]
 nbk-core = { path = "../../crates/nbk-core" }
 nbk-driver = { path = "../../crates/nbk-driver" }
+nbk-sync = { path = "../../crates/nbk-sync" }
 serde.workspace = true
 serde_json.workspace = true
 url = "2.5.8"
 
 [dev-dependencies]
+nbk-files = { path = "../../drivers/files" }
+nbk-store = { path = "../../crates/nbk-store" }
+nbk-tree = { path = "../../crates/nbk-tree" }
+nbk-users = { path = "../../drivers/users" }
 tempfile = "3.27.0"
+tokio = { version = "1.55.0", features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true
