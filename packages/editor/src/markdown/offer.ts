@@ -5,6 +5,7 @@ import { autocompletion, closeCompletion, type Completion, CompletionContext, ty
 import { type EditorState, type Extension, Prec, type TransactionSpec } from '@codemirror/state';
 import { type EditorView, keymap } from '@codemirror/view';
 import { addFiles } from './clip.ts';
+import { insertBlock } from './blocks.ts';
 import { type Command, type CommandName, COMMANDS } from './commands.ts';
 import { type Found, hosts } from './hosts.ts';
 import { linkTo, literal } from './inline.ts';
@@ -13,7 +14,7 @@ import { exact } from './settle.ts';
 import { focusTable } from './table.ts';
 
 interface Thing {
-  name: CommandName | 'picture' | 'link';
+  name: CommandName | 'picture' | 'link' | 'embed';
   label: string;
   /** Other words somebody may type for it. */
   also: string;
@@ -34,6 +35,7 @@ export const THINGS: Thing[] = [
   { name: 'table', label: 'Table', also: 'grid rows columns' },
   { name: 'picture', label: 'Picture', also: 'image photo file upload' },
   { name: 'link', label: 'Link to something', also: 'file folder node page embed mention' },
+  { name: 'embed', label: 'Show something here', also: 'embed node table page view card calendar' },
   { name: 'quote', label: 'Quote', also: 'blockquote', keys: '\u2318\u21e7.' },
   { name: 'codeBlock', label: 'Code', also: 'block source program', keys: '\u2318\u2325C' },
   { name: 'rule', label: 'Line', also: 'divider rule separator horizontal' },
@@ -65,7 +67,7 @@ function things(context: CompletionContext): CompletionResult | null {
   const query = found.text.slice(found.text.indexOf('/') + 1);
   if (query.startsWith(' ')) return null;
   const all = context.state.facet(hosts);
-  const options = THINGS.filter((thing) => (thing.name !== 'picture' || all.add) && (thing.name !== 'link' || all.find) && fits(thing, query)).map((thing): Completion => ({
+  const options = THINGS.filter((thing) => (thing.name !== 'picture' || all.add) && (thing.name !== 'link' || all.find) && (thing.name !== 'embed' || (all.find && all.card)) && fits(thing, query)).map((thing): Completion => ({
     label: thing.label,
     ...(thing.keys ? { detail: keys(thing.keys) } : {}),
     apply: (view, _completion, start, end) => put(view, thing.name, start, end),
@@ -75,7 +77,10 @@ function things(context: CompletionContext): CompletionResult | null {
 
 function put(view: EditorView, name: Thing['name'], from: number, to: number): void {
   const { state } = view;
-  if (name === 'link') return view.dispatch({ changes: { from, to, insert: '[[' }, selection: { anchor: from + 2 }, userEvent: 'input.type', annotations: exact.of(true) });
+  if (name === 'link' || name === 'embed') {
+    const insert = name === 'link' ? '[[' : '![[';
+    return view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input.type', annotations: exact.of(true) });
+  }
   if (name === 'picture') {
     view.dispatch({ changes: { from, to }, annotations: exact.of(true), userEvent: 'input' });
     return pickPicture(view);
@@ -86,8 +91,7 @@ function put(view: EditorView, name: Thing['name'], from: number, to: number): v
 
 /** Into the first cell of a table that was just made. */
 export function enterTable(view: EditorView): void {
-  const { head } = view.state.selection.main;
-  requestAnimationFrame(() => focusTable(view, head, 'first'));
+  focusTable(view, view.state.selection.main.head, 'first');
 }
 
 /** Asks for a picture from this device. */
@@ -100,22 +104,24 @@ export function pickPicture(view: EditorView): void {
   pick.click();
 }
 
-/** What somebody is looking for, after "[[" or "@". */
-function asking(context: CompletionContext): { from: number; query: string; want: 'anything' | 'people' } | null {
+/** What somebody is looking for, after "[[" or "@". After "![[" it is shown here,
+ * and not only linked to. */
+function asking(context: CompletionContext): { from: number; query: string; want: 'anything' | 'people'; embed: boolean } | null {
   if (!inWords(context)) return null;
   const named = context.matchBefore(/\[\[[^\]\n]{0,60}$/);
   const found = named ?? context.matchBefore(/(?:^|[\s(])@[\p{L}\d.-]{0,40}$/u);
   if (!found) return null;
-  const from = named ? found.from + found.text.lastIndexOf('[[') : found.from + found.text.indexOf('@');
-  return { from, query: context.state.sliceDoc(from + (named ? 2 : 1), context.pos), want: named ? 'anything' : 'people' };
+  const start = named ? found.from + found.text.lastIndexOf('[[') : found.from + found.text.indexOf('@');
+  const embed = named !== null && context.state.facet(hosts).card !== undefined && context.state.sliceDoc(Math.max(0, start - 1), start) === '!';
+  return { from: embed ? start - 1 : start, query: context.state.sliceDoc(start + (named ? 2 : 1), context.pos), want: named ? 'anything' : 'people', embed };
 }
 
 async function links(context: CompletionContext): Promise<CompletionResult | null> {
   const { find, suggest } = context.state.facet(hosts);
   const asked = asking(context);
   if (!find || !asked || (asked.want === 'people' && suggest?.['@'])) return null;
-  const { from, query, want } = asked;
-  const all = await find(query, want);
+  const { from, query, want, embed } = asked;
+  const all = (await find(query, want)).filter((one) => !embed || !one.person);
   if (context.aborted) return null;
   // Somebody typed on meanwhile. CodeMirror asks again after an answer that does
   // not fit any more, and after none it waits for the next key.
@@ -123,24 +129,25 @@ async function links(context: CompletionContext): Promise<CompletionResult | nul
   const options = all.slice(0, 12).map((one): Completion => ({
     label: one.name,
     ...(one.about ? { detail: one.about } : {}),
-    apply: (view, _completion, start, end) => choose(view, one, start, end),
+    apply: (view, _completion, start, end) => choose(view, one, start, end, embed),
   }));
   return { from, options, filter: false };
 }
 
 /** Puts in the link, right away or once what it leads to is there. */
-function choose(view: EditorView, one: Found, from: number, to: number): void {
-  if (!one.make) return view.dispatch(linked(view.state, one, from, to));
+function choose(view: EditorView, one: Found, from: number, to: number, embed: boolean): void {
+  if (!one.make) return view.dispatch(embed ? shownHere(view.state, one, from, to) : linked(view.state, one, from, to));
   const typed = view.state.sliceDoc(from, to);
   closeCompletion(view);
-  void one.make().then((made) => made && later(view, made, from, to, typed));
+  void one.make().then((made) => made && later(view, made, from, to, typed, embed));
 }
 
 /** Puts in a link that took a moment. Whatever was typed meanwhile stays where it
  * is, after the link. */
-function later(view: EditorView, one: Found, from: number, to: number, typed: string): void {
+function later(view: EditorView, one: Found, from: number, to: number, typed: string, embed: boolean): void {
   const now = view.state;
   if (now.sliceDoc(from, to) !== typed) return;
+  if (embed) return view.dispatch(shownHere(now, one, from, to));
   const spec = linked(now, one, from, to);
   if (now.selection.main.head === to) return view.dispatch(spec);
   const changes = now.changes(spec.changes ?? []);
@@ -149,13 +156,22 @@ function later(view: EditorView, one: Found, from: number, to: number, typed: st
   startCompletion(view);
 }
 
-function linked(state: EditorState, { address, name, person }: Found, from: number, to: number): TransactionSpec {
+/** A link in place of some letters, with one space after it. */
+export function linked(state: EditorState, { address, name, person }: Found, from: number, to: number): TransactionSpec {
   const { open, close } = linkTo(address);
   // One space after it, and the cursor behind that. A line that ends here is no
   // space: going past it would be the next line.
   const spaced = /^[ \t]/.test(state.sliceDoc(to, to + 1));
   const insert = `${open}${person ? '@' : ''}${literal(name)}${close}${spaced ? '' : ' '}`;
   return { changes: { from, to, insert }, selection: { anchor: from + insert.length + (spaced ? 1 : 0) }, annotations: exact.of(true), userEvent: 'input.complete', scrollIntoView: true };
+}
+
+/** The thing itself in place of some letters, in a paragraph of its own. */
+export function shownHere(state: EditorState, { address, name }: Pick<Found, 'address' | 'name'>, from: number, to: number): TransactionSpec {
+  const { open, close } = linkTo(address);
+  // The space before it was for a word that is not coming.
+  const before = state.sliceDoc(describe(state, state.doc.lineAt(from)).start, from);
+  return { ...then(state, { from: from - (before.length - before.trimEnd().length), to }, (now) => insertBlock(now, `!${open}${literal(name)}${close}`)), userEvent: 'input.complete' };
 }
 
 /** Somebody who types fast presses Enter before the menu has caught up. */
@@ -175,16 +191,17 @@ function early(view: EditorView): boolean {
   const asked = asking(context);
   const { find } = state.facet(hosts);
   if (!asked || !find) return false;
-  const { from, query, want } = asked;
+  const { from, query, want, embed } = asked;
   const to = state.selection.main.head;
   const typed = state.sliceDoc(from, to);
-  void find(query, want).then(async ([first]) => {
+  void find(query, want).then(async (all) => {
+    const first = all.find((one) => !embed || !one.person);
     const now = view.state;
     if (now.sliceDoc(from, to) !== typed) return;
     if (!first) return void (now.doc === state.doc && view.dispatch(COMMANDS.enter(now) ?? {}));
     closeCompletion(view);
     const made = first.make ? await first.make() : first;
-    if (made) later(view, made, from, to, typed);
+    if (made) later(view, made, from, to, typed, embed);
   });
   return true;
 }

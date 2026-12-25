@@ -691,7 +691,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = find1(ref);
       if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
       else need(ref, 'read');
-      return { rev: node.rev, quota: node.quota, servers: node.parent === null ? allowed : [], own: node.settings };
+      return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
