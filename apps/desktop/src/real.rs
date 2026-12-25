@@ -3,7 +3,7 @@
 use crate::engine::*;
 use crate::notice::filled;
 use crate::places::Chosen;
-use nbk_core::op::{Activity, Answer, GetMe, GetNoticeSettings, Kinds, Op};
+use nbk_core::op::{Activity, Answer, GetMe, GetNoticeSettings, Op};
 use nbk_core::{Entry, Error, NodeId, NoticeSettings, Request, Target, Time};
 use nbk_sync::{Connect, Decision, Device, Ran, Way};
 use std::collections::HashSet;
@@ -316,10 +316,6 @@ impl Engine for Real {
 
     fn bring(&self, folder: &Path, into: Option<&NodeId>) -> Result<Brought, Error> {
         let it = &self.0;
-        // A device learns what kinds of node there are when it first looks around. Before that it
-        // takes a new folder for something that holds nothing, makes it, and refuses to connect it.
-        // Asking teaches it at once. The first thing somebody does here may well be this.
-        it.ask(Kinds {})?;
         let mine = into.is_none();
         let into: Target = match into {
             Some(into) => into.clone().into(),
@@ -441,7 +437,10 @@ mod tests {
         fn open(&self, _: Read) -> nbk_core::Result<(Contents, Bytes)> {
             nobody()
         }
-        fn watch(&self, _: Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>> {
+        fn watch(
+            &self,
+            _: Watch,
+        ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
             nobody()
         }
     }

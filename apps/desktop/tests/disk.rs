@@ -36,11 +36,17 @@ impl Server for Near {
     fn open(&self, read: Read) -> nbk_core::Result<(Contents, Bytes)> {
         self.run.block_on(self.tree.open(&self.who, read))
     }
-    fn watch(&self, watch: Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(
+        &self,
+        watch: Watch,
+    ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         let mut events = self.run.block_on(self.tree.watch(&self.who, watch))?;
         let run = self.run.clone();
         Ok(Box::new(std::iter::from_fn(move || {
-            run.block_on(events.next())
+            // Now and then it says that nothing happened, like the real one.
+            let next = async { tokio::time::timeout(Duration::from_secs(1), events.next()).await };
+            run.block_on(next)
+                .map_or(Some(None), |event| event.map(Some))
         })))
     }
 }
