@@ -630,6 +630,19 @@ async fn somebody_is_let_in_with_the_key_they_left() {
 }
 
 #[tokio::test]
+async fn whoever_opens_it_with_its_file_asks_nobody() {
+    let rig = sealed().await;
+    let opened = json!({ "key": OTHER, "gen": 1, "box": "box of dana" });
+    rig.act_as("dana", Level::Read, "knock", None, opened)
+        .await
+        .unwrap();
+    assert!(rig.told("sam").is_empty());
+    let said = rig.activity().join("\n");
+    assert!(said.contains("opened it with its file"), "{said}");
+    assert!(!said.contains("asked to be let in"), "{said}");
+}
+
+#[tokio::test]
 async fn after_the_key_was_changed_nothing_is_saved_with_the_old_one() {
     let rig = sealed().await;
     for user in ["dana", "lee"] {

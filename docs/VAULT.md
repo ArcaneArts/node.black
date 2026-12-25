@@ -111,6 +111,7 @@ These are attacks by whoever controls the server, not by somebody who only reads
 | --- | --- |
 | Put its own key in the place of a new person's | Whoever lets them in sees a short code of that key, and can compare it with what the person sees |
 | Swap the key of somebody who is in already | Everybody's key is written down inside the vault, encrypted. A different one shows as a new key that has to be let in again. |
+| Say that somebody was let in who was not. Whoever has Read can try that for themselves as well | They get no key. A new vault key goes to the people in that list and to nobody else. |
 | Give out a vault key of its own | A new key has to prove that whoever made it had the one before. A browser that has seen the vault remembers which key that was. |
 | Swap two entries, or put one into another vault | It does not open, because each is bound to its place |
 | Say that somebody still has access | They are not shut out of what is written later. Nothing can notice that. |

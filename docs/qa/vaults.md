@@ -2,7 +2,7 @@
 
 Start with `nbk demo --reset`. It has two: `Team` in `launch`, with sign-ins and a note, and `Booking service` in `booking`, with variables only. The demo never asks twice who somebody is (A162), so where it says "show who you are", press "It is me". To see the real question, use a server of your own at `http://localhost:4747`: passkeys belong to a name, and `127.0.0.1` is none.
 
-VAULT-1 to VAULT-17 were done on 25 December by [a script that moves a browser](../../apps/web/tools/check-vault.ts), in the engines of Chrome and Safari, on made-up data. VAULT-20 to VAULT-28 are what [another one](../../apps/web/tools/check-server-vault.ts) does on a real server with three people. VAULT-30 and VAULT-31 were tried in a simulator of an iPhone with iOS 27, and not on Android. [VAULT.md](../VAULT.md) says how it works.
+VAULT-1 to VAULT-17 were done on 25 December by [a script that moves a browser](../../apps/web/tools/check-vault.ts), in the engines of Chrome and Safari, on made-up data. VAULT-20 to VAULT-28 are what [another one](../../apps/web/tools/check-server-vault.ts) does on a real server with four people. VAULT-30 and VAULT-31 were tried in a simulator of an iPhone with iOS 27, and not on Android. [VAULT.md](../VAULT.md) says how it works.
 
 ## Every day
 

@@ -93,7 +93,7 @@ const codeIn = async (page: Page, words: RegExp) => /[0-9A-Z]{4}-[0-9A-Z]{4}/.ex
 /** What is in a vault that the server can read. */
 const OPEN = ['Lantern store', 'wick-and-oil-3'];
 /** What nobody but the people may ever read. */
-const WORDS = ['Plover sanctuary', 'egg-basket-1', 'egg-basket-2', 'warden@plover.example'];
+const WORDS = ['Plover sanctuary', 'egg-basket-1', 'egg-basket-2', 'warden@plover.example', 'egg-basket-4'];
 function files(at: string): string[] {
   return readdirSync(at).flatMap((name) => { const path = join(at, name); return statSync(path).isDirectory() ? files(path) : [path]; });
 }
@@ -201,7 +201,7 @@ try {
     await dana.page.getByRole('button', { name: 'Show Password' }).click();
     await dana.page.getByText(WORDS[1]!).waitFor();
   });
-  type Opened = { reply: { keys: { gen: number; holders: { user: string; gen: number | null }[] }; entries: { show: string }[] } };
+  type Opened = { reply: { keys: { gen: number; me: { key: string } | null; holders: { user: string; gen: number | null }[] }; entries: { show: string }[] } };
   const asSam = () => run<Opened>(me, 'call', { ref, action: 'open', input: {} });
   await step('somebody who loses access is shut out of what comes next', me, async () => {
     await run(me, 'unshare', { ref, user: dana.id });
@@ -279,6 +279,7 @@ try {
     must(/Lee/.test(says) && /Dana/.test(says), `it does not name them: ${says}`);
     await me.keyboard.press('Escape');
   });
+  const crown = new URL(me.url()).pathname;
   await step('nothing stays in a browser, of an ordinary vault either', me, async () => {
     await run(me, 'create', { in: '/', name: 'Pantry', kind: 'vault', input: { within: 60 } });
     await me.goto(`${origin}/at/Pantry`);
@@ -296,10 +297,32 @@ try {
     await me.waitForTimeout(500);
     for (const [page, whose] of [[me, 'Sam'], [dana.page, 'Dana'], [lee.page, 'Lee'], [other, 'the other device']] as const) await nothingStays(page, whose);
   });
+  const mika = await invite('Mika', 'read');
+  await step('a box that somebody made up for themselves brings them no key', me, async () => {
+    await mika.page.goto(`${origin}${crown}`);
+    await see(mika.page, 'Somebody has to let you in', () => withApp(mika.page, mika.secret));
+    const theirs = async () => (await run<Opened>(mika.page, 'call', { ref, action: 'open', input: {} })).reply.keys;
+    const { key } = (await theirs()).me!;
+    await run(mika.page, 'call', { ref, action: 'knock', input: { key, gen: 2, box: btoa('let me in') } });
+    must((await theirs()).holders.some((one) => one.user === mika.id && one.gen === 2), 'the server did not take the box, so this tries nothing');
+    // Somebody else goes, so there is a new key with the next change.
+    await run(me, 'unshare', { ref, user: lee.id });
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    await row(me, WORDS[0]!).click();
+    await me.getByRole('button', { name: 'Change', exact: true }).click();
+    await dialog(me).getByRole('textbox', { name: 'Password' }).fill(WORDS[4]!);
+    await dialog(me).getByRole('button', { name: 'Save' }).click();
+    await me.getByText(`${WORDS[0]} changed`).waitFor();
+    const { keys } = (await asSam()).reply;
+    must(keys.gen === 3, `the key is still generation ${keys.gen}`);
+    must(!keys.holders.some((one) => one.user === mika.id && one.gen === 3), 'Mika got the new key');
+    nothingInTheOpen();
+  });
   await step('a script and an AI get nothing', me, async () => {
     for (const kind of ['ai', 'key']) {
       const { key } = await run<{ key: string }>(me, 'connect', { name: kind, kind, level: 'admin' });
-      for (const [action, input] of [['open', {}], ['export', {}], ['write', { gen: 2, entries: [] }]] as const) {
+      for (const [action, input] of [['open', {}], ['export', {}], ['write', { gen: 3, entries: [] }]] as const) {
         const got = await fetch(`${there.protocol}//127.0.0.1:${there.port}/v1/call`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ ref, action, input }) });
         const text = await got.text();
         must(!got.ok && text.includes('prove') && !text.includes('v1.'), `${kind} gets ${text} for ${action}`);
