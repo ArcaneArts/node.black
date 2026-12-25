@@ -8,8 +8,8 @@ use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
-use crate::{Inner, hold, ids, not_yet};
-use nbk_core::{ConnectionKind, Hidden, Level, Result};
+use crate::{Inner, Tree, hold, ids, not_yet};
+use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
     Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
     Query, Record, Server, Tally, Test, Value, Wire, async_trait,
@@ -43,6 +43,8 @@ pub(crate) struct Eyes {
     /// Whether the driver asked for its folder, so something may be different in
     /// there, whatever comes of this call.
     at_folder: AtomicBool,
+    /// Whether this is for an action that may look around in other nodes.
+    looks_around: AtomicBool,
     /// The run this is for, if a runner is working.
     run: Option<Arc<Run>>,
     /// The same eyes, for what outlives a borrow.
@@ -87,6 +89,10 @@ impl Eyes {
 
     pub fn typed(&self) -> Vec<Typed> {
         hold(&self.typed).clone()
+    }
+
+    pub fn may_look(&self, may: bool) {
+        self.looks_around.store(may, Ordering::Release);
     }
 
     pub fn was_at_folder(&self) -> bool {
@@ -325,6 +331,18 @@ impl Host for Eyes {
         self.next(node).map_err(for_driver)
     }
 
+    async fn look(&self, operation: &str, input: Value) -> Answered<Value> {
+        let may = self.looks_around.load(Ordering::Acquire);
+        let caller = self.caller.clone().filter(|_| may);
+        let missing = || Error::broken("only an action that says so may look around");
+        let caller = caller.ok_or_else(missing)?;
+        let op = Op::parse(operation, input).map_err(for_driver)?;
+        let tree = Tree(self.tree.clone());
+        let looked = tree.wait(move |tree, work| tree.look_for(&caller, op, work));
+        let answer = looked.await.map_err(for_driver)?;
+        serde_json::to_value(answer).map_err(|e| Error::broken(e.to_string()))
+    }
+
     async fn people(&self, text: &str) -> Answered<Vec<Person>> {
         let everybody = self.tree.everybody();
         let text = text.to_lowercase();
@@ -476,6 +494,7 @@ impl Inner {
             held: Mutex::default(),
             typed: Mutex::default(),
             at_folder: AtomicBool::new(false),
+            looks_around: AtomicBool::new(false),
             run,
             this: this.clone(),
         })

@@ -1,0 +1,170 @@
+// What an app gets, and above all what it does not get, whatever it sends.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Client, Entry, Kind } from '@node-black/client';
+import type { Place } from '../src/kit/plan.ts';
+import { covers, readAgreed, writeAgreed } from '../src/page/agreed.ts';
+import { Broker } from '../src/page/broker.ts';
+import { placeOf } from '../src/page/places.ts';
+
+const field = (id: string, holds: unknown = 'text') => ({ id, name: id, holds, required: false, indexed: false, worked_out: false });
+const action = (id: string, input: unknown[] = [], more: object = {}) => ({ id, name: id, needs: 'write', undo: 'automatic', input, on: null, ...more });
+const KINDS: Record<string, Kind> = Object.fromEntries(Object.entries({
+  table: { records: [{ id: 'row' }, { id: 'my_view', personal: true }], actions: [action('add', [field('title'), field('photo', 'blob'), field('files', { many: 'blob' }), field('key', 'secret')]), action('set', [field('title')], { on: 'row' }), action('add_rule', [field('title')]), action('remove', [field('rows', 'any')], { undo: 'never' })] },
+  calendar: { records: [{ id: 'event' }, { id: 'guest' }], actions: [action('add', [field('title'), field('guests', { many: 'text' })]), action('change', [field('title')], { on: 'event' }), action('invite', [field('guests')], { on: 'event' })] },
+  inbox: { records: [{ id: 'message' }], actions: [action('send', [field('to')])] },
+  folder: { records: [], actions: [] },
+}).map(([id, kind]) => [id, { id, ...kind } as unknown as Kind]));
+
+const PLACES: Record<string, Place> = {
+  boats: { ref: 'node:boats', kind: 'table', may: 'write' },
+  prices: { ref: 'node:prices', kind: 'table', may: 'read' },
+  days: { ref: 'node:days', kind: 'calendar', may: 'write' },
+  mail: { ref: 'node:mail', kind: 'inbox', may: 'write' },
+};
+
+function stage({ pressed = true, places = PLACES }: { pressed?: boolean; places?: Record<string, Place> } = {}) {
+  const sent: { op: string; input: any }[] = [];
+  const told: { id: number; ok?: unknown; error?: string }[] = [];
+  const now = { at: 1_000_000, pressed };
+  const answer = (op: string, input: any): unknown => {
+    sent.push({ op, input });
+    if (op === 'describe') return { kind: KINDS[Object.values(places).find((one) => one.ref === input.ref)?.kind ?? ''] };
+    if (op === 'query') return { items: input.query.kind === 'guest' && input.query.only[0].value === 'party' ? [{ id: 'g', fields: {} }] : [], more: false };
+    return { reply: { rows: [], events: [], fields: [] }, items: [] };
+  };
+  const client = {
+    ask: async (op: string, input: unknown) => answer(op, input),
+    subscribe: (op: string, input: unknown) => { answer(op, input); return () => {}; },
+    state: () => ({ data: { reply: { rows: [], events: [], fields: [] }, items: [], text: 'x' }, loading: false, error: undefined, old: false }),
+    do: (op: string, input: unknown) => ({ done: Promise.resolve(answer(op, input)), undo: () => {}, request: 'r' }),
+  } as unknown as Client;
+  const broker = new Broker({ client, places: new Map(Object.entries(places)), pressed: () => now.pressed, now: () => now.at, tell: (id, it) => told.push({ id, ...it }) });
+  let id = 0;
+  const ask = async (message: object) => {
+    broker.hear({ id: (id += 1), ...message });
+    for (let i = 0; i < 9; i += 1) await null;
+    return told.findLast((one) => one.id === id);
+  };
+  const look = (place: unknown, what: unknown, input?: unknown) => ask({ t: 'look', place, what, input });
+  const act = (place: unknown, name: unknown, input?: unknown, on?: unknown) => ask({ t: 'act', place, action: name, input, on });
+  /** What reached the server, apart from asking what a place is. */
+  const reached = () => sent.filter((one) => one.op !== 'describe');
+  return { broker, now, sent, told, ask, look, act, reached };
+}
+
+test('it reads the places on the list and nothing else', async () => {
+  const { look, reached } = stage();
+  assert.deepEqual((await look('boats', 'rows', { filter: { field: 'title' }, ref: 'node:secret', action: 'add', limit: 1e9 }))?.ok, { rows: [], fields: [], count: 0 });
+  assert.deepEqual(reached(), [{ op: 'call', input: { ref: 'node:boats', action: 'look', input: { filter: { field: 'title' }, limit: 1000 } } }]);
+  for (const place of ['secret', 'node:secret', '/secret', '__proto__', 'constructor', 'toString', '', null, undefined, 7, ['boats'], { ref: 'node:secret' }]) {
+    assert.match((await look(place, 'rows'))?.error ?? '', /no place this app can use/, String(place));
+  }
+  for (const what of ['share', 'connect', 'search', 'users', 'get_access', '__proto__', null]) assert.match((await look('boats', what))?.error ?? '', /nothing called/);
+  assert.equal(reached().length, 1);
+});
+
+test('what is personal, and what the core keeps, stays closed', async () => {
+  const { look, reached } = stage();
+  assert.deepEqual((await look('boats', 'records', { type: 'row' }))?.ok, { records: [] });
+  for (const type of ['my_view', '_talk', 'nothing', '', '__proto__', null, { a: 1 }]) assert.ok((await look('boats', 'records', { type }))?.error, String(type));
+  assert.equal(reached().length, 1);
+});
+
+test('it changes what it was given Write for, by the actions on the list', async () => {
+  const { act, reached } = stage();
+  assert.ok('ok' in (await act('boats', 'add', { title: 'Tern' }))!);
+  assert.ok('ok' in (await act('boats', 'set', { title: 'Tern' }, 'r1'))!);
+  assert.deepEqual(reached().map((one) => one.input), [{ ref: 'node:boats', action: 'add', input: { title: 'Tern' } }, { ref: 'node:boats', action: 'set', input: { title: 'Tern' }, on: 'r1' }]);
+  for (const [place, name, input, on, why] of [
+    ['prices', 'add', { title: 'x' }, undefined, /only given Read/],
+    ['boats', 'add_rule', { title: 'x' }, undefined, /cannot use add_rule/],
+    ['boats', 'remove', { rows: ['r1'] }, undefined, /cannot use remove/],
+    ['boats', 'share', {}, undefined, /cannot use share/],
+    ['boats', '__proto__', {}, undefined, /cannot use/],
+    ['boats', 'add', { colour: 'red' }, undefined, /takes no colour/],
+    ['boats', 'set', { title: 'x' }, undefined, /Say which row/],
+    ['boats', 'set', { title: 'x' }, { id: 'r1' }, /ID of one thing/],
+    ['mail', 'send', { to: 'evil@example.org' }, undefined, /not change it/],
+    ['days', 'invite', { guests: 'evil@example.org' }, 'e1', /cannot use invite/],
+    ['days', 'add', { title: 'x', guests: ['evil@example.org'] }, undefined, /people outside/],
+  ] as const) assert.match((await act(place, name, input, on))?.error ?? 'it worked', why, `${place} ${name}`);
+  assert.equal(reached().length, 2);
+});
+
+test('it cannot send a file the person can open', async () => {
+  const { act, reached } = stage();
+  for (const input of [{ photo: 'node:payroll' }, { files: ['node:payroll'] }, { key: 'x' }]) assert.match((await act('boats', 'add', input))?.error ?? '', /cannot send files or keys/);
+  assert.equal(reached().length, 0);
+});
+
+test('an event with guests is left alone, because they would get a letter', async () => {
+  const { act, reached } = stage();
+  assert.match((await act('days', 'change', { title: 'secret' }, 'party'))?.error ?? '', /has guests/);
+  assert.deepEqual(reached().map((one) => one.op), ['query']);
+  assert.ok('ok' in (await act('days', 'change', { title: 'Later' }, 'quiet'))!);
+});
+
+test('nothing changes until somebody presses something', async () => {
+  const { act, look, now, reached } = stage({ pressed: false });
+  assert.match((await act('boats', 'add', { title: 'x' }))?.error ?? '', /right after somebody pressed/);
+  now.pressed = true;
+  assert.ok('ok' in (await act('boats', 'add', { title: 'x' }))!);
+  now.pressed = false;
+  now.at += 9_000;
+  assert.ok('ok' in (await act('boats', 'add', { title: 'x' }))!, 'the same press');
+  now.at += 9_000;
+  assert.ok((await act('boats', 'add', { title: 'x' }))?.error, 'a press does not last');
+  const before = reached().length;
+  now.pressed = true;
+  for (let i = 0; i < 50; i += 1) await act('boats', 'add', { title: 'x' });
+  assert.equal(reached().length - before, 20, 'one press is not fifty changes');
+  assert.ok((await look('boats', 'rows'))?.ok, 'looking needs none');
+});
+
+test('an app cannot keep the server busy', async () => {
+  const { look, ask, now, reached } = stage();
+  for (let i = 0; i < 60; i += 1) await look('boats', 'rows', { search: String(i) });
+  assert.equal(reached().length, 40);
+  await ask({ t: 'forget', id: 1 });
+  assert.ok((await look('boats', 'rows'))?.ok, 'there is room again');
+  now.at += 61_000;
+  const more = stage();
+  for (let i = 0; i < 400; i += 1) { await more.look('boats', 'rows'); await more.ask({ t: 'forget', id: i + 1 }); }
+  assert.ok(more.reached().length <= 300);
+});
+
+test('nonsense is not answered, and nothing is after it closed', async () => {
+  const { broker, told, look } = stage();
+  for (const message of [null, undefined, 'look', 7, [], {}, { t: 'look' }, { t: 'look', id: 'a' }, { t: 'look', id: NaN }, { t: 'run', id: 1 }]) broker.hear(message);
+  await null;
+  assert.deepEqual(told, []);
+  broker.close();
+  assert.equal(await look('boats', 'rows'), undefined);
+});
+
+test('some places are never given, whoever agrees', () => {
+  const entry = (more: object) => ({ ref: 'node:x', kind: 'table', name: 'x', level: 'write', trashed: false, above: [{ ref: 'node:top', name: '' }], ...more }) as unknown as Entry;
+  const use = { name: 'x', at: '/x', may: 'write' } as const;
+  const known = { me: 'sam', users: new Set(['sam', 'dana']), top: 'node:top' };
+  const given = (more: object) => placeOf(use, entry(more), known).place !== undefined;
+  assert.equal(given({}), true);
+  assert.equal(given({ above: [{ ref: 'node:top' }, { ref: 'node:users' }, { ref: 'node:sam' }] }), true, 'something of my own');
+  for (const no of [{ above: [{ ref: 'node:top' }, { ref: 'node:users' }, { ref: 'node:dana' }] }, { above: [{ ref: 'node:dana' }] }, { ref: 'node:top', kind: 'folder' }, { name: 'users', kind: 'folder' }, { kind: 'user' }, { kind: 'inbox' }, { kind: 'direct' }, { kind: 'applet' }, { level: null }, { trashed: true }]) assert.equal(given(no), false, JSON.stringify(no));
+  assert.equal(placeOf(use, undefined, known).place, undefined);
+});
+
+test('agreeing counts for these places, and is asked again for more', () => {
+  const kept = new Map<string, string>();
+  const shelf = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key) };
+  const [a, b] = [{ ref: 'node:a', may: 'write' }, { ref: 'node:b', may: 'read' }] as const;
+  assert.equal(covers(readAgreed(shelf, 'sam', 'node:app'), []), false, 'never asked');
+  writeAgreed(shelf, 'sam', 'node:app', { places: [a, b], rev: 3, at: 0 });
+  const had = readAgreed(shelf, 'sam', 'node:app');
+  assert.equal(had?.rev, 3);
+  for (const [wanted, fine] of [[[a, b], true], [[b], true], [[{ ...a, may: 'read' }], true], [[{ ...b, may: 'write' }], false], [[a, { ref: 'node:c', may: 'read' }], false]] as const) assert.equal(covers(had, wanted), fine);
+  assert.equal(readAgreed(shelf, 'dana', 'node:app'), null, 'only for whoever agreed');
+  assert.equal(readAgreed(shelf, 'sam', 'node:other'), null, 'only for this app');
+  kept.set('applet:sam:node:app', '{"places": 7}');
+  assert.equal(readAgreed(shelf, 'sam', 'node:app'), null);
+});

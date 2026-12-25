@@ -47,7 +47,7 @@ const list = (is: Shape, about?: string): Prop => ({ is: { list: is }, ...(about
 
 const TAGS = list({ of: { name: must(text()), tint: { is: 'tint' } } });
 const WHO = list('user', 'IDs of users');
-const LABEL = must(text('what it is, for somebody who cannot see it'));
+const LABEL = must(text());
 const OPTIONS = must(list({ of: { id: must(text()), name: must(text()), note: text(), tint: { is: 'tint' } } }));
 /** Something that can be done to a row. */
 const ACTS = list({ of: { label: must(text()), icon: { is: 'icon' }, does: must(does('id')), not: text('why it cannot be done now') } }, 'what can be done to one');

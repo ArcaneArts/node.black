@@ -1,0 +1,115 @@
+// The server's way of trying an app, run here in a bare engine as well: a context
+// with the language and nothing else.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import type { Output, Step } from '../src/kit/words.ts';
+import { LEND, WEEK } from '../src/kit/guide.ts';
+import { kitForServer } from '../tools/build.ts';
+
+const kit = await kitForServer();
+const NOW = Date.UTC(2026, 11, 25, 9);
+const field = (id: string, holds: unknown) => ({ id, name: id, holds });
+const WORLD: Record<string, unknown> = {
+  me: { user: { id: 'sam' } },
+  users: { items: [{ id: 'sam', name: 'Sam' }, { id: 'dana', name: 'Dana' }] },
+  'describe /boats': { entry: { ref: 'node:b1', name: 'Boats', kind: 'table' }, kind: { id: 'table', records: [], actions: [{ id: 'add', needs: 'write', undo: 'automatic', input: [field('title', 'text'), field('status', 'text'), field('photo', 'blob')] }, { id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text')] }] } },
+  'call node:b1': { reply: { rows: [{ id: 'r1', values: { title: 'Plover', status: 'out', due: '2026-12-26' } }, { id: 'r2', values: { title: 'Heron', status: 'in' } }], fields: [{ id: 'title', name: 'Title', type: 'text' }, { id: 'status', name: 'Status', type: 'status', options: [{ id: 'out', name: 'On the water' }, { id: 'in', name: 'Here' }] }], count: 2 } },
+};
+
+const DONE = { id: 'done', on: 'row', needs: 'write', undo: 'automatic', input: [field('done', 'bool')] };
+Object.assign(WORLD, {
+  'describe /workshop/Tools': { entry: { ref: 'node:t1', name: 'Tools', kind: 'table' }, kind: { id: 'table', records: [], actions: [{ id: 'set', on: 'row', needs: 'write', undo: 'automatic', input: [field('status', 'text'), field('back', 'date'), field('who', 'user')] }] } },
+  'call node:t1': { reply: { rows: [{ id: 'r1', values: { title: 'Drill', status: 'lent', back: '2026-12-26' } }, { id: 'r2', values: { title: 'Saw', status: 'here' } }], fields: [{ id: 'status', name: 'Status', type: 'status', options: [{ id: 'lent', name: 'Lent' }, { id: 'here', name: 'Here' }] }], count: 2 } },
+  'describe /shop/Shifts': { entry: { ref: 'node:s1', name: 'Shifts', kind: 'calendar' }, kind: { id: 'calendar', records: [], actions: [] } },
+  'call node:s1': { reply: { events: [{ id: 'e1', title: 'Lee', start: NOW, end: NOW + 3_600_000 }] } },
+  'describe /shop/Jobs': { entry: { ref: 'node:j1', name: 'Jobs', kind: 'table' }, kind: { id: 'table', records: [], actions: [DONE] } },
+  'call node:j1': { reply: { rows: [{ id: 'r1', values: { title: 'Sweep', done: false } }], fields: [], count: 1 } },
+});
+
+function tryIt(text: string, steps: Step[] = []): Output {
+  const answers: Record<string, unknown> = {};
+  for (let round = 0; round < 9; round += 1) {
+    const context = vm.createContext({}, { microtaskMode: 'afterEvaluate' });
+    const run = (code: string): unknown => vm.runInContext(code, context, { timeout: 5000 });
+    run(`${kit}; globalThis.kit = kit;`);
+    run(`kit.begin(${JSON.stringify(JSON.stringify({ text, now: NOW, ahead: 60, answers, steps }))})`);
+    for (let i = 0; i < 1000 && run('kit.turn()'); i += 1);
+    const out = JSON.parse(run('kit.end()') as string) as Output;
+    if (out.wants.length === 0) return out;
+    for (const { key, op, input } of out.wants) {
+      const { ref } = input as { ref?: string };
+      const found = WORLD[ref ? `${op} ${ref}` : op];
+      answers[key] = found ? { ok: found } : { error: 'There is nothing here.' };
+    }
+  }
+  throw new Error('it never stops asking');
+}
+
+const BOATS = `export const uses = { boats: { at: '/boats', may: 'write' } };
+export default function App() {
+  const { rows, loading } = useRows('boats');
+  const [open, setOpen] = useState(false);
+  if (loading) return <Loading />;
+  const out = rows.filter((row) => row.status === 'On the water');
+  return <>
+    <Headline><Strong>{out.length}</Strong> of {rows.length} boats are out.</Headline>
+    <List label="Boats" rows={rows.map((row) => ({ id: row.id, name: row.title, note: row.status, end: day(row.due) }))}
+      acts={[{ label: 'Bring back', does: (id) => act('boats', 'set', { status: 'Here' }, id) }]} />
+    <Act main label="Add a boat" icon="plus" does={() => setOpen(true)} />
+    {open && <Dialog title="A new boat" onClose={() => setOpen(false)}>
+      <Form fields={[{ id: 'title', name: 'Name', holds: 'text', required: true }]} does="Add it" onSave={async (values) => {
+        if (values.title === 'Plover') return { title: 'There is one already' };
+        await act('boats', 'add', values); setOpen(false); say('Added ' + values.title);
+      }} />
+    </Dialog>}
+  </>;
+}`;
+
+test('an app is said in words', () => {
+  const it = tryIt(BOATS);
+  assert.deepEqual([it.wrong, it.uses, it.not], [undefined, ['boats: Boats, write'], []]);
+  assert.deepEqual(it.screen, ['# 1 of 2 boats are out.', 'List "Boats", 2 rows, each has [Bring back]', '  - Plover · On the water · Tomorrow', '  - Heron · Here', '[Add a boat]']);
+});
+
+test('and used, without changing anything', () => {
+  const it = tryIt(BOATS, [{ press: 'bring back', on: 'Plover' }, { press: 'Add a boat' }, { fill: { Name: 'Plover' } }, { fill: {} }, { fill: { Name: 'Tern' } }, { press: 'Fly' }]);
+  assert.deepEqual(it.would, ['set in boats, on r1: {"status":"Here"}', 'add in boats: {"title":"Tern"}']);
+  assert.deepEqual(it.said, ['Added Tern']);
+  assert.deepEqual(it.not, ['The form stays open: Name: There is one already.', 'The form stays open: Name is needed.', 'There is no Fly here. There is "Add a boat".']);
+});
+
+test('a mistake is told in words that help', () => {
+  const app = (inside: string, before = '') => `export const uses = { boats: { at: '/boats' } };\nexport default function App() { ${before} return ${inside}; }`;
+  for (const [text, says] of [
+    [app('<List label="x" rows={[{ id: 1, title: "a" }]} />'), /<List>: rows\[0\]\.title means nothing here\. There are id, name/],
+    [app('<Act label="x" onClick={() => {}} />'), /<Act>: onClick means nothing here/],
+    [app('<Text style="a">x</Text>'), /style means nothing here\. There are quiet, small/],
+    [app('<Text>{nope}</Text>'), /nope/],
+    [app('<Text>{n}</Text>', 'const [n, set] = useState(0); set(n + 1);'), /Too many re-renders|#301/],
+    [app('<Text>{{ a: 1 }}</Text>'), /Objects are not valid|#31/],
+  ] as const) assert.match(tryIt(text).wrong ?? 'nothing', says, text);
+  assert.match(tryIt(app('<Text>{useRows("ships").error ?? ""}</Text>')).screen.join(), /There is no ships in `uses`/);
+  const refused = tryIt(`${app('<Act label="Go" does={() => act("boats", "add", { title: "x" }).catch((e) => say(e.message))} />')}`, [{ press: 'Go' }]);
+  assert.deepEqual([refused.would, refused.said], [[], ['The app was only given Read here.']]);
+});
+
+test('time is the time where the person is', () => {
+  const it = tryIt("export default () => <Text>{today()} {clock(Date.now())} {new Date().getHours()} {new Date(2026, 11, 25, 8, 5).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} {day('2026-12-24')} {day('2027-01-02')}</Text>");
+  assert.deepEqual([it.wrong, it.screen], [undefined, ['2026-12-25 10:00 10 08:05 Yesterday Sat 2 Jan 2027']]);
+});
+
+test('an app that never ends is stopped', () => {
+  const it = tryIt("export default function App() { const [n, set] = useState(0); useEffect(() => { const t = setInterval(() => set((n) => n + 1), 10); return () => clearInterval(t); }, []); return <Text>{n}</Text>; }");
+  assert.equal(it.wrong, undefined);
+});
+
+test('both examples in the guide work, with every button', () => {
+  const lend = tryIt(LEND, [{ press: 'Lend', on: 'Saw' }, { fill: { 'Back on': '2026-12-01' } }, { fill: {} }, { press: 'It is back', on: 'Drill' }]);
+  assert.deepEqual([lend.wrong, lend.not], [undefined, ['The form stays open: Back on: This day is over.']]);
+  assert.deepEqual(lend.screen.slice(0, 3), ['# 1 of 2 tools are lent.', 'List "Tools", 2 rows, each has [Lend] [It is back]', '  - Drill · Back Tomorrow']);
+  assert.deepEqual(lend.would, ['set in tools, on r2: {"status":"Lent","who":"sam","back":"2027-01-01"}', 'set in tools, on r1: {"status":"Here","back":null}']);
+  const week = tryIt(WEEK, [{ tick: 'Sweep' }]);
+  assert.deepEqual([week.wrong, week.not, week.would], [undefined, [], ['done in jobs, on r1: {"done":true}']]);
+  assert.ok(week.screen.includes('  - Lee · 10:00') && week.screen.includes('Jobs left: 1'), week.screen.join('\n'));
+});

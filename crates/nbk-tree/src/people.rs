@@ -123,6 +123,9 @@ pub(crate) struct Me {
     pub connection: Option<Conn>,
     /// Whether that may have ended since they did this.
     pub late: bool,
+    /// Whether a driver looks around for them. Then nothing may change, whatever
+    /// they could change themselves.
+    pub looking: bool,
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
@@ -145,6 +148,7 @@ impl Me {
             person,
             connection: None,
             late: false,
+            looking: false,
             really: None,
             now,
             hidden: OnceLock::new(),
@@ -196,7 +200,7 @@ impl Me {
     /// would keep them from hearing of something.
     pub fn only_looks(&self) -> bool {
         let connection = self.connection.as_ref();
-        connection.is_some_and(|c| c.limits.level < Level::Write)
+        self.looking || connection.is_some_and(|c| c.limits.level < Level::Write)
     }
 
     /// For what is only about the caller's own account, and changes it.

