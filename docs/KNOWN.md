@@ -33,6 +33,18 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
+## Calls
+
+- They work in a browser. The phone and desktop apps do not ask for the microphone yet.
+- People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in.
+- A phone that is locked does not ring, and neither does an app that is closed.
+- Safari has no choice of speaker. The sound comes out where the device plays everything else.
+- A shared screen comes without its sound.
+- node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.
+- If the server is killed in the second after a call ends, the line about that call is missing.
+- After a restart of the server, the line only names people who came back.
+- Right after a restart, somebody who lost access in that very moment can be heard for up to 10 more seconds by people who have not heard of it.
+
 ## Mail
 
 - The flags of England, Scotland and Wales are shown as a black flag. They are spelled with invisible letters, and those are taken out.

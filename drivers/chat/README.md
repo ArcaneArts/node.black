@@ -73,6 +73,12 @@ They are in `check`, so they also hold for a change a device made by itself. Wha
 - An AI's message says that it is one, also on a person's account. The same holds for a message it puts aside for later, a reaction and a vote. If it changes what the person wrote, that message says so from then on, whoever changes it next.
 - After 6 messages in a row from AIs, at least two of them, the next one has to wait 10 minutes, then 20, and so on. A person who says something ends that. One AI by itself never waits.
 
+## Calls
+
+Both kinds have [calls](../../docs/CALLS.md). The core does everything about them, and this driver only says who may start one, that a conversation rings and a channel does not, and what stays.
+
+What stays is a message with `call` and no text, from whoever started it: when it started and ended, and who was in it for how long. Only the runner `called` writes one, and nobody can start that but the core. It does not count as unread. In a conversation between a few people, everybody who was not in it gets the notice `missed`.
+
 ## The screens
 
 They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the app.

@@ -48,6 +48,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
 | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps and in devices |
+| [turn-server-proto](https://github.com/ystreet/turn-proto), with stun-proto, stun-types and turn-types | MIT or Apache-2.0 | The protocol of the relay for calls, which browsers call TURN. The sockets are ours. |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
@@ -80,5 +81,6 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [rcgen](https://github.com/rustls/rcgen), certificates for tests | MIT or Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), to talk to the server in tests | MIT or Apache-2.0 |
+| [turn-client-proto](https://github.com/ystreet/turn-proto), the other side of the relay in tests | MIT or Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
 | [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |

@@ -20,6 +20,13 @@ Things that stop at an account, a signature, money or a real address. Each says 
 4. Reputation. A new address lands in spam for weeks. A paid relay for sending avoids that, and receiving works without one.
 5. The driver then connects to it like to any other server.
 
+## Calls
+
+- **HTTPS.** Browsers open a microphone only on a page that came over HTTPS, or on the computer the server runs on. At home that takes a name and a certificate: a proxy such as Caddy in front, and `nbk serve --address https://home.example.org`.
+- **Between different networks.** Start with `--relay home.example.org:3478`, and open UDP port 3478 in the router. *Ready:* the relay is in `nbk`. *Never tried:* over the real internet.
+- **With real devices.** Every test used made-up microphones and cameras. Two people have to talk once, best on a laptop and a phone, and listen for an echo.
+- **Ringing on a locked phone.** It needs push from Apple and Google, see below.
+
 ## Apps on real phones and other people's computers
 
 Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.

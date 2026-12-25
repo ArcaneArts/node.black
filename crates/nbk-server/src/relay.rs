@@ -13,21 +13,20 @@
 use nbk_core::{CallNow, Relay as Told, Time};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::{fmt, io};
 use tokio::net::UdpSocket;
 use tokio::task::JoinHandle;
 use turn_server_proto::api::{
     SocketAllocateError, TcpConnectError, TurnServerApi, TurnServerPollRet,
 };
 use turn_server_proto::server::TurnServer;
-use turn_server_proto::types::stun::agent::Transmit;
-use turn_server_proto::types::stun::types::TransportType;
-use turn_server_proto::types::stun::types::attribute::Username;
-use turn_server_proto::types::stun::types::message::{Message, MessageClass};
-use turn_server_proto::types::{AddressFamily, Instant as Moment};
+use turn_server_proto::stun::agent::Transmit;
+use turn_server_proto::types::stun::attribute::Username;
+use turn_server_proto::types::stun::message::{Message, MessageClass};
+use turn_server_proto::types::{AddressFamily, Instant as Moment, TransportType};
 
 const REALM: &str = "node.black";
 /// How long a password works after somebody last said that they are in the call.
@@ -44,10 +43,20 @@ const MOST: usize = 4000;
 const LARGEST: usize = 65_535;
 
 /// What people are told, and who may come in.
+#[derive(Clone)]
 pub struct Relay {
     urls: Vec<String>,
     port: u16,
     guests: Arc<Guests>,
+}
+
+/// Without the secret.
+impl fmt::Debug for Relay {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Relay")
+            .field("urls", &self.urls)
+            .finish_non_exhaustive()
+    }
 }
 
 struct Guests {
@@ -110,7 +119,7 @@ impl Relay {
     }
 
     /// The way in for one screen in a call that was just seen in it.
-    pub(crate) fn told(&self, call: &CallNow, screen: &str, now: Time) -> Told {
+    pub(crate) fn told(&self, call: &CallNow, screen: &str) -> Told {
         let mut hash = Sha256::new();
         hash.update(call.id.as_bytes());
         hash.update([0]);
@@ -118,11 +127,13 @@ impl Relay {
         let username = crate::door::hex(&hash.finalize()[..16]);
         let credential = self.guests.password(&username);
         hold(&self.guests.seen).insert(username.clone(), Instant::now());
+        let until = SystemTime::now() + WORKS;
+        let until = until.duration_since(UNIX_EPOCH).unwrap_or_default();
         Told {
             urls: self.urls.clone(),
             username,
             credential,
-            until: now + WORKS.as_millis() as Time,
+            until: Time::try_from(until.as_millis()).unwrap_or(Time::MAX),
         }
     }
 }
@@ -408,8 +419,7 @@ mod tests {
                 for browser in &mut self.browsers {
                     let _ = browser.client.poll(now);
                     while let Some(next) = browser.client.poll_transmit(now) {
-                        self.exchange
-                            .take(next.data.as_ref(), browser.at, &mut out);
+                        self.exchange.take(next.data.as_ref(), browser.at, &mut out);
                     }
                 }
                 self.exchange.tidy(&mut out);
@@ -459,7 +469,7 @@ mod tests {
         }
 
         fn told(&self, screen: &str) -> Told {
-            self.relay.told(&call("c1"), screen, NOW)
+            self.relay.told(&call("c1"), screen)
         }
 
         fn leaves(&self, told: &Told) {
@@ -470,7 +480,14 @@ mod tests {
 
     #[test]
     fn an_address_has_a_port() {
-        for wrong in ["", "example.org", ":3478", "example.org:0", "a b:1", "x:99999"] {
+        for wrong in [
+            "",
+            "example.org",
+            ":3478",
+            "example.org:0",
+            "a b:1",
+            "x:99999",
+        ] {
             assert!(Relay::new(wrong).is_err(), "{wrong}");
         }
         let relay = Relay::new("calls.example.org:3478").expect("an address");

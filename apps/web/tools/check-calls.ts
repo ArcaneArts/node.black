@@ -393,6 +393,14 @@ try {
     await press(dana, 'Stop showing your screen');
     await mika.page.locator('.nb-call-stage:not([data-large])').waitFor();
   });
+  await step('another microphone can be chosen', async () => {
+    await press(mika, 'Microphone, camera and speaker');
+    const dialog = mika.page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /Microphone/ }).or(dialog.getByRole('combobox', { name: 'Microphone' })).first().waitFor();
+    await show(mika, 'devices');
+    await mika.page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+  });
   await step('it goes on while somebody looks at other pages', async () => {
     const before = await mika.page.evaluate(() => (window as unknown as { all: unknown[] }).all.length);
     await mika.page.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
@@ -427,6 +435,20 @@ try {
       return now?.id === before?.id && now?.started === before?.started && now?.who.join(', ') === names(people) ? undefined : JSON.stringify(now);
     }, 'the same call on the server', 40_000);
     await everybody(people, hears, 'sound after the server came back', 10_000);
+  });
+  await step('a second window takes over', async () => {
+    const second = await dana.page.context().newPage();
+    await second.goto(`${origin}/at${PLACE}`);
+    await second.getByRole('button', { name: 'Join the call', exact: true }).click();
+    await dana.page.getByText('The call goes on in another window of yours').waitFor();
+    const there: Here = { ...dana, page: second };
+    await everybody([mika, there, jo], hears, 'sound in the second window');
+    const who = (await inCall(mika))?.who.join(', ');
+    if (who !== names(people)) throw new Error(`in it: ${who}`);
+    // Closing the first one changes nothing.
+    await dana.page.close();
+    dana.page = second;
+    await everybody(people, hears, 'sound after the first window was closed');
   });
   await step('whoever loses access is out, everywhere', async () => {
     // Jo can also read what is at the top. Whoever has something from there stays
@@ -505,6 +527,24 @@ try {
     if (ways.join() !== 'relay,relay') throw new Error(`it went another way: ${ways.join()}`);
     isCut = false;
     return `sound after ${time} ms`;
+  });
+  await step('over plain HTTP it says what to do', async () => {
+    const [here] = Object.values(networkInterfaces()).flat().filter((one) => one?.family === 'IPv4' && !one.internal);
+    if (!here) return 'left out, because this computer is in no network';
+    const old = nbk;
+    old?.kill('SIGKILL');
+    if (old) await once(old, 'exit');
+    const { port } = new URL(origin);
+    await serve(`0.0.0.0:${port}`);
+    origin = `http://${here.address}:${port}`;
+    const page = await (await mika.browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+    page.setDefaultTimeout(60_000);
+    await page.goto(origin);
+    await page.evaluate(async ([user, password]) => { await fetch('/auth/password', { method: 'POST', body: JSON.stringify({ user, password }) }); }, [MIKA.id, PASSWORD] as const);
+    await page.goto(`${origin}/at${PLACE}`);
+    await page.getByRole('button', { name: 'Start a call', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Calls need HTTPS' }).waitFor();
+    await show({ ...mika, page }, 'plain http');
   });
   if (wrong.length > 0) throw new Error([...new Set(wrong)].join('\n'));
   console.log('Everything works');
