@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { type KeyboardEvent, type PointerEvent, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import './board.css';
 import { type Acts, readyAll } from './acts.tsx';
-import { Faces, Status, Tag } from './marks.tsx';
+import { Faces, Shot, Status, Tag } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import type { Live, Tint } from './types.ts';
 import { isCalm } from './width.ts';
@@ -297,7 +297,7 @@ function CardView<T>({ card, on, acts, lifted, onPress, onKeys, onPointerDown, o
 function Inner({ card }: { card: Card }) {
   return (
     <>
-      {card.cover && <span className="nb-card-cover">{typeof card.cover === 'string' ? <img src={card.cover} alt="" draggable={false} /> : card.cover}</span>}
+      {card.cover && <span className="nb-card-cover">{typeof card.cover === 'string' ? <Shot src={card.cover} instead={null} /> : card.cover}</span>}
       <b>{card.name}</b>
       {card.live ? <Status live={card.live} /> : card.note && <small>{card.note}</small>}
       {((card.tags?.length ?? 0) > 0 || (card.who?.length ?? 0) > 0) && (

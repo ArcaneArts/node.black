@@ -4,6 +4,7 @@
 mod acts;
 mod demo;
 mod drivers;
+mod keep;
 mod limits;
 mod login;
 mod serve;

@@ -1,16 +1,16 @@
 // A folder: everything in it, and a look at whatever is chosen.
 
-import { type Entry, useAskAll, useClient, useGoing, useInside } from '@node-black/client';
+import { type Entry, newId, useAskAll, useClient, useGoing, useInside } from '@node-black/client';
 import { Act, ActMenu, acts, Browse, type Column, DropArea, Loading, type Live, NotHere, Nothing, rename, say, size, type Sort, Status, type Thing, useWidth, useWords } from '@node-black/ui';
 import { FilePlus2, FolderPlus, LayoutGrid, Plus, Rows3, Upload } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NodeScreen } from '../node-screen.tsx';
 import { useNodeActs } from '../node-acts.tsx';
 import { go, useRoute, withQuery } from '../route.ts';
-import { useAddress, useDevice, useKinds, useMe, useSetup } from '../setup.tsx';
+import { isMade, useAddress, useDevice, useKinds, useMe, useSetup } from '../setup.tsx';
 import { NodeLook } from './look.tsx';
 import { useNow } from './now.ts';
-import { arriving, bytesOf, opens, sorted } from './rows.ts';
+import { arriving, bytesOf, changeOf, opens, sorted, unmade } from './rows.ts';
 
 /** What someone left behind in a folder, for when they come back. */
 interface Left {
@@ -49,8 +49,10 @@ export function Tree({ node }: { node: Entry }) {
     if (more && sort.by !== 'name') bringMore();
   }, [more, sort.by, items.length]);
 
-  const going = useMemo(() => arriving(moving, node, me?.user.id ?? ''), [moving, node, me]);
-  const things = useMemo(() => [...(more ? items : sorted(items, sort)), ...going.map((one) => one.node)], [items, more, sort, going]);
+  /** Has a row, and a name is being typed for it. It is made after that. */
+  const [fresh, setFresh] = useState<Entry | null>(null);
+  const going = useMemo(() => arriving(moving, node, me?.user), [moving, node, me]);
+  const things = useMemo(() => [...(fresh ? [fresh] : []), ...(more ? items : sorted(items, sort)), ...going.map((one) => one.node)], [items, more, sort, going, fresh]);
 
   // What is inside the folders that are open in place.
   const openRefs = useMemo(() => [...open], [open]);
@@ -69,20 +71,20 @@ export function Tree({ node }: { node: Entry }) {
     const bytes = bytesOf(one);
     return {
       id: one.ref, name: one.name, ...leadOf(one), cover: coverOf(one), live: liveOf(one), sync, holds: opens(one) && one.level !== null,
-      note: one.level === null ? undefined : `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
+      note: one.level === null ? undefined : [changeOf(one, ago), bytes ? size(bytes) : ''].filter(Boolean).join(' · '),
       dim: shut(one) || (!online && sync === 'online'),
     };
   }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one) => { const live = liveOf(one); return live && <Status live={live} />; } },
-    { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => (one.changed ? `${one.changed_by?.user?.name ?? 'node.black'}, ${ago(one.changed)}` : '') },
-    { id: 'bytes', name: 'Size', size: 'number', sorts: true, matters: 3, of: (one) => { const bytes = bytesOf(one); return one.level === null ? '' : bytes ? size(bytes) : one.holds_nodes ? 'Empty' : bytes === 0 ? size(0) : ''; } },
+    { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => changeOf(one, ago) },
+    { id: 'bytes', name: 'Size', size: 'number', sorts: true, matters: 3, of: (one) => { const bytes = bytesOf(one); return one.level === null || bytes === null ? '' : size(bytes); } },
   ], [liveOf, ago]);
 
   const covers = items.filter((one) => coverOf(one) !== undefined).length;
   const wish = query.get('as');
   const pictures = wish ? wish === 'pictures' : items.length > 0 && covers > items.length * 0.8;
-  const one = chosen ? shown.find((each) => each.ref === chosen) : undefined;
+  const one = chosen ? shown.find((each) => each.ref === chosen && isMade(each)) : undefined;
 
   const send = (list: readonly File[], into: string) => {
     for (const file of list) client.do('create', { in: into, name: file.name, rename: true }, { bytes: file, onDone: ({ entry }) => device.keep?.(entry.ref, 'here') });
@@ -95,14 +97,20 @@ export function Tree({ node }: { node: Entry }) {
     input.onchange = () => send([...(input.files ?? [])], node.ref);
     input.click();
   };
-  /** Makes something and lets them name it at once. */
+  /** Lets them name something at once, and then makes it. Waiting for the server
+   * first would lose what somebody types right away. */
   const make = (kind: string, name: string, text?: string) => {
-    client.do('create', { in: node.ref, name, kind, rename: true, ...(text !== undefined && { text }) }, {
-      onDone: ({ entry }) => {
-        set({ chosen: entry.ref });
-        if (pictures) go(withQuery(query, { as: 'rows' }));
-        rename(entry.ref, (to) => client.do('move', { ref: entry.ref, name: to }));
-      },
+    if (pictures) go(withQuery(query, { as: 'rows' }));
+    const one = unmade(newId(), { name, kind }, node, me?.user);
+    setFresh(one);
+    set({ chosen: one.ref });
+    rename(one.ref, (to) => {
+      setFresh(null);
+      client.do('create', { in: node.ref, name: to, kind, rename: true, ...(text !== undefined && { text }) }, { onDone: ({ entry }) => set({ chosen: entry.ref }) });
+    }, {
+      isNew: true,
+      why: (to) => (items.some((each) => each.name.toLowerCase() === to.toLowerCase()) ? `There is something called ${to} here already` : undefined),
+      onLeave: () => { setFresh(null); set({ chosen: null }); },
     });
   };
   const adding = useMemo(() => {
@@ -147,7 +155,7 @@ export function Tree({ node }: { node: Entry }) {
           <Browse
             label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks
             acts={nodeActs} many={[{ id: 'nodes.trash', label: 'Move to trash', keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); say(`${all.length} things are in the trash`, () => { for (const it of its) it.undo(); }); } }]}
-            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => go(address(each), each.ref)}
+            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => { if (isMade(each)) go(address(each), each.ref); }}
             inside={inside} open={open} onOpenInside={(each, to) => { const next = new Set(open); if (to) next.add(each.ref); else next.delete(each.ref); set({ open: next }); }}
             {...(!more && { sort })} onSort={(to) => set({ sort: to })} onEnd={bringMore} swipe={{ left: 'node.trash', right: 'node.share' }}
           />
