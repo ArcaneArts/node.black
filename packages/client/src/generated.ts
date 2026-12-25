@@ -672,6 +672,14 @@ export type Me = {
   user: User;
   /** The folder everybody's account is in. */
   users: Ref;
+  /**
+   * The time zone of your account, such as `Europe/Berlin`. It counts for
+   * what happens while you are away, such as reminders. For what you do
+   * yourself, that of your device counts.
+   */
+  zone: string;
+  /** Whether you chose it. If not, it follows the device you used last. */
+  zone_chosen: boolean;
 };
 
 /** What came of changes that were made somewhere else. */
@@ -1987,7 +1995,7 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Changes a user's name or picture. What is left out stays. */
+  /** Changes a user's name, picture or time zone. What is left out stays. */
   set_user: {
     input: {
       /** The name of their folder. */
@@ -1998,6 +2006,12 @@ export interface Operations {
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
+      /**
+       * The time zone for what happens while they are away, such as
+       * `Europe/Berlin`. An empty text lets it follow the device they used
+       * last, as it does until one is chosen. An AI or a script cannot set it.
+       */
+      zone?: string | null | undefined;
     };
     answer: User;
   };

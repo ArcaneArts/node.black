@@ -50,6 +50,15 @@ pub struct Door {
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
 
+/// The header with the time zone of the device that somebody is at.
+const ZONE: &str = "nbk-zone";
+
+/// A time zone as somebody sent it. Whether there is one like it is for the core
+/// to say. The longest there are have about thirty letters.
+pub(crate) fn short(zone: &str) -> Option<String> {
+    Some(zone.trim().to_owned()).filter(|zone| !zone.is_empty() && zone.len() <= 64)
+}
+
 /// How someone showed who they are.
 enum Key {
     /// A key they sent on purpose.
@@ -97,7 +106,10 @@ impl Door {
                 key
             }
         };
-        Ok(self.accounts.enter(&key, act_as).await?)
+        let mut caller = self.accounts.enter(&key, act_as).await?;
+        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
+        caller.zone = zone.and_then(short);
+        Ok(caller)
     }
 
     /// The key for a connection that stays open. Opening one is a `GET`, and a
