@@ -273,6 +273,21 @@ fn every_reader_survives_damaged_files() {
             );
         });
         all.spawn(|| {
+            let words: [&[u8]; 5] = [
+                b"\xff\xe1",
+                b"\xff\xff\xff\xff",
+                b"\0\0\0\0",
+                b"moov",
+                b"trak",
+            ];
+            let good = [super::photo::photo(), super::photo::film()];
+            mutate("photo", &[&good[0], &good[1]], &words, |file| {
+                let _ = crate::photo::read(std::io::Cursor::new(file));
+                let _ = crate::media::read(std::io::Cursor::new(file));
+                let _ = crate::photo::thumbnail(std::io::Cursor::new(file), 32);
+            });
+        });
+        all.spawn(|| {
             let (zip, tar) = (
                 super::archive::zip(&[("a/b.txt", b"hello"), ("c", b"")]),
                 super::archive::tar(),
