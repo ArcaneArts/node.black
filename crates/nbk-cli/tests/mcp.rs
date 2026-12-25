@@ -254,7 +254,7 @@ async fn an_ai_beside_a_person_is_the_same_avatar() {
     // History says who it was, and that was Sam.
     let who = &past["items"][0]["who"];
     assert_eq!(who["user"]["name"], "Sam");
-    assert_eq!(who.get("through"), None, "{who}");
+    assert_eq!(who["through"], Value::Null, "{who}");
     // Running everything is a part of what Sam has.
     let share = json!({"ref": "/", "user": "sam", "level": "admin"});
     let share = json!({"operation": "share", "input": share});

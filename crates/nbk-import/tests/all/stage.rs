@@ -189,7 +189,15 @@ impl Stage {
 
     /// An AI on somebody's account.
     pub async fn ai(&self, who: &Caller) -> Caller {
-        let new = json!({ "name": "Claude", "kind": "key", "level": "write" });
+        let new = json!({ "name": "Claude", "kind": "mcp" });
+        let made = self.ok(who, "connect", new).await;
+        let key = made["key"].as_str().unwrap();
+        self.tree.enter(key, None).await.unwrap()
+    }
+
+    /// A key that has less than whoever made it.
+    pub async fn key(&self, who: &Caller, level: &str) -> Caller {
+        let new = json!({ "name": "A script", "kind": "key", "level": level });
         let made = self.ok(who, "connect", new).await;
         let key = made["key"].as_str().unwrap();
         self.tree.enter(key, None).await.unwrap()

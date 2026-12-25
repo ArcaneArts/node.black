@@ -337,7 +337,7 @@ impl Me {
         if let Some(errand) = self.errand_request(id) {
             return errand;
         }
-        let limited = |c: &&Conn| c.kind == ConnectionKind::Mcp || c.limits != Limits::NONE;
+        let limited = |c: &&Conn| c.limits != Limits::NONE;
         match self.connection.as_ref().filter(limited) {
             Some(connection) => format!("{}/{}/{id}", self.id(), connection.id),
             None => format!("{}/{id}", self.id()),

@@ -517,6 +517,25 @@ pub async fn an_ai_brings_in_what_its_avatar_can() {
     assert_eq!(all, stage.ok(&stage.dana, "imports", json!({})).await);
 }
 
+pub async fn a_key_with_less_has_imports_of_its_own() {
+    let stage = Stage::new().await;
+    let script = stage.key(&stage.dana, "write").await;
+    let file = stage
+        .put(&stage.dana, "/shared", "export.zip", exports::slack())
+        .await;
+    let danas = stage.look(&stage.dana, &file).await;
+    assert_eq!(stage.ok(&script, "imports", json!({})).await, json!([]));
+    let seen = stage.look(&script, &file).await;
+    assert_ne!(seen.id, danas.id);
+    let done = stage.bring(&script, &seen.id, "/shared", json!({})).await;
+    assert_eq!(done.state, ImportState::Done, "{:?}", done.why);
+    // Dana sees both, and the script only its own.
+    for (who, count) in [(&stage.dana, 2), (&script, 1)] {
+        let all = stage.ok(who, "imports", json!({})).await;
+        assert_eq!(all.as_array().unwrap().len(), count);
+    }
+}
+
 pub async fn broken_files_say_so() {
     let stage = Stage::new().await;
     let whole = exports::slack();

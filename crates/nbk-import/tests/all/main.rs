@@ -28,6 +28,7 @@ const TESTS: &[(&str, Test)] = tests![
     slack::one_step_takes_it_back,
     slack::access_and_quota_hold,
     slack::an_ai_brings_in_what_its_avatar_can,
+    slack::a_key_with_less_has_imports_of_its_own,
     slack::broken_files_say_so,
     slack::odd_messages_cost_only_themselves,
     slack::a_large_workspace,

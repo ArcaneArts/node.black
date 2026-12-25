@@ -469,7 +469,14 @@ fn stays_out(connect: impl FnOnce(&Person) -> Ai) {
             }
         }
         let now = picture(&sam, &closed);
+        // Anybody makes avatars, and changes the name of their own. All of them are on
+        // the list of avatars, and nowhere else in here.
+        let open =
+            |ask: &str| matches!(op.id, "add_avatar" | "set_avatar") && ask.starts_with("avatars ");
         for (was, is) in before.iter().zip(&now).filter(|(was, is)| was != is) {
+            if open(&was.0) {
+                continue;
+            }
             wrong.push(format!("{} changed:\n {was:?}\n {is:?}", op.id));
         }
         before = now;

@@ -176,6 +176,8 @@ async fn a_person_picks_the_avatar() {
     let server = Server::start().await;
     let program = Program::register(&server, &[BACK]).await;
     let sam = sam(&server).await;
+    // Dana signs in to theirs, so that one answers to nobody else.
+    crate::client::come_in(&server.browser(), "invite-dana", None).await;
     let id = request(&sam, &program.ask(&[])).await;
     for (what, answer, error) in [
         (
