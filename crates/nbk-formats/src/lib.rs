@@ -21,6 +21,7 @@
 pub mod apart;
 pub mod component;
 mod error;
+pub mod html;
 pub mod ics;
 pub mod mail;
 pub mod mbox;

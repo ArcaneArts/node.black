@@ -96,3 +96,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Files kept with Git LFS show up as the small text files that stand for them.
 - A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
 - Notes in Git can be pushed and fetched, and nothing shows them.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.
