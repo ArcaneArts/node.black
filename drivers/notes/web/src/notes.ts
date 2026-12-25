@@ -21,7 +21,9 @@ export function useNotes(): { notes: readonly Note[]; loading: boolean; error: E
   const { items, more, bringMore, loading, error } = useList('find', { kind: 'note', limit: 1000 });
   useEffect(() => { if (more) bringMore(); }, [more, items.length, bringMore]);
   // The search has the beginning of each text, so nothing has to be opened.
-  const { items: found } = useList('search', { text: '', kind: 'note', limit: 200 });
+  const { items: hits } = useList('search', { text: '', kind: 'note', limit: 200 });
+  // Without what people said about them.
+  const found = useMemo(() => hits.filter((one) => one.ref === one.entry.ref), [hits]);
   const [starts, setStarts] = useState(() => read(me));
   useEffect(() => {
     if (found.length === 0) return;

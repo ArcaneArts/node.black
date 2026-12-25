@@ -79,7 +79,15 @@ export default function NotesApp({ at, open: came }: AppScreen) {
     const here = (one: Note) => !folder || one.entry.above.some((each) => each.ref === folder);
     if (searching) {
       // Without a connection it looks through what is on this device.
-      const hits = online && !found.error ? found.items.map((hit) => ({ ...(known.get(hit.ref) ?? noteOf(hit.entry)), start: startOf(hit.text, known.get(hit.ref)?.title ?? '') })) : among(notes, text);
+      const seen = new Set<string>();
+      const hits = online && !found.error ? found.items.flatMap((hit): Note[] => {
+        // A comment on a note is found by itself, and leads to the same note.
+        const { ref } = hit.entry;
+        if (seen.has(ref)) return [];
+        seen.add(ref);
+        const one = known.get(ref) ?? noteOf(hit.entry);
+        return [{ ...one, start: startOf(hit.text, one.title) }];
+      }) : among(notes, text);
       return hits.filter(here);
     }
     if (side === 'templates') return notes.filter((one) => isTemplate(one) && here(one));

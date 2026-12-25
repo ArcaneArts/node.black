@@ -52,6 +52,7 @@ Then it answers questions. Only the manifest is required.
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
 | `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
@@ -123,6 +124,8 @@ These were asked for on every kind of node. Two of the three do not need the dri
 
 While it is asked for text, a driver can read this node: its records, its contents, blobs, its folder. It cannot see everybody's personal records, another node or a secret, and cannot reach another server, because whatever it returns is found by everybody who can open the node. If the text has words of other records in it, it is read again when a record of that type changes. So do not look at records of the item's own type: in a busy node, everything would be read again all the time.
 
+A form feed in the text starts a new page, slide or sheet, and the line after it is what that is called. Then a result can say "Page 4", and lead there.
+
 Facts are what people narrow a search with. Any name works, as in `status:done`. These mean the same everywhere, so use them where they fit:
 
 | Fact | Holds |
@@ -147,10 +150,11 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
 - everything it lists can be read, page by page too, and a path cannot climb out
+- the history of what it lists comes to an end, and is the same page by page
 - settling twice changes nothing the second time
 - a runner beside everything else changes nothing in the folder
 
-The test is tested too. It is run against twenty drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
 
 It is a stand-in. The same checks have to pass on the real core once that exists, which is [step 2 of the foundation](FOUNDATION.md#the-steps).
 

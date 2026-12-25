@@ -167,6 +167,19 @@ pub trait Driver: Send + Sync + 'static {
         Err(Error::not_found(at))
     }
 
+    /// What happened to something this driver lists, the last first. Starts after
+    /// the one with the ID in `after`, and gives at most `limit`, so a page after
+    /// the last one is empty.
+    async fn past(
+        &self,
+        _cx: &Cx,
+        _at: &str,
+        _after: Option<&str>,
+        _limit: usize,
+    ) -> Result<Vec<Past>> {
+        Err(Error::unsupported("history"))
+    }
+
     /// The level someone needs for a request in a protocol of the driver's own,
     /// or `None` if it does not answer that. Looks at everything but the body.
     fn answers(&self, _ask: &Ask) -> Option<Level> {
