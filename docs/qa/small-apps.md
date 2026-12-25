@@ -47,6 +47,7 @@ See [KNOWN.md](../KNOWN.md#small-apps).
 
 ## Never tested
 
+- These steps with the program as it is now. They were walked with an older one, and a small relay that sent the new header of the frame. In APP-7 the calendar was opened, and the booking in it was not looked for.
 - An app on a real phone.
 - Over HTTPS. Browsers have a few more ways to reach a network there. The policy forbids those too, and the test that tries to get out ran without HTTPS.
 - An app with thousands of rows.
