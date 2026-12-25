@@ -50,12 +50,16 @@ export function query(input: object): string {
   return out.toString();
 }
 
+/** The time zone this device is in, for what "today" means. Asked every time,
+ * because people travel. */
+export const zoneHere = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
 /** Asks the server once. Gives its answer if it is a good one, and otherwise
  * fails the way a `Wire` does. */
 export async function ask(send: typeof fetch, address: string, init: RequestInit): Promise<Response> {
   let got: Response;
   try {
-    got = await send(address, { credentials: 'same-origin', ...init });
+    got = await send(address, { credentials: 'same-origin', ...init, headers: { ...(init.headers as Record<string, string> | undefined), 'nbk-zone': zoneHere() } });
   } catch (e) {
     if (init.signal?.aborted) throw e;
     throw new Unreachable();
@@ -214,7 +218,8 @@ export function httpWire(options: HttpOptions = {}): Wire {
     return options.socket?.(at.href) ?? new WebSocket(at);
   }
   const line = openLine({
-    open: () => lasting('/v1/live'),
+    // A browser sends no header of ours with this.
+    open: () => lasting(`/v1/live?zone=${encodeURIComponent(zoneHere())}`),
     opened: () => reached(true),
     broke: () => run('me', {}).then(() => true, (e: unknown) => !(e instanceof Unreachable)),
     useless() {

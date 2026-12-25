@@ -1,5 +1,6 @@
 //! Sending: by hand, later, and polls.
 
+use crate::bring::is_brought;
 use crate::text::{self, Found};
 use nbk_driver::*;
 use std::collections::BTreeMap;
@@ -383,7 +384,8 @@ impl<'a> Sender<'a> {
         for user in message.texts("mentions") {
             to.push((To::User(user.to_owned()), "mentioned"));
         }
-        if let Some(answered) = answered {
+        // Whoever brought it in did not say it.
+        if let Some(answered) = answered.filter(|answered| !is_brought(answered)) {
             to.push((To::User(answered.text("from").to_owned()), "answered"));
         }
         // In a thread, only the people in it are meant.
@@ -412,6 +414,8 @@ impl<'a> Sender<'a> {
             Some(thread) => in_thread(query, thread, 0).down("spot"),
             None => query.only("line", Is::There, ()).down("line"),
         };
+        // What was brought in was said long ago, and somewhere else.
+        let query = query.only("brought", Is::Missing, ());
         let latest = self.cx.records(&query).await?;
         let row: Vec<_> = latest.iter().take_while(|m| m.yes("ai")).collect();
         let me = (from, through.unwrap_or_default());
@@ -442,7 +446,8 @@ fn hang(root: &mut Record, reply: &Record) -> Record {
         .into_iter()
         .map(str::to_owned)
         .collect();
-    let from = [root.text("from"), reply.text("from")].map(str::to_owned);
+    let from = [&*root, reply].into_iter().filter(|m| !is_brought(m));
+    let from: Vec<_> = from.map(|m| m.text("from").to_owned()).collect();
     let mentions = root
         .texts("mentions")
         .into_iter()

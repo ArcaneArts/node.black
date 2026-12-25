@@ -2475,6 +2475,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "futures-util",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2497,6 +2498,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
  "url",
 ]
@@ -2676,6 +2678,7 @@ dependencies = [
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
+ "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
  "nbk-files",
@@ -2755,6 +2758,8 @@ dependencies = [
  "nbk-live",
  "p256",
  "percent-encoding",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",
@@ -2766,6 +2771,7 @@ dependencies = [
  "url",
  "uuid",
  "webauthn-rs",
+ "webpki-roots",
 ]
 
 [[package]]
@@ -2824,12 +2830,14 @@ version = "0.0.0"
 dependencies = [
  "getrandom 0.4.4",
  "imara-diff",
+ "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
  "nbk-example-calendar",
  "nbk-example-note",
  "nbk-search",
  "nbk-store",
+ "nbk-sync",
  "serde",
  "serde_json",
  "sha2",

@@ -598,7 +598,7 @@ operations! {
         avatar: bool,
     }
 
-    /// Changes a user's name or picture. What is left out stays.
+    /// Changes a user's name, picture or time zone. What is left out stays.
     SetUser "set_user" (Changes, Needs::Account) -> User {
         /// The user. Left out, you.
         user: Option<String>,
@@ -608,6 +608,10 @@ operations! {
         handle: Option<String>,
         /// A picture, as an uploaded blob.
         picture: Option<String>,
+        /// The time zone for what happens while they are away, such as
+        /// `Europe/Berlin`. An empty text lets it follow the device they used
+        /// last, as it does until one is chosen. An AI or a script cannot set it.
+        zone: Option<String>,
     }
 
     /// Makes a link that lets a person in for the first time, or back in if they

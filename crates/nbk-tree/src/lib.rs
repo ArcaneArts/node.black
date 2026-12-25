@@ -37,6 +37,7 @@ mod talks;
 mod trash;
 mod tree;
 mod undo;
+mod zones;
 
 pub use tree::Tree;
 
