@@ -482,6 +482,13 @@ impl Driver for Lists {
         Ok(out)
     }
 
+    /// Every thing is also a file, with its title as the text.
+    async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
+        let thing = cx.find("thing", at).await?;
+        let thing = thing.ok_or_else(|| nbk_driver::Error::not_found(at))?;
+        Ok(Body::of(thing.text("title")))
+    }
+
     async fn show(&self, _cx: &Cx, records: Vec<Record>) -> Did<Vec<Record>> {
         let double = |record: Record| {
             let count = record.number("count").unwrap_or_default();

@@ -10,3 +10,4 @@ mod past;
 mod runs;
 mod stage;
 mod table;
+mod talks;

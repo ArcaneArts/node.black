@@ -19,6 +19,7 @@ mod host;
 mod ids;
 mod live;
 mod nodes;
+mod passage;
 mod notices;
 mod past;
 mod people;
@@ -26,6 +27,7 @@ mod place;
 mod records;
 mod runs;
 mod stored;
+mod talks;
 mod trash;
 mod tree;
 mod undo;
@@ -89,6 +91,7 @@ pub(crate) struct Inner {
     defined: acting::Defined,
     runs: runs::Runs,
     turns: acting::Turns,
+    passages: talks::Passages,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Held while access is taken away, so that two people cannot both be the

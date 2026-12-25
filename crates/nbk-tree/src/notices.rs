@@ -71,7 +71,7 @@ impl Inner {
 
     /// Whether something gets through to somebody. What they chose for a folder
     /// counts for everything in it, until they chose something else further down.
-    fn gets_through(&self, user: &NodeId, place: &Place, personal: bool) -> Result<bool> {
+    pub fn gets_through(&self, user: &NodeId, place: &Place, personal: bool) -> Result<bool> {
         let choices = self.choices(user)?;
         let choice = place.up().find_map(|up| choices.nodes.get(&up.id));
         Ok(match choice.copied().unwrap_or(Tell::All) {
@@ -193,10 +193,14 @@ impl Inner {
         let place = self.place(&node).ok();
         let open = place.filter(|(place, _)| me.level(place).is_some());
         let kind = open.as_ref().map(|(_, entry)| entry.kind.clone());
+        let mut values = told.values;
+        if matches!(told.what, NoticeKind::Mentioned | NoticeKind::Commented) {
+            self.with_what_was_said(&node, open.is_some(), &mut values);
+        }
         let line = Line {
             id: told.id,
             text: told.text,
-            values: told.values,
+            values,
             by: None,
         };
         let about = format!("node:{node}{}", told.about.unwrap_or_default());

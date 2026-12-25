@@ -323,6 +323,8 @@ impl Inner {
         let node = at.entry.id.as_str();
         let mut puts = Vec::new();
         let mut base = None;
+        let mut gone = Vec::new();
+        let said = records.iter().any(|(kind, _)| crate::talks::is_ours(kind));
         for (kind, id) in records {
             let now = self.storage.record(node, &kind, &id);
             let now = now.map_err(|e| self.wrong(e))?;
@@ -339,8 +341,19 @@ impl Inner {
             }
             puts.push(match then {
                 Some(fields) => Change::Put(Record { kind, id, fields }),
-                None => Change::Remove { kind, id },
+                None => {
+                    gone.push((kind.clone(), id.clone()));
+                    Change::Remove { kind, id }
+                }
             });
+        }
+        if said {
+            let by: Vec<_> = changes.iter().map(|changed| &changed.by).collect();
+            match self.may_unsay(me, at, &by, &gone)? {
+                Ok(true) => {}
+                Ok(false) => return Ok(Err(Skip::NoAccess)),
+                Err(other) => return Ok(Err(self.changed_since(&other))),
+            }
         }
         if preview || puts.is_empty() {
             return Ok(Ok(None));

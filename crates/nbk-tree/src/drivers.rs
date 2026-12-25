@@ -161,6 +161,7 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
             kind.activity.push(ActivityDef::new(ours, text));
         }
     }
+    crate::talks::with_talks(&mut kind);
     kind
 }
 

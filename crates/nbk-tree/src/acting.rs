@@ -36,6 +36,8 @@ pub(crate) struct Vetted {
     pub personal: bool,
     /// Whom the driver wants to tell.
     pub notices: Vec<Notice>,
+    /// Whom the core itself has something to tell.
+    pub also: Vec<nbk_store::Tell>,
     /// How it can be taken back.
     pub undo: Undo,
 }
@@ -116,11 +118,13 @@ impl Inner {
                 kind,
                 personal,
                 notices,
+                also,
                 undo,
             } = work_out(&at, &eyes, &cx)?;
             let known = self.drivers.get(&at.entry.kind)?;
             let doer = (!me.ai).then(|| me.id());
-            let tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
+            let mut tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
+            tell.extend(also);
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
             let writes = |c: &Change| matches!(c, Change::Contents(_));
             let rev = if outcome.changes.iter().any(writes) {
@@ -367,6 +371,7 @@ impl Inner {
             kind,
             personal,
             notices,
+            also: vec![],
             undo: Undo::Automatic,
         })
     }
@@ -389,7 +394,10 @@ impl Inner {
         };
         let nobody = nbk_driver::Caller::nobody();
         let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
-        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let is_own = |change: &Change| {
+            // The core's own records are no business of the driver either.
+            kind_of(change).is_some_and(|of| eyes.is_personal(of) || crate::talks::is_ours(of))
+        };
         let changes = std::mem::take(&mut outcome.changes);
         let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
         outcome.changes = shared;

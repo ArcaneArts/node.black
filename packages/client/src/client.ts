@@ -69,7 +69,7 @@ export interface ClientOptions {
 
 /** What may be made without a connection and sent later. Who has access is not
  * among them: a change that arrives hours late is worse than an error. */
-const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'resolve', 'see_notices']);
+const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices']);
 /** These look at everything, so any change may matter to them. */
 const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */

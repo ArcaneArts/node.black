@@ -695,9 +695,12 @@ operations! {
 
     // Talking about it.
 
-    /// What people wrote about a node, a record, or a place in one.
+    /// What people wrote about a node, a record, or something its driver lists,
+    /// oldest first. For a node, also about everything in it, except about other
+    /// nodes.
     Comments "comments" (Looks, Needs::Level(Level::Read), of r#ref) -> Page<Thread> {
-        /// The node, or something in it.
+        /// The node, or something in it. Or one conversation, as in
+        /// `node:k29x#_talk/t1`.
         r#ref: Target,
         /// Also conversations that were marked as done.
         #[serde(default)]
@@ -708,21 +711,30 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Writes a comment, or a reply.
+    /// Writes a comment, or a reply. Whoever is mentioned gets a notice, if they
+    /// can open the node. The answer names those who cannot.
     Comment "comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
         /// The node, or something in it.
         r#ref: Target,
-        /// The text. A ref to a user in it mentions them.
+        /// The text, as Markdown. A ref to a user in it mentions them:
+        /// `[@Dana](node:dana)`.
         text: String,
         /// The conversation to reply in. Left out, this starts one.
         thread: Option<String>,
-        /// Where in the contents it is about.
+        /// Where in the contents it is about. In a text, `{"quote": "the words"}`
+        /// or `{"line": 12}` or `{"from": 120, "to": 134}`, and it keeps its place
+        /// when the text changes. Positions count like in JavaScript, with one
+        /// for the end of a line. With `quote`, `from` says near where, if the
+        /// words are there several times, and `line` can have a `to_line`.
+        /// Anything else, such as a point in a picture, is kept as it is.
         #[serde(default)]
         place: Value,
+        /// The revision of the contents that `place` is in. Left out, the newest.
+        rev: Option<Rev>,
     }
 
     /// Changes something you wrote, or removes it. Admins can remove what others
-    /// wrote.
+    /// wrote. A conversation is gone with the last thing that was said in it.
     SetComment "set_comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
         /// The node, or something in it.
         r#ref: Target,
@@ -730,6 +742,18 @@ operations! {
         id: String,
         /// The new text, or null to remove it.
         text: Option<String>,
+    }
+
+    /// Puts an emoji on a comment, or takes yours away again.
+    React "react" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
+        /// The node, or something in it.
+        r#ref: Target,
+        /// The ID of the remark.
+        id: String,
+        /// One emoji.
+        emoji: String,
+        /// Whether it is there.
+        on: bool,
     }
 
     /// Marks a conversation as done, or opens it again.
