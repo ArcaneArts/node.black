@@ -2,15 +2,17 @@
 // reach and what it has opened, because that is what goes wrong quietly.
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
-import { type Connection, type Entry, refOf, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
+import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
-import { called, covers, flat, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
+import { whatHappens } from './removing.ts';
+import { called, covers, flat, insideOf, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
 import { SigningIn } from './signing-in.tsx';
+import { Zone } from './zone.tsx';
 import { UndoLine } from './undo-line.tsx';
 import { isIdle, type Way, Ways } from './ways.tsx';
 
@@ -41,7 +43,7 @@ export default function User({ node }: KindScreen) {
 function ConnectHere({ page, changing, onClose, onDone }: { page: AccountPage; changing?: Connection; onClose: () => void; onDone?: (one: Connection) => void }) {
   const { user, own, said, map, who } = page;
   if (!user || !map) return null;
-  return <Connect user={user} map={map} own={(id) => own(id).level} said={said} holds={flat(map).find((one) => one.id === who)?.children.map((one) => one.name) ?? []} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
+  return <Connect account={{ user, map, own: (id) => own(id).level, said, holds: insideOf(map, who) }} {...(changing && { changing })} onClose={onClose} onDone={(one) => onDone?.(one)} />;
 }
 
 /** What can be done with one connection. The same on its tile and in lists. */
@@ -272,6 +274,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
       {page.self && <SigningIn />}
+      {page.self && <Zone />}
       {manages && (
         <Section title={`Managing ${user.name}`}>
           <ActRow>
@@ -304,22 +307,36 @@ function Quota({ name, home, onClose }: { name: string; home: string; onClose: (
   );
 }
 
-/** Removing somebody asks one thing: who gets what they had. */
-function Remove({ page: { user, users }, onClose }: { page: AccountPage; onClose: () => void }) {
+/** Removing somebody asks one thing: who gets what they had. Then it says what
+ * will happen, before anything does. */
+function Remove({ page: { user, users, me }, onClose }: { page: AccountPage; onClose: () => void }) {
   const client = useClient();
-  const [to, setTo] = useState<string[]>([]);
+  const [[to], setTo] = useState<string[]>([]);
+  const [plan, setPlan] = useState<Removal | Error | null>(null);
+  const id = user?.id;
+  useEffect(() => {
+    setPlan(null);
+    if (!id || !to) return;
+    let wanted = true;
+    client.ask('remove_user', { user: id, to, preview: true }).then((it) => { if (wanted) setPlan(it); }, (e: Error) => { if (wanted) setPlan(e); });
+    return () => { wanted = false; };
+  }, [client, id, to]);
   if (!user) return null;
+  const not = !to ? 'Pick somebody first' : plan instanceof Error ? plan.message : undefined;
   return (
     <Dialog title={`Remove ${user.name}`} stays onClose={onClose} foot={(
       <>
         <Act do={{ label: 'Cancel', does: onClose }} />
-        <Act main do={{ label: `Remove ${user.name}`, not: () => (to[0] ? undefined : 'Pick somebody first'), does: () => {
-          client.do('remove_user', { user: user.id, to: to[0] ?? '' }).done.then(() => { say(`${user.name} is gone, and ${users.find((one) => one.id === to[0])?.name} has their folder`); onClose(); go(toPath('/')); }, () => {});
+        <Act main do={{ label: `Remove ${user.name}`, not: () => not, does: () => {
+          const it = client.do('remove_user', { user: user.id, to: to ?? '' });
+          it.done.then((did) => { say(did.things > 0 ? `${user.name} is gone, and ${did.to.name} has their things` : `${user.name} is gone`, it.undo); onClose(); go(me ? toRef(me.users) : toPath('/')); }, () => {});
         } }} />
       </>
     )}>
-      <Text>{user.avatar ? 'Every AI that connects to it stops working.' : `${user.name} is signed out everywhere and cannot come back.`} History keeps their name. Their folder goes to somebody else, so nothing is lost.</Text>
-      <PickPerson label="Who gets their folder" people={users.filter((one) => one.id !== user.id && one.state !== 'off').map((one) => one.id)} value={to} onPick={setTo} />
+      <Text>{user.avatar ? 'Every AI that connects to it stops working.' : `${user.name} is signed out everywhere.`} History keeps their name, and somebody else gets their things.</Text>
+      <PickPerson label="Who gets their things" people={users.filter((one) => one.id !== user.id && !one.avatar && one.state !== 'off').map((one) => one.id)} value={to ? [to] : []} onPick={setTo} />
+      {plan instanceof Error ? <Strip tone="attention">{plan.message}</Strip> : to && (plan ? <Facts facts={whatHappens(plan)} /> : <Loading />)}
+      <Text quiet small>You can take it back right after. {user.avatar ? 'Its' : `${user.name} then signs in again, and their`} AIs stay off until somebody switches them on.</Text>
     </Dialog>
   );
 }

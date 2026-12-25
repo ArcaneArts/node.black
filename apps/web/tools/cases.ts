@@ -63,6 +63,18 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'code-files', to: '/at/projects/api/code' },
+  { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
+  { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
+  { id: 'code-page', to: '/at/projects/api/code/main/README.md' },
+  { id: 'code-history', to: '/at/projects/api/code?show=history' },
+  { id: 'code-branches', to: '/at/projects/api/code?show=branches' },
+  { id: 'code-commit', to: '/at/projects/api/code?show=history', then: async (page) => {
+    await page.locator(row('Put three boats in the harbor')).dblclick();
+    await page.getByRole('button', { name: /^mod\.rs/ }).click();
+    await page.locator('.cm-deletedChunk').first().waitFor();
+  } },
+  { id: 'code-app', to: '/apps/code' },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },
@@ -179,6 +191,10 @@ export const CASES: readonly Case[] = [
   { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
   { id: 'chat-files', to: `${CREW}/regatta` },
   { id: 'chat-brought', to: encode(`/projects/crew/${LONG.replace(/\.pdf$/, '')}`) },
+  { id: 'chat-poll', to: '/at/projects/harbor%20news' },
+  { id: 'chat-later', to: '/apps/chat/d-claude' },
+  { id: 'chat-when', to: '/apps/chat/d-claude', then: async (page) => { await page.locator('.nb-foot .cm-content').click(); await page.keyboard.type('Happy new year'); await page.getByRole('button', { name: 'Send later' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'chat-ask', to: '/apps/chat/d-claude', then: async (page) => { await page.getByRole('button', { name: 'Ask everybody' }).click(); await page.getByRole('textbox', { name: 'Question' }).fill('What do we eat on Friday?'); await page.getByRole('textbox', { name: 'Answer 1' }).fill('Fish'); await page.getByRole('textbox', { name: 'Answer 2' }).fill('Soup'); } },
   { id: 'chat-pinned', to: `${CREW}/regatta`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); await page.getByText('Pinned', { exact: true }).waitFor(); } },
   { id: 'chats', to: '/apps/chat' },
   { id: 'chats-open', to: '/apps/chat/harbor' },
@@ -200,6 +216,55 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
+  { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },
+  { id: 'table-filter', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Filter' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Column/ }).click();
+    await page.getByRole('option', { name: 'Status' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Question/ }).click();
+    await page.getByRole('option', { name: 'is one of' }).click();
+  } },
+  { id: 'table-column', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+    await page.getByRole('button', { name: 'Add a column' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^Type/ }).click();
+    await page.getByRole('option', { name: /^Sum over rows/ }).click();
+  } },
+  { id: 'table-rules', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('list', { name: 'Rules' }).waitFor();
+  } },
+  { id: 'table-rule', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('button', { name: 'Add a rule' }).click();
+    await page.getByRole('button', { name: 'Add the rule' }).waitFor();
+  } },
+  { id: 'table-choices', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    const head = page.getByRole('columnheader', { name: 'Status', exact: true });
+    if (phone) await head.getByRole('button').tap(); else await head.click();
+    await page.getByRole('menuitem', { name: 'Choices' }).click();
+    await page.getByRole('list', { name: 'Choices' }).waitFor();
+  } },
+  { id: 'table-for-all', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    const head = page.getByRole('columnheader', { name: 'Status', exact: true });
+    if (phone) await head.getByRole('button').tap(); else await head.click();
+    await page.getByRole('menuitem', { name: 'Sort downward' }).click();
+    await page.getByText('for everybody.').waitFor();
+  } },
+  { id: 'table-calendar', to: `${TABLE}?view=month`, then: async (page) => { await page.locator('.tb-chip').first().waitFor(); } },
+  { id: 'table-timeline', to: `${TABLE}?view=time`, then: async (page) => { await page.locator('.tb-bar-of').first().waitFor(); } },
+  { id: 'table-gallery', to: `${TABLE}?view=gallery` },
+  { id: 'table-form', to: `${TABLE}?view=ask`, then: async (page) => { await page.getByRole('button', { name: 'Send' }).waitFor(); } },
+  { id: 'table-list', to: `${TABLE}?view=list`, then: async (page) => { await page.locator('.tb-line-of').first().waitFor(); } },
   { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
   { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },

@@ -9,6 +9,7 @@
       "backing": "owned",
       "sync": "records",
       "extensions": [],
+      "input": [],
       "records": [
         {
           "id": "about",
@@ -1397,7 +1398,8 @@
       "runners": [
         {
           "id": "later",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         },
         {
           "id": "remind",
@@ -1484,6 +1486,7 @@
       "backing": "owned",
       "sync": "records",
       "extensions": [],
+      "input": [],
       "records": [
         {
           "id": "about",
@@ -2850,7 +2853,8 @@
       "runners": [
         {
           "id": "later",
-          "when": "asked"
+          "when": "asked",
+          "whole": true
         },
         {
           "id": "remind",

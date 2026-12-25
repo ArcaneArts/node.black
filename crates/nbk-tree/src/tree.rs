@@ -22,6 +22,7 @@ impl Tree {
     pub fn open(setup: Setup) -> Result<Self> {
         let inner = Inner {
             drivers: Drivers::new(&setup)?,
+            started: (setup.clock)(),
             storage: setup.storage,
             kinds: setup.kinds,
             clock: setup.clock,
@@ -31,6 +32,7 @@ impl Tree {
             people: Default::default(),
             uploads: Default::default(),
             live: live::Live::new(),
+            calls: Default::default(),
             sharing: Default::default(),
             defined: Default::default(),
             runs: Default::default(),
@@ -323,6 +325,10 @@ impl Inner {
             Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
+            Op::Calls(_) => Answer::Calls(self.calls(me)?),
+            Op::JoinCall(it) => Answer::JoinCall(self.join_call(me, &at()?, it)?),
+            Op::LeaveCall(it) => Answer::LeaveCall(self.leave_call(me, &it)?),
+            Op::SignalCall(it) => Answer::SignalCall(self.signal_call(me, &at()?, it)?),
             Op::Watch(_) => {
                 let why = "watching over a connection that ends with the answer";
                 return Err(Error::unsupported(why));
@@ -340,7 +346,7 @@ impl Inner {
             Op::Delete(_) => Answer::Delete(self.delete(me, by, &at()?)?),
             Op::SetQuota(it) => Answer::SetQuota(self.set_quota(me, by, &at()?, it.bytes)?),
             Op::GetUsage(_) => Answer::GetUsage(self.usage(me, &at()?)?),
-            Op::History(it) => Answer::History(self.history(me, &at()?, &it)?),
+            Op::History(it) => Answer::History(self.history(me, &at()?, &it, work)?),
             Op::Activity(it) => Answer::Activity(self.activity(me, &it)?),
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
             Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Chat",
+  "identifier": "black.node.chat",
+  "version": "0.0.1",
+  "build": {
+    "frontendDist": "../shell/dist"
+  },
+  "plugins": {
+    "node-black": {
+      "only": "chat",
+      "takes": [
+        "*/*"
+      ],
+      "adds": [
+        {
+          "name": "New message",
+          "link": "/apps/chat?new"
+        }
+      ]
+    }
+  }
+}

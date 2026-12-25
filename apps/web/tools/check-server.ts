@@ -3,8 +3,11 @@
 // NBK is another path to it, and SHOW keeps pictures of every step there.
 
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -201,6 +204,25 @@ try {
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
+  await step('somebody is removed, and comes back', sam, async () => {
+    // Not from their folder, because that one is closed to Sam.
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    await sam.goto(`${origin}/node/${id}`);
+    await sam.getByRole('button', { name: 'Remove Lee' }).click();
+    const dialog = sam.getByRole('dialog', { name: 'Remove Lee' });
+    await dialog.getByRole('button', { name: 'Who gets their things' }).click();
+    await sam.getByRole('option', { name: /Sam/ }).click();
+    await dialog.getByText('Lee loses', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Remove Lee' }).click();
+    await heading(sam, 'users');
+    await sam.locator(row('sam')).waitFor();
+    await sam.locator(row('lee')).waitFor({ state: 'detached' });
+    await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await sam.getByRole('button', { name: 'Undo' }).click();
+    await sam.locator(row('lee')).waitFor();
+    await lee.getByRole('button', { name: 'Use a passkey' }).click();
+    await lee.locator('.nb-shell').waitFor();
+  });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('five megabytes.bin')).click({ button: 'right' });
@@ -254,6 +276,33 @@ try {
     await list(lee).locator(row('Sam')).click();
     await said(lee, 'Bring the soup as well').waitFor();
     await list(lee).locator(row('Sam')).locator('.nb-count').waitFor({ state: 'detached' });
+  });
+  await step('a program is let in through the browser', sam, async () => {
+    // What `nbk login` does: it waits on this computer, and trades the code for a key.
+    const verifier = 'a secret that only this program knows, long enough';
+    let hear: (code: string | null) => void = () => {};
+    const heard = new Promise<string | null>((done) => { hear = done; });
+    const waits = createServer((ask, answer) => { answer.end('You can close this page.'); hear(new URL(ask.url ?? '/', origin).searchParams.get('code')); });
+    await new Promise<void>((done) => waits.listen(0, '127.0.0.1', done));
+    const { port } = waits.address() as AddressInfo;
+    try {
+      const wants = new URLSearchParams({ app: 'nbk on this Mac', back: `http://127.0.0.1:${port}/done`, challenge: createHash('sha256').update(verifier).digest('base64url'), state: '7' });
+      await sam.goto(`${origin}/auth/app?${wants}`);
+      await sam.getByRole('heading', { name: 'Let nbk on this Mac in?' }).waitFor();
+      await sam.getByRole('button', { name: 'Let it in' }).click();
+      const proof = sam.getByRole('dialog', { name: 'Is it still you?' });
+      await proof.or(sam.getByText('You can close this page.')).first().waitFor();
+      if (await proof.count()) {
+        await proof.locator('input[type=password]').fill(PASSWORD);
+        await sam.keyboard.press('Enter');
+      }
+      const got = await fetch(`${origin}/auth/app_key`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await heard, verifier }) });
+      const { key, user } = (await got.json()) as { key?: string; user?: { name: string } };
+      if (!key || user?.name !== 'Sam') throw new Error(`the program got ${got.status}`);
+    } finally {
+      waits.close();
+    }
+    await sam.goto(origin);
   });
   await step('signing out, and in again with the password', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();

@@ -2,21 +2,31 @@
 
 import { go, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
 import { type Entry, newId, useClient } from '@node-black/client';
-import { Act, type Action, Canvas, Find, Loading, Nothing, openMenu, say, Strip, Tabs, useWidth, useWords } from '@node-black/ui';
+import { Act, type Action, Dialog, Loading, Nothing, openMenu, say, show, Strip, useWidth, useWords } from '@node-black/ui';
 import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { changeView, columnActs, keptColumns, rowActs } from './acts.tsx';
+import { columnActs, keptColumns, rowActs } from './acts.tsx';
 import { startsIn } from './adds.ts';
-import { addRow, dropRows } from './change.ts';
+import { addColumn } from './column-dialogs.tsx';
+import { addRow, dropRows, setCells } from './change.ts';
 import { BoardView } from './board-view.tsx';
+import { CalendarView, TimelineView } from './dates-view.tsx';
+import { FormView } from './form-view.tsx';
+import { GalleryView } from './gallery-view.tsx';
 import { Grid } from './grid.tsx';
 import type { Field, Value } from './model.ts';
 import { QuickAdd, type QuickHandle } from './quick-add.tsx';
+import { ListView } from './list-view.tsx';
 import { RowView } from './row-view.tsx';
+import { openRules } from './rules-dialog.tsx';
 import type { Names } from './say.ts';
 import { Steps } from './undo.ts';
 import { useLines, useRows, useTable } from './use-table.ts';
 import { usePeople } from './people.ts';
+import { readFilters, writeFilters } from './filters.ts';
+import { importCsv } from './import-dialog.tsx';
+import { useView } from './use-view.ts';
+import { askFilterOf, ViewBar } from './view-bar.tsx';
 
 const HEIGHTS = { short: 34, medium: 52, tall: 80 } as const;
 
@@ -70,10 +80,25 @@ function TablePage({ node }: { node: Entry }) {
     const it = steps.do(() => dropRows(table, ids, action));
     say(`${ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'The row') : `${ids.length.toLocaleString('en')} rows`} ${ids.length === 1 ? 'is' : 'are'} ${action === 'remove' ? 'removed' : 'archived'}`, it.undo);
   }, [table, store, steps]);
-  const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, view, columns, may } }), [client, node.ref, view, columns, may]);
+  const { does, forAll, quietly } = useView(client, node.ref, view, may);
+  const onFilter = useCallback((field: Field) => {
+    const now = readFilters(view?.fields.filter);
+    if (!now) return void say('This view has filters that were written by hand. They are changed there.');
+    askFilterOf(fields, people.ids, undefined, (one) => does.change({ filter: writeFilters({ ...now, some: [...now.some, one] }) }, 'Filtered'), field);
+  }, [view, fields, people, does]);
+  const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, fields, view, columns, may, change: does.change, onFilter } }), [client, node.ref, fields, view, columns, may, does, onFilter]);
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
-  const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => quick.current?.focus() };
+  const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }), rules: () => openRules({ node: node.ref, fields, views, people: people.all, may }) };
+  const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => {
+    // Only a grid has a field for it in sight.
+    if (quick.current) return quick.current.focus();
+    show((close) => (
+      <Dialog title="New" onClose={close}>
+        <QuickAdd starts fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group: 0 } : {})} onLeave={close} />
+      </Dialog>
+    ));
+  } };
   // The browser only finds what is drawn, and that is forty rows of them all.
   const toSearch: Action<Entry> = { id: 'table.search', label: 'Search', icon: Search, keys: 'Mod+F', does: () => setSearch(search === null ? '' : null) };
   const talks = useTalks(node.ref);
@@ -82,48 +107,65 @@ function TablePage({ node }: { node: Entry }) {
     // A grid needs the width. The comments wait behind their button.
     name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   } : {
-    name: 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
+    // On a phone this stands over the row. Its own name is right below, where it
+    // can be changed, so this says where the row belongs.
+    name: node.name, icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
+  const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
+  const tick = (id: string, done: boolean) => {
+    const to = table.status?.options.find((one) => (one.group === 'done') === done);
+    if (table.status && to) steps.do(() => setCells(table, [{ row: id, field: table.status!, value: to.id }]));
+  };
+  const dates = { label: node.name, table, fields, columns, view, search: search ?? '', steps, people: people.all, now: people.now, may, phone, onOpen: open, onAdd: add };
   const problem = error ?? failed;
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
-      node={node} room={board ? 'normal' : 'full'}
+      node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
       panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}
       tools={<Act quiet do={toSearch} on={node} />}
-      strip={problem ? <Strip tone="trouble" title="This view does not work.">{problem}</Strip> : undefined}
+      strip={problem ? <Strip tone="trouble" title="This view does not work.">{problem}</Strip> : forAll ? <Strip tone="quiet" title={`${forAll.said}, for everybody.`} act={{ label: 'Only for me', does: forAll.onlyMe }} /> : undefined}
     >
-      {(views.length > 1 || search !== null) && (
-        <Canvas reason="Views and the search stand in line with the page, over a grid that uses all of its width" label="View">
-          <div className="tb-bar">
-            {views.length > 1 && <Tabs label="Views" at={view?.id ?? ''} onGo={(id) => replace(withQuery(query, { view: id }))} tabs={views.map((one) => ({ id: one.id, name: one.name }))} />}
-            {search !== null && <Find label="Search this table" value={search} onFind={setSearch}>{looked ? `${total.toLocaleString('en')} found` : ''}</Find>}
-          </div>
-        </Canvas>
+      {!loading && (
+        <ViewBar
+          views={views} view={view} fields={fields} people={people.ids} person={people.nameOf} may={may} does={does} whole={whole} onGo={(id) => replace(withQuery(query, { view: id }))}
+          search={search} onSearch={setSearch} found={looked ? `${total.toLocaleString('en')} found` : ''}
+        />
       )}
-      {loading || waits ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : board && looked ? (
+      {loading || (waits && !['calendar', 'timeline', 'form'].includes(view?.type ?? '')) ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : board && looked ? (
         <BoardView
           key={view.id} label={node.name} table={table} fields={fields} columns={columns} view={view} grouped={grouped} looked={looked} store={store} names={names} steps={steps}
           people={people.all} now={people.now} may={may} onOpen={open} onAdd={add} drop={drop}
+        />
+      ) : view?.type === 'calendar' ? <CalendarView key={view.id} {...dates} /> : view?.type === 'timeline' ? <TimelineView key={view.id} {...dates} /> : view?.type === 'form' ? (
+        <FormView key={view.id} node={node.ref} view={view} fields={fields} people={people.ids} may={may} change={does.change} />
+      ) : view?.type === 'gallery' && looked ? (
+        <GalleryView key={view.id} label={node.name} node={node.ref} fields={fields} columns={columns} view={view} looked={looked} store={store} now={people.now} onOpen={open} />
+      ) : view?.type === 'list' ? (
+        <ListView
+          key={view.id} label={node.name} lines={lines} store={store} columns={columns} grouped={grouped} names={names} now={people.now} may={may} ticks={table.status !== undefined} phone={phone}
+          onTick={tick} onOpen={open} onFold={fold} onRows={onRows} adds={adds}
         />
       ) : (
         <Grid
           key={view?.id ?? ''} label={node.name} table={table} columns={columns} frozen={phone ? 1 : Number(view?.fields.frozen ?? 1)} height={HEIGHTS[(view?.fields.height as keyof typeof HEIGHTS | undefined) ?? 'short']}
           lines={lines} store={store} names={names} steps={steps} people={people.ids} now={people.now} may={may} grouped={grouped}
           onOpen={open} onFold={fold} onColumn={onColumn} onRows={onRows} onRemove={(ids) => drop(ids, 'remove')}
-          onWidth={(field, width) => { changeView(client, node.ref, view, { columns: keptColumns(columns, view).map((one) => (one.field === field ? { ...one, width } : one)) }); }}
+          onWidth={(field, width) => quietly({ columns: keptColumns(columns, view).map((one) => (one.field === field ? { ...one, width } : one)) })}
           onOrder={(field, before) => {
             const all = keptColumns(columns, view);
             const [moved, rest] = [all.filter((one) => one.field === field), all.filter((one) => one.field !== field)];
             const at = before === undefined ? rest.length : rest.findIndex((one) => one.field === before);
-            changeView(client, node.ref, view, { columns: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
+            quietly({ columns: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
           }}
           onInsert={(after) => add({}, after === undefined ? {} : { after })}
-          adds={(group) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />}
-        />
+          adds={adds}
+        >
+          {may && <Act quiet do={{ label: 'Add a column', icon: Plus, does: whole.column }} />}
+        </Grid>
       )}
     </NodeScreen>
   );

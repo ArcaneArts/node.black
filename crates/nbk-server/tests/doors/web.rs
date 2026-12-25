@@ -50,6 +50,22 @@ async fn the_app_comes_from_the_program() {
     );
     assert!(script.header("cache-control").contains("immutable"));
     assert!(!script.header("content-encoding").is_empty());
+    // It was compressed as a whole, once, and not again for each who asks. So
+    // its length is known.
+    for (takes, gets) in [
+        ("gzip, deflate, br", "br"),
+        ("gzip", "gzip"),
+        ("br;q=0, gzip;q=0.5", "gzip"),
+        ("identity", ""),
+    ] {
+        let ask = anybody.with("accept-encoding", takes);
+        let script = ask.get("/assets/app-1a.js").await.ok();
+        assert_eq!(script.header("content-encoding"), gets, "{takes}");
+        let length = script.body.len().to_string();
+        assert_eq!(script.header("content-length"), length, "{takes}");
+        assert_eq!(script.header("vary"), "accept-encoding", "{takes}");
+        assert_eq!(script.body.len() < 1000, !gets.is_empty(), "{takes}");
+    }
     // An old page asks for a script that is gone. A page is not a script.
     assert_eq!(anybody.get("/assets/app-0.js").await.error(), "not_found");
     assert_eq!(anybody.get("/v1").await.status, 200, "only /v1/ is ours");
