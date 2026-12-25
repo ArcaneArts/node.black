@@ -251,6 +251,7 @@ impl World {
             user: Some(user),
             through: None,
             really: None,
+            name: None,
         }
     }
 
