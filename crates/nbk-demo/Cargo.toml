@@ -14,6 +14,7 @@ jiff = "1.1.1"
 jpeg-encoder = "0.7.1"
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 nbk-tree.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -25,6 +26,7 @@ nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
+nbk-mail = { path = "../../drivers/mail" }
 nbk-repository = { path = "../../drivers/repository" }
 nbk-store.workspace = true
 nbk-table = { path = "../../drivers/table" }

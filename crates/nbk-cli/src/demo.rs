@@ -60,6 +60,12 @@ impl Demo {
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
         let house = House::open(demo.folder(), self.listen, None, web, clock).await?;
+        if !self.tiny
+            && let Err(why) = demo.open_mail().await
+        {
+            // Everything else works without it.
+            eprintln!("nbk: there is no mail this time: {why}");
+        }
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
@@ -76,7 +82,11 @@ impl Demo {
                 "Made in {made:.0} s, and read for the search in another {read:.0} s."
             ))?;
         }
-        let told = tell(&house, &filled);
+        let mut told = tell(&house, &filled);
+        if demo.has_mail() {
+            told += "\nMail works between these people and whoever is in their inboxes. It never \
+                     leaves this computer.\n";
+        }
         house.serve(|| say(&told)).await
     }
 }
