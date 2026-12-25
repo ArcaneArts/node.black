@@ -369,6 +369,7 @@ async fn a_connection_of_somebody_who_is_off_does_nothing() {
     ground.ok(&ground.dana, "turn_user", off).await;
     let made = ground.tree.admit(&sam.user, browser()).await;
     if let Ok((_, key)) = made {
+        // Their key was real, so they may know that somebody did this (A84).
         assert_eq!(ground.tree.enter(&key, None).await, Err(Error::CutOff));
     }
     assert_eq!(
