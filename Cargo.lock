@@ -2825,6 +2825,7 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "nbk-vault",
  "serde",
  "serde_json",
  "tempfile",

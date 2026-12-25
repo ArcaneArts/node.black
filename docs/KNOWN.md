@@ -84,6 +84,26 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
 - On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
 
+## Vaults
+
+- Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
+- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices.
+- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
+- What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
+- Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
+- Undo in a vault needs no proof. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
+- A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
+- A key for encrypted vaults is made in the first browser that opens one. If two do at the same moment, one of them has to get it from the other.
+- An encrypted vault opens the names of all its entries at once. On the Mac this was built on, 1,000 took 0.3 seconds, 5,000 took 0.6 and 10,000 took 1.3, measured outside a browser. A phone was not measured.
+- The `nbk` command gets what the server has. For an encrypted vault that is encrypted. The file that opens one is in the format of [age](https://age-encryption.org), but nothing outside of our screens puts the two together yet.
+- A site's icon is not shown, because asking for it would tell the site.
+- Without HTTPS, and not on the same computer, there are no encrypted vaults, and no passkeys either.
+- In a browser on a phone, the picture for the list of open apps may be taken before the page has covered itself. The apps cover themselves.
+- On Android, the clipboard forgets a password after a minute only while the app is still running.
+- Nothing warns of a password that is weak, used twice or in a leak.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.

@@ -942,7 +942,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     opened_by: ({ user, through: by, since, after, limit }) => {
       const on = looksAfter(user ?? caller);
       const all = connections.filter((one) => one.user === on.id && (!by || one.id === by)).flatMap((one) => openedIn(one, now()).map((each) => ({
-        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, who: whoIs(one.user, one.name),
+        at: each.last - 86_400_000, last: each.last, name: each.name, times: each.times, did: null, who: whoIs(one.user, one.name),
         ref: refOf([...nodes.values()].find((node) => node.parent === each.in && node.name === each.name)?.id ?? each.in),
         ...(nodes.has(each.in) && { above: crumbsOf(each.in) }),
       }))).filter((one) => !since || one.last >= since).sort((a, b) => b.last - a.last);

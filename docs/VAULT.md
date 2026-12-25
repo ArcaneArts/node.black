@@ -123,7 +123,7 @@ An entry part is `v1.<generation>.<base64url of nonce and ciphertext>`. What is 
 
 A box is an age file, in Base64, with `{"vault", "for", "gen", "key"}` in it. Whoever opens it checks the first three.
 
-The driver's actions and what they take are in `describe`, as for every kind. For an ordinary vault, `nbk call <vault> export --as env` gives a `.env` file, and with a list of entries only those.
+The driver's actions and what they take are in `describe`, as for every kind. For an ordinary vault, `nbk do <vault> export --as env` gives a `.env` file, and with a list of entries only those.
 
 ## Coming from another password manager
 

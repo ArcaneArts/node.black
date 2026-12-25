@@ -1121,6 +1121,11 @@ export type OnPage = {
 export type Opened = {
   /** When first. */
   at: number;
+  /**
+   * What they did with it, such as `copied something`, if that is more than
+   * opening it.
+   */
+  did: string | null;
   /** When last. */
   last: number;
   /** What it is called. */
@@ -1289,6 +1294,15 @@ export type Reaction = {
 
 /** One type of record inside a node, such as an event in a calendar. */
 export type RecordDef = {
+  /**
+   * Whether these never leave the server by themselves. Only the driver reads
+   * them, and gives out what its actions want to. No query, count, history,
+   * search, sync, export or comment reaches one, and asking for one that is
+   * there and for one that is not gives the same answer. For what must not lie
+   * around, such as the entries of a vault. What is in them belongs through
+   * `Cx::seal` first.
+   */
+  closed?: boolean | undefined;
   /** Its fields. IDs are permanent, names are not. */
   fields: FieldDef[];
   /**

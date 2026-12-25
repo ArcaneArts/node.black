@@ -374,7 +374,7 @@ fn description(it: &Description, telling: &Telling) -> Value {
     let node = serde_json::to_value(&it.entry).unwrap_or_default();
     let mut out = json!({ "node": telling.tidy(node, false) });
     if let Some(kind) = &it.kind {
-        let records = kind.records.iter();
+        let records = kind.records.iter().filter(|one| !one.closed);
         let records = records.map(|one| (one.id.clone(), fields(&one.fields, false)));
         let records: Map<String, Value> = records.collect();
         if !records.is_empty() {
@@ -405,8 +405,9 @@ fn kinds(all: &[Manifest]) -> Value {
     let all = all.iter().flat_map(|manifest| &manifest.kinds);
     let all = all.map(|kind| {
         let mut out = json!({ "kind": kind.id, "name": kind.name });
-        if !kind.records.is_empty() {
-            let records: Vec<&str> = kind.records.iter().map(|one| one.id.as_str()).collect();
+        let records = kind.records.iter().filter(|one| !one.closed);
+        let records: Vec<&str> = records.map(|one| one.id.as_str()).collect();
+        if !records.is_empty() {
             out["records"] = records.join(", ").into();
         }
         if !kind.extensions.is_empty() {
@@ -519,5 +520,24 @@ mod tests {
         ];
         let all = all.map(str::to_owned);
         assert_eq!(choices(&all), ["New", "In progress", "Done", "gone"]);
+    }
+
+    /// An AI that is told of them asks for them, and never gets one.
+    #[test]
+    fn records_that_only_the_driver_reads_are_not_told() {
+        let safe = Kind {
+            records: vec![
+                nbk_driver::RecordDef::new("thing", vec![]).closed(),
+                nbk_driver::RecordDef::new("label", vec![]),
+            ],
+            ..Kind::records("safe", "Safe")
+        };
+        let manifest = Manifest {
+            id: "safes".into(),
+            version: "0".into(),
+            contract: nbk_driver::CONTRACT,
+            kinds: vec![safe],
+        };
+        assert_eq!(kinds(&[manifest])[0]["records"], "label");
     }
 }

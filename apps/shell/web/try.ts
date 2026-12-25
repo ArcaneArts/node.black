@@ -96,6 +96,19 @@ act('Share a file', async () => {
   say(`shared: ${await phone.share({ files: [{ handed, name: 'From the app.md' }] })}`);
 });
 act('Share', async () => say(`shared: ${await phone.share({ text: 'A note', url: 'https://example.org/node/k29x' })}`));
+act('Something hidden', async () => {
+  await phone.cover(true);
+  await phone.cover(false);
+  await phone.copySecret('gone in a second', 1);
+  check('the phone can cover the app, and copies what it forgets', true);
+}, 'itself');
+// Then look at the list of open apps, and paste somewhere else before and after.
+act('Cover', () => phone.cover(true));
+act('Uncover', () => phone.cover(false));
+act('Copy for 20 seconds', async () => {
+  await phone.copySecret('plover-egg-basket', 20);
+  say(`copied at ${new Date().toTimeString().slice(0, 8)}`);
+});
 act('Look dark', () => phone.look(true));
 act('Look like the system', () => phone.look());
 act('Remind', async () => {

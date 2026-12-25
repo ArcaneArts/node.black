@@ -35,6 +35,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 
 **A domain** of the new boat, `plover.example`, in the launch folder. The demo is its name server, at `127.0.0.1:4753` or at a free port if that is taken, and only this computer can ask: `dig @127.0.0.1 -p 4753 www.plover.example`.
 
+**Two vaults.** `Team` in the launch folder has the sign-ins of the team, and asks who you are. `Booking service` in the booking folder has the variables of the service, and does not. Every password in them is made up.
+
 Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, notes that lead to each other, Sam's journal and two templates, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.

@@ -210,9 +210,7 @@ export const VAULT: Check[] = [
       await dialog(page).getByRole('textbox', { name: 'Name' }).fill('Crown');
       await dialog(page).getByText('Encrypted end to end').click();
       await dialog(page).getByRole('button', { name: 'Make the vault' }).click();
-      await page.getByText('Crown is locked').waitFor();
-      await page.getByRole('button', { name: 'Open it' }).click();
-      await dialog(page).getByRole('button', { name: 'Use a passkey' }).click();
+      // The passkey was asked while it was made, so it is open already.
       await dialog(page).getByText('it is lost, and nobody can bring it back').waitFor();
       const saved = page.waitForEvent('download');
       await dialog(page).getByRole('button', { name: 'Save the file' }).click();

@@ -65,6 +65,10 @@ export const phone = {
   badge: (count: number) => ask<void>('badge', { count }),
   /** Opens a link that belongs to another app, and says whether there is one. */
   leave: (link: string) => ask<{ went: boolean }>('leave', { link }).then((it) => it.went),
+  /** Until this is off, the phone shows nothing of the app in its list of open ones. */
+  cover: (on: boolean) => ask<void>('cover', { on }),
+  /** Copies something that the clipboard forgets after so long. */
+  copySecret: (text: string, seconds: number) => ask<void>('copy_secret', { text, seconds }),
   /** What is really waiting in the phone. */
   reminders: () => ask<{ waiting: { id: string; title: string; at: number }[]; all: number }>('reminders'),
   /** The share sheet. Says whether somebody went through with it, where the phone tells. */

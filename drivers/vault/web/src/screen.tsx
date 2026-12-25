@@ -5,12 +5,13 @@
 import { go, type KindScreen, Lately, NodeComments, NodeScreen, replace, useAddress, useRoute, useSetup, WhoHas } from '@node-black/app';
 import { type Entry as Node, useClient } from '@node-black/client';
 import { Act, ActMenu, ActRow, type Acts, Browse, count, type Cover, Covered, Dialog, type Field, Find, Form, Loading, Nothing, say, show, Split, Text, type Thing, useUnseen, useWidth } from '@node-black/ui';
-import { Copy, Download, FileKey, Fingerprint, Import, KeyRound, Lock, LockOpen, MessageSquare, Pencil, Plus, StickyNote, Timer, Trash2, Type, Variable } from 'lucide-react';
+import { Copy, Download, Eye, FileKey, Fingerprint, Import, KeyRound, Lock, LockOpen, MessageSquare, Pencil, Plus, StickyNote, Timer, Trash2, Type, Variable } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { about, fits, inOrder, NAMES, sectionOf, type Sort } from './entries.ts';
 import { EntryPage } from './entry.tsx';
 import { askEntry } from './forms.tsx';
 import { Asks, askToKeepFile, NoKey, useDay, Waiting } from './keys-page.tsx';
+import { askLog } from './log.tsx';
 import { WITHIN, within } from './make.tsx';
 import { askBring, askExport, copyVariables } from './moving.tsx';
 import { type Item, type Open, Session, whyNot } from './session.ts';
@@ -36,9 +37,9 @@ function useSession(node: Node): Session {
 
 /** Nothing of it is on the screen while nobody looks, or while a phone shows its
  * apps beside each other. */
-function useCovered(): boolean {
+function useCovered(on: boolean): boolean {
   const [covered, setCovered] = useState(false);
-  useUnseen(() => setCovered(true));
+  useUnseen(() => setCovered(true), on);
   useEffect(() => {
     if (!covered) return;
     const back = () => { if (document.visibilityState === 'visible') setCovered(false); };
@@ -53,7 +54,7 @@ function useCovered(): boolean {
 export default function VaultScreen({ node, at }: KindScreen) {
   const session = useSession(node);
   const state = useSyncExternalStore(session.subscribe, session.get);
-  const covered = useCovered();
+  const covered = useCovered(state.at === 'open');
   const { query } = useRoute();
   const address = useAddress();
   const day = useDay();
@@ -88,6 +89,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
     { id: 'vault.lock', label: 'Lock it now', icon: Lock, fits: () => state.asks, does: () => session.lock() },
     { id: 'vault.export', label: 'Export', icon: Download, not: () => (items.length === 0 ? 'There is nothing in it' : undefined), does: () => askExport(session, node.name, items.map((one) => ({ id: one.id, sort: one.seen.sort })), true) },
     { id: 'vault.rules', label: 'How it asks', icon: Timer, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askRules(session, state) },
+    { id: 'vault.log', label: 'Who looked', icon: Eye, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askLog(session, node.ref, items) },
     { id: 'vault.file', label: 'A file that opens it', icon: FileKey, fits: () => state.sealed !== undefined, not: () => not, does: () => askToKeepFile(session, node.name, day, false) },
   ] : [];
 

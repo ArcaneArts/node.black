@@ -5,7 +5,7 @@ import { Copy as CopyIcon, Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './covered.css';
 import { type Acts, More, readyAll } from './acts.tsx';
-import { copySecret, copyText } from './copy.ts';
+import { copySecret, copyText, coverUntil } from './copy.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { say } from './tell.tsx';
 import type { At } from './types.ts';
@@ -33,7 +33,8 @@ const SHOWN = 30_000;
 const DOTS = '••••••••••';
 
 /** Calls it when the page goes out of sight: another tab, another app, or a
- * phone that shows its apps beside each other. */
+ * phone that shows its apps beside each other. While it is `on`, an app on a
+ * phone keeps the page out of the picture it takes there. */
 export function useUnseen(does: () => void, on = true): void {
   const now = useRef(does);
   now.current = does;
@@ -47,7 +48,9 @@ export function useUnseen(does: () => void, on = true): void {
     document.addEventListener('visibilitychange', hidden);
     addEventListener('pagehide', gone);
     if (isTouch) addEventListener('blur', gone);
+    const uncover = coverUntil();
     return () => {
+      uncover();
       document.removeEventListener('visibilitychange', hidden);
       removeEventListener('pagehide', gone);
       removeEventListener('blur', gone);

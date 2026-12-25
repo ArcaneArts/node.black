@@ -868,6 +868,10 @@ impl Kind {
                 self.actions.iter().any(adds),
                 "can be added by people without access",
             ),
+            (
+                self.actions.iter().any(|a| a.can_wait),
+                "an action of the kind may wait, on the disk of a device and in the open",
+            ),
         ] {
             if leaks {
                 out.push(format!("{me}: {} is closed, and {how}", r.id));

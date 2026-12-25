@@ -38,7 +38,7 @@ const sent: string[] = [];
 
 async function open(address: string, { passkeys = false } = {}): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-  page.setDefaultTimeout(20_000);
+  page.setDefaultTimeout(8_000);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   page.on('request', (r) => sent.push(`${r.url()} ${r.postData() ?? ''}`));
@@ -90,6 +90,8 @@ const see = async (page: Page, then: string, proof: () => Promise<void>) => {
 const seeAsSam = () => see(sam!, WORDS[0]!, () => usePasskey(sam!));
 const codeIn = async (page: Page, words: RegExp) => /[0-9A-Z]{4}-[0-9A-Z]{4}/.exec(await page.getByText(words).first().innerText())?.[0] ?? 'none';
 
+/** What is in a vault that the server can read. */
+const OPEN = ['Lantern store', 'wick-and-oil-3'];
 /** What nobody but the people may ever read. */
 const WORDS = ['Plover sanctuary', 'egg-basket-1', 'egg-basket-2', 'warden@plover.example'];
 function files(at: string): string[] {
@@ -105,6 +107,34 @@ function nothingInTheOpen(): void {
   }
 }
 
+/** Reads everything a browser keeps for the next time, whatever it is in. */
+async function nothingStays(page: Page, whose: string): Promise<void> {
+  const kept = await page.evaluate(async () => {
+    const asks = <T>(it: IDBRequest<T>) => new Promise<T>((done, no) => { it.onsuccess = () => done(it.result); it.onerror = () => no(it.error); });
+    const text = (_: string, one: unknown): unknown => ArrayBuffer.isView(one) || one instanceof ArrayBuffer ? new TextDecoder('latin1').decode(one as ArrayBuffer) : one;
+    const out = [JSON.stringify({ ...localStorage }), JSON.stringify({ ...sessionStorage }), document.cookie];
+    let rows = 0;
+    for (const { name } of await indexedDB.databases()) {
+      const db = await asks(indexedDB.open(name!));
+      for (const store of db.objectStoreNames) {
+        const all = db.transaction(store).objectStore(store);
+        const [keys, values] = await Promise.all([asks(all.getAllKeys()), asks(all.getAll() as IDBRequest<unknown[]>)]);
+        rows += values.length;
+        out.push(JSON.stringify([keys, values], text));
+      }
+      db.close();
+    }
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const one of await cache.matchAll()) if (/json|text\/plain/.test(one.headers.get('content-type') ?? '')) out.push(await one.text());
+    }
+    return { rows, all: out.join('\n') };
+  });
+  // The name of the vault itself is no secret, and shows that this looks in the right place.
+  must(kept.rows > 0 && kept.all.includes('Crown'), `not even the vault is in the browser of ${whose}, so this looked in the wrong place`);
+  for (const word of [...WORDS, ...OPEN, 'AGE-SECRET-KEY']) must(!kept.all.includes(word), `the browser of ${whose} keeps ${word}`);
+}
+
 let sam: Page | undefined;
 try {
   const me = await open(there.href, { passkeys: true });
@@ -117,7 +147,7 @@ try {
     await me.getByRole('button', { name: /passkey/i }).first().click();
     await me.getByRole('heading', { name: 'Keep these codes' }).waitFor();
   });
-  const [kept = ''] = await me.locator('.nb-codes code').allInnerTexts();
+  const [kept = '', second = ''] = await me.locator('.nb-codes code').allInnerTexts();
   await me.getByRole('button', { name: 'I have them' }).click();
   let file = '';
   await step('an encrypted vault is made, and its file saved', me, async () => {
@@ -208,12 +238,18 @@ try {
 
   const other = await open(`${origin}${new URL(me.url()).pathname}`);
   await step('another device gets the key from this one', other, async () => {
-    const field = other.getByRole('textbox', { name: /code you kept/i });
-    if (!(await field.isVisible().catch(() => false))) await other.getByRole('button', { name: /code you kept|code I kept/i }).click();
-    await field.fill(kept);
+    await other.getByRole('button', { name: 'Use a code I kept' }).click();
+    await other.locator('form').getByRole('textbox').last().fill(kept);
     await other.keyboard.press('Enter');
     await other.getByText('Your key is not in this browser').or(other.getByText('Crown is locked')).first().waitFor();
-    if (await other.getByText('Crown is locked').isVisible()) throw new Error('signing in was a proof a moment ago, and it asks again');
+    if (await other.getByText('Crown is locked').isVisible()) {
+      // One of the codes is no proof by itself, so it takes another one.
+      await openVault(other);
+      await dialog(other).getByRole('button', { name: 'Use a code I kept' }).click();
+      await dialog(other).getByRole('textbox').fill(second);
+      await other.keyboard.press('Enter');
+      await other.getByText('Your key is not in this browser').waitFor();
+    }
     await other.getByRole('button', { name: 'Get it from another device' }).click();
     const theirs = await codeIn(other, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
     await seeAsSam();
@@ -234,6 +270,32 @@ try {
     await lee.page.getByRole('button', { name: 'Show Password' }).click();
     await lee.page.getByText(WORDS[2]!).waitFor();
   });
+  await step('its Admin sees who looked, and at what', me, async () => {
+    await seeAsSam();
+    await me.getByRole('button', { name: 'More' }).first().click();
+    await me.getByRole('menuitem', { name: 'Who looked' }).click();
+    await dialog(me).getByText(`looked at something hidden in it: ${WORDS[0]}`).first().waitFor();
+    const says = await dialog(me).innerText();
+    must(/Lee/.test(says) && /Dana/.test(says), `it does not name them: ${says}`);
+    await me.keyboard.press('Escape');
+  });
+  await step('nothing stays in a browser, of an ordinary vault either', me, async () => {
+    await run(me, 'create', { in: '/', name: 'Pantry', kind: 'vault', input: { within: 60 } });
+    await me.goto(`${origin}/at/Pantry`);
+    await me.getByRole('button', { name: 'Add a sign-in' }).or(me.getByText('Pantry is locked')).first().waitFor();
+    if (await me.getByText('Pantry is locked').isVisible()) { await openVault(me); await usePasskey(me); }
+    await me.getByRole('button', { name: 'Add a sign-in' }).click();
+    await dialog(me).getByRole('textbox', { name: 'Title' }).fill(OPEN[0]!);
+    await dialog(me).getByRole('textbox', { name: 'Password' }).fill(OPEN[1]!);
+    await dialog(me).getByRole('button', { name: 'Add it' }).click();
+    await me.getByText(`${OPEN[0]} added`).waitFor();
+    await row(me, OPEN[0]!).click();
+    await me.getByRole('button', { name: 'Show Password' }).click();
+    await me.getByText(OPEN[1]!).waitFor();
+    // Answers are written down a moment after they come.
+    await me.waitForTimeout(500);
+    for (const [page, whose] of [[me, 'Sam'], [dana.page, 'Dana'], [lee.page, 'Lee'], [other, 'the other device']] as const) await nothingStays(page, whose);
+  });
   await step('a script and an AI get nothing', me, async () => {
     for (const kind of ['ai', 'key']) {
       const { key } = await run<{ key: string }>(me, 'connect', { name: kind, kind, level: 'admin' });
@@ -247,7 +309,8 @@ try {
   });
 } finally {
   await browser.close();
-  nbk.kill();
+  // It writes until it is gone.
+  await new Promise((gone) => { nbk.once('exit', gone); nbk.kill(); });
   rmSync(folder, { recursive: true, force: true });
 }
 if (wrong.length > 0) {

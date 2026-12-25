@@ -32,6 +32,25 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** What an app on a phone does better than a page: a clipboard that forgets by
+ * itself, and a blank picture for the list of open apps. */
+export interface Discreet {
+  copy: (text: string, seconds: number) => Promise<void>;
+  /** Whether something is on the screen that must not be in a picture of it. */
+  cover: (on: boolean) => void;
+}
+let discreet: Discreet | undefined;
+let covers = 0;
+/** Says what this device can do. Called once, by the app. */
+export const beDiscreet = (how: Discreet): void => { discreet = how; };
+/** Something is on the screen that must not be in a picture, until what this
+ * returns is called. */
+export function coverUntil(): () => void {
+  covers += 1;
+  if (covers === 1) discreet?.cover(true);
+  return () => { covers -= 1; if (covers === 0) discreet?.cover(false); };
+}
+
 /** How long a secret stays in the clipboard. */
 export const CLEARS = 60_000;
 /** Ends the wait of the last one. */
@@ -43,6 +62,12 @@ let forget = () => {};
 export async function copySecret(get: () => string | null | Promise<string | null>): Promise<'copied' | 'left' | 'refused'> {
   const got = get();
   if (got === null) return 'left';
+  if (discreet) {
+    const it = await got;
+    if (it === null) return 'left';
+    // The phone looks after the rest, also when the app is closed by then.
+    return discreet.copy(it, CLEARS / 1000).then(() => 'copied' as const, () => 'refused' as const);
+  }
   let worked = false;
   let text: string | null;
   if (typeof got === 'string') {

@@ -18,26 +18,23 @@ pub struct Safes;
 impl Driver for Safes {
     fn manifest(&self) -> Manifest {
         let text = |id: &str, name: &str| FieldDef::new(id, name, Holds::Text);
+        let now = |id: &str, name: &str| ActionDef::new(id, name).now();
         let safe = Kind {
             records: vec![
                 RecordDef::new("thing", vec![text("sealed", "Sealed").required()]).closed(),
                 RecordDef::new("label", vec![text("title", "Title").required()]),
             ],
             actions: vec![
-                ActionDef::new("put", "Put in").input(vec![text("what", "What").required()]),
-                ActionDef::new("stick", "Label").input(vec![text("title", "Title").required()]),
-                ActionDef::new("change", "Change")
+                now("put", "Put in").input(vec![text("what", "What").required()]),
+                now("stick", "Label").input(vec![text("title", "Title").required()]),
+                now("change", "Change")
                     .on("thing")
                     .input(vec![text("what", "What").required()]),
-                ActionDef::new("look", "Look")
-                    .on("thing")
-                    .needs(Level::Read),
+                now("look", "Look").on("thing").needs(Level::Read),
                 // Shows something, and changes something with it.
-                ActionDef::new("blab", "Blab").on("thing"),
+                now("blab", "Blab").on("thing"),
                 // Says in the log what it was.
-                ActionDef::new("shout", "Shout")
-                    .on("thing")
-                    .needs(Level::Read),
+                now("shout", "Shout").on("thing").needs(Level::Read),
             ],
             activity: vec![
                 ActivityDef::new("put", "put something in"),
