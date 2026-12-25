@@ -602,6 +602,7 @@ impl Inner {
                         self.keep_contents(tx, &hash, bytes)?;
                     }
                     let note = crate::Note::Kept {
+                        why: crate::NoPlace::Gone,
                         name: root.path.display().to_string(),
                         hash: hash.clone(),
                         bytes,

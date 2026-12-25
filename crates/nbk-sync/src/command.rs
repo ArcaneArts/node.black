@@ -85,19 +85,23 @@ fn follow(
         .map_or(0, |(number, _)| *number);
     let mut rests: Option<Instant> = None;
     while !stop.load(Ordering::Relaxed) {
-        match heard.recv_timeout(Duration::from_millis(200)) {
-            Ok(Heard::Online(on)) => say(Line::Online(on)),
-            Ok(Heard::Trouble(e)) => say(Line::Trouble(e.to_string())),
-            Ok(Heard::Node(_) | Heard::Folder(_) | Heard::Notice(_))
-            | Err(RecvTimeoutError::Timeout) => {}
+        let first = match heard.recv_timeout(Duration::from_millis(200)) {
+            Ok(first) => Some(first),
+            Err(RecvTimeoutError::Timeout) => None,
             Err(RecvTimeoutError::Disconnected) => break,
-        }
+        };
         // Everything that came at once is one look.
-        while let Ok(more) = heard.try_recv() {
-            match more {
+        for it in first.into_iter().chain(heard.try_iter()) {
+            match it {
                 Heard::Online(on) => say(Line::Online(on)),
                 Heard::Trouble(e) => say(Line::Trouble(e.to_string())),
-                Heard::Node(_) | Heard::Folder(_) | Heard::Notice(_) => {}
+                // Somebody has to come and sign in, so there is nothing to wait for.
+                Heard::SignedOut(true) => return Err(Error::SignedOut),
+                Heard::SignedOut(false)
+                | Heard::Moving(_)
+                | Heard::Node(_)
+                | Heard::Folder(_)
+                | Heard::Notice(_) => {}
             }
         }
         let status = device.status()?;

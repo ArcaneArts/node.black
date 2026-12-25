@@ -106,6 +106,11 @@ pub(crate) struct Inner {
 pub(crate) struct Live {
     /// Whether the server answered the last time.
     pub online: bool,
+    /// Whether it said that we are signed out. Nothing is shown then.
+    pub out: bool,
+    /// Whether it told us who we are since the program started. Before that,
+    /// nothing is asked or sent, because it could be in somebody else's name.
+    pub sure: bool,
     /// How often in a row it did not.
     silent: u32,
     /// Do not ask it again before this.
@@ -117,6 +122,8 @@ pub(crate) struct Live {
     heard: u64,
     /// When we last did.
     heard_at: Duration,
+    /// Nobody tells us, because this server cannot.
+    asks: bool,
     /// What is being worked on.
     busy: HashSet<Job>,
     sending: HashMap<i64, Vec<Slot>>,
@@ -128,9 +135,8 @@ pub(crate) struct Live {
     pub moving: BTreeMap<u64, Moving>,
     /// When to try again what the server did not take.
     pub unstick_at: Duration,
-    /// When to remove what nothing needs, and up to which tick.
+    /// When to look for contents that nothing needs any more.
     pub clear_at: Duration,
-    pub cleared: i64,
     pub stop: bool,
 }
 
@@ -152,6 +158,8 @@ pub(crate) enum Job {
 /// How often to ask what happened on the server if nothing says that something
 /// did.
 const LISTEN: Duration = Duration::from_secs(60);
+/// The same if the server has no way to say so.
+const ASK: Duration = Duration::from_secs(5);
 
 /// What there is to do about nodes, in the order that it matters.
 const TODO: [&str; 5] = ["check", "look", "kind", "records", "fetch"];
@@ -168,6 +176,10 @@ pub enum Step {
 impl Device {
     /// Opens what a device holds, in a folder of its own. Makes it if this is the
     /// first time.
+    ///
+    /// Every person needs a folder of their own, because it holds what they can
+    /// open. If the server says that somebody else is signed in, nothing in it is
+    /// shown or sent.
     pub fn open(folder: &Path, server: Arc<dyn Server>, settings: Settings) -> Result<Self> {
         let clock = Arc::new(ThisClock(std::time::Instant::now()));
         Self::open_with(folder, server, Arc::new(ThisDisk), settings, clock)
@@ -182,7 +194,10 @@ impl Device {
         clock: Arc<dyn Clock>,
     ) -> Result<Self> {
         std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
+        // Its name has to be safe from losing power too.
+        folder.parent().map_or(Ok(()), crate::cache::flush_folder)?;
         let db = Db::open(folder)?;
+        let out = db.read(about::out)?;
         let cache = Cache::open(&folder.join("contents"))?;
         let it = Inner {
             server,
@@ -196,12 +211,17 @@ impl Device {
             storing: RwLock::default(),
             live: Mutex::new(Live {
                 nudges: 1,
+                out,
                 ..Live::default()
             }),
             bell: Condvar::new(),
             listeners: Mutex::default(),
         };
         it.throw_out_strays()?;
+        // What somebody gave us and never used waits for a day, as on the server.
+        // Not while the program runs, because clocks jump.
+        let day_ago = it.clock.now() - 24 * 60 * 60 * 1000;
+        it.note(|tx| crate::db::run(tx, "DELETE FROM handed WHERE at < ?1", &[&day_ago]))?;
         // Whatever the server did not take may be fine by now.
         it.note(|tx| {
             crate::db::run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
@@ -262,7 +282,12 @@ impl Device {
         while !self.it.live().stop {
             let after = self.it.db.read(about::last).ok().flatten();
             let watch = nbk_core::op::Watch { on: vec![], after };
-            if let Ok(events) = self.it.server.watch(watch) {
+            let events = self.it.server.watch(watch);
+            let cannot = matches!(events, Err(nbk_core::Error::Unsupported { .. }));
+            if std::mem::replace(&mut self.it.live().asks, cannot) != cannot {
+                self.it.bell.notify_all();
+            }
+            if let Ok(events) = events {
                 // Whatever happened while nobody listened.
                 self.nudge();
                 for event in events {
@@ -328,6 +353,13 @@ impl Device {
     }
 }
 
+impl Live {
+    /// Everything that did not work may be tried now.
+    pub fn forget_failures(&mut self) {
+        self.later.clear();
+    }
+}
+
 impl Inner {
     pub fn live(&self) -> MutexGuard<'_, Live> {
         hold(&self.live)
@@ -381,9 +413,11 @@ impl Inner {
         if paused {
             return Ok(Err(None));
         }
-        // Folders on this computer do not need a connection.
+        let unsure = live.out || !live.sure;
+        // Folders on this computer do not need a connection. They rest while nobody
+        // is signed in.
         let mut soonest: Option<Duration> = None;
-        for (id, one) in self.tended().iter() {
+        for (id, one) in self.tended().iter().filter(|_| !live.out) {
             let job = Job::Tend(*id);
             let at = live.later.get(&job).map_or(Duration::ZERO, |(_, at)| *at);
             let at = at.max(if one.put { one.rest } else { one.look_at });
@@ -401,12 +435,17 @@ impl Inner {
             return Ok(Err(Some(at.saturating_sub(now))));
         }
         // Also now and then for no reason, in case nobody tells us.
-        let late = now >= live.heard_at + LISTEN;
+        let ask_at = live.heard_at + if live.asks { ASK } else { LISTEN };
+        let late = now >= ask_at || unsure;
         let behind = live.heard < live.nudges || !live.online || late;
         if behind && !live.busy.contains(&Job::CatchUp) {
             live.asked = live.nudges;
             live.busy.insert(Job::CatchUp);
             return Ok(Ok(Job::CatchUp));
+        }
+        if unsure {
+            // Another thread is finding out.
+            return Ok(Err(soonest.map(|at| at.saturating_sub(now))));
         }
         let waits = |soonest: &mut Option<Duration>, live: &Live, job: &Job| {
             let at = live.later.get(job).map(|(_, at)| *at);
@@ -454,6 +493,9 @@ impl Inner {
                 return Ok(Ok(job));
             }
         }
+        if live.asks && ask_at > now {
+            soonest = soonest.into_iter().chain([ask_at]).min();
+        }
         Ok(Err(soonest.map(|at| at.saturating_sub(now))))
     }
 
@@ -468,7 +510,8 @@ impl Inner {
             Job::Node("kind", node) => self.learn_kind(node),
             Job::Node("records", node) => self.fetch_records(node),
             Job::Node(_, node) => self.fetch(node),
-        }
+        }?;
+        self.clear_useless()
     }
 
     /// Notes how a piece of work went, and when to try again.
@@ -501,7 +544,7 @@ impl Inner {
             }
             Err(e) => e,
         };
-        if e.is_offline() {
+        if e.is_offline() || e.is_out() {
             live.online = false;
             live.nudges += 1;
             live.ask_at = now + backoff(live.silent);
@@ -510,7 +553,10 @@ impl Inner {
             if was_online {
                 self.tell(Heard::Online(false));
             }
-            return Ok(());
+            return match e.is_out() {
+                true => self.signed_out(e),
+                false => Ok(()),
+            };
         }
         let (tries, _) = live.later.get(&job).copied().unwrap_or_default();
         live.later.insert(job, (tries + 1, now + backoff(tries)));
@@ -522,6 +568,34 @@ impl Inner {
                 self.tell(Heard::Trouble(e));
                 Ok(())
             }
+        }
+    }
+
+    /// The server does not know us any more. Nothing is lost, and nothing is shown
+    /// until the same person is back.
+    pub fn signed_out(&self, why: Error) -> Result<()> {
+        if broken!("shows everything to somebody who is signed out") {
+            return Ok(());
+        }
+        let mut live = self.live();
+        live.sure = false;
+        let was_out = std::mem::replace(&mut live.out, true);
+        drop(live);
+        if !was_out {
+            self.note(|tx| about::set_out(tx, true))?;
+            self.tell(Heard::SignedOut(true));
+            if why == Error::SomebodyElse {
+                self.tell(Heard::Trouble(why));
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether anything of this device may be shown.
+    pub fn may_show(&self) -> Result<()> {
+        match self.live().out {
+            true => Err(nbk_core::Error::SignedOut.into()),
+            false => Ok(()),
         }
     }
 
@@ -546,11 +620,17 @@ impl Inner {
         Ok(())
     }
 
+    /// The same for contents that an app gave us and that may be nowhere else.
+    pub fn keep_handed(&self, tx: &Tx<'_>, hash: &str, bytes: u64) -> Result<()> {
+        let sql = "INSERT OR REPLACE INTO handed (hash, tick, at) VALUES (?1, ?2, ?3)";
+        crate::db::run(tx, sql, &[&hash, &tx.tick()?, &self.clock.now()])?;
+        self.keep_contents(tx, hash, bytes)
+    }
+
     /// Stores contents on this device and writes down that they are here.
     pub fn keep_contents(&self, tx: &Tx<'_>, hash: &str, bytes: u64) -> Result<()> {
-        let sql = "INSERT INTO contents (hash, bytes, stored) VALUES (?1, ?2, ?3)
-                   ON CONFLICT (hash) DO UPDATE SET stored = ?3";
-        crate::db::run(tx, sql, &[&hash, &(bytes as i64), &tx.tick()?])?;
+        let sql = "INSERT OR IGNORE INTO contents (hash, bytes) VALUES (?1, ?2)";
+        crate::db::run(tx, sql, &[&hash, &(bytes as i64)])?;
         Ok(())
     }
 

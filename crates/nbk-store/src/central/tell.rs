@@ -30,8 +30,8 @@ pub(crate) fn blobs_are_known(
         let hash = named(&blob.id)?;
         let comes_along = held.iter().any(|held| held.hash() == hash);
         if !comes_along && !has(hash)? {
-            let why = format!("blob {hash} was never saved for this node");
-            return Err(Error::refused(why));
+            let hash = hash.to_string();
+            return Err(Error::NoBlob { hash });
         }
     }
     Ok(())
@@ -149,16 +149,18 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
     if let Some((runner, number)) = &wakes.ran {
         // Of the same person, or of the node. If that wake is gone already,
         // nothing else may go in its place.
-        let sql = "SELECT user FROM wakes WHERE number = ?1 AND node = ?2 AND runner = ?3";
-        let user: Option<Option<String>> = conn
+        let sql = "SELECT user, through FROM wakes WHERE number = ?1 AND node = ?2 AND runner = ?3";
+        let whose: Option<(Option<String>, Option<String>)> = conn
             .prepare_cached(sql)?
-            .query_row(params![number, node, runner], |r| r.get(0))
+            .query_row(params![number, node, runner], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .optional()?;
-        if let Some(user) = user {
-            let sql = "DELETE FROM wakes
-                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND number <= ?4";
+        if let Some((user, through)) = whose {
+            let sql = "DELETE FROM wakes WHERE node = ?1 AND runner = ?2 AND user IS ?3
+                       AND through IS ?4 AND number <= ?5";
             conn.prepare_cached(sql)?
-                .execute(params![node, runner, user, number])?;
+                .execute(params![node, runner, user, through, number])?;
         }
     }
     for wake in &wakes.asked {
@@ -166,20 +168,18 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
         // there is more to do. That is not so once a runner may have been
         // started for it, because that one may have looked already.
         let user = by.user.as_ref().filter(|_| wake.mine);
-        let sql = "SELECT 1 FROM wakes
-                   WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at <= ?4 AND handed = 0";
-        let sooner = conn
-            .prepare_cached(sql)?
-            .exists(params![node, wake.runner, user, wake.at])?;
+        let through = by.through.as_ref().filter(|_| wake.mine);
+        let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4 AND handed = 0";
+        let its = params![node, wake.runner, user, through, wake.at];
+        let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at <= ?5");
+        let sooner = conn.prepare_cached(&sql)?.exists(its)?;
         if !sooner {
             // This one takes the place of any that would run later.
-            let sql = "DELETE FROM wakes
-                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at > ?4 AND handed = 0";
-            conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, user, wake.at])?;
-            let sql = "INSERT INTO wakes (node, runner, user, at) VALUES (?1, ?2, ?3, ?4)";
-            conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, user, wake.at])?;
+            let sql = format!("DELETE FROM wakes WHERE {whose} AND at > ?5");
+            conn.prepare_cached(&sql)?.execute(its)?;
+            let sql = "INSERT INTO wakes (node, runner, user, through, at)
+                       VALUES (?1, ?2, ?3, ?4, ?5)";
+            conn.prepare_cached(sql)?.execute(its)?;
         }
     }
     Ok(())
@@ -192,8 +192,8 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
 /// whatever is saved is either there when the runner looks, or knows that the
 /// runner may not have seen it.
 pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>> {
-    let sql = "SELECT node, runner, min(at), max(number), user FROM wakes WHERE at <= ?1
-               GROUP BY node, runner, user ORDER BY min(at), max(number) LIMIT ?2";
+    let sql = "SELECT node, runner, min(at), max(number), user, through FROM wakes WHERE at <= ?1
+               GROUP BY node, runner, user, through ORDER BY min(at), max(number) LIMIT ?2";
     let mut find = conn.prepare_cached(sql)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let found = find.query_map([by, limit], |r| {
@@ -203,14 +203,16 @@ pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>>
             at: r.get(2)?,
             number: r.get(3)?,
             user: r.get(4)?,
+            through: r.get(5)?,
         })
     })?;
     let due = found.collect::<rusqlite::Result<Vec<Due>>>()?;
     let sql = "UPDATE wakes SET handed = 1 WHERE node = ?1 AND runner = ?2 AND user IS ?3
-                 AND number <= ?4 AND handed = 0";
+                 AND through IS ?4 AND number <= ?5 AND handed = 0";
     let mut hand = conn.prepare_cached(sql)?;
     for due in &due {
-        hand.execute(params![due.node, due.runner, due.user, due.number])?;
+        let Due { node, runner, .. } = due;
+        hand.execute(params![node, runner, due.user, due.through, due.number])?;
     }
     Ok(due)
 }

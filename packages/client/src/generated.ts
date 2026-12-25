@@ -539,8 +539,10 @@ export type Kind = {
    */
   defined_by: string | null;
   /**
-   * File endings this kind owns. A file with one of them becomes a node of
-   * this kind when somebody brings it in.
+   * File endings this kind owns. For a kind that is one file, a file with one
+   * of them becomes a node of this kind when somebody brings it in. For any
+   * other kind the file stays a file, byte for byte, and apps offer to make
+   * one of these from it.
    */
   extensions: string[];
   /**
@@ -696,6 +698,11 @@ export type NodeRecords = {
 export type Notice = {
   /** When it last happened. */
   at: number;
+  /**
+   * A file that came with it, such as an invitation. Read it with
+   * `read_notice`.
+   */
+  file: StoredBlob | null;
   /** Its ID. */
   id: string;
   /** What that is called. */
@@ -788,6 +795,22 @@ export type OpenedPage = {
   next: string | null;
 };
 
+/** Words in a text that somebody wrote about. */
+export type Passage = {
+  /**
+   * Where they are now. Null if they are gone. They are found again if
+   * somebody puts them back.
+   */
+  at: Span | null;
+  /** The words, as they were then. */
+  quote: string;
+  /**
+   * The revision of the contents that this is true for. Null for something
+   * a driver lists.
+   */
+  rev: number | null;
+};
+
 /**
  * Where a record stood in sorted results. It stays valid when that record is
  * changed or removed, so reading page by page never starts over, and never
@@ -861,6 +884,14 @@ export type QuietHours = {
   to: number;
 };
 
+/** One emoji on something somebody said. */
+export type Reaction = {
+  /** The emoji. */
+  emoji: string;
+  /** Who put it there, the first one first. */
+  who: UserName[];
+};
+
 /** One type of record inside a node, such as an event in a calendar. */
 export type RecordDef = {
   /** Its fields. IDs are permanent, names are not. */
@@ -897,10 +928,14 @@ export type Ref = `node:${string}`;
 export type Remark = {
   /** When. */
   at: number;
+  /** Users it mentions who cannot open this. They were not told. */
+  cannot_open: UserName[];
   /** When it was last changed. */
   edited: number | null;
   /** Its ID. */
   id: string;
+  /** Emojis people put on it, in the order they were first used. */
+  reactions: Reaction[];
   /** The text. Refs in it are links, and a ref to a user mentions them. */
   text: string;
   /** Who said it. */
@@ -1034,6 +1069,23 @@ export type Sort = {
   field: string;
 };
 
+/**
+ * A part of a text. Positions count like in JavaScript, with one for the end
+ * of a line.
+ */
+export type Span = {
+  /** Whether the words are different from what they were. */
+  changed: boolean;
+  /** Where it starts. */
+  from: number;
+  /** The line it starts in, from 1. */
+  line: number;
+  /** Where it ends. */
+  to: number;
+  /** The line it ends in. */
+  to_line: number;
+};
+
 /** A number only the driver knows. */
 export type Stat = {
   /** How many. */
@@ -1122,13 +1174,18 @@ export type Test = Only | {
   none: Test[];
 };
 
-/** A conversation about a node, or about a place in one. */
+/**
+ * A conversation about a node, or about a place in one. A ref to it is
+ * `node:k29x#_talk/` and its ID.
+ */
 export type Thread = {
   /** Its ID. */
   id: string;
+  /** The words it is about, if it is about some, and where they are now. */
+  passage: Passage | null;
   /**
-   * Where in the contents: a passage, a point in a picture. Its meaning
-   * is agreed between the screens that show this kind.
+   * Where in the contents, as it was sent: a passage, a point in a picture.
+   * Its meaning is agreed between the screens that show this kind.
    */
   place: unknown;
   /** What it is about. */
@@ -1137,7 +1194,7 @@ export type Thread = {
   remarks: Remark[];
   /** Set once somebody marked it as done. */
   resolved: Resolved | null;
-  /** The revision it was written about. The place may be gone since. */
+  /** The revision of the contents it was written about. */
   rev: number | null;
 };
 
@@ -2039,35 +2096,47 @@ export interface Operations {
     };
     answer: CaughtUp;
   };
-  /** What people wrote about a node, a record, or a place in one. */
+  /** What people wrote about a node, a record, or something its driver lists, oldest first. For a node, also about everything in it, except about other nodes. */
   comments: {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
-      /** The node, or something in it. */
+      /**
+       * The node, or something in it. Or one conversation, as in
+       * `node:k29x#_talk/t1`.
+       */
       ref: Target;
       /** Also conversations that were marked as done. */
       resolved?: boolean | undefined;
     };
     answer: ThreadPage;
   };
-  /** Writes a comment, or a reply. */
+  /** Writes a comment, or a reply. Whoever is mentioned gets a notice, if they can open the node. The answer names those who cannot. */
   comment: {
     input: {
-      /** Where in the contents it is about. */
+      /**
+       * Where in the contents it is about. In a text, `{"quote": "the words"}`
+       * or `{"line": 12}` or `{"from": 120, "to": 134}`, and it keeps its place
+       * when the text changes. Positions count like in JavaScript, with one
+       * for the end of a line. With `quote`, `from` says near where, if the
+       * words are there several times, and `line` can have a `to_line`.
+       * Anything else, such as a point in a picture, is kept as it is.
+       */
       place?: unknown | undefined;
       /** The node, or something in it. */
       ref: Target;
-      /** The text. A ref to a user in it mentions them. */
+      /** The revision of the contents that `place` is in. Left out, the newest. */
+      rev?: number | null | undefined;
+      /** The text. A link to a user in it mentions them: ``@Dana``. */
       text: string;
       /** The conversation to reply in. Left out, this starts one. */
       thread?: string | null | undefined;
     };
     answer: Thread;
   };
-  /** Changes something you wrote, or removes it. Admins can remove what others wrote. */
+  /** Changes something you wrote, or removes it. Admins can remove what others wrote. A conversation is gone with the last thing that was said in it. */
   set_comment: {
     input: {
       /** The ID of the remark. */
@@ -2078,6 +2147,20 @@ export interface Operations {
       text?: string | null | undefined;
     };
     answer: Done;
+  };
+  /** Puts an emoji on a comment, or takes yours away again. */
+  react: {
+    input: {
+      /** One emoji. */
+      emoji: string;
+      /** The ID of the remark. */
+      id: string;
+      /** Whether it is there. */
+      on: boolean;
+      /** The node, or something in it. */
+      ref: Target;
+    };
+    answer: Thread;
   };
   /** Marks a conversation as done, or opens it again. */
   resolve: {
@@ -2110,6 +2193,14 @@ export interface Operations {
       ids?: string[] | null | undefined;
     };
     answer: Done;
+  };
+  /** The file that came with a notice, as text. You may read it even if you cannot open what the notice is about. */
+  read_notice: {
+    input: {
+      /** The notice. */
+      id: string;
+    };
+    answer: Contents;
   };
   /** What you are told about: your quiet hours, and the nodes you silenced. */
   get_notice_settings: {
@@ -2260,9 +2351,11 @@ export const OPERATIONS = {
   comments: { does: 'looks', body: 'none' },
   comment: { does: 'changes', body: 'none' },
   set_comment: { does: 'changes', body: 'none' },
+  react: { does: 'changes', body: 'none' },
   resolve: { does: 'changes', body: 'none' },
   notices: { does: 'looks', body: 'none' },
   see_notices: { does: 'changes', body: 'none' },
+  read_notice: { does: 'looks', body: 'none' },
   get_notice_settings: { does: 'looks', body: 'none' },
   set_quiet: { does: 'changes', body: 'none' },
   silence: { does: 'changes', body: 'none' },

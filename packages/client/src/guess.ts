@@ -41,6 +41,14 @@ function entries(answer: unknown, change: (entry: Entry) => Entry | null): unkno
   return answer;
 }
 
+/** Puts something new in the list of the folder it is in, so that it does not go
+ * away between the server's answer and the next list. */
+export function withNew<P extends { items: unknown[] }>(page: P, folder: string, entry: Entry): P {
+  const parent = entry.above.at(-1);
+  if (!parent || nodeOf(parent.ref) !== folder || entry.trashed || page.items.some((one) => isEntry(one) && one.ref === entry.ref)) return page;
+  return { ...page, items: [...page.items, entry] };
+}
+
 const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
 /** What we can tell without asking, for the operations of the core itself. For
@@ -131,12 +139,12 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     }
     case 'comment': {
       const { ref, text, thread, place } = all.input;
-      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text };
+      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
       return only((op, input, answer) => {
         if (op !== 'comments' || at(String(input.ref)) !== at(ref)) return answer;
         const page = answer as Page<Thread>;
         if (thread) return { ...page, items: page.items.map((one) => (one.id === thread ? { ...one, remarks: [...one.remarks, remark] } : one)) };
-        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, rev: null, remarks: [remark], resolved: null };
+        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, passage: null, rev: null, remarks: [remark], resolved: null };
         return { ...page, items: [...page.items, fresh] };
       });
     }

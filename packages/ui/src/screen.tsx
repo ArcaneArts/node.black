@@ -9,7 +9,7 @@ import { openMenu, useMenuOn } from './menu.tsx';
 import { Count, Faces, type Lead, LeadMark } from './marks.tsx';
 import { PathBar, type PathPart, type Suggest } from './path.tsx';
 import type { Icon } from './types.ts';
-import { useWidth } from './width.ts';
+import { Taken, useWidth } from './width.ts';
 
 /** What stands beside the contents: a look at what is chosen, or comments. */
 export interface Panel {
@@ -135,21 +135,51 @@ export function Screen<T = void>(props: {
   );
 }
 
+/** How wide the list of a `Split` with a `title` is. The stylesheet has it too. */
+const LIST = 264;
+
 /** A list with whatever is chosen from it next to it. On a phone it is one or
  * the other, and the screen's back arrow returns to the list. For mail, chat
- * and notes. Give the `Screen` around it `room="full"`. */
-export function Split({ list, label, children }: {
+ * and notes. It goes inside a `Screen` with `room="full"`. With a `title` it is
+ * the other way round: the list has a bar of its own, and what is chosen is a
+ * whole `Screen`, with its own bar, `panel` and `foot`. */
+export function Split({ list, label, title, tools, children }: {
   list: ReactNode;
   /** What the list is, such as `Messages`. */
   label: string;
+  /** What stands above the list. */
+  title?: string;
+  /** One or two icons next to the title: `<Act quiet …/>` */
+  tools?: ReactNode;
   /** What is chosen, or null for only the list. */
   children: ReactNode;
 }) {
   const open = children !== null && children !== undefined && children !== false;
+  const top = useRef<HTMLElement>(null);
+  useUnder(top, label);
+  if (title === undefined) {
+    return (
+      <div className="nb-split" data-open={open || undefined}>
+        <section className="nb-split-list" aria-label={label} data-scroll>{list}</section>
+        <section className="nb-split-page" data-scroll>{children}</section>
+      </div>
+    );
+  }
+  // One name for the page: the list, or what was chosen from it.
+  const Title = open ? 'h2' : 'h1';
   return (
-    <div className="nb-split" data-open={open || undefined}>
-      <section className="nb-split-list" aria-label={label} data-scroll>{list}</section>
-      <section className="nb-split-page" data-scroll>{children}</section>
+    <div className="nb-split" data-whole data-open={open || undefined}>
+      <div className="nb-split-side">
+        <section ref={top} className="nb-split-list nb-scroll" aria-label={label} data-scroll data-head="64">
+          <header className="nb-bar">
+            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
+            <Title className="nb-title">{title}</Title>
+            {tools && <div className="nb-bar-does">{tools}</div>}
+          </header>
+          {list}
+        </section>
+      </div>
+      <div className="nb-split-page"><Taken value={LIST}>{children}</Taken></div>
     </div>
   );
 }

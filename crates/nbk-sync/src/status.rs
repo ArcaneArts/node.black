@@ -15,6 +15,9 @@ use std::time::Duration;
 pub struct Status {
     /// Whether the server answered the last time.
     pub online: bool,
+    /// Whether the server said that nobody is signed in here. Then nothing is shown,
+    /// nothing is lost, and all of it is back once the same person signs in.
+    pub signed_out: bool,
     /// Whether somebody paused it.
     pub paused: bool,
     /// How many changes wait to go out.
@@ -36,6 +39,12 @@ pub struct Status {
 /// Something on its way.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Moving {
+    /// Its number, which stays the same until it has arrived.
+    pub id: u64,
+    /// The node it belongs to.
+    pub node: Option<NodeId>,
+    /// The ID of the request that sends it, if an app made one.
+    pub request: Option<String>,
     /// What it is called.
     pub name: String,
     /// Which way.
@@ -48,6 +57,8 @@ pub struct Moving {
     pub speed: u64,
     began: Duration,
     from: u64,
+    /// When somebody was told last.
+    told: Duration,
 }
 
 /// Which way something goes.
@@ -78,11 +89,17 @@ pub enum Heard {
     Node(NodeId),
     /// The connection is there, or is gone.
     Online(bool),
+    /// Nobody is signed in here any more, or the same person is back. Whatever was on
+    /// the screen has to go.
+    SignedOut(bool),
     /// There is a new notice for whoever this device belongs to.
     Notice(Box<nbk_core::Notice>),
     /// A folder on this computer is doing something else than before. See
     /// [`Device::folders`].
     Folder(i64),
+    /// Something on its way got further. A few times a second at most, and once
+    /// more when all of it is there.
+    Moving(Box<Moving>),
     /// Something did not work, and is tried again.
     Trouble(Error),
 }
@@ -99,6 +116,10 @@ impl Inner {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let number = NEXT.fetch_add(1, Ordering::Relaxed);
         let moving = Moving {
+            id: number,
+            node: None,
+            request: None,
+            told: self.clock.running(),
             name: name.to_owned(),
             way,
             bytes,
@@ -113,15 +134,33 @@ impl Inner {
 }
 
 impl OnItsWay<'_> {
+    /// Says what it belongs to.
+    pub fn of(self, node: Option<&NodeId>, request: Option<&str>) -> Self {
+        if let Some(it) = self.of.live().moving.get_mut(&self.number) {
+            it.node = node.cloned();
+            it.request = request.map(str::to_owned);
+        }
+        self
+    }
+
     /// Says how far it is.
     pub fn at(&self, done: u64) {
         let now = self.of.clock.running();
+        let mut tell = None;
         if let Some(it) = self.of.live().moving.get_mut(&self.number) {
             it.done = done;
             let took = now.saturating_sub(it.began).as_secs_f64();
             if took > 0.0 {
                 it.speed = (done.saturating_sub(it.from) as f64 / took) as u64;
             }
+            let often = now.saturating_sub(it.told) < Duration::from_millis(200);
+            if !often || done >= it.bytes {
+                it.told = now;
+                tell = Some(Box::new(it.clone()));
+            }
+        }
+        if let Some(tell) = tell {
+            self.of.tell(Heard::Moving(tell));
         }
     }
 }
@@ -133,14 +172,33 @@ impl Drop for OnItsWay<'_> {
 }
 
 impl Device {
+    /// Tries everything again at once that did not work: what the server did not
+    /// take, and what waits for its next turn.
+    pub fn again(&self) -> Result<()> {
+        self.it.note(|tx| {
+            crate::db::run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
+            Ok(())
+        })?;
+        self.it.live().forget_failures();
+        self.nudge();
+        Ok(())
+    }
+
     /// How this device is doing.
     pub fn status(&self) -> Result<Status> {
-        let (online, moving) = {
+        let (online, out, moving) = {
             let live = self.it.live();
-            (live.online, live.moving.values().cloned().collect())
+            (
+                live.online,
+                live.out,
+                live.moving.values().cloned().collect(),
+            )
         };
-        let folders = self.folders().map_err(Error::Server)?;
-        self.it.db.read(|c| {
+        let folders = match out {
+            true => Vec::new(),
+            false => self.folders().map_err(Error::Server)?,
+        };
+        let status = self.it.db.read(|c| {
             let count = |sql: &str| -> Result<i64> {
                 Ok(one(c, sql, &[], |r| Ok(r.get(0)?))?.unwrap_or_default())
             };
@@ -163,6 +221,7 @@ impl Device {
             }
             Ok(Status {
                 online,
+                signed_out: out,
                 paused: about::paused(c)?,
                 waiting,
                 coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?
@@ -173,11 +232,22 @@ impl Device {
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,
             })
+        })?;
+        Ok(match out {
+            // How much there is may be known, and not what.
+            true => Status {
+                moving: Vec::new(),
+                stuck: Vec::new(),
+                notes: Vec::new(),
+                ..status
+            },
+            false => status,
         })
     }
 
     /// Whether a node has changes that the server has not confirmed.
     pub fn waits(&self, node: &NodeId) -> Result<bool> {
+        self.it.may_show()?;
         self.it.db.read(|c| {
             let node = nodes::resolve(c, node)?;
             let waits = waiting::of_node(c, &node)?;
@@ -188,7 +258,12 @@ impl Device {
     /// Forgets a note, once somebody has read it. If it kept contents, those go
     /// too.
     pub fn dismiss(&self, note: i64) -> Result<()> {
-        self.it.save(|tx| notes::remove(tx, note))
+        self.it.may_show()?;
+        self.it.save(|tx| {
+            tx.dropped.set(true);
+            notes::remove(tx, note)
+        })?;
+        self.it.clear_useless()
     }
 
     /// The contents that a note kept.
@@ -196,6 +271,7 @@ impl Device {
         if !crate::cache::is_hash(hash) {
             return Err(Error::broken("that is not the name of any contents"));
         }
+        self.it.may_show()?;
         self.it.cache.read(hash)
     }
 }

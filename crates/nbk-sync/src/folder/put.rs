@@ -603,7 +603,7 @@ impl Put<'_> {
         let safe = self.it.db.read(|c| {
             // What waits to go out is needed here, also if the server had the same
             // before.
-            let needed = self.it.unsent(c)?.contains(hash);
+            let needed = self.it.only_here(c)?.contains(hash);
             Ok(nodes::is_held(c, hash)? || !needed && self.it.is_known(c, hash)?)
         })?;
         if safe {

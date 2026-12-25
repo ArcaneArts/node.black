@@ -248,6 +248,7 @@ pub(crate) fn forget(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
         run(tx, sql, &[&node.as_str()])?;
     }
     tx.touch(node);
+    tx.dropped.set(true);
     Ok(())
 }
 

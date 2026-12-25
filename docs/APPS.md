@@ -164,7 +164,11 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 
 | | Seen on a Mac |
 | --- | --- |
-| Tray icon | Works. Its menu was built and not clicked. |
+| Tray icon | Works, with its menu and its small window |
+| "Sync with node.black" in Finder | Works. The app gets the folder. |
+| A `nodeblack:` link | Opens the app |
+| Starting with the computer | The switch works. Restarting a Mac with it was not tried. |
+| A notice | macOS asks whether the app may. Nobody has pressed one yet. |
 | Syncing with every window closed | Works. The app also leaves the Dock. |
 | Opening the app twice | The first one gets the second one's link, and the second one ends |
 | Watching a folder | Works, with the `notify` crate. New, changed, renamed and deleted files arrive. |
@@ -172,7 +176,7 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 | No title bar | Works, with the three buttons on the page |
 | Starting without coming to the front | Works, which matters when it starts with the computer |
 
-Choosing a folder, notices, links and starting with the computer have official plugins that compiled into the trial. They were not tried on the desktop. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
+This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. Windows and Linux were only started. On Windows the app still has the system's title bar, and on Linux nobody has seen the tray.
 
 ### The tray
 
@@ -200,7 +204,21 @@ pnpm --dir apps/desktop pictures     # every scene, light and dark
 pnpm --dir apps/desktop check        # uses it like a person
 ```
 
-This part is not in the app yet.
+To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
+
+### Folders on the disk
+
+- **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
+- **Switching "Always sync" off** takes the files off the disk that the server has confirmed. Each is looked at once more right before it goes. A file the server does not have stays where it is, and the tray says so.
+- **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
+
+"Sync with node.black" is a service, which any Mac app may offer in its `Info.plist` ([`mac.plist`](../apps/main/mac.plist)). On macOS 26 it stands right in the menu of a folder. With more than a few services, macOS moves all of them one level down, to "Services". It works with the signature that every build has, comes and goes with the app, and starts the app if it is not running. A Finder extension was tried as well and loaded. It could put marks on icons, but somebody has to allow it in System Settings first, so it is not used.
+
+### Links, notices and starting with the computer
+
+- `nodeblack:/node/k29x` opens the app at that place, and so does `nodeblack:` in front of any link to the server.
+- A notice opens what it is about. During quiet hours it goes on the list of the system without a sound. What somebody has in front of them is not told at all.
+- Starting with the computer is a switch in the tray, and off until somebody uses it. Then the app starts without a window, and stays out of the Dock.
 
 ## Syncing in the background
 

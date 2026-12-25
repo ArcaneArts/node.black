@@ -1,8 +1,9 @@
 //! One promise at a time.
 
+use super::faults::with_flaw;
 use super::play::{Actor, Dice, Play, made};
-use super::world::{TOP, World, id};
-use crate::{Device, Keep, Note, Ran};
+use super::world::{Line, TOP, World, id};
+use crate::{Device, Heard, Keep, NoPlace, Note, Ran, Settings, Step};
 use nbk_core::op::{self, Answer, Op};
 use nbk_core::{Error, Level, NodeId, Request, Target};
 use nbk_driver::{Change, Is, Query, Record, Sort, Test, Value, json};
@@ -557,6 +558,277 @@ fn when_access_is_taken_away_only_your_own_unsent_work_stays() {
     assert_eq!(device.status().unwrap().bytes, text.len() as u64);
 }
 
+/// Something only Sam can open, in a folder that is open to Dana.
+fn closed_to_dana(desk: &mut Desk, node: &NodeId) {
+    let mut world = desk.world();
+    world.share(node.as_str(), "sam", Some(Level::Write));
+    world.limit(node, true);
+}
+
+/// What one device kept because there was no place for it.
+fn kept(desk: &mut Desk, who: usize) -> Vec<(String, NoPlace, String)> {
+    let device = desk.device(who);
+    let notes = desk.notes(who).into_iter().filter_map(|note| match note {
+        Note::Kept {
+            name, why, hash, ..
+        } => {
+            let mut text = String::new();
+            device
+                .kept(&hash)
+                .unwrap()
+                .read_to_string(&mut text)
+                .unwrap();
+            // The top has no name here.
+            Some((name.trim_start_matches('/').to_owned(), why, text))
+        }
+        _ => None,
+    });
+    let mut notes: Vec<_> = notes.collect();
+    notes.sort();
+    notes
+}
+
+/// The names of everything on the server that is not in the trash.
+fn on_the_server(desk: &Desk) -> Vec<String> {
+    let world = desk.world();
+    let there = world.nodes.iter();
+    let there = there.filter(|(node, _)| node.as_str() != TOP && !world.is_trashed(node));
+    there.map(|(_, node)| node.name.clone()).collect()
+}
+
+/// Both sides changed something that is closed to others in a folder that is not.
+/// A second version next to it would be open to all of them.
+#[test]
+fn a_second_version_of_something_closed_shows_it_to_nobody() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    closed_to_dana(&mut desk, &plan);
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "from the Mac");
+    desk.write(PHONE, &plan, "from the phone");
+    desk.settle();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    assert_eq!(desk.names(DANA, &id(TOP)), ["plan.md"]);
+    assert_eq!(desk.text(MAC, "/plan.md").unwrap(), "from the phone");
+    let mine = ("plan.md".into(), NoPlace::Closed, "from the Mac".into());
+    assert_eq!(kept(&mut desk, MAC), [mine]);
+}
+
+/// Sam may only read it, and may write in the folder around it.
+#[test]
+fn a_change_to_something_closed_that_one_may_only_read_stays_here() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    closed_to_dana(&mut desk, &plan);
+    desk.world().share(plan.as_str(), "sam", Some(Level::Read));
+    desk.settle();
+    desk.write(MAC, &plan, "from the Mac");
+    desk.settle();
+    assert_eq!(desk.names(DANA, &id(TOP)), ["plan.md"]);
+    let mine = ("plan.md".into(), NoPlace::Closed, "from the Mac".into());
+    assert_eq!(kept(&mut desk, MAC), [mine]);
+}
+
+/// A closed folder is thrown away while something in it is changed. A new one
+/// with the old name would be open.
+#[test]
+fn a_closed_folder_does_not_come_back_as_an_open_one() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "closed");
+    let deep = desk.folder(MAC, &folder, "deep");
+    let plan = desk.file(MAC, &deep, "plan.md", "one");
+    desk.settle();
+    closed_to_dana(&mut desk, &folder);
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "from the Mac");
+    desk.file(MAC, &folder, "new.md", "new");
+    let trash = op::Trash {
+        r#ref: folder.into(),
+        base: None,
+    };
+    desk.do_it(PHONE, trash).unwrap();
+    desk.settle();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    assert_eq!(on_the_server(&desk), Vec::<String>::new());
+    let closed = NoPlace::Closed;
+    let all = [
+        ("closed/deep/plan.md".into(), closed, "from the Mac".into()),
+        ("closed/new.md".into(), closed, "new".into()),
+    ];
+    assert_eq!(kept(&mut desk, MAC), all);
+}
+
+/// The same for one that was moved out of a folder that is gone.
+#[test]
+fn a_closed_folder_that_was_moved_out_is_not_copied() {
+    let mut desk = Desk::new();
+    let around = desk.folder(MAC, &id(TOP), "box");
+    let folder = desk.folder(MAC, &around, "closed");
+    let plan = desk.file(MAC, &folder, "plan.md", "one");
+    desk.settle();
+    closed_to_dana(&mut desk, &folder);
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "from the Mac");
+    let out = op::Move {
+        r#ref: folder.into(),
+        to: Some(id(TOP).into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, out).unwrap();
+    let trash = op::Trash {
+        r#ref: around.into(),
+        base: None,
+    };
+    desk.do_it(PHONE, trash).unwrap();
+    desk.settle();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    assert_eq!(on_the_server(&desk), Vec::<String>::new());
+    let kept = kept(&mut desk, MAC);
+    assert_eq!(kept.len(), 1, "{kept:?}");
+    assert_eq!(kept[0].2, "from the Mac");
+}
+
+/// The key of a device stops working. Nothing is shown and nothing is lost, also
+/// if the program starts again without a connection.
+#[test]
+fn signed_out_shows_nothing_and_keeps_everything() {
+    let mut desk = Desk::new();
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    desk.write(MAC, &plan, "written on a train");
+    desk.on(MAC).line.plug(true);
+    desk.on(MAC).line.sign_out(true);
+    let heard = desk.device(MAC).hear();
+    desk.settle();
+    let shows = |desk: &mut Desk| {
+        let device = desk.device(MAC);
+        let status = device.status().unwrap();
+        assert!(status.signed_out && status.notes.is_empty(), "{status:?}");
+        for no in [
+            desk.text(MAC, "/plan.md").map(|_| ()),
+            desk.try_write(MAC, &plan, "x", None).map(|_| ()),
+            device.is_here(&plan).map(|_| ()),
+            device.chosen().map(|_| ()),
+        ] {
+            assert_eq!(no, Err(Error::SignedOut));
+        }
+    };
+    shows(&mut desk);
+    assert!(heard.try_iter().any(|it| it == Heard::SignedOut(true)));
+    desk.on(MAC).end();
+    desk.on(MAC).line.plug(false);
+    shows(&mut desk);
+    // It cannot ask, so it cannot know that this is over.
+    desk.settle();
+    shows(&mut desk);
+
+    desk.on(MAC).line.plug(true);
+    desk.on(MAC).line.sign_out(false);
+    let heard = desk.device(MAC).hear();
+    desk.settle();
+    assert!(heard.try_iter().any(|it| it == Heard::SignedOut(false)));
+    assert_eq!(desk.text(MAC, "/plan.md").unwrap(), "written on a train");
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "written on a train");
+}
+
+/// Dana signs in where Sam was, and the app opens the same folder by mistake.
+#[test]
+fn somebody_else_gets_nothing_and_changes_nothing() {
+    let mut desk = Desk::new();
+    let folder = tempfile::tempdir().unwrap();
+    let private = desk.file(MAC, &id(TOP), "private.md", "only for Sam");
+    desk.settle();
+    closed_to_dana(&mut desk, &private);
+    let open = |desk: &Desk, who: &str| {
+        let line = Line::new(&desk.0.world, who);
+        Device::open(folder.path(), line, Settings::default()).unwrap()
+    };
+    let work = |device: &Device| {
+        device.nudge();
+        while device.step().unwrap() == Step::Did {}
+    };
+    let read = |device: &Device| {
+        let read = op::Read {
+            r#ref: private.clone().into(),
+            rev: None,
+            blob: None,
+            r#as: None,
+            from: None,
+            to: None,
+        };
+        device.run(Request::from(Op::from(read)))
+    };
+    let device = open(&desk, "sam");
+    device.always(&id(TOP).into(), true).unwrap();
+    work(&device);
+    assert!(read(&device).is_ok());
+    drop(device);
+
+    let device = open(&desk, "dana");
+    work(&device);
+    assert_eq!(read(&device), Err(Error::SignedOut));
+    assert!(device.status().unwrap().signed_out);
+    drop(device);
+
+    // All of it is still there for Sam, although Dana cannot open it.
+    let device = open(&desk, "sam");
+    work(&device);
+    assert!(device.is_here(&private).unwrap());
+    assert!(read(&device).is_ok());
+}
+
+/// Tests are worth something only if they fail when it is wrong.
+#[test]
+fn flaws_are_noticed_one_by_one() {
+    use super::attack;
+    let closed = "puts a copy of something closed where others can open it";
+    let only_copy = "clears what the server does not have";
+    let tests: [(&'static str, fn()); 9] = [
+        (
+            closed,
+            a_second_version_of_something_closed_shows_it_to_nobody,
+        ),
+        (
+            closed,
+            a_change_to_something_closed_that_one_may_only_read_stays_here,
+        ),
+        (closed, a_closed_folder_does_not_come_back_as_an_open_one),
+        (closed, a_closed_folder_that_was_moved_out_is_not_copied),
+        (
+            "shows everything to somebody who is signed out",
+            signed_out_shows_nothing_and_keeps_everything,
+        ),
+        (
+            "shows somebody what is not theirs",
+            somebody_else_gets_nothing_and_changes_nothing,
+        ),
+        (only_copy, attack::a_file_of_a_waiting_event_is_not_cleared),
+        (
+            only_copy,
+            attack::a_file_that_was_just_handed_over_is_not_cleared,
+        ),
+        (
+            "takes a late answer for the newest",
+            attack::a_late_answer_does_not_hide_what_is_newer,
+        ),
+    ];
+    for (at, (flaw, test)) in tests.into_iter().enumerate() {
+        let done = std::panic::catch_unwind(|| with_flaw(Some(flaw), test));
+        assert!(done.is_err(), "test {at} does not notice: {flaw}");
+    }
+}
+
 /// Somebody shares a deep folder, and the one above it is closed.
 #[test]
 fn something_deeper_that_is_still_shared_stays() {
@@ -805,6 +1077,66 @@ fn any_bytes_are_kept_as_they_are() {
     from.read_to_end(&mut there).unwrap();
     assert_eq!(there, bytes[100..4000]);
     assert_eq!(contents.bytes, Some(3900));
+}
+
+/// A phone hands over a film as a file, and wants to know how far it is.
+#[test]
+fn a_file_is_taken_over_and_says_how_far_it_is() {
+    let mut desk = Desk::new();
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("film.mp4");
+    let bytes: Vec<u8> = (0..=255).cycle().take(2000).collect();
+    std::fs::write(&file, &bytes).unwrap();
+    let create = |name: &str| Request {
+        op: Op::from(op::Create {
+            r#in: id(TOP).into(),
+            id: None,
+            name: name.into(),
+            kind: None,
+            input: Default::default(),
+            text: None,
+            blob: None,
+            rename: false,
+        }),
+        id: Some(format!("request of {name}")),
+    };
+    let device = desk.device(MAC);
+    let wrong = device.send_file(create("a/b"), &file);
+    assert!(matches!(wrong, Err(Error::BadInput { .. })), "{wrong:?}");
+    assert!(file.exists(), "it did not work, so the file is still there");
+    let heard = device.hear();
+    device.send_file(create("film.mp4"), &file).unwrap();
+    assert!(!file.exists());
+    desk.on(MAC).line.breaks_in(4, false);
+    while desk.on(MAC).step().unwrap() {}
+    // Nothing is tried before its time, unless somebody says so.
+    desk.on(MAC).line.plug(true);
+    device.again().unwrap();
+    while desk.on(MAC).step().unwrap() {}
+    desk.settle();
+    let moved: Vec<_> = heard
+        .try_iter()
+        .filter_map(|heard| match heard {
+            crate::Heard::Moving(it) => Some(*it),
+            _ => None,
+        })
+        .collect();
+    let last = moved.last().unwrap();
+    assert_eq!((last.done, last.bytes), (2000, 2000));
+    assert_eq!(last.request.as_deref(), Some("request of film.mp4"));
+    assert!(last.node.is_some());
+    let mut there = Vec::new();
+    let read = op::Read {
+        r#ref: "/film.mp4".parse().unwrap(),
+        rev: None,
+        blob: None,
+        r#as: None,
+        from: None,
+        to: None,
+    };
+    let (_, mut from) = desk.device(DANA).open_contents(read).unwrap();
+    from.read_to_end(&mut there).unwrap();
+    assert_eq!(there, bytes);
 }
 
 /// Only one program may work on what a device holds.

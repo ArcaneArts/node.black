@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 850" font-family="Georgia, serif">
+  <title>The Plover, poster</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7efde"/><stop offset="1" stop-color="#f0c79a"/></linearGradient>
+  </defs>
+  <rect width="600" height="560" fill="url(#sky)"/>
+  <circle cx="452" cy="452" r="44" fill="#fff4dc"/>
+  <path d="M0 520q90-60 190-34t210-6q90-30 200 24v56H0z" fill="#7f9aa0"/>
+  <rect y="548" width="600" height="302" fill="#2d5b6b"/>
+  <g stroke="#fff4dc" stroke-width="3" opacity=".5"><path d="M420 566h66M404 584h100M390 606h124M366 634h160"/></g>
+  <path d="M92 560c96 34 316 34 420-8l-46 74c-96 26-232 26-322 0z" fill="#b9763c"/>
+  <path d="M92 560c96 34 316 34 420-8l-6 12c-108 38-312 38-406 8z" fill="#f3ead7"/>
+  <path d="M112 588c108 26 280 26 372-6M124 606c100 22 256 22 338-4" stroke="#8a5528" stroke-width="3" fill="none"/>
+  <path d="M302 566L178 662m124-96l128 96" stroke="#d9b27c" stroke-width="8" stroke-linecap="round"/>
+  <path d="M168 652l-26 34 14 8 30-30zM440 652l26 34-14 8-30-30z" fill="#d9b27c"/>
+  <path d="M432 232q30-30 56-2q26-16 50 6q-26-6-46 14q-24 16-60-18z" fill="#24435c"/>
+  <text x="56" y="150" font-size="84" fill="#24435c">The Plover</text>
+  <text x="60" y="200" font-size="27" fill="#24435c">A small boat for quiet water</text>
+  <text x="60" y="768" font-size="24" fill="#f3ead7">3.4 meters. 39 kilos. Built here.</text>
+  <text x="60" y="802" font-size="19" fill="#c9dade">Orders open {{date launch}} at ten. tidewater.example</text>
+</svg>

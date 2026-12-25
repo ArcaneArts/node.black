@@ -27,6 +27,14 @@ pub trait Source {
     /// `None` if there is no such thing any more. An error is remembered, and the
     /// same is asked again after the next start.
     fn scrape(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<Scraped>>;
+    /// Whether a node's own contents, or something in it, would still give the
+    /// text that got this [`stamp`](Scraped::stamp). So nothing it was made from
+    /// may have changed: the thing itself, other records the driver looked at, and
+    /// for contents the name of the node, because the driver sees it.
+    ///
+    /// Asked about everything that may have changed since it was read, so it has
+    /// to be quick, and must not ask a driver.
+    fn still(&self, node: &NodeId, thing: Option<&Moved>, stamp: &str) -> Result<bool>;
     /// Everybody in the organization. Their names are no secret here.
     fn people(&self) -> Result<Vec<Person>>;
     /// What was opened lately, newest first, starting before a time. Only asked
@@ -151,6 +159,13 @@ pub struct Scraped {
     pub people: Vec<UserId>,
     /// When it last changed, for something that has no time of its own.
     pub changed: Option<Time>,
+    /// What this was made from, in short, for [`Source::still`]. Never empty. If
+    /// something changed between making this and reading the text, that does no
+    /// harm.
+    pub stamp: String,
+    /// The types of other records in the same node that the driver looked at. If
+    /// one of those changes, this is read again.
+    pub needs: Vec<String>,
 }
 
 /// Somebody in the organization.

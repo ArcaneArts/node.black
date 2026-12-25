@@ -5,16 +5,18 @@ import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, No
 import { type Thread, useAsk, useClient, useDo, useGoing, useInside, useList } from '@node-black/client';
 import { type Editor, EditorBar } from '@node-black/editor';
 import { Act, Canvas, type ComposeHandle, History, Loading, Nothing, Picture, say, size, Status, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { Crosshair, Download, MessageSquare } from 'lucide-react';
+import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Boxed } from './boxed.tsx';
 import { ICONS } from './icons.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
+import { Reading } from './reading.tsx';
 import { type FileVersion, versionAt, versionsOf } from './versions.ts';
 import { isText, type What, whatIs } from './what.ts';
 import { type Saving, Words } from './words.tsx';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page' };
 const NONE: readonly FileVersion[] = [];
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
@@ -36,7 +38,9 @@ export default function File({ node }: KindScreen) {
   const named = whatIs(node.name);
   // A name that says nothing: the server knows if it is text.
   const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named;
+  const [written, setWritten] = useState(false);
+  // A web page can be looked at, and it can be changed like any other text.
+  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named === 'web' && written ? 'code' : named;
 
   const { items: happened, loading: looking } = useList('history', stored ? { ref: node.ref, limit: 1000 } : null);
   const versions = useMemo(() => (stored ? versionsOf(happened, (one) => one.said.map(said).join(', ')) : NONE), [happened, stored]);
@@ -117,6 +121,11 @@ export default function File({ node }: KindScreen) {
     say(`${node.name.length > 50 ? 'The file' : node.name} is back to ${moment(past.at)}`, it.undo);
   };
 
+  const nothing = (why: string) => (
+    <Nothing icon={ICONS[what]} title={why || (past ? 'No preview of an earlier version' : 'No preview for this kind of file yet')} act={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref, rev: past?.rev }, { download: true }), node.name) }}>
+      It opens in whatever {device.name} uses for it.
+    </Nothing>
+  );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const body = what === 'picture' ? (looking && stored ? <Loading /> : (
       <Picture
@@ -128,12 +137,17 @@ export default function File({ node }: KindScreen) {
     : isText(what) ? <Words key={node.ref} node={node} what={what} can={can} past={past} before={past && versions[index - 1]} onSaving={setSaving} onEditor={setEditor} />
     : named === 'other' && probe.loading ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
-    : <Nothing icon={ICONS[what]} title={what === 'pdf' ? 'No preview for PDFs yet' : 'No preview for this kind of file yet'} act={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref, rev: past?.rev }, { download: true }), node.name) }}>It opens in whatever {device.name} uses for it.</Nothing>;
+    : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    // Phones show the first page of a PDF, or nothing. Its text is better. The
+    // text is always that of the newest version.
+    : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} />
+    : nothing('');
 
   return (
     <NodeScreen
-      node={node} room={what === 'page' ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' ? 'full' : 'normal'}
+      node={node} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
+      {...(named === 'web' && { tools: <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} /> })}
       foot={(versions.length > 0 || editor) && (
         <>
           {editor && !past && <Canvas reason="The buttons of the editor" label="Looks"><EditorBar editor={editor} /></Canvas>}

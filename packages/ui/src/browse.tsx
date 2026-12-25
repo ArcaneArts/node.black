@@ -10,7 +10,7 @@ import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
 import { grows, growsPicture } from './travel.ts';
 import type { At, Live, Sync } from './types.ts';
-import { PHONE, ROOMY, useMedia } from './width.ts';
+import { PHONE, useMedia, useWidth } from './width.ts';
 
 /** How one thing looks in a list, whatever it is. */
 export interface Thing extends Lead {
@@ -97,7 +97,7 @@ const [HEAD, FIRST] = [44, 30];
 export function Browse<T>(props: BrowseProps<T>) {
   const { label, things, draw, columns = [], as = 'rows', acts = [], many, onOpen, chosen = null, onChoose, looks = false, inside, open, onOpenInside, sort, onSort, group, onEnd } = props;
   const phone = useMedia(PHONE);
-  const roomy = useMedia(ROOMY);
+  const roomy = useWidth() === 'desktop';
   const pictures = as === 'pictures';
   const box = useRef<HTMLDivElement>(null);
   const width = useWidthOf(box, as);

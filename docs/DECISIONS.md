@@ -179,7 +179,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A65 | A password has at least 10 characters and no other rules. A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
 | A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
 | A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
-| A68 | Everything a person can do is one list of operations. HTTP, the command line, MCP and the apps all call `POST /v1/call` or the same code behind it, so none of them can do more than another. |
+| A68 | Everything a person can do is one list of operations. HTTP has an address for each, such as `POST /v1/share`. The command line, MCP and the apps use the same list, so none of them can do more than another. |
 | A69 | A file someone brings in stays that file, byte for byte. An `.ics` file does not turn into a calendar by itself, because a synced folder would then change under people's hands. Its page offers to make one from it. |
 | A70 | Text has no "Edit" button. Whoever may change it types where they read, and it saves by itself. One person's saves less than ten minutes apart show as one mark in the history. Every save is still kept. |
 | A71 | If two people change different lines of a text at once, both changes go in. If they change the same line, the second text becomes a file beside the first, until both edit it live. |
@@ -194,6 +194,8 @@ The running memory of this project. If you are picking up the work, read this fi
 | A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
 | A81 | Rules in a table never look into other tables, because everyone who can open this one can read what they write. |
 | A82 | In a table, the first date column is the one a calendar shows and the first person column is who a task is for, until somebody chooses others. |
+| A83 | Several people edit one text without Yjs or Loro. The server puts all changes in one order and keeps nothing beside the file, so an AI, a script or another program can rewrite it at any time. The price: two people without any server cannot work on one text together. |
+| A84 | A device that is signed out shows nothing until the same person signs in again, and keeps everything. A device that was cut off, or whose account was turned off, also removes the copies the server has. What was never sent is always set aside. In a real folder on disk, signing out only stops syncing. |
 
 ## Open questions
 

@@ -30,6 +30,8 @@ const [editor, setEditor] = useState<Editor | null>(null);
 
 `Compare` shows two versions of a file, beside each other or in one column.
 
+On a phone, a bar with everything the keys cannot do stands above the keyboard, by itself. `EditorBar` hides there. In code it has the brackets and signs that are two taps away on most phones.
+
 ## Comments and messages
 
 `@node-black/editor/small` is for the bar somebody writes a comment or a message in, and for showing it afterwards. The app puts both parts into the host of `packages/ui`, so `Compose`, `Comments` and `Thread` use them and no screen has to.
@@ -44,6 +46,42 @@ const { Writing, Said } = writing({ find, open, picture, Card });
 - What is sent is Markdown. A new line is one new line. A mention is `[@Dana](node:dana)`. `mentionsIn(text)` and `linksIn(text)` find who and what a message points at.
 - `Said` shows text without an editor. It runs no HTML, and loads no picture unless `picture` says where from, because loading one tells its server who is reading.
 - It is on nearly every screen, so it is 39 KB packed. The other 146 KB arrive when there is a place to write in. Until then a plain field takes the text, and what was typed, the cursor and the focus move over.
+
+## Several people at once
+
+```tsx
+<TextEditor id={node.id} file={bytes} show={…} live={{ connect, keep }} onLive={setNow} />
+```
+
+With `live`, the server holds the text while it is open, and saves it. Nobody else has to.
+
+- `connect` makes a connection that keeps messages in order, such as a WebSocket. `hears` is told when it is there, what comes in, and when it is gone. The editor connects again by itself.
+- `keep` is a place on the device, such as `browserKeep` in `packages/client`. What was typed without a connection waits there if the page is closed. Without `keep`, or in a second tab of the same file, the browser asks before it closes the page with words that are nowhere else.
+- `onLive` says how it goes: `how` is `joining`, `live`, `away` or `over`, `safe` is true when the server has everything on its disk, `saved` when it is in the file, and `others` are the people here.
+
+The server's half is [`crates/nbk-live`](../../crates/nbk-live/src/lib.rs). It puts all changes in one order. Whoever typed on an older version moves their change over those that came first, and the server does the same with the same steps, so everybody ends up with one text. `text.ts` and `room.rs` are the two halves, and `crates/nbk-live/tests/cases.json` holds 400 cases that both must agree on.
+
+A file that somebody else saves, such as an AI, comes in as the difference to the version before. Undo takes back what you did, and never what others did.
+
+**Why not Yjs or Loro.** They merge without a server, which sounds right for working without a connection. But they remember every letter ever typed, with an identity for each, and that memory has to be kept beside the file forever. Without it, somebody who comes back after a week doubles the whole text. Here the file is all there is. An AI, a script or another editor can rewrite it at any time, and there is nothing beside it that could disagree. We have a server anyway, so we let it decide the order.
+
+What this costs: two people without any server cannot work on one text together.
+
+## Comments on words
+
+```tsx
+<TextEditor … talks={talks} chosenTalk={open} onTalk={setOpen} onQuote={(it) => writeAbout(it)} />
+```
+
+- `talks` are the comments that are about words: `id`, `who`, `quote`, and `at`, the place the server gave (`passage` of a comment thread). The words get marked, and in a page a face stands beside the paragraph if there is room. From then on the marks move with the words.
+- `onTalk` is called when somebody presses them. `chosenTalk` is the one that is open. It is shown inverted and comes into view.
+- `onQuote` puts a button at whatever somebody selects. It gets `quote` and `from` for the server, and `words`, the same without marks, for showing. ⌥⌘M does the same from the keyboard, and opens the comment the cursor is in. `wordsIn` in `@node-black/editor/small` turns any Markdown into plain words.
+
+It works in pages, code and plain text. In a table, the whole cell is marked.
+
+## Older versions
+
+`<PageChanges before={older} after={newer} />` shows a page as it looks when it is done, with new words marked and removed ones struck through where they were. It goes by what somebody reads: a word that became bold is a change, and `*` instead of `_` is not. For code there is `Compare`.
 
 ## What a page asks of the program around it
 
@@ -88,9 +126,11 @@ Keys, phone keyboards, dictation, dragging and pasting all pass through `settle.
 | `blocks.ts` | Enter, Backspace, Tab, lists, headings, quotes, code |
 | `structure.ts`, `marks.ts`, `widgets.ts` | Drawing |
 | `table.ts`, `grid.ts`, `cell.ts` | Tables. The cell somebody is in has an editor of its own. |
+| `changes.ts` | What is different from an older version of a page |
 | `outline.ts` | What a text says, without an editor. HTML and messages are drawn from it. |
 | `fromhtml.ts`, `html.ts`, `clip.ts` | Paste, copy, and a page as HTML |
 | `../code` | Code, marks beside lines, find |
+| `../live` | Working with others: `live.ts` is the connection, `text.ts` moves changes over each other, `alone.ts` keeps words on the device, `guests.ts` draws cursors |
 
 Choices worth knowing:
 
@@ -112,6 +152,7 @@ Then open <http://localhost:5190>.
 | --- | --- |
 | `pnpm test` | Everything that needs no browser, side by side |
 | `pnpm check` | Types, clicks and pastes like a person, in Chromium. `pnpm check webkit` does it in Safari's engine, and `pnpm check table` only what has that word in its name. |
+| `pnpm live` | Several people with the real server in Rust, which gets killed: three storms without a browser, then in Chromium and WebKit. `ROUNDS=1000 SEED=5 pnpm live storm` looks further. |
 | `pnpm pictures` | Every case on a desktop and a phone, light and dark |
 | `pnpm measure` | How fast it is with large files |
 
@@ -119,6 +160,7 @@ The tests worth knowing:
 
 - **Real files.** Every Markdown file in this repository and in the packages it uses, and every CommonMark example, 865 when this was written, comes out byte for byte as it went in. Changing a word changes that word.
 - **Random keys.** Random pages get random keys. A letter typed adds one letter to the page, Backspace takes at most one away, and nothing else changes the words. `ROUNDS=5000 SEED=50 node --test 'test/anything-*.test.ts'` looks further.
+- **Storms.** Four people type, lose their connection, close their laptops and come back, while the server is killed and an AI rewrites the file. At the end every word must be there once and in one piece, for everybody and in the file.
 - **CommonMark.** 546 of the 561 examples without HTML read as they should. The rest are links nobody writes, such as `[[[foo]]]`.
 
 ## How fast

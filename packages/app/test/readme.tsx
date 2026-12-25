@@ -1,8 +1,8 @@
 // The examples in README.md, so they have to compile.
 
-import { App, NodeScreen, type DriverWeb } from '@node-black/app';
-import { type Entry, useRecords, type Wire } from '@node-black/client';
-import { Browse, Loading, Nothing } from '@node-black/ui';
+import { addAs, App, NodeScreen, type DriverWeb, useShape } from '@node-black/app';
+import { type Client, type Entry, type NodeRecord, useRecords, type Wire } from '@node-black/client';
+import { Browse, Loading, Nothing, say } from '@node-black/ui';
 
 export default function Tasks({ node }: { node: Entry }) {
   const { records, loading } = useRecords(node.ref, { kind: 'task' });
@@ -16,3 +16,13 @@ export default function Tasks({ node }: { node: Entry }) {
 }
 
 export const One = ({ wire, me, calendar, users }: { wire: Wire; me: string; calendar: DriverWeb; users: DriverWeb }) => <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />;
+
+export function useDue(list: Entry | undefined, record: NodeRecord, due: number) {
+  const { as, loading } = useShape(list, 'tasks');
+  return { loading, name: as?.fields.due, holds: as?.holds('due'), now: as?.read(record), change: as?.write({ due }) };
+}
+
+export async function makeTask(client: Client, list: Entry, { title, due, me, letter, subject }: { title: string; due: number; me: string; letter: string; subject: string }) {
+  const added = await addAs(client, list, 'tasks', { title, due, who: [me] }, { from: { ref: letter, name: subject, says: 'From the mail' } });
+  if (added) say(`${title} is in ${list.name}`, added.undo);
+}

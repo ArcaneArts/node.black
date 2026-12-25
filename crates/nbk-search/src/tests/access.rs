@@ -45,6 +45,8 @@ pub struct Game {
     made: usize,
     folders: Vec<String>,
     leaves: Vec<String>,
+    /// Nodes in which texts have the words of another record.
+    mixed: Vec<String>,
 }
 
 impl Game {
@@ -66,6 +68,7 @@ impl Game {
             made: 0,
             folders,
             leaves: vec![],
+            mixed: vec![],
         }
     }
 
@@ -109,7 +112,7 @@ impl Game {
         let new = format!("n{}", self.made);
         let parent = self.chance.pick(&self.folders).clone();
         let name = self.text(3);
-        match self.chance.below(10) {
+        match self.chance.below(14) {
             0..=2 => {
                 self.world.node(&new, Some(&parent), &name, "folder");
                 self.folders.push(new);
@@ -138,11 +141,39 @@ impl Game {
                 let part = format!("#{kind}/m{}", self.chance.below(6));
                 let piece = self.piece();
                 self.world.put(&node, &part, owner, piece);
+                if owner.is_none() && self.chance.one_in(2) {
+                    self.world.made_with(&node, &part, "#heading/h");
+                    self.mixed.push(node);
+                }
             }
-            _ => {
+            9 => {
                 let node = self.any();
                 let part = format!("#message/m{}", self.chance.below(6));
                 self.world.take(&node, &part, None);
+            }
+            // The name of a status, or whatever else many texts have in them.
+            10..=11 if !self.mixed.is_empty() => {
+                let node = self.chance.pick(&self.mixed).clone();
+                let title = self.text(1);
+                let heading = Piece {
+                    title,
+                    ..Piece::default()
+                };
+                self.world.put(&node, "#heading/h", None, heading);
+                if self.chance.one_in(4) {
+                    self.world.take(&node, "#heading/h", None);
+                }
+            }
+            12 if !self.leaves.is_empty() => {
+                let node = self.chance.pick(&self.leaves).clone();
+                let (name, text) = (self.text(2), self.text(20));
+                self.world.write(&node, &name, &text);
+            }
+            _ => {
+                let node = self.any();
+                if !USERS.contains(&node.as_str()) {
+                    self.world.edit(&node, |node| node.spot.name = name);
+                }
             }
         }
         self.world.wait(self.chance.below(50) as Time * MINUTE);
@@ -292,7 +323,7 @@ fn play(seed: u64, rounds: usize) -> usize {
         for _ in 0..4 {
             // Access counts at once, before the index did any work.
             game.turn();
-            for _ in 0..3 {
+            for _ in 0..5 {
                 let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
                 let far = if game.chance.one_in(2) {
                     NEAR
@@ -337,34 +368,66 @@ fn it_finds_what_the_slow_way_finds_3() {
 }
 
 #[test]
-fn while_the_index_is_behind_nothing_hidden_is_shown() {
-    let mut game = Game::new(9);
-    let (_folder, index) = empty();
-    let mut found = 0;
-    for _ in 0..60 {
-        for _ in 0..5 {
-            game.make();
-            game.turn();
-        }
-        // One bite, and no more.
-        index.work(&game.world).unwrap();
-        for _ in 0..4 {
-            game.make();
-            game.turn();
-        }
-        // The last word says yes to everything, so only the index decides.
-        let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
-        let viewer = game.world.viewer(user);
-        let page = index.search(&Yes(&game.world), &viewer, &ask).unwrap();
-        for one in &page.items {
-            let fine = game
-                .world
-                .with(|state| state.opens(&viewer, &one.r#ref.node));
-            assert!(fine, "{user} sees {one:?}");
-            found += 1;
+fn while_the_index_is_behind_nothing_hidden_or_old_is_shown() {
+    let (mut found, mut changed) = (0, 0);
+    for seed in 9..13 {
+        let mut game = Game::new(seed);
+        let (_folder, index) = empty();
+        for round in 0..25 {
+            game.play(8);
+            if round % 3 == 0 {
+                game.world.index(&index);
+            }
+            // From here on it knows nothing of what changes.
+            let before = game.world.with(|state| state.changes.len());
+            game.play(12);
+            changed += game.world.with(|state| state.changes.len()) - before;
+            for _ in 0..12 {
+                // The last word says yes to everything, so only the index
+                // decides.
+                let (ask, user) = (game.ask(), *game.chance.pick(&USERS));
+                let viewer = game.world.viewer(user);
+                let page = index.search(&Yes(&game.world), &viewer, &ask).unwrap();
+                for one in &page.items {
+                    let node = &one.r#ref.node;
+                    let fine = game.world.with(|state| state.opens(&viewer, node));
+                    assert!(fine, "{user} sees {one:?}");
+                    game.world.with(|state| is_true(state, user, one));
+                    found += 1;
+                }
+            }
         }
     }
-    assert!(found > 50, "only {found} results");
+    assert!(found > 500, "only {found} results after {changed} changes");
+}
+
+/// What is shown is what is there right now, and not what was there once.
+fn is_true(state: &super::world::State, user: &str, one: &crate::Found) {
+    let node = &state.nodes[&one.r#ref.node];
+    let part = one.r#ref.part.as_ref();
+    let (title, text) = match part.map(|part| crate::feed::rest(&one.r#ref.node, part)) {
+        None => {
+            let text = node.contents.as_ref().map(|piece| piece.text.clone());
+            (node.spot.name.clone(), text.unwrap_or_default())
+        }
+        Some(part) => {
+            let key = |owner: &str| (part.clone(), owner.to_owned());
+            let thing = node
+                .things
+                .get(&key(""))
+                .or_else(|| node.things.get(&key(user)));
+            let thing = thing.filter(|thing| !thing.gone);
+            let piece = node.piece(thing.unwrap_or_else(|| panic!("{one:?} is gone")));
+            (piece.title, piece.text)
+        }
+    };
+    assert_eq!(one.title, title.trim(), "an old title");
+    let shown = one.text.trim_matches('…').trim();
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(shown),
+        "an old text: {shown:?} is not in {flat:?}"
+    );
 }
 
 /// A tree whose last word is always yes.
@@ -405,6 +468,14 @@ impl crate::Source for Yes<'_> {
         thing: Option<&crate::Moved>,
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
+    }
+    fn still(
+        &self,
+        node: &nbk_core::NodeId,
+        thing: Option<&crate::Moved>,
+        stamp: &str,
+    ) -> nbk_core::Result<bool> {
+        self.0.still(node, thing, stamp)
     }
     fn people(&self) -> nbk_core::Result<Vec<crate::Person>> {
         self.0.people()

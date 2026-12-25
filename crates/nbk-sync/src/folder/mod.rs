@@ -628,7 +628,7 @@ impl Inner {
     fn put_copies_aside(&self) -> Result<()> {
         let only_there = self.db.read(|c| {
             let mut out = Vec::new();
-            for hash in self.unsent(c)? {
+            for hash in self.only_here(c)? {
                 if !nodes::is_held(c, &hash)? {
                     out.push(hash);
                 }
@@ -724,6 +724,7 @@ impl Device {
     /// node. What is in both and the same stays as it is. What has the same name
     /// and is different is kept twice.
     pub fn connect(&self, node: &Target, path: &Path, how: Connect) -> nbk_core::Result<i64> {
+        self.it.may_show()?;
         let it = &self.it;
         let node = it.learn(node)?;
         if how == Connect::Made {
@@ -771,6 +772,7 @@ impl Device {
     /// Makes a node from a folder that somebody has already, and keeps the two in
     /// step. The folder stays where it is.
     pub fn bring(&self, path: &Path, into: &Target, name: Option<&str>) -> nbk_core::Result<i64> {
+        self.it.may_show()?;
         let path = path.canonicalize().map_err(|e| Error::io(path, &e))?;
         self.may_connect(&path)?;
         let own = path.file_name().map(names::name_for_node);
@@ -851,6 +853,7 @@ impl Device {
 
     /// Somebody moved a folder on this computer, and says where it is now.
     pub fn moved(&self, folder: i64, path: &Path) -> nbk_core::Result<()> {
+        self.it.may_show()?;
         let path = path.canonicalize().map_err(|e| Error::io(path, &e))?;
         let text = path
             .to_str()
@@ -866,6 +869,7 @@ impl Device {
 
     /// Answers a folder that [asks](FolderState::Asks).
     pub fn decide(&self, folder: i64, decision: Decision) -> nbk_core::Result<()> {
+        self.it.may_show()?;
         if decision == Decision::PutBack {
             self.it.put_back(folder)?;
         } else if let Some(one) = self.it.tended().get_mut(&folder) {
@@ -886,6 +890,7 @@ impl Device {
 
     /// Every folder on this computer that is kept in step.
     pub fn folders(&self) -> nbk_core::Result<Vec<Folder>> {
+        self.it.may_show()?;
         let all = self.it.db.read(|c| {
             let mut out = Vec::new();
             for root in roots(c)? {

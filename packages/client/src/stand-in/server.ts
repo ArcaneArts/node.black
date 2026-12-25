@@ -126,7 +126,7 @@ const fail = (wrong: Wrong): never => {
   throw new Problem(wrong);
 };
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
-const nameKey = (name: string) => name.normalize('NFC').toLowerCase().replace(/ς/g, 'σ').normalize('NFC');
+const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
 
 export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {
@@ -154,6 +154,20 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   let change = 0;
   let made = 0;
   let caller = me;
+
+  /** Where the words are that a comment is about. The real server finds them
+   * again after they were changed as well. */
+  const passageOf = (node: Node, place: unknown): Thread['passage'] => {
+    const { quote, from } = (place ?? {}) as { quote?: unknown; from?: unknown };
+    if (typeof quote !== 'string') return null;
+    const last = node.versions.at(-1);
+    const text = (last?.text ?? '').replaceAll('\r\n', '\n');
+    const near = typeof from === 'number' ? from : 0;
+    let at = -1;
+    for (let i = text.indexOf(quote); i >= 0; i = text.indexOf(quote, i + 1)) if (at < 0 || Math.abs(i - near) < Math.abs(at - near)) at = i;
+    const line = (end: number) => text.slice(0, end).split('\n').length;
+    return { quote, rev: last?.rev ?? null, at: at < 0 ? null : { from: at, to: at + quote.length, line: line(at), to_line: line(at + quote.length), changed: false } };
+  };
 
   const add = (seed: Seed): Node => {
     const at = seed.at ?? now();
@@ -337,7 +351,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null };
     notices.unshift(notice);
     for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
   };
@@ -476,7 +490,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   /** Every operation it knows, by name. */
   const does: { [O in OpId]?: (input: Input<O>, options: RunOptions, bytes: { text: string; size: number; picture: string | undefined } | undefined) => Answer<O> } = {
-    get: ({ ref }) => { const { node, into } = aim(ref); return into ? listed(node, into) : entryOf(node); },
+    // Whoever sees a name in a list cannot ask about it if they may not open it.
+    get: ({ ref }) => { const { node, into } = aim(ref); need(ref, 'read'); return into ? listed(node, into) : entryOf(node); },
     describe: ({ ref }) => {
       const node = need(ref, 'read');
       const kind = kinds.get(node.kind)?.kind ?? null;
@@ -775,14 +790,18 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const old = (one: Node): number => one.versions.slice(0, -1).reduce((sum, each) => sum + (each.bytes ?? 0), 0) + listOf(one.id).reduce((sum, id) => sum + old(nodes.get(id) as Node), 0);
       return { ref: refOf(node.id), now: totals(node), old: old(node), trash: 0, labels: [], quota: node.quota, inside: listOf(node.id).map((id) => nodes.get(id) as Node).map((one) => ({ ref: refOf(one.id), name: one.name, bytes: totals(one) })).sort((a, b) => b.bytes - a.bytes) };
     },
-    comments: ({ ref, resolved, after, limit }) => page((threads.get(need(ref, 'read').id) ?? []).filter((one) => (resolved || !one.resolved) && (partOf(ref).kind === 'node' || one.ref === ref)), after, limit),
+    comments: ({ ref, resolved, after, limit }) => {
+      const node = need(ref, 'read');
+      const all = (threads.get(node.id) ?? []).filter((one) => (resolved || !one.resolved) && (partOf(ref).kind === 'node' || one.ref === ref));
+      return page(all.map((one) => ({ ...one, passage: passageOf(node, one.place) })), after, limit);
+    },
     comment: ({ ref, text, thread, place: where }) => {
       const node = need(ref, 'write');
-      const remark = { id: `c${(made += 1)}`, who: whoIs(caller), at: now(), edited: null, text };
+      const remark = { id: `c${(made += 1)}`, who: whoIs(caller), at: now(), edited: null, text, cannot_open: [], reactions: [] };
       const all = threads.get(node.id) ?? [];
       const had = all.find((one) => one.id === thread);
       if (thread && !had) fail({ error: 'not_found', what: 'this conversation' });
-      const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, rev: node.versions.at(-1)?.rev ?? null, remarks: [remark], resolved: null };
+      const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, passage: passageOf(node, where), rev: node.versions.at(-1)?.rev ?? null, remarks: [remark], resolved: null };
       threads.set(node.id, had ? all.map((one) => (one === had ? next : one)) : [...all, next]);
       did(node, 'nothing', 'commented on {name}', { name: node.name }, () => threads.set(node.id, all));
       return next;
@@ -795,6 +814,21 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       }));
       did(node, 'nothing', 'changed a comment');
       return {};
+    },
+    react: ({ ref, id, emoji, on }) => {
+      const node = need(ref, 'write');
+      const all = threads.get(node.id) ?? [];
+      const had = all.find((one) => one.remarks.some((each) => each.id === id)) ?? fail({ error: 'not_found', what: 'this comment' });
+      const mine = userName(caller);
+      const next: Thread = { ...had, remarks: had.remarks.map((each) => {
+        if (each.id !== id) return each;
+        const there = each.reactions.some((one) => one.emoji === emoji) ? each.reactions : [...each.reactions, { emoji, who: [] }];
+        const others = (who: Thread['remarks'][number]['reactions'][number]['who']) => who.filter((one) => one.id !== mine.id);
+        return { ...each, reactions: there.map((one) => (one.emoji === emoji ? { emoji, who: on ? [...others(one.who), mine] : others(one.who) } : one)).filter((one) => one.who.length > 0) };
+      }) };
+      threads.set(node.id, all.map((one) => (one === had ? next : one)));
+      did(node, 'nothing', 'reacted to a comment', {}, () => threads.set(node.id, all));
+      return next;
     },
     resolve: ({ ref, thread, on }) => {
       const node = need(ref, 'write');
@@ -844,9 +878,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
-  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false, file: null });
   for (const one of world.threads ?? []) {
-    threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
+    threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, passage: null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text, cannot_open: [], reactions: [] })), resolved: null }]);
   }
   for (const one of world.here ?? []) present.set(one.on, [...(present.get(one.on) ?? []), { user: userName(one.who), through: null, screen: `seed-${one.who}`, place: one.place ?? null, since: now() }]);
 

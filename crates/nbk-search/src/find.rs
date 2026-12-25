@@ -14,13 +14,13 @@ use crate::ask::{Around, Table, Term, Typed, by, read};
 use crate::db::{Fault, Result, fact};
 use crate::expr::Expr;
 use crate::feed::{find_part, node_id, num_in_file};
-use crate::map::{DEEP, HOLDS, Num, Sight};
+use crate::map::{DEEP, HOLDS, Mark, Num, Sight};
 use crate::place::{self, Place, minute};
 use crate::rank::{Doc, Whom, score};
 use crate::source::{Person, Source, Viewer};
 use crate::used::Uses;
 use crate::words::{Words, tidy};
-use crate::{Index, guess, hold, show, tags};
+use crate::{Index, feed, guess, hold, show, tags};
 use nbk_core::{NodeId, Page, Ref, Time, UserId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -103,6 +103,8 @@ impl Default for Far {
 
 /// The most results on one page.
 const LONGEST: usize = 200;
+/// How many words that start alike can be asked for one by one.
+const MANY: usize = 64;
 /// How many of the things somebody uses most are looked at apart from the rest.
 const USED: usize = 60;
 
@@ -131,8 +133,8 @@ impl Index {
         let map = self.map();
         let done = self.db().read(|conn| {
             let sight = Sight::new(&map, viewer, None, None);
-            let look = Look::new(self, conn, sight, viewer, far)?;
-            look.page(source, ask, &people)
+            let look = Look::new(self, conn, source, sight, viewer, far)?;
+            look.page(ask, &people)
         });
         self.noticed(done)
     }
@@ -177,47 +179,61 @@ impl Scored {
 /// Everything that is needed while one question is answered.
 pub(crate) struct Look<'a, 'c> {
     conn: &'c Connection,
+    source: &'c dyn Source,
     sight: Sight<'a>,
     viewer: &'c Viewer,
     far: Far,
     unsettled: Vec<Num>,
     /// Nodes that are not in the file yet.
     new: HashMap<NodeId, Num>,
+    /// What nodes are called now, where the file may have an old name.
+    names: HashMap<Num, String>,
+    /// Nodes with something in them that changed and was not read again yet.
+    late: HashSet<Num>,
     uses: Uses,
     /// A part of every question: where to look, and facts.
     always: Vec<Expr>,
-    not: Vec<Expr>,
+    /// What nothing may have, as SQLite wants it.
+    not: Option<String>,
     from: Option<Time>,
     to: Option<Time>,
     /// How many minutes later than it happened something can be in the index.
-    late: i64,
+    minutes_late: i64,
 }
 
 impl<'a, 'c> Look<'a, 'c> {
     pub fn new(
         index: &Index,
         conn: &'c Connection,
+        source: &'c dyn Source,
         sight: Sight<'a>,
         viewer: &'c Viewer,
         far: Far,
     ) -> Result<Self> {
-        let (unsettled, new) = {
+        // First what is in memory, then the file. Something moves from one to the
+        // other, and this way it is seen in at least one of them.
+        let (unsettled, new, names, mut late) = {
             let new = hold(&index.new);
-            (new.unsettled().collect(), new.nums())
+            let unsettled = new.unsettled().collect();
+            (unsettled, new.nums(), new.names(), new.late())
         };
+        late.extend(feed::late(conn)?);
         let mut look = Self {
             conn,
+            source,
             sight,
             viewer,
             far,
             unsettled,
             new,
+            names,
+            late,
             uses: index.used.of(conn, &viewer.user, viewer.now, &find_part)?,
             always: vec![],
-            not: vec![],
+            not: None,
             from: None,
             to: None,
-            late: fact(conn, "late")?.unwrap_or(0),
+            minutes_late: fact(conn, "late")?.unwrap_or(0),
         };
         let only = match &viewer.only {
             Some(only) => {
@@ -272,7 +288,7 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(expr);
     }
 
-    fn page(mut self, source: &dyn Source, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
+    fn page(mut self, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
         let (now, skip) = cursor(ask.after.as_deref(), self.viewer.now)?;
         let limit = ask.limit.clamp(1, LONGEST);
         let nothing = Page {
@@ -314,7 +330,7 @@ impl<'a, 'c> Look<'a, 'c> {
             };
             // What the map says is as new as the list of changes. This is asked
             // anyway, because it has to be right.
-            if !source.opens(self.viewer, &id)? {
+            if !self.source.opens(self.viewer, &id)? {
                 continue;
             }
             if items.len() == limit {
@@ -357,7 +373,9 @@ impl<'a, 'c> Look<'a, 'c> {
             self.always.push(Expr::Word(tags::has(&tags::name(what))));
         }
         self.always.append(&mut typed.facts);
-        self.not = std::mem::take(&mut typed.not);
+        self.not = self
+            .lower(&Expr::Any(std::mem::take(&mut typed.not)))?
+            .sql();
         self.from = ask.from.max(typed.from);
         self.to = match (ask.to, typed.to) {
             (Some(a), Some(b)) => Some(a.min(b)),
@@ -454,11 +472,7 @@ impl<'a, 'c> Look<'a, 'c> {
                 return Ok(false);
             }
             if self.sight.opens(at) {
-                let mut ask = self
-                    .conn
-                    .prepare_cached("SELECT name FROM nodes WHERE num = ?1")?;
-                let name: Option<String> = ask.query_row([at], |row| row.get(0)).optional()?;
-                let name = Words::of(&name.unwrap_or_default());
+                let name = Words::of(&self.name(at)?);
                 let has = |word: &str| name.iter().any(|it| it.starts_with(word));
                 if want.iter().all(has) {
                     names.next();
@@ -467,6 +481,67 @@ impl<'a, 'c> Look<'a, 'c> {
             at = self.sight.map().node(at).parent;
         }
         Ok(true)
+    }
+
+    /// What a node is called now.
+    fn name(&self, num: Num) -> Result<String> {
+        if let Some(name) = self.names.get(&num) {
+            return Ok(name.clone());
+        }
+        let mut ask = self
+            .conn
+            .prepare_cached("SELECT name FROM nodes WHERE num = ?1")?;
+        let name: Option<String> = ask.query_row([num], |row| row.get(0)).optional()?;
+        Ok(name.unwrap_or_default())
+    }
+
+    /// Whether something still is what it was when it was read. If it is not,
+    /// nobody finds it until it was read again: not by what it says now, and
+    /// above all not by what it said before. It may have been cleaned up for
+    /// somebody who can open it since.
+    pub fn is_true(&self, place: Place) -> Result<bool> {
+        let (num, own) = place::node(place);
+        let map = self.sight.map();
+        // One person's own part of a node is read with the node.
+        let owner = match map.mark(num) {
+            Some(Mark::Of(user)) => Some(user.clone()),
+            _ => None,
+        };
+        let home = if owner.is_some() {
+            map.node(num).parent
+        } else {
+            num
+        };
+        let renamed = own && self.names.contains_key(&num);
+        let late = self.late.contains(&home);
+        if !renamed && !late {
+            return Ok(true);
+        }
+        let Some(id) = node_id(self.conn, num)? else {
+            return Ok(false);
+        };
+        if own {
+            let mut ask = self
+                .conn
+                .prepare_cached("SELECT name, stamp FROM nodes WHERE num = ?1")?;
+            let row = ask.query_row([num], |row| Ok((row.get(0)?, row.get(1)?)));
+            let (name, stamp): (String, String) = row?;
+            if renamed && name != self.name(num)? {
+                return Ok(false);
+            }
+            // With nothing read from its contents yet, there is nothing old.
+            return Ok(!late || stamp.is_empty() || self.source.still(&id, None, &stamp)?);
+        }
+        let mut ask = self
+            .conn
+            .prepare_cached("SELECT part, stamp FROM texts WHERE place = ?1")?;
+        let row = ask.query_row([place], |row| Ok((row.get(0)?, row.get(1)?)));
+        let Some((part, stamp)): Option<(String, String)> = row.optional()? else {
+            return Ok(false);
+        };
+        let owner = owner.as_ref().map_or("", NodeId::as_str);
+        let thing = feed::thing(&id, &part, owner)?;
+        Ok(self.source.still(&id, Some(&thing), &stamp)?)
     }
 
     /// If there are few enough folders in which anything can be found, those, as
@@ -566,7 +641,7 @@ impl<'a, 'c> Look<'a, 'c> {
         if *expr != Expr::All(vec![]) {
             all.push(expr.clone());
         }
-        let Some(sql) = Expr::All(all).sql() else {
+        let Some(sql) = self.lower(&Expr::All(all))?.sql() else {
             return Ok(());
         };
         let (first, end) = self.range();
@@ -582,10 +657,12 @@ impl<'a, 'c> Look<'a, 'c> {
         while let Some(row) = rows.next()? {
             let place: Place = row.get(0)?;
             let node = place::node(place);
-            if !self.sight.finds(node.0, node.1)
-                || !self.is_in_time(place)?
-                || self.is_unwanted(place)?
-            {
+            // Before anything is counted: what they cannot open, and what is not
+            // true any more.
+            if !self.sight.finds(node.0, node.1) || !self.is_true(place)? {
+                continue;
+            }
+            if !self.is_in_time(place)? || self.is_unwanted(place)? {
                 continue;
             }
             if !each(place, node)? {
@@ -595,9 +672,114 @@ impl<'a, 'c> Look<'a, 'c> {
         Ok(())
     }
 
+    /// The same question, in words that are in the index as they are.
+    ///
+    /// Short starts of words are in there. For a longer one, the list of words
+    /// says which there are, and SQLite can go through several words at once and
+    /// stop when there is enough. If there are very many, it has to put them
+    /// together itself, which takes time and finds the same.
+    fn lower(&self, expr: &Expr) -> Result<Expr> {
+        let each = |all: &[Expr]| all.iter().map(|one| self.lower(one)).collect::<Result<_>>();
+        Ok(match expr {
+            Expr::Any(all) => Expr::Any(each(all)?),
+            Expr::All(all) => Expr::All(each(all)?),
+            Expr::Word(word) if tags::is_word(word) => {
+                let mut join = self
+                    .conn
+                    .prepare_cached("SELECT 1 FROM joins WHERE word = ?1")?;
+                match join.exists([word])? {
+                    true => Expr::Any(vec![expr.clone(), Expr::Word(tags::join(word))]),
+                    false => expr.clone(),
+                }
+            }
+            Expr::Start(start) => {
+                let long = start.chars().count();
+                let mut any = Vec::new();
+                if long <= tags::SHORT && tags::is_word(start) || long == 1 {
+                    any.push(Expr::Word(tags::start(start)));
+                } else {
+                    match self.starting(start)? {
+                        Some(words) => any.extend(words.into_iter().map(Expr::Word)),
+                        None => any.push(expr.clone()),
+                    }
+                }
+                if tags::is_word(start) {
+                    any.extend(self.joined(start, long)?);
+                }
+                Expr::Any(any)
+            }
+            Expr::Phrase(words, true) => {
+                let (last, before) = match words.split_last() {
+                    Some((last, before)) if last.chars().count() > tags::SHORT => (last, before),
+                    _ => return Ok(expr.clone()),
+                };
+                let whole = |last: String| {
+                    let words = before.iter().cloned().chain([last]).collect();
+                    Expr::Phrase(words, false)
+                };
+                match self.starting(last)? {
+                    Some(words) => Expr::Any(words.into_iter().map(whole).collect()),
+                    None => expr.clone(),
+                }
+            }
+            Expr::Word(_) | Expr::First(..) | Expr::Phrase(..) => expr.clone(),
+        })
+    }
+
+    /// Every word or fact that starts with this. `None` if there are too many.
+    fn starting(&self, start: &str) -> Result<Option<Vec<String>>> {
+        let mut ask = self
+            .conn
+            .prepare_cached("SELECT word FROM words WHERE word >= ?1 AND word < ?2 LIMIT ?3")?;
+        let after = format!("{start}\u{10ffff}");
+        let rows = ask.query_map((start, after, MANY as i64 + 1), |row| row.get(0))?;
+        let all: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok((all.len() <= MANY).then_some(all))
+    }
+
+    /// What was written together and starts with this. Only if its first part is
+    /// shorter, because otherwise that part starts with it as well.
+    fn joined(&self, start: &str, long: usize) -> Result<Vec<Expr>> {
+        let mut ask = self.conn.prepare_cached(
+            "SELECT word FROM joins WHERE word >= ?1 AND word < ?2 AND first < ?3 LIMIT ?4",
+        )?;
+        let after = format!("{start}\u{10ffff}");
+        let rows = ask.query_map((start, after, long as i64, MANY as i64 + 1), |row| {
+            row.get(0)
+        })?;
+        let all: Vec<String> = rows.collect::<rusqlite::Result<_>>()?;
+        Ok(match all.len() <= MANY {
+            true => all
+                .iter()
+                .map(|join| Expr::Word(tags::join(join)))
+                .collect(),
+            false => vec![Expr::Start(tags::join(start))],
+        })
+    }
+
+    /// A title that begins with the first of these words, or with its start.
+    pub fn begins(&self, terms: &[Term]) -> Result<Expr> {
+        let Some(first) = terms.first().and_then(|term| term.words.first()) else {
+            return Ok(Expr::Any(vec![]));
+        };
+        if first.chars().count() <= tags::SHORT {
+            return Ok(Expr::Word(tags::first(first)));
+        }
+        Ok(match self.starting(first)? {
+            Some(all) => Expr::Any(
+                all.into_iter()
+                    .map(|word| Expr::First(word, false))
+                    .collect(),
+            ),
+            None => Expr::First(first.clone(), true),
+        })
+    }
+
     /// The part of the index where something of the right time can be.
     fn range(&self) -> (Place, Place) {
-        let to = self.to.map(|to| to.saturating_add(self.late * 60_000));
+        let to = self
+            .to
+            .map(|to| to.saturating_add(self.minutes_late * 60_000));
         place::range(self.from, to)
     }
 
@@ -615,7 +797,7 @@ impl<'a, 'c> Look<'a, 'c> {
 
     /// Whether something has a word in it that was left out, anywhere.
     fn is_unwanted(&self, place: Place) -> Result<bool> {
-        let Some(not) = Expr::Any(self.not.clone()).sql() else {
+        let Some(not) = &self.not else {
             return Ok(false);
         };
         let mut ask = self.conn.prepare_cached(
@@ -629,7 +811,7 @@ impl<'a, 'c> Look<'a, 'c> {
             let mut ask = self.conn.prepare_cached(&format!(
                 "SELECT 1 FROM {table} WHERE {table} MATCH ?1 AND rowid BETWEEN ?2 AND ?3 LIMIT 1"
             ))?;
-            if ask.exists((&not, low, high))? {
+            if ask.exists((not, low, high))? {
                 return Ok(true);
             }
         }
@@ -759,8 +941,8 @@ impl<'a, 'c> Look<'a, 'c> {
             out.extend(later);
         }
         if capped && !whom.whole.is_empty() {
-            let whole = format!("={}", whom.whole);
-            for expr in [Expr::Word(whole.clone()), Expr::Start(whole)] {
+            let whole = Expr::Word(format!("={}", whom.whole));
+            for expr in [whole, self.begins(terms)?] {
                 let expr = Expr::All(vec![expr, required(terms, Table::Names)]);
                 out.extend(
                     self.walk(Table::Names, &expr, ALL, true, self.far.to_come)?

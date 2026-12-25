@@ -2,10 +2,15 @@
 
 mod access;
 mod accounts;
+mod attack;
 mod drivers;
+mod hooked;
 mod live;
 mod nodes;
+mod notices;
 mod past;
+mod runs;
 mod search;
 mod stage;
 mod table;
+mod talks;

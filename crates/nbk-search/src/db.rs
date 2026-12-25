@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 1;
+const VERSION: i64 = 4;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -36,9 +36,14 @@ CREATE TABLE nodes (
   people  TEXT NOT NULL,     -- who it is by, with spaces between
   place   INTEGER NOT NULL,  -- where its name is in the index, or 0
   tags    TEXT NOT NULL,     -- the facts about its own text
+  stamp   TEXT NOT NULL DEFAULT '', -- what its own text was made from
   mark    TEXT               -- who can open it, if that is special
 ) STRICT;
 CREATE UNIQUE INDEX nodes_by_id ON nodes (id, owner);
+-- What the map in memory needs. Reading only this, a start does not have to go
+-- through every name.
+CREATE INDEX nodes_in_short ON nodes (parent, kind, flags);
+CREATE INDEX nodes_marked ON nodes (num) WHERE mark IS NOT NULL;
 -- Only what others can be in. For looking around from the top down.
 CREATE INDEX nodes_by_parent ON nodes (parent) WHERE flags & 17 != 0;
 
@@ -57,9 +62,21 @@ CREATE TABLE texts (
   at      INTEGER,           -- when it happened, if its driver said so
   time    INTEGER NOT NULL,  -- the same, or when it last changed
   tags    TEXT NOT NULL,
-  text    TEXT NOT NULL
+  text    TEXT NOT NULL,
+  stamp   TEXT NOT NULL,     -- what it was made from
+  needs   TEXT NOT NULL      -- types of other records its driver looked at
 ) STRICT;
 CREATE UNIQUE INDEX texts_by_part ON texts (num, part, section);
+
+-- The same for all texts in a node together. When a record of such a type
+-- changes, whatever was made with it is read again. `own` is for the text of the
+-- node itself.
+CREATE TABLE needs (
+  num  INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  own  INTEGER NOT NULL,
+  PRIMARY KEY (num, kind, own)
+) STRICT, WITHOUT ROWID;
 
 -- What is still to be looked at. `what` is also the order.
 CREATE TABLE waiting (
@@ -87,18 +104,32 @@ CREATE TABLE used (
   PRIMARY KEY (user, num, part)
 ) STRICT, WITHOUT ROWID;
 
--- Every word there is, for typing mistakes. Also backwards, for the second half
--- of a compound.
+-- Every word and fact there is, to find out which ones start with what was
+-- typed, and which ones were meant. Also backwards, for the second half of a
+-- compound.
 CREATE TABLE words (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
 CREATE TABLE sdrow (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+-- What was written together, in one piece, and how many letters its first part
+-- has.
+CREATE TABLE joins (
+  word  TEXT PRIMARY KEY,
+  first INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 
--- The index itself. `more` has other ways to write words, and the facts.
+-- The index itself. `more` has other ways to write words, the starts of words,
+-- and the facts. SQLite can keep the starts of words as well, but it does so for
+-- everything, facts included, and that took more room than all the rest.
 CREATE VIRTUAL TABLE names USING fts5(
-  title, more, content='', contentless_delete=1, prefix='2 3 4',
-  tokenize=\"ascii tokenchars '_=-'\");
+  title, more, content='', contentless_delete=1,
+  tokenize=\"ascii tokenchars '_=-+~^'\");
 CREATE VIRTUAL TABLE bodies USING fts5(
-  title, body, more, content='', contentless_delete=1, prefix='3 4',
-  tokenize=\"ascii tokenchars '_=-'\");
+  title, body, more, content='', contentless_delete=1,
+  tokenize=\"ascii tokenchars '_=-+~^'\");
+-- How many bytes of new words are kept in memory before they are written. With
+-- the usual 1 MB, many texts at once end up in many small pieces that have to be
+-- merged again and again.
+INSERT INTO names (names, rank) VALUES ('hashsize', 16777216);
+INSERT INTO bodies (bodies, rank) VALUES ('hashsize', 16777216);
 ";
 
 /// What can go wrong in here.
@@ -183,7 +214,6 @@ impl Db {
         // index, because the pages it changes are all over the file. Done after
         // 64 MB and not after 4, each page is copied far less often.
         let _: i64 = conn.query_row("PRAGMA wal_autocheckpoint = 16000", (), |row| row.get(0))?;
-        let _: i64 = conn.query_row("PRAGMA journal_size_limit = 8000000", (), |row| row.get(0))?;
         Ok(Self {
             path: path.to_owned(),
             writer: Mutex::new(conn),

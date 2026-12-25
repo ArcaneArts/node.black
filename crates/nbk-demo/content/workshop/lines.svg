@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" font-family="Helvetica, Arial, sans-serif" font-size="15" fill="none" stroke="#24435c" stroke-width="2">
+  <title>Plover, lines, 7</title>
+  <rect width="1200" height="760" fill="#fbf8f0" stroke="none"/>
+  <g stroke="#c9d3d6" stroke-width="1">
+    <path d="M100 250H1100M100 520H1100M100 90V660M300 90V660M500 90V660M700 90V660M900 90V660M1100 90V660"/>
+  </g>
+  <g id="side">
+    <path d="M100 118C300 196 520 214 700 208C880 202 1010 178 1100 150"/>
+    <path d="M100 118C118 190 150 246 240 256C460 272 800 270 960 256L1100 150" stroke-width="2.6"/>
+    <path d="M112 160C300 232 700 240 1050 190M124 192C320 250 720 256 1010 218" stroke-dasharray="7 6"/>
+    <path d="M820 262L960 256L958 284L880 280Z" fill="#dfc9a4"/>
+  </g>
+  <g id="top">
+    <path d="M100 520C260 432 440 404 640 404C840 404 1010 430 1100 462V578C1010 610 840 636 640 636C440 636 260 608 100 520Z" stroke-width="2.6"/>
+    <path d="M150 520C300 462 460 446 640 446C820 446 980 462 1062 480V560C980 578 820 594 640 594C460 594 300 578 150 520Z" stroke-dasharray="7 6"/>
+    <path d="M560 408V632M620 408V632" stroke-width="1.6"/>
+    <circle cx="700" cy="402" r="7" fill="#a5532c" stroke="none"/><circle cx="700" cy="638" r="7" fill="#a5532c" stroke="none"/>
+  </g>
+  <g fill="#24435c" stroke="none">
+    <text x="100" y="60" font-size="24">Plover, drawing 7</text>
+    <text x="100" y="700">Length 3400. Beam 1290. Depth 410. Weight 39 kg.</text>
+    <text x="100" y="724">Frames at 1130 and 2210 from the bow, as in the cutting list.</text>
+    <text x="1100" y="724" text-anchor="end">All in millimeters. Do not measure from the paper.</text>
+    <text x="104" y="678">0</text><text x="304" y="678">1</text><text x="504" y="678">2</text><text x="704" y="678">3</text><text x="904" y="678">4</text><text x="1104" y="678">5</text>
+    <text x="640" y="396">seat</text>
+  </g>
+</svg>

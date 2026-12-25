@@ -106,7 +106,7 @@ Anything saved, such as a share link or an embed, stores a ref.
 
 A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
 
-**Names.** Two names in one folder cannot differ only by letter case, or by how an accent is written, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 
@@ -166,7 +166,7 @@ A driver's manifest lists its actions and what they ask for. Every client is bui
 | --- | --- |
 | CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
 | HTTP | `POST /v1/call` with the same input as below |
-| WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
+| WebSocket | `{"id":1,"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
 | MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
 | Web | A menu entry and a form, with no code written for them |
 
@@ -184,7 +184,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 
 - An operation is about a ref or a path. Both work everywhere.
@@ -207,6 +207,7 @@ POST /v1/list                              {"ref": "/projects", "limit": 50}
 GET  /v1/list?ref=/projects&limit=50       the same, for what only looks
 POST /v1/write?ref=/notes.md&base=4        the body is the contents
 GET  /v1/read?ref=/film.mp4                the contents, or a part of them
+POST /v1/read                              {"ref": "/notes.md"}, answers with name, revision and short text
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
@@ -215,6 +216,19 @@ GET  /v1/read?ref=/film.mp4                the contents, or a part of them
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
 - A large upload can go on after a break. It follows the IETF's [Resumable Uploads for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/), draft 16. What the server says it has is flushed to disk.
 - An upload reaches the core only once all of it is here. So a slow sender holds up nobody, and one that breaks off leaves nothing behind. The price is that a large file is written twice.
+
+**A connection that stays open**, `GET /v1/live`, is for hearing what changes. Any operation works over it too. Everything has an `id` that the caller chooses.
+
+```text
+{"id": 1, "op": "list", "ref": "/"}          {"id": 1, "ok": {…}}
+{"id": 2, "op": "watch"}                     {"id": 2, "ok": {}}, and then {"id": 2, "event": {…}}
+{"id": 2, "stop": true}
+```
+
+- Whoever was away for a while says so with the number of the last change they know, and gets what is missing. If that is too much, they get one `behind` and ask again for what they show.
+- Somebody who reads too slowly gets `behind` as well. Nothing piles up for them.
+- A connection that was cut off closes at once.
+- A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
@@ -282,6 +296,33 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other.
 - Undo needs what the change itself needed. Taking back a share takes Admin.
+
+### Telling people, and asking for access
+
+- **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
+- **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
+- **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+
+### Runners
+
+- A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
+- A run is nobody, or the person who asked for it, with what they can open by then. If they cannot open the node any more, nothing runs.
+- If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
+- A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
+- What a runner changed is no reason for itself to run again.
+- In the trash, runners rest.
+
+### Comments
+
+People can write about any node, a record in it, words in a text, or something a driver lists, such as a line of a file in a repository. Whoever can open a node can read what is said about it. Writing needs Write.
+
+- They are records in the node they are about, of types that belong to the core. So undo, history, totals and moving work without anything extra. Drivers cannot see them.
+- **A comment stays with its words.** Nothing is written when a text changes. The version it was written about is kept anyway, so the two are compared when somebody looks: first by lines, then by words. What was corrected or added inside the words does not matter, and a paragraph that was moved is found again. If less than a third of the words is left, the answer says that they are gone. If somebody puts them back, the comment is back too.
+- Of something a driver lists there is no older version here. So about 1,000 letters around the words are kept with the comment, and compared in the same way.
+- **Mentioning somebody** tells them, if they can open the node. If they cannot, they hear nothing, and whoever wrote it sees their names. What was said is not kept in the notice. It is looked up when somebody looks, so it is gone from there once it was removed, or once they cannot open the node any more.
+- Everybody who said something in a conversation hears of more, and whoever made the file or the record hears of a new one. Many answers are one notice.
+- Only the writer changes what they said. An Admin can remove it. Undo follows the same rule, and does not remove a conversation in which others have answered.
 
 ### When a driver does something wrong
 
@@ -476,6 +517,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Dying again while picking up the pieces is safe too | Proven, for each different way that can go |
 | After a crash, sending the last request again ends in the same files as if nothing had happened, byte for byte | Proven at every step |
 | That test would notice a loss | Proven. It is run on eight stores with a flaw, such as counting a repeated note twice or cleaning up a blob that is held, and catches each one. |
+| Everything storage can do gives what a model of it in memory gives, however often the program dies | Proven with random stories, each of which can be told again by its number. A few run with every check. Thousands were told on Linux before this was merged. |
+| The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
+| A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
@@ -486,6 +530,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
+| The whole store survives losing power | Proven as far as a program can. It runs on a small disk that is really one file, and copies of that file are taken while several writers are at work. What the system had not handed to the disk is not in them. A store that never flushes comes back damaged. Only on macOS. |
 | SQLite flushes when it is told to, and its log survives losing power | Trusted. [Write-ahead log](https://www.sqlite.org/wal.html), [settings](https://www.sqlite.org/pragma.html#pragma_fullfsync), [how SQLite tests this](https://www.sqlite.org/testing.html) |
 | The disk really saves what it is asked to flush | Trusted. No program can check this. |
 
@@ -558,6 +603,8 @@ A device has a small database of its own and a folder with contents, in [`crates
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
 
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
+
 **When two sides did something different:**
 
 | Here | Elsewhere | Then |
@@ -569,9 +616,14 @@ A device has a small database of its own and a folder with contents, in [`crates
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
-| Changed something | Took our access away | The device lets go of everything, and keeps what we had not sent in a list |
+| Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
+| Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
 
 Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
+
+**When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
+
+Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
 
@@ -704,7 +756,15 @@ The first editor shows the finished result as you type, with no Markdown symbols
 - **The toolbar follows the file.** RTF can hold a font color and Markdown cannot, so a Markdown file does not offer one.
 - **Nothing is lost quietly.** If a file contains something the editor cannot keep, it says so at the top of the page before you type. The version from before your edit is always in history.
 - **Only what you touched changes.** Saving a Markdown file must not reformat the rest of it, or every edit to a README would show up as a rewrite. So the editor works on the file's own text and only draws it as a page. [Its README](../packages/editor/README.md) says how.
-- **Two people in one file** edit it live while both are connected. Edits made apart follow the rule for files, and both versions are kept.
+- **Several people in one text** see each other's cursors and words as they type. That goes for Markdown, code and plain text.
+
+The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
+
+- **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
+
+The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
@@ -759,6 +819,10 @@ The rule is stronger than leaving out results: **an answer is the same, down to 
 - The order never depends on how common a word is. That is how most search engines do it, and by watching the order somebody could measure what is in texts they cannot open.
 - A guess for a mistyped word only counts if it leads to something you can open. Otherwise hidden words could push out the one you meant.
 
+**And nobody finds what something used to say.** People clean up before they share: they rename a file, change a note, delete a record. Texts are read a moment after they change, or minutes after it during a large import. So everything in the index has a stamp of what it was made from. If a node has changes that were not read yet, each thing in it is compared with what is there now, and left out if it is not the same. What did not change is found as always. What did change is found again once it was read. If a driver cannot read the new text, the old one is removed all the same.
+
+A text can have words of another record in it. In a table, the name of a status is in the text of every row that has it. So it is noted which types of record a driver looks at while it is asked for a text. When one of those changes, everything that was made with it is read again, and is not found until then.
+
 A page says where it ended with a time and a count, and with nothing about the index.
 
 | Claim | How we know |
@@ -767,10 +831,11 @@ A page says where it ended with a time and a count, and with nothing about the i
 | Hidden things change nothing | Two organizations that differ only in what one person cannot open. Their answers and suggestions are equal letter for letter, also where limits are reached and words are guessed. |
 | A change of access counts at once | The same comparison after sharing, limiting, moving and trashing, before the index did any work |
 | While the index is behind, nothing hidden is shown | Random changes with the index always late, and the tree's own check switched off |
+| Whatever is shown is what is there now | Random changes to names, texts and access with the index always late. Every title and piece of text in an answer is compared with the tree at that moment. An agent that attacked the first version found the gap this closes. |
 | Killed at any moment, it is right afterwards | A real process killed at random moments, over and over, and every answer compared with those of a fresh index |
 | What you look for comes first | A made-up company with 3,000 things and 111 searches that were written before anybody saw a result. At least 95 in 100 are first. |
 
-Time is not hidden. A word that is in very many texts takes a little longer, whoever they belong to.
+Time is not hidden. A word that is in thousands of closed texts takes about a millisecond longer than one that is nowhere, and one that is in a few does not. [KNOWN.md](KNOWN.md#search) has the numbers.
 
 ### How it knows quickly
 
@@ -779,6 +844,8 @@ Every row in the index has a number, and the number says when, where and which: 
 Who can open that node is worked out from a small copy of the tree in memory, eight bytes a node, with the same rules as everywhere else ([`access.rs`](../crates/nbk-core/src/access.rs)). Nothing of it is kept from one search to the next, so nothing can be out of date.
 
 Somebody who can open very little would still wait while a common word is gone through. If there are fewer than about a hundred folders in which they can find anything, or if they look inside one folder, those folders become part of the question, and SQLite skips the rest.
+
+**While somebody types**, a word is only half there. The first two, three and four letters of every word are in the index as words of their own. From five letters on, a list of all words says which ones start that way, and SQLite goes through those, newest first, and stops when there is enough. SQLite can keep the starts of words by itself, and that was tried first. It keeps them for everything, also for facts and names in one piece, where nobody types half of one. And beyond four letters it put together a list of every match before it gave the first.
 
 ### Keeping up
 
@@ -846,7 +913,9 @@ crates/
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
-  nbk-sync        What a device holds, and the three ways to sync
+  nbk-live        Several people in one text at the same time. Exists.
+  nbk-sync        What a device holds, and the three ways to sync. Files and records exist.
+  nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.

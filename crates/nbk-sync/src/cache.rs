@@ -5,9 +5,11 @@
 
 use crate::{Error, Result};
 use sha2::{Digest, Sha256};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// How much is in memory at once.
@@ -16,6 +18,8 @@ pub(crate) const PART: usize = 128 * 1024;
 pub(crate) struct Cache {
     folder: PathBuf,
     next: AtomicU64,
+    /// The folders whose names are safe from losing power.
+    flushed: Mutex<HashSet<String>>,
 }
 
 /// The hash of some bytes, as text.
@@ -70,6 +74,7 @@ impl Cache {
         Ok(Self {
             folder: folder.to_owned(),
             next: AtomicU64::new(0),
+            flushed: Mutex::default(),
         })
     }
 
@@ -82,6 +87,13 @@ impl Cache {
     /// Where contents are kept until all of them have arrived.
     pub fn coming(&self, hash: &str) -> PathBuf {
         self.folder.join("coming").join(hash)
+    }
+
+    /// The hashes of what has begun to arrive.
+    pub fn on_the_way(&self) -> Result<Vec<String>> {
+        let mut out = names(&self.folder.join("coming"))?;
+        out.retain(|name| is_hash(name));
+        Ok(out)
     }
 
     /// Stores contents. When this returns they are in place, and safe from
@@ -104,14 +116,42 @@ impl Cache {
         put
     }
 
+    /// Stores what is in a file, and leaves the file alone. On a Mac or an iPhone the
+    /// two share their bytes until one changes, so that takes no time and no room.
+    pub fn put_file(&self, path: &Path, from: &mut File) -> Result<(String, u64)> {
+        if !cfg!(target_vendor = "apple") {
+            return self.put(from);
+        }
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let file = self.folder.join("new").join(number.to_string());
+        let put = (|| {
+            let about = |e: std::io::Error| Error::io(&file, &e);
+            fs::copy(path, &file).map_err(about)?;
+            let mut copy_of = File::open(&file).map_err(about)?;
+            let (hash, bytes) = copy(&mut copy_of, &mut std::io::sink(), &file)?;
+            flush(&copy_of, &file)?;
+            self.keep(&file, &hash)?;
+            Ok((hash, bytes))
+        })();
+        if put.is_err() {
+            let _ = fs::remove_file(&file);
+        }
+        put
+    }
+
     /// Gives a finished file its name.
     pub fn keep(&self, file: &Path, hash: &str) -> Result<()> {
         let place = self.place(hash);
         let within = place.parent().unwrap_or(&self.folder);
         match fs::create_dir(within) {
             Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(Error::io(within, &e)),
-            Err(_) => {}
-            Ok(()) => flush_folder(&self.folder)?,
+            _ => {}
+        }
+        // Also if it was there. Whoever made it may have ended before this.
+        let start = hash[..2].to_owned();
+        if !crate::hold(&self.flushed).contains(&start) {
+            flush_folder(&self.folder)?;
+            crate::hold(&self.flushed).insert(start);
         }
         fs::rename(file, &place).map_err(|e| Error::io(&place, &e))?;
         flush_folder(within)
@@ -125,16 +165,6 @@ impl Cache {
 
     /// The hashes of everything that is here.
     pub fn list(&self) -> Result<Vec<String>> {
-        let names = |folder: &Path| -> Result<Vec<String>> {
-            let about = |e: std::io::Error| Error::io(folder, &e);
-            let entries = fs::read_dir(folder).map_err(about)?;
-            let names = entries.map(|entry| Ok(entry.map_err(about)?.file_name()));
-            let names = names.collect::<Result<Vec<_>>>()?;
-            Ok(names
-                .into_iter()
-                .filter_map(|n| n.into_string().ok())
-                .collect())
-        };
         let mut out = Vec::new();
         for start in names(&self.folder)?.iter().filter(|name| name.len() == 2) {
             let ends = names(&self.folder.join(start))?;
@@ -151,6 +181,16 @@ impl Cache {
     pub fn remove(&self, hash: &str) -> Result<()> {
         remove(&self.place(hash))
     }
+}
+
+/// The names of everything in a folder.
+fn names(folder: &Path) -> Result<Vec<String>> {
+    let about = |e: std::io::Error| Error::io(folder, &e);
+    let entries = fs::read_dir(folder).map_err(about)?;
+    let names = entries.map(|entry| Ok(entry.map_err(about)?.file_name()));
+    let names = names.collect::<Result<Vec<_>>>()?;
+    let names = names.into_iter().filter_map(|n| n.into_string().ok());
+    Ok(names.collect())
 }
 
 /// Removes a file that may be gone already.

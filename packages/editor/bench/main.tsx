@@ -2,7 +2,7 @@ import '../../ui/src/base.css';
 import './bench.css';
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Compare, type Editor, EditorBar, TextEditor } from '../src/index.ts';
+import { Compare, type Editor, EditorBar, PageChanges, type Quote, TextEditor } from '../src/index.ts';
 import { Compose, type Host, Ui } from '@node-black/ui';
 import { writing } from '../src/small.tsx';
 import { type Case, CASES } from './cases.ts';
@@ -30,6 +30,25 @@ function Page({ one }: { one: Extract<Case, { is: 'page' }> }) {
     <div className="bench-page">
       <div className="bench-top">{editor && <EditorBar editor={editor} />}</div>
       <TextEditor id={one.id} file={one.text} locked={one.locked ?? false} show={show} Card={Card} onReady={setEditor} />
+    </div>
+  );
+}
+
+/** Comments on words, kept by the page as a server would. */
+function Talked({ one }: { one: Extract<Case, { is: 'talks' }> }) {
+  const [talks, setTalks] = useState(() => one.about.map(({ id, who, quote }) => ({ id, who, quote, at: { from: one.text.indexOf(quote), to: one.text.indexOf(quote) + quote.length } })));
+  const [chosen, setChosen] = useState<string | null>(null);
+  const quoted = (it: Quote) => {
+    said.push(it);
+    const id = `new-${talks.length}`;
+    setTalks([...talks, { id, who: 'Dana', quote: it.quote, at: { from: it.from, to: it.from + it.quote.length } }]);
+    setChosen(id);
+  };
+  const show = useMemo(() => (one.kind === 'page' ? { kind: 'page' as const, find, picture } : { kind: 'code' as const, name: one.file }), [one]);
+  Object.assign(window, { choose: setChosen, chosen });
+  return (
+    <div className={one.kind === 'page' ? 'bench-page bench-roomy' : 'bench-code'}>
+      <TextEditor id={one.id} file={one.text} show={show} talks={talks} chosenTalk={chosen} onTalk={setChosen} onQuote={quoted} onReady={(editor) => void (editor && Object.assign(window, { editor }))} />
     </div>
   );
 }
@@ -95,9 +114,46 @@ function Small({ one }: { one: Extract<Case, { is: 'small' }> }) {
   );
 }
 
+/** Talks to a server through whoever opened this page. */
+interface Bridge {
+  liveSend: (id: number, text: string) => void;
+  liveLeave: (id: number) => void;
+  /** One for each connection, as with real ones. */
+  liveHears: Record<number, { open: () => void; message: (text: string) => void; close: () => void }>;
+}
+
+function Together() {
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const bridge = window as unknown as Bridge;
+  const live = useMemo(() => ({
+    connect: (hears: Bridge['liveHears'][number]) => {
+      bridge.liveHears ??= {};
+      const id = Object.keys(bridge.liveHears).length;
+      bridge.liveHears[id] = hears;
+      setTimeout(hears.open);
+      return { send: (text: string) => bridge.liveSend(id, text), close: () => bridge.liveLeave(id) };
+    },
+    keep: {
+      get: async (key: string) => localStorage.getItem(key),
+      set: async (key: string, value: unknown) => localStorage.setItem(key, String(value)),
+      remove: async (key: string) => localStorage.removeItem(key),
+    },
+  }), []);
+  if (editor) Object.assign(window, { editor });
+  return (
+    <div className="bench-page">
+      <div className="bench-top">{editor && <EditorBar editor={editor} />}</div>
+      <TextEditor id="live" file="" show={{ kind: 'page', covered: { top: 56 }, find }} live={live} onLive={(now) => Object.assign(window, { live: now })} onReady={setEditor} />
+    </div>
+  );
+}
+
 function Shown({ one }: { one: Case }) {
   if (one.is === 'page') return <Page one={one} />;
   if (one.is === 'small') return <Small one={one} />;
+  if (one.is === 'live') return <Together />;
+  if (one.is === 'talks') return <Talked one={one} />;
+  if (one.is === 'changes') return <div className="bench-page"><PageChanges before={one.before} after={one.after} Card={Card} /></div>;
   if (one.is === 'compare') return <Two one={one} />;
   return <CodeFile one={one} />;
 }

@@ -44,6 +44,19 @@ export const refToRecord = (node: string, type: string, id: string): Ref => `nod
 /** A ref to a part of a node, the other way round from `partOf`. */
 export const refWith = (node: string, part: Part): Ref => (part.kind === 'path' ? refInto(node, part.path) : part.kind === 'record' ? refToRecord(node, part.type, part.id) : refOf(nodeOf(node)));
 
-/** The path of a node for people, starting at the highest folder they can open.
- * The organization itself is `/`. */
-export const pathOf = (entry: Pick<Entry, 'above' | 'name'>): string => (entry.above.length === 0 ? '/' : `/${[...entry.above.slice(1).map((one) => one.name), entry.name].join('/')}`);
+type Placed = Pick<Entry, 'ref' | 'above' | 'name'>;
+/** The organization itself. It has this ID everywhere. */
+export const TOP: Ref = 'node:top';
+/** Whether there is a path to it. Somebody who cannot open the top sees the way
+ * only from the first folder they can open, and that is not a path. */
+export const hasPath = ({ ref, above }: Placed): boolean => (above[0]?.ref ?? ref) === TOP;
+
+/** Where a node is, for people to read. The organization itself is `/`. Without
+ * a path it is the way they can see, and begins without a slash. */
+export function pathOf(entry: Placed): string {
+  if (entry.ref === TOP) return '/';
+  const names = [...entry.above.map((one) => one.name), entry.name];
+  return hasPath(entry) ? `/${names.slice(1).join('/')}` : names.join('/');
+}
+/** What to call a node in a command: its path, or its ref if it has none. */
+export const targetOf = (entry: Placed): string => (hasPath(entry) ? pathOf(entry) : entry.ref);

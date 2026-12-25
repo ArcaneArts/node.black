@@ -1,7 +1,7 @@
 // How somebody signs in, on their own page.
 
-import { type Auth, hasPasskeys, proven, type SignInWays, useSetup, whyNot } from '@node-black/app';
-import { useGoing } from '@node-black/client';
+import { type Auth, proven, useSetup, whyNot } from '@node-black/app';
+import { useGoing, type Ways } from '@node-black/client';
 import { Act, ActRow, type Acts, Dialog, Form, List, type Row, say, Section, show, useWords } from '@node-black/ui';
 import { Fingerprint, KeyRound, LogOut, Plus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,13 +10,13 @@ const OFFLINE = 'Needs a connection';
 
 export function SigningIn() {
   const { auth, signedOut } = useSetup();
-  return auth ? <Ways auth={auth} signedOut={signedOut} /> : null;
+  return auth ? <WaysIn auth={auth} signedOut={signedOut} /> : null;
 }
 
-function Ways({ auth, signedOut }: { auth: Auth; signedOut: (why?: string) => void }) {
+function WaysIn({ auth, signedOut }: { auth: Auth; signedOut: (why?: string) => void }) {
   const { ago } = useWords();
   const { online } = useGoing();
-  const [ways, setWays] = useState<SignInWays | null>(null);
+  const [ways, setWays] = useState<Ways | null>(null);
   const look = useCallback(() => { auth.ways().then(setWays, () => {}); }, [auth]);
   useEffect(look, [look, online]);
   if (!ways) return null;
@@ -37,7 +37,7 @@ function Ways({ auth, signedOut }: { auth: Auth; signedOut: (why?: string) => vo
     <Section title="Signing in">
       <List label="Ways to sign in" rows={rows} acts={acts} />
       <ActRow>
-        {hasPasskeys() && <Act do={{ label: 'Add a passkey', icon: Plus, not, does: () => change(() => auth.addPasskey(''), 'This device can open your account now') }} />}
+        {auth.passkeysWork() && <Act do={{ label: 'Add a passkey', icon: Plus, not, does: () => change(async () => { await auth.addPasskey(); }, 'This device can open your account now') }} />}
         {!ways.password && <Act do={{ label: 'Set a password', icon: KeyRound, not, does: () => { show((close) => <SetPassword auth={auth} has={false} onClose={close} onDone={look} />); } }} />}
         <Act do={{ label: 'Sign out', icon: LogOut, not, does: () => { auth.signOut().then(() => signedOut(), (e: unknown) => say(whyNot(e) ?? 'That did not work')); } }} />
       </ActRow>
@@ -52,7 +52,7 @@ function SetPassword({ auth, has, onClose, onDone }: { auth: Auth; has: boolean;
         fields={[{ id: 'password', name: 'New password', holds: 'secret', required: true, fills: 'new-password', help: 'At least 10 letters. A few words are better than one with signs in it.' }, { id: 'others', name: 'Sign out everywhere else', holds: 'bool', help: 'Every other browser and device' }]}
         does="Save" onCancel={onClose}
         onSave={async ({ password, others }) => {
-          const did = await proven(auth, async () => { await auth.setPassword(String(password), others === true); return true; });
+          const did = await proven(auth, async () => { await auth.setPassword(String(password), { signOutOthers: others === true }); return true; });
           if (!did) return;
           say(others === true ? 'Your password is new, and everything else is signed out' : 'Your password is new');
           onDone();

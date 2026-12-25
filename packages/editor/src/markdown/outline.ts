@@ -212,10 +212,23 @@ export function outline(text: string, as: 'file' | 'message' = 'file'): Block[] 
   return inside(tree.topNode, 0);
 }
 
+const plain = (all: readonly Piece[]): string => all.map((one) => (typeof one === 'string' ? one.replaceAll('\n', ' ') : one.kind === 'break' ? '\n' : 'inside' in one ? plain(one.inside) : 'words' in one ? one.words : '')).join('');
+
+/** What a text says, without its marks. One line for each paragraph. */
+export function wordsIn(text: string, as: 'file' | 'message' = 'message'): string {
+  const lines = (all: readonly Block[]): string[] => all.flatMap((one) => {
+    if (one.kind === 'words' || one.kind === 'heading') return [plain(one.words)];
+    if (one.kind === 'list') return one.items.flatMap((item) => lines(item.blocks));
+    if (one.kind === 'quote' || one.kind === 'note') return lines(one.blocks);
+    if (one.kind === 'table') return one.rows.map((row) => row.map(plain).join(' '));
+    return one.kind === 'rule' ? [] : [one.text];
+  });
+  return lines(outline(text, as)).join('\n');
+}
+
 /** Every link, picture and card in a text, in order. */
 export function linksIn(text: string, as: 'file' | 'message' = 'message'): { address: string; words: string }[] {
   const out: { address: string; words: string }[] = [];
-  const plain = (all: readonly Piece[]): string => all.map((one) => (typeof one === 'string' ? one : 'inside' in one ? plain(one.inside) : 'words' in one ? one.words : '')).join('');
   const pieces = (all: readonly Piece[]) => {
     for (const one of all) {
       if (typeof one === 'string') continue;

@@ -209,6 +209,53 @@ fn several_edits_are_all_made_or_none() {
     assert_eq!(recount(folder.path()), Vec::<String>::new());
 }
 
+/// After something moved, both the list of its moves and what was said about it
+/// before tell where it was.
+#[test]
+fn what_moved_says_where_it_was() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    let line = |id: &str| Line {
+        id: id.into(),
+        text: id.into(),
+        values: Default::default(),
+        by: None,
+    };
+    let place = |parent: &str, name: &str| To::Place {
+        parent: parent.into(),
+        name: name.into(),
+    };
+    make(&store, "one", "top", "one").unwrap();
+    make(&store, "two", "top", "two").unwrap();
+    let mut new = create("it", Some("one"), page(), by(20, ""));
+    new.said = vec![line("made")];
+    store.create(new).unwrap();
+    let mut numbers = Vec::new();
+    for (at, to) in [
+        (30, place("two", "it")),
+        (40, To::Limited(true)),
+        (50, place("two", "that")),
+    ] {
+        let mut change = change(&store, "it", at, to);
+        change.said = vec![line("changed")];
+        numbers.push(store.edit(change).unwrap().change.unwrap());
+    }
+    let moves = store.moves("it").unwrap();
+    let from: Vec<_> = moves
+        .iter()
+        .map(|it| (it.number, it.was["parent"].as_str().unwrap()))
+        .collect();
+    assert_eq!(from, [(numbers[2], "two"), (numbers[0], "one")]);
+    let ask = Ask {
+        node: Some("it".into()),
+        limit: 9,
+        ..Ask::default()
+    };
+    let said = store.activity(&ask).unwrap().into_iter();
+    let above: Vec<_> = said.map(|line| line.above[1].clone()).collect();
+    assert_eq!(above, ["two", "two", "two", "one"]);
+}
+
 #[test]
 fn a_new_user_is_one_step() {
     let folder = tempfile::tempdir().unwrap();

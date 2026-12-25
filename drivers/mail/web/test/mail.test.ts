@@ -51,6 +51,8 @@ test('a page without looks of its own gets ours', () => {
 test('every warning has words', () => {
   assert.match(inWords({ what: 'link', says: 'a.example', goes: 'b.example' }), /a\.example.*b\.example/);
   assert.match(inWords({ what: 'hidden_text' }), /hidden/);
+  assert.match(inWords({ what: 'known_name', usual: 'dana@a.example', is: 'eve@b.example' }), /dana@a\.example.*eve@b\.example/);
+  assert.match(inWords({ what: 'several_senders', who: ['Dana <dana@a.example>', 'eve@b.example'] }), /Dana.*eve/);
 });
 
 test('slices of time touch and do not overlap', () => {
