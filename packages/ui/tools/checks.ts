@@ -484,7 +484,7 @@ export const CHECKS: Check[] = [
     },
   },
   {
-    name: 'panel: its foot stays in sight while the rest scrolls, beside the page and as a flyout', at: '/screen/chat', on: { viewport: { width: 1440, height: 460 } },
+    name: 'panel: its foot stays in sight while the rest scrolls, beside the page and as a flyout', at: '/screen/chat', on: { viewport: { width: 1440, height: 460 }, reducedMotion: 'reduce' },
     async run(page) {
       for (const [width, box] of [[1440, '.nb-panel'], [1000, '[role=dialog]'], [390, '[role=dialog]']] as const) {
         await page.setViewportSize({ width, height: 460 });
