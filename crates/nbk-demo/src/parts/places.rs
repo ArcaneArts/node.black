@@ -58,6 +58,8 @@ pub fn write(s: &mut Script) {
     );
     s.share_until(s.at(-20, 9, 55), "mika", "/launch", "claude", Write, after);
     s.share(s.at(-20, 9, 50), "sam", "/booking", "claude", Write);
+    // An avatar starts with nothing, so it is given the handbook as well.
+    s.share(s.at(-20, 9, 52), "dana", "/handbook.md", "claude", Read);
     s.share(s.at(-9, 9, 0), "lee", "/workshop", "claude", Read);
     s.share(s.at(-11, 16, 0), "lee", "/workshop", "jo", Write);
     // One that is over already. It stays in the list, and gives nothing.

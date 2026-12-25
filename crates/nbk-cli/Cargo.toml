@@ -1,0 +1,43 @@
+[package]
+name = "nbk-cli"
+description = "The nbk program: node.black in one file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nbk"
+path = "src/main.rs"
+
+[dependencies]
+bytes = "1"
+clap = { version = "4.6.10", default-features = false, features = ["derive", "env", "error-context", "help", "std", "suggestions", "usage"] }
+nbk-chat = { path = "../../drivers/chat" }
+nbk-core.workspace = true
+nbk-demo.workspace = true
+nbk-driver.workspace = true
+nbk-example-calendar = { path = "../../drivers/example-calendar" }
+nbk-example-note = { path = "../../drivers/example-note" }
+nbk-files = { path = "../../drivers/files" }
+nbk-formats.workspace = true
+nbk-mail = { path = "../../drivers/mail" }
+nbk-server.workspace = true
+nbk-store.workspace = true
+nbk-tree.workspace = true
+nbk-users = { path = "../../drivers/users" }
+tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
+url = "2"
+
+[target.'cfg(unix)'.dependencies]
+rustix.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
+ureq = { version = "3.6.0", default-features = false, features = ["json"] }
+
+[lints]
+workspace = true

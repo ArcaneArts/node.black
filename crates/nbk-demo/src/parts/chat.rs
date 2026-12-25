@@ -162,6 +162,7 @@ pub fn write(s: &mut Script) {
     s.make(s.at(-58, 9, 0), "dana", "/general", "channel", topic);
     // Jo can only read what is at the top, and talks here all the same.
     s.share(s.at(-58, 9, 1), "dana", "/general", "jo", Level::Write);
+    s.share(s.at(-20, 9, 53), "dana", "/general", "claude", Level::Write);
     let seen = [
         ("dana", 46),
         ("sam", 140),

@@ -8,7 +8,8 @@
     ".": "./index.ts"
   },
   "scripts": {
-    "types": "tsc --noEmit"
+    "types": "tsc --noEmit",
+    "test": "node --test --test-timeout=20000 test/*.test.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
