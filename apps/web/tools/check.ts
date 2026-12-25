@@ -5,6 +5,8 @@
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 import { FILE } from './check-file.ts';
+import { MAIL } from './check-mail.ts';
+import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const FOLDER = ['Open', 'Share', 'Always sync', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -34,7 +36,8 @@ const CHECKS: Check[] = [
       await touch(page, box.x + 120, box.y + 20, { hold: 700 });
       same(await menu(page), FOLDER.map((one) => one.replace('Mac', 'phone')), 'hold');
       must(page.url().endsWith('/projects/api'), 'holding opened the folder');
-      await touch(page, box.x + 120, box.y + 20);
+      // In one step: on a busy machine a slow tap would count as a hold.
+      await page.touchscreen.tap(box.x + 120, box.y + 20);
       await heading(page, 'contracts');
     },
   },
@@ -353,4 +356,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE], await start((to) => to.slice(1)));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER], await start((to) => to.slice(1)));
