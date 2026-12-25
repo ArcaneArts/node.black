@@ -101,7 +101,7 @@ export const TABLE: Check[] = [
       await pick(page, CRANE, 'due');
       await page.keyboard.press('Shift+ArrowDown');
       for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+ArrowRight');
-      same(await copy(page), '2026-12-25\tUrgent\tHarbor\t480\t2\n2026-12-28\tHigh\tBoats\t210.5\t14', 'the block');
+      same(await copy(page), '2026-12-25\tUrgent\tHarbor\t480\t2\n2026-12-28 to 2026-12-31\tHigh\tBoats\t210.5\t14', 'the block');
       await pick(page, 'Print the map', 'title');
       await paste(page, 'Print the map twice\tdone\r\n"Two\nlines"\tdoing\r\nThe last one\tto do\r\n');
       await page.getByText('Pasted, with 2 new rows').waitFor();
@@ -509,6 +509,18 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: files are added to a row and taken out', at: `${TASKS}?row=t3`, on: desktop,
+    async run(page) {
+      const files = page.locator('.tb-files');
+      await files.locator('input[type=file]').setInputFiles([{ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') }, { name: 'boat.png', mimeType: 'image/png', buffer: Buffer.from('png') }]);
+      await files.getByRole('link', { name: 'boat.png' }).waitFor();
+      same(await files.getByRole('link').allInnerTexts(), ['plan.pdf', 'boat.png'], 'the files');
+      await until(page, 'they are not kept', async () => ((await rowCalled(page, 'Write the launch page'))?.files as string[] | undefined)?.length === 2);
+      await files.getByRole('button', { name: 'Take out plan.pdf' }).click();
+      await until(page, 'one is still there', async () => ((await rowCalled(page, 'Write the launch page'))?.files as string[] | undefined)?.length === 1);
+    },
+  },
+  {
     name: 'table: a row opens from the grid, with its subtasks, and Back closes it', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);
@@ -524,6 +536,109 @@ export const TABLE: Check[] = [
       await page.goBack();
       await page.locator('.tb-one').waitFor({ state: 'detached' });
       await ready(page);
+    },
+  },
+  {
+    name: 'table: in the calendar a row is dragged to another day, and added on one', at: `${TASKS}?view=month`, on: desktop,
+    async run(page) {
+      const day = (date: string) => page.locator(`.tb-day[data-day="${date}"]`);
+      const chip = (date: string, name: string) => day(date).locator('.tb-chip', { hasText: name });
+      await chip('2026-12-28', HULL).waitFor();
+      await chip('2026-12-31', HULL).waitFor();
+      const [from, to] = [await chip('2026-12-25', CRANE).boundingBox(), await day('2026-12-23').boundingBox()];
+      must(from !== null && to !== null, 'the days are not there');
+      await page.mouse.move(from.x + 20, from.y + 8);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 30, to.y + 40, { steps: 8 });
+      await page.mouse.up();
+      await has(page, CRANE, 'due', '2026-12-23');
+      await chip('2026-12-23', CRANE).waitFor();
+      same(await page.locator('.tb-one').count(), 0, 'rows that dragging opened');
+      // The one that lasts four days, with the keyboard, keeps all four.
+      await chip('2026-12-28', HULL).focus();
+      await page.keyboard.press('Shift+ArrowRight');
+      await has(page, HULL, 'due__end', '2027-01-01');
+      await has(page, HULL, 'due', '2026-12-29');
+      await day('2026-12-30').hover();
+      await day('2026-12-30').getByRole('button', { name: /^Add on/ }).click();
+      await page.getByRole('dialog').getByRole('textbox').waitFor();
+      await page.keyboard.type('Check the ropes @lee');
+      await page.keyboard.press('Enter');
+      await has(page, 'Check the ropes', 'due', '2026-12-30');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'The next month' }).click();
+      await page.getByRole('heading', { name: 'Jan 2027' }).waitFor();
+    },
+  },
+  {
+    name: 'table: on the timeline a bar is moved and its end is pulled', at: `${TASKS}?view=time`, on: desktop,
+    async run(page) {
+      const bar = page.getByRole('button', { name: `${HULL}, 28 Dec to 31 Dec` });
+      const at = await bar.boundingBox();
+      must(at !== null, 'there is no bar');
+      await page.mouse.move(at.x + at.width / 2, at.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(at.x + at.width / 2 + 68, at.y + 10, { steps: 6 });
+      await page.mouse.up();
+      await has(page, HULL, 'due', '2026-12-30');
+      await has(page, HULL, 'due__end', '2027-01-02');
+      const next = await page.getByRole('button', { name: `${HULL}, 30 Dec to 2 Jan 2027` }).boundingBox();
+      must(next !== null, 'the bar did not move');
+      await page.mouse.move(next.x + next.width - 4, next.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(next.x + next.width - 4 + 34, next.y + 10, { steps: 6 });
+      await page.mouse.up();
+      await has(page, HULL, 'due__end', '2027-01-03');
+      await has(page, HULL, 'due', '2026-12-30');
+    },
+  },
+  {
+    name: 'table: a form is filled in, says thank you, and asks for something else', at: `${TASKS}?view=ask`, on: phone,
+    async run(page) {
+      await page.getByRole('button', { name: 'Send' }).tap();
+      await page.getByText('What is it? is needed').waitFor();
+      await page.getByRole('textbox', { name: 'What is it?' }).fill('Two more life jackets');
+      await page.getByRole('button', { name: 'Send' }).tap();
+      await page.getByText('Thank you. We will have a look.').waitFor();
+      must((await rowCalled(page, 'Two more life jackets')) !== undefined, 'it is not in the table');
+      await page.getByRole('button', { name: 'Fill in another' }).tap();
+      await page.getByRole('button', { name: 'What it asks' }).tap();
+      await page.getByRole('list', { name: 'Questions' }).getByRole('listitem').filter({ hasText: 'Owner' }).getByRole('switch').tap();
+      await page.keyboard.press('Escape');
+      await page.getByText('Owner', { exact: true }).first().waitFor();
+    },
+  },
+  {
+    name: 'table: the list is walked, ticked off and added to with the keyboard', at: `${TASKS}?view=list`, on: desktop,
+    async run(page) {
+      const one = (name: string) => page.locator('.tb-line-of', { hasText: name });
+      await one('Call Noor about the six people').waitFor();
+      await one('Call Noor about the six people').locator('[data-row]').focus();
+      await page.keyboard.press('ArrowDown');
+      same(await page.evaluate(() => document.activeElement?.textContent), 'Order new fenders', 'the line below');
+      await page.keyboard.press('Space');
+      await has(page, 'Order new fenders', 'status', 'done');
+      await page.locator('.tb-line-of[data-done]', { hasText: 'Order new fenders' }).waitFor();
+      await add(page, 1).fill('Oil the winch');
+      await page.keyboard.press('Enter');
+      await has(page, 'Oil the winch', 'status', 'doing');
+      await one(CRANE).locator('[data-row]').focus();
+      await page.keyboard.press('ArrowRight');
+      await one('Tell the fishing boats').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('.tb-one').waitFor();
+      same(await page.getByRole('textbox', { name: 'Task', exact: true }).inputValue(), CRANE, 'the row that opened');
+    },
+  },
+  {
+    name: 'table: on a phone a task is ticked off and opened with a finger', at: `${TASKS}?view=list`, on: phone,
+    async run(page) {
+      const one = page.locator('.tb-line-of', { hasText: 'Order new fenders' });
+      await one.getByRole('checkbox').tap();
+      await has(page, 'Order new fenders', 'done', true);
+      await page.locator('.tb-line-of', { hasText: 'Invite the harbor office' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+      same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits');
     },
   },
   {
