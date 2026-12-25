@@ -225,7 +225,7 @@ pub async fn change(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
         rule: input.rule(book.zones)?,
     };
     whole.edit(which, &one, &wish)?;
-    finish(book.cx, old, whole, which, &one).await
+    finish(book.cx, old, whole, which, &one, true).await
 }
 
 /// When it will be, going by what somebody filled in and when it is now.
@@ -280,16 +280,18 @@ pub async fn remove(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
     let one = whole.series.target(key)?;
     let which = which(&input, &whole.series, key)?;
     whole.remove(which, &one);
-    finish(book.cx, old, whole, which, &one).await
+    finish(book.cx, old, whole, which, &one, true).await
 }
 
-/// Saves the difference, says so, and tells the guests.
-async fn finish(
+/// Saves the difference, says so, and tells the guests. Without `letters` only
+/// the ones here, for a program that writes to addresses itself.
+pub async fn finish(
     cx: &Cx,
     old: Whole,
     mut new: Whole,
     which: Which,
     one: &Occurrence,
+    letters: bool,
 ) -> Result<Outcome> {
     let before = old.records();
     let moved = moves(&old.series, &new.series);
@@ -327,7 +329,8 @@ async fn finish(
     if !old.is_theirs() && !old.guests.is_empty() {
         let values = tell::sentence(seen, at);
         let (kept, taken) = sheets_to_tell(&old, &new, which, one);
-        let people = old.people(None);
+        let mut people = old.people(None);
+        people.retain(|guest| letters || guest.user.is_some());
         let line = &old.series.line;
         out = tell::guests(cx, out, line, news, (&people, &kept), values.clone()).await?;
         out = tell::guests(cx, out, line, News::Cancelled, (&people, &taken), values).await?;
