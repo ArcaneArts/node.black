@@ -4,6 +4,7 @@ import { type Entry, TOP, useClient } from '@node-black/client';
 import { CommandBar, type Hit, type Inside } from '@node-black/ui';
 import { FolderSearch, Globe, Search } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
+import { useContrast } from '../colors.tsx';
 import { toSearch, useRoute } from '../route.ts';
 import { useHome, useKinds } from '../setup.tsx';
 import { ahead, once, useLines } from './lines.ts';
@@ -43,5 +44,5 @@ export function FindBar() {
     ...(own ? [{ id: 'everywhere', name: `Look everywhere for "${text}"`, icon: Globe, to: toSearch(text, null, true) }] : []),
     ...(here ? [{ id: 'all-here', name: `Only in ${here.name}`, icon: FolderSearch, to: toSearch(text, here.ref) }] : []),
   ], [here?.ref, here?.name, own, name]);
-  return <CommandBar names={names} inside={inside} all={all} />;
+  return <CommandBar names={names} inside={inside} all={all} always={[useContrast()]} />;
 }

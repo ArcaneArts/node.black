@@ -361,6 +361,15 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A216 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
 | A217 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
 | A218 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
+| A219 | Light, dark and high contrast go with the account, like the hues. "System" is what holds at first and follows each device. |
+| A220 | Whoever is not signed in gets the plain colors: signing in, an invitation, a code, and a link for anybody. The colors of an organization would say whose it is, for the reason in A64, and those of the last account are nobody else's business. |
+| A221 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
+| A222 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
+| A223 | A folder that somebody only came through on the way to something in it is not in Recent. One they went back to is. |
+| A224 | Direct messages count as places, like channels. Accounts do not. |
+| A225 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
+| A226 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
+| A227 | Recent is where somebody went, not what was read for them. What a chat shows, what is kept on a device and what a program reads comes after all of the places. |
 
 ## Open questions
 

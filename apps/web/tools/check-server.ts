@@ -285,6 +285,81 @@ try {
     await lee.locator(row('launch.md')).dblclick();
     await lee.locator('.nb-canvas .cm-line', { hasText: 'On the 14th.' }).waitFor();
   });
+  // Colors. Lee cannot open the top, and starts with those of the organization.
+  const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const differs = (page: Page, from: string) => page.waitForFunction((was) => getComputedStyle(document.body).backgroundColor !== was, from);
+  const choose = (page: Page, op: string, values: object) => page.evaluate(async ([what, sent]) => { const got = await fetch(`/v1/${what}`, { method: 'POST', body: JSON.stringify({ values: sent }) }); if (!got.ok) throw new Error(await got.text()); }, [op, values] as const);
+  const BLUE = { hue: 250, saturation: 100 };
+  const PLAIN = 'rgb(251, 251, 250)';
+  /** Keeps every color that its next pages have, from the first frame on. */
+  const watch = (page: Page) => page.addInitScript(() => {
+    const seen = new Set<string>();
+    const look = () => {
+      const [behind, body] = [document.documentElement, document.body].map((one) => one && getComputedStyle(one).backgroundColor);
+      if (behind) seen.add(!body || body === 'rgba(0, 0, 0, 0)' ? behind : body);
+      requestAnimationFrame(look);
+    };
+    look();
+    Object.assign(window, { seen });
+  });
+  const onlySaw = async (page: Page, wanted: string) => {
+    const seen = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+    if (seen.length !== 1 || seen[0] !== wanted) throw new Error(`it was ${seen.join(', ')}, and not only ${wanted}`);
+  };
+  await step('the colors an Admin chose arrive at everybody', sam, async () => {
+    const [plain, theirs] = [await ground(sam), await ground(lee)];
+    await sam.goto(`${origin}/settings`);
+    await sam.getByRole('slider', { name: 'Background, saturation' }).focus();
+    await sam.keyboard.press('End');
+    await differs(lee, theirs);
+    await differs(sam, plain);
+    if ((await ground(lee)) !== (await ground(sam))) throw new Error('the two do not have the same');
+  });
+  await step('a color of their own opens with the page, and never another one first', lee, async () => {
+    const blue = await ground(lee);
+    await choose(lee, 'set_choices', { 'colors/surface': { hue: 25, saturation: 100 } });
+    await differs(lee, blue);
+    const red = await ground(lee);
+    if ((await ground(sam)) !== blue) throw new Error('it is not theirs alone');
+    await watch(lee);
+    await lee.reload();
+    await lee.locator('.nb-side').waitFor();
+    await lee.waitForTimeout(1500);
+    await onlySaw(lee, red);
+    await choose(lee, 'set_choices', { 'colors/surface': null });
+    await lee.waitForFunction((was) => getComputedStyle(document.body).backgroundColor === was, blue);
+  });
+  const there = await open(origin);
+  await step('whoever was cut off while the page was closed leaves no colors behind', there, async () => {
+    await there.getByRole('button', { name: 'Use a code I kept' }).click();
+    await there.getByRole('textbox', { name: 'Code' }).fill(codes[1] ?? '');
+    await there.keyboard.press('Enter');
+    await there.locator('.nb-side').waitFor();
+    await watch(there);
+    await there.reload();
+    await there.locator('.nb-side').waitFor();
+    // Those of the organization, which are not the plain ones by now.
+    await onlySaw(there, await ground(sam));
+    // The one that was made last is this one.
+    const id = await there.evaluate(async () => ((await (await fetch('/v1/connections')).json()) as { id: string; made: number }[]).sort((a, b) => b.made - a.made)[0]?.id);
+    await there.goto('about:blank');
+    await sam.evaluate(async (which) => { const got = await fetch('/v1/set_connection', { method: 'POST', body: JSON.stringify({ id: which, on: false }) }); if (!got.ok) throw new Error(await got.text()); }, id);
+    await there.goto(origin);
+    await there.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await onlySaw(there, PLAIN);
+    await there.context().close();
+  });
+  await step('the default is taken back with undo', sam, async () => {
+    const blue = await ground(sam);
+    await choose(sam, 'set_defaults', { 'colors/surface': { hue: BLUE.hue + 90, saturation: 100 } });
+    await differs(sam, blue);
+    const last = await sam.evaluate(async () => ((await (await fetch('/v1/history?ref=/')).json()) as { items: { change: number }[] }).items[0]?.change);
+    await sam.evaluate(async (change) => { await fetch('/v1/undo', { method: 'POST', body: JSON.stringify({ changes: [change] }) }); }, last);
+    for (const page of [sam, lee]) await page.waitForFunction((was) => getComputedStyle(document.body).backgroundColor === was, blue);
+    await choose(sam, 'set_defaults', { 'colors/surface': null });
+    await differs(lee, blue);
+    await sam.goBack();
+  });
   await step('what one types arrives at the other', lee, async () => {
     await lee.locator('.nb-canvas .cm-line', { hasText: 'Ask Lee.' }).click();
     await lee.keyboard.press('End');
@@ -381,6 +456,18 @@ try {
     if (told) throw new Error(`a stranger reads ${told[0]}`);
     await anybody.goto(`${address}/at/payroll`);
     await anybody.getByText('payroll is not here').waitFor();
+    // Lee has an account and colors. The link shows what everybody sees who has it.
+    await choose(lee, 'set_choices', { 'colors/surface': { hue: 25, saturation: 100 } });
+    await differs(lee, PLAIN);
+    const theirs = await ground(lee);
+    await lee.goto(address);
+    await lee.locator(row('launch.md')).waitFor();
+    await onlySaw(lee, PLAIN);
+    await lee.goto(origin);
+    await lee.locator('.nb-shell').waitFor();
+    await onlySaw(lee, theirs);
+    await choose(lee, 'set_choices', { 'colors/surface': null });
+    await differs(lee, theirs);
     await dialog.getByRole('button', { name: 'Done' }).click();
     await dialog.getByText('Press', { exact: true }).waitFor();
     await dialog.getByRole('button', { name: /^More/ }).last().click();
@@ -491,6 +578,61 @@ try {
     await list(lee).locator(row('Sam')).click();
     await said(lee, 'Bring the soup as well').waitFor();
     await list(lee).locator(row('Sam')).locator('.nb-count').waitFor({ state: 'detached' });
+  });
+  /** What stands under the apps in the sidebar. */
+  const beside = (page: Page, group: string) => page.locator(`.nb-side-group:has(h2:text-is("${group}"))`).locator('a.nb-place > span:not(.nb-face)');
+  const stands = (page: Page, group: string, wanted: string[]) => page.waitForFunction(([of, all]) => {
+    const found = [...document.querySelectorAll('.nb-side-group')].find((one) => one.querySelector('h2')?.textContent === of);
+    const names = [...(found?.querySelectorAll('a.nb-place > span:not(.nb-face)') ?? [])].map((one) => one.textContent);
+    return names.slice(0, all.length).join('|') === all.join('|') && (of !== 'Pinned' || names.length === all.length);
+  }, [group, wanted] as const).catch(async (e: unknown) => { throw new Error(`${group} has ${(await beside(page, group).allInnerTexts()).join(', ')}, and not ${wanted.join(', ')}: ${String(e)}`); });
+  await step('what somebody pinned and where they were goes with them, and tells nothing that was closed', lee, async () => {
+    // The channel and the conversation, which their app opened. Not one message.
+    await stands(lee, 'Recent', ['Sam', 'harbor']);
+    await lee.goto(`${origin}/at/projects`);
+    for (const name of ['deep', 'launch.md']) {
+      await lee.locator(row(name)).click({ button: 'right' });
+      await lee.getByRole('menuitemcheckbox', { name: 'Pin to sidebar' }).click();
+      await beside(lee, 'Pinned').getByText(name, { exact: true }).waitFor();
+    }
+    await stands(lee, 'Pinned', ['deep', 'launch.md']);
+    const second = await lee.context().newPage();
+    second.setDefaultTimeout(30_000);
+    await second.goto(`${origin}/at/projects/deep/code.ts`);
+    await second.locator('.nb-canvas .cm-line', { hasText: 'boats' }).waitFor();
+    await stands(second, 'Recent', ['code.ts', 'Sam', 'harbor']);
+    await second.locator('.nb-side').getByRole('link', { name: 'launch.md' }).focus();
+    await second.keyboard.press('Alt+ArrowUp');
+    for (const page of [second, lee]) await stands(page, 'Pinned', ['launch.md', 'deep']);
+    // Nobody else has any of it.
+    if (await beside(sam, 'Pinned').count()) throw new Error('Sam sees what Lee pinned');
+    const limit = (on: boolean) => sam.evaluate(async (is) => { const got = await fetch('/v1/limit', { method: 'POST', body: JSON.stringify({ ref: '/projects/deep', on: is }) }); if (!got.ok) throw new Error(await got.text()); }, on);
+    await limit(true);
+    await second.goto(`${origin}/at/projects`);
+    for (const page of [second, lee]) {
+      await stands(page, 'Pinned', ['launch.md']);
+      await stands(page, 'Recent', ['projects', 'Sam', 'harbor']);
+      const told = /deep|code\.ts/.exec(await page.locator('.nb-side').innerText());
+      if (told) throw new Error(`the sidebar still says ${told[0]}`);
+    }
+    await limit(false);
+    for (const page of [second, lee]) await stands(page, 'Pinned', ['launch.md', 'deep']);
+    await second.close();
+  });
+  await step('what an account can open is a list one can read', sam, async () => {
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    const was = sam.url();
+    await sam.goto(`${origin}/node/${id}`);
+    const all = sam.getByRole('list', { name: 'What Lee can open' });
+    const projects = all.getByRole('button', { name: /^projects/ });
+    await projects.waitFor();
+    if (!/Shared with Lee here[^]*Write/.test(await all.innerText())) throw new Error(`it says ${await all.innerText()}`);
+    await projects.click();
+    const inside = all.getByRole('list', { name: 'In projects' });
+    await inside.getByText('payroll', { exact: true }).waitFor();
+    const words = (await inside.innerText()).replace(/\s*\n\s*/g, ' | ');
+    if (!/payroll \| It has a list of people of its own \| Closed/.test(words) || !/launch\.md \| From projects \| Write/.test(words)) throw new Error(`in projects it says ${words}`);
+    await sam.goto(was);
   });
   await step('a program is let in through the browser', sam, async () => {
     // What `nbk login` does: it waits on this computer, and trades the code for a key.

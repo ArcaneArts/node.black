@@ -22,7 +22,7 @@ function useColors(): string {
     const dark = matchMedia('(prefers-color-scheme: dark)');
     dark.addEventListener('change', read);
     const theme = new MutationObserver(read);
-    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'style'] });
     return () => { dark.removeEventListener('change', read); theme.disconnect(); };
   }, []);
   return colors;

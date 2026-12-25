@@ -319,6 +319,8 @@ export type ChangedRecords = {
 
 /** What somebody chose for themselves. */
 export type Choices = {
+  /** What an Admin chose for everybody. It holds where `values` has nothing. */
+  defaults: { [name: string]: unknown };
   /** The values, by name. What was never chosen is not in here. */
   values: { [name: string]: unknown };
 };
@@ -597,6 +599,22 @@ export type Found = {
   record: NodeRecord;
   /** The revision of the records it is from. */
   rev: number;
+};
+
+/** A place that a user was given. */
+export type Given = {
+  /** The place. */
+  entry: Entry;
+  /** What they were given there. */
+  share: Share;
+};
+
+/** One part of a long list. */
+export type GivenPage = {
+  /** What is on this page. */
+  items: Given[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
 };
 
 /**
@@ -2190,7 +2208,7 @@ export interface Operations {
     };
     answer: Hits;
   };
-  /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
+  /** Names that fit what was typed so far, best first, with what you use often before the rest. For a link, a path, or choosing somebody. */
   suggest: {
     input: {
       /** Only this kind of node. */
@@ -2200,8 +2218,8 @@ export interface Operations {
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
-       * What was typed so far. Empty gives what you used last, and
-       * `projects/ap` what is in a folder with that name.
+       * What was typed so far. Empty gives where you were last, the latest
+       * first, and `projects/ap` what is in a folder with that name.
        */
       text: string;
       /** Only what is somewhere below this. */
@@ -2720,6 +2738,18 @@ export interface Operations {
     };
     answer: EntryPage;
   };
+  /** What a user was given, one line for each place, with what they may do there. Whatever is in it goes with it, apart from folders with a list of people of their own. Only places that you can open too. A user can always open their own folder, and it is not in here. */
+  given: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: GivenPage;
+  };
   /** Who you are here, and what you are connected through. */
   me: {
     input: { [none: string]: never };
@@ -3132,7 +3162,7 @@ export interface Operations {
     };
     answer: NoticeSettings;
   };
-  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. */
+  /** What you chose for yourself, by name, the same on every device you use. Nobody else can see it. Also what holds here for whoever chose nothing. */
   get_choices: {
     input: { [none: string]: never };
     answer: Choices;
@@ -3148,6 +3178,26 @@ export interface Operations {
       /**
        * The new values, by name. Null takes a choice back. A name is made of
        * lowercase letters, digits and `-_./`, such as `open/json`.
+       *
+       * Colors are `colors/accent` and `colors/surface`, each as
+       * `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+       * up to 100, `colors/contrast` as `true` for pure black or white, and
+       * `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+       * the device.
+       *
+       * What is pinned in the sidebar is `pins/` and the ID of a node, as in
+       * `pins/k29x`, with a number. Lower ones come first.
+       */
+      values: { [name: string]: unknown };
+    };
+    answer: Choices;
+  };
+  /** Chooses for everybody here who has not chosen for themselves. What people chose stays, and whoever takes that back gets this. */
+  set_defaults: {
+    input: {
+      /**
+       * The new values, by name, as in `set_choices`. Null takes one back. Only
+       * `colors/accent` and `colors/surface` can have one.
        */
       values: { [name: string]: unknown };
     };
@@ -3180,6 +3230,14 @@ export interface Operations {
       ref: Target;
       /** The name of the screen. */
       screen: string;
+    };
+    answer: Done;
+  };
+  /** Remembers that you were at a node just now. `suggest` with nothing typed lists where you were, the latest first, and after that what you only read. Say it when a person has the node in front of them. Nobody else can see it. */
+  visit: {
+    input: {
+      /** The node. */
+      ref: Target;
     };
     answer: Done;
   };
@@ -3495,6 +3553,7 @@ export const OPERATIONS = {
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
+  given: { does: 'looks', body: 'none' },
   me: { does: 'looks', body: 'none' },
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
@@ -3528,9 +3587,11 @@ export const OPERATIONS = {
   silence: { does: 'changes', body: 'none' },
   get_choices: { does: 'looks', body: 'none' },
   set_choices: { does: 'changes', body: 'none' },
+  set_defaults: { does: 'changes', body: 'none' },
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
+  visit: { does: 'changes', body: 'none' },
   signal: { does: 'changes', body: 'none' },
   calls: { does: 'looks', body: 'none' },
   join_call: { does: 'changes', body: 'none' },

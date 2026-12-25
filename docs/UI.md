@@ -148,6 +148,19 @@ ArcaneArts also has a React component library in the [Arcane](https://github.com
 
 The base is the existing `$ux` style: one continuous surface with no dividers, mostly monochrome, near-black in dark mode, flat rows for words and full-bleed cards for pictures, short exponential ease-out motion, following the system theme.
 
+### Colors that somebody chooses
+
+Everybody can choose light or dark, high contrast, and a hue and a saturation for two things: the accent, which is buttons and what is chosen, and the background. An Admin chooses the hues that everybody starts with, in the settings of the organization.
+
+- **Nobody chooses how light a color is.** [`colors.ts`](../packages/ui/src/colors.ts) works it out from what the color stands on. Text keeps the contrast it has without a color, at every hue, and buttons have at least 4.5 to 1. `colors.test.ts` checks more than a thousand combinations, light and dark.
+- **Every color comes from `base.css` or follows from there.** A style sheet that writes a gray of its own stays gray when everything around it is blue. Mix it from `--ground` and `--text`.
+- **What means something stays as it is**: trouble, attention, somebody else's cursor, the colors of calendars and labels, and code.
+- **High contrast is pure black or pure white**, whatever hue somebody chose. What floats has a thin edge there (`--rim`), because black on black has none.
+- **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one account, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
+- **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
+
+### Ideas
+
 Ideas to try in the drafts. Each stays only if it survives being looked at.
 
 - **Color means something is happening.** The shell has none. It appears for syncing, failing, unsaved, or another person's cursor. State always has a shape or a word too.

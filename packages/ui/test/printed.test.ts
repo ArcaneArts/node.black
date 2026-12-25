@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { inColors } from '../src/colors.ts';
+import { inColors } from '../src/printed-colors.ts';
 
 const shown = (text: string) => inColors(text).bits.map(({ text: some, ...look }) => [some, ...Object.entries(look).sort().flatMap(([name, value]) => (value ? [`${name} ${value}`] : []))].join('|'));
 

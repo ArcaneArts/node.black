@@ -169,10 +169,10 @@ fn nodes(
 ) -> Result<Vec<Scored>> {
     look.only_few()?;
     let mut places = BTreeSet::new();
-    let used = look.used_places(80)?;
     if terms.is_empty() {
         if above.is_empty() {
-            places.extend(used);
+            // Many of them may be closed to this person by now, or in the trash.
+            places.extend(look.last_places(80 + 4 * limit)?);
         } else {
             // `projects/` is everything in there.
             let last = above
@@ -203,7 +203,7 @@ fn nodes(
         for (expr, most) in asks {
             places.extend(look.walk(Table::Names, &expr, ALL, true, most)?.0);
         }
-        for place in used {
+        for place in look.used_places(80)? {
             places.extend(look.walk(Table::Names, &fits, (place, place), true, 1)?.0);
         }
     }
@@ -283,6 +283,12 @@ fn pick(
             continue;
         };
         doc.text = String::new();
+        // With nothing typed, it is when they were there that counts.
+        if terms.is_empty() && above.is_empty() {
+            let score = look.uses().lateness(num).unwrap_or_default();
+            out.push(Scored { doc, score });
+            continue;
+        }
         let used = look.uses().score(num, "");
         let mut score = score(terms, &doc, whom, used, 0.0);
         // What they used counts for more here than in a search.
@@ -314,8 +320,9 @@ fn persons(
         };
         let num = look.num(&person.id)?;
         let used = num.map_or(0.0, |num| look.uses().score(num, ""));
+        let last = num.and_then(|num| look.uses().lateness(num));
         let shown = if terms.is_empty() {
-            used > 0.0
+            last.is_some()
         } else {
             terms.iter().all(fits)
         };
@@ -339,6 +346,9 @@ fn persons(
         let mut score = score(terms, &doc, whom, used, 0.0) + 4.0 * (1.0 - 0.7_f64.powf(used));
         // Somebody's name is short, and rarely typed for anything else.
         score += 3.0;
+        if terms.is_empty() {
+            score = last.unwrap_or_default();
+        }
         out.push((
             score,
             0,

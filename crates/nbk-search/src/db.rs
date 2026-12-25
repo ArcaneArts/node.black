@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -101,13 +101,15 @@ CREATE TABLE failed (
   PRIMARY KEY (num, part, owner)
 ) STRICT, WITHOUT ROWID;
 
--- What each user opened, and how much that counts. Read only for that user.
+-- What each user opened, how much that counts, and when they were last there
+-- themselves, or 0. Read only for that user.
 CREATE TABLE used (
   user  TEXT NOT NULL,
   num   INTEGER NOT NULL,
   part  TEXT NOT NULL,
   score REAL NOT NULL,
   last  INTEGER NOT NULL,
+  been  INTEGER NOT NULL,
   PRIMARY KEY (user, num, part)
 ) STRICT, WITHOUT ROWID;
 

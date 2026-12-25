@@ -15,6 +15,20 @@
 .nb-place[aria-current] { background: var(--fill-2); }
 .nb-place[aria-current] > .nb-lead { color: var(--text); }
 @media (hover: hover) { .nb-place:not([aria-current]):hover { background: var(--fill-1); } }
+.nb-place-row { position: relative; min-width: 0; border-radius: 8px; transition: translate 200ms var(--ease); }
+/* While one is held, only the others glide. After that all of them are where they are. */
+.nb-side-group:not([data-dragging]) > .nb-place-row, .nb-place-row[data-held] { transition: none; }
+.nb-place-row[data-held] { z-index: 1; background: var(--panel); box-shadow: var(--rim), 0 6px 20px -8px var(--shade); }
+.nb-place-row > .nb-act { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; opacity: 0; }
+.nb-place-row:is(:focus-within, [data-menu]) > .nb-act { opacity: 1; }
+.nb-place-row:is(:focus-within, [data-menu]) > .nb-place { padding-right: 34px; }
+.nb-place-row[data-menu] > .nb-place { background: var(--fill-1); }
+.nb-side-group[data-dragging] { user-select: none; -webkit-user-select: none; }
+.nb-place-more { width: 100%; text-align: left; } .nb-place-more > svg { margin: 0 1px; } .nb-place-more > span { color: inherit !important; }
+@media (hover: hover) {
+  .nb-side-group:not([data-dragging]) > .nb-place-row:hover > .nb-act { opacity: 1; }
+  .nb-side-group:not([data-dragging]) > .nb-place-row:hover > .nb-place { padding-right: 34px; }
+}
 .nb-main { min-width: 0; min-height: 0; position: relative; }
 .nb-tabbar { display: none; }
 @media (min-width: 700px) and (max-width: 900px) { .nb-shell { grid-template-columns: 176px minmax(0, 1fr); } }

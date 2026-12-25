@@ -1102,6 +1102,18 @@ impl<'a, 'c> Look<'a, 'c> {
         Ok(out)
     }
 
+    /// Where the nodes are that this person was at lately, the last one first.
+    pub fn last_places(&self, count: usize) -> Result<Vec<Place>> {
+        let mut out = Vec::new();
+        for num in self.uses.lately(count) {
+            let sql = "SELECT place FROM nodes WHERE num = ?1";
+            let mut ask = self.conn.prepare_cached(sql)?;
+            let place: Option<Place> = ask.query_row([num], |row| row.get(0)).optional()?;
+            out.extend(place.filter(|place| *place != 0));
+        }
+        Ok(out)
+    }
+
     /// Puts things in order. Of the sections of one text only the best is kept.
     fn order(
         &self,

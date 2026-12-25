@@ -82,6 +82,14 @@ Something that is on or off, and changes the moment it is pressed. `not` says wh
 <Switch name="Quiet at night" note="From 22:00 to 7:00" on onSwitch={() => {}} />
 ```
 
+## PickColor
+
+A hue and how much of it. How light it is, is not for anybody to choose: that is worked out, so that words stay readable. `onTry` hears it while somebody drags, and `onPick` when they stop. `without` is what holds while nothing is chosen, and `clears` names the way back to that.
+
+```tsx
+<PickColor name="Accent" note="Buttons, and what is chosen" value={{ hue: 250, saturation: 60 }} clears="Back to the default" onPick={() => {}} />
+```
+
 ## OneOf
 
 One of up to five, all in sight. With a `note` on the options they stand under each other. Use `careful` when choosing changes something at once, such as access: the arrow keys then only move.

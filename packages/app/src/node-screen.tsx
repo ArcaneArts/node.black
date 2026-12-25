@@ -7,6 +7,7 @@ import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
+import { useBeingAt } from './places-side.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toRef, useRoute, withQuery } from './route.ts';
 import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
@@ -213,6 +214,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const offline = useOfflineStrip();
   const { data: access } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
   const others = useHere(here && node.level !== null ? node.ref : null, place);
+  useBeingAt(here && node.level !== null && node.trashed === null ? node.ref : null);
   const talks = useTalks(node.ref);
   const address = useAddress();
   const up = path.at(-2);

@@ -215,7 +215,8 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | The keyboard | Our plugin makes the page smaller with it | The same | Plugin |
 | Going back | About 40 lines in the page. The web view's own swipe did not work. | The system's Back closes what is open, then goes back, and on the first page steps aside. Tauri would end the app there. | Page and plugin |
 | Haptics | Tauri's `haptics` | The same | |
-| Dark mode, and the clock's color | By themselves | Our plugin colors the clock | Plugin |
+| Dark mode, and the clock's color | By themselves, and our plugin for a page that is dark while the phone is not | Our plugin colors the clock | Plugin |
+| Colors that somebody chose, behind the page and before it is there | Our plugin remembers them | Our plugin remembers them | Plugin |
 | Notices, now and later | Our plugin | Our plugin | Plugin |
 | Being allowed to show them | The page of the notices offers it, once | The same | The page |
 | The number on the icon | Our plugin, for an app with one job | The phone counts by itself | Plugin |

@@ -81,7 +81,7 @@ const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'ba
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
-const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], silence: ['get_notice_settings'], set_user: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
+const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], set_defaults: ['get_choices'], silence: ['get_notice_settings'], set_user: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;
@@ -298,6 +298,12 @@ export class Client {
     const all = [...this.held.values()].filter((one) => one.users > 0);
     for (const held of all) this.refresh(held, 0);
     await Promise.allSettled(all.map((one) => one.fetching));
+  }
+
+  /** The same for every answer of one kind, such as after something that only
+   * changes that. */
+  renew(op: OpId): void {
+    for (const held of this.held.values()) if (held.op === op) this.refresh(held, FAST);
   }
 
   /** Asks once. Without a connection it answers with what this device has, and

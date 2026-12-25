@@ -36,6 +36,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | What a search found, with some of its text | `Found` |
 | One of up to five | `OneOf` |
 | One of many | `PickOne` |
+| A color | `PickColor` |
 
 ## Rules
 

@@ -6,7 +6,7 @@
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
-use crate::{Inner, Tree, hold};
+use crate::{Inner, TOP, Tree, hold};
 use nbk_core::*;
 use nbk_driver::{Fields, Value, async_trait};
 use nbk_store::Changed;
@@ -69,6 +69,8 @@ pub(crate) enum Bell {
     Told(Arc<Vec<String>>),
     /// This user chose something for themselves.
     Chose(NodeId),
+    /// An Admin chose something for everybody.
+    Defaults,
 }
 
 pub(crate) struct Message {
@@ -192,6 +194,10 @@ impl Inner {
             for changed in page {
                 *last = changed.number;
                 self.after_change(&changed);
+                // Also for those who cannot open the top, and after an undo.
+                if changed.node == TOP && changed.what == "settings" {
+                    self.live.ring(Bell::Defaults);
+                }
                 self.after_change_elsewhere(&changed);
                 let _ = self.live.bells.send(Bell::Changed(Arc::new(changed)));
             }
@@ -492,9 +498,13 @@ impl Inner {
                 news.into_iter().map(event).collect()
             }
             Bell::Chose(user) if user == me.id() && !me.is_small() => vec![Event::Choices],
-            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) | Bell::Chose(_) => {
-                vec![]
-            }
+            Bell::Defaults if !me.is_small() => vec![Event::Choices],
+            Bell::Here(..)
+            | Bell::Live(_)
+            | Bell::Between(..)
+            | Bell::Told(_)
+            | Bell::Chose(_)
+            | Bell::Defaults => vec![],
         })
     }
 

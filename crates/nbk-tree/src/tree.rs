@@ -530,6 +530,7 @@ impl Inner {
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
             Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)?),
+            Op::Visit(_) => Answer::Visit(self.visit(me, &at()?)?),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Calls(_) => Answer::Calls(self.calls(me)?),
@@ -547,6 +548,7 @@ impl Inner {
             }
             Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
             Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
+            Op::Given(it) => Answer::Given(self.given(me, &it)?),
             Op::Trash(it) => Answer::Trash(self.trash(me, by, &at()?, it.base)?),
             Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
             Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
@@ -596,6 +598,7 @@ impl Inner {
             Op::SetQuiet(it) => Answer::SetQuiet(self.set_quiet(me, it)?),
             Op::GetChoices(_) => Answer::GetChoices(self.get_choices(me)?),
             Op::SetChoices(it) => Answer::SetChoices(self.set_choices(me, it)?),
+            Op::SetDefaults(it) => Answer::SetDefaults(self.set_defaults(me, by, it)?),
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }

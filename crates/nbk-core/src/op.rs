@@ -208,11 +208,11 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Names that fit what was typed so far, best first, with what you used
-    /// lately before the rest. For a link, a path, or choosing somebody.
+    /// Names that fit what was typed so far, best first, with what you use often
+    /// before the rest. For a link, a path, or choosing somebody.
     Suggest "suggest" (Looks, Needs::SignIn) -> Vec<Suggestion> {
-        /// What was typed so far. Empty gives what you used last, and
-        /// `projects/ap` what is in a folder with that name.
+        /// What was typed so far. Empty gives where you were last, the latest
+        /// first, and `projects/ap` what is in a folder with that name.
         text: String,
         /// What to suggest. Left out, everything.
         what: Option<Suggested>,
@@ -676,6 +676,19 @@ operations! {
         limit: Option<usize>,
     }
 
+    /// What a user was given, one line for each place, with what they may do there.
+    /// Whatever is in it goes with it, apart from folders with a list of people of
+    /// their own. Only places that you can open too. A user can always open their
+    /// own folder, and it is not in here.
+    Given "given" (Looks, Needs::SignIn) -> Page<crate::answers::Given> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
     // People and AIs.
 
     /// Who you are here, and what you are connected through.
@@ -1045,7 +1058,7 @@ operations! {
     }
 
     /// What you chose for yourself, by name, the same on every device you use.
-    /// Nobody else can see it.
+    /// Nobody else can see it. Also what holds here for whoever chose nothing.
     GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
 
     /// Chooses something for yourself. Every name is a choice of its own, and the
@@ -1053,10 +1066,27 @@ operations! {
     SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
         /// The new values, by name. Null takes a choice back. A name is made of
         /// lowercase letters, digits and `-_./`, such as `open/json`.
+        ///
+        /// Colors are `colors/accent` and `colors/surface`, each as
+        /// `{"hue": 250, "saturation": 60}` with a hue up to 360 and a saturation
+        /// up to 100, `colors/contrast` as `true` for pure black or white, and
+        /// `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
+        /// the device.
+        ///
+        /// What is pinned in the sidebar is `pins/` and the ID of a node, as in
+        /// `pins/k29x`, with a number. Lower ones come first.
         values: Fields,
         /// How long ago you chose this, in milliseconds, if it had to wait for a
         /// connection. What was chosen after that on another device stays.
         ago: Option<u64>,
+    }
+
+    /// Chooses for everybody here who has not chosen for themselves. What people
+    /// chose stays, and whoever takes that back gets this.
+    SetDefaults "set_defaults" (Changes, Needs::Top) -> Choices {
+        /// The new values, by name, as in `set_choices`. Null takes one back. Only
+        /// `colors/accent` and `colors/surface` can have one.
+        values: Fields,
     }
 
     // Right now.
@@ -1085,6 +1115,14 @@ operations! {
         r#ref: Target,
         /// The name of the screen.
         screen: String,
+    }
+
+    /// Remembers that you were at a node just now. `suggest` with nothing typed
+    /// lists where you were, the latest first, and after that what you only read.
+    /// Say it when a person has the node in front of them. Nobody else can see it.
+    Visit "visit" (Changes, Needs::Level(Level::Read), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
     }
 
     /// Sends a message to everybody who is watching a node. It is not kept.

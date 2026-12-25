@@ -49,16 +49,18 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
 | WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
 | WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, and the same passkey works |
-| WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
+| WHO-20 | As Ines, open Lee's page | "What Lee can open": a line for each place, with Read, Write or Admin and where that comes from. Lee's own folder is there, and what is in it is not |
 | WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
 
 ## AIs
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what |
+| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, in a sentence and then as a list. Until when, and how often it opened something. "Lately" says what |
+| WHO-60 | In that list, press "booking", and then a folder in it | It unfolds. Each line says "From booking". At the end it says that everything else is closed to it |
+| WHO-61 | As Dana, open your own page, then Lee's | Yours begins with what you can open. Lee's says what is left out, such as "except legal". No color has to be read |
 | WHO-23 | Press "Cut off Claude", and then Undo | Whatever acts as Claude can reach nothing, and then can again |
-| WHO-24 | Under the map, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
+| WHO-24 | Under the list, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
 | WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app |
 | WHO-26 | Press "Make a key instead". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
 | WHO-27 | Use the key: `curl -H "Authorization: Bearer <key>" "<address>/v1/list?ref=/booking"`, and then with `/launch` | The list, and then "no access" |
@@ -73,6 +75,13 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in, and nobody asked for a name |
 | WHO-32 | Open the same link in a second browser. In the first, press "Sign out everywhere else" | The second browser is signed out by itself |
 | WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
+| WHO-50 | On your own page, at the bottom of the panel, switch on "High contrast". Then open the command bar and type `contrast` | Pure white, or pure black in the dark. The command bar has "Turn high contrast off" |
+| WHO-51 | Press "Dark", then "System" | It is dark, whatever your computer does. Then it follows your computer again |
+| WHO-52 | Under Background, move the first line, then the second | The page changes while you move. The first is the hue, the second how much of it. Everything can still be read |
+| WHO-53 | Load the page again | It opens in your colors at once, and never in others first |
+| WHO-54 | Open your page in a second browser, and change a color in the first | The second follows by itself |
+| WHO-55 | Sign out, and sign in as Lee | The page to sign in is plain, and Lee sees nothing of yours |
+| WHO-59 | With a color of your own, open the link for anybody from LINK-1, and then `/invite/abc` | Both are plain, and your own pages still have your color |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
 
 ## Signing in
@@ -100,6 +109,9 @@ Without a password anywhere. For a new organization start `nbk serve --folder /t
 | --- | --- | --- |
 | WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
 | WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
+| WHO-56 | As Dana, under Colors, move the accent. Look at Mika in another browser | Mika's buttons have that color at once. There is no switch for light, dark or contrast here |
+| WHO-57 | As Mika, choose an accent of your own. As Dana, change the default again. As Mika, press "Back to the default" | Mika's own stays when Dana changes it, and then the new default is there |
+| WHO-58 | As Dana, move the background, and press Undo in the message | Everybody has the background they had before |
 | WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
 
 ## What does not work yet

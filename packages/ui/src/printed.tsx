@@ -3,7 +3,7 @@
 
 import { ArrowDown } from 'lucide-react';
 import { memo, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { inColors, type Look } from './colors.ts';
+import { inColors, type Look } from './printed-colors.ts';
 import './printed.css';
 
 /** Lines that are drawn together. What is out of sight costs nothing. */
