@@ -4,11 +4,13 @@
 import { EditorState, type Extension, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { fromHtml, fromText } from './fromhtml.ts';
-import { hosts } from './hosts.ts';
+import { type Found, hosts } from './hosts.ts';
 import { toHtml } from './html.ts';
 import { compose, linkTo, read, shown } from './inline.ts';
 import { insertBlock } from './blocks.ts';
 import { closed, link, markdown } from './commands.ts';
+import { linked } from './offer.ts';
+import { exact } from './settle.ts';
 import { definedIn, describe, flatAt, type LineInfo, sameLead, toFlat, top } from './lines.ts';
 
 const OURS = 'text/markdown';
@@ -81,7 +83,12 @@ function paste(view: EditorView, data: DataTransfer): boolean {
   // Word and browsers offer a picture of the words as well. The words are better.
   if (files.length > 0 && !plain.trim() && addFiles(view, files)) return true;
   if (ours) return put(view, ours);
-  if (ADDRESS.test(plain.trim()) && !state.selection.main.empty) {
+  const address = plain.trim();
+  if (ADDRESS.test(address)) {
+    const found = state.facet(hosts).ours?.(address);
+    if (found) return named(view, address, found);
+  }
+  if (ADDRESS.test(address) && !state.selection.main.empty) {
     const spec = link(plain.trim())(state);
     if (spec) view.dispatch(spec);
     return true;
@@ -93,6 +100,29 @@ function paste(view: EditorView, data: DataTransfer): boolean {
     if (text) return put(view, text);
   }
   return put(view, fromText(plain));
+}
+
+/** One of our own addresses becomes a link with the name of what it leads to. The
+ * address is there until the name is known, and stays if there is none. */
+function named(view: EditorView, address: string, found: Promise<Found | null>): boolean {
+  const { from, to } = view.state.selection.main;
+  const words = view.state.sliceDoc(from, to);
+  if (from === to) view.dispatch({ ...view.state.replaceSelection(address), annotations: exact.of(true), userEvent: 'input.paste', scrollIntoView: true });
+  void found.catch(() => null).then((one) => {
+    const { state } = view;
+    if (from < to) {
+      const spec = state.sliceDoc(from, to) === words ? link(one?.address ?? address)(state.update({ selection: { anchor: from, head: to } }).state) : null;
+      if (spec) view.dispatch(spec);
+      return;
+    }
+    // Somebody may have typed in front of it meanwhile.
+    const at = [from, state.doc.toString().indexOf(address)].find((place) => place >= 0 && state.sliceDoc(place, place + address.length) === address);
+    if (!one || at === undefined) return;
+    const { head } = state.selection.main;
+    const spec = linked(state, one, at, at + address.length);
+    view.dispatch(head === at + address.length ? spec : { ...spec, selection: state.selection.map(state.changes(spec.changes ?? []), 1), scrollIntoView: false });
+  });
+  return true;
 }
 
 function put(view: EditorView, text: string): boolean {

@@ -1,6 +1,6 @@
 # The text editor
 
-One editor for Markdown pages, code and plain text. Screens put it inside a `Canvas`.
+One editor for Markdown pages, rich text, code and plain text. Screens put it inside a `Canvas`.
 
 ```tsx
 import { EditorBar, TextEditor, type Editor } from '@node-black/editor';
@@ -25,6 +25,7 @@ const [editor, setEditor] = useState<Editor | null>(null);
 | `kind` | For |
 | --- | --- |
 | `page` | Markdown, shown as the finished page |
+| `rich` | Rich text, `.rtf` |
 | `code` | Any other text with a language. Needs the file's `name`. |
 | `plain` | Text without line numbers that wraps |
 
@@ -46,6 +47,20 @@ const { Writing, Said } = writing({ find, open, picture, Card });
 - What is sent is Markdown. A new line is one new line. A mention is `[@Dana](node:dana)`. `mentionsIn(text)` and `linksIn(text)` find who and what a message points at.
 - `Said` shows text without an editor. It runs no HTML, and loads no picture unless `picture` says where from, because loading one tells its server who is reading.
 - It is on nearly every screen, so it is 39 KB packed. The other 146 KB arrive when there is a place to write in. Until then a plain field takes the text, and what was typed, the cursor and the focus move over.
+
+## Rich text
+
+`show={{ kind: 'rich', open }}` is for `.rtf`. The page holds what somebody sees, and beside it the editor keeps the file. `file` has one letter for each byte.
+
+| File in `src/rich` | Holds |
+| --- | --- |
+| `read.ts` | What somebody sees, and where each letter is in the file |
+| `edit.ts` | A change to the page, as the smallest change to the file |
+| `rich.ts` | The page, its keys, and undo |
+
+After every change the file is read again and has to say what the page says. If it does not, the change is not let in. Undo puts the file back as it was, not only its words.
+
+The tests make 4,000 edits at random and look after each one whether every other letter still looks the same. `tools/rich-files.ts` does that with real files from any folder, and asks the Mac's own reader whether it sees the same.
 
 ## Several people at once
 

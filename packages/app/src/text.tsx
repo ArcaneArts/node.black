@@ -1,14 +1,15 @@
 // What text may ask of the app, in a page as well as in a comment: things to
 // link to, pictures, and where a link goes.
 
-import { type Client, type Entry, hasPath, isRef, newId, pathOf, useNode } from '@node-black/client';
+import { type Client, type Entry, hasPath, isRef, newId, partOf, pathOf, refWith, useClient, useNode } from '@node-black/client';
 import type { Kind } from '@node-black/editor';
-import { List, say } from '@node-black/ui';
-import { go, toPath, toRef } from './route.ts';
+import { Canvas, List, say } from '@node-black/ui';
+import { useState } from 'react';
+import { go, readRoute, toPath, toRef } from './route.ts';
 import { useKinds, useWay } from './setup.tsx';
 import { nameFor, titleOf } from './text/names.ts';
 
-export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'picture' | 'add'>;
+export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'ours' | 'picture' | 'add'>;
 
 /** `pictures/boat.png` in a file, as a path in the tree. */
 export function pathFrom(folder: string | null, to: string): string | null {
@@ -39,10 +40,10 @@ export const plainly = (markdown: string): string => markdown
   .trim();
 
 /** For `TextEditor`, and without a node for comments and messages. `visit` is
- * `useVisit()`. Links and
+ * `useVisit()`, and `origin` the address of the server. Links and
  * pictures with a plain path start at the folder the node is in, and files that
  * are dropped into the text go there. */
-export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (ref: string) => void = (ref) => go(toRef(ref))): TextHosts {
+export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (ref: string) => void = (ref) => go(toRef(ref)), origin: string = typeof location === 'undefined' ? '' : location.origin): TextHosts {
   const into = node?.above.at(-1);
   const parent = node && into && { ...into, above: node.above.slice(0, -1) };
   // Without a path to it, nothing beside this page can be named.
@@ -61,6 +62,10 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (r
         client.do('create', { in: parent.ref, id, name: nameFor(name), kind: 'note', text: `# ${name}\n\n`, rename: true });
         return { address: `node:${id}`, name };
       } }];
+    },
+    ours: (address) => {
+      const to = refIn(address, origin);
+      return to === null ? null : nameIt(client, to);
     },
     open: (to) => {
       if ('name' in to) {
@@ -92,10 +97,54 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (r
   };
 }
 
-/** A node inside a text. */
+/** What one of our own addresses leads to, as a ref or a path. */
+export function refIn(address: string, origin: string): string | null {
+  if (!origin || !URL.canParse(address)) return null;
+  const at = new URL(address);
+  if (at.origin !== origin) return null;
+  const route = readRoute(`${at.pathname}${at.search}`);
+  if (route.is === 'node') return route.ref;
+  if (route.is === 'tree') {
+    const on = route.query.get('on');
+    return on || route.path === '/' ? null : route.path;
+  }
+  if (route.is !== 'app') return null;
+  // Apps have what is open in the address, or behind `open`.
+  const first = route.at.split('/')[0];
+  return route.query.get('open') ?? (first ? `node:${first}` : null);
+}
+
+/** The name of a node, or how something in it begins, such as a message. */
+async function nameIt(client: Client, to: string): Promise<{ address: string; name: string } | null> {
+  const node = await client.ask('get', { ref: to.replace(/#.*$/, '') });
+  const part = partOf(to);
+  if (part.kind !== 'record') return { address: node.ref, name: titleOf(node.name) };
+  const { record } = await client.ask('get_record', { ref: to } as Parameters<typeof client.ask<'get_record'>>[1]);
+  const said = ['title', 'subject', 'text', 'name'].map((field) => record.fields[field]).find((one) => typeof one === 'string' && one.trim() !== '');
+  const words = typeof said === 'string' ? [...plainly(said)] : [];
+  return { address: refWith(node.ref, part), name: words.length === 0 ? titleOf(node.name) : `${words.slice(0, 60).join('').trim()}${words.length > 60 ? '\u2026' : ''}` };
+}
+
+/** What every browser draws. A photo in HEIC stays a card. */
+const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+
+/** A node inside a text. A picture is the picture, and anything else a card. */
 export function NodeCard({ address, words }: { address: string; words: string }) {
   const { data } = useNode(isRef(address) ? address : null);
+  const client = useClient();
+  /** It could not be loaded, such as without a connection. */
+  const [lost, setLost] = useState(false);
   const { leadOf, nameOf } = useKinds();
   const way = useWay();
+  if (isRef(address) && PICTURE.test(data?.name ?? words) && !lost) {
+    return (
+      <Canvas reason="A picture in the middle of a text" label={words}>
+        <img
+          src={client.wire.address({ ref: address })} alt={words} draggable={false} style={{ display: 'block', maxWidth: '100%', maxHeight: 520, borderRadius: 'inherit' }}
+          onError={() => setLost(true)} onDoubleClick={() => go(way(address, data?.kind))}
+        />
+      </Canvas>
+    );
+  }
   return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: way(address, data?.kind), ...(data && leadOf(data)) }]} />;
 }
