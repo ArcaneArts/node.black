@@ -193,6 +193,9 @@ importers:
       '@node-black/users':
         specifier: workspace:*
         version: link:../../packages/users
+      '@node-black/vault-web':
+        specifier: workspace:*
+        version: link:../../drivers/vault/web
       '@node-black/word':
         specifier: workspace:*
         version: link:../../packages/word

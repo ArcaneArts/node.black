@@ -8,6 +8,7 @@ Asks for several things. Made from field definitions, which use the same words a
 - `when` shows a field only if another was filled in a certain way.
 - `fills` lets a password manager put in a name, or the code of an authenticator app. `locked` shows something that is not to be changed.
 - `puts` lists what can go into a text, such as a value that is only known later. It goes in where the cursor is.
+- `peeks` lets somebody look at a `secret` while they type it, and `makes` fills it with a new one, such as a password.
 - `steps` for a long one with several separate decisions.
 - For one setting that takes effect at once use `Switch` or `OneOf`.
 

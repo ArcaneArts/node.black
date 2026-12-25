@@ -3,7 +3,7 @@
 // is told here and can read none of it. It may also lie, so whatever it says about
 // keys is compared with what is written down inside.
 
-import type { Client, Ref } from '@node-black/client';
+import type { Answer, Client, Ref } from '@node-black/client';
 import { type Entry, type Hidden, type Seen, split } from './entries.ts';
 import { codeOf, follow, type Keys, makeBox, makeLink, nameOf, newIdentity, newKey, openBox, publicOf, readIdentity, seal, unseal, Unopened } from './keys.ts';
 
@@ -118,7 +118,7 @@ export class Sealed {
     const { users } = await this.client.wire.run('get_access', { ref: this.vault as Ref });
     const off = new Set<string>();
     for (let after: string | null = null; ;) {
-      const page = await this.client.wire.run('users', { after });
+      const page: Answer<'users'> = await this.client.wire.run('users', { after });
       for (const one of page.items) if (one.state === 'off') off.add(one.id);
       if (!page.next) break;
       after = page.next;

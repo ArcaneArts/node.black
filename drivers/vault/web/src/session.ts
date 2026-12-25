@@ -329,6 +329,25 @@ export class Session {
     const { state } = this;
     if (state.at === 'open' && state.sealed) await state.sealed.letIn({ user: this.client.me, key: await publicOf(identity) }).catch((e: unknown) => { if (!(e instanceof Problem)) throw e; });
   }
+  /** Whether a passkey may have the key. */
+  get asksPasskeys(): boolean { return this.auth?.passkeysWork() ?? false; }
+  /** Gets the key from a passkey. Gives why not, or nothing if it is there. */
+  async withPasskey(): Promise<string | undefined> {
+    const secret = await this.auth?.proveWithPasskey(ASKS_PASSKEY);
+    if (!secret) return 'This passkey cannot keep a key. Get it from another device.';
+    this.passkey = secret;
+    await this.open(true);
+    return this.state.at === 'no-key' ? 'This passkey does not have your key yet. It gets it once you open a vault with it where that works.' : undefined;
+  }
+  /** Puts the key behind a passkey. Gives why not, or nothing if it is there. */
+  async keepWithPasskey(): Promise<string | undefined> {
+    const secret = await this.auth?.proveWithPasskey(ASKS_PASSKEY);
+    if (!secret) return 'This passkey cannot keep a key.';
+    this.passkey = secret;
+    await this.key.find(secret);
+    await this.look();
+    return undefined;
+  }
   /** A new key in place of the one that is lost. Others have to let them in. */
   async beginAgain(): Promise<void> {
     await this.key.begin();

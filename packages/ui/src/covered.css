@@ -1,11 +1,12 @@
-.nb-secrets { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 -10px; }
+.nb-secrets { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; margin: 0 -10px; }
 .nb-act-row + .nb-secrets { margin-top: 10px; }
+.nb-secrets ~ .nb-act-row, .nb-secrets ~ .nb-act-row + .nb-facts { margin-top: 18px; }
 .nb-secret { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; min-height: 44px; padding-right: 6px; border-radius: 12px; transition: background 220ms var(--ease); -webkit-touch-callout: none; }
 .nb-secret[data-menu], .nb-secret[data-chosen] { background: var(--fill-2); }
 @media (hover: hover) { .nb-secret:not([data-menu], [data-chosen]):hover { background: var(--fill-1); } }
 .nb-secret > input { margin: 0 2px 0 10px; }
 /* Pressing any of it copies. The buttons at its end keep their own press. */
-.nb-secret-main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(88px, 34%) minmax(0, 1fr); gap: 2px 16px; align-items: baseline; padding: 9px 0 9px 10px; border-radius: 12px; text-align: left; }
+.nb-secret-main { flex: 1; min-width: 0; display: grid; grid-template-columns: clamp(88px, 30cqi, 260px) minmax(0, 1fr); gap: 2px 16px; align-items: baseline; padding: 9px 0 9px 10px; border-radius: 12px; text-align: left; }
 .nb-secret-main::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
 .nb-secret > :is(input, .nb-act, .nb-ring) { position: relative; z-index: 1; }
 .nb-secret-main > b { min-width: 0; font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }

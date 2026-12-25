@@ -36,6 +36,20 @@ const typeIn = (column: number, what: string): Case['then'] => async (page, phon
   if (what === 'Enter') { if (!phone) await page.keyboard.press('Enter'); } else await page.keyboard.type(what);
 };
 
+const TEAM = '/at/projects/Team';
+/** Opens a vault the way somebody does who has to show who they are. */
+const unlock: Case['then'] & {} = async (page) => {
+  await page.getByRole('button', { name: 'Open it' }).click();
+  await page.getByRole('button', { name: 'Use a passkey' }).click();
+  await page.getByRole('searchbox', { name: 'Find an entry' }).waitFor();
+};
+const inVault = (name: string, then?: Case['then']): Case['then'] => async (page, phone) => {
+  await unlock(page, phone);
+  await page.locator('[role=row]', { hasText: name }).first().click();
+  await page.getByRole('list').first().waitFor();
+  await then?.(page, phone);
+};
+
 const CREW = '/at/projects/crew';
 const HERO = '/at/projects/api/harbor%20at%20dusk.png';
 const BRIEF = '/at/projects/api/launch%20brief.md';
@@ -69,6 +83,18 @@ export const CASES: readonly Case[] = [
     if (phone) await page.locator(row('.env')).tap(); else await page.locator(row('.env')).dblclick();
     await page.getByRole('button', { name: 'Show HOST' }).click();
   } },
+  { id: 'vault-locked', to: TEAM },
+  { id: 'vault-asks', to: TEAM, then: async (page) => { await page.getByRole('button', { name: 'Open it' }).click(); await page.getByRole('dialog').getByRole('button', { name: 'Use a passkey' }).waitFor(); } },
+  { id: 'vault-list', to: TEAM, then: unlock },
+  { id: 'vault-entry', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: 'Show Code' }).click(); await page.getByRole('timer').waitFor(); await page.getByRole('button', { name: 'Show Password' }).click(); await page.getByText('correct-horse').waitFor(); }) },
+  { id: 'vault-long', to: TEAM, then: inVault('A site with a name') },
+  { id: 'vault-passkey', to: TEAM, then: inVault('Boat register') },
+  { id: 'vault-section', to: TEAM, then: inVault('Booking service') },
+  { id: 'vault-change', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: 'Change', exact: true }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Title' }).waitFor(); }) },
+  { id: 'vault-earlier', to: TEAM, then: inVault('Harbor office', async (page) => { await page.getByRole('button', { name: '1 earlier version' }).click(); await page.getByRole('button', { name: 'Bring back' }).waitFor(); }) },
+  { id: 'vault-variables', to: '/at/projects/Booking%20server', then: async (page) => { await page.getByRole('checkbox', { name: 'Pick PORT' }).check(); } },
+  { id: 'vault-empty', to: '/at/projects/New%20vault', then: async (page) => { await page.getByRole('button', { name: 'Open it' }).click(); await page.getByRole('button', { name: 'Use a passkey' }).click(); await page.getByText('Nothing in it yet').waitFor(); } },
+  { id: 'vault-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).first().click(); await page.getByRole('menuitem', { name: 'Vault', exact: true }).click(); await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).waitFor(); } },
   { id: 'code-files', to: '/at/projects/api/code' },
   { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
   { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
