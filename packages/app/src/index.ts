@@ -17,6 +17,7 @@ export { CallButton, CallStrip, useCallAt, useCalls } from './call/call.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
 export { type PathLinks, pathLinks, pathsIn } from './paths.ts';
+export { AddSshKey } from './ssh-key.tsx';
 export { askWhen, soon } from './when.tsx';
 export { type Auth, whyNot } from './sign-in/auth.ts';
 export { AddApp } from './sign-in/app-code.tsx';

@@ -473,3 +473,21 @@ fn people_can_check_the_key_of_the_server() {
     let file = std::fs::metadata(folder.path().join("ssh/host_key")).unwrap();
     assert_eq!(file.permissions().mode() & 0o077, 0);
 }
+
+/// The address as the app shows it, for a name that a shell and an address both
+/// read in their own way.
+#[test]
+fn a_name_with_a_space_and_a_quote_is_cloned_by_its_address() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut server = serving(folder.path());
+    let mine = Computer::new(&mut server);
+    let sam = server.let_sam_in();
+    make(&server, &sam, "Sam's old boat é");
+    add(
+        &server,
+        &sam,
+        &mine.key("key", &["-t", "ed25519"]),
+        json!({}),
+    );
+    fine(mine.clone("key", "/Sam%27s%20old%20boat%20%C3%A9.git", "boat"));
+}

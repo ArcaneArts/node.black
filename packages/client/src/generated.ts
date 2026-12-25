@@ -1004,6 +1004,8 @@ export type Me = {
   level: Level | null;
   /** Who you really are, while you act as someone else. */
   really: UserName | null;
+  /** How Git gets in over SSH. Null if this server does not listen for it. */
+  ssh: OverSsh | null;
   /** What you are using. */
   through: Connection | null;
   /** The top of the tree. */
@@ -1227,6 +1229,16 @@ export type OpenLink = {
   until: number | null;
   /** When somebody last used it. */
   used: number | null;
+};
+
+/** How Git gets in over SSH. */
+export type OverSsh = {
+  /** What `ssh` shows the first time, to compare: `SHA256:…`. */
+  fingerprint: string;
+  /** The public key of the server, for a `known_hosts` file. */
+  key: string;
+  /** The port, at the same name as everything else. */
+  port: number;
 };
 
 /** Words in a text that somebody wrote about. */
@@ -2716,13 +2728,11 @@ export interface Operations {
     };
     answer: Connected;
   };
-  /** Adds an SSH key to an account, with what it may use. Whoever has the private half of it gets in over SSH. From then on it is one of the connections. An AI cannot do this. */
+  /** Adds an SSH key to an account, with what it may use. Whoever has the private half of it can use Git over SSH. From then on it is one of the connections. An AI cannot do this. */
   add_ssh_key: {
     input: {
-      /** What uses it: `key`, or `ai`. */
-      kind: ConnectionKind;
-      /** The most it may do. An AI on a person's account gets Write at most. */
-      level: Level;
+      /** The most it may do. Left out, Write. */
+      level?: Level | null | undefined;
       /**
        * A name to recognize it by. Left out, what is written at the end of the
        * key.
