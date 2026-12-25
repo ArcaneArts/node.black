@@ -8,6 +8,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
@@ -76,6 +77,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
+## Search
+
+- Of one text, 16 MB are indexed. What comes after that is not found.
+- Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
+- `before:` and `after:` read years, months and days. `last week` is looked for as text.
+
 ## The tree
 
 - Not built yet, and says so: search, what points at a node, comments, secrets, removing a user, protocols of a node's own, and connecting to other servers.
@@ -106,6 +115,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+- A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
+- Notes in Git can be pushed and fetched, and nothing shows them.
 
 ## Server
 
