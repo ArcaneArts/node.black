@@ -1,10 +1,11 @@
 // The frame around any node: its path, who has it, what can be done, comments,
 // and what to show when it cannot be opened. A driver fills the middle.
 
-import { type Entry, nodeOf, type Part, partOf, refInto, refOf, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
+import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, useRoute, withQuery } from './route.ts';
@@ -73,9 +74,19 @@ export function KeepHere({ node }: { node: Entry }) {
 /** What somebody said, as `Comments` shows it. */
 export const remarkOf = ({ id, who, at, text }: Thread['remarks'][number]): Remark => ({ id, who: who.user?.id ?? '', through: who.through?.name, at, text });
 
-/** The conversations about a node, or about one thing in it. */
+/** The conversations about a node, or about one thing in it, that are not done.
+ * And the one somebody came for, such as from a search, even if it is. */
+export function useThreads(ref: string): readonly Thread[] {
+  const { items, loading } = useList('comments', { ref });
+  const came = useRoute().query.get('comment');
+  const missing = came !== null && !loading && !items.some((one) => one.id === came);
+  const { data } = useAsk('comments', missing ? { ref: refToRecord(ref, TALK, came) } : null);
+  return useMemo(() => (missing && data ? [...items, ...data.items.filter((one) => one.ref === ref)] : items), [items, missing, data, ref]);
+}
+
+/** The same, ready to be shown. */
 export function useTalks(ref: string): readonly Talk[] {
-  const { items } = useList('comments', { ref });
+  const items = useThreads(ref);
   return useMemo(() => items.flatMap((one): Talk[] => {
     const [first, ...rest] = one.remarks.map(remarkOf);
     const place = one.place as { quote?: unknown } | null;
@@ -104,7 +115,7 @@ export function NodeComments({ node, about = node.ref, talks: given, chosen: hel
   const found = useTalks(about);
   const { online } = useGoing();
   const talks = given ?? found;
-  const [own, setOwn] = useState<string | null>(null);
+  const [own, setOwn] = useState<string | null>(useRoute().query.get('comment'));
   const [chosen, setChosen] = [held === undefined ? own : held, onChoose ?? setOwn];
   const { admins } = useAdmins(node);
   return (
@@ -181,8 +192,10 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const suggest = useMemo(() => suggestIn(client), [client]);
   // Such as somebody's account, which says who they are to anyone.
   const closed = node.level === null && !web(node.kind)?.open;
+  // Somebody came for a comment. On a narrow screen those are behind a button.
+  const [open, setOpen] = useState<boolean | undefined>(query.has('comment') || undefined);
   const mine: Panel | undefined = panel === null || closed ? undefined : (panel ?? {
-    name: 'Comments', icon: MessageSquare, count: talks.length,
+    name: 'Comments', icon: MessageSquare, count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
     children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   });
   return (

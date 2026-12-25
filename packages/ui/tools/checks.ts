@@ -471,9 +471,43 @@ export const CHECKS: Check[] = [
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
       await page.getByRole('combobox', { name: 'Search, or do something' }).waitFor();
       await page.keyboard.type('copy link');
-      await page.getByRole('option', { name: 'Copy link' }).waitFor();
+      await page.getByRole('option', { name: 'Copy link', exact: true }).waitFor();
       await page.keyboard.press('Enter');
       await page.getByText('Link copied').waitFor();
+    },
+  },
+  {
+    name: 'command bar: what is found inside comes below the names, and all of it has a key', at: '/screen/tree', on: desktop,
+    async run(page) {
+      await page.locator('.nb-side').getByRole('button', { name: /^Search/ }).click();
+      const field = page.getByRole('combobox', { name: 'Search, or do something' });
+      await field.fill('harbor');
+      const said = page.getByRole('option', { name: /Who has the key\?/ });
+      await said.waitFor();
+      same(await said.locator('mark').innerText(), 'harbor', 'marked');
+      // The last line is one up from the first.
+      await page.keyboard.press('ArrowUp');
+      same(await page.locator('[role=option][aria-selected=true]').innerText(), 'Only in api', 'last line');
+      await page.keyboard.press('ArrowDown');
+      same(await page.locator('[role=option][aria-selected=true]').innerText().then((text) => text.split('\n')[0]), 'harbor at dusk.png', 'first line');
+      await field.fill('fog');
+      await page.getByText('Not everything has been read yet').waitFor();
+    },
+  },
+  {
+    name: 'found: the arrow keys go from the field through the list and back', at: '/sheet/ask', on: desktop,
+    async run(page) {
+      const list = page.getByRole('list', { name: 'Results' });
+      await list.scrollIntoViewIfNeeded();
+      await list.getByRole('link').first().focus();
+      await page.keyboard.press('ArrowDown');
+      same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'Mika Holm', 'second');
+      await page.keyboard.press('ArrowUp');
+      same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'harbor plan.pdf', 'first');
+      // What is out of view has text, and draws none.
+      same(await list.locator('mark').allTextContents(), ['harbor', 'harbor', 'harbor', 'harbor', 'harbor'], 'marked');
+      await list.getByRole('link').first().click({ button: 'right' });
+      same(await menu(page), ['Open'], 'menu');
     },
   },
   {

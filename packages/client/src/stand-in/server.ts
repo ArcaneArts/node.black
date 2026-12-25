@@ -885,7 +885,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     comments: ({ ref, resolved, after, limit }) => {
       const node = need(ref, 'read');
-      const all = (threads.get(node.id) ?? []).filter((one) => (resolved || !one.resolved) && (partOf(ref).kind === 'node' || one.ref === ref));
+      const part = partOf(ref);
+      // One conversation by itself, also if it is done.
+      const only = part.kind === 'record' && part.type === '_talk' ? part.id : undefined;
+      const all = (threads.get(node.id) ?? []).filter((one) => (only !== undefined ? one.id === only : (resolved || !one.resolved) && (part.kind === 'node' || one.ref === ref)));
+      if (only !== undefined && all.length === 0) fail({ error: 'not_found', what: 'this conversation' });
       return page(all.map((one) => ({ ...one, passage: passageOf(node, one.place) })), after, limit);
     },
     comment: ({ ref, text, thread, place: where }) => {

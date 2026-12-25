@@ -2,13 +2,14 @@
 // comment on words. Its history is at the bottom. A file, a note and anything
 // else that is one text use it.
 
-import { type Entry, type Thread, useGoing, useList } from '@node-black/client';
+import { type Entry, type Thread, useGoing } from '@node-black/client';
 import { type Editor, EditorBar, type Quote } from '@node-black/editor';
 import { wordsIn } from '@node-black/editor/small';
 import { type Acts, Canvas, type ComposeHandle, History, size, Status, type Talk, Text } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
-import { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, WhoHas } from '../node-screen.tsx';
+import { useFoundAt } from '../find/place.ts';
+import { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useThreads, WhoHas } from '../node-screen.tsx';
 import { useRoute } from '../route.ts';
 import { useVersions } from './use-versions.ts';
 import { type Saving, type TextKind, Words } from './words.tsx';
@@ -33,6 +34,9 @@ export interface TextPageProps {
   onText?: (text: string, typed: boolean) => void;
 }
 
+/** The mark on the words that a search found. Nobody said anything about them. */
+const FOUND = 'found';
+
 /** What a comment on words is about, as the core found it. */
 interface About {
   quote: string;
@@ -53,7 +57,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
   const { versions, index, past, before, show, bringBack } = useVersions(node);
 
-  const { items } = useList('comments', { ref: node.ref });
+  const items = useThreads(node.ref);
   const threads = useMemo(() => items.map((one) => ({ one, about: aboutOf(one) })), [items]);
   const [chosen, setChosen] = useState<string | null>(query.get('comment'));
   const [quote, setQuote] = useState<Quote | null>(null);
@@ -65,7 +69,8 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
   }), [threads]);
   /** The words to mark. Without a passage it is not known where they are, and the
    * page looks for them. */
-  const marks = useMemo(() => threads.flatMap(({ one, about }) => (about ? [{ id: one.id, who: one.remarks[0]?.who.user?.name ?? '', quote: about.quote, at: one.passage ? about.at : 'look' as const, from: about.from ?? 0 }] : [])), [threads]);
+  const found = useFoundAt();
+  const marks = useMemo(() => [...(found ? [{ id: FOUND, who: '', quote: found.words, at: 'look' as const, from: found.near }] : []), ...threads.flatMap(({ one, about }) => (about ? [{ id: one.id, who: one.remarks[0]?.who.user?.name ?? '', quote: about.quote, at: one.passage ? about.at : 'look' as const, from: about.from ?? 0 }] : []))], [threads, found?.words, found?.near]);
   const choose = (id: string | null) => {
     setChosen(id);
     if (id) setOpen(true);
@@ -114,7 +119,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
     >
       <Words
         key={node.ref} node={node} what={what} can={can} past={past} before={before} onSaving={setSaving} onEditor={setEditor}
-        marks={marks} chosen={chosen} onTalk={(id) => choose(chosen === id ? null : id)} {...(can && { onQuote: ask })}
+        marks={marks} chosen={chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
         {...(focus !== undefined && { focus })} {...(onText && { onText })}
       />
     </NodeScreen>
