@@ -64,8 +64,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 - An app for one job has no way to the trash on a phone. In the sidebar there is one.
 - The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
-- A row of a table opens on a phone under the title "Row", with its own name below that.
-- Fields of a row that cannot be changed there, such as "Blocked by", are empty lines without a word about it.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - In a week with two events at the same time, their names are cut off in the middle of a letter.
 - Calendars with the same name are told apart with a comma, as in "calendar, company". It reads like a list.
