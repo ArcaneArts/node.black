@@ -177,6 +177,71 @@ async fn page_by_page_is_the_same_as_all_at_once() {
 }
 
 #[tokio::test]
+async fn the_order_by_itself_and_rows_by_themselves() {
+    let table = plan().await;
+    let ids = |rows: &Value| -> Vec<String> {
+        let rows = rows.as_array().unwrap().iter();
+        rows.map(|r| r["id"].as_str().or(r.as_str()).unwrap().to_owned())
+            .collect()
+    };
+    for input in [
+        json!({}),
+        json!({ "sort": ["due"] }),
+        json!({ "group": "priority", "sort": [{ "field": "title", "down": true }] }),
+        json!({ "filter": { "field": "who", "is": "has", "value": "dana" }, "group": "status" }),
+    ] {
+        let whole = table.look(input.clone()).await;
+        let mut asked = input.clone();
+        asked["order"] = true.into();
+        let order = table.look(asked).await;
+        assert_eq!(ids(&order["order"]), ids(&whole["rows"]), "{input}");
+        assert_eq!(order["count"], whole["count"], "{input}");
+        assert_eq!(order["fields"], whole["fields"], "{input}");
+        assert!(order["rows"].is_null());
+        // The groups say how many rows of the list belong to each.
+        let names = |looked: &Value| -> Vec<Value> {
+            let groups = looked["groups"].as_array().cloned().unwrap_or_default();
+            groups
+                .iter()
+                .map(|g| json!([g["name"], g["count"]]))
+                .collect()
+        };
+        assert_eq!(names(&order), names(&whole), "{input}");
+        assert_eq!(order.get("groups").is_some(), input.get("group").is_some());
+        let groups = order["groups"].as_array().cloned().unwrap_or_default();
+        for group in groups {
+            assert_eq!(group["rows"], group["count"], "{input}");
+        }
+    }
+    // A few rows, in the order they were asked for. One that is gone is left out.
+    let all = ids(&table.look(json!({})).await["rows"]);
+    let some = json!([all[3], "gone", all[0]]);
+    let input = json!({ "rows": some, "fields": ["title"] });
+    let looked = table.look(input).await;
+    assert_eq!(ids(&looked["rows"]), [all[3].clone(), all[0].clone()]);
+    assert!(looked["count"].is_null());
+
+    // Subtasks stand under their task, unless the view says otherwise, or the
+    // task is not in the list.
+    let sub = table
+        .add(json!({ "title": "Sub", "parent": all[0], "who": ["lee"] }))
+        .await;
+    let order = table.look(json!({ "order": true })).await;
+    assert_eq!(ids(&order["order"]), all);
+    assert_eq!(order["under"][&all[0]], json!([sub]));
+    let lee = json!({ "field": "who", "is": "has", "value": "lee" });
+    let order = table.look(json!({ "order": true, "filter": lee })).await;
+    assert_eq!(
+        (ids(&order["order"]), &order["under"]),
+        (vec![sub.clone()], &json!({}))
+    );
+    let flat = json!({ "name": "Flat", "type": "grid", "subtasks": "flat" });
+    let flat = table.act("add_view", flat).await["id"].clone();
+    let order = table.look(json!({ "order": true, "view": flat })).await;
+    assert_eq!(ids(&order["order"]).len(), 6);
+}
+
+#[tokio::test]
 async fn views_for_everyone_and_for_you() {
     let table = plan().await;
     let view = json!({
