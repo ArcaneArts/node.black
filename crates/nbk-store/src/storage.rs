@@ -177,6 +177,11 @@ pub trait Storage: Send + Sync {
     fn secret(&self, node: &str, name: &str) -> Result<Option<Secret>>;
     /// What the secrets of a node are called.
     fn secrets(&self, node: &str) -> Result<Vec<String>>;
+    /// Seals something with the same key, for whoever keeps it in a record. It
+    /// only opens for the same node and with the same words in `about`.
+    fn seal(&self, node: &str, about: &str, secret: &Secret) -> Result<Vec<u8>>;
+    /// Opens it.
+    fn unseal(&self, node: &str, about: &str, sealed: &[u8]) -> Result<Secret>;
 
     /// The folder of a node that syncs in its own way, made when it is first
     /// asked for and removed with the node. What is in it is up to the driver.

@@ -276,9 +276,15 @@ impl Inner {
             let why = format!("{} while looking around", op.about().id);
             return Err(Error::unsupported(why));
         }
+        // Somebody showed who they are to open one thing, and not so that a driver
+        // could look into others for them.
+        let caller = Caller {
+            proved: None,
+            ..caller.clone()
+        };
         let me = Me {
             looking: true,
-            ..self.me(caller)?
+            ..self.me(&caller)?
         };
         self.run_as(&me, Request::from(op), None, work)
     }
@@ -363,6 +369,7 @@ impl Inner {
             if me.is_link() && at.part.is_some() {
                 has(None, Level::Read)?;
             }
+            self.not_closed(op, at)?;
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {
@@ -381,6 +388,20 @@ impl Inner {
             Needs::Top => self.needs_top(me)?,
         }
         Ok(at)
+    }
+
+    /// A record that only its driver reads is not there for any operation, whether
+    /// or not there is one with this ID. An action of the driver may take it.
+    fn not_closed(&self, op: &Op, at: &Found) -> Result<()> {
+        let Some(Part::Record { kind, id }) = at.part.as_ref() else {
+            return Ok(());
+        };
+        let known = self.drivers.find(&at.entry.kind);
+        let closed = known.and_then(|known| known.kind.record(kind));
+        match closed.is_some_and(|def| def.closed) && !matches!(op, Op::Call(_)) {
+            true => Err(Error::not_found(format!("{kind} {id}"))),
+            false => Ok(()),
+        }
     }
 
     pub(crate) fn act(

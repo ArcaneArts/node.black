@@ -195,6 +195,14 @@ pub trait Host: Send + Sync {
     async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>>;
     /// Signs bytes with a secret, as HMAC with SHA-256.
     async fn mac(&self, node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>>;
+    /// Seals bytes with the key of the server.
+    async fn seal(&self, _node: &str, _about: &str, _bytes: &[u8]) -> Result<String> {
+        Err(Error::unsupported("sealing"))
+    }
+    /// Opens what was sealed.
+    async fn unseal(&self, _node: &str, _about: &str, _sealed: &str) -> Result<Vec<u8>> {
+        Err(Error::unsupported("sealing"))
+    }
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
@@ -471,6 +479,23 @@ impl Cx {
     /// they know a key and neither says it.
     pub async fn mac(&self, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
         self.host.mac(&self.node.id, secret, bytes).await
+    }
+    /// Encrypts bytes with the key of the server, for a field of a record. It is
+    /// the key that passwords for other services are kept with. So neither the
+    /// database nor a backup has them in the open, and they come back with one.
+    ///
+    /// For what a driver has to give back to people, such as a password in a
+    /// vault. What only goes to another server is a [`secret`](Cx::secret), which
+    /// no driver ever sees. `about` says what it is, such as `entry/e1`, and it
+    /// only opens with the same words in the same node. Every time gives another
+    /// text, so the same thing twice cannot be noticed.
+    pub async fn seal(&self, about: &str, bytes: &[u8]) -> Result<String> {
+        self.host.seal(&self.node.id, about, bytes).await
+    }
+    /// Opens what [`seal`](Cx::seal) made. [`Error::Broken`] if it was not made
+    /// here, for this, or if somebody changed it.
+    pub async fn unseal(&self, about: &str, sealed: &str) -> Result<Vec<u8>> {
+        self.host.unseal(&self.node.id, about, sealed).await
     }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the

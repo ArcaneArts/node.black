@@ -14,7 +14,9 @@ pub struct Sample {
     pub create: Value,
     /// Actions and their input, in order. Every action needs at least one. An
     /// action that works on something the driver lists gets its path from
-    /// `"at"` in the input, which is taken out again.
+    /// `"at"` in the input, which is taken out again. One that works on a record
+    /// that is [`closed`](nbk_driver::RecordDef::closed) gets the one that an
+    /// earlier action said in its reply, as `id` or as the first of `ids`.
     pub steps: Vec<(&'static str, Value)>,
 }
 
@@ -99,6 +101,8 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
         Ok(rig) => rig,
         Err(e) => return vec![format!("{me}: could not be made: {e}")],
     };
+    // Whoever tries this is there. That a driver asks for it, its own tests say.
+    rig.proves("sam");
     let mut found_text = look(&rig, kind, &mut out).await;
     for (action, mut input) in sample.steps {
         // People may have defined something in the step before.
@@ -188,7 +192,8 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
         found_text |= written(&rig, kind, &mut out).await;
     }
     // A folder has only a name, and the core knows that one.
-    let only_a_name = kind.holds_nodes && kind.records.is_empty();
+    let only_a_name =
+        kind.records.iter().all(|r| r.closed) && (kind.holds_nodes || !kind.records.is_empty());
     if !found_text && !only_a_name {
         out.push(format!(
             "{me}: scrape finds no text anywhere, so search will never find it"
@@ -288,6 +293,15 @@ async fn look(rig: &Rig, kind: &Kind, out: &mut Vec<String>) -> bool {
     let mut found = false;
     for item in &items {
         let first = driver.scrape(&cx, item).await;
+        if let Item::Record(record) = item
+            && kind.record(&record.kind).is_some_and(|def| def.closed)
+            && first.as_ref().is_ok_and(|pieces| !pieces.is_empty())
+        {
+            let of = &record.kind;
+            out.push(format!(
+                "{me}: scrape gives a text for a {of}, which is closed, and everybody finds it"
+            ));
+        }
         match &first {
             Ok(pieces) => {
                 found |= pieces

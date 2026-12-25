@@ -888,6 +888,9 @@ answers! {
         pub name: String,
         /// Who opened it.
         pub who: Who,
+        /// What they did with it, such as `copied something`, if that is more than
+        /// opening it.
+        pub did: Option<String>,
         /// When first.
         pub at: Time,
         /// When last.

@@ -698,7 +698,7 @@ impl Inner {
                 let kind = self.kind_of(&place, &entry)?;
                 let touched = self.storage.changed_in(&entry.id, changed.after);
                 for (of, record, was) in touched.map_err(|e| self.wrong(e))? {
-                    let open = kind.record(&of).is_some_and(|def| !def.personal);
+                    let open = kind.open_record(&of).is_some_and(|def| !def.personal);
                     if open && was.did == Store::Added {
                         out.push(Ref::record(id.clone(), of, record).to_string());
                     }
@@ -840,7 +840,7 @@ impl Inner {
         let touched = self.storage.changed_in(node, changed.after);
         let touched = touched.map_err(|e| self.wrong(e))?;
         // What the core keeps in there, and what is personal, is for nobody else.
-        let open = |of: &str| kind.record(of).is_some_and(|def| !def.personal);
+        let open = |of: &str| kind.open_record(of).is_some_and(|def| !def.personal);
         let touched: Vec<_> = touched.into_iter().filter(|(of, ..)| open(of)).collect();
         news.left_out += touched.len().saturating_sub(MOST) as u64;
         for (of, id, was) in touched.into_iter().take(MOST) {

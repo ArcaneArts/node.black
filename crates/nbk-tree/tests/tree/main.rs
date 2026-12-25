@@ -7,6 +7,7 @@ mod attack;
 mod beside;
 mod calls;
 mod choices;
+mod closed;
 mod drivers;
 mod errands;
 mod faces;

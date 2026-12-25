@@ -14,6 +14,9 @@ use std::pin::Pin;
 use std::sync::Mutex;
 use std::task::{Context, Poll};
 use std::time::Duration;
+
+/// Between what was opened and how, in the access log. No ref has one in it.
+pub(crate) const HOW: char = '\u{1f}';
 use tokio::io::{AsyncRead, AsyncReadExt, ReadBuf};
 use tokio::runtime::Handle;
 
@@ -269,6 +272,21 @@ impl Inner {
             item: None,
             by: me.by(None),
         });
+    }
+
+    /// Writes down what an action showed somebody, before they get it. It is on disk
+    /// when this returns.
+    pub fn was_shown(&self, me: &Me, at: &Found, all: &[nbk_driver::Opened]) -> Result<()> {
+        let node = &at.place.id;
+        for one in all {
+            let of = one.about.as_deref().unwrap_or_default();
+            self.storage.opened(nbk_store::Opened {
+                node: node.to_string(),
+                item: Some(format!("{}{of}{HOW}{}", Ref::from(node.clone()), one.id)),
+                by: me.by(None),
+            });
+        }
+        self.storage.tidy().map_err(|e| self.wrong(e))
     }
 
     /// Writes down for the access log that somebody opened something. Not if it is

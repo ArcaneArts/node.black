@@ -594,6 +594,12 @@ impl Host for Looks {
     async fn mac(&self, _: &str, _: &str, _: &[u8]) -> Answered<Vec<u8>> {
         not_here("a secret")
     }
+    async fn seal(&self, _: &str, _: &str, _: &[u8]) -> Answered<String> {
+        not_here("a secret")
+    }
+    async fn unseal(&self, _: &str, _: &str, _: &str) -> Answered<Vec<u8>> {
+        not_here("a secret")
+    }
     async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
         not_here("another server")
     }
@@ -650,7 +656,7 @@ impl Source for Reading<'_> {
         let Some(known) = entry.and_then(|entry| self.0.drivers.find(&entry.kind)) else {
             return Ok(out);
         };
-        let records = known.kind.records.iter();
+        let records = known.kind.records.iter().filter(|def| !def.closed);
         let records = records.map(|def| (def.id.as_str(), def.personal));
         // Comments are found like everything else.
         for (kind, personal) in records.chain([(REMARK, false)]) {
