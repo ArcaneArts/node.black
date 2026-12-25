@@ -13,8 +13,6 @@ on:
       - .github/workflows/check.yml
   push:
     branches: [main]
-  # For a pull request that touches something that belongs to macOS:
-  #   gh workflow run Check --ref some/branch
   workflow_dispatch:
 
 permissions:
@@ -30,26 +28,19 @@ env:
 
 jobs:
   rust:
-    name: Rust on ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # GitHub has few Macs, and we write this on Macs. So pull requests run on
-        # Linux, and `main` runs on both.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    name: Rust on Linux
+    # Never for a pull request from a fork: this repository is public, and the
+    # machine is the owner's.
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: [self-hosted, linux, x64, dans-builder]
     timeout-minutes: 60
     steps:
+      # Our own machine keeps what it built for the next job. Whatever else a job
+      # left behind goes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: rust-${{ matrix.os }}-1.93.0-${{ hashFiles('Cargo.lock') }}
-          restore-keys: rust-${{ matrix.os }}-1.93.0-
+          clean: ${{ runner.environment == 'github-hosted' }}
+      - uses: ./.github/ready
       # For the test that runs the TypeScript client against the server.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -64,6 +55,6 @@ jobs:
       - if: runner.os == 'Linux'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: runner.os == 'Linux'
-        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install $WITH_DEPS chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server

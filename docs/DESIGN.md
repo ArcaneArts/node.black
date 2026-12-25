@@ -93,7 +93,7 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Removing somebody** happens in one step, and the preview says what will:
 
 - "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
-- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. A laptop of Sam's is told so the next time it asks, and removes what it has. What Sam asked to run later does not run.
 - The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
@@ -197,6 +197,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
+| `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 
 - An operation is about a ref or a path. Both work everywhere.
 - A request in a protocol of a node's own, such as cloning a repository, is not an operation. Doors pass it on through `Core::answer`, behind the same access check.
@@ -1108,7 +1109,8 @@ crates/
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
-  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
+  nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.

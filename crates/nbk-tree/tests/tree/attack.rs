@@ -223,10 +223,10 @@ async fn a_quota_does_not_bring_back_an_account_as_it_was() {
         // Either it is done now, or it waits until this change is.
         let _ = waited.recv_timeout(std::time::Duration::from_millis(500));
     };
-    *stage.after_edit.lock().unwrap() = Some(Box::new(hook));
+    stage.hooks.after_edit.set(hook);
     let off = json!({ "id": connection, "on": false });
     stage.ok(&sam, "set_connection", off).await;
-    assert!(stage.after_edit.lock().unwrap().is_none());
+    assert!(stage.hooks.after_edit.is_done());
     quota.recv().unwrap();
 
     let stage = stage.again();
