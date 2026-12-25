@@ -3,13 +3,14 @@
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Text, Used, useWords } from '@node-black/ui';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
 import { called, covers, flat, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
+import { SigningIn } from './signing-in.tsx';
 import { UndoLine } from './undo-line.tsx';
 import { isIdle, type Way, Ways } from './ways.tsx';
 
@@ -135,11 +136,11 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
         </Section>
       )}
       <Headline>
-        {isOff ? <><b>{user.name}</b> is turned off, and can reach nothing until somebody turns it on again.</>
-          : one && !one.on ? <><b>{one.name}</b> is cut off, and can reach nothing.</>
-          : one ? <><b>{one.name}</b> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
-          : given.length === 0 ? <><b>{user.name}</b> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
-          : <><b>{user.name}</b> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
+        {isOff ? <><Strong>{user.name}</Strong> is turned off, and can reach nothing until somebody turns it on again.</>
+          : one && !one.on ? <><Strong>{one.name}</Strong> is cut off, and can reach nothing.</>
+          : one ? <><Strong>{one.name}</Strong> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
+          : given.length === 0 ? <><Strong>{user.name}</Strong> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
+          : <><Strong>{user.name}</Strong> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
       </Headline>
       {avatar && given.length === 0 && <Text quiet>Open a folder you decide about, press Share, and add {user.name} the way you would add a person.</Text>}
       {gaps.map(({ spot, id }) => (
@@ -269,6 +270,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {usage && <Used limit={usage.quota} parts={parts}><Go quiet to={`${location.pathname}?files`}>Open folder</Go></Used>}
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
+      {page.self && <SigningIn />}
       {manages && (
         <Section title={`Managing ${user.name}`}>
           <ActRow>

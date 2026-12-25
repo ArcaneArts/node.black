@@ -30,7 +30,7 @@ export function arriving(moving: readonly Moving[], folder: Entry, me: string): 
   return moving.flatMap((one) => {
     if (one.op !== 'create' || one.bytes === undefined || nodeOf(String(one.input.in)) !== nodeOf(folder.ref)) return [];
     const node: Entry = {
-      ref: `node:${one.request}`, name: String(one.input.name), kind: 'file', holds_nodes: false, level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes: one.bytes, made: one.at, changed: one.at,
+      ref: `node:${one.request}`, name: String(one.input.name), kind: 'file', holds_nodes: false, level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes: one.bytes, hash: null, made: one.at, changed: one.at,
       changed_by: { user: { id: me, name: '', avatar: false }, through: null, really: null }, limited: false, link: null, trashed: null, total: one.bytes, facts: {},
     };
     const live: Live = one.waiting ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'moving', text: `Sending, ${size(Math.round(one.bytes * (one.progress ?? 0)))} of ${size(one.bytes)}`, progress: one.progress ?? 0 };

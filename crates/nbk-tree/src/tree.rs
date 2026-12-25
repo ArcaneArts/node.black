@@ -263,9 +263,13 @@ impl Inner {
                 return Err(Error::unsupported(why));
             }
 
+            Op::UploadPart(_) => return not_yet("uploading in parts"),
+            Op::RecordChanges(it) => {
+                Answer::RecordChanges(self.record_changes(me, &at()?, &it, work)?)
+            }
             Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
             Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
-            Op::Trash(_) => Answer::Trash(self.trash(by, &at()?)?),
+            Op::Trash(it) => Answer::Trash(self.trash(by, &at()?, it.base)?),
             Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
             Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
             Op::Delete(_) => Answer::Delete(self.delete(by, &at()?)?),

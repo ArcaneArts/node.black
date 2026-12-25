@@ -205,6 +205,108 @@ fn every_reader_survives_damaged_files() {
             });
         });
         all.spawn(|| {
+            use super::office::{OPEN, SHEET, SLIDE, WORD, excel, open, slides, word};
+            let words: [&[u8]; 9] = [
+                b"<w:tbl>",
+                b"</w:tbl>",
+                b"<w:tr>",
+                b"<w:tc>",
+                b"</w:p>",
+                b"<a:p>",
+                b"&#x110000;",
+                b"<table:table-row table:number-rows-repeated=\"999999999999\">",
+                b"-9223372036854775808",
+            ];
+            type Pack = fn(&str) -> Vec<u8>;
+            let all: [(&str, &str, Pack); 4] = [
+                ("word", WORD, word),
+                ("excel", SHEET, excel),
+                ("slides", SLIDE, slides),
+                ("open", OPEN, open),
+            ];
+            for (name, good, pack) in all {
+                // Damaged before it is packed, or the sums would stop it early.
+                mutate(name, &[good.as_bytes()], &words, |text| {
+                    let file = pack(&String::from_utf8_lossy(text));
+                    if let Ok(found) = crate::office::read(std::io::Cursor::new(file)) {
+                        let _ = (found.markdown(), found.text());
+                    }
+                });
+            }
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 10] = [
+                b"BT ",
+                b" ET",
+                b" Tj",
+                b" TJ",
+                b"[",
+                b"<<",
+                b"/F 1e30 Tf ",
+                b" 0 0 0 0 0 0 cm ",
+                b" q ",
+                b" -99999999999 0 Td ",
+            ];
+            // Damaged before it is packed, and then the file around it as well.
+            mutate("pdf", &[super::pdf::PAGE.as_bytes()], &words, |text| {
+                let file = super::pdf::pages(&[&String::from_utf8_lossy(text)]);
+                if let Ok(found) = crate::pdf::read(&file) {
+                    let _ = found.markdown();
+                }
+            });
+            let words: [&[u8]; 7] = [
+                b"endobj",
+                b" 0 obj",
+                b"stream\n",
+                b"endstream",
+                b"<<",
+                b"2 0 R",
+                b"/Kids[2 0 R]",
+            ];
+            mutate(
+                "pdf file",
+                &[&super::pdf::pages(&["BT /F 9 Tf 9 9 Td (a) Tj ET"])],
+                &words,
+                |file| {
+                    let _ = crate::pdf::read(file);
+                },
+            );
+        });
+        all.spawn(|| {
+            let (zip, tar) = (
+                super::archive::zip(&[("a/b.txt", b"hello"), ("c", b"")]),
+                super::archive::tar(),
+            );
+            let words: [&[u8]; 6] = [
+                b"PK\x01\x02",
+                b"PK\x05\x06",
+                b"PK\x03\x04",
+                b"\xff\xff\xff\xff",
+                b"\0\0\0\0",
+                b"77777777777",
+            ];
+            mutate("archive", &[&zip, &tar], &words, |file| {
+                if let Ok(found) = crate::archive::list(std::io::Cursor::new(file)) {
+                    for entry in found.entries.iter().take(5) {
+                        let _ =
+                            crate::archive::one(std::io::Cursor::new(file), entry.index, 1 << 20);
+                    }
+                }
+            });
+        });
+        all.spawn(|| {
+            let words: [&[u8]; 6] = [b"\"", b"\"\"", b";", b"\t", b"\r", b"sep="];
+            mutate(
+                "table",
+                &[b"Name;Price\n\"a;\"\"b\"\"\";1,5\nc;2\n"],
+                &words,
+                |file| {
+                    let _ = crate::table::read(file, 1, 2);
+                    let _ = crate::markdown::read(file.into(), "a.csv");
+                },
+            );
+        });
+        all.spawn(|| {
             let words: [&[u8]; 5] = [
                 b"\nFrom ",
                 b"\n\nFrom a@b 12:00:00 2026\n",

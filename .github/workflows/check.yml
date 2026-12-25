@@ -58,6 +58,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test
+      # Screens are made of components. This also lists every canvas.
+      - run: pnpm lint
       - run: pnpm exec playwright install --with-deps chromium webkit
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
       # Phones and Macs use this engine, and the editor leans on it the most.

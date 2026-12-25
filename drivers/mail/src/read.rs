@@ -3,6 +3,7 @@
 
 use nbk_driver::Result;
 use nbk_formats::component::Components;
+use nbk_formats::html::Clean;
 use nbk_formats::mail::{self, Mail};
 use nbk_formats::{Apart, ics};
 
@@ -20,6 +21,15 @@ impl Reader {
     /// The headers of several messages. `None` for one that cannot be read, so
     /// that it does not stop the others.
     pub(crate) async fn heads(&self, all: Vec<Vec<u8>>) -> Result<Vec<Option<Mail>>> {
+        let sizes: Vec<_> = all.iter().map(|b| b.len() as u64).collect();
+        let read = match self {
+            Self::Here => mail::heads(&all.concat(), &sizes),
+            Self::Apart(apart) => apart.mail_heads(all.concat(), sizes).await,
+        };
+        if let Some(heads) = unless_broken(read)? {
+            return Ok(heads);
+        }
+        // One of them keeps the reader busy. The others should not suffer.
         let mut out = Vec::with_capacity(all.len());
         for bytes in all {
             let read = match self {
@@ -29,6 +39,23 @@ impl Reader {
             out.push(unless_broken(read)?);
         }
         Ok(out)
+    }
+
+    /// One whole message, and its page made safe for a screen this wide. A page
+    /// that is too much work is left out.
+    pub(crate) async fn shown(
+        &self,
+        bytes: &[u8],
+        width: u32,
+    ) -> Result<Option<(Mail, Option<Clean>)>> {
+        let both = unless_broken(match self {
+            Self::Here => mail::shown(bytes, width),
+            Self::Apart(apart) => apart.mail_shown(bytes, width).await,
+        })?;
+        match both {
+            Some(both) => Ok(Some(both)),
+            None => Ok(self.mail(bytes).await?.map(|letter| (letter, None))),
+        }
     }
 
     /// One whole message, or `None` if it cannot be read.

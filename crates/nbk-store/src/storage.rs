@@ -74,7 +74,13 @@ pub trait Storage: Send + Sync {
     /// can be asked at every save.
     fn total(&self, node: &str) -> Result<Usage>;
     /// The list of changes, starting after a number.
+    ///
+    /// If an older copy of the central database was put back, the list is shorter
+    /// than it was. Then [`change`](Storage::change) knows nothing of the last
+    /// number somebody has seen, and they have to start over.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
+    /// The number of the last change there is, or 0.
+    fn last_change(&self) -> Result<i64>;
     /// One entry of that list.
     fn change(&self, number: i64) -> Result<Option<Changed>>;
     /// The answer that a request for this node got when it was first saved.
@@ -181,8 +187,8 @@ pub trait Storage: Send + Sync {
 
     /// Runners that were asked to run by this time, longest waiting first. One
     /// stays in the list until a [`Save`] with its number in
-    /// [`woken`](Save::woken) is saved. What is asked for while it runs is
-    /// kept, and gets a number of its own.
+    /// [`woken`](Save::woken) is saved. What is asked for after it was in this
+    /// list is kept, and gets a number of its own.
     fn due(&self, by: Time, limit: usize) -> Result<Vec<Due>>;
     /// The next time any runner was asked to run, which may have passed.
     fn next_wake(&self) -> Result<Option<Time>>;
@@ -192,8 +198,12 @@ pub trait Storage: Send + Sync {
     /// the latest, and lost if the program dies before that.
     fn opened(&self, opened: Opened);
     /// The activity list. Everything that was saved is in it.
+    ///
+    /// There is a file for each month. If one is damaged, this gives what is
+    /// newer than that month, and asking for what comes before gives the error.
+    /// The lines of that month that are not in its file are kept.
     fn activity(&self, ask: &Ask) -> Result<Vec<Logged>>;
-    /// The access log.
+    /// The access log. A damaged month is the same as for the activity list.
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>>;
 
     /// Small upkeep, for every minute or so: writes down who opened what, tries
@@ -201,5 +211,9 @@ pub trait Storage: Send + Sync {
     fn tidy(&self) -> Result<()>;
     /// Removes blobs that nothing mentions, in no node and no version. Takes a
     /// while with many blobs, so once a day is enough. Everybody else can go on.
+    ///
+    /// Refuses if it cannot be certain, and says why: a node file is damaged or
+    /// belongs to no node, or an older copy of the central database was put
+    /// back, see [`Store::is_older`](crate::Store::is_older).
     fn clean_up(&self) -> Result<Cleaned>;
 }

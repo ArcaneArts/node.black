@@ -1,0 +1,54 @@
+# Builds the `nbk` program with the web app in it, for a Mac with Apple silicon.
+# So nobody has to compile it to try something:
+#   gh run download --name nbk-macos-arm64 $(gh run list --workflow Program --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+# For another branch, start it by hand: gh workflow run Program --ref some/branch
+name: Program
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Only the newest is worth finishing.
+  group: program-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  macos:
+    name: nbk for macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: program-1.93.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: program-1.93.0-
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @node-black/web build
+      - run: cargo build -p nbk-cli --release --locked
+      - run: ./target/release/nbk --version
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nbk-macos-arm64
+          path: target/release/nbk
+          if-no-files-found: error
+          retention-days: 3

@@ -180,6 +180,16 @@ The running memory of this project. If you are picking up the work, read this fi
 | A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
 | A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
 | A68 | Everything a person can do is one list of operations. HTTP, the command line, MCP and the apps all call `POST /v1/call` or the same code behind it, so none of them can do more than another. |
+| A69 | A file someone brings in stays that file, byte for byte. An `.ics` file does not turn into a calendar by itself, because a synced folder would then change under people's hands. Its page offers to make one from it. |
+| A70 | Text has no "Edit" button. Whoever may change it types where they read, and it saves by itself. One person's saves less than ten minutes apart show as one mark in the history. Every save is still kept. |
+| A71 | If two people change different lines of a text at once, both changes go in. If they change the same line, the second text becomes a file beside the first, until both edit it live. |
+| A72 | Pictures from other servers in mail, Markdown and HTML are not loaded until somebody asks for them. Loading them tells those servers who is reading. |
+| A73 | A direct message lives in the folder of whoever started it. If that person is removed, it goes to whoever gets their things, like their files and mail. |
+| A74 | A channel only notifies you when you are called. A direct message always does. |
+| A75 | AIs that answer each other in a channel pause after 6 messages in a row, longer each time, until a person writes. |
+| A76 | A folder's activity, such as "Lee pushed 2 commits", is shown beside the talk from the log. It is never copied into the channel, where people could read about things they cannot open. |
+| A77 | Changing your password can sign out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
+| A78 | A driver may say that a runner works beside actions, for things that take minutes, such as copying a repository to another host. What it changes is still saved like everything else. |
 
 ## Open questions
 
