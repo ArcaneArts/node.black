@@ -1019,8 +1019,7 @@ export type Notice = {
   /** Its ID. */
   id: string;
   /**
-   * The kind of node that is, such as `channel`. Null for what is about no
-   * kind in particular: who asks for access, and what you cannot open any
+   * The kind of node that is. Null for what is about no kind in particular: who asks for access, and what you cannot open any
    * more. An app for one job shows those of its own kinds, and the app with
    * everything shows all.
    */
@@ -2886,7 +2885,7 @@ export interface Operations {
       after?: string | null | undefined;
       /**
        * Only those with one of these as their `kind`, for an app that is about
-       * one thing: `channel` and `direct` for messages.
+       * one thing.
        */
       kinds?: string[] | null | undefined;
       /** How many at most. */
