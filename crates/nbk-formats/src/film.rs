@@ -251,7 +251,7 @@ impl Films {
         &self,
         tool: &Tool,
         id: &str,
-        from: impl tokio::io::AsyncRead + Unpin,
+        from: impl tokio::io::AsyncRead + Send + Unpin + 'static,
         seconds: Option<f64>,
         sound: bool,
         folder: &Path,
@@ -270,10 +270,16 @@ impl Films {
         let film = film.map_err(Error::not_working)?.into_temp_path();
         let mut into = tokio::fs::File::create(&film).await?;
         let mut from = from.take(LARGEST + 1);
-        let long = tokio::io::copy(&mut from, &mut into).await?;
-        into.flush().await?;
-        drop(into);
-        if long > LARGEST {
+        let here = tokio::runtime::Handle::current();
+        // Whoever gives the film may make its thread wait for the disk.
+        let copied = tokio::task::spawn_blocking(move || {
+            here.block_on(async move {
+                let long = tokio::io::copy(&mut from, &mut into).await?;
+                into.flush().await?;
+                std::io::Result::Ok(long)
+            })
+        });
+        if copied.await.map_err(Error::not_working)?? > LARGEST {
             return Err(Error::too_much(crate::Limit::Input));
         }
         let cores = std::thread::available_parallelism().map_or(2, usize::from);

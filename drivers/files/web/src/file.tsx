@@ -253,8 +253,7 @@ function Media({ node, where, what, probing, tools, onWritten }: {
             <Lately node={node} most={4} />
             <KeepHere node={node} />
             <WhoHas node={node} />
-            <Text quiet small>{WHAT[what] ?? nameOf(node)}{node.bytes !== null && `, ${size(node.bytes)}`}</Text>
-            {what === 'picture' && !past && draws(node.name) === false && <Text quiet small>This browser cannot draw it, so you see a copy that the server made. A download gives the original.</Text>}
+            <Text quiet small>{WHAT[what] ?? nameOf(node)}{node.bytes !== null && `, ${size(node.bytes)}`}{what === 'picture' && !past && draws(node.name) === false && '. This browser cannot draw it, so you see a copy that the server made. A download gives the original.'}</Text>
           </>
         ),
       }}

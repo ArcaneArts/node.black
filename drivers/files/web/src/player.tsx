@@ -3,10 +3,12 @@
 // a copy if a program for that is installed there.
 
 import { download } from '@node-black/app';
-import { type Entry, useAsk, useClient } from '@node-black/client';
-import { Act, Canvas, Loading, Nothing, Status } from '@node-black/ui';
+import { type Entry, useAsk, useClient, useGoing } from '@node-black/client';
+import { Canvas, Loading, Nothing, Status } from '@node-black/ui';
 import { Clapperboard, Download, FileAudio, FileVideo } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
+import './player.css';
+import './whole.css';
 import { aboutOf, codecOf } from './plays.ts';
 
 export function Player({ src, name, sound, node }: {
@@ -17,20 +19,26 @@ export function Player({ src, name, sound, node }: {
    * the server makes nothing of. */
   node?: Entry | undefined;
 }) {
+  const { online } = useGoing();
   const [silent, setSilent] = useState<string | null>(null);
   /** The address of a copy that plays here. */
   const [copy, setCopy] = useState<{ of: string; src: string } | null>(null);
   const shown = copy?.of === src ? copy.src : src;
+  const [ratio, setRatio] = useState(16 / 9);
   if (silent === src && shown === src) return <Unplayed name={name} sound={sound} node={node} onCopy={(to) => setCopy({ of: src, src: to })} />;
-  const cannot = () => setSilent(src);
+  // Without a connection nothing plays, and that is not the browser's fault.
+  const cannot = () => { if (online) setSilent(src); };
   return (
     <Canvas reason="The browser plays these itself" label={name} tall={!sound}>
       {sound ? <audio key={shown} src={shown} controls onError={cannot} style={{ width: '100%' }} /> : (
-        <video
-          key={shown} src={shown} controls playsInline onError={cannot} style={{ width: '100%', height: '100%', borderRadius: 14 }}
-          // Some play the sound of a film whose picture they do not know.
-          onLoadedData={({ currentTarget: film }) => { if (film.videoWidth === 0) cannot(); }}
-        />
+        <div className="ply fil-whole" style={{ '--ratio': ratio } as CSSProperties}>
+          <video
+            key={shown} src={shown} controls playsInline onError={cannot}
+            onLoadedMetadata={({ currentTarget: { videoWidth: w, videoHeight: h } }) => { if (w && h) setRatio(w / h); }}
+            // Some play the sound of a film whose picture they do not know.
+            onLoadedData={({ currentTarget: film }) => { if (film.videoWidth === 0) cannot(); }}
+          />
+        </div>
       )}
     </Canvas>
   );
@@ -41,16 +49,14 @@ function Unplayed({ name, sound, node, onCopy }: { name: string; sound: boolean;
   const { data, error } = useAsk('read', node ? { ref: `${node.ref}/about.json` } : null);
   const [wants, setWants] = useState(false);
   const about = aboutOf(data?.text);
-  const save = { label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node?.ref ?? '' }, { download: true }), name) };
   if (node && !data && !error) return <Loading />;
   const codec = codecOf(name, sound, about);
-  const words = `${codec.where} It also opens in whatever this device uses for it.`;
-  const title = `This browser does not play ${codec.name}`;
-  if (!node) return <Nothing icon={sound ? FileAudio : FileVideo} title={title}>{words}</Nothing>;
-  if (wants) return <Making node={node} sound={sound} codec={codec.name} onCopy={onCopy} />;
+  if (node && wants) return <Making node={node} sound={sound} codec={codec.name} onCopy={onCopy} />;
+  // Nothing is made of an earlier version, and nothing is made without ffmpeg.
+  const act = node && (about?.copies ? { label: 'Make a copy that plays here', icon: Clapperboard, does: () => setWants(true) } : { label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref }, { download: true }), name) });
   return (
-    <Nothing icon={sound ? FileAudio : FileVideo} title={title} act={about?.copies ? { label: 'Make a copy that plays here', icon: Clapperboard, does: () => setWants(true) } : save}>
-      {words}{about?.copies && <> The file itself stays as it is. <Act plain do={save} /></>}
+    <Nothing icon={sound ? FileAudio : FileVideo} title={`This browser does not play ${codec.name}`} {...(act && { act })}>
+      {codec.where} {about?.copies ? 'The file itself stays as it is.' : 'Downloaded, it opens in whatever this device uses for it.'}
     </Nothing>
   );
 }
