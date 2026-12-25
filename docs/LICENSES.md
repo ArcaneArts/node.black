@@ -14,6 +14,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets and backups |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap), with clap_complete | MIT or Apache-2.0 | Reading what somebody typed after `nbk`, and completing it in a shell |
+| [crossterm](https://github.com/crossterm-rs/crossterm) | MIT | Every key as it is, and the size of the window, for `nbk shell` |
 | [emojis](https://github.com/rossmacarthur/emojis), with names from Unicode inside | MIT or Apache-2.0, and Unicode-3.0 | What `:tada:` means in an export of Slack |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, packing the ones in the demo, and making backups smaller |
@@ -37,6 +38,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide), [crc32fast](https://github.com/srijs/rust-crc32fast) | MIT, Zlib or Apache-2.0, MIT or Apache-2.0 | Reading a part of what is packed |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
+| [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty) | MIT. It brings [serial2](https://github.com/de-vri-es/serial2-rs), BSD-2-Clause or Apache-2.0 | A terminal for a shell, on every system |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [qrcodegen](https://github.com/nayuki/QR-Code-generator) | MIT | Pictures that a phone reads with its camera, for signing in |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
@@ -81,6 +83,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [fflate](https://github.com/101arrowz/fflate) | MIT | The zip that a Word file is |
 | [CodeMirror](https://codemirror.net), with its parsers ([Lezer](https://lezer.codemirror.net)) and languages | MIT | The text editor, and the colors in code |
 | [Lucide](https://lucide.dev) | ISC | Icons |
+| [xterm.js](https://xtermjs.org), with its addons `fit`, `search`, `unicode11`, `web-links` and `webgl` | MIT | A terminal in the browser |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
 | [pdfjs-dist](https://github.com/mozilla/pdf.js) | Apache-2.0. Inside it OpenJPEG (BSD-2), JBIG2 of PDFium (BSD-3), qcms (MIT) and Adobe's tables of letters (BSD-3) | The pages of a PDF on phones |

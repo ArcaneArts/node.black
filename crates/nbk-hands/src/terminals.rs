@@ -39,6 +39,7 @@ struct One {
     node: NodeId,
     user: UserId,
     at: Time,
+    used: Time,
     title: String,
     /// Which stream leads to it now. An older one has nothing to say any more.
     stream: u64,
@@ -122,6 +123,7 @@ impl Hands {
                 id: id.clone(),
                 title: one.title.clone(),
                 at: one.at,
+                used: one.used,
                 looking: one.looking,
                 r#use: one.r#use.clone(),
             })
@@ -147,6 +149,7 @@ impl Holding {
             node: self.node.clone(),
             user,
             at: it.now(),
+            used: it.now(),
             title: String::new(),
             stream: self.stream,
             r#use: String::new(),
@@ -226,6 +229,10 @@ impl Holding {
         } = session;
         let there = async {
             while let Some(piece) = theirs.recv().await {
+                if matches!(piece, Piece::Bytes(_)) {
+                    let now = self.hands.0.now();
+                    self.change(|one| one.used = now);
+                }
                 if to.send(piece).await.is_err() {
                     // The other direction hears why.
                     return std::future::pending().await;

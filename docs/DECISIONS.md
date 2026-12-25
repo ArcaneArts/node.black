@@ -308,6 +308,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A166 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
 | A167 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
 | A168 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
+| A169 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
+| A170 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
+| A171 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
+| A172 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
 
 ## Open questions
 

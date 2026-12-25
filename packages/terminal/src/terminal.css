@@ -1,0 +1,32 @@
+/* A terminal fills the room it gets. Its letters are drawn by xterm.js, and
+ * everything around them is ours. */
+.tm { position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--ground); }
+.tm[hidden] { display: none; }
+.tm-screen { flex: 1; min-height: 0; min-width: 0; padding: 4px 6px 6px var(--edge, 14px); overflow: hidden; touch-action: none; -webkit-touch-callout: none; }
+.tm-screen[data-phase='lost'], .tm-screen[data-phase='taken'], .tm-screen[data-phase='ended'], .tm-screen[data-phase='over'] { opacity: .6; }
+.tm-screen .xterm { height: 100%; }
+.tm-screen .xterm-viewport, .tm-screen .xterm-scrollable-element { background: transparent !important; }
+.tm-screen .xterm-scrollable-element > .scrollbar.vertical > .slider { left: auto !important; right: 2px; width: 6px !important; border-radius: 3px; background: color-mix(in srgb, var(--text) 28%, transparent) !important; }
+.tm-screen .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active) { background: color-mix(in srgb, var(--text) 48%, transparent) !important; }
+/* An iPhone makes the page larger for anything smaller that somebody types into. */
+.tm-screen .xterm-helper-textarea { font-size: 16px !important; }
+.tm-notice { position: absolute; left: 50%; top: 10px; z-index: 5; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 8px 14px; border-radius: 12px; background: var(--ground); box-shadow: 0 2px 14px rgb(0 0 0 / 22%); font-size: 13.5px; line-height: 1.4; text-align: center; }
+.tm-notice button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 4px 2px; text-decoration: underline; cursor: pointer; }
+.tm-end { position: absolute; right: 18px; bottom: 14px; z-index: 4; display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 11px; border: 0; border-radius: 17px; background: var(--ground); color: var(--text); box-shadow: 0 1px 10px rgb(0 0 0 / 20%); font: inherit; font-size: 13.5px; cursor: pointer; }
+.tm:has(.tm-keys) .tm-end { bottom: calc(60px + env(safe-area-inset-bottom)); }
+.tm-find { position: absolute; right: 14px; top: 8px; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: var(--ground); box-shadow: 0 2px 14px rgb(0 0 0 / 22%); }
+.tm-find input { width: min(220px, 46vw); height: 32px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--fill-1); color: var(--text); font: inherit; font-size: 14px; }
+.tm-find input[data-none] { color: var(--tint-red); }
+.tm-find button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.tm-find button:hover { background: var(--fill-1); }
+.tm-keys { flex: none; display: flex; align-items: center; padding: 5px 6px max(5px, env(safe-area-inset-bottom)); gap: 4px; background: var(--ground); }
+.nb-shell[data-keyboard] .tm-keys { padding-bottom: 5px; }
+.tm-keys-in { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 18px), transparent); }
+.tm-keys-in::-webkit-scrollbar { display: none; }
+.tm-key { flex: none; display: grid; place-items: center; min-width: 37px; height: 40px; padding: 0 5px; border: 0; border-radius: 9px; background: var(--fill-1); color: var(--text); font: 13px var(--mono); touch-action: manipulation; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.tm-key:active { background: color-mix(in srgb, var(--text) 18%, transparent); }
+.tm-key[data-held='once'] { background: color-mix(in srgb, var(--text) 24%, transparent); }
+.tm-key[data-held='on'] { background: var(--text); color: var(--ground); }
+@media (pointer: coarse) { .tm-find input { font-size: 16px; } .tm-find button { width: 40px; height: 40px; } .tm-screen { padding: 2px 2px 2px 8px; } }
+/* On a phone every line counts, and the arrow at the top leads back. */
+@media (max-width: 699px) { .nb-shell:has(.tm:not([hidden]) > .tm-keys) .nb-tabbar { display: none; } }

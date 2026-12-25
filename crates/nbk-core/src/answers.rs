@@ -1393,6 +1393,8 @@ answers! {
         pub title: String,
         /// When it was opened.
         pub at: Time,
+        /// When somebody last typed in it.
+        pub used: Time,
         /// Whether somebody looks at it right now.
         pub looking: bool,
         /// Its ID for `end_use`.

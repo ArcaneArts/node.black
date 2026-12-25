@@ -42,6 +42,22 @@
 | COMP-19 | `nbk job run / --tag gpu --run 'echo x' --detach` | In the Computers app, below Jobs, it waits and says that no computer has these tags. Give the computer the tag, and it runs |
 | COMP-20 | Share a folder with somebody who has only Read, and start a job in it | They read along, and `Stop` says "Needs Write" |
 
+## Terminal
+
+| Step | Do | Then |
+| --- | --- | --- |
+| COMP-21 | On the page of the computer, `Terminal`. Type `vim`, `htop` or `less /etc/services` | It fills the window, also after making the window smaller. The mouse and the arrows work |
+| COMP-22 | `for i in $(seq 100); do echo $i; sleep 1; done`, then switch the network off for 20 seconds | It says that the connection is gone. After that every number is there, once |
+| COMP-23 | On a phone, open the same page while it counts | It goes on there. The computer says "It is open on another device now", and `Go on here` takes it back |
+| COMP-24 | On the phone: tap, type `cat`, Enter, then `ctrl` and `c` | `cat` ends. The last line stays above the keyboard, and the keys above that |
+| COMP-25 | On the phone: drag up and down, pinch, hold a finger on the text | It scrolls, the letters change their size and keep it, and the text opens for choosing some of it |
+| COMP-26 | Lock the phone for ten minutes with `sleep 300; echo done` running, and come back | "done" is there |
+| COMP-27 | `nbk shell /workshop`, then `sleep 1000 &`, then a new line, `~` and `.` | It says how to go back, and `nbk shell /workshop --again ID` does |
+| COMP-28 | `echo hello \| nbk shell /workshop 'tr a-z A-Z; exit 3'; echo $?` | `HELLO` and `3` |
+| COMP-29 | With an SSH server on the computer: `scp -o ProxyCommand='nbk shell --ssh /workshop' notes.txt you@workshop:` | The file is there |
+| COMP-30 | Let somebody with Write have a terminal (`to` in the settings), and let them start `sleep 600 &`. Take their access away | Their terminal closes within a second or two and says "access was taken away". The `sleep` is gone |
+| COMP-31 | As the same person, before that: `cat` the file `key` in the folder of the worker | "Operation not permitted" |
+
 ## Never tested
 
 - Windows, and a computer that sleeps for a night.

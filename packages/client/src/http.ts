@@ -277,6 +277,38 @@ export function httpWire(options: HttpOptions = {}): Wire {
       };
     },
 
+    program(input, hears) {
+      const socket = lasting('/v1/program') as WebSocket;
+      socket.binaryType = 'arraybuffer';
+      const say = (what: object) => socket.readyState === OPEN && socket.send(JSON.stringify(what));
+      let over: Parameters<typeof hears.over>[0] = {};
+      let gone = false;
+      socket.onopen = () => say({ ...input, ...beside });
+      socket.onmessage = ({ data }) => {
+        if (gone) return;
+        if (typeof data !== 'string') return hears.bytes(new Uint8Array(data as ArrayBuffer));
+        const said = JSON.parse(data) as { ready?: unknown; id?: string; note?: unknown; end?: boolean; over?: string; error?: Wrong & { prove?: boolean } };
+        if (said.error) over = { problem: new Problem(said.error, undefined, said.error.error === 'prove') };
+        else if (said.over !== undefined) over = { why: said.over };
+        else if ('note' in said) hears.note(said.note);
+        else if (said.end) hears.end?.();
+        else if ('ready' in said) hears.open(said.ready, said.id ?? '');
+      };
+      socket.onclose = () => {
+        if (gone) return;
+        gone = true;
+        hears.over(over);
+      };
+      return {
+        send: (bytes) => { if (socket.readyState === OPEN) socket.send(bytes as Uint8Array<ArrayBuffer>); },
+        note: (note) => void say({ note }),
+        end: () => void say({ end: true }),
+        // Whoever hangs up does not need to hear that it is over.
+        close: () => { gone = true; socket.close(); },
+        waiting: () => socket.bufferedAmount,
+      };
+    },
+
     online: {
       get: () => there,
       subscribe(tell) {

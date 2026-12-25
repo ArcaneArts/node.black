@@ -44,6 +44,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A command without a container can leave something behind that starts later, outside of the job, and that can read the key of the computer. Only a worker that root started runs commands as somebody else.
 - On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
+- A program that somebody starts in a terminal with `sudo` belongs to root, and can stay when they are cut off. So can one on a Mac that hides from whoever started it within a second.
+- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access, it goes on, like something they started with SSH.
+- In a terminal, an AI can run commands and read what they print. It cannot use a program that fills the screen.
+- A terminal does not read its text aloud to somebody who cannot see it.
+- Somebody who types in a terminal over a slow line sees each letter once it came back.
+- A picture that a program prints in a terminal is not shown.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
 - Never run on Windows. Commands without a container say there that the key cannot be hidden from them.
 

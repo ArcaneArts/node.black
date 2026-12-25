@@ -1288,6 +1288,8 @@ export type OpenTerminal = {
   title: string;
   /** Its ID for `end_use`. */
   use: string;
+  /** When somebody last typed in it. */
+  used: number;
 };
 
 /** Words in a text that somebody wrote about. */

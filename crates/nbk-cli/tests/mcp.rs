@@ -277,6 +277,13 @@ async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     let past = ai.uses("node_do", undo).await.expect("the past");
     assert!(past.contains("Sam, through Claude"), "{past}");
 
+    // Not everything called a limit is how many lines to show. A job gets its hour.
+    let job = json!({"ref": "/booking", "run": "true", "image": "x", "tags": ["nowhere"]});
+    let start = json!({"operation": "start_job", "input": job});
+    ai.uses("node_do", start).await.expect("a job");
+    let jobs = server.sam("jobs", json!({}));
+    assert_eq!(jobs["items"][0]["limit"], 3600, "{jobs}");
+
     // Cut off, and nothing works any more.
     let off = json!({"id": made["connection"]["id"], "on": false});
     server.sam("set_connection", off);

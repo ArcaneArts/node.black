@@ -5,6 +5,8 @@
 .nb-screen[data-room='full'] .nb-scroll { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .nb-screen[data-room='full'] .nb-bar { margin: 0; }
 .nb-screen[data-room='full'] .nb-scroll > .nb-strip { padding-inline: var(--edge); }
+.nb-screen[data-room='full'] .nb-scroll > .nb-tabs { flex: none; margin: 0 var(--edge) 10px; }
+.nb-screen[data-room='full'] .nb-scroll > .nb-one-of { flex: none; align-self: flex-start; min-width: min(420px, calc(100% - 2 * var(--edge))); max-width: calc(100% - 2 * var(--edge)); margin: 0 var(--edge) 10px; }
 .nb-screen[data-room='reading'] .nb-scroll > :not(.nb-bar) { max-width: 660px; }
 
 .nb-bar { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 8px; height: 64px; margin: 0 -20px 0 calc(-1 * var(--edge)); padding: 0 20px 0 var(--edge); }

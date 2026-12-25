@@ -6,7 +6,8 @@ A computer is a node, like a folder or a calendar. A program on it, `nbk worker`
 | --- | --- |
 | Joining, the connection, the settings, who may do what, the log | Built |
 | Jobs, the page of a computer, the Computers app | Built |
-| Terminal, files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
+| Terminal, in the browser and with `nbk shell` | Built |
+| Files, remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
 | Workflows written for GitHub Actions | Not begun. They run as jobs, see [Starting one from a driver](#starting-one-from-a-driver) |
 
 ## Trying it
@@ -54,6 +55,8 @@ commands = ["sam"]    # who may also run commands without a container
 
 [terminal]
 to = ["sam"]
+full = ["sam"]        # who gets everything you can do yourself, such as sudo
+ssh = 22              # where the SSH server of this computer listens
 
 [files]
 to = ["sam"]
@@ -209,6 +212,66 @@ Jobs that are over are kept for 90 days, and at most 2,000 for each node.
 | `job_output` | Read there. It can wait for more | `nbk job log` |
 | `stop_job`, `run_job_again` | Write there | `nbk job stop`, `nbk job again` |
 
+## Terminal
+
+On the page of a computer, or from another terminal:
+
+```sh
+nbk shell /workshop                         # a terminal. A new line, ~ and . leave it, and it stays open
+nbk shell /workshop --list                  # the ones you have open there
+nbk shell /workshop --again ID              # back to one of them
+nbk shell /workshop 'make test' > log.txt   # a command: pipes, complaints apart, and its exit code
+nbk shell -t /workshop htop                 # a command that fills the screen
+```
+
+For `ssh`, `scp`, `git` and everything built on them, if the computer runs an SSH server:
+
+```text
+# ~/.ssh/config
+Host workshop
+  ProxyCommand nbk shell --ssh /workshop
+```
+
+Over the API and MCP, `run_command` gives back what a command printed and how it ended, for up to ten minutes. `terminals` lists your open ones, and `end_use` ends one. What takes longer is a [job](#jobs).
+
+### It stays
+
+The shell is on the computer, and the last 2 MB it printed are kept there. Every byte has a place, so whoever comes back says how much they have and gets the rest. Somebody on a new device gets all of it, with what was switched on before that, such as the second screen of an editor.
+
+| What happens | The shell |
+| --- | --- |
+| The browser is closed, or a phone goes to sleep | Stays for a day. The server holds its stream, and looks every second whether they still have access |
+| The line between the computer and the server breaks | Stays. The server takes it up again when the computer is back, also if nobody looks |
+| The server is started again, or stays away | Stays for 10 minutes after the line broke, for whoever comes back |
+| The same person opens it on another device | Goes there. The older one says so, and can take it back |
+| Somebody types `exit` | Ends. What they left running on purpose, with `nohup` or `tmux`, goes on, as with SSH |
+| They lose access, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
+
+Only who opened it can come back to it. Not somebody else with Write, and not an Admin.
+
+To end everything, the computer looks every second who came from whom. On Linux, what was started carries a mark in its environment as well. What cannot be found is in [KNOWN.md](KNOWN.md#computers).
+
+### Quick on a slow line
+
+At most 64 KB are on their way to somebody who has not said that they saw them. So Ctrl+C is never behind more than that, whatever a program prints. A program waits three seconds for somebody who says nothing, and then goes on without them.
+
+### Whose account
+
+A terminal is the account that runs `nbk worker`. For those below `full` there is nothing between them and it. From the others in `to`, the folder with the key of the computer is hidden, the same way as for [commands without a container](#without-one), and so `sudo`, `ps` and `top` do not work for them on a Mac, and `sudo` not on Linux. If the worker runs as root, only those in `full` get one.
+
+### What a program in it cannot do
+
+What is printed can come from anywhere, such as a file that somebody shows with `cat`.
+
+| It tries to | What happens |
+| --- | --- |
+| Show one address and lead to another | A link whose words are not its address asks first and shows where it leads. Only `http` and `https` open at all |
+| Put something in the clipboard, or read it | Nothing |
+| Have the terminal type something, by asking it a question | It answers a program that asks right now. When somebody comes back, old questions are not answered again |
+| Turn a title around, or put lines in it | Titles are cleaned and short |
+
+What is pasted can come from a page that put something else in the clipboard than what one sees. Everything a terminal would obey is taken out, also the sign that ends a paste. If the program does not know what a paste is, a new line at the end is left out, and several lines are shown before they run.
+
 ## Adding something a computer can give
 
 Terminal, files, desktop and jobs are the same four steps.
@@ -257,6 +320,7 @@ For a terminal, bytes are what is typed and what is printed, and a note is a new
 | --- | --- |
 | [`nbk-link`](../crates/nbk-link/src/lib.rs) | The line, for both ends |
 | [`nbk-worker`](../crates/nbk-worker/src/lib.rs) | The program on the computer |
+| [`nbk-hands`](../crates/nbk-hands/src/lib.rs) | Holds a terminal while nobody looks, and does the operations about using a computer |
 | [`nbk-dial`](../crates/nbk-dial/src/lib.rs) | Holds the connections, stands around the tree, and does the operations below |
 | [`nbk-jobs`](../crates/nbk-jobs/src/lib.rs) | Jobs, around both |
 | [`drivers/computer`](../drivers/computer/src/lib.rs) | Keeps what a computer says about itself, and its tags |
@@ -285,7 +349,8 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Has a worker and says it is another computer | Nothing without its key |
 | Takes over the server | What each computer's file gives, to the names in the file, because the server says who asks. What is off stays off |
 | Changes the program on their own computer | Their own node. Everything it says is cleaned, and what does not follow the protocol ends the line |
-| Loses access with a terminal open | Cut off within about a second |
+| Loses access with a terminal open | Cut off within about a second. Everything they started there ends, and half a line that they typed does not run |
+| Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
 | Loses access with a job running | The job is ended within a few seconds |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
 | Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |
