@@ -1,6 +1,6 @@
 # Calendar
 
-Done step by step on the demo by whoever built it. Sign in as Sam unless a step says otherwise, and open **Calendar** at the left. Go on to January with the arrow, where there is room.
+Done step by step on the demo by whoever built it. Sign in as Sam unless a step says otherwise, and open **Calendar** at the left. For the steps that add something, go two weeks on with the arrow, where there is room.
 
 ## Looking
 
@@ -24,10 +24,10 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 | CAL-11 | Press the event, then hold Alt and press the down arrow | It starts a quarter of an hour later. With Shift as well it gets longer |
 | CAL-12 | Right-click it | Its menu: Open, Copy link, Show in tree, Remove |
 | CAL-13 | Press the event, then Backspace, then Undo | It goes, and comes back |
-| CAL-14 | Press Q, type `Swim every Saturday at 8:00 at the jetty`, press Enter | While you type it says what it understood. Swim is there every Saturday |
+| CAL-14 | Press Q, type `Swim every Saturday at 7:00 at the jetty`, press Enter | While you type it says what it understood. Swim is there every Saturday, in the morning if your clock has 24 hours |
 | CAL-15 | Drag one Swim to another time, and choose "Only this one" | Only that one moves. The next week is as before |
 | CAL-16 | Open an event and press Edit | Its form, with repeating, place, notes and a reminder |
-| CAL-17 | Choose "New calendar" in the menu, and give it a name | It is in the list, and only you see it |
+| CAL-17 | Close the event. Choose "New calendar" in the menu, and give it a name | It is in the list, and only you see it |
 
 ## Other people
 
@@ -53,7 +53,7 @@ CAL-23 and CAL-24 were done with the requests such an app sends, and not with Ap
 | Step | Do | Then |
 | --- | --- | --- |
 | CAL-25 | Open Calendar in a narrow window or on a phone | Today as a list, with the week above it |
-| CAL-26 | Pull the week down | The whole month |
+| CAL-26 | Press the small bar under the week | The whole month |
 
 ## Not there yet
 
