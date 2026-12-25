@@ -4,12 +4,13 @@
 import { type AppScreen, chooseIn, go, replace, toApp, toRef, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
 import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
-import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
+import { Elsewhere } from './elsewhere.tsx';
 import { EventPanel, middle } from './event-panel.tsx';
 import { daysOf, type Placed } from './events.ts';
 import { findTime } from './find-time.tsx';
@@ -183,6 +184,8 @@ export default function Calendar({ at, open }: AppScreen) {
     if (it.uid !== 'draft') openMenu({ at: spot, about: it.title, acts: menu, on: it });
   }, [menu]);
 
+  /** Not the dates of tables and such, which another app cannot open. */
+  const own = useMemo(() => calendars.filter((it) => !it.other).map((it) => ({ ref: it.node.ref, name: it.node.name })), [calendars]);
   const changeable = useMemo(() => writable.map((it) => it.node), [writable]);
   const waiting = useWaiting(changeable);
   useAnswers(changeable);
@@ -201,9 +204,10 @@ export default function Calendar({ at, open }: AppScreen) {
     quick: { label: 'Add from a sentence', icon: Sparkles, keys: 'Q', not: () => (into ? undefined : 'No calendar you can change'), does: () => into && quickAdd(into, zone, hour12) },
     find: { label: 'Find a time', icon: CalendarSearch, keys: 'F', does: () => find(null) },
     fresh: { label: 'New calendar', icon: CalendarPlus, does: () => show((shut) => <NewCalendar onClose={shut} />) },
+    elsewhere: { label: 'Use in another app', icon: Smartphone, not: () => (own.length > 0 ? undefined : 'There is no calendar yet'), does: () => show((shut) => <Elsewhere calendars={own} onClose={shut} />) },
     zone: { label: 'Another time zone', icon: Globe, does: () => show((shut) => <Zones onClose={shut} />) },
-  }), [view, day, today, into, zone, hour12, step, show_, find]);
-  const all = [screen.today, screen.before, screen.after, '-' as const, ...(Object.keys(VIEWS) as View[]).map((id) => screen[id]), '-' as const, screen.quick, screen.find, screen.fresh, screen.zone];
+  }), [view, day, today, into, own, zone, hour12, step, show_, find]);
+  const all = [screen.today, screen.before, screen.after, '-' as const, ...(Object.keys(VIEWS) as View[]).map((id) => screen[id]), '-' as const, screen.quick, screen.find, screen.fresh, screen.elsewhere, screen.zone];
 
   const { month, year } = partsOf(view === 'month' ? weekOf(day) + MIDDLE : HOURS(view) ? day + Math.floor(COUNT[view] / 2) : day);
   // What is on show, in the small month beside it. A month or a year would fill
