@@ -1,6 +1,6 @@
 // Uses the window of the tray like a person: `pnpm --dir apps/desktop check`
 
-import { type Check, menu, must, runChecks, same, start } from '@node-black/ui/testing';
+import { type Check, menu, must, phone, runChecks, same, start } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 
 const on = { viewport: { width: 372, height: 560 } };
@@ -81,4 +81,100 @@ const checks: Check[] = [
   },
 ];
 
-await runChecks(checks, await start((to) => `tray.html?scene=${to}`));
+const window_ = { viewport: { width: 1120, height: 760 } };
+const did = (page: Page) => page.evaluate(() => (window as unknown as { did: unknown[] }).did);
+const type = async (page: Page, text: string) => {
+  await page.getByLabel('Address or invitation').fill(text);
+  await page.getByRole('button', { name: 'Continue' }).click();
+};
+const first: Check[] = [
+  {
+    name: 'first: an address leads on, and the app belongs there before it does', at: 'where', on: window_,
+    async run(page) {
+      await type(page, 'files.example.org');
+      await page.getByText('And on it goes.').waitFor();
+      same(await did(page), [['find', 'files.example.org'], ['belong', 'https://files.example.org'], ['found', null]], 'did');
+    },
+  },
+  {
+    name: 'first: an invitation works in the same field', at: 'where', on: phone,
+    async run(page) {
+      await type(page, 'https://files.example.org/invite/tide-84-wren');
+      await page.getByText('And on it goes.').waitFor();
+      same((await did(page)).at(-1), ['found', 'tide-84-wren'], 'found');
+    },
+  },
+  {
+    name: 'first: without protection it takes a second press, for this address only', at: 'where', on: window_,
+    async run(page) {
+      await type(page, '192.168.1.20:4747');
+      await page.getByText('Anybody on the same network can read').waitFor();
+      same(await did(page), [['find', '192.168.1.20:4747']], 'after one press');
+      // Another address starts from the beginning.
+      await page.getByLabel('Address or invitation').fill('192.168.1.21:4747');
+      await page.getByRole('button', { name: 'Continue' }).waitFor();
+      await page.getByLabel('Address or invitation').fill('192.168.1.20:4747');
+      await page.getByRole('button', { name: 'Continue' }).click();
+      await page.getByRole('button', { name: 'Go on without protection' }).click();
+      await page.getByText('And on it goes.').waitFor();
+      same((await did(page)).slice(-2), [['belong', 'http://192.168.1.20:4747'], ['found', null]], 'after the second');
+    },
+  },
+  {
+    name: 'first: it goes on by itself when the connection is back', at: 'where', on: window_,
+    async run(page) {
+      await page.context().setOffline(true);
+      await type(page, 'files.example.org');
+      await page.getByText('This Mac has no connection.').waitFor();
+      await page.context().setOffline(false);
+      await page.getByText('And on it goes.').waitFor();
+    },
+  },
+  {
+    name: 'first: what does not work says why, and what was typed stays', at: 'where', on: window_,
+    async run(page) {
+      for (const [text, why] of [['gone.example.org', 'Nobody answers at gone.example.org'], ['news.example.org', 'it is not node.black'], ['hello', 'This is no address']] as const) {
+        await type(page, text);
+        await page.getByText(why).waitFor();
+      }
+      await type(page, 'old.example.org');
+      await page.getByRole('heading', { name: 'The server is too old for this app' }).waitFor();
+      await page.getByRole('button', { name: 'Use another address' }).click();
+      same(await page.getByLabel('Address or invitation').inputValue(), 'old.example.org', 'the field');
+      await type(page, 'new.example.org');
+      await page.getByRole('heading', { name: 'This app is too old for the server' }).waitFor();
+      same((await did(page)).filter((one) => (one as string[])[0] === 'belong'), [], 'belongs to one of them');
+    },
+  },
+  {
+    name: 'first: their own folder is chosen, and starting with the computer is not', at: 'keep', on: window_,
+    async run(page) {
+      await page.getByRole('switch', { name: /projects/ }).click();
+      await page.getByRole('button', { name: 'Done' }).click();
+      await page.getByText('And on it goes.').waitFor();
+      same(await did(page), [['done', ['node:sam', 'node:projects'], false]], 'did');
+    },
+  },
+  {
+    name: 'first: more than fits cannot be chosen', at: 'keep-full', on: window_,
+    async run(page) {
+      await page.getByRole('switch', { name: /photos/ }).click();
+      await page.getByText('216 GB do not fit.').waitFor();
+      must(await page.getByRole('button', { name: 'Done' }).isDisabled(), 'Done can be pressed');
+      await page.getByRole('switch', { name: /photos/ }).click();
+      must(await page.getByRole('button', { name: 'Done' }).isEnabled(), 'Done cannot be pressed');
+    },
+  },
+  {
+    name: 'first: without a server it can still be finished', at: 'keep-away', on: window_,
+    async run(page) {
+      await page.getByText('You can choose later').waitFor();
+      await page.getByRole('button', { name: 'Done' }).click();
+      same(await did(page), [['done', [], false]], 'did');
+    },
+  },
+];
+
+const only = process.argv.slice(2);
+if (!only.includes('first')) await runChecks(checks, await start((to) => `tray.html?scene=${to}`));
+await runChecks(first, await start((to) => `look.html?at=${to}`));

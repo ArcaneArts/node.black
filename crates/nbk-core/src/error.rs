@@ -10,6 +10,10 @@ pub enum Error {
     /// Nobody is signed in, or the sign-in has ended.
     #[error("this needs you to sign in")]
     SignedOut,
+    /// Somebody cut this connection off, or turned the account off. Only said to
+    /// whoever has a key that was real. A device then removes what it had kept.
+    #[error("this was cut off")]
+    CutOff,
     /// There is no such thing.
     #[error("{what} was not found")]
     NotFound {

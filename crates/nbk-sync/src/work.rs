@@ -15,6 +15,8 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{ErrorKind, Read, Write};
+use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 /// How many of something to ask for at once.
 const PAGE: usize = 500;
@@ -23,6 +25,9 @@ impl Inner {
     /// Hears everything that happened on the server since the last time.
     pub fn catch_up(&self) -> Result<()> {
         let server = &*self.server;
+        if !self.live().sure {
+            self.who_is_it()?;
+        }
         let Some(mut after) = self.db.read(about::last)? else {
             return self.first_time();
         };
@@ -66,6 +71,28 @@ impl Inner {
         self.unstick()
     }
 
+    /// Makes sure that the server takes us for the person whose things are here.
+    fn who_is_it(&self) -> Result<()> {
+        let me = ask(&*self.server, op::GetMe {}, None)?;
+        let before = self.db.read(about::me)?;
+        let other = before.is_some_and(|before| before.user.id != me.user.id);
+        if other && !broken!("shows somebody what is not theirs") {
+            return Err(Error::SomebodyElse);
+        }
+        self.note(|tx| {
+            about::set_me(tx, &me)?;
+            about::set_out(tx, false)
+        })?;
+        let mut live = self.live();
+        live.sure = true;
+        let was_out = std::mem::take(&mut live.out);
+        drop(live);
+        if was_out {
+            self.tell(crate::Heard::SignedOut(false));
+        }
+        Ok(())
+    }
+
     /// Now and then, what the server did not take is tried again.
     fn unstick(&self) -> Result<()> {
         let now = self.clock.running();
@@ -74,7 +101,7 @@ impl Inner {
             if now < live.unstick_at {
                 return Ok(());
             }
-            live.unstick_at = now + std::time::Duration::from_secs(15 * 60);
+            live.unstick_at = now + Duration::from_secs(15 * 60);
         }
         self.note(|tx| {
             run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
@@ -514,19 +541,71 @@ impl Inner {
     /// The hashes of contents that may not be cleared.
     fn needed(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
         let sql = "SELECT DISTINCT hash FROM nodes WHERE keep = 2 AND hash IS NOT NULL";
-        let mut out: HashSet<String> = all(conn, sql, &[], |r| Ok(r.get(0)?))?
-            .into_iter()
-            .collect();
+        let mut out = self.only_here(conn)?;
+        out.extend(all(conn, sql, &[], |r| Ok(r.get::<_, String>(0)?))?);
+        Ok(out)
+    }
+
+    /// The hashes of contents that may be nowhere else: they wait to go out, an app
+    /// gave them to us a moment ago, or a note is all that is left of them.
+    fn only_here(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
+        let mut out = HashSet::new();
         if !broken!("clears what the server does not have") {
             for wait in crate::waiting::everything(conn)? {
-                out.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
+                out.extend(wait.mentions());
             }
+            let sql = "SELECT hash FROM handed";
+            out.extend(all(conn, sql, &[], |r| Ok(r.get::<_, String>(0)?))?);
         }
         for (_, note) in crate::notes::list(conn)? {
-            if let crate::Note::Kept { hash, .. } = note {
-                out.insert(hash);
+            match note {
+                crate::Note::Kept { hash, .. } => {
+                    out.insert(hash);
+                }
+                crate::Note::Refused { was, .. } => {
+                    let mut found = Vec::new();
+                    crate::waiting::hashes(&was, &mut found);
+                    out.extend(found);
+                }
+                _ => {}
             }
         }
         Ok(out)
+    }
+
+    /// Removes contents that nothing here mentions any more: of something that was
+    /// taken from us, of old versions, and of files that nobody used.
+    pub fn clear_useless(&self) -> Result<()> {
+        let now = self.clock.running();
+        let late = now >= self.live().clear_at;
+        if !late && !self.db.dropped.load(Ordering::Acquire) {
+            return Ok(());
+        }
+        // Whoever stores something does not let go before it is mentioned.
+        let Ok(_alone) = self.storing.try_write() else {
+            return Ok(());
+        };
+        self.db.dropped.store(false, Ordering::Release);
+        self.live().clear_at = now + Duration::from_secs(10 * 60);
+        let gone = self.note(|tx| {
+            let needed = self.only_here(tx)?;
+            let sql = "SELECT hash FROM contents WHERE hash NOT IN
+                         (SELECT hash FROM nodes WHERE hash IS NOT NULL)";
+            let mut gone: Vec<String> = all(tx, sql, &[], |r| Ok(r.get(0)?))?;
+            gone.retain(|hash| !needed.contains(hash));
+            for hash in &gone {
+                run(tx, "DELETE FROM contents WHERE hash = ?1", &[hash])?;
+            }
+            // And what never came all the way.
+            for hash in self.cache.on_the_way()? {
+                let sql = "SELECT 1 FROM nodes WHERE json_extract(told, '$.hash') = ?1";
+                if one(tx, sql, &[&hash], |_| Ok(()))?.is_none() {
+                    cache::remove(&self.cache.coming(&hash))?;
+                }
+            }
+            Ok(gone)
+        })?;
+        passed!("contents were forgotten");
+        gone.iter().try_for_each(|hash| self.cache.remove(hash))
     }
 }

@@ -1,5 +1,6 @@
 //! Taking changes back, and leaving alone what somebody else changed since.
 
+use crate::bag::Bag;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
@@ -88,8 +89,7 @@ impl Inner {
         let mut numbers: BTreeSet<i64> = ask.changes.iter().copied().collect();
         for request in &ask.requests {
             // Only their own. IDs of others start with who they are.
-            let request = format!("{}/{request}", me.id());
-            let found = self.storage.changed_by_request(&request);
+            let found = self.storage.changed_by_request(&me.request(request));
             numbers.extend(found.map_err(|e| self.wrong(e))?);
         }
         if numbers.len() > MOST {
@@ -138,6 +138,10 @@ impl Inner {
         preview: bool,
         work: &Work,
     ) -> Result<Undone> {
+        if me.only_looks() {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
         let mut nodes: BTreeMap<String, Vec<Changed>> = BTreeMap::new();
         for changed in all.into_iter().filter(|changed| self.concerns(me, changed)) {
             nodes.entry(changed.node.clone()).or_default().push(changed);
@@ -182,12 +186,19 @@ impl Inner {
         work: &Work,
     ) -> Result<()> {
         let id = stored::id(node)?;
+        // Numbers of changes are easy to guess. So where they cannot look, only
+        // what they did themselves is mentioned.
+        let own = me.by(None);
+        let is_mine = |changed: &&Changed| {
+            let through = !me.is_small() || changed.by.through == own.through;
+            changed.by.user == own.user && through
+        };
+        let mine: Vec<_> = changes.iter().filter(is_mine).cloned().collect();
+        let gone = |changed: &Changed| skipped(changed, "Something that is gone", Skip::Gone);
         let (place, entry) = match self.place(&id) {
             Ok(found) => found,
             Err(Error::NotFound { .. }) => {
-                let gone =
-                    |changed: &Changed| skipped(changed, "Something that is gone", Skip::Gone);
-                undoing.skipped.extend(changes.iter().map(gone));
+                undoing.skipped.extend(mine.iter().map(gone));
                 return Ok(());
             }
             Err(e) => return Err(e),
@@ -196,7 +207,20 @@ impl Inner {
         if level.is_none() {
             // Not even its name.
             let closed = |changed: &Changed| skipped(changed, "Something closed", Skip::NoAccess);
-            undoing.skipped.extend(changes.iter().map(closed));
+            undoing.skipped.extend(mine.iter().map(closed));
+            return Ok(());
+        }
+        if !me.sees(&place) {
+            undoing.skipped.extend(mine.iter().map(gone));
+            return Ok(());
+        }
+        // Neither is what happened before it came where they can.
+        let since = self.known_since(me, &place)?;
+        let changes: Vec<_> = changes
+            .into_iter()
+            .filter(|changed| changed.number > since || mine.contains(changed))
+            .collect();
+        if changes.is_empty() {
             return Ok(());
         }
         let name = entry.name.clone();
@@ -215,7 +239,7 @@ impl Inner {
         // nothing else about it matters.
         if let Some(made) = aspects.remove("made") {
             let theirs: BTreeSet<i64> = aspects.values().flatten().map(|c| c.number).collect();
-            return self.unmake(by, &at, &made[0], &theirs, preview, undoing);
+            return self.unmake(me, by, &at, &made[0], &theirs, preview, undoing);
         }
         for (aspect, changes) in aspects {
             let result = match aspect.as_str() {
@@ -239,8 +263,13 @@ impl Inner {
 
     /// Puts something in the trash that these changes had made, unless somebody
     /// else has worked on it since.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "it is one step of the loop above"
+    )]
     fn unmake(
         &self,
+        me: &Me,
         by: &By,
         at: &Found,
         made: &Changed,
@@ -248,6 +277,16 @@ impl Inner {
         preview: bool,
         undoing: &mut Undoing,
     ) -> Result<()> {
+        // So that nobody adds to it between looking and throwing it away.
+        let _alone = self.alone();
+        let (_, at) = &match self.again(me, &at.place.id, Level::Read) {
+            Err(Error::NoAccess { .. }) => {
+                let closed = skipped(made, "Something closed", Skip::NoAccess);
+                undoing.skipped.push(closed);
+                return Ok(());
+            }
+            again => again?,
+        };
         let name = &at.entry.name;
         if at.level < Some(Level::Write) || at.place.is_fixed() {
             undoing.skipped.push(skipped(made, name, Skip::NoAccess));
@@ -295,8 +334,7 @@ impl Inner {
         }
     }
 
-    /// Puts records back. The driver is asked whether it can be, with nobody as
-    /// the caller.
+    /// Puts records back, if the driver says that it can be.
     fn records_back(
         &self,
         me: &Me,
@@ -328,9 +366,6 @@ impl Inner {
     ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let personal = changes.iter().all(|changed| changed.only_for.is_some());
         let in_folder = changes.iter().any(|c| c.undo == nbk_driver::Undo::Driver);
-        if !personal && at.level < Some(Level::Write) {
-            return Ok(Some(Err(Skip::NoAccess)));
-        }
         for changed in changes {
             if changed.undo == nbk_driver::Undo::Never {
                 return Ok(Some(Err(Skip::CannotBeUndone)));
@@ -371,6 +406,10 @@ impl Inner {
             });
         }
         if said {
+            // Saying something takes Write, and so does taking it back.
+            if at.level < Some(Level::Write) {
+                return Ok(Some(Err(Skip::NoAccess)));
+            }
             let by: Vec<_> = changes.iter().map(|changed| &changed.by).collect();
             match self.may_unsay(me, at, &by, &gone)? {
                 Ok(true) => {}
@@ -415,30 +454,30 @@ impl Inner {
             return Ok(true);
         }
         let known = self.drivers.get(&at.entry.kind)?;
-        let mut edits = Vec::new();
-        for put in puts {
-            let (kind, id, after) = match put {
-                Change::Put(record) => (&record.kind, &record.id, Some(record.clone())),
-                Change::Remove { kind, id } => (kind, id, None),
-                _ => continue,
-            };
-            // What people said is not the driver's to decide about.
-            if crate::talks::is_ours(kind) {
-                continue;
-            }
-            let before = self.storage.record(&at.entry.id, kind, id);
-            let before = before.map_err(|e| self.wrong(e))?.it;
-            edits.push(nbk_driver::Edit { before, after });
-        }
-        let cx = self.cx(me, at)?;
-        let check = known.driver.check(&cx, &edits);
-        match work.ask(self.patience, &known.kind.name, check) {
+        let eyes = self.eyes(me, at)?;
+        let cx = self.cx_with(me, at, eyes.clone());
+        // What people said is not the driver's to decide about, and neither is
+        // what is only theirs.
+        let is_own = |of: &str| eyes.is_personal(of) || crate::talks::is_ours(of);
+        let theirs = puts.iter().filter(|put| match put {
+            Change::Put(record) | Change::Patch(record) => !is_own(&record.kind),
+            Change::Remove { kind, .. } => !is_own(kind),
+            Change::Contents(_) => false,
+        });
+        let outcome = Outcome {
+            changes: theirs.cloned().collect(),
+            ..Outcome::default()
+        };
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        let from = crate::acting::From::Driver;
+        // With Read, that is only what is about themselves, such as their vote.
+        match self.vet(&cx, &eyes, known, &kind, outcome, from, work) {
             Err(Error::NoAccess { .. }) => Ok(false),
             // Whether it makes sense is asked later, with nobody as the caller.
             Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
                 Ok(true)
             }
-            checked => checked.map(|()| true),
+            checked => checked.map(|_| true),
         }
     }
 
@@ -456,7 +495,7 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let node = &at.place.id;
         let mut late = false;
-        let saved = self.change(me, by, node, None, work, |now, _, cx| {
+        let saved = self.change(me, by, node, None, work, |_, now, _, cx| {
             // `puts` was worked out before it was our turn. If something arrived
             // since, it would be taken back with the rest.
             let records = nbk_driver::Query::of("", 0);
@@ -540,8 +579,10 @@ impl Inner {
         };
         let puts = vec![Change::Contents(blob)];
         let base = Base::Touched(now.rev);
-        self.put_back(me, by, at, puts, held, base, false, work)
-            .map(Ok)
+        match self.put_back(me, by, at, puts, held, base, false, work) {
+            Err(Error::NoAccess { .. }) => Ok(Err(Skip::NoAccess)),
+            saved => saved.map(Ok),
+        }
     }
 
     /// Saves what was there before.
@@ -570,7 +611,13 @@ impl Inner {
             }],
             ..Outcome::default()
         };
-        let vetted = self.vet_undo(at, known, outcome, work)?;
+        let mut vetted = self.vet_undo(at, known, outcome, work)?;
+        if personal {
+            vetted.outcome.activity.clear();
+        }
+        let _along = self.along();
+        let (me, still) = &self.again(me, &at.place.id, at.level.unwrap_or(Level::Read))?;
+        still.in_use(me)?;
         let saved = self.storage.save(nbk_store::Save {
             node: at.entry.id.clone(),
             kind: vetted.kind,
@@ -601,6 +648,11 @@ impl Inner {
         let oldest = changes
             .last()
             .ok_or_else(|| Error::broken("nothing to undo"))?;
+        let _alone = self.alone();
+        let (me, at) = &match self.again(me, &at.place.id, Level::Read) {
+            Err(Error::NoAccess { .. }) => return Ok(Err(Skip::NoAccess)),
+            again => again?,
+        };
         let needs = match &*oldest.what {
             "place" | "trashed" => Level::Write,
             _ => Level::Admin,
@@ -632,18 +684,28 @@ impl Inner {
                     Err(Error::NotFound { .. }) => return Ok(Err(Skip::Gone)),
                     Err(e) => return Err(e),
                 };
-                let elsewhere = at.place.above.as_ref().is_none_or(|a| a.id != folder.id);
-                if me.level(&folder) < Some(Level::Write)
-                    || (elsewhere && self.may_leave(me, &at.place).is_err())
-                {
+                if me.level(&folder) < Some(Level::Write) {
                     return Ok(Err(Skip::NoAccess));
                 }
                 if folder.in_trash().is_some() || folder.is_in(&at.place.id) {
                     return Ok(Err(Skip::CannotBeUndone));
                 }
+                let elsewhere = at.place.above.as_ref().is_none_or(|a| a.id != folder.id);
+                let mine = |changed: &Changed| {
+                    let by = &changed.by;
+                    by.user.as_deref() == Some(me.id().as_str()) && by.really.is_none()
+                };
+                if elsewhere {
+                    let back = changes.iter().all(mine);
+                    match self.may_go(me, &at.place, &folder, back) {
+                        Err(Error::Full { .. }) => return Ok(Err(Skip::CannotBeUndone)),
+                        Err(Error::Refused { .. }) => return Ok(Err(Skip::NoAccess)),
+                        may => may?,
+                    }
+                }
                 To::Place {
                     parent: parent.into(),
-                    name: self.name_in(&folder.id, name, true)?,
+                    name: self.name_in(&folder.id, name, true, Some(&at.place.id))?,
                 }
             }
             "share" => {
@@ -651,7 +713,10 @@ impl Inner {
                 let share: Option<nbk_store::Share> =
                     serde_json::from_value(was("share")).unwrap_or_default();
                 let id = stored::id(&user)?;
-                let stays = share.is_some_and(|s| s.level == Level::Admin && s.until.is_none());
+                let steady = |s: nbk_store::Share| {
+                    s.level == Level::Admin && !s.only_here && s.until.is_none()
+                };
+                let stays = share.is_some_and(steady);
                 if !stays
                     && self
                         .keeps_an_admin(&at.place, |other| *other != id)
@@ -663,7 +728,14 @@ impl Inner {
             }
             "limited" => To::Limited(was("limited") == Value::Bool(true)),
             "trashed" => To::Trashed(!was("trashed").is_null()),
-            "settings" if at.place.bag.user.is_none() => To::Settings(was("settings")),
+            "settings" if at.place.bag.user.is_none() => {
+                let before = Bag::read(was("settings"))?;
+                // Nobody lifts their own quota, this way either.
+                if before.quota != at.place.bag.quota && self.runs_above(me, &at.place).is_err() {
+                    return Ok(Err(Skip::NoAccess));
+                }
+                To::Settings(was("settings"))
+            }
             _ => return Ok(Err(Skip::CannotBeUndone)),
         };
         if preview {
@@ -672,7 +744,7 @@ impl Inner {
         let edit = Edit {
             node: at.entry.id.clone(),
             by: by.clone(),
-            base: self.place(&at.place.id)?.1.rev,
+            base: at.entry.rev,
             said: Vec::from_iter(crate::past::words(&to, &at.place)),
             to,
             tell: vec![],

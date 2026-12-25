@@ -37,6 +37,17 @@ impl Found {
         }
     }
 
+    /// An error if this is in the trash, or in a folder that is.
+    pub fn in_use(&self, me: &Me) -> Result<()> {
+        match self.place.in_trash() {
+            None => Ok(()),
+            Some(thrown) => {
+                let why = format!("{} is in the trash", me.calls(thrown));
+                Err(Error::refused(why))
+            }
+        }
+    }
+
     /// For what only works on a node as a whole.
     pub fn whole(&self) -> Result<()> {
         match self.part {
@@ -55,7 +66,8 @@ const LINKS: usize = 8;
 
 impl Inner {
     /// Finds what a caller names. If they cannot open it, `level` is `None`, and
-    /// it is up to whoever asked not to tell them more.
+    /// it is up to whoever asked not to tell them more. Something in the trash is
+    /// not there for whoever cannot put it back.
     pub fn find(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
         let mut found = match target {
             Target::Ref(at) => self.by_ref(me, at)?,
@@ -64,7 +76,22 @@ impl Inner {
         if follow {
             found = self.follow(me, found)?;
         }
+        if found.level.is_some() && !me.sees(&found.place) {
+            return Err(Error::not_found(target.to_string()));
+        }
         Ok(found)
+    }
+
+    /// The same for something they have to be able to open.
+    pub fn find_open(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
+        let found = self.find(me, target, follow)?;
+        match found.level {
+            Some(_) => Ok(found),
+            None => {
+                let needs = Level::Read;
+                Err(Error::NoAccess { needs })
+            }
+        }
     }
 
     fn by_ref(&self, me: &Me, at: &Ref) -> Result<Found> {
