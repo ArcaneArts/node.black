@@ -116,6 +116,7 @@ impl Serve {
         let listen = for_whom(self.listen, self.lan);
         let ways = Ways {
             dns: self.dns,
+            dns_elsewhere: false,
             resolver: self.resolver,
         };
         let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
@@ -188,6 +189,8 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
 pub(crate) struct Ways {
     /// Where to answer as a name server.
     pub dns: Option<SocketAddr>,
+    /// Whether any other port is as good, if that one is taken.
+    pub dns_elsewhere: bool,
     /// Whom to ask about names.
     pub resolver: Option<SocketAddr>,
 }
@@ -223,7 +226,12 @@ impl Place {
         let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
         let at = listener.local_addr().map_err(|e| e.to_string())?;
         let dns = match ways.dns {
-            Some(dns) => Some(names::Sockets::open(dns).await?),
+            Some(dns) => Some(match names::Sockets::open(dns).await {
+                Err(_) if ways.dns_elsewhere => {
+                    names::Sockets::open(SocketAddr::new(dns.ip(), 0)).await?
+                }
+                opened => opened?,
+            }),
             None => None,
         };
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;

@@ -68,14 +68,10 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
-        // Another demo may have that port. Everything else works without it.
-        let is_free = std::net::UdpSocket::bind(self.dns).is_ok()
-            && std::net::TcpListener::bind(self.dns).is_ok();
         let ways = Ways {
-            dns: Some(match is_free {
-                true => self.dns,
-                false => SocketAddr::new(self.dns.ip(), 0),
-            }),
+            dns: Some(self.dns),
+            // Another demo may have that port.
+            dns_elsewhere: true,
             resolver: None,
         };
         let listen = for_whom(self.listen, self.lan);
