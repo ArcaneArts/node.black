@@ -931,7 +931,7 @@ async fn what_only_keeps_count_does_not_stop_an_undo() {
     let title = set(&sam, json!({ "title": "Raft" })).await;
     let count = set(&sam, json!({ "count": 3 })).await;
     set(&stage.dana, json!({ "about": file })).await;
-    let who = set(&sam, json!({ "who": "nobody1234" })).await;
+    let who = set(&sam, json!({ "who": sam.user })).await;
     let touched = fields().await["touched"].clone();
     for change in [&who, &count, &title] {
         assert_eq!(undo(change).await, Vec::<String>::new());

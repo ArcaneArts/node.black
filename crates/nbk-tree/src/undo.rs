@@ -44,12 +44,13 @@ pub(crate) fn without<'a>(
     // was another life of it.
     let mut other_life: Option<&Was> = None;
     for was in history {
+        let mut real = was.before.keys().filter(|f| !counts(f)).peekable();
+        // Something that only kept count did nothing to the record. So it is in
+        // nobody's way, and there is nothing to take back.
+        if was.did == Did::Changed && real.peek().is_none() && !was.before.is_empty() {
+            continue;
+        }
         if !back.contains(&was.rev) {
-            let mut real = was.before.keys().filter(|f| !counts(f)).peekable();
-            // Something that only kept count did nothing to the record.
-            if was.did == Did::Changed && real.peek().is_none() && !was.before.is_empty() {
-                continue;
-            }
             for field in real {
                 others.entry(field).or_insert(was);
             }
