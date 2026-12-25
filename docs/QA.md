@@ -30,7 +30,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
-| [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello, Notion and Google give people who leave |
+| [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello and Notion give people who leave |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
 | [Backup and restore](qa/safe.md) | `SAFE-` | Copies, restoring, taking everything out, encryption |
 | [One day of work](qa/day.md) | `DAY-` | One story through all of it |

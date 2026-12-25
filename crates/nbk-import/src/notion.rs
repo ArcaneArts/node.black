@@ -671,7 +671,7 @@ mod tests {
         places.add(&format!("Home/Tasks {A}_all.csv"), &node.clone().into());
         places.add(&format!("Plan {B}.md"), &Ref::record(node, "row", "r1"));
         let page = Page {
-            text: "[t](led-m-0) ![pic [x\\]](led-m-1) [p](led-m-2) [q](led-m-3) [r](led-m-9)"
+            text: "[t](led-m-0) ![pic [x] \\]](led-m-1) [p](led-m-2) [q](led-m-3) [r](led-m-9)"
                 .into(),
             links: vec![
                 Lead::File(format!("Home/Tasks {A}.csv")),
@@ -688,7 +688,7 @@ mod tests {
             ..Page::default()
         };
         let expected =
-            "[t](node:n1) pic [x\\] [p](node:n1#row/r1) [q](<https://www.notion.so/y>) r";
+            "[t](node:n1) pic [x] \\] [p](node:n1#row/r1) [q](<https://www.notion.so/y>) r";
         assert_eq!(places.lead(&page, "m"), expected);
     }
 }

@@ -1,7 +1,6 @@
 //! Imports on a real tree. This program starts itself again to read a file, as
 //! `nbk` does, so it has a `main` of its own that looks for that first.
 
-mod google;
 mod notion;
 mod slack;
 mod stage;
@@ -39,9 +38,6 @@ const TESTS: &[(&str, Test)] = tests![
     notion::pages_become_notes_and_databases_tables,
     notion::it_goes_on_with_many_pages,
     notion::odd_exports_of_notion,
-    google::each_service_becomes_what_it_was,
-    google::it_goes_on_with_many_files,
-    google::odd_files_of_google_cost_only_themselves,
 ];
 
 fn main() {

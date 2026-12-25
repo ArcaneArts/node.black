@@ -129,12 +129,6 @@ questions! {
     notion_table(entry: usize) -> String {
         |file, _limits| export::notion::table(file.parts(), entry)
     }
-    /// See [`export::google::notes`].
-    keep_notes(entries: Vec<usize>)
-        -> Vec<std::result::Result<export::google::Note, crate::Error>>
-    {
-        |file, _limits| export::google::notes(file.parts(), &entries)
-    }
     /// See [`export::slack::read`].
     slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
     /// See [`export::slack::count`].

@@ -33,7 +33,6 @@ fn open(folder: &Path) -> (Tree, Importing) {
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_table::Tables),
             Arc::new(nbk_notes::Notes),
-            Arc::new(nbk_calendar::Calendars::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),

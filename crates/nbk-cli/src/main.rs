@@ -29,7 +29,7 @@ enum What {
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
     /// Brings in what another service gave you when you took your things out:
-    /// Slack, Trello, Notion or Google. It says what is in it, and nothing is made twice.
+    /// Slack, Trello or Notion. It says what is in it, and nothing is made twice.
     Import(import::Import),
 }
 
