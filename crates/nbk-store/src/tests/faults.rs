@@ -6,12 +6,18 @@
 use crate::{Error, Result};
 use std::collections::HashMap;
 use std::io::Write;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 /// Where to die: a name, `#`, and which time it is reached, from 1.
 pub const DIE_AT: &str = "NBK_DIE_AT";
 /// A file to list every place in, as it is reached.
 pub const TRACE: &str = "NBK_TRACE";
+/// Where the disk is full from: like [`DIE_AT`], for steps only. Every step after
+/// it fails as well, until [`make_room`].
+pub const FULL_AT: &str = "NBK_FULL_AT";
+/// A file to list every step in that can fail.
+pub const STEPS: &str = "NBK_STEPS";
 /// What to do wrong. Several things are separated by commas.
 pub const BROKEN: &str = "NBK_BROKEN";
 /// Not wrong for a program that is only killed: the system keeps running and
@@ -19,6 +25,9 @@ pub const BROKEN: &str = "NBK_BROKEN";
 pub const QUICK: (&str, &str) = (BROKEN, "flushes only the ordinary way");
 
 struct Plan {
+    full_at: Option<String>,
+    full: AtomicBool,
+    steps: Option<Mutex<std::fs::File>>,
     die_at: Option<String>,
     trace: Option<Mutex<std::fs::File>>,
     broken: Option<String>,
@@ -27,25 +36,55 @@ struct Plan {
 
 fn plan() -> &'static Plan {
     static PLAN: OnceLock<Plan> = OnceLock::new();
+    let list = |name| {
+        let path = std::env::var(name).ok()?;
+        Some(Mutex::new(std::fs::File::create(path).unwrap()))
+    };
     PLAN.get_or_init(|| Plan {
+        full_at: std::env::var(FULL_AT).ok(),
+        full: AtomicBool::new(false),
+        steps: list(STEPS),
         die_at: std::env::var(DIE_AT).ok(),
-        trace: std::env::var(TRACE)
-            .ok()
-            .map(|path| Mutex::new(std::fs::File::create(path).unwrap())),
+        trace: list(TRACE),
         broken: std::env::var(BROKEN).ok(),
         reached: Mutex::default(),
     })
 }
 
 pub fn step(name: &'static str) -> Result<()> {
-    passed(name);
-    Ok::<(), Error>(())
+    let here = reached(name);
+    let plan = plan();
+    if let (Some(steps), Some(here)) = (&plan.steps, &here) {
+        writeln!(steps.lock().unwrap(), "{here}").unwrap();
+    }
+    if plan.full_at.is_some() && plan.full_at == here {
+        plan.full.store(true, Ordering::SeqCst);
+    }
+    if plan.full.load(Ordering::SeqCst) {
+        let file = format!("the disk, at {name}");
+        return Err(Error::Full { file });
+    }
+    Ok(())
+}
+
+/// Somebody deleted something else, so there is room again. Returns whether it
+/// was needed.
+pub fn make_room() -> bool {
+    plan().full.swap(false, Ordering::SeqCst)
 }
 
 pub fn passed(name: &'static str) {
+    reached(name);
+}
+
+/// Notes that this place was reached, and dies if that is the plan. Returns the
+/// place with how many times it was reached.
+fn reached(name: &'static str) -> Option<String> {
     let plan = plan();
-    if plan.die_at.is_none() && plan.trace.is_none() {
-        return;
+    if [&plan.die_at, &plan.full_at].iter().all(|p| p.is_none())
+        && [&plan.trace, &plan.steps].iter().all(|p| p.is_none())
+    {
+        return None;
     }
     let mut reached = plan.reached.lock().unwrap();
     let times = reached.entry(name).or_default();
@@ -57,6 +96,7 @@ pub fn passed(name: &'static str) {
     if plan.die_at.as_ref() == Some(&here) {
         die();
     }
+    Some(here)
 }
 
 pub fn broken(how: &'static str) -> bool {

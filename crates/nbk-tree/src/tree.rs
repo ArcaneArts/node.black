@@ -1,0 +1,376 @@
+//! The tree itself: setting it up, and doing one operation after another.
+
+use crate::bag::Account;
+use crate::drivers::{Drivers, Work};
+use crate::find::Found;
+use crate::people::Me;
+use crate::{Inner, Setup, TOP, USERS, hold, live, not_yet, stored};
+use nbk_core::*;
+use nbk_driver::async_trait;
+use nbk_store::{By, Create, Error as Stored, To};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// The whole organization. Cheap to clone: every clone is the same tree.
+#[derive(Clone)]
+pub struct Tree(pub(crate) Arc<Inner>);
+
+impl Tree {
+    /// Opens what is in storage. Call this and everything else inside a tokio
+    /// runtime.
+    pub fn open(setup: Setup) -> Result<Self> {
+        let inner = Inner {
+            drivers: Drivers::new(&setup)?,
+            storage: setup.storage,
+            kinds: setup.kinds,
+            clock: setup.clock,
+            patience: setup.patience,
+            trouble: setup.trouble,
+            places: Default::default(),
+            people: Default::default(),
+            uploads: Default::default(),
+            live: live::Live::new(),
+            sharing: Default::default(),
+            defined: Default::default(),
+            turns: Default::default(),
+            this: Default::default(),
+        };
+        let inner = Arc::new(inner);
+        let _ = inner.this.set(Arc::downgrade(&inner));
+        inner.start_listening()?;
+        inner.meet_everybody()?;
+        Ok(Self(inner))
+    }
+
+    /// Whether there is no organization in here yet.
+    pub fn is_new(&self) -> bool {
+        self.0.top().is_err()
+    }
+
+    /// Makes the organization, with its first person, who is Admin of all of it.
+    /// The answer has the code that lets them in. If this was interrupted, doing
+    /// it again finishes it.
+    pub async fn found(&self, name: &str, first: &str) -> Result<Invitation> {
+        let (name, first) = (name.to_owned(), first.to_owned());
+        self.wait(move |tree, _| tree.found(&name, &first)).await
+    }
+
+    /// Runs something on a thread that may wait. If a driver hangs in there, it
+    /// is left behind, and whatever it does later is not saved.
+    pub(crate) async fn wait<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(&Inner, &Work) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let (tree, now) = (self.0.clone(), Arc::new(Work::new()));
+        let doing = now.clone();
+        let mut done = tokio::task::spawn_blocking(move || work(&tree, &doing));
+        // A driver that waits forever is stopped sooner than this. One that never
+        // pauses cannot be stopped at all.
+        let patience = self.0.patience + Duration::from_millis(500);
+        loop {
+            tokio::select! {
+                done = &mut done => return done.unwrap_or_else(|e| {
+                    (self.0.trouble)(&format!("an operation panicked: {e}"));
+                    Err(Error::broken("the server made a mistake"))
+                }),
+                () = tokio::time::sleep(Duration::from_millis(250)) => {
+                    if now.give_up_after(patience) {
+                        return Err(Error::Unavailable { what: "the driver".into() });
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl Inner {
+    fn found(&self, name: &str, first: &str) -> Result<Invitation> {
+        check_name(name)?;
+        let by = self.nobody();
+        for (id, parent, name, kind) in [
+            (TOP, None, name, &self.kinds.top),
+            (USERS, Some(TOP), "users", &self.kinds.users),
+        ] {
+            let made = self.storage.create(Create {
+                id: id.into(),
+                parent: parent.map(str::to_owned),
+                name: name.into(),
+                kind: self.drivers.get(kind)?.stored.clone(),
+                by: by.clone(),
+                outcome: Default::default(),
+                blobs: vec![],
+                also: vec![],
+                said: vec![],
+                tell: vec![],
+            });
+            match made {
+                Ok(_) => {}
+                // It was there already.
+                Err(Stored::Refused { .. }) if self.storage.entry(id).is_ok() => {}
+                Err(e) => return Err(self.wrong(e)),
+            }
+        }
+        self.places.forget();
+        let everybody = self.everybody();
+        if everybody
+            .all
+            .values()
+            .any(|p| p.account.state != UserState::New)
+        {
+            return Err(Error::refused("there is an organization here already"));
+        }
+        let person = match everybody.all.values().next() {
+            Some(person) => person.clone(),
+            None => {
+                let account = Account {
+                    name: first.to_owned(),
+                    avatar: false,
+                    state: UserState::New,
+                    picture: None,
+                    email: None,
+                    zone: None,
+                    invited: None,
+                    connections: vec![],
+                    secrets: BTreeMap::new(),
+                };
+                let handle = crate::people::handle_for(first);
+                self.make_user(&handle, account, None, &by)?
+            }
+        };
+        let top = stored::id(TOP)?;
+        let (place, entry) = self.place(&top)?;
+        let share = Share {
+            level: Level::Admin,
+            only_here: false,
+            until: None,
+        };
+        let to = To::Share {
+            user: person.id.to_string(),
+            share: Some(stored::share(share)),
+        };
+        self.edit(&place, &by, entry.rev, to)?;
+        self.invitation(&person.id, 7, &by)
+    }
+
+    /// Does one operation. Everything a door can ask for comes through here.
+    pub(crate) fn run(
+        &self,
+        caller: &Caller,
+        request: Request,
+        bytes: Option<Bytes>,
+        work: &Work,
+    ) -> Result<Answer> {
+        let me = self.me(caller)?;
+        let by = me.by(request.id.as_deref());
+        let at = self.gate(&me, &request.op)?;
+        self.act(&me, &by, request.op, at, bytes, work)
+    }
+
+    /// What every operation has to pass. It goes by the list of operations, so
+    /// one that is added there is checked here from the start.
+    fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+        let at = match op.target() {
+            None => None,
+            Some(target) => Some(self.find(me, target, follows(op))?),
+        };
+        if let Some(at) = &at {
+            trashed(op, at)?;
+        }
+        let has = |level: Option<Level>, needs: Level| match level >= Some(needs) {
+            true => Ok(()),
+            false => Err(Error::NoAccess { needs }),
+        };
+        let level = at.as_ref().and_then(|at| at.level);
+        match op.about().needs {
+            Needs::SignIn | Needs::Account => {}
+            Needs::Level(needs) => has(level, needs)?,
+            // The action says how much it needs. Seeing it is the least.
+            Needs::Action => has(level, Level::Read)?,
+            Needs::Above => {
+                let above = at.as_ref().map(|at| {
+                    let above = at.place.above.as_deref();
+                    me.level(above.unwrap_or(&at.place))
+                });
+                has(above.flatten(), Level::Admin)?;
+            }
+            Needs::Users => {
+                if !self.manages_users(me)? {
+                    has(None, Level::Admin)?;
+                }
+            }
+            Needs::Top => self.needs_top(me)?,
+        }
+        Ok(at)
+    }
+
+    fn act(
+        &self,
+        me: &Me,
+        by: &By,
+        op: Op,
+        at: Option<Found>,
+        bytes: Option<Bytes>,
+        work: &Work,
+    ) -> Result<Answer> {
+        // The gate has found it, if the operation is about something.
+        let at = || at.ok_or_else(|| Error::broken("an operation about nothing"));
+        Ok(match op {
+            Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
+            Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
+            Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
+            Op::Kinds(_) => Answer::Kinds(self.drivers.manifests.clone()),
+            Op::Create(it) => Answer::Create(self.create(me, by, &at()?, it, bytes, work)?),
+            Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
+            Op::Move(it) => Answer::Move(self.move_node(me, by, &at()?, it)?),
+            Op::GetSettings(_) => Answer::GetSettings(self.settings(&at()?)?),
+            Op::SetSettings(it) => Answer::SetSettings(self.set_settings(me, by, &at()?, it)?),
+
+            Op::Read(it) => Answer::Read(self.read_text(me, &at()?, &it, work)?),
+            Op::Write(it) => Answer::Write(self.write(me, by, &at()?, it, bytes, work)?),
+            Op::Upload(it) => Answer::Upload(self.upload(me, it, bytes)?),
+            Op::GetRecord(_) => Answer::GetRecord(self.get_record(me, &at()?, work)?),
+            Op::Records(it) => Answer::Records(self.query(me, &at()?, it.query, work)?),
+            Op::CountRecords(it) => Answer::CountRecords(self.tally(me, &at()?, &it)?),
+            Op::Call(it) => Answer::Call(self.call(me, by, &at()?, it, work)?),
+            Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
+            Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
+
+            Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
+            Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
+            Op::Unshare(it) => Answer::Unshare(self.unshare(me, by, &at()?, &it)?),
+            Op::Limit(it) => Answer::Limit(self.limit(me, by, &at()?, it.on)?),
+
+            Op::GetMe(_) => Answer::GetMe(self.get_me(me)?),
+            Op::Users(it) => Answer::Users(self.users(it)),
+            Op::AddUser(it) => Answer::AddUser(self.add_user(me, it, by)?),
+            Op::SetUser(it) => Answer::SetUser(self.set_user(me, it, by)?),
+            Op::Invite(it) => Answer::Invite(self.invite(me, it, by)?),
+            Op::TurnUser(it) => Answer::TurnUser(self.turn_user(it, by)?),
+            Op::Connections(it) => Answer::Connections(self.connections(me, it)?),
+            Op::Connect(it) => Answer::Connect(self.add_connection(me, it, by)?),
+            Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
+
+            Op::Here(_) => Answer::Here(self.here(&at()?)),
+            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
+            Op::Leave(it) => Answer::Leave(self.leave(me, &it)?),
+            Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
+            Op::Watch(_) => {
+                let why = "watching over a connection that ends with the answer";
+                return Err(Error::unsupported(why));
+            }
+
+            Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
+            Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
+            Op::Trash(_) => Answer::Trash(self.trash(by, &at()?)?),
+            Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
+            Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
+            Op::Delete(_) => Answer::Delete(self.delete(by, &at()?)?),
+            Op::SetQuota(it) => Answer::SetQuota(self.set_quota(by, &at()?, it.bytes)?),
+            Op::GetUsage(_) => Answer::GetUsage(self.usage(&at()?)?),
+            Op::History(it) => Answer::History(self.history(me, &at()?, &it)?),
+            Op::Activity(it) => Answer::Activity(self.activity(me, &it)?),
+            Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
+            Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),
+            Op::OpenedBy(it) => Answer::OpenedBy(self.opened_by(me, &it)?),
+            Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
+            Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
+
+            Op::Search(_) => return not_yet("search"),
+            Op::Backlinks(_) => return not_yet("backlinks"),
+            Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
+            Op::AskAccess(_) | Op::RefuseAccess(_) => return not_yet("asking for access"),
+            Op::RemoveUser(_) => return not_yet("removing a user"),
+            Op::Comments(_) | Op::Comment(_) | Op::SetComment(_) | Op::Resolve(_) => {
+                return not_yet("comments");
+            }
+            Op::Notices(_)
+            | Op::SeeNotices(_)
+            | Op::GetNoticeSettings(_)
+            | Op::SetQuiet(_)
+            | Op::Silence(_) => return not_yet("notices"),
+        })
+    }
+}
+
+/// What is in the trash can be looked at by whoever may put it back, and nothing
+/// else can be done with it.
+fn trashed(op: &Op, at: &Found) -> Result<()> {
+    let Some(thrown) = at.place.in_trash() else {
+        return Ok(());
+    };
+    if at.level < Some(Level::Write) {
+        return Err(Error::not_found(at.at().to_string()));
+    }
+    let fine = matches!(op, Op::Trash(_) | Op::Restore(_) | Op::Delete(_));
+    if op.about().does == Does::Changes && !fine {
+        return Err(Error::refused(format!("{} is in the trash", thrown.name)));
+    }
+    Ok(())
+}
+
+/// Whether an operation on a link is about what it leads to. The ones that
+/// change the tree are about the link itself.
+fn follows(op: &Op) -> bool {
+    !matches!(
+        op,
+        Op::Get(_) | Op::Move(_) | Op::Trash(_) | Op::Restore(_) | Op::Delete(_)
+    )
+}
+
+#[async_trait]
+impl Core for Tree {
+    async fn run(&self, caller: &Caller, request: Request) -> Result<Answer> {
+        let caller = caller.clone();
+        self.wait(move |tree, work| tree.run(&caller, request, None, work))
+            .await
+    }
+
+    async fn send(&self, caller: &Caller, request: Request, bytes: Bytes) -> Result<Answer> {
+        if request.op.about().body != Body::BytesIn {
+            let id = request.op.about().id;
+            return Err(Error::unsupported(format!("bytes with {id}")));
+        }
+        let caller = caller.clone();
+        self.wait(move |tree, work| tree.run(&caller, request, Some(bytes), work))
+            .await
+    }
+
+    async fn open(&self, caller: &Caller, read: op::Read) -> Result<(Contents, Bytes)> {
+        let caller = caller.clone();
+        self.wait(move |tree, work| {
+            let me = tree.me(&caller)?;
+            let op = Op::from(read.clone());
+            let at = tree.gate(&me, &op)?;
+            let at = at.ok_or_else(|| Error::broken("reading nothing"))?;
+            tree.read(&me, &at, &read, work)
+        })
+        .await
+    }
+
+    async fn answer(
+        &self,
+        _caller: &Caller,
+        _node: &Target,
+        _ask: nbk_driver::Ask,
+    ) -> Result<nbk_driver::Answer> {
+        not_yet("a protocol of a node's own")
+    }
+
+    async fn watch(&self, caller: &Caller, watch: op::Watch) -> Result<Box<dyn Events>> {
+        live::watch(self.clone(), caller.clone(), watch).await
+    }
+}
+
+impl Inner {
+    /// This tree, for something that outlives a borrow.
+    pub(crate) fn arc(&self) -> Arc<Self> {
+        let this = self.this.get().and_then(std::sync::Weak::upgrade);
+        this.expect("it is set before anybody can ask")
+    }
+
+    /// Waits until nobody else is changing who has access.
+    pub(crate) fn alone(&self) -> std::sync::MutexGuard<'_, ()> {
+        hold(&self.sharing)
+    }
+}

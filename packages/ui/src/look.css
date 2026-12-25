@@ -23,6 +23,7 @@
 .nb-summary-path { font: 11.5px/1.45 var(--mono); color: var(--muted); overflow-wrap: anywhere; }
 .nb-panel > .nb-status, .nb-panel-in > .nb-status { font-size: 13px; }
 
+.nb-dialog-body > .nb-heading { padding: 2px 0; }
 .nb-heading { display: flex; align-items: flex-start; gap: 14px; }
 .nb-heading > div { min-width: 0; align-self: center; }
 .nb-heading h2 { font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }

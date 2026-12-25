@@ -8,7 +8,7 @@ One page. The bar at the top says where you are, and everything scrolls under it
 - `acts` and `on` are everything that can be done here. They become the three dots, the right-click menu of the page, keys, and lines in the command bar.
 - `main` is the one thing the page is for. On a phone it becomes a round button with only its icon, so give it one.
 - `tools` are up to three icons used all the time.
-- `panel` stands beside the page. Where there is no room it opens as a flyout. Use `narrow: 'gone'` for a look at something that opens anyway.
+- `panel` stands beside the page. Where there is no room it opens as a flyout. Use `narrow: 'gone'` for a look at something that opens anyway, and `narrow: 'foot'` for comments on a page with `History` at the bottom: on a phone their button stands next to it, which leaves more room for the name.
 - `foot` stays at the bottom: `Compose` or `History`.
 - `room="reading"` for text and forms, `room="full"` for `Split` and `Canvas`.
 
@@ -95,6 +95,14 @@ A paragraph. `quiet` for what explains and is not the point. `small` in tight pl
 
 ```tsx
 <Text quiet>You can see that this is here, and nothing else.</Text>
+```
+
+## Prose
+
+Text with Markdown in it, for reading: a message, a comment, the beginning of a file. HTML in it is shown as text and never runs. `special` draws `@sam` and `node:k29x`. For a page people edit use the editor.
+
+```tsx
+<Prose text="Bring the **long** ropes, @sam" special={(word) => <Strong>{word}</Strong>} />
 ```
 
 ## Strong

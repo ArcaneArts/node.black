@@ -44,10 +44,23 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 
 | Screen | State |
 | --- | --- |
-| The tree | Drafted |
-| A file | Drafted |
-| Sharing | Drafted |
+| The tree | Rebuilt from components, in [`packages/app`](../packages/app/README.md) |
+| A file | Rebuilt from components, in [`drivers/files/web`](../drivers/files/web/src/file.tsx) |
+| Sharing | Rebuilt from components |
 | A user | Drafted |
+
+The drafts are deleted together, once the user is rebuilt. That one still uses parts of the tree's draft.
+
+Where the rebuilt screens differ from their drafts on purpose:
+
+- A calendar date is picked for the end of a share, with "Tomorrow", "In a week" and "In a month" in the same place.
+- Each folder that gives access has a link to its own list, and the nearest one comes first.
+- "Lately" and the faces at the top show who is looking right now.
+- On a phone, switching between a list and pictures is in the menu.
+- Text has no "Edit" button. Whoever may change it types right where they read, and it saves by itself.
+- A sitting is one version. Saves by the same person less than ten minutes apart are one mark in the history.
+- The history of a picture stands at the bottom of the window, as it does for text, and a zoomed picture has all the room above it.
+- What a line in "Lately" changed is seen by moving the history, not by pressing the line.
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
 

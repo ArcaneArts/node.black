@@ -7,7 +7,7 @@ mod layout;
 mod read;
 mod save;
 
-pub(crate) use files::Files;
+pub(crate) use files::{Alone, Files};
 
 use crate::central::{Floor, read_json, write_json};
 use crate::db::{Db, IfMissing};
@@ -60,6 +60,12 @@ impl NodeFile {
             self.db.write(move |conn| leave_note(conn, &note))?;
         }
         Ok((saved, changed))
+    }
+
+    /// The answer a request got when it was first saved, if it was.
+    pub fn answered(&self, request: &str) -> Result<Option<Saved>> {
+        self.db
+            .read(|conn| save::answered(conn, &self.node, request))
     }
 
     /// Whether nothing was ever saved in here.

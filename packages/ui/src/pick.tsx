@@ -67,20 +67,33 @@ export interface Pickable extends Lead {
 /** A field to find something in, and the list under it. */
 function Finder({ label, options, value, onPick, none }: { label: string; options: readonly Pickable[] | ((text: string) => readonly Pickable[] | Promise<readonly Pickable[]>); value: readonly string[]; onPick: (one: Pickable) => void; none: string }) {
   const [text, setText] = useState('');
-  const [found, setFound] = useState<readonly Pickable[] | null>(typeof options === 'function' ? null : options);
+  /** What a search brought, and for which words. */
+  const [brought, setBrought] = useState<{ text: string; all: readonly Pickable[] } | null>(null);
+  /** Enter came before the answer did. */
+  const early = useRef(false);
   const [at, setAt] = useState(0);
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (typeof options !== 'function') {
-      const like = text.trim().toLowerCase();
-      setFound(like ? options.filter((one) => one.name.toLowerCase().split(/[\s/]+/).some((_, i, all) => all.slice(i).join(' ').startsWith(like)) || one.name.toLowerCase().includes(like)) : options);
-      return;
-    }
+    if (typeof options !== 'function') return;
     let old = false;
-    Promise.resolve(options(text)).then((all) => { if (!old) setFound(all); }, () => { if (!old) setFound([]); });
+    const bring = (all: readonly Pickable[]) => {
+      if (old) return;
+      setBrought({ text, all });
+      const [first] = all;
+      if (early.current && first && first.not === undefined) onPick(first);
+      early.current = false;
+    };
+    Promise.resolve(options(text)).then(bring, () => bring([]));
     return () => { old = true; };
   }, [text, options]);
+  // Found while drawing and not after it, or a quick Enter picks from the list
+  // as it was one letter ago.
+  const found = useMemo(() => {
+    if (typeof options === 'function') return brought?.all ?? null;
+    const like = text.trim().toLowerCase();
+    return like ? options.filter((one) => one.name.toLowerCase().split(/[\s/]+/).some((_, i, all) => all.slice(i).join(' ').startsWith(like)) || one.name.toLowerCase().includes(like)) : options;
+  }, [text, options, brought]);
   const shown = (found ?? []).slice(0, 60);
   const searches = typeof options === 'function' || options.length > 7;
   const go = (step: number) => {
@@ -94,6 +107,7 @@ function Finder({ label, options, value, onPick, none }: { label: string; option
     const one = shown[at];
     if (e.key === 'ArrowDown') go(1);
     else if (e.key === 'ArrowUp') go(-1);
+    else if (e.key === 'Enter' && at === 0 && typeof options === 'function' && brought?.text !== text) early.current = true;
     else if (e.key === 'Enter' && one && one.not === undefined) onPick(one);
     else return;
     e.preventDefault();
@@ -103,7 +117,7 @@ function Finder({ label, options, value, onPick, none }: { label: string; option
       {searches && (
         <label className="nb-find" data-first>
           <Search size={16} aria-hidden />
-          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); }} />
+          <input value={text} placeholder={`Find ${label.toLowerCase()}`} aria-label={`Find ${label.toLowerCase()}`} role="combobox" aria-expanded aria-controls={list} aria-activedescendant={shown[at] ? `${list}-${at}` : undefined} spellCheck={false} autoComplete="off" onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; }} />
         </label>
       )}
       <div className="nb-options" id={list} role="listbox" aria-label={label} data-scroll>

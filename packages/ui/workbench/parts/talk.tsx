@@ -1,13 +1,39 @@
-import { Crosshair, Reply } from 'lucide-react';
-import { Act, Comments, Compose, Thread } from '../../src/index.ts';
+import { Clock, Crosshair, Reply, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { Act, Comments, Compose, Letter, type LetterFile, type LetterSize, type LetterText, say, Thread } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
+import { reach } from './ask.tsx';
 
 const TALKS = [
   { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }] as const },
   { id: 'count', quote: 'about 140 of them', remarks: [{ id: 'r3', who: 'sam', at: ago(48), text: 'Is that people or boats? I count 128 people.', waiting: true }] as const },
   { id: 'mast', note: 'On the version from 12 Dec', remarks: [{ id: 'r4', who: 'claude', at: ago(260, HOURS), text: 'On a phone the headline runs into this mast.' }] as const },
 ];
+
+const HALF: LetterText = {
+  to: [{ name: 'Noor Aziz', address: 'noor@example.org' }], cc: [], bcc: [], subject: 'Re: Is the harbor closed on Friday?',
+  text: 'Hello Noor,\n\nonly from noon. The crane is working then, and nobody should be on the jetty.\n\nLee',
+};
+/** Keeps what is written, as an app would. */
+export function Writing({ start = HALF, as: first, files: had = [], open = true }: { start?: LetterText; as: LetterSize; files?: readonly LetterFile[]; open?: boolean }) {
+  const [value, setValue] = useState(start);
+  const [as, setAs] = useState(first);
+  const [files, setFiles] = useState(had);
+  const [on, setOn] = useState(open);
+  if (!on) return <Act do={{ label: 'Write', does: () => setOn(true) }} />;
+  return (
+    <Letter
+      value={value} onChange={setValue} as={as} onSize={setAs} suggest={reach} files={files}
+      senders={[{ id: 'support', name: 'Tidewater <support@tidewater.example>' }, { id: 'lee', name: 'Lee <lee@tidewater.example>' }]}
+      onFiles={(all) => setFiles([...files, ...all.map((one) => ({ id: one.name, name: one.name, bytes: one.size }))])} onNoFile={(id) => setFiles(files.filter((one) => one.id !== id))}
+      onSend={() => { say(`Goes to ${value.to.length + value.cc.length + value.bcc.length}`, () => {}); }} onClose={() => setOn(false)}
+      quoted="Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?"
+      more={[{ id: 'letter.later', label: 'Send later', icon: Clock, does: () => {} }, '-', { id: 'letter.drop', label: 'Throw away', icon: Trash2, does: () => setOn(false) }]}
+      state={{ tone: 'quiet', text: 'Saved' }}
+    />
+  );
+}
 
 export const TALK: Specimen[] = [
   { of: 'Comments', state: 'one chosen', draw: () => <Comments talks={TALKS} chosen="boats" onChoose={() => {}} onWrite={() => {}} onReply={() => {}} onDone={() => {}} tools={<Act quiet do={{ label: 'Point at a spot', icon: Crosshair, does: () => {} }} />} /> },
@@ -34,10 +60,14 @@ export const TALK: Specimen[] = [
       <Thread
         label="Is the harbor closed on Friday?" as="letters" quick={[{ id: 'letter.reply', label: 'Reply', icon: Reply, does: () => {} }]}
         messages={[
-          { id: 'l1', who: 'noor', at: ago(5, HOURS), to: 'support', start: 'Hello, we wanted to come by on Friday, but somebody told us', body: 'Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?' },
+          { id: 'l1', who: { name: 'Noor Aziz', address: 'noor@gullrock.example' }, at: ago(5, HOURS), to: 'support', start: 'Hello, we wanted to come by on Friday, but somebody told us', body: 'Hello, we wanted to come by on Friday, but somebody told us that the harbor is closed. Is that true?' },
           { id: 'l2', who: 'lee', at: ago(3, HOURS), to: 'Noor Aziz', start: 'Only from noon. The crane is working then.', body: 'Only from noon. The crane is working then, and nobody should be on the jetty. Before that you are welcome.' },
+          // Calls themselves by the ID of a user, and still gets no face from it.
+          { id: 'l3', who: { name: 'sam', address: 'sam@elsewhere.example' }, at: ago(1, HOURS), to: 'support', body: 'Please send the plans for the crane to this address.' },
         ]}
       />
     ),
   },
+  { of: 'Letter', state: 'under what it answers, with files', wide: true, draw: () => <Writing as="under" files={[{ id: 'a', name: 'jetty.pdf', bytes: 420_000 }, { id: 'b', name: 'crane plan.png', progress: 0.4 }]} /> },
+  { of: 'Letter', state: 'in a corner, and as a page: press', draw: () => <Writing as="corner" open={false} /> },
 ];

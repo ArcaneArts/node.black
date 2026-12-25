@@ -1,6 +1,6 @@
 # File formats
 
-Status: mail, mailboxes, calendars, contacts and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
+Status: mail, mailboxes, calendars, contacts, HTML and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
 
 Each reader turns the bytes of a file into plain data. A screen, the search index and an AI all use the same answer.
 
@@ -13,14 +13,32 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.mbox` | A list page by page, and one message at a time. The file can be far larger than memory. | |
 | `.ics` | Components, properties and parameters, with times, lengths, lists and rules made easy to read | Yes |
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
+| HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 
 **Nothing is dropped from `.ics` and `.vcf`.** Properties we do not know stay where they are. So a file can be read, changed in one place and written again.
 
 **Damaged files say so.** A calendar with one bad line gives the rest, and lists the line. A file that stops halfway sets `cut`. An import should refuse such a file, or tell the person.
 
-**HTML in a mail is as it was sent.** It is not safe to show. Cleaning comes with the HTML reader.
+**HTML in a mail is as it was sent.** It is not safe to show. `html` makes it safe, and `mail_shown` reads a mail and does both in one go.
 
 What a repeating event means is not decided here, and neither is which place `W. Europe Standard Time` is. That is for the calendar.
+
+## HTML from strangers
+
+A page is built anew out of what is on a list of elements, attributes and styles. What is not on it is gone, whether it looks harmless or not.
+
+- **Nothing runs and nothing loads.** No scripts, forms, frames, SVG or style sheets. Every picture from outside is taken out and listed with its address and size, and its place is marked so it can be put back.
+- **Styles are applied by us** and written on each element. Selectors with tags, classes and IDs are understood, and `@media` for the width that was asked for. Everything else is left out, such as `:hover`.
+- **Hidden text comes apart.** Text can be there for an AI that reads along and invisible to people. We work out what can be seen from the same styles that we pass on: not shown, too small, too faint, the color of what is behind it, cut off, or spelled in invisible characters. Tricks that move text out of sight, such as `position`, are not on the list, so that text simply shows up.
+- **Links keep their real address** next to the text a person sees.
+- **It checks itself.** Leaving something out can change how a browser puts the rest together. So the result is read again, and only given if it comes out the same.
+- **There is an end to it.** A page made to be endless work is given up, and the mail around it can still be read.
+
+37 pages made to run or load something were opened in headless Chromium with scripts allowed. As sent, 7 ran a script and they made 19 requests. Cleaned, none did either.
+
+Show the result in a frame with an empty `sandbox` all the same. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
+
+What this cannot tell: words in a picture, text that is only white on a dark picture that was not loaded, and text that is plain to see and lies.
 
 ## Reading a file from somebody else
 
@@ -61,5 +79,7 @@ Measured on an M4 Max while many other builds were running (load 210 to 280 on 1
 So a process for each file costs a few milliseconds. An import of 200,000 messages spends most of its reading time on starting processes, spread over half the cores.
 
 ## What we use from others
+
+`html5ever`, from the Servo browser, reads HTML. Being safe depends on seeing a page exactly as a browser does, so this is no place for our own parser. The list of what may stay is ours. The usual library for that, `ammonia`, brings 57 packages, and cannot tell hidden text or mark pictures.
 
 `mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. Calendar and contact files are read by our own code. They share one simple form, and this way we keep everything in them.

@@ -1,0 +1,830 @@
+//! Using actions, and checking everything a driver returns before it is saved.
+
+use crate::drivers::{EDITED, Known, Work, stored as with_ours};
+use crate::find::Found;
+use crate::host::Eyes;
+use crate::people::Me;
+use crate::{Inner, hold, not_yet};
+use nbk_core::*;
+use nbk_driver::{
+    Activity, Call, Change, Cx, Driver, Edit, FieldDef, Fields, Holds, Kind, Outcome, Query,
+    Record, RecordDef, SyncWay, Undo, Value, check_change, check_fields,
+};
+use nbk_store::{Base, By, Save, Saved};
+use std::collections::{BTreeMap, HashMap};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, Mutex};
+use tokio::runtime::Handle;
+
+/// Kinds of nodes whose fields people define, with the revision they were worked
+/// out at.
+pub(crate) type Defined = Mutex<HashMap<NodeId, (Rev, Arc<Kind>)>>;
+
+/// One turn for each node that several want to change at once.
+pub(crate) type Turns = Mutex<HashMap<NodeId, Arc<tokio::sync::Mutex<()>>>>;
+
+/// What changes that cannot be taken back are kept under.
+const LASTS: &str = "lasts";
+
+/// How often to try again when somebody else was first.
+const TRIES: usize = 20;
+
+/// Something a driver returned, checked and ready to be saved.
+pub(crate) struct Vetted {
+    pub outcome: Outcome,
+    /// The kind it was checked with, with what the core adds.
+    pub kind: Arc<Kind>,
+    /// Whether it only changes what is the caller's own, which is nobody else's
+    /// business.
+    pub personal: bool,
+}
+
+impl Inner {
+    /// The kind of one node, with the fields people defined in it.
+    pub fn kind_of(
+        &self,
+        place: &crate::place::Place,
+        entry: &nbk_store::Entry,
+    ) -> Result<Arc<Kind>> {
+        let known = self.drivers.get(&entry.kind)?;
+        let Some(by) = &known.kind.defined_by else {
+            return Ok(known.kind.clone());
+        };
+        let rev = entry.inside.unwrap_or_default();
+        if let Some((at, kind)) = hold(&self.defined).get(&place.id)
+            && *at == rev
+        {
+            return Ok(kind.clone());
+        }
+        let eyes = self.host(&entry.id, known, None, false);
+        let kind = Arc::new(defined(known, all(&eyes, by)?)?);
+        let mut kept = hold(&self.defined);
+        if kept.len() > 10_000 {
+            kept.clear();
+        }
+        kept.insert(place.id.clone(), (rev, kind.clone()));
+        Ok(kind)
+    }
+
+    /// The revisions a driver is about to look at: of the contents, and of the
+    /// records. They are kept apart, and one save is about one of them.
+    fn revs_now(&self, node: &str) -> Result<(Rev, Rev)> {
+        let contents = self.storage.contents(node).map(|seen| seen.rev);
+        let records = self.storage.records(node, &Query::of("", 0));
+        let records = records.map(|seen| seen.rev);
+        let wrong = |e| self.wrong(e);
+        Ok((contents.map_err(wrong)?, records.map_err(wrong)?))
+    }
+
+    /// Works out a change and saves it. If somebody else changes the node in the
+    /// meantime, it is worked out again from what is there then.
+    ///
+    /// `base` is for callers who would rather hear about that.
+    pub fn change(
+        &self,
+        me: &Me,
+        by: &By,
+        node: &NodeId,
+        base: Option<Base>,
+        mut work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
+    ) -> Result<Saved> {
+        let mut turn = None;
+        for tries in 0.. {
+            let (place, entry) = self.place(node)?;
+            // Looked at each time, because it may have been taken away.
+            let level = me.level(&place);
+            let at = Found {
+                place,
+                entry,
+                part: None,
+                level,
+            };
+            let (contents, records) = self.revs_now(node.as_str())?;
+            let eyes = self.eyes(me, &at)?;
+            let cx = self.cx_with(me, &at, eyes.clone());
+            let Vetted {
+                outcome,
+                kind,
+                personal,
+            } = work_out(&at, &eyes, &cx)?;
+            let writes = |c: &Change| matches!(c, Change::Contents(_));
+            let rev = if outcome.changes.iter().any(writes) {
+                contents
+            } else {
+                records
+            };
+            self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
+            let saved = self.storage.save(Save {
+                node: node.to_string(),
+                kind,
+                by: by.clone(),
+                base: base.unwrap_or(Base::Whole(rev)),
+                runner: None,
+                woken: None,
+                tell: vec![],
+                outcome,
+                blobs: eyes.held(),
+                only_for: personal.then(|| me.id().to_string()),
+                undo: Undo::Automatic,
+            });
+            match saved {
+                Ok(saved) => {
+                    self.tell();
+                    return Ok(saved);
+                }
+                Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
+                    // From now on one after the other, or with many at once
+                    // nobody would get through.
+                    if turn.is_none() {
+                        turn = self.turn(node);
+                    }
+                }
+                Err(e) => return Err(self.wrong(e)),
+            }
+        }
+        Err(Error::broken("ran out of numbers"))
+    }
+
+    /// Waits for a turn at a node, but not for longer than a driver may take.
+    fn turn(&self, node: &NodeId) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        let turn = {
+            let mut turns = hold(&self.turns);
+            turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+            turns.entry(node.clone()).or_default().clone()
+        };
+        let wait = async { tokio::time::timeout(self.patience, turn.lock_owned()).await };
+        Handle::current().block_on(wait).ok()
+    }
+
+    pub fn call(&self, me: &Me, by: &By, at: &Found, ask: op::Call, work: &Work) -> Result<Called> {
+        let known = self.drivers.get(&at.entry.kind)?;
+        let base = ask.base.map(Base::Whole);
+        let node = &at.place.id;
+        let mut lasts = false;
+        let saved = self.change(me, by, node, base, |now, eyes, cx| {
+            let kind = self.kind_of(&now.place, &now.entry)?;
+            let missing = || Error::not_found(format!("action {}", ask.action));
+            let def = kind.action(&ask.action).ok_or_else(missing)?;
+            lasts = def.undo != Undo::Automatic;
+            if now.level < Some(def.needs) {
+                let needs = def.needs;
+                return Err(Error::NoAccess { needs });
+            }
+            let mut call = Call {
+                action: ask.action.clone(),
+                input: self.input(me, &def.input, ask.input.clone(), eyes)?,
+                ..Call::default()
+            };
+            match (&def.on, &ask.on, &at.part) {
+                (Some(kind), Some(id), _) => call.on = Some(there(eyes, kind, id)?),
+                // `node:k29x#event/ev1` says it as well.
+                (Some(kind), None, Some(Part::Record { kind: other, id })) if kind == other => {
+                    call.on = Some(there(eyes, kind, id)?);
+                }
+                (Some(kind), None, _) => {
+                    let why = format!("say which {kind}, by its ID");
+                    return Err(Error::bad_input("on", why));
+                }
+                (None, Some(_), _) => {
+                    return Err(Error::bad_input(
+                        "on",
+                        "this action works on the node itself",
+                    ));
+                }
+                (None, None, Some(Part::Path(path))) if def.below => {
+                    call.at = Some(path.clone());
+                }
+                (None, None, _) if def.below => {
+                    let why = "say which one, by its path below the node";
+                    return Err(Error::bad_input("ref", why));
+                }
+                (None, None, None) => {}
+                (None, None, Some(_)) => {
+                    return Err(Error::bad_input(
+                        "ref",
+                        "this action works on the node itself",
+                    ));
+                }
+            }
+            let act = known.driver.act(cx, &call);
+            let outcome = work.ask(self.patience, &kind.name, act)?;
+            self.vet(cx, eyes, known, &kind, outcome, false, work)
+        })?;
+        if lasts && saved.change.is_some() {
+            self.keep_for_good(&saved)?;
+        }
+        Ok(Called {
+            change: saved.change,
+            reply: saved.reply,
+            rev: saved.rev,
+        })
+    }
+
+    /// Remembers that a change cannot be taken back, because it was also made
+    /// somewhere else. What was sent stays sent.
+    fn keep_for_good(&self, saved: &Saved) -> Result<()> {
+        let kept = self.storage.keep(vec![nbk_store::Keep {
+            kind: LASTS.into(),
+            key: format!("{}/{}", saved.node, saved.rev),
+            owner: Some(saved.node.clone()),
+            value: Some(true.into()),
+        }]);
+        kept.map_err(|e| self.wrong(e))
+    }
+
+    /// Whether a change to records cannot be taken back.
+    pub fn lasts(&self, changed: &nbk_store::Changed) -> Result<bool> {
+        let key = format!("{}/{}", changed.node, changed.after);
+        let kept = self.storage.kept(LASTS, &key);
+        Ok(changed.what == "inside" && kept.map_err(|e| self.wrong(e))?.is_some())
+    }
+
+    /// Checks what somebody sent for an action, and puts IDs where they used
+    /// names and paths.
+    pub fn input(
+        &self,
+        me: &Me,
+        defs: &[FieldDef],
+        mut input: Fields,
+        eyes: &Eyes,
+    ) -> Result<Fields> {
+        for def in defs {
+            if let Some(value) = input.get_mut(&def.id).filter(|v| !v.is_null()) {
+                self.value(me, &def.id, &def.holds, value, eyes)?;
+            }
+        }
+        check_fields(defs, &input)?;
+        Ok(input)
+    }
+
+    fn value(
+        &self,
+        me: &Me,
+        field: &str,
+        holds: &Holds,
+        value: &mut Value,
+        eyes: &Eyes,
+    ) -> Result<()> {
+        if let Holds::Many(one) = holds {
+            let mut all = value.as_array_mut().into_iter().flatten();
+            return all.try_for_each(|value| self.value(me, field, one, value, eyes));
+        }
+        // Anything else of the wrong type is refused right after this.
+        let Some(text) = value.as_str() else {
+            return Ok(());
+        };
+        let new = match holds {
+            Holds::User => {
+                let found = self.person(text);
+                let wrong = |_| Error::bad_input(field, format!("there is no user {text}"));
+                found.map_err(wrong)?.id.to_string()
+            }
+            Holds::Node => {
+                let target: Target = text.parse().map_err(|e: Error| match e {
+                    Error::BadInput { why, .. } => Error::bad_input(field, why),
+                    e => e,
+                })?;
+                // Pointing at something would tell whether it is there.
+                let found = self.find(me, &target, false)?;
+                if found.level.is_none() {
+                    let needs = Level::Read;
+                    return Err(Error::NoAccess { needs });
+                }
+                found.at().to_string()
+            }
+            Holds::Blob => {
+                if text.starts_with('/') || text.starts_with("node:") {
+                    self.attached(me, field, text, eyes)?
+                } else {
+                    // Not just any blob whose name somebody knows.
+                    eyes.hold(self.uploads.find(me.id(), text)?);
+                    return Ok(());
+                }
+            }
+            Holds::Secret => return not_yet("typing a secret"),
+            _ => return Ok(()),
+        };
+        *value = new.into();
+        Ok(())
+    }
+
+    /// Checks everything a driver wants to happen, or a device. The driver has
+    /// its own say about the whole step as well.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each is another thing to check with"
+    )]
+    pub fn vet(
+        &self,
+        cx: &Cx,
+        eyes: &Eyes,
+        known: &Known,
+        kind: &Arc<Kind>,
+        mut outcome: Outcome,
+        from_device: bool,
+        work: &Work,
+    ) -> Result<Vetted> {
+        let mut step = Step {
+            cx,
+            eyes,
+            known,
+            kind: kind.clone(),
+            touched: BTreeMap::new(),
+            changes: Vec::new(),
+        };
+        step.apply(std::mem::take(&mut outcome.changes))?;
+        // A device has only changed records. What follows from that is the
+        // driver's to say, and saved with it.
+        if from_device {
+            let edits = step.edits();
+            let follow = known.driver.follow(cx, &edits);
+            let more = work.ask(self.patience, &step.kind.name, follow)?;
+            step.apply(more.changes)?;
+            outcome.activity.extend(more.activity);
+            outcome.notices.extend(more.notices);
+            outcome.wakes.extend(more.wakes);
+        }
+        let edits = step.edits();
+        if !edits.is_empty() {
+            let check = known.driver.check(cx, &edits);
+            work.ask(self.patience, &step.kind.name, check)?;
+        }
+        let touched = step.touched.keys();
+        let personal = !step.touched.is_empty()
+            && step
+                .changes
+                .iter()
+                .all(|change| record_of(change).is_some())
+            && touched.into_iter().all(|(of, _)| eyes.is_personal(of));
+        outcome.changes = std::mem::take(&mut step.changes);
+        let kind = step.kind;
+        self.vet_words(cx, &kind, &mut outcome)?;
+        // Only the kind of a node with fields of its own is different from the
+        // one that is there already.
+        let kind = if Arc::ptr_eq(&kind, &known.kind) {
+            known.stored.clone()
+        } else {
+            Arc::new(with_ours(&kind))
+        };
+        Ok(Vetted {
+            outcome,
+            kind,
+            personal,
+        })
+    }
+
+    /// The same for putting back what was there before. The driver is asked with
+    /// nobody as the caller, because whether it is valid is all that matters now.
+    /// What is personal was valid when its owner wrote it.
+    pub fn vet_undo(
+        &self,
+        at: &Found,
+        known: &Known,
+        mut outcome: Outcome,
+        work: &Work,
+    ) -> Result<Vetted> {
+        let eyes = self.host(&at.entry.id, known, None, false);
+        let node = nbk_driver::Node {
+            id: at.entry.id.clone(),
+            kind: at.entry.kind.clone(),
+            name: at.entry.name.clone(),
+        };
+        let nobody = nbk_driver::Caller::nobody();
+        let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
+        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let changes = std::mem::take(&mut outcome.changes);
+        let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
+        outcome.changes = shared;
+        let kind = self.kind_of(&at.place, &at.entry)?;
+        let mut vetted = self.vet(&cx, &eyes, known, &kind, outcome, false, work)?;
+        vetted.outcome.changes.extend(own);
+        Ok(vetted)
+    }
+
+    /// Checks what a driver wants to say, and to whom.
+    fn vet_words(&self, cx: &Cx, kind: &Kind, outcome: &mut Outcome) -> Result<()> {
+        let missing =
+            |what: &str, id: &str| Error::broken(format!("{} has no {what} called {id}", kind.id));
+        for line in &outcome.activity {
+            let ours = line.id.starts_with('_');
+            if line.by.is_some() {
+                let why = "only something that was found out later can be by somebody else";
+                return Err(Error::broken(why));
+            }
+            let def = kind.activity.iter().find(|def| def.id == line.id);
+            match def {
+                Some(def) => all_there(&def.text, &line.values)?,
+                None if ours => {}
+                None => return Err(missing("line", &line.id)),
+            }
+        }
+        for notice in std::mem::take(&mut outcome.notices) {
+            let def = kind.notices.iter().find(|def| def.id == notice.id);
+            let def = def.ok_or_else(|| missing("notice", &notice.id))?;
+            all_there(&def.text, &notice.values)?;
+        }
+        for wake in &outcome.wakes {
+            if kind.runners.iter().all(|def| def.id != wake.runner) {
+                return Err(missing("runner", &wake.runner));
+            }
+            if wake.mine && cx.caller.user.is_none() {
+                return Err(Error::broken("a wake of nobody"));
+            }
+        }
+        Ok(())
+    }
+
+    /// The contents of a file somebody can open, to go with something else.
+    fn attached(&self, me: &Me, field: &str, text: &str, eyes: &Eyes) -> Result<String> {
+        let target: Target = text.parse()?;
+        let found = self.find(me, &target, true)?;
+        if found.level.is_none() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        found.whole()?;
+        let contents = self.storage.contents(&found.entry.id);
+        let contents = contents.map_err(|e| self.wrong(e))?.it;
+        let empty = || Error::bad_input(field, format!("{text} is not a file with contents"));
+        let id = contents.ok_or_else(empty)?.id;
+        // Storing it again takes no room, and holds it for this node.
+        let mut bytes = self.storage.read_blob(&id).map_err(|e| self.wrong(e))?;
+        let held = self.storage.put_blob("attachments", &mut bytes);
+        eyes.hold(held.map_err(|e| self.wrong(e))?);
+        Ok(id)
+    }
+
+    /// Saves changes a device made while it was away.
+    pub fn merge(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        ask: op::Merge,
+        work: &Work,
+    ) -> Result<Merged> {
+        at.whole()?;
+        let known = self.drivers.get(&at.entry.kind)?;
+        if known.kind.sync == SyncWay::File {
+            return Err(Error::unsupported("merging into a file. Write it instead"));
+        }
+        let mut replaced = Vec::new();
+        let saved = self.change(me, by, &at.place.id, None, |now, eyes, cx| {
+            replaced.clear();
+            let kind = self.kind_of(&now.place, &now.entry)?;
+            let mut outcome = Outcome::default();
+            let mut shared = false;
+            for change in ask.changes.clone() {
+                shared |= !kind_of(&change).is_some_and(|of| eyes.is_personal(of));
+                self.hold_blobs(me, &kind, &change, eyes)?;
+                let change = self.merged(now, eyes, change, ask.base, &mut replaced)?;
+                outcome.changes.extend(change);
+            }
+            // The driver was not asked, so it cannot say what happened.
+            if shared && !outcome.changes.is_empty() {
+                outcome.activity.push(Activity {
+                    id: EDITED.into(),
+                    by: None,
+                    values: Fields::new(),
+                });
+            }
+            self.vet(cx, eyes, known, &kind, outcome, true, work)
+        })?;
+        let rev = saved.rev;
+        Ok(Merged { rev, replaced })
+    }
+
+    /// Finds the blobs a device uploaded for a change.
+    fn hold_blobs(&self, me: &Me, kind: &Kind, change: &Change, eyes: &Eyes) -> Result<()> {
+        let (Change::Put(record) | Change::Patch(record)) = change else {
+            return Ok(());
+        };
+        let Some(def) = kind.record(&record.kind) else {
+            return Ok(());
+        };
+        for blob in def.blobs(&record.fields) {
+            // One that was there before is fine too, and storage knows those.
+            if let Ok(held) = self.uploads.find(me.id(), blob) {
+                eyes.hold(held);
+            }
+        }
+        Ok(())
+    }
+
+    /// One change from a device, on top of what happened since. Whatever it sets
+    /// stays, field by field, because it came last.
+    fn merged(
+        &self,
+        now: &Found,
+        eyes: &Eyes,
+        change: Change,
+        base: Rev,
+        replaced: &mut Vec<Replaced>,
+    ) -> Result<Option<Change>> {
+        let (Change::Put(sent) | Change::Patch(sent)) = &change else {
+            if let Change::Remove { kind, id } = &change {
+                // Somebody else removed it as well.
+                let gone = eyes.one(kind, id)?.1.is_none();
+                return Ok((!gone).then_some(change));
+            }
+            return Err(Error::bad_input("changes", "only records can be merged"));
+        };
+        let Some(there) = eyes.one(&sent.kind, &sent.id)?.1 else {
+            if matches!(change, Change::Put(_)) {
+                return Ok(Some(change));
+            }
+            // Somebody removed what was edited here. The edit is worth more, so
+            // the record comes back the way it was, with the edit in it.
+            let history = self.history_of(now, eyes, &sent.kind, &sent.id)?;
+            let Some(last) = history.into_iter().next() else {
+                let what = format!("{} {}", sent.kind, sent.id);
+                return Err(Error::not_found(what));
+            };
+            let mut record = sent.clone();
+            for (field, value) in last.before {
+                record.fields.entry(field).or_insert(value);
+            }
+            return Ok(Some(Change::Put(record)));
+        };
+        // What others changed since the device last looked.
+        let history = self.history_of(now, eyes, &sent.kind, &sent.id)?;
+        for was in history.iter().filter(|was| was.rev > base) {
+            for field in was.before.keys() {
+                let (new, old) = (sent.fields.get(field), there.fields.get(field));
+                let known = |r: &Replaced| r.field == *field && r.r#ref.part == part_of(sent);
+                if new.is_some() && new != old && !replaced.iter().any(known) {
+                    replaced.push(Replaced {
+                        r#ref: Ref {
+                            node: now.place.id.clone(),
+                            part: part_of(sent),
+                        },
+                        field: field.clone(),
+                        was: old.cloned().unwrap_or_default(),
+                        by: self.who(&was.by),
+                    });
+                }
+            }
+        }
+        Ok(Some(Change::Patch(sent.clone())))
+    }
+
+    /// Everything that happened to a record, as whoever looks knows it.
+    pub fn history_of(
+        &self,
+        now: &Found,
+        eyes: &Eyes,
+        kind: &str,
+        id: &str,
+    ) -> Result<Vec<nbk_store::Was>> {
+        let remove = Change::Remove {
+            kind: kind.into(),
+            id: id.into(),
+        };
+        let Change::Remove { id, .. } = eyes.stored(remove)? else {
+            return Ok(vec![]);
+        };
+        let history = self.storage.history(&now.entry.id, kind, &id);
+        let mut history = history.map_err(|e| self.wrong(e))?;
+        for was in &mut history {
+            was.before.remove(crate::drivers::OWNER);
+        }
+        Ok(history)
+    }
+}
+
+fn part_of(record: &Record) -> Option<Part> {
+    Some(Part::Record {
+        kind: record.kind.clone(),
+        id: record.id.clone(),
+    })
+}
+
+/// What one save does to records, worked out before it is saved.
+struct Step<'a> {
+    cx: &'a Cx,
+    eyes: &'a Eyes,
+    known: &'a Known,
+    kind: Arc<Kind>,
+    /// Every record that is touched, as it was and as it will be.
+    touched: BTreeMap<(String, String), Edit>,
+    /// The changes, the way storage wants them.
+    changes: Vec<Change>,
+}
+
+impl Step<'_> {
+    /// Makes changes, after everything the core checks by itself.
+    fn apply(&mut self, mut changes: Vec<Change>) -> Result<()> {
+        let by = self.known.kind.defined_by.clone();
+        let defines = |change: &Change| by.is_some() && kind_of(change) == by.as_deref();
+        // What people define comes first, because the rest is checked by it.
+        changes.sort_by_key(|change| !defines(change));
+        let mut defined = false;
+        for change in changes {
+            if defined && !defines(&change) {
+                self.define()?;
+                defined = false;
+            }
+            defined |= defines(&change);
+            self.one(&change)?;
+            self.changes.push(self.eyes.stored(change)?);
+        }
+        if defined {
+            self.define()?;
+        }
+        Ok(())
+    }
+
+    fn one(&mut self, change: &Change) -> Result<()> {
+        let kind = self.kind.clone();
+        let Some((of, id)) = record_of(change) else {
+            if kind.sync != SyncWay::File || kind.holds_nodes {
+                let why = format!("a {} has no contents of its own", kind.name);
+                return Err(Error::broken(why));
+            }
+            return self.may_write();
+        };
+        let missing = || Error::broken(format!("{} has no records called {of}", kind.id));
+        let def = kind.record(of).ok_or_else(missing)?;
+        let key = (of.to_owned(), id.to_owned());
+        if !self.touched.contains_key(&key) {
+            let before = self.eyes.one(of, id)?.1;
+            let after = before.clone();
+            self.touched.insert(key.clone(), Edit { before, after });
+        }
+        let now = self.touched.get(&key).and_then(|edit| edit.after.clone());
+        if !self.eyes.is_personal(of) && !self.is_of(def, now.as_ref(), change) {
+            self.may_write()?;
+        }
+        let gone = || Error::not_found(format!("{of} {id}"));
+        let after = match change {
+            Change::Put(record) => Some(record.clone()),
+            Change::Patch(patch) => {
+                let mut record = now.clone().ok_or_else(gone)?;
+                record.fields.extend(patch.fields.clone());
+                Some(record)
+            }
+            _ => {
+                now.as_ref().ok_or_else(gone)?;
+                None
+            }
+        };
+        let after = match after {
+            None => None,
+            Some(mut record) => {
+                let before = now.map(|record| record.fields).unwrap_or_default();
+                check_change(&def.fields, &before, &record.fields)?;
+                for field in &def.fields {
+                    if let Some(value) = record.fields.get(&field.id) {
+                        points_somewhere(&field.holds, value)
+                            .map_err(|why| Error::bad_input(&field.id, why))?;
+                    }
+                }
+                record.fields.retain(|_, value| !value.is_null());
+                Some(record)
+            }
+        };
+        if let Some(edit) = self.touched.get_mut(&key) {
+            edit.after = after;
+        }
+        Ok(())
+    }
+
+    fn may_write(&self) -> Result<()> {
+        if self.cx.caller.level < Level::Write {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
+        Ok(())
+    }
+
+    /// Whether a change is to something about the caller, before and after, such
+    /// as their own vote. They may do that with Read.
+    fn is_of(&self, def: &RecordDef, now: Option<&Record>, change: &Change) -> bool {
+        let (Some(of), Some(me)) = (&def.of, self.cx.caller.user.as_deref()) else {
+            return false;
+        };
+        let theirs = |record: &Record| record.text(of) == me;
+        let was = now.is_none_or(theirs);
+        match change {
+            Change::Put(record) => was && theirs(record),
+            Change::Patch(record) => {
+                let stays = record
+                    .fields
+                    .get(of)
+                    .is_none_or(|to| to.as_str() == Some(me));
+                now.is_some_and(theirs) && stays
+            }
+            Change::Remove { .. } => now.is_some_and(theirs),
+            Change::Contents(_) => false,
+        }
+    }
+
+    /// Everything that is different after this step, each record once.
+    fn edits(&self) -> Vec<Edit> {
+        let all = self.touched.values();
+        all.filter(|edit| edit.before != edit.after)
+            .cloned()
+            .collect()
+    }
+
+    /// Works out the kind again, now that what people define has changed.
+    fn define(&mut self) -> Result<()> {
+        let Some(by) = &self.known.kind.defined_by else {
+            return Ok(());
+        };
+        let there = all(self.eyes, by)?.into_iter();
+        let mut there: BTreeMap<_, _> = there.map(|r| (r.id.clone(), r)).collect();
+        for ((of, id), edit) in &self.touched {
+            if of == by {
+                match &edit.after {
+                    Some(record) => drop(there.insert(id.clone(), record.clone())),
+                    None => drop(there.remove(id)),
+                }
+            }
+        }
+        let kind = defined(self.known, there.into_values().collect())?;
+        self.kind = Arc::new(kind);
+        Ok(())
+    }
+}
+
+/// Every record of a type, by ID. For what people define, of which there is
+/// little.
+fn all(eyes: &Eyes, kind: &str) -> Result<Vec<Record>> {
+    let mut query = Query::of(kind, 500);
+    let mut out = Vec::new();
+    loop {
+        let page = eyes.several(&query)?.1;
+        let full = page.len() == query.limit;
+        query.after = page.last().map(|last| query.place(last));
+        out.extend(page);
+        if !full {
+            return Ok(out);
+        }
+    }
+}
+
+fn defined(known: &Known, records: Vec<Record>) -> Result<Kind> {
+    let ask = || Driver::kind(&*known.driver, &known.kind, &records);
+    match catch_unwind(AssertUnwindSafe(ask)) {
+        Ok(kind) => Ok(kind?),
+        Err(panic) => {
+            let (kind, said) = (&known.kind.name, crate::drivers::said(&*panic));
+            Err(Error::broken(format!("{kind} panicked: {said}")))
+        }
+    }
+}
+
+fn there(eyes: &Eyes, kind: &str, id: &str) -> Result<Record> {
+    let missing = || Error::not_found(format!("{kind} {id}"));
+    eyes.one(kind, id)?.1.ok_or_else(missing)
+}
+
+fn kind_of(change: &Change) -> Option<&str> {
+    record_of(change).map(|(kind, _)| kind)
+}
+
+fn record_of(change: &Change) -> Option<(&str, &str)> {
+    match change {
+        Change::Put(record) | Change::Patch(record) => Some((&record.kind, &record.id)),
+        Change::Remove { kind, id } => Some((kind, id)),
+        Change::Contents(_) => None,
+    }
+}
+
+/// Whether every value that should be a ref is one.
+fn points_somewhere(holds: &Holds, value: &Value) -> std::result::Result<(), String> {
+    match (holds, value) {
+        (Holds::Node, Value::String(text)) => match text.parse::<Ref>() {
+            Ok(_) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        },
+        (Holds::Many(one), Value::Array(all)) => all
+            .iter()
+            .try_for_each(|value| points_somewhere(one, value)),
+        _ => Ok(()),
+    }
+}
+
+/// Whether a sentence has a value for every place in it.
+fn all_there(text: &str, values: &Fields) -> Result<()> {
+    for name in text.split('{').skip(1) {
+        let name = name.split('}').next().unwrap_or_default();
+        if values.get(name).is_none_or(Value::is_null) {
+            return Err(Error::broken(format!("{text:?} has no value for {name}")));
+        }
+    }
+    Ok(())
+}
+
+/// About how many bytes a change adds. Older versions are kept, so what it
+/// replaces does not count against that.
+pub(crate) fn weight(outcome: &Outcome, held: &[nbk_store::Held]) -> u64 {
+    let blobs: u64 = held.iter().map(|held| held.blob().bytes).sum();
+    let records = outcome.changes.iter().filter_map(|change| match change {
+        Change::Put(record) | Change::Patch(record) => Some(&record.fields),
+        _ => None,
+    });
+    let text = records.map(|fields| serde_json::to_string(fields).map_or(0, |text| text.len()));
+    blobs + text.sum::<usize>() as u64
+}

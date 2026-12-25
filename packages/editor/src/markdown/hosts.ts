@@ -29,7 +29,22 @@ export interface Hosts {
   add?: (file: File) => Promise<Added>;
   /** Draws a node as a card. Returns what to do when it goes away. */
   card?: (node: { address: string; words: string }, dom: HTMLElement) => (() => void) | void;
+  /** Takes pasted and dropped files instead of putting them into the text. */
+  files?: (files: readonly File[]) => void;
+  /** What to offer after a sign, in a small editor. */
+  suggest?: Readonly<Record<string, (typed: string) => readonly Offered[]>>;
   languages: readonly string[];
+}
+
+/** One thing offered after a sign. */
+export interface Offered {
+  id: string;
+  name: string;
+  note?: string | undefined;
+  /** What goes into the text. The name if left out. */
+  text?: string | undefined;
+  /** Makes it a link, such as "node:dana". */
+  address?: string | undefined;
 }
 
 export const hosts = Facet.define<Hosts, Hosts>({ combine: (all) => all[0] ?? { languages: [] } });

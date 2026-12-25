@@ -1,0 +1,75 @@
+import type { Entry, Moving } from '@node-black/client';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { load } from './load.ts';
+
+const { refInto, refToRecord } = await load<typeof import('@node-black/client')>('@node-black/client');
+const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
+const { arriving, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
+const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
+const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
+
+const entry = (name: string, more: Partial<Entry> = {}): Entry => ({
+  ref: `node:${name}`, name, kind: 'file', holds_nodes: false, level: 'write', above: [], rev: '1', inside: null, bytes: 1, made: 0, changed: 0, changed_by: null, limited: false, link: null, trashed: null, facts: {}, ...more,
+} as Entry);
+const folder = (name: string, more: Partial<Entry> = {}) => entry(name, { kind: 'folder', holds_nodes: true, bytes: null, ...more });
+const names = (all: readonly Entry[]) => all.map((one) => one.name);
+
+test('any name survives being put in an address and read back', () => {
+  for (const path of ['/', '/projects', '/100% sure?', '/a#b/c&d=e', '/ä 😀/x+y', '/..%2F..', '/at/apps/node', '/quote"\'<b>']) {
+    const at = readRoute(toPath(path, 'share=node:x'));
+    assert.equal(at.is === 'tree' && at.path, path);
+    assert.equal(at.query.get('share'), 'node:x');
+  }
+  for (const ref of ['node:k29x', refInto('k29x', 'main/tide table, 100% "é"?#.md'), refToRecord('k29x', 'event', 'a b/c')]) {
+    const at = readRoute(toRef(ref));
+    assert.equal(at.is === 'node' && at.ref, ref);
+  }
+  const app = readRoute(toApp('calendar', 'week/2026-12-21'));
+  assert.deepEqual([app.is === 'app' && app.app, app.is === 'app' && app.at], ['calendar', 'week/2026-12-21']);
+});
+
+test('a place in something open is known without asking', () => {
+  const code = { ref: 'node:code', path: '/projects/code' };
+  assert.equal(below('/projects/code/main/src', code), 'main/src');
+  assert.equal(below('/projects/code', code), null);
+  assert.equal(below('/projects/code 2/main', code), null);
+  assert.equal(below(refInto('code', 'main/a b.rs'), code), 'main/a b.rs');
+  assert.equal(below(refInto('other', 'main'), code), null);
+});
+
+test('an address that somebody typed wrong does not stop the app', () => {
+  const at = readRoute('/at/%E0%A4%A/x');
+  assert.equal(at.is === 'tree' && at.path, '/%E0%A4%A/x');
+  assert.equal(readRoute('/no such page').is, 'page');
+  assert.equal(readRoute('').is, 'tree');
+});
+
+test('folders come first, numbers count, and what is closed is last either way', () => {
+  const all = [entry('file 10'), folder('b'), entry('closed', { level: null }), entry('file 2'), folder('a')];
+  assert.deepEqual(names(sorted(all, { by: 'name', down: false })), ['a', 'b', 'file 2', 'file 10', 'closed']);
+  assert.deepEqual(names(sorted(all, { by: 'name', down: true })), ['b', 'a', 'file 10', 'file 2', 'closed']);
+  const sizes = [entry('small', { bytes: 1 }), entry('closed', { level: null, bytes: 9 }), entry('large', { bytes: 5 })];
+  assert.deepEqual(names(sorted(sizes, { by: 'bytes', down: true })), ['large', 'small', 'closed']);
+});
+
+test('a file on its way is a row in its folder only, and says what it waits for', () => {
+  const moving = { request: 'r1', op: 'create', input: { in: 'node:api', name: 'tide.txt' }, bytes: 2000, at: 5, waiting: false, progress: 0.5 } as unknown as Moving;
+  assert.deepEqual(arriving([moving], folder('boathouse'), 'sam'), []);
+  const [row] = arriving([moving], folder('api'), 'sam');
+  assert.equal(row?.node.name, 'tide.txt');
+  assert.equal(row?.live.progress, 0.5);
+  assert.equal(arriving([{ ...moving, waiting: true }], folder('api'), 'sam')[0]?.live.text, 'Waiting to send');
+});
+
+test('sharing with an avatar names whoever could not get in without it', () => {
+  const user = (id: string) => ({ id, name: id.toUpperCase(), avatar: false });
+  const has = { user: { ...user('claude'), avatar: true }, connects: [user('dana'), user('lee')], level: 'read', owner: false, here: null, above: null } as Parameters<typeof letIn>[0];
+  assert.deepEqual(letIn(has, new Set(['dana'])), ['LEE']);
+  assert.deepEqual(levelsFor(folder('api'), (level) => (level === 'read' ? 'Has Write from projects' : undefined)).map((one) => one.not), ['Has Write from projects', undefined, undefined]);
+  assert.equal(called(folder('x'.repeat(200))), 'this folder');
+});
+
+test('a field nobody filled in is not sent, and zero and no are', () => {
+  assert.deepEqual(toInput({ title: 'Regatta', where: '', at: null, seats: 0, whole_day: false, note: undefined }), { title: 'Regatta', seats: 0, whole_day: false });
+});

@@ -9,7 +9,7 @@ use crate::logs::Numbered;
 use crate::note::Note;
 use crate::types::{By, Rev};
 use crate::{Error, Hash, Result};
-use nbk_driver::Value;
+use nbk_driver::{Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 
@@ -66,6 +66,7 @@ pub(crate) fn take(conn: &Connection, node: &str, notes: Vec<Note>) -> Result<()
                 revs: (note.before, note.after),
                 was: &Value::Null,
                 only_for: note.only_for.as_deref(),
+                undo: note.undo.clone().unwrap_or(Undo::Automatic),
             };
             list(conn, &happened)?;
             let sql = "UPDATE nodes SET inside = ?2 WHERE id = ?1";
@@ -141,6 +142,13 @@ pub(crate) fn marks(conn: &Connection) -> Result<Vec<(String, bool)>> {
     let mut find = conn.prepare(sql)?;
     let found = find.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Whether a node is marked, and whether it is in the tree.
+pub(crate) fn is_marked(conn: &Connection, node: &str) -> Result<(bool, bool)> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM marks WHERE node = ?1),
+                      EXISTS (SELECT 1 FROM nodes WHERE id = ?1)";
+    Ok(conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?)))?)
 }
 
 /// Every node that may have a file: the ones in the tree, and marked ones.

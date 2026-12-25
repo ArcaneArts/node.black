@@ -1,0 +1,64 @@
+# The Xcode project of every app. `tauri ios init` fills in the names.
+#
+# Tauri's own version asks a running `tauri` command for its options while Xcode builds, so nothing
+# else can build it. This one calls Cargo, and works from Xcode, xcodebuild and the `ota` skill.
+#
+# Everything an iPhone app has to declare goes here, once for all apps.
+name: {{app.name}}
+options:
+  bundleIdPrefix: {{app.identifier}}
+  deploymentTarget: { iOS: {{apple.ios-version}} }
+configs: { debug: debug, release: release }
+settings:
+  base:
+    ARCHS: [arm64]
+    VALID_ARCHS: arm64
+targets:
+  {{app.name}}_iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Assets.xcassets
+      - path: Externals
+        excludes: ["**/*.a"]
+      - path: {{app.name}}_iOS
+      - path: LaunchScreen.storyboard
+    info:
+      path: {{app.name}}_iOS/Info.plist
+      properties:
+        LSRequiresIPhoneOS: true
+        UILaunchStoryboardName: LaunchScreen
+        UIRequiredDeviceCapabilities: [arm64, metal]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        CFBundleShortVersionString: {{apple.bundle-version-short}}
+        CFBundleVersion: "{{apple.bundle-version}}"
+    entitlements:
+      path: {{app.name}}_iOS/{{app.name}}_iOS.entitlements
+    settings:
+      base:
+        PRODUCT_NAME: {{app.stylized-name}}
+        PRODUCT_BUNDLE_IDENTIFIER: {{app.identifier}}
+        ENABLE_USER_SCRIPT_SANDBOXING: false
+        LIBRARY_SEARCH_PATHS: $(inherited) $(PROJECT_DIR)/Externals/arm64/$(CONFIGURATION) $(SDKROOT)/usr/lib/swift $(DEVELOPER_DIR)/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/$(PLATFORM_NAME)
+        ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES: true
+    dependencies:
+      - framework: {{ lib-output-file-name }}
+        embed: false
+      {{~#each ios-libraries}}
+      - framework: {{this}}
+        embed: false{{/each}}
+      - sdk: CoreGraphics.framework
+      - sdk: Metal.framework
+      - sdk: MetalKit.framework
+      - sdk: QuartzCore.framework
+      - sdk: Security.framework
+      - sdk: UIKit.framework{{#if this.ios-frameworks}}{{~#each ios-frameworks}}
+      - sdk: {{this}}.framework{{/each}}{{/if}}
+      - sdk: WebKit.framework
+    preBuildScripts:
+      - name: Build Rust
+        script: '"${SRCROOT}/../../../shell/ios/build-rust.sh"'
+        basedOnDependencyAnalysis: false
+        outputFiles: ["$(SRCROOT)/Externals/arm64/${CONFIGURATION}/{{ lib-output-file-name }}"]

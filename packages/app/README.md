@@ -1,0 +1,106 @@
+# The app
+
+What the main app and every app for one job share: the window, addresses, the tree, sharing, and the frame around any node. A driver adds its icons, screens and apps to it.
+
+To add screens for a driver, copy [`drivers/example-calendar/web`](../../drivers/example-calendar/web/index.ts). It has a look and an app, and is about 150 lines.
+
+## What a driver brings
+
+`drivers/<name>/web/index.ts`, next to the driver itself:
+
+```ts
+import { driver } from '@node-black/app';
+import { CalendarDays } from 'lucide-react';
+
+export default driver({
+  id: 'calendar',
+  kinds: {
+    calendar: {
+      icon: CalendarDays,
+      screen: () => import('./src/screen.tsx'),
+      look: () => import('./src/look.tsx'),
+      adds: { label: 'Calendar', name: 'new calendar' },
+    },
+  },
+  apps: [{ id: 'calendar', name: 'Calendar', icon: CalendarDays, finds: { shape: 'events' }, screen: () => import('./src/app.tsx') }],
+});
+```
+
+Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [`apps/web/src/drivers.ts`](../../apps/web/src/drivers.ts), and to `apps/web/package.json`.
+
+- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
+- **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
+- **`screen` and `look` load when they are needed.** Each is the default export of its file.
+- **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
+
+## A screen for a node
+
+Start from `NodeScreen`. It brings the path, who has it, the menu, sharing, comments, the strip for no connection, and the page for somebody without access.
+
+```tsx
+import { NodeScreen } from '@node-black/app';
+import { type Entry, useRecords } from '@node-black/client';
+import { Browse, Loading, Nothing } from '@node-black/ui';
+
+export default function Tasks({ node }: { node: Entry }) {
+  const { records, loading } = useRecords(node.ref, { kind: 'task' });
+  return (
+    <NodeScreen node={node}>
+      {loading ? <Loading /> : records.length === 0 ? <Nothing title="No tasks yet" /> : (
+        <Browse label="Tasks" things={records} draw={(one) => ({ id: one.id, name: String(one.fields.title) })} onOpen={() => {}} />
+      )}
+    </NodeScreen>
+  );
+}
+```
+
+**A node with places in it**, such as a repository with files or a pull request, gets `at` as well: the path of something its driver lists, or a record. It keeps the same screen from one place to the next, and Back works.
+
+```tsx
+export default function Repository({ node, at }: KindScreen) {
+  const address = useAddress();
+  // at: { kind: 'path', path: 'main/src/main.rs' }, { kind: 'record', type: 'pull', id: '12' }, or { kind: 'node' }
+  const open = (path: string) => go(address(node, { at: { kind: 'path', path }, query: 'line=12-20' }));
+  return <NodeScreen node={node} at={at}>…</NodeScreen>;
+}
+```
+
+`useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
+
+`panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
+
+A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
+
+## Also here
+
+| | |
+| --- | --- |
+| `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
+| `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
+| `useAddress()` | The address of a node or a part of it, for a link on this screen |
+| `useKinds()` | The icon, the name and the manifest of any node |
+| `callAction(…)` | Runs an action from a manifest, and asks for its input first |
+| `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
+| `download(address, name)` | Has the browser keep a file |
+| `pickFolder(…)` | "Where to?", with what does not fit shown and why |
+| `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
+
+## An app for one job
+
+The same `App` with `only`, and the drivers it needs:
+
+```tsx
+<App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />
+```
+
+It begins with that app instead of the tree. Everything else still opens by its address.
+
+## Trying it
+
+```sh
+pnpm --dir apps/web dev                # http://localhost:5182, made-up data
+pnpm --dir apps/web check sharing      # uses it like a person, only checks with this word
+pnpm --dir apps/web pictures tree      # into apps/web/pictures, light and dark, both widths
+```
+
+There is no server behind it yet. The address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.

@@ -8,7 +8,7 @@ It starts with people, files, repositories, sync and basic documents. Other kind
 
 Open source and self-hostable, including on a machine that never touches the internet.
 
-**Status: starting on the foundation.** The driver contract exists as code, with a test kit and two example drivers. There is nothing to run yet beyond `cargo test`.
+**Status: building the foundation.** The driver contract and storage are done, and the tree is next. There is nothing to run yet beyond `cargo test`.
 
 The first screens can be opened in a browser. They use made-up data. [How to open them](drafts/README.md).
 
@@ -16,6 +16,7 @@ The first screens can be opened in a browser. They use made-up data. [How to ope
 - [Design](docs/DESIGN.md): what we build first, how it works and in what order
 - [Drivers](docs/DRIVERS.md): the contract for adding a kind of node
 - [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
+- [Apps](docs/APPS.md): the desktop and phone apps, how to build one and how to add one
 - [Interface](docs/UI.md): how screens get made and turned into components
 - [Later](docs/LATER.md): notes on everything that waits
 - [Known problems](docs/KNOWN.md), [what needs the owner](docs/NEEDS-YOU.md) and [what we use from others](docs/LICENSES.md)

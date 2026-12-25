@@ -6,6 +6,7 @@ import { type Action, type Acts, keySigns, offered, type Once, openMenu, pressed
 import { useHost } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
+import type { Icon } from './types.ts';
 
 /** One thing a search can be narrowed by. */
 export interface Filter {
@@ -17,7 +18,7 @@ export interface Filter {
 
 /** A search field over a list, with what narrows it. Keep the text and the
  * filters with the list, so coming back finds it as it was. */
-export function Find({ label, value, onFind, filters = [], on = {}, onFilter, children }: {
+export function Find({ label, value, onFind, filters = [], on = {}, onFilter, children, icon: Shape = Search }: {
   /** `Find by name`, `Search mail` */
   label: string;
   value: string;
@@ -28,6 +29,8 @@ export function Find({ label, value, onFind, filters = [], on = {}, onFilter, ch
   onFilter?: (on: Record<string, string>) => void;
   /** At the end, such as how many were found. */
   children?: ReactNode;
+  /** For a field that also adds something, instead of the glass. */
+  icon?: Icon;
 }) {
   const chosen = filters.flatMap((filter) => {
     const option = filter.options.find((one) => one.id === on[filter.id]);
@@ -38,8 +41,8 @@ export function Find({ label, value, onFind, filters = [], on = {}, onFilter, ch
   const free = filters.filter((one) => !on[one.id]);
   return (
     <div className="nb-finds" role="search">
-      <label className="nb-find">
-        <Search size={16} aria-hidden />
+      <label className="nb-find" data-first>
+        <Shape size={16} aria-hidden />
         <input type="search" value={value} placeholder={label} aria-label={label} spellCheck={false} autoComplete="off" enterKeyHint="search" onChange={(e) => onFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.stopPropagation(); onFind(''); } }} />
         {value && <button type="button" className="nb-act" data-kind="icon" aria-label="Clear" onClick={() => onFind('')}><X size={14} /></button>}
       </label>
@@ -113,7 +116,9 @@ const fits = (label: string, like: string) => like === '' || label.toLowerCase()
 function Bar({ search, always, onClose }: { search: (text: string) => readonly Hit[] | Promise<readonly Hit[]>; always: readonly (Action<void> | Once)[]; onClose: () => void }) {
   const { go } = useHost();
   const [text, setText] = useState('');
-  const [hits, setHits] = useState<readonly Hit[]>([]);
+  const [{ hits, of }, setFound] = useState<{ hits: readonly Hit[]; of: string }>({ hits: [], of: '' });
+  /** Enter came before the answer did. */
+  const early = useRef(false);
   const [at, setAt] = useState(0);
   const list = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -121,7 +126,8 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
   const like = text.trim().toLowerCase();
   useEffect(() => {
     let old = false;
-    Promise.resolve(search(text.trim())).then((all) => { if (!old) setHits(all.slice(0, 8)); }, () => { if (!old) setHits([]); });
+    const of = text.trim();
+    Promise.resolve(search(of)).then((all) => { if (!old) setFound({ hits: all.slice(0, 8), of }); }, () => { if (!old) setFound({ hits: [], of }); });
     return () => { old = true; };
   }, [text, search]);
 
@@ -144,6 +150,11 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
     // Whatever opens next should find the page as it was.
     requestAnimationFrame(() => (line.kind === 'act' ? line.act.does() : go(line.hit.to)));
   };
+  useEffect(() => {
+    if (!early.current) return;
+    early.current = false;
+    take(lines[0]);
+  }, [hits]);
   let i = -1;
   return (
     <Base.Root open onOpenChange={(to) => !to && onClose()}>
@@ -155,7 +166,7 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
             <Search size={18} aria-hidden />
             <input
               autoFocus value={text} placeholder="Search, or do something" aria-label="Search, or do something" role="combobox" aria-expanded aria-controls={list} aria-activedescendant={now ? `${list}-${Math.min(at, lines.length - 1)}` : undefined} spellCheck={false} autoComplete="off"
-              onChange={(e) => { setText(e.target.value); setAt(0); }}
+              onChange={(e) => { setText(e.target.value); setAt(0); early.current = false; }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                   e.preventDefault();
@@ -164,7 +175,9 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
                   requestAnimationFrame(() => box.current?.querySelector('[data-at]')?.scrollIntoView({ block: 'nearest' }));
                 } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                   e.preventDefault();
-                  take(now);
+                  // What is shown may still be the answer to one letter less.
+                  if (at === 0 && like && of !== text.trim()) early.current = true;
+                  else take(now);
                 }
               }}
             />

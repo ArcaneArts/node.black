@@ -1,0 +1,45 @@
+.nb-write { display: flex; flex-direction: column; min-width: 0; background: var(--panel); }
+.nb-write[data-as='under'] { margin-top: 14px; border-radius: 14px; background: var(--fill-1); }
+.nb-write[data-as='corner'] {
+  position: fixed; right: 20px; bottom: 0; z-index: 40; width: min(560px, calc(100vw - 40px)); max-height: min(640px, calc(100dvh - 60px));
+  border-radius: 14px 14px 0 0; box-shadow: 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); animation: nb-fade-up 280ms var(--ease);
+}
+.nb-write[data-as='page'] { position: fixed; inset: 0; z-index: 40; background: var(--ground); animation: nb-fade-up 280ms var(--ease); }
+.nb-write > header { flex: none; display: flex; align-items: center; gap: 2px; height: 46px; padding: 0 8px 0 18px; }
+.nb-write > header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-write[data-as='under'] { position: relative; }
+.nb-write[data-as='under'] > header { position: absolute; top: 0; right: 0; z-index: 1; padding: 0 8px; }
+.nb-write[data-as='under'] > header h2 { display: none; }
+.nb-write[data-as='under'] .nb-write-in { padding-top: 5px; }
+.nb-write[data-as='under'] .nb-write-line:first-child { padding-right: 60px; }
+.nb-write-in { flex: 1; min-height: 0; overflow-y: auto; padding: 0 18px; }
+.nb-write[data-as='page'] :is(.nb-write-in, header, footer) { width: 100%; max-width: 760px; margin: 0 auto; }
+.nb-write-line { display: flex; align-items: center; min-height: 38px; }
+.nb-write-line > :is(label, span:first-child) { flex: none; width: 62px; color: var(--muted); }
+.nb-write-line > input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; background: none; outline: none; font-weight: 600; }
+.nb-write-line > .nb-addresses { flex: 1; }
+.nb-write-from .nb-pick { height: 30px; background: none; padding: 0; }
+.nb-write-rich { min-height: 152px; padding: 8px 0 12px; }
+.nb-write-text { display: grid; padding: 8px 0 12px; }
+.nb-write-text::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
+.nb-write-text > textarea, .nb-write-text::after { grid-area: 1 / 1; min-width: 0; min-height: 132px; padding: 0; line-height: 21px; overflow-wrap: anywhere; }
+.nb-write-text > textarea { width: 100%; resize: none; border: 0; outline: none; background: none; overflow: hidden; }
+.nb-write-quoted { padding-bottom: 12px; }
+.nb-write-quoted > button { display: flex; align-items: center; gap: 5px; height: 26px; margin-left: -6px; padding: 0 8px 0 6px; border-radius: 7px; color: var(--muted); font-size: 13px; }
+.nb-write-quoted > button svg { transition: rotate 200ms var(--ease); rotate: -90deg; } .nb-write-quoted > button[aria-expanded='true'] svg { rotate: 0deg; }
+.nb-write-quoted > div { padding: 8px 0 0 14px; color: var(--muted); }
+.nb-write-files { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0 0 12px; list-style: none; }
+.nb-write-files li { position: relative; display: flex; align-items: center; gap: 6px; max-width: 100%; height: 30px; padding: 0 5px 0 10px; border-radius: 8px; background: var(--fill-2); font-size: 13px; }
+.nb-write-files b { min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-write-files :is(small, svg) { color: var(--muted); } .nb-write-files small { font-variant-numeric: tabular-nums; }
+.nb-write-files button { padding: 4px; border-radius: 5px; }
+.nb-write > footer { flex: none; display: flex; align-items: center; gap: 4px; padding: 10px 12px 14px 18px; }
+.nb-write-state { min-width: 0; margin-left: auto; padding-right: 6px; }
+@media (hover: hover) { .nb-write-quoted > button:hover { background: var(--fill-2); } .nb-write-files button:hover { background: var(--fill-3); } }
+@media (max-width: 699px) {
+  .nb-write > header { height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 18px; }
+  .nb-write-line { min-height: 48px; } .nb-write-line > input { height: 44px; font-size: 16px; }
+  .nb-write-text > textarea, .nb-write-text::after { font-size: 16px; line-height: 24px; }
+  .nb-write > footer { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) { .nb-write { animation: none; } }

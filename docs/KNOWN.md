@@ -7,7 +7,30 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
+- If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
+- Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+
+## Chat
+
+- A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
+- Every message gives search its sender and whether it has a file. Asking search for those waits for the core.
+- What a message said before it was edited or deleted stays in the history of the channel, for everyone who can open it.
+- A direct message belongs to whoever started it. If that person is removed, it goes to whoever gets their things, like the rest of their folder.
+- Two people who start a direct message with each other at the same moment get two.
+- For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
+- Emoji of your own are not there yet.
+
+## Mail
+
+- Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
+- Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
+- Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
+- If a provider changes the ID of what we send, as some large ones do, the copy it files shows up as a second message.
+- A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
+- Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
+- When a label that only is a mark on a message gets another name, the server keeps the old one.
 
 ## Drafts
 
@@ -21,17 +44,53 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
 
+## Apps
+
+- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
+- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
+- Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+
 ## File formats
 
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Web app
+
+- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- A user has no page of their own yet, only a look beside the list.
+- There is no preview for PDFs and office documents. They can be downloaded.
+- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
+- An older version of a page does not show what it changed. Code does.
+- When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
+- Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
+- Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
+- Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
+- Above 300 things in a folder, rows do not say what is going on with them.
+- Sorting by date or size brings the whole folder first.
+
 ## Client
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
+
+## Search
+
+- Of one text, 16 MB are indexed. What comes after that is not found.
+- Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
+- `before:` and `after:` read years, months and days. `last week` is looked for as text.
+
+## The tree
+
+- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor
 
@@ -44,6 +103,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
+
+## Repositories
+
+- Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
+- A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
+- Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
+- A repository that already has two branches with almost the same name, such as `fix` and `Fix`, cannot be imported on a Mac. The import names them.
+- Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
+- Repositories with SHA-256 IDs cannot be imported. The import says so.
+- Files kept with Git LFS show up as the small text files that stand for them.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.
 
 ## Tables
 

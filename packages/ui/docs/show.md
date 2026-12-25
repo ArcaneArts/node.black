@@ -113,6 +113,30 @@ Every version of a thing on one line, oldest first. Goes in the `foot` of a `Scr
 <History versions={[{ id: '1', who: 'dana', at: 0, did: 'added it', much: 1 }]} at={0} onAt={() => {}} onBring={() => {}} />
 ```
 
+## Picture
+
+One picture, as large as there is room, in a `Screen` with `room="full"`. It zooms with the wheel, two fingers, two taps, and the keys + - 0. Comments on a spot are `pins`, whose `x` and `y` go from 0 to 1, so they fit every size.
+
+- `placing` waits for a press on a spot, or for the arrow keys and Enter. `onPlace` gets the spot, or null if they changed their mind. Show the spot with `draft` until the comment is written.
+- `before`, `after` and `onStep` are the pictures beside it. A finger or the arrow keys go there.
+- Another `src` for an older version keeps the same part in sight. Give another picture another `key`.
+
+```tsx
+<Picture
+  src="/v1/read?ref=node:k29x" name="harbor at dusk.png"
+  pins={[{ id: 'boats', who: 'lee', text: 'Can we lose these two?', x: 0.63, y: 0.6 }]}
+  chosen={null} onChoose={() => {}}
+/>
+```
+
+## Steps
+
+Which one of several this is, with the way to the next. In the `tools` of a `Screen`. It is not there on a phone, where a finger does it. Leave `of` undefined while it is not known.
+
+```tsx
+<Steps at={3} of={12} what="picture" onStep={() => {}} />
+```
+
 ## Largest
 
 What uses the space in something, each with a bar. Inside `look={{ as: 'chart', … }}`.
@@ -148,6 +172,8 @@ A number that matters by itself. Up to four, in a `Beside`. Do not fill a page w
 ## Face
 
 One person or avatar. A person is round, and an avatar, an account for an AI, is not. `here` while they are looking at the same thing.
+
+Whoever has no account, such as the sender of a mail, is `{ name, address }` and is drawn as an empty ring. **Never pass a name where an ID goes.** A stranger who calls themselves `sam` would get Sam's face.
 
 ```tsx
 <Face who="dana" here />
