@@ -4,7 +4,7 @@
 
 import { Canvas, Tag, useWords } from '@node-black/ui';
 import { CalendarDays, Plus, X } from 'lucide-react';
-import { type Ref, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { knownIn, sayMark, valuesOf } from './adds.ts';
 import { choiceOf } from './change.ts';
 import type { Field, Value } from './model.ts';
@@ -29,6 +29,7 @@ export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a r
   const [text, setText] = useState('');
   const [not, setNot] = useState(NOT);
   const field = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (starts) field.current?.focus(); }, [starts]);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
   const { fromDate, heading } = useWords();
   const known = useMemo(() => knownIn(fields, people, now), [fields, people, now]);
@@ -47,7 +48,7 @@ export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a r
       <div className="tb-quick">
         <Plus size={15} aria-hidden />
         <input
-          ref={field} value={text} placeholder={label} aria-label={label} data-autofocus={starts ? '' : undefined} autoComplete="off" enterKeyHint="done"
+          ref={field} value={text} placeholder={label} aria-label={label} autoComplete="off" enterKeyHint="done"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             // While Japanese or Chinese is put together, Enter belongs to that.

@@ -20,7 +20,26 @@ import { usePeople } from './people.ts';
 
 const HEIGHTS = { short: 34, medium: 52, tall: 80 } as const;
 
-export default function TableScreen({ node }: KindScreen) {
+/** A table, or one row of it by itself, for a link that leads there. */
+export default function TableScreen({ node, at }: KindScreen) {
+  return at.kind === 'record' && at.type === 'row' ? <RowPage key={at.id} node={node} at={at} id={at.id} /> : <TablePage node={node} />;
+}
+
+function RowPage({ node, at, id }: KindScreen & { id: string }) {
+  const { table, fields, may, loading } = useTable(node, undefined);
+  const people = usePeople(node);
+  const words = useWords();
+  const names = useMemo((): Names => ({ person: people.nameOf, title: () => undefined, words }), [people, words]);
+  const steps = useRef(new Steps()).current;
+  const add = (values: Record<string, Value>, { parent }: { parent: string }) => { steps.do(() => addRow(table, { id: newId(), values, parent })); };
+  return (
+    <NodeScreen node={node} at={at} room="reading" panel={null}>
+      {loading ? <Loading as="page" /> : <RowView node={node} id={id} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />}
+    </NodeScreen>
+  );
+}
+
+function TablePage({ node }: { node: Entry }) {
   const client = useClient();
   const { query } = useRoute();
   const wanted = new URLSearchParams(query).get('view') ?? undefined;
@@ -70,7 +89,7 @@ export default function TableScreen({ node }: KindScreen) {
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
-      node={node} room="full"
+      node={node} room={board ? 'normal' : 'full'}
       panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}
@@ -94,7 +113,7 @@ export default function TableScreen({ node }: KindScreen) {
         <Grid
           key={view?.id ?? ''} label={node.name} table={table} columns={columns} frozen={phone ? 1 : Number(view?.fields.frozen ?? 1)} height={HEIGHTS[(view?.fields.height as keyof typeof HEIGHTS | undefined) ?? 'short']}
           lines={lines} store={store} names={names} steps={steps} people={people.ids} now={people.now} may={may} grouped={grouped}
-          onFold={fold} onColumn={onColumn} onRows={onRows} onRemove={(ids) => drop(ids, 'remove')}
+          onOpen={open} onFold={fold} onColumn={onColumn} onRows={onRows} onRemove={(ids) => drop(ids, 'remove')}
           onWidth={(field, width) => { changeView(client, node.ref, view, { columns: keptColumns(columns, view).map((one) => (one.field === field ? { ...one, width } : one)) }); }}
           onOrder={(field, before) => {
             const all = keptColumns(columns, view);

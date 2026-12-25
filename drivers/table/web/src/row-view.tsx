@@ -1,7 +1,7 @@
 // One row with everything in it: its name, its fields, its subtasks and what
 // people say about it. Every change is kept at once, like in the grid.
 
-import { Lately, NodeComments } from '@node-black/app';
+import { NodeComments } from '@node-black/app';
 import { type Entry, refToRecord, useAsk, useRecords } from '@node-black/client';
 import { Canvas, Checklist, Loading, Nothing, PickOne, PickPerson, PickTime, Section, SomeOf, Switch, useWords } from '@node-black/ui';
 import { useMemo, useState } from 'react';
@@ -55,8 +55,9 @@ export function RowView({ node, id, table, fields, names: known, people, steps, 
         <div className="tb-one">
           {title && <LineField key={`${id} title`} field={title} about={about} large />}
           {fields.filter((one) => one.id !== 'title').map((field) => (
-            <div key={`${id} ${field.id}`} className="tb-fact">
-              <span title={field.note || undefined}>{field.name}</span>
+            // A switch says its own name.
+            <div key={`${id} ${field.id}`} className="tb-fact" data-whole={field.type === 'checkbox' || undefined}>
+              {field.type !== 'checkbox' && <span title={field.note || undefined}>{field.name}</span>}
               <div><Editor field={field} about={about} /></div>
             </div>
           ))}
@@ -69,7 +70,6 @@ export function RowView({ node, id, table, fields, names: known, people, steps, 
         </Section>
       )}
       <Section title="Comments"><NodeComments node={node} about={itself} /></Section>
-      <Lately node={node} most={3} />
     </>
   );
 }
