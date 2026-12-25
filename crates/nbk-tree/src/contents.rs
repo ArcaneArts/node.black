@@ -108,7 +108,7 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Touched);
         match &at.part {
-            None if known.kind.sync == SyncWay::File => {
+            None if known.kind.sync == SyncWay::File && !known.kind.holds_nodes => {
                 self.change(me, by, &at.place.id, base, |_, eyes, cx| {
                     eyes.hold(held.clone());
                     let outcome = Outcome {
