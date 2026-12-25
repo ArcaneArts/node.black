@@ -10,7 +10,7 @@
 //! run.
 
 use nbk_driver::{
-    Change, FieldDef, Holds, Is, Kind, Outcome, Query, Record, RecordDef, Test, json,
+    Change, FieldDef, Holds, Is, Kind, Outcome, Query, Record, RecordDef, Test, Undo, json,
 };
 use nbk_store::*;
 use std::error::Error as Any;
@@ -120,6 +120,7 @@ fn save(node: &str, kind: Arc<Kind>, changes: Vec<Change>) -> Save {
         blobs: vec![],
         tell: vec![],
         only_for: None,
+        undo: Undo::Automatic,
     }
 }
 

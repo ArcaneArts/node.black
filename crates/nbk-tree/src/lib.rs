@@ -19,11 +19,14 @@ mod host;
 mod ids;
 mod live;
 mod nodes;
+mod past;
 mod people;
 mod place;
 mod records;
 mod stored;
+mod trash;
 mod tree;
+mod undo;
 
 pub use tree::Tree;
 

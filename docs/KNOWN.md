@@ -11,6 +11,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
+## Mail
+
+- Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
+- Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
+- Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
+- If a provider changes the ID of what we send, as some large ones do, the copy it files shows up as a second message.
+- A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
+- Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
+- When a label that only is a mark on a message gets another name, the server keeps the old one.
+
 ## Drafts
 
 - Zooming a picture with a trackpad in Safari was written and never tried there.
@@ -22,6 +32,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.
 - A finger that holds a card on a `Board` lifts it, so on a phone its menu is only on the page of the card.
+
+## Apps
+
+- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
+- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
+- Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 
 ## File formats
 
@@ -41,7 +58,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A file and a user have no page of their own yet, only a look beside the list.
+- A user has no page of their own yet, only a look beside the list.
+- There is no preview for PDFs and office documents. They can be downloaded.
+- Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
+- An older version of a page does not show what it changed. Code does.
+- When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
+- Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
 - Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
@@ -55,7 +77,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: trash, undo, history, activity and the access log, comments, notices, runners, quotas and totals, secrets, asking for access, finding nodes by kind, "Shared with me", removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: search, what points at a node, comments, notices, runners, secrets, asking for access, removing a user, protocols of a node's own, and connecting to other servers.
+- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor
 
@@ -78,3 +103,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.

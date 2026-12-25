@@ -1,6 +1,6 @@
 import { FolderInput } from 'lucide-react';
 import { useState } from 'react';
-import { Act, type Field, Find, Form, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
+import { Act, type Address, Addresses, type Field, Find, Form, Month, OneOf, PickOne, PickPerson, PickTime, show, SomeOf, Switch, type Tint } from '../../src/index.ts';
 import type { Specimen } from '../bench.ts';
 import { DAY, EVERYONE, MovePlace, NOW } from '../sample.tsx';
 
@@ -25,6 +25,14 @@ function Held<T>({ start, children }: { start: T; children: (now: T, set: (to: T
 }
 const STATUS = (['To do', 'Doing', 'Waiting for the harbor', 'In review', 'Done', 'Dropped', 'Later', 'Never'] as const).map((name, i) => ({ id: name, name, tint: (['pink', 'blue', 'yellow', 'purple', 'green', 'red', 'teal', 'orange'] as const satisfies readonly Tint[])[i], not: name === 'Never' ? 'Needs Admin' : undefined }));
 
+const OTHERS = [
+  { id: 'noor', name: 'Noor Aziz', face: 'noor', address: 'noor@example.org' },
+  { id: 'mika', name: 'Mika Holm', face: 'mika', address: 'mika@holm.example' },
+  { id: 'milo', name: 'Milo Brandt', face: 'milo', address: 'milo@example.org' },
+  { id: 'office', name: 'Harbor office', face: 'office', address: 'office@harbor.example' },
+];
+export const reach = (typed: string) => OTHERS.filter((one) => `${one.name} ${one.address}`.toLowerCase().includes(typed.toLowerCase()));
+
 export const ASK: Specimen[] = [
   { of: 'Form', state: 'every kind of field', draw: () => <Form fields={EVENT} start={{ title: 'Launch call', start: NOW + 5 * 3_600_000 - 40 * 60_000, who: ['dana', 'claude'], repeats: 'week', days: ['Thu'], calendar: 'launch', length: 30, until: '2027-01-14', code: 'abcdefgh', remind: true }} does="Save" onCancel={() => {}} onSave={() => {}} /> },
   { of: 'Form', state: 'empty, press the button to see what is missing', draw: () => <Form fields={EVENT.slice(0, 3)} does="Make the event" onCancel={() => {}} onSave={() => {}} /> },
@@ -35,6 +43,13 @@ export const ASK: Specimen[] = [
   { of: 'Switch', state: 'on, and not allowed', draw: () => <Held start={true}>{(now, set) => <div className="nb-panel-in"><Switch name="Always sync" note="Kept on this Mac, and works without a connection." on={now} onSwitch={set} /><Switch name="People from above" on={false} onSwitch={set} not="Needs a connection" /></div>}</Held> },
   { of: 'PickOne', state: 'picked, empty, not allowed', draw: () => <Held start={'Doing' as string | null}>{(now, set) => <div className="nb-panel-in"><PickOne label="Status" options={STATUS} value={now} onPick={set} clears /><PickOne label="Status" options={STATUS} value={null} onPick={set} /><PickOne label="Status" options={STATUS} value="Done" onPick={set} not="Needs Write" /></div>}</Held> },
   { of: 'PickPerson', state: 'one, several', draw: () => <Held start={['dana', 'claude', 'lee']}>{(now, set) => <div className="nb-panel-in"><PickPerson label="Owner" people={EVERYONE} value={now.slice(0, 1)} onPick={set} /><PickPerson label="With" people={EVERYONE} value={now} onPick={set} several /></div>}</Held> },
+  {
+    of: 'Addresses', state: 'some, one wrong, type "mi"', draw: () => (
+      <Held start={[{ name: 'Noor Aziz', address: 'noor@example.org' }, { address: 'office@harbor' }] as readonly Address[]}>
+        {(now, set) => <Addresses label="Guests" value={now} onChange={set} suggest={reach} />}
+      </Held>
+    ),
+  },
   { of: 'PickPlace', state: 'press to open', draw: () => <Act do={{ label: 'Move README.md', icon: FolderInput, does: () => { show((close) => <MovePlace onClose={close} />); } }} /> },
   { of: 'PickTime', state: 'a day, and a moment', draw: () => <Held start={(NOW + 4 * DAY) as number | null}>{(now, set) => <div className="nb-panel-in"><PickTime label="Due" value={now} onPick={set} clears quick={[{ name: 'Tomorrow', at: NOW + DAY }, { name: 'In a week', at: NOW + 7 * DAY }]} /><PickTime label="Starts" clock value={now} onPick={set} /></div>}</Held> },
   { of: 'Month', state: 'with marks on some days', draw: () => <Held start={NOW as number | null}>{(now, set) => <Month value={now} onPick={set} marks={(day) => (Math.floor(day / DAY) % 5 === 0 ? ['blue', 'teal'] : Math.floor(day / DAY) % 7 === 0 ? ['none'] : [])} />}</Held> },

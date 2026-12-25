@@ -253,6 +253,12 @@ CREATE INDEX notices_by_blob ON notices (blob) WHERE blob IS NOT NULL;
 ",
         ),
         Step::Code(count_all),
+        Step::Sql(
+            "
+-- How a change can be taken back: automatic, driver or never.
+ALTER TABLE changes ADD COLUMN undo TEXT NOT NULL DEFAULT 'automatic';
+",
+        ),
     ],
 };
 
