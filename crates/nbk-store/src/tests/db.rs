@@ -7,6 +7,7 @@ use super::kill::{
 };
 use super::settings;
 use crate::db::{Db, IfMissing, Layout, Step};
+use crate::disk::Flush;
 use crate::{Error, Result};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
@@ -36,7 +37,13 @@ const THIRD: Layout = Layout {
 };
 
 fn open(folder: &Path, layout: Layout) -> Result<Db> {
-    Db::open(&folder.join("one.db"), layout, IfMissing::Make, 2)
+    Db::open(
+        &folder.join("one.db"),
+        layout,
+        IfMissing::Make,
+        2,
+        Flush::Always,
+    )
 }
 
 /// The same bytes every time, and different for every change.
@@ -294,14 +301,14 @@ fn a_file_from_a_newer_version_is_left_alone() {
 fn what_is_not_there_or_not_ours_gives_a_clear_error() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("one.db");
-    let missing = Db::open(&path, FIRST, IfMissing::Fail, 1).err();
+    let missing = Db::open(&path, FIRST, IfMissing::Fail, 1, Flush::Always).err();
     assert!(
         matches!(missing, Some(Error::Missing { .. })),
         "{missing:?}"
     );
     assert!(!path.exists());
     std::fs::write(&path, "A letter to a friend. ".repeat(100)).unwrap();
-    let damaged = Db::open(&path, FIRST, IfMissing::Make, 1).err();
+    let damaged = Db::open(&path, FIRST, IfMissing::Make, 1, Flush::Always).err();
     assert!(
         matches!(damaged, Some(Error::Damaged { .. })),
         "{damaged:?}"

@@ -715,6 +715,7 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
             user: None,
             through: None,
             really: None,
+            name: None,
         },
         at: 0,
         what: What::Contents,

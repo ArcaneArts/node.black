@@ -323,12 +323,17 @@ impl Inner {
             edits.push(edit(&place, entry.rev, to, None));
         }
 
-        // The account itself. Only the name stays.
+        // The account itself. The name stays, and what was connected to it.
         let mut bag = theirs.bag.clone();
         if let Some(account) = &mut bag.user {
             account.left = Some(by.at);
             account.state = UserState::Off;
-            account.connections.clear();
+            // A laptop that asks with its key hears that it was cut off, and removes
+            // what it has. If nobody knew the key any more, it would keep all of it
+            // and ask to sign in again.
+            for one in &mut account.connections {
+                one.on = false;
+            }
             account.secrets.clear();
             account.invited = None;
             account.email = None;

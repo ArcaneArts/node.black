@@ -325,7 +325,7 @@ impl Inner {
             Op::Delete(_) => Answer::Delete(self.delete(me, by, &at()?)?),
             Op::SetQuota(it) => Answer::SetQuota(self.set_quota(me, by, &at()?, it.bytes)?),
             Op::GetUsage(_) => Answer::GetUsage(self.usage(me, &at()?)?),
-            Op::History(it) => Answer::History(self.history(me, &at()?, &it)?),
+            Op::History(it) => Answer::History(self.history(me, &at()?, &it, work)?),
             Op::Activity(it) => Answer::Activity(self.activity(me, &it)?),
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
             Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),

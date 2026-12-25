@@ -35,6 +35,7 @@ targets:
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         CFBundleShortVersionString: {{apple.bundle-version-short}}
         CFBundleVersion: "{{apple.bundle-version}}"
+        UIApplicationShortcutItems: [ADDS]
         CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
         NSCameraUsageDescription: To add a photo you take.
         NSPhotoLibraryUsageDescription: To add a photo you choose.
