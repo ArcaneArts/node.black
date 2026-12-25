@@ -167,20 +167,6 @@ impl Hand {
         }
     }
 
-    /// Stores bytes, to be named in the action that follows.
-    pub async fn upload(&self, contents: &Contents) -> Result<String> {
-        let ask = nbk_core::op::Upload { label: None };
-        let request = Request::from(nbk_core::Op::from(ask));
-        match self
-            .core
-            .send(&self.caller, request, contents.read()?)
-            .await?
-        {
-            nbk_core::Answer::Upload(blob) => Ok(blob.id),
-            _ => Err(Error::broken("another answer came back")),
-        }
-    }
-
     /// Makes a node.
     pub async fn make(
         &self,
