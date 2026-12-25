@@ -1,5 +1,5 @@
-//! Nodes that act for somebody, such as an automation: for whom, where, and
-//! once.
+//! Nodes that act for somebody, such as one that does something elsewhere when
+//! something happens: for whom, where, and once.
 //!
 //! This is all the core knows about them. What they do is up to their driver,
 //! and nothing a driver says is taken for granted here:
@@ -490,8 +490,8 @@ impl Inner {
                 on: true,
             }),
             // What it does was not them. So they hear of it, it is signed with the
-            // name of the node, and a mail waits. That is about this node and not
-            // about an AI, and stays when there are only avatars (S52, A129).
+            // name of the node, and what goes outside waits. That is about this node
+            // and not about an AI, and stays when there are only avatars (S52, A129).
             ai: true,
             rounds: way.rounds,
             also,
