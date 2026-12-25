@@ -183,19 +183,18 @@ try {
       await fetch('/v1/write?ref=/tide.log', { method: 'POST', body: new Blob([before, 'something new\n']) });
     });
     await seen('something new');
-    // Somebody who cannot open them hears what they hear about nothing at all,
-    // also now that the server knows its way through the packed one.
+    // Somebody who cannot open them hears no more about what is in them than about
+    // the files, also now that the server knows its way through the packed one.
     const said = await lee.evaluate(async (all) => {
       const ask = async (ref: string) => {
         const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
-        return `${got.status} ${(await got.text()).replaceAll(ref.split('/')[0] ?? '', '')}`;
+        return `${got.status} ${await got.text()}`;
       };
-      const parts = ['log.json', 'log/find/0/9000000/tide', 'log/lines/0/9000000/tide', 'inside/packed.log'];
       const out: string[] = [];
-      for (const part of parts) for (const ref of [...all, 'node:nothing']) out.push(`${part}: ${await ask(`${ref}/${part}`)}`);
+      for (const ref of all) for (const part of ['', '/log.json', '/log/find/0/9000000/tide', '/log/lines/0/9000000/tide', '/inside/packed.log']) out.push(await ask(`${ref}${part}`));
       return out;
     }, refs);
-    if (said.some((one) => /: 2\d\d/.test(one)) || new Set(said).size !== 4) throw new Error(`Lee hears ${said.join('\n')}`);
+    if (new Set(said).size !== 1 || !said[0]?.startsWith('403')) throw new Error(`Lee hears ${said.join('\n')}`);
   });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
