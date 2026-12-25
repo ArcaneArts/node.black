@@ -403,6 +403,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Two rows of a Notion database that are the same in every value get their pages in order, which can be the wrong way around.
 - Notion does not say what type a column has, so it is guessed. A column with dates of which only some have a time shows midnight for the others.
 - A Notion export without "Create folders for subpages" comes in as notes beside the tables, because nothing says which page belongs to which row.
+- A relation between two tables is changed in one of them and only shown in the other. In Notion, both sides can be changed.
 - Two columns of one Notion table that lead to rows of the same table, such as "Parent" and "Sub-item", are two relations. Changing one does not change the other.
 - Slack exports as text, for a single person, are not read. Neither is a whole Workspace of Trello in one zip.
 

@@ -24,7 +24,7 @@ We never ask the other service anything. Whatever is not in the file does not co
 
 What is left out of your file is counted and listed, before and after.
 
-**Columns of a Notion database** come from what is in the cells, as for any CSV file. If a guess is wrong, change the type of the column. People in it stay names. A relation that Notion wrote down on both sides is one relation here too: change one side, and the other one follows. What a column led to and is not in the file is counted.
+**Columns of a Notion database** come from what is in the cells, as for any CSV file. If a guess is wrong, change the type of the column. People in it stay names. A relation that Notion wrote down on both sides is one relation here too: it is changed in one of the two tables, and the other one shows it. What a column led to and is not in the file is counted.
 
 **Rows with the same name**, such as a meeting every week, get their own page back, because the values at the top of the page say which row it is. If two rows are the same in everything, their pages go in order.
 

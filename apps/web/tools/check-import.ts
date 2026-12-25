@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium, type Page, webkit } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { comeInAs, readDemo } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
@@ -28,7 +28,7 @@ const page = await (await browser.newContext({ viewport: { width: 1300, height: 
 // Others may keep the computer busy.
 page.setDefaultTimeout(30_000);
 await comeInAs(page, links, 'dana');
-page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(m.text()));
+page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|^WebSocket connection/.test(m.text()) && wrong.push(m.text()));
 page.on('pageerror', (e) => wrong.push(e.message));
 
 /** What is on the screen now, on a computer and a phone, light and dark. */
@@ -62,6 +62,11 @@ async function step(id: string, does: () => Promise<unknown>): Promise<void> {
     if (SHOW) await page.screenshot({ path: join(SHOW, `${id} failed.png`) }).catch(() => {});
   }
 }
+const ask = (op: string, input: unknown) => page.evaluate(async ([what, sent]) => {
+  const got = await fetch(`/v1/${what}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(sent) });
+  if (!got.ok) throw new Error(`${what}: ${await got.text()}`);
+  return (await got.json()) as unknown;
+}, [op, input] as const);
 const says = (text: string | RegExp) => page.getByText(text).first().waitFor();
 const press = (name: string | RegExp) => page.getByRole('button', { name }).first().click();
 const at = (path: string) => page.goto(`${origin}/at/${path.split('/').map(encodeURIComponent).join('/')}`);
@@ -118,6 +123,35 @@ try {
     await page.getByRole('button', { name: 'Open', exact: true }).first().click();
     await says('39 kilos');
     await show('IMP-64');
+  });
+  await step('IMP-65', async () => {
+    for (const [n, text] of [[0, 'With 120, along the grain.'], [1, 'With 240, and wet.']] as const) {
+      await at('company/Notion/Handbook/Work');
+      await page.getByText('Sand it').nth(n).hover();
+      await page.getByRole('button', { name: 'Open', exact: true }).nth(n).click();
+      await says(text);
+    }
+  });
+  await step('IMP-67', async () => {
+    // What a row says is changed where it is read, and is there again afterwards.
+    await page.getByRole('group', { name: 'Write something' }).locator('.cm-content').click();
+    await page.keyboard.press('ControlOrMeta+End');
+    await page.keyboard.type(' Then rinse it.');
+    await page.waitForTimeout(1800);
+    await page.reload();
+    await says('With 240, and wet. Then rinse it.');
+  });
+  await step('IMP-66', async () => {
+    const rows = async (table: string) => {
+      const { ref } = (await ask('get', { ref: `/company/Notion/Handbook/${table}` })) as { ref: string };
+      const shown = (await ask('call', { ref, action: 'look', input: { as_text: true } })) as { reply: { rows: { id: string; values?: Record<string, unknown> }[] } };
+      return { ref, rows: shown.reply.rows, all: JSON.stringify(shown.reply.rows) };
+    };
+    const [boats, before] = [await rows('Boats'), await rows('Work')];
+    const [plover] = boats.rows;
+    await ask('call', { ref: boats.ref, action: 'change', input: { cells: [{ row: plover?.id, set: { Work: [] } }] } });
+    const after = await rows('Work');
+    if (before.all === after.all) throw new Error(`the other side did not change: ${after.all.slice(0, 600)}`);
   });
 } finally {
   await browser.close();

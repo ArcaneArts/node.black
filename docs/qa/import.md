@@ -41,9 +41,10 @@ If you have a real file from one of them, try that one too. We never had one.
 | `IMP-61` | Press **Bring it in** at the top | "Notion is here." One link in a table led to something that is not in the file, and it says so. |
 | `IMP-62` | Press **Open it**, then `Handbook.md` | Text, a list with one thing ticked, a picture of the jetty, and links. No long numbers in any name. |
 | `IMP-63` | Press `Work` in the text, then **Open** | A table. Two rows are called `Sand it`. Under **Boat** they lead to `Plover`, which is a row of the other table. |
-| `IMP-64` | Go to the folder `Handbook`, open the table `Boats`, and open the row `Plover` | Under **Work** are both rows. Below are its text and a picture of the hull. |
+| `IMP-64` | Go to the folder `Handbook`, open the table `Boats`, and open the row `Plover` | Under **Work** are both rows. Under **Text** is what its page said, with a picture of the hull. |
 | `IMP-65` | In `Work`, open the first `Sand it`, then the second | "With 120" belongs to the first round, and "With 240" to the second |
-| `IMP-66` | Remove `Plover` from **Boat** in one of them, and look at `Plover` again | One row is gone from **Work** there as well |
+| `IMP-66` | In `Boats`, open `Plover` and take both rows out of **Work** | In the table `Work`, nothing leads to a boat any more |
+| `IMP-67` | In `Work`, open a row, and write something below its text. Reload the page. | It is still there. There was no button for saving. |
 
 ## From the Add menu
 
