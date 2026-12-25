@@ -133,9 +133,10 @@ answers! {
         /// For a file that nobody has read since it was found over there: a mark in
         /// place of `hash`. With other contents it is another one.
         pub mark: Option<String>,
-        /// Whether a file as it is now is kept when somebody replaces or removes it,
-        /// so that this can be taken back.
-        pub kept: bool,
+        /// Whether a file as it is now would be gone for good if somebody replaced it.
+        /// It is larger than what is kept of this folder. For the same reason it
+        /// cannot go to the trash, and only an Admin can delete it.
+        pub no_way_back: bool,
     }
 
     /// How something got into the trash.

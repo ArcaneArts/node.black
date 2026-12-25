@@ -818,7 +818,7 @@ impl Inner {
         let name = &known.kind.name;
         let mut health = work.ask(self.patience, name, known.driver.health(&cx));
         // Nobody gets through to where it is.
-        if let Some(why) = self.trouble_away(&at.place.id) {
+        if let Some(why) = self.trouble_away_for(at) {
             health = Ok(nbk_driver::Health::Stuck { why, fix: None });
         }
         // Something that fails again and again is not fine, whatever it says.
@@ -833,7 +833,13 @@ impl Inner {
                 why: e.to_string(),
                 fix: None,
             }),
-            stats: work.ask(self.patience, name, known.driver.stats(&cx))?,
+            stats: {
+                let stats = work.ask(self.patience, name, known.driver.stats(&cx))?;
+                self.stats_away(&at.place)?
+                    .into_iter()
+                    .chain(stats)
+                    .collect()
+            },
         })
     }
 }

@@ -97,6 +97,33 @@ export type Asked = {
   user: UserName;
 };
 
+/**
+ * Something in a folder on another server, and how that and the tree are in
+ * line.
+ */
+export type Away = {
+  /**
+   * When somebody last looked at what is in this folder over there. Null for
+   * a file, and for a folder nobody has looked into.
+   */
+  looked: number | null;
+  /**
+   * For a file that nobody has read since it was found over there: a mark in
+   * place of `hash`. With other contents it is another one.
+   */
+  mark: string | null;
+  /**
+   * Whether a file as it is now would be gone for good if somebody replaced it.
+   * It is larger than what is kept of this folder. For the same reason it
+   * cannot go to the trash, and only an Admin can delete it.
+   */
+  no_way_back: boolean;
+  /** What is in the way of that, or of looking there, if something is. */
+  trouble: string | null;
+  /** Whether something about it was changed here that is not over there yet. */
+  waiting: boolean;
+};
+
 /** Decides what deleting a node means. */
 export type Backing = "owned" | "reference";
 
@@ -363,6 +390,11 @@ export type Entry = {
    * above that are not told.
    */
   above: Crumb[];
+  /**
+   * How it is doing over there, if it is in a folder that is on another
+   * server, or is such a folder.
+   */
+  away?: Away | null | undefined;
   /** The size of its contents, if it has any. */
   bytes: number | null;
   /** When it, or something in it, last changed. */
@@ -789,6 +821,16 @@ export type Kind = {
    */
   defined_by: string | null;
   /**
+   * Whether what is in one of these is a folder on another server. Its files and
+   * folders are ordinary nodes, and the core keeps them in step with what the
+   * driver finds over there, see `Elsewhere`. Only for a
+   * kind that `holds_nodes`.
+   *
+   * Making one takes its `settings`, and only an Admin of the
+   * node sees them later.
+   */
+  elsewhere?: boolean | undefined;
+  /**
    * File endings this kind owns. For a kind that is one file, a file with one
    * of them becomes a node of this kind when somebody brings it in. For any
    * other kind the file stays a file, byte for byte, and apps offer to make
@@ -1013,7 +1055,7 @@ export type NoticeDef = {
 };
 
 /** What a notice is about. */
-export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "driver";
+export type NoticeKind = "asked" | "shared" | "mentioned" | "commented" | "impersonated" | "transferred" | "filling" | "stuck" | "away" | "driver";
 
 /** One part of a long list. */
 export type NoticePage = {

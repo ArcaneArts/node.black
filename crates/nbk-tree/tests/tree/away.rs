@@ -361,11 +361,32 @@ async fn a_server_that_is_gone_holds_up_nobody() {
     assert!(matches!(never, Error::Unavailable { .. }), "{never}");
     assert!(!never.to_string().contains("secret"), "{never}");
     let status = yard.ok("get_status", json!({ "ref": "/shed" })).await;
-    assert!(status.to_string().contains("not answering"), "{status}");
+    assert!(status.to_string().contains("shed.secret"), "{status}");
+    let count = |status: &Value, id: &str| {
+        let mut all = status["stats"].as_array().unwrap().iter();
+        all.find(|stat| stat["id"] == id).unwrap()["count"].clone()
+    };
+    assert_eq!(count(&status, "waiting"), 1);
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    let theirs = yard
+        .stage
+        .ok(&sam, "get_status", json!({ "ref": "/shed" }))
+        .await;
+    let theirs = theirs["health"].to_string();
+    assert!(
+        theirs.contains("not answering") && !theirs.contains("secret"),
+        "{theirs}"
+    );
 
     yard.shed.now().down = false;
     yard.carry().await;
     assert!(yard.all().contains(&"notes.txt: offline".into()));
+    let status = yard.ok("get_status", json!({ "ref": "/shed" })).await;
+    assert_eq!(
+        (count(&status, "waiting"), count(&status, "copies")),
+        (json!(0), json!(13))
+    );
     assert!(yard.entry("/shed/notes.txt").await["away"]["trouble"].is_null());
 }
 
@@ -537,7 +558,10 @@ async fn what_is_too_large_to_keep_says_so_before() {
     let files = files.each_ref().map(|(at, text)| (*at, text.as_str()));
     let yard = Yard::with("large", &files, json!({ "keep": 2 })).await;
     yard.names("/shed").await;
-    assert_eq!(yard.entry("/shed/big.txt").await["away"]["kept"], false);
+    assert_eq!(
+        yard.entry("/shed/big.txt").await["away"]["no_way_back"],
+        true
+    );
     let run =
         async |id: &str, at: &str| yard.stage.run(yard.dana(), id, json!({ "ref": at })).await;
     let refused = run("trash", "/shed/big.txt").await.unwrap_err();
@@ -581,7 +605,10 @@ async fn a_server_that_keeps_versions_needs_no_copies() {
     yard.shed.now().keeps = Some(Default::default());
     yard.shed.now().put("a.txt", "first");
     yard.look().await;
-    assert_eq!(yard.entry("/shed/a.txt").await["away"]["kept"], true);
+    assert_eq!(
+        yard.entry("/shed/a.txt").await["away"]["no_way_back"],
+        false
+    );
     yard.write("/shed/a.txt", "second").await;
     yard.carry().await;
     let versions = yard.ok("history", json!({ "ref": "/shed/a.txt" })).await;

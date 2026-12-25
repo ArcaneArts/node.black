@@ -43,9 +43,9 @@ const OPEN: Time = 20 * 1000;
 struct Gone {
     folder: NodeId,
     name: String,
-    /// The version of a file, or `None` for a folder.
+    /// What was known about a file, or `None` for a folder.
     #[serde(default)]
-    file: Option<(String, u64)>,
+    file: Option<KnownFile>,
     at: Time,
 }
 
@@ -522,7 +522,7 @@ impl Inner {
         let gone = Gone {
             folder: it.folder.clone(),
             name: known.name.clone(),
-            file: known.file.as_ref().map(|f| (f.version.clone(), f.bytes)),
+            file: known.file.clone(),
             at: (self.clock)(),
         };
         self.keep_away(vec![Keep {
@@ -854,7 +854,7 @@ impl Inner {
         // Or it went to another folder, with the same bytes at the same time. If two
         // are alike, nobody knows which it is.
         let alike = |gone: &Gone| match (&gone.file, &thing.file) {
-            (Some((was, _)), Some(is)) => *was == is.version && is.bytes > 0,
+            (Some(was), Some(is)) => was.version == is.version && is.bytes > 0,
             _ => false,
         };
         let mut others = gone.iter().filter(|(_, gone)| alike(gone));
@@ -870,7 +870,7 @@ impl Inner {
             }
             found => found?,
         };
-        if place.trashed.is_none() {
+        if place.trashed.is_none() || !self.was_gone(id)? {
             self.forget_gone(&it.root.id, id)?;
             return Ok(false);
         }
@@ -881,14 +881,25 @@ impl Inner {
         if !stays && !was_in.is_some_and(|above| opens_alike(above, &to)) {
             return Ok(false);
         }
-        self.wake(
-            it,
-            id,
-            &entry,
-            thing,
-            was.file.as_ref().map(|(version, _)| version),
-        )?;
+        self.wake(it, id, &entry, thing, was.file.as_ref())?;
         Ok(true)
+    }
+
+    /// Whether something is in the trash because it was gone over there, and not
+    /// because somebody here put it there later.
+    fn was_gone(&self, id: &NodeId) -> Result<bool> {
+        let mut before = None;
+        loop {
+            let page = self.storage.changes_of(id.as_str(), before, 100);
+            let page = page.map_err(|e| self.wrong(e))?;
+            if let Some(thrown) = page.iter().find(|changed| changed.what == "trashed") {
+                return Ok(thrown.by.through.as_deref() == Some(super::THERE));
+            }
+            before = page.last().map(|last| last.number);
+            if before.is_none() {
+                return Ok(false);
+            }
+        }
     }
 
     /// Takes a node out of the trash, for something that is there again.
@@ -898,7 +909,7 @@ impl Inner {
         id: &NodeId,
         entry: &Stored,
         thing: &There,
-        was: Option<&String>,
+        was: Option<&KnownFile>,
     ) -> Result<()> {
         let name = self.free_shown(it.folder, &thing.name, Some(id), &HashSet::new())?;
         if name != entry.name || entry.parent.as_deref() != Some(it.folder.as_str()) {
@@ -911,10 +922,13 @@ impl Inner {
         let entry = self.place(id)?.1;
         self.edit_there(&entry, To::Trashed(false), vec![])?;
         self.forget_gone(&it.root.id, id)?;
-        let file = thing.file.as_ref().map(|file| KnownFile {
-            version: was.cloned().unwrap_or_default(),
-            bytes: file.bytes,
-            blob: entry.hash.clone().unwrap_or_default(),
+        // What the tree has may be newer than what was there back then.
+        let file = thing.file.as_ref().map(|file| {
+            was.cloned().unwrap_or_else(|| KnownFile {
+                version: String::new(),
+                bytes: file.bytes,
+                blob: entry.hash.clone().unwrap_or_default(),
+            })
         });
         let known = Known {
             root: it.root.id.clone(),
@@ -928,10 +942,15 @@ impl Inner {
         };
         self.note_known(vec![(id.clone(), Some(known.clone()))])?;
         hold(&self.away.looked).remove(id);
-        if let Some(is) = &thing.file
-            && was != Some(&is.version)
-        {
-            let entry = self.place(id)?.1;
+        let Some(is) = &thing.file else {
+            return Ok(());
+        };
+        let entry = self.place(id)?.1;
+        if !known.is_written(&entry) {
+            // Somebody wrote in it here before it was gone. That goes there now.
+            return self.note_waits(vec![(id.clone(), Some(Waits::default()))]);
+        }
+        if was.is_none_or(|was| was.version != is.version) {
             self.take_theirs(id, &entry, &known, is.clone(), true)?;
         }
         Ok(())

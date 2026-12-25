@@ -34,10 +34,11 @@ mod rules;
 pub(crate) use read::Cached;
 
 use crate::drivers::{Known as Kind, Work};
+use crate::find::Found;
 use crate::place::Place;
 use crate::{Inner, hold, stored};
-use nbk_core::{Away, Error, NodeId, Result, Time};
-use nbk_driver::{Caller, Cx, Elsewhere, Node, Promises, Value};
+use nbk_core::{Away, Error, Level, NodeId, Result, Time};
+use nbk_driver::{Caller, Cx, Elsewhere, Node, Promises, Stat, Value};
 use nbk_store::{By, Entry as Stored, Keep, Lies};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -450,8 +451,48 @@ impl Inner {
 
     /// Why nobody gets through, in the words of whoever tried. It can name the
     /// server, so it is only for an Admin of the connected folder.
-    pub fn trouble_away(&self, root: &NodeId) -> Option<String> {
+    fn trouble_away(&self, root: &NodeId) -> Option<String> {
         hold(&self.away.trouble).get(root).cloned()
+    }
+
+    /// The same for whoever asks how a connected folder is doing.
+    pub fn trouble_away_for(&self, at: &Found) -> Option<String> {
+        let why = self.trouble_away(&at.place.id)?;
+        Some(match at.level >= Some(Level::Admin) {
+            true => why,
+            false => silent().to_string(),
+        })
+    }
+
+    /// Numbers about a connected folder: what still has to go there, and how much is
+    /// kept of what was replaced. Nothing for any other node.
+    pub fn stats_away(&self, place: &Place) -> Result<Vec<Stat>> {
+        if place.elsewhere.is_none() {
+            return Ok(vec![]);
+        }
+        let mut waiting = 0;
+        for kept in self
+            .storage
+            .kept_by(WAITS, None)
+            .map_err(|e| self.wrong(e))?
+        {
+            let node = self.place(&stored::id(&kept.key)?);
+            let its = node.is_ok_and(|(node, _)| node.is_in(&place.id));
+            waiting += u64::from(its);
+        }
+        let stat = |id: &str, name: &str, count| Stat {
+            id: id.into(),
+            name: name.into(),
+            count,
+        };
+        Ok(vec![
+            stat("waiting", "Still on the way there", waiting),
+            stat(
+                "copies",
+                "Bytes kept to take things back",
+                self.copied(place)?,
+            ),
+        ])
     }
 }
 
@@ -494,7 +535,7 @@ impl Inner {
                 trouble.map(|_| silent().to_string())
             }),
             mark: entry.hash.clone().filter(|_| is_unread),
-            kept: !place.holds_nodes && self.would_keep(root, entry),
+            no_way_back: !place.holds_nodes && !self.would_keep(root, entry),
         })
     }
 }
