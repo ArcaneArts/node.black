@@ -183,6 +183,8 @@ export const CASES: readonly Case[] = [
   { id: 'chat-later', to: '/apps/chat/d-claude' },
   { id: 'chat-when', to: '/apps/chat/d-claude', then: async (page) => { await page.locator('.nb-foot .cm-content').click(); await page.keyboard.type('Happy new year'); await page.getByRole('button', { name: 'Send later' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'chat-ask', to: '/apps/chat/d-claude', then: async (page) => { await page.getByRole('button', { name: 'Ask everybody' }).click(); await page.getByRole('textbox', { name: 'Question' }).fill('What do we eat on Friday?'); await page.getByRole('textbox', { name: 'Answer 1' }).fill('Fish'); await page.getByRole('textbox', { name: 'Answer 2' }).fill('Soup'); } },
+  { id: 'chat-folder', to: `${CREW}/general?beside` },
+  { id: 'chat-command', to: `${CREW}/general?beside`, then: async (page) => { await page.locator('.nb-foot .cm-content').click(); await page.keyboard.type('/sea'); await page.getByRole('option', { name: /season add/ }).first().waitFor(); } },
   { id: 'chat-pinned', to: `${CREW}/regatta`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); await page.getByText('Pinned', { exact: true }).waitFor(); } },
   { id: 'chats', to: '/apps/chat' },
   { id: 'chats-open', to: '/apps/chat/harbor' },

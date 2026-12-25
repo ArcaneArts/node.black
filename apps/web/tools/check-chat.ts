@@ -761,6 +761,97 @@ export const CHAT: Check[] = [
     },
   },
   {
+    name: 'chat: a line after a slash uses what is beside the channel, or asks for the rest', at: `${CREW}/general?beside`, on: { ...desktop, ...still },
+    async run(page) {
+      const sent = async () => (await messages(page, 'node:general')).length;
+      const before = await sent();
+      await bar(page).click();
+      await page.keyboard.type('/sea');
+      await page.getByRole('option', { name: /season add/ }).first().waitFor();
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await bar(page).innerText()).startsWith('/season add '), 'the command is not in the bar');
+      await page.keyboard.type('"Paint the small one" tomorrow 15:00');
+      await page.keyboard.press('Enter');
+      const events = async () => (await wire<{ items: { fields: Record<string, unknown> }[] }>(page, 'query', { ref: 'node:season', query: { kind: 'event' } })).items.map((one) => one.fields.title);
+      await until(page, async () => (await events()).includes('Paint the small one'), 'the calendar does not have it');
+      must(!(await bar(page).innerText()).includes('Paint'), 'it is still in the bar');
+      await page.locator('.nb-notice', { hasText: 'season' }).getByRole('button', { name: 'Undo' }).click();
+      await until(page, async () => !(await events()).includes('Paint the small one'), 'undo did not take it back');
+      // Without a time it asks, and keeps what was written.
+      await bar(page).click();
+      await page.keyboard.type('/season add Dry');
+      await page.keyboard.press('Enter');
+      const form = page.getByRole('dialog');
+      same(await form.getByRole('textbox', { name: 'Title' }).inputValue(), 'Dry', 'the title in the form');
+      await page.keyboard.press('Escape');
+      await bar(page).click();
+      await page.keyboard.type('/poll Who paints?');
+      await page.keyboard.press('Enter');
+      same(await page.getByRole('dialog').getByRole('textbox', { name: 'Question' }).inputValue(), 'Who paints?', 'the question');
+      await page.keyboard.press('Escape');
+      same(await sent(), before, 'messages');
+    },
+  },
+  {
+    name: 'chat: what happens in the folder stands between the messages, if an Admin wants it', at: `${CREW}/general?beside&me=dana`, on: { ...desktop, ...still },
+    async run(page) {
+      await open(page);
+      const notes = page.locator('.nb-noted');
+      await notes.getByText('changed packing list.md, 3 times').waitFor();
+      const order = await page.locator('.nb-thread .nb-said, .nb-thread .nb-noted').allInnerTexts();
+      const at = (words: string) => order.findIndex((one) => one.includes(words));
+      must(at('own hook now') < at('Lift the pontoons') && at('Lift the pontoons') < at('Closed between the years') && at('launch call to 15:00') < at('packing list'), `the order: ${order.join(' / ')}`);
+      await notes.getByRole('link', { name: 'packing list.md' }).click();
+      await page.waitForURL(/packing/);
+      await page.goBack();
+      await open(page);
+      // Only until they do not want it any more.
+      await page.getByRole('button', { name: 'About' }).click();
+      await page.getByRole('switch', { name: 'Show what happens in the folder' }).click();
+      await until(page, async () => (await notes.count()) === 0, 'the lines are still there');
+      // The last line is not a message, and what was read still counts.
+      await page.getByRole('switch', { name: 'Show what happens in the folder' }).click();
+      await notes.first().waitFor();
+      await call(page, 'lee', 'send', { text: 'Seen?' }, null, 'node:general');
+      await page.getByText('Seen?').waitFor();
+      await until(page, async () => ((await wire<{ stats: { id: string; count: number }[] }>(page, 'get_status', { ref: 'node:general' })).stats.find((one) => one.id === 'unread')?.count ?? 1) === 0, 'it was not read');
+    },
+  },
+  {
+    name: 'chat: a path becomes a link while somebody writes, and when it goes out', at: `${CREW}/weather?beside`, on: { ...desktop, ...still },
+    async run(page) {
+      await bar(page).click();
+      await page.keyboard.type('It is in /projects/crew/packing list.md, I think. More in /projects/crew');
+      await until(page, async () => !(await bar(page).innerText()).includes('/projects/crew/packing'), 'the path is still there');
+      await page.waitForTimeout(500);
+      await page.keyboard.press('Enter');
+      await until(page, async () => (await messages(page, 'node:weather')).length > 0, 'it did not go out');
+      same((await messages(page, 'node:weather')).at(-1)?.fields.text, 'It is in [packing list.md](node:packing), I think. More in [crew](node:crew)', 'what went out');
+      await page.locator('[data-message]').last().getByRole('list', { name: 'Things in this message' }).getByText('packing list.md').waitFor();
+    },
+  },
+  {
+    name: 'chats: what is shared from another app goes where somebody says, and not out by itself', at: APP, on: { ...phone, ...still },
+    async run(page) {
+      await row(page, 'weather').waitFor();
+      await page.evaluate(() => {
+        (window as unknown as { share: (id: string, it: { text: string; files: File[] }) => void }).share('chat', { text: 'Look at this', files: [new File(['wind,3'], 'wind.csv', { type: 'text/csv' })] });
+        history.pushState(null, '', '/apps/chat?new');
+        dispatchEvent(new PopStateEvent('popstate'));
+      });
+      const where = page.getByRole('dialog');
+      await where.getByText('Send to').waitFor();
+      await where.getByRole('searchbox', { name: 'Find a conversation' }).fill('wea');
+      await where.getByRole('button', { name: 'weather' }).click();
+      await open1(page, 'weather');
+      await page.locator('.nb-compose-files').getByText('wind.csv').waitFor();
+      await until(page, async () => (await bar(page).innerText()).includes('Look at this'), 'the text is not in the bar');
+      same((await messages(page, 'node:weather')).length, 0, 'messages before they press Send');
+      await page.getByRole('button', { name: 'Send', exact: true }).click();
+      await line(page, 'Look at this').getByText('wind.csv').waitFor();
+    },
+  },
+  {
     name: 'chats: 300 channels in one folder', at: `${APP}?large`, on: { ...desktop, ...still }, alone: true,
     async run(page) {
       await row(page, 'Dana').waitFor();

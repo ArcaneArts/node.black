@@ -174,6 +174,16 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
   ];
 }
 
+/** What stands beside the channels of the crew, and what happened to it. */
+export const besides = (now: number): readonly Seed[] => [
+  { id: 'season', name: 'season', kind: 'calendar', parent: 'crew', by: 'dana', at: now - 90 * MINUTE },
+  { id: 'packing', name: 'packing list.md', kind: 'file', parent: 'crew', by: 'lee', at: now - 20 * MINUTE, text: '# To pack\n\n- [ ] Ropes, the long ones\n' },
+];
+export const happened = (now: number) => [
+  { on: 'season', who: 'dana', at: now - 3 * DAY * MINUTE, said: 'moved Lift the pontoons to Friday' },
+  ...[24, 22, 20].map((ago) => ({ on: 'packing', who: 'lee', at: now - ago * MINUTE, said: 'changed packing list.md' })),
+];
+
 /** 100,000 messages, always the same for the same number. One in eleven is a
  * reply, so blocks are not all as full. */
 function logOf(now: number): NodeRecord[] {

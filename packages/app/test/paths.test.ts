@@ -8,7 +8,8 @@ const { pathLinks, pathsIn } = await load<typeof import('../src/paths.ts')>('/sr
 
 test('a path is looked for where it could end, the longest first', () => {
   assert.deepEqual(pathsIn('Look at /booking/how it works.md, please'), ['/booking/how it works.md, please', '/booking/how it works.md', '/booking/how it', '/booking/how']);
-  assert.deepEqual(pathsIn('(/plan.md)'), ['/plan.md']);
+  // A name can end in one, such as `plan (1)`.
+  assert.deepEqual(pathsIn('(/plan.md)'), ['/plan.md)', '/plan.md']);
   assert.deepEqual(pathsIn('It is in /booking.'), ['/booking.', '/booking']);
   // No path at all, or one that is a link or code already.
   for (const text of ['yes/no', '1/2 of it', 'and / or', '`/etc/hosts`', '[plan](/plan.md)', 'https://boats.example/at/x', '```\n/a/b\n```']) assert.deepEqual(pathsIn(text), [], text);

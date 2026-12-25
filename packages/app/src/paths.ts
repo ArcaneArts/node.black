@@ -13,7 +13,7 @@ export function pathsIn(text: string): string[] {
   for (const found of plain.matchAll(/(^|[\s(])\/[^\s/\0]/g)) {
     const index = found.index + (found[1]?.length ?? 0);
     const line = /^[^\n\0]*/.exec(plain.slice(index))?.[0].slice(0, 300) ?? '';
-    const ends = [...line.matchAll(/(?=[\s),;:!?]|\.(?:\s|$)|$)/g)].map((one) => one.index).filter((end) => end > 1);
+    const ends = [...line.matchAll(/(?=[\s),;:!?]|\.(?:\s|$)|$)/g)].map((one) => one.index).filter((end) => end > 1 && !/[,;:]/.test(line[end - 1] ?? ''));
     // Behind a name that is not finished yet, nobody has to be asked.
     out.push(...ends.reverse().slice(0, 12).map((end) => line.slice(0, end).trimEnd()));
   }
