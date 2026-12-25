@@ -8,6 +8,9 @@ interface Asked {
   onName: (name: string) => void;
   /** Called when it was left as it was. */
   onLeave?: (() => void) | undefined;
+  /** It does not exist yet. The name it starts with is as good as any other, and
+   * only Escape leaves it. */
+  isNew?: boolean | undefined;
 }
 
 const asked = held<Asked | null>(null);
@@ -16,7 +19,7 @@ const rows = held<ReadonlyMap<string, number>>(new Map());
 
 /** Lets someone type a new name right where the old one is: in its row, or in
  * the title of its page. */
-export function rename(id: string, onName: (name: string) => void, options: Pick<Asked, 'why' | 'onLeave'> = {}): void {
+export function rename(id: string, onName: (name: string) => void, options: Pick<Asked, 'why' | 'onLeave' | 'isNew'> = {}): void {
   asked.set(() => ({ id, onName, ...options }));
 }
 
@@ -32,6 +35,7 @@ export function useNaming(id: string | undefined, place: 'row' | 'title'): Omit<
   if (!now || now.id !== id || (place === 'title' && (mine.get(id) ?? 0) > 0)) return null;
   return {
     why: now.why,
+    isNew: now.isNew,
     onDone: (name) => {
       asked.set(() => null);
       if (name === null) now.onLeave?.();
@@ -43,12 +47,13 @@ export function useNaming(id: string | undefined, place: 'row' | 'title'): Omit<
 interface NamingProps {
   name: string;
   why?: ((name: string) => string | undefined) | undefined;
+  isNew?: boolean | undefined;
   /** Null when it was left as it was. */
   onDone: (name: string | null) => void;
 }
 
 /** A name being typed, with the reason when it cannot be used. */
-export function Naming({ name: was, why, onDone }: NamingProps) {
+export function Naming({ name: was, why, isNew = false, onDone }: NamingProps) {
   const [name, setName] = useState(was);
   const input = useRef<HTMLInputElement>(null);
   const done = useRef(false);
@@ -63,7 +68,7 @@ export function Naming({ name: was, why, onDone }: NamingProps) {
     done.current = true;
     // Back to the list, so the next key does something there.
     if (byKey) input.current?.closest<HTMLElement>('[role=treegrid], [role=listbox]')?.focus({ preventScroll: true });
-    onDone(to === was ? null : to);
+    onDone(to === was && !isNew ? null : to);
   };
   return (
     <span className="nb-naming" data-why={name === was ? undefined : wrong}>
@@ -83,7 +88,7 @@ export function Naming({ name: was, why, onDone }: NamingProps) {
           if (e.key === 'Enter' && !wrong) end(name.trim(), true);
           if (e.key === 'Escape') end(null, true);
         }}
-        onBlur={() => end(wrong ? null : name.trim())}
+        onBlur={() => end(!wrong ? name.trim() : isNew ? was : null)}
       />
     </span>
   );

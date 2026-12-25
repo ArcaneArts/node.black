@@ -477,6 +477,7 @@ impl Play {
         let merge = op::Merge {
             r#ref: Target::from(calendar.id.clone()),
             base: calendar.have.unwrap_or(0),
+            mine: None,
             changes,
             at: None,
         };

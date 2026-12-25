@@ -89,7 +89,8 @@ function act({ action, on, input }: Does, cx: Acting): Out {
       if (String(input.text ?? '').trim()) return { changes: [put('draft', id, { text: input.text, at: now })] };
       return records.some((one) => one.kind === 'draft' && one.id === id) ? { changes: [{ remove: { kind: 'draft', id } }] } : {};
     }
-    case 'topic': return { changes: [put('about', 'about', { ...records.find((one) => one.kind === 'about')?.fields, ...input })], said: 'changed the topic' };
+    case 'topic':
+    case 'arrange': return { changes: [put('about', 'about', { ...records.find((one) => one.kind === 'about')?.fields, ...input })], said: action === 'topic' ? 'changed the topic' : 'changed how this channel is set up' };
     default: return {};
   }
 }
@@ -111,10 +112,21 @@ function status({ records, me }: Acting): ReturnType<NonNullable<PlayedDriver['s
     if (isReply) threads.add(thread);
     if ((isNew || isReply) && calls(one)) mentions += 1;
   }
-  return { health: 'fine', stats: [{ id: 'unread', name: 'Unread messages', count: unread }, { id: 'mentions', name: 'Mentions', count: mentions }, { id: 'threads', name: 'Threads with something new', count: threads.size }] };
+  const quiet = records.find((one) => one.kind === 'hear')?.fields.notices === 'nothing';
+  return {
+    health: 'fine',
+    stats: [
+      { id: 'unread', name: 'Unread messages', count: unread }, { id: 'mentions', name: 'Mentions', count: mentions }, { id: 'threads', name: 'Threads with something new', count: threads.size },
+      ...(quiet ? [{ id: 'quiet', name: 'Quiet for you', count: 1 }] : []),
+    ],
+  };
 }
 
-export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, status };
+/** A conversation belongs to whoever starts it, too. */
+const create: PlayedDriver['create'] = ({ kind, input }, { me }) =>
+  ({ changes: [put('about', 'about', { ...input, ...(kind === 'direct' && { people: [...new Set([...list(input.people), me])] }) })] });
+
+export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, create, status };
 
 /** The made-up organization, with channels in it. `large` adds one with 100,000
  * messages. */
