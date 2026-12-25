@@ -870,6 +870,14 @@ async fn who_gets_to_see_all_mail_is_for_admins() {
         .iter()
         .find(|n| n["id"] == "spf");
     assert_eq!(spf.unwrap()["value"], "v=spf1 include:spf.other.test ~all");
+    // One at home has no name, only an address.
+    let home = json!({ "relay_host": "192.168.1.5" });
+    act(&rig, Level::Admin, "mail_settings", None, home)
+        .await
+        .unwrap();
+    let odd = json!({ "relay_host": "a b" });
+    let no = act(&rig, Level::Admin, "mail_settings", None, odd).await;
+    assert!(matches!(no, Err(Error::BadInput { field, .. }) if field == "relay_host"));
     // Without the other server nothing is left of it.
     let straight = json!({ "relay_host": null });
     act(&rig, Level::Admin, "mail_settings", None, straight)

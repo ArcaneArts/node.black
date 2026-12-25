@@ -6,7 +6,7 @@ import { type Client, type Entry, type NodeRecord, refOf, useAskAll, useClient, 
 import { Dialog, type Field, Form, Loading, say, show, Text, type Values } from '@node-black/ui';
 import { useState } from 'react';
 import { givenOf, PARTS, startOf, wrongIn } from './given.ts';
-import { type Domain, domainOf, frontOf } from './own.ts';
+import { type Domain, domainOf, frontOf, inTurn } from './own.ts';
 
 const typed = (values: Values) => values.servers === true;
 
@@ -25,40 +25,26 @@ const FIELDS: Field[] = [
   }),
 ];
 
-/** Asks for an address and its password. Without an inbox it makes one, in the
- * folder of whoever asks, where only they see it until they share it. */
-export function askConnect({ client, inbox, account }: { client: Client; inbox?: Entry; account?: NodeRecord | undefined }): void {
-  // One that was made for a password that turned out to be wrong is used again.
-  let made: string | undefined;
-  show((close) => {
-    const leave = () => {
-      if (made) client.do('trash', { ref: made }, { quiet: true }).done.catch(() => {});
-      close();
-    };
-    return (
-      <Dialog title={account ? 'Sign in again' : inbox ? 'Connect an address' : 'Connect an inbox'} stays onClose={leave}>
-        <Form
-          fields={FIELDS} start={startOf(account)} does="Connect" onCancel={leave}
-          onSave={async (values) => {
-            try {
-              const address = String(values.address).trim();
-              if (!inbox) made ??= (await client.do('create', { in: refOf(client.me), name: address, kind: 'inbox', rename: true }, { quiet: true }).done).entry.ref;
-              const it = client.do('call', { ref: inbox?.ref ?? made ?? '', action: 'connect', input: givenOf(values) }, { quiet: true });
-              await it.done;
-              made = undefined;
-              close();
-              say('Connected. Mail is on its way.', inbox && it.undo);
-              return undefined;
-            } catch (e) {
-              return wrongIn(e, FIELDS, values);
-            }
-          }}
-        >
-          {inbox ? null : <Text quiet>It goes in your own folder. Only you see it until you share it.</Text>}
-        </Form>
-      </Dialog>
-    );
-  });
+/** Asks for the password of an account again, or for another server. */
+export function askConnect({ client, inbox, account }: { client: Client; inbox: Entry; account: NodeRecord }): void {
+  show((close) => (
+    <Dialog title="Sign in again" stays onClose={close}>
+      <Form
+        fields={FIELDS} start={startOf(account)} does="Connect" onCancel={close}
+        onSave={async (values) => {
+          try {
+            const it = client.do('call', { ref: inbox.ref, action: 'connect', input: givenOf(values) }, { quiet: true });
+            await it.done;
+            close();
+            say('Connected. Mail is on its way.', it.undo);
+            return undefined;
+          } catch (e) {
+            return wrongIn(e, FIELDS, values);
+          }
+        }}
+      />
+    </Dialog>
+  ));
 }
 
 /** Asks how an inbox gets its address. Without an inbox it makes one, in `folder`
@@ -73,7 +59,7 @@ export function useDomains(): { domains: readonly Domain[]; loading: boolean } {
   const { items, loading } = useList('find', { shape: 'domains' });
   const nodes = items.filter((one) => one.level === 'write' || one.level === 'admin');
   const answers = useAskAll('call', nodes.map((one) => ({ ref: one.ref, action: 'mail', input: {} })));
-  return { domains: nodes.map((one, i) => domainOf(one, answers[i]?.data?.reply)), loading: loading || answers.some((one) => one.loading) };
+  return { domains: inTurn(nodes.map((one, i) => domainOf(one, answers[i]?.data?.reply))), loading: loading || answers.some((one) => one.loading) };
 }
 
 function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<Entry, 'ref' | 'name'>; onClose: () => void }) {
@@ -93,16 +79,23 @@ function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<E
     ...FIELDS.map((one): Field => ({ ...one, when: (values) => isElsewhere(values) && (one.when?.(values) ?? true) })),
   ];
   // One that was made for something that turned out to be wrong is used again.
-  const [made, setMade] = useState<string>();
+  const [made, setMade] = useState<{ ref: string; name: string }>();
   const leave = () => {
-    if (made) client.do('trash', { ref: made }, { quiet: true }).done.catch(() => {});
+    if (made) client.do('trash', { ref: made.ref }, { quiet: true }).done.catch(() => {});
     onClose();
   };
   const into = folder?.ref ?? refOf(client.me);
   const make = async (name: string): Promise<string> => {
-    const ref = inbox?.ref ?? made ?? (await client.do('create', { in: into, name, kind: 'inbox', rename: true }, { quiet: true }).done).entry.ref;
-    if (!inbox) setMade(ref);
-    return ref;
+    if (inbox) return inbox.ref;
+    if (made) {
+      // It is called what the address is, and that is another one now.
+      if (made.name !== name) await client.do('move', { ref: made.ref, name, rename: true }, { quiet: true }).done;
+      setMade({ ref: made.ref, name });
+      return made.ref;
+    }
+    const { entry } = await client.do('create', { in: into, name, kind: 'inbox', rename: true }, { quiet: true }).done;
+    setMade({ ref: entry.ref, name });
+    return entry.ref;
   };
   if (loading) return <Dialog title="New inbox" onClose={onClose}><Loading /></Dialog>;
   return (

@@ -339,6 +339,8 @@ impl Domains {
         Ok(Outcome::default().reply(json!({
             "name": all.shown(),
             "on": mail.is_some(),
+            // One that comes from another server has its addresses there.
+            "elsewhere": !all.domain.text("from").is_empty(),
             "host": mail.map(|mail| text(mail, "host")),
             "sending": SENDING.iter().filter_map(shown).collect::<Fields>(),
             "relay_password": known,
@@ -373,7 +375,7 @@ impl Domains {
         let relay = text(&mail, "relay_host").to_owned();
         if relay.is_empty() {
             mail.retain(|id, _| !id.starts_with("relay_"));
-        } else {
+        } else if relay.parse::<IpAddr>().is_err() {
             named(&all.name, &relay).map_err(|e| match e {
                 Error::BadInput { why, .. } => Error::bad_input("relay_host", why),
                 other => other,

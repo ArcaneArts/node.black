@@ -33,7 +33,7 @@ struct Cli {
 enum What {
     /// Starts the server. The first time, it makes an organization and prints a
     /// link that lets you in.
-    Serve(serve::Serve),
+    Serve(Box<serve::Serve>),
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),

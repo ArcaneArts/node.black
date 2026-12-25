@@ -29,7 +29,7 @@ const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
-  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own') }));
   const all = withCalendars(withDomains(THEN)(others), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };

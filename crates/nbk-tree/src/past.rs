@@ -744,7 +744,7 @@ impl Inner {
             let total = total.map_err(|e| self.wrong(e))?;
             if (total.now + total.old).saturating_add(more) > quota {
                 return Err(Error::Full {
-                    what: "the inbox".into(),
+                    what: "where this goes".into(),
                 });
             }
         }

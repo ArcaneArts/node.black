@@ -94,7 +94,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
       {(account || identities.length > 0) && (
         <Section title="Who writes from here">
           <List
-            label="Sender addresses" onOpen={(one) => one.does()} rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), does: () => { if (admin) identity(one); } }))}
+            label="Sender addresses" onOpen={(one) => one.does()} rows={identities.map((one) => ({ id: one.id, name: text(one, 'name') || text(one, 'address'), note: text(one, 'name') && text(one, 'address'), ...(one.fields.first === true && { aside: 'First' }), does: () => { if (admin) identity(one); } }))}
             acts={[{ id: 'identity.remove', label: 'Remove', icon: Trash2, not: (one) => (ours.some((each) => each.id === one.id) ? 'Remove it on the page of its domain' : needsAdmin()), does: (one) => run('remove_identity', one.id) }]}
           />
           {account && <ActRow><Act do={{ label: 'Add address', icon: Plus, not: needsAdmin, does: () => identity() }} /></ActRow>}

@@ -119,7 +119,7 @@ export function MailSide({ node, name, domain, changed }: { node: Entry; name: s
       <Section title="Addresses">
         <List
           label="Addresses" onOpen={(one) => { if (!not()) move(one.record); }}
-          rows={[...records].sort(restOf).map((one) => ({ id: one.id, name: shownAddress(one), note: inboxes.nameOf(text(one, 'to')), icon: isRest(one) ? CornerDownRight : AtSign, record: one }))}
+          rows={[...records].sort(restOf).map((one) => ({ id: one.id, name: shownAddress(one), note: `Leads to ${inboxes.nameOf(text(one, 'to'))}`, icon: isRest(one) ? CornerDownRight : AtSign, record: one }))}
           acts={[{ id: 'address.move', label: 'Lead it somewhere else', icon: Pencil, not, does: (one) => move(one.record) }, { id: 'address.remove', label: 'Remove', icon: Trash2, not, does: (one) => drop(one.record) }]}
         />
         <ActRow>
@@ -172,5 +172,5 @@ function useInboxes(): { kind: string; all: readonly Entry[]; nameOf: (ref: stri
   const { data: drivers } = useAsk('kinds', {});
   const kind = (drivers ?? []).flatMap((one) => one.kinds).find((one) => one.runners.some((runner) => runner.when === 'arrives'))?.id ?? '';
   const { items } = useList('find', kind ? { kind } : null);
-  return { kind, all: items.filter((one) => one.level !== null), nameOf: (ref) => items.find((one) => one.ref === ref)?.name ?? 'An inbox you cannot open' };
+  return { kind, all: items.filter((one) => one.level !== null), nameOf: (ref) => items.find((one) => one.ref === ref)?.name ?? 'an inbox you cannot open' };
 }

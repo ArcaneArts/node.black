@@ -152,6 +152,8 @@ export interface Need {
 export interface MailReply {
   name: string;
   on: boolean;
+  /** It is fetched from another server, so it cannot have addresses here. */
+  elsewhere: boolean;
   host: string | null;
   sending: Readonly<Record<string, string | number>>;
   /** Whether a password for the other server is kept. */

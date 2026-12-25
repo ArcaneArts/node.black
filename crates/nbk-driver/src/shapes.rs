@@ -14,6 +14,13 @@ pub struct Shape {
     pub fields: &'static [(&'static str, bool)],
 }
 
+/// The shape of a name that addresses can end in, `example.org` in
+/// `sam@example.org`, and the shape of such an address. The core goes by these two
+/// when something comes for an address.
+pub const REALMS: &str = "domains";
+/// See [`REALMS`].
+pub const ADDRESSES: &str = "addresses";
+
 /// Every shape there is.
 pub const SHAPES: &[Shape] = &[
     // Something at a time. `start` and `end` hold a Time, or a Date for whole
@@ -67,7 +74,7 @@ pub const SHAPES: &[Shape] = &[
     // `relay_tls`, `relay_user` with the secret `relay_password` if another server
     // sends it.
     Shape {
-        id: "domains",
+        id: REALMS,
         fields: &[("name", true), ("post", false)],
     },
     // An address on one of them, such as `sam@example.org`, and the node that takes
@@ -76,7 +83,7 @@ pub const SHAPES: &[Shape] = &[
     // domain. A kind with these has an action `add_address` that takes the `name` in
     // front of the `@` and what it leads `to`, for a screen of the other kind.
     Shape {
-        id: "addresses",
+        id: ADDRESSES,
         fields: &[("address", true), ("to", true)],
     },
     // A proposed change to code. `state` is `open`, `merged` or `closed`.

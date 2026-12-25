@@ -243,6 +243,19 @@ export const CASES: readonly Case[] = [
     await page.getByRole('dialog').getByRole('button', { name: 'Go on' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Done' }).waitFor();
   } },
+  { id: 'domain-mail', to: '/at/tidewater.example?show=mail' },
+  { id: 'domain-mail-none', to: '/at/projects/plover.example?show=mail' },
+  { id: 'domain-mail-reads', to: '/at/tidewater.example?show=mail&me=lee' },
+  { id: 'domain-mail-offline', to: '/at/tidewater.example?show=mail&plug=off' },
+  { id: 'domain-mail-loading', to: '/at/tidewater.example?show=mail&slow' },
+  { id: 'domain-mail-out', to: '/at/tidewater.example?show=mail', then: async (page) => { await page.getByRole('button', { name: 'Change', exact: true }).last().click(); await page.getByRole('dialog').getByText('Through another mail server').click(); } },
+  { id: 'domain-mail-new', to: '/at/projects/plover.example?show=mail', then: async (page) => {
+    await page.getByRole('button', { name: 'Add an address' }).click();
+    await page.getByRole('dialog').getByLabel('Address', { exact: true }).fill('hello');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add the address' }).click();
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
+    await page.getByRole('button', { name: 'Add the 5 missing records' }).waitFor();
+  } },
   { id: 'domain-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Domain' }).click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
@@ -335,6 +348,10 @@ export const CASES: readonly Case[] = [
   { id: 'mail-empty', to: '/apps/mail/trash' },
   { id: 'mail-loading', to: '/apps/mail?slow' },
   { id: 'mail-settings', to: '/apps/mail/settings?open=node:support' },
+  { id: 'mail-new-inbox', to: '/apps/mail/settings', then: async (page) => { await page.getByRole('button', { name: 'Make another inbox' }).click(); await page.getByRole('dialog').getByText('@tidewater.example').first().waitFor(); } },
+  { id: 'mail-own', to: '/apps/mail/inbox/own-mail/v1?own' },
+  { id: 'mail-own-spam', to: '/apps/mail/spam/own-mail/v2?own' },
+  { id: 'mail-own-settings', to: '/apps/mail/settings?own&open=node:own-mail' },
   { id: 'mail-read', to: '/apps/mail/inbox/sams-mail/u1?me=lee' },
   { id: 'mail-none', to: '/apps/mail?me=claude' },
   { id: 'mail-offline', to: '/apps/mail', then: async (page) => {

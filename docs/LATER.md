@@ -44,7 +44,7 @@ Built. See [CALENDAR.md](CALENDAR.md).
 
 ## Mail
 
-Built for accounts at another provider: see [MAIL.md](MAIL.md). What waits is an address on our own domain, with [Stalwart](https://github.com/stalwartlabs/stalwart), a Rust mail server, running beside us. Receiving works anywhere. Sending goes through a relay until we have an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines. [NEEDS-YOU.md](NEEDS-YOU.md#mail) lists the steps.
+Built, for accounts at another provider and for [addresses on our own domains](MAIL.md#addresses-of-our-own). What waits is a server that the world can reach. Receiving works anywhere. Sending goes through another server until ours has an address with a clean reputation, because [DigitalOcean](https://docs.digitalocean.com/support/why-is-smtp-blocked/) and [Google Cloud](https://docs.cloud.google.com/compute/docs/tutorials/sending-mail) block outgoing mail from their machines. [NEEDS-YOU.md](NEEDS-YOU.md#mail) lists the steps.
 
 ## Chat
 
