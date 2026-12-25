@@ -146,7 +146,7 @@ export const FILE: Check[] = [
       await page.getByText('Click the spot you mean').waitFor();
       const room = await boxOf(page, '.nb-picture');
       const at = { x: room.x + 220, y: room.y + 180 };
-      const { point } = await lie(page, 'boats', at);
+      const [{ point }, zoomed] = [await lie(page, 'boats', at), await level(page)];
       await page.mouse.click(at.x, at.y);
       await page.getByText('On the spot you picked').waitFor();
       await page.waitForFunction(() => document.activeElement?.closest('.nb-compose'));
@@ -155,6 +155,7 @@ export const FILE: Check[] = [
       const pin = page.locator('.nb-picture').getByRole('button', { name: 'Sam: Whose buoy' });
       await pin.waitFor();
       const id = await pin.getAttribute('data-pin');
+      same(await level(page), zoomed, 'how far it is zoomed in');
       same((await lie(page, id ?? '')).pin, point, 'where it is');
       await page.getByRole('button', { name: 'Undo' }).click();
       await pin.waitFor({ state: 'detached' });
