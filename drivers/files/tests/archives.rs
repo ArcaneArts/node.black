@@ -400,3 +400,41 @@ async fn a_word_file_is_no_folder_and_a_book_is_one() {
         b"<p>"
     );
 }
+
+/// Somebody saves it again and again. Whoever opens something in it meanwhile gets
+/// what is there now, and never an error. If it changes once they are reading, that
+/// ends, and two are never mixed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn reading_goes_on_while_somebody_saves() {
+    let version = |n: usize| {
+        let text = format!("version {n} ").repeat(n % 7 * 400 + 1);
+        (zip(&[In("note.txt", text.as_bytes(), true)]), text)
+    };
+    let stage = Arc::new(Stage::with(version(0).0).await);
+    let saves = tokio::spawn({
+        let stage = stage.clone();
+        async move {
+            for n in 1.. {
+                stage.write(version(n).0).await;
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+        }
+    });
+    let mut whole = 0;
+    for _ in 0..400 {
+        let cx = stage.rig.cx("sam", Level::Read);
+        let opened = stage.files.read_from(&cx, "inside/note.txt", 0).await;
+        let mut from = opened.expect("it opens").from;
+        let mut text = Vec::new();
+        if from.read_to_end(&mut text).await.is_err() {
+            continue;
+        }
+        whole += 1;
+        let text = String::from_utf8(text).unwrap();
+        let n = text.split(' ').nth(1).unwrap().parse().unwrap();
+        assert!(text == version(n).1, "a mix of two: {text:.60}");
+        assert_eq!(stage.names("inside").await, ["inside/note.txt"]);
+    }
+    assert!(whole > 200, "only {whole} could be read");
+    saves.abort();
+}
