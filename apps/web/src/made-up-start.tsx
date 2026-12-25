@@ -4,7 +4,7 @@
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
-// for nobody with a calendar. ?out is nobody signed in, ?new a server that
+// for nobody with a calendar. ?out is nobody signed in, ?first a server that
 // nobody has been to, ?number an address that passkeys do not work at, and
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
@@ -42,7 +42,7 @@ const filled = (world: World): World => {
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
-let isOut = asked.has('out') || asked.has('new') || location.pathname.startsWith('/invite/');
+let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
 
@@ -71,7 +71,7 @@ const CODES = ['K7QF-93MD-XWPT-2HVA', '8RTC-0N5E-JQ4B-YS6G', 'M3ZD-V1KA-7T9P-E0W
 function auth(): Auth {
   let ways: Ways = { passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }], authenticator: { made: THEN - 34 * 86_400_000 }, codes: 9 };
   let proven = false;
-  let fresh = asked.has('new');
+  let fresh = asked.has('first');
   const named = !asked.has('number');
   const lee = { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
   const enter = async (id: string): Promise<SignedIn> => {
