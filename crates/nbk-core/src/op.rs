@@ -356,6 +356,13 @@ operations! {
         servers: Vec<String>,
     }
 
+    /// How the backups of this organization are doing. Where they go is decided on
+    /// the computer that runs the server, with `nbk backup add`.
+    GetBackups "get_backups" (Looks, Needs::Top) -> Backups {}
+
+    /// Makes a backup now, in the background. `get_backups` says when it is done.
+    BackupNow "backup_now" (Changes, Needs::Top) -> Done {}
+
     /// Keeps a password or key that a node uses for another server. Nobody can
     /// read it again, and neither can the node's driver.
     SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {

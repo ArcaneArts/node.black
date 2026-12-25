@@ -1,15 +1,42 @@
 //! What making a backup needs from the tree: folders that are still, and somebody
 //! to tell when it does not work.
 
-use crate::{TOP, Tree, stored};
-use nbk_core::{Error, NoticeKind, Result};
+use crate::people::Me;
+use crate::{Inner, TOP, Tree, stored};
+use nbk_core::{Backups, Error, NoticeKind, Result};
 use nbk_driver::json;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// How long to wait for a folder that somebody is working in.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
 
+/// Whoever makes the backups of this organization.
+pub trait Safekeeping: Send + Sync {
+    /// How they are doing. An error is something in words, for whoever runs the
+    /// server.
+    fn backups(&self) -> std::result::Result<Backups, String>;
+    /// Makes one soon. Does not wait for it.
+    fn make_one(&self) -> std::result::Result<(), String>;
+}
+
+impl Inner {
+    /// Who makes backups, for somebody who may ask.
+    pub fn safekeeping(&self, me: &Me) -> Result<&dyn Safekeeping> {
+        self.needs_top(me)?;
+        let safe = self.safe.get().map(|safe| &**safe);
+        safe.ok_or_else(|| Error::unsupported("this server makes no backups"))
+    }
+}
+
 impl Tree {
+    /// Says who makes backups, for [`GetBackups`](nbk_core::op::GetBackups). Call it
+    /// once.
+    pub fn is_kept_by(&self, safe: Arc<dyn Safekeeping>) -> Result<()> {
+        let again = |_| Error::refused("somebody makes backups already");
+        self.0.safe.set(safe).map_err(again)
+    }
+
     /// Calls `read` while nobody writes in the folder of a node: no driver, no
     /// runner and no program that one of them started. They go on after that.
     ///
