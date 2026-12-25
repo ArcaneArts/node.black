@@ -127,6 +127,8 @@ pub fn run(context: tauri::Context) {
             line::place,
             line::find_server,
             line::belong,
+            line::together::next_door,
+            line::together::go_on,
             line::auth,
             line::run,
             line::live::live_open,

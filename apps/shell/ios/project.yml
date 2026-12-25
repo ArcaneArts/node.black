@@ -47,7 +47,9 @@ targets:
         NBKGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
     entitlements:
       path: {{app.name}}_iOS/{{app.name}}_iOS.entitlements
-      properties: { com.apple.security.application-groups: [group.{{app.identifier}}] }
+      properties:
+        com.apple.security.application-groups: [group.{{app.identifier}}]
+        keychain-access-groups: [$(AppIdentifierPrefix)black.node.shared]
     settings:
       base:
         PRODUCT_NAME: {{app.stylized-name}}

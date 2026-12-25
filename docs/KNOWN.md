@@ -97,7 +97,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
-- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
+- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
 - An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
