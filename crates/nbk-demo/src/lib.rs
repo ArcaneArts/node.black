@@ -163,7 +163,7 @@ pub(crate) async fn fill_with(
     }
     script.play(&mut stage, clock).await?;
     clock.set(when.start());
-    large::add(&stage, large, when.start()).await?;
+    large::add(&mut stage, large, clock, when.start()).await?;
     if post.is_some() {
         // Fetching mail takes real time, so from here on it is the real time.
         clock.set_real();

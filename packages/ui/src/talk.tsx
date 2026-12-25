@@ -18,6 +18,8 @@ import { count } from './words.ts';
 export interface Remark {
   id: string;
   who: string;
+  /** The AI or script that wrote it on their account, by its name. */
+  through?: string | undefined;
   at: number;
   text: string;
   /** Written without a connection. */
@@ -91,7 +93,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
       {talk.remarks.map((one) => (
         <div key={one.id} className="nb-remark">
           <FaceAt who={one.who} px={24} />
-          <p className="nb-remark-head"><b>{person(one.who).name}</b><Ago at={one.at} /></p>
+          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <i title={`${one.through} wrote this on the account of ${person(one.who).name}`}>{one.through}</i>}<Ago at={one.at} /></p>
           {one === first && talk.quote && <q>{talk.quote}</q>}
           <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}

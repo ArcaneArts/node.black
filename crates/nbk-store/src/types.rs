@@ -389,6 +389,10 @@ pub struct Ask {
     /// Only what happened in this folder or anywhere below it. What counts is
     /// where something was at the time.
     pub below: Option<String>,
+    /// Only what happened in one of these or below it, if there are any. For the
+    /// activity list. Each is looked up by itself, so what happened in a few quiet
+    /// places is found without going through what happened everywhere else.
+    pub within: Vec<String>,
     /// Only by this user.
     pub user: Option<String>,
     /// Only through this app or AI.
