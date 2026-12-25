@@ -752,6 +752,15 @@ A name that this system does not allow, such as `aux.txt` on Windows, gets one t
 
 **What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.
 
+**Without an app,** `nbk` does it from a terminal, on a server at home or a computer without a screen:
+
+```text
+nbk sync ~/Work https://files.example.org/work          both ways, until Ctrl-C
+nbk sync ~/Work https://files.example.org/work --once   until both sides are the same
+```
+
+The first time it asks who you are and for your password, and gets a key of its own. That key is in your list of devices, where you can cut it off, and in a file that only you can read. The password is kept nowhere. A script puts a key from the account's page in `NBK_KEY`. An address without encryption is refused, unless the server is in the same house.
+
 ### In a browser and on a phone
 
 The screens are React and Vite everywhere. In a browser that is the web app. On phones and the desktop, the same screens run inside small apps built with Tauri, one for everything and one per job, with our Rust and SQLite in each. [APPS.md](APPS.md) says how, and what was tried.
@@ -1066,7 +1075,7 @@ crates/
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
   nbk-server      Doors. HTTP and signing in exist.
-  nbk-cli         The nbk program. `nbk serve` exists.
+  nbk-cli         The nbk program. `nbk serve` and `nbk sync` exist.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/

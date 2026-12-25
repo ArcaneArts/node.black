@@ -24,24 +24,27 @@ nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-notes = { path = "../../drivers/notes" }
+nbk-remote.workspace = true
 nbk-repository = { path = "../../drivers/repository" }
 nbk-search.workspace = true
 nbk-server.workspace = true
 nbk-store.workspace = true
+nbk-sync.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
+percent-encoding = "2.3"
+serde.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal"] }
 url = "2"
 
 [target.'cfg(unix)'.dependencies]
-rustix.workspace = true
+rustix = { workspace = true, features = ["stdio", "system", "termios"] }
 
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
-nbk-remote.workspace = true
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
-serde_json.workspace = true
 tempfile.workspace = true
 tokio-tungstenite = "0.29.0"
 ureq = { version = "3.6.0", default-features = false, features = ["json"] }

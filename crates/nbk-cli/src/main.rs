@@ -6,6 +6,7 @@ mod drivers;
 mod keep;
 mod limits;
 mod serve;
+mod sync;
 
 use clap::{Parser, Subcommand};
 use std::process::ExitCode;
@@ -26,6 +27,9 @@ enum What {
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
+    /// Keeps a folder on this computer in step with one on a server, both ways, for
+    /// as long as it runs.
+    Sync(sync::Sync),
 }
 
 fn main() -> ExitCode {
@@ -35,6 +39,7 @@ fn main() -> ExitCode {
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
+        What::Sync(sync) => sync.run(),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,

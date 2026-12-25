@@ -290,6 +290,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
+- `nbk sync` signs in with a password or a key. Who only has a passkey makes a key on the page of their account.
+- On Windows, `nbk sync` cannot hide what somebody types, so it takes the password only from `NBK_PASSWORD`.
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.

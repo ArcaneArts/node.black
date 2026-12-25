@@ -2,11 +2,12 @@
 //!
 //! [`Remote`] is the [`Server`] that a [`Device`](nbk_sync::Device) needs. It
 //! speaks what `docs/DESIGN.md` describes under "Over HTTP", and nothing more: it
-//! does not sign in, keep keys or look for addresses. Whoever has an app does
-//! that, and brings the client and the runtime along, so there is only one of
-//! each.
+//! does not keep keys or look for addresses. Whoever has an app does that, and
+//! brings the client and the runtime along, so there is only one of each.
+//! [`sign_in`] gets a key for a program that has no pages to sign in with.
 
 mod contents;
+mod sign_in;
 mod uploads;
 
 use contents::Arriving;
@@ -21,6 +22,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Handle;
 use uploads::Uploads;
+
+pub use sign_in::sign_in;
 pub use url::Url;
 
 /// How much of something large is sent in one request. If the connection ends,

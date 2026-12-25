@@ -37,6 +37,8 @@ pub enum Line {
     Online(bool),
     /// What is left, and what is moving, as one short text.
     Progress(String),
+    /// What cannot be kept in step, whenever that is different.
+    Problems(Vec<crate::Problem>),
     /// Something people should know.
     Note(crate::Note),
     /// Something did not work, and is tried again.
@@ -116,6 +118,10 @@ fn follow(
         };
         if last.as_ref().is_none_or(|last| last.state != now.state) {
             say(Line::Folder(Box::new(now.clone())));
+        }
+        let before = last.as_ref().map_or(&[][..], |last| &last.problems);
+        if now.problems != before {
+            say(Line::Problems(now.problems.clone()));
         }
         if let (FolderState::Asks { .. }, Some(decision)) = (&now.state, what.decide) {
             device.decide(folder, decision)?;
