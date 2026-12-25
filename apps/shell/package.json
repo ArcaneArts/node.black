@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
+    "@node-black/applet-web": "workspace:*",
     "@node-black/client": "workspace:*",
     "@node-black/editor": "workspace:*",
     "@node-black/ui": "workspace:*",
