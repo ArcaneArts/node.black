@@ -88,7 +88,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
 | `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
-| `useKinds()` | The icon, the name and the manifest of any node |
+| `useKinds()` | The icon, the name and the manifest of any node. `viewerOf(name)` is what a driver draws for a file with that name, from `files` in its `driver()`. |
 | `callAction(…)` | Runs an action from a manifest, and asks for its input first |
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |

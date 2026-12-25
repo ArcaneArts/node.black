@@ -7,7 +7,7 @@ import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
-import type { AddressOf, AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
+import type { AddressOf, AppWeb, DriverWeb, FileBody, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
 
 interface Setup {
@@ -65,6 +65,8 @@ export interface Kinds {
   /** The app that shows this kind. */
   appOf: (kind: string) => AppWeb | undefined;
   apps: readonly AppWeb[];
+  /** What a driver draws for a file with this name, in place of a preview. */
+  viewerOf: (name: string) => ComponentType<FileBody> | undefined;
 }
 
 const ENDINGS: Readonly<Record<string, string>> = {
@@ -82,12 +84,17 @@ export function useKinds(): Kinds {
     const kinds = new Map((manifests ?? []).flatMap((one) => one.kinds.map((kind) => [kind.id, kind] as const)));
     const webs = new Map(drivers.flatMap((one) => Object.entries(one.kinds)));
     const apps = drivers.flatMap((one) => one.apps ?? []);
+    const files = new Map(drivers.flatMap((one) => Object.entries(one.files ?? {})).flatMap(([endings, body]) => endings.split(' ').map((ending) => [ending, body] as const)));
     const kind = (id: string) => kinds.get(id);
     const addressOf = (node: Entry): AddressOf => ({ rev, below } = {}) => client.wire.address({ ref: below ? `${node.ref}/${below}` : node.ref, rev });
     return {
       kind,
       apps,
       web: (id) => webs.get(id),
+      viewerOf: (name) => {
+        const body = files.get(endingOf(name));
+        return body && load(body);
+      },
       shut: (node) => node.level === null && !webs.get(node.kind)?.open,
       nameOf: (node) => {
         const said = kind(node.kind)?.name ?? node.kind;
