@@ -13,6 +13,7 @@ pub fn all(formats: &Apart) -> Vec<Arc<dyn Driver>> {
         Arc::new(nbk_files::Files),
         Arc::new(nbk_users::Users),
         Arc::new(Mail::new(Reader::Apart(formats.clone()))),
+        Arc::new(nbk_chat::Chat),
         Arc::new(nbk_example_calendar::Calendars),
         Arc::new(nbk_example_note::Notes),
     ]

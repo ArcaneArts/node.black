@@ -17,7 +17,9 @@ struct Server {
 fn command(folder: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
-    command.args(["--person", "Sam Reed", "--folder"]).arg(folder);
+    command
+        .args(["--person", "Sam Reed", "--folder"])
+        .arg(folder);
     command.stdin(Stdio::null()).stdout(Stdio::piped());
     command.stderr(Stdio::piped());
     command
@@ -125,7 +127,10 @@ fn everything_there_is_works_together_and_survives_being_killed() {
     let mut server = Server::start(folder.path());
     let key = server.let_sam_in();
     let me = server.ok("/v1/me", &key, json!({}));
-    assert_eq!((&me["level"], &me["top"]["name"]), (&json!("admin"), &json!("Tidewater")));
+    assert_eq!(
+        (&me["level"], &me["top"]["name"]),
+        (&json!("admin"), &json!("Tidewater"))
+    );
 
     // One of every kind that somebody can make.
     let kinds = server.ok("/v1/kinds", &key, json!({}));
@@ -146,7 +151,8 @@ fn everything_there_is_works_together_and_survives_being_killed() {
     let new = json!({"in": "/my folder", "name": "plan.md", "text": "# Plan\n"});
     server.ok("/v1/create", &key, new);
     // A record, through an action of a driver.
-    let event = json!({"title": "Launch", "start": 1_800_000_000_000_i64, "end": 1_800_003_600_000_i64});
+    let event =
+        json!({"title": "Launch", "start": 1_800_000_000_000_i64, "end": 1_800_003_600_000_i64});
     let add = json!({"ref": "/my example_calendar", "action": "add", "input": event});
     server.ok("/v1/call", &key, add);
     // A mail, which `nbk` starts itself again to read.
@@ -163,7 +169,10 @@ fn everything_there_is_works_together_and_survives_being_killed() {
         assert_eq!(events["items"][0]["fields"]["title"], "Launch", "{events}");
         let query = json!({"ref": "/my inbox", "query": {"kind": "message", "limit": 9}});
         let mails = server.ok("/v1/query", &key, query);
-        assert_eq!(mails["items"][0]["fields"]["subject"], "The boathouse", "{mails}");
+        assert_eq!(
+            mails["items"][0]["fields"]["subject"], "The boathouse",
+            "{mails}"
+        );
         let all = server.ok("/v1/list", &key, json!({"ref": "/"}));
         // The kinds, and the folder with everybody.
         assert_eq!(all["items"].as_array().unwrap().len(), kinds.len() + 1);
@@ -184,7 +193,11 @@ fn until_somebody_is_in_every_start_prints_a_link() {
     let first = Server::start(folder.path()).code();
     let mut server = Server::start(folder.path());
     let old = json!({"code": first, "password": "a long sentence", "app": "A test"});
-    assert_eq!(server.post("/auth/accept", "", &old).0, 404, "only the last one works");
+    assert_eq!(
+        server.post("/auth/accept", "", &old).0,
+        404,
+        "only the last one works"
+    );
     server.let_sam_in();
 }
 
@@ -201,13 +214,21 @@ fn what_is_wrong_is_said_in_words() {
     };
     // The folder belongs to the one that runs.
     let said = fails(&mut command(folder.path()));
-    assert!(said.contains(&folder.path().display().to_string()), "{said}");
+    assert!(
+        said.contains(&folder.path().display().to_string()),
+        "{said}"
+    );
     // So does its port, and then nothing is made.
     let other = tempfile::tempdir().unwrap();
     let new = other.path().join("new");
     let port = server.address.rsplit(':').next().unwrap();
     let mut taken = Command::new(env!("CARGO_BIN_EXE_nbk"));
-    taken.args(["serve", "--listen", &format!("127.0.0.1:{port}"), "--folder"]);
+    taken.args([
+        "serve",
+        "--listen",
+        &format!("127.0.0.1:{port}"),
+        "--folder",
+    ]);
     let said = fails(taken.arg(&new));
     assert!(said.contains("cannot listen"), "{said}");
     assert!(!new.exists());
