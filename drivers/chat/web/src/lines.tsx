@@ -35,7 +35,7 @@ export function useLines(ref: string, { said, signs, outs }: { said: readonly Sa
   };
   return useMemo(() => [
     ...said.map((one): Line => ({
-      id: one.id, who: one.from, at: one.at, said: one,
+      id: one.id, who: one.from, through: one.through, at: one.at, said: one,
       body: one.gone ? <Text quiet>This message was deleted.</Text> : one.text,
       edited: one.edited && !one.gone, loud: callsFor(one, me), answers: quote(one.answers), reactions: one.gone ? undefined : signs.get(one.id),
       replies: !inThread && one.replies > 0 ? { count: one.replies, who: one.people.filter((id) => id !== one.from).slice(0, 3), last: one.lastAt ?? one.at } : undefined,

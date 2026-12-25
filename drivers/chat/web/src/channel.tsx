@@ -2,7 +2,7 @@
 
 import { go, type KindScreen, NodeScreen, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
-import { type Acts, acts, Compose, type ComposeHandle, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
+import { type Acts, acts, Compose, type ComposeHandle, Loading, NotHere, Nothing, type Panel, Screen, Thread, type ThreadHandle, useWidth, WithFoot } from '@node-black/ui';
 import { ArrowUpToLine, Info, MessageSquare } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
@@ -48,7 +48,7 @@ function Alone({ node, root, at }: { node: Entry; root: string; at: string | und
 
 function Beside({ node, root, at }: { node: Entry; root: string; at: string | undefined }) {
   const { talk, bar } = useThreadPage(node, root, at);
-  return <>{talk}{bar}</>;
+  return <WithFoot foot={bar}>{talk}</WithFoot>;
 }
 
 function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnType<typeof useWanted>; thread: string | undefined; threadAt: string | undefined }) {

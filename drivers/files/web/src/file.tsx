@@ -1,7 +1,7 @@
 // The page of a file: its contents, what people said about them, and every
 // version there was.
 
-import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
+import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Thread, useAsk, useClient, useGoing, useInside, useList } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
@@ -70,7 +70,7 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
     setTimeout(() => composer.current?.focus(), 60);
   };
   const talks = threads.flatMap(({ one, place: where }) => {
-    const [first, ...rest] = one.remarks.map((each) => ({ id: each.id, who: each.who.user?.id ?? '', at: each.at, text: each.text }));
+    const [first, ...rest] = one.remarks.map(remarkOf);
     const older = where && 'x' in where && versionOf(one) < last ? versions[versionOf(one)] : undefined;
     return first ? [{ id: one.id, remarks: [first, ...rest] as const, quote: where && 'quote' in where ? where.quote : undefined, note: older && `On the version from ${day(older.at)}` }] : [];
   });

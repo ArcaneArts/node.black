@@ -1,8 +1,8 @@
 // The frame around any node: its path, who has it, what can be done, comments,
 // and what to show when it cannot be opened. A driver fills the middle.
 
-import { type Entry, type Part, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
-import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
+import { type Entry, type Part, refInto, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
@@ -43,7 +43,7 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
-    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at })),
+    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', through: one.who.through?.name, did: one.said.map(said).join(', '), at: one.at })),
   ], [items, here]);
   return <Feed happened={happened} {...(most !== undefined && { most })} />;
 }
@@ -66,11 +66,14 @@ export function KeepHere({ node }: { node: Entry }) {
   return <Keep sync={sync} onKeep={(always) => device.keep?.(node.ref, always ? 'always' : 'here')} />;
 }
 
+/** What somebody said, as `Comments` shows it. */
+export const remarkOf = ({ id, who, at, text }: Thread['remarks'][number]): Remark => ({ id, who: who.user?.id ?? '', through: who.through?.name, at, text });
+
 /** The conversations about a node, or about one thing in it. */
 export function useTalks(ref: string): readonly Talk[] {
   const { items } = useList('comments', { ref });
   return useMemo(() => items.flatMap((one): Talk[] => {
-    const [first, ...rest] = one.remarks.map((each) => ({ id: each.id, who: each.who.user?.id ?? '', at: each.at, text: each.text }));
+    const [first, ...rest] = one.remarks.map(remarkOf);
     const place = one.place as { quote?: unknown } | null;
     return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined }] : [];
   }), [items]);
