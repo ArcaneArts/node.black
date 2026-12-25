@@ -1,6 +1,7 @@
 //! Starts `nbk demo` like somebody who wants to try it, and signs in with what
 //! it prints.
 
+mod automations;
 mod day;
 mod git;
 

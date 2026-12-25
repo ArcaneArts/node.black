@@ -1,11 +1,19 @@
 //! Two things nobody at Tidewater does by hand any more.
 
+use crate::Size;
 use crate::script::Script;
 use nbk_driver::json;
 
+/// Whether everything they work with is there. A tiny Tidewater has neither the
+/// channels nor the list of bugs.
+fn can(s: &Script) -> bool {
+    let needed = ["automation", "table", "channel"];
+    s.size != Size::Tiny && needed.iter().all(|kind| s.has(kind))
+}
+
 /// Every working day at nine, the launch channel hears what is late.
 pub fn write(s: &mut Script) {
-    if !["table", "channel"].iter().all(|kind| s.has(kind)) {
+    if !can(s) {
         return;
     }
     let at = s.at(-3, 11, 20);
@@ -35,10 +43,7 @@ pub fn write(s: &mut Script) {
 /// Sam runs the folder it is in and cannot open the inbox. So Sam can change this
 /// one, and cannot turn it on.
 pub fn letters(s: &mut Script) {
-    if !["automation", "table", "channel"]
-        .iter()
-        .all(|kind| s.has(kind))
-    {
+    if !can(s) {
         return;
     }
     let at = s.at(-5, 10, 5);
