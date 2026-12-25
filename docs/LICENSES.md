@@ -30,10 +30,10 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
-| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, and finding mentions in a message |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, and links, tags and boxes to tick in a note |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
-| [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server |
+| [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, how many files the server may open, stopping a program, and the pipes a push is decided through |
 | [rustls](https://github.com/rustls/rustls), with [aws-lc](https://github.com/aws/aws-lc-rs) inside and the certificates of [webpki-roots](https://github.com/rustls/webpki-roots) | MIT, Apache-2.0 or ISC. aws-lc also BSD-3-Clause, the certificates CDLA-Permissive-2.0 | TLS from a device to its server, the same on every system |

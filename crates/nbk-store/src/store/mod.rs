@@ -520,6 +520,17 @@ impl Storage for Store {
             .read(|conn| central::all_children(conn, node, after, limit))
     }
 
+    fn ids_in(
+        &self,
+        node: &str,
+        kinds: &[&str],
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<String>> {
+        self.central
+            .read(|conn| central::ids_in(conn, node, kinds, after, limit))
+    }
+
     fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
         self.central
             .read(|conn| central::trashed(conn, before, limit))
@@ -596,6 +607,12 @@ impl Storage for Store {
     }
 
     fn point(&self, from: &str, to: Vec<String>) -> Result<()> {
+        // Texts are read again after every change, and few of them point somewhere
+        // else then. Most point nowhere.
+        let points = |conn: &_| central::points_there(conn, from, Found::Text, &to);
+        if self.central.read(points)? {
+            return Ok(());
+        }
         let from = from.to_owned();
         self.central
             .write(move |conn| central::point(conn, &from, Found::Text, &to))

@@ -163,6 +163,9 @@ importers:
       '@node-black/mail-web':
         specifier: workspace:*
         version: link:../../drivers/mail/web
+      '@node-black/notes-web':
+        specifier: workspace:*
+        version: link:../../drivers/notes/web
       '@node-black/table-web':
         specifier: workspace:*
         version: link:../../drivers/table/web
@@ -339,6 +342,40 @@ importers:
       '@node-black/client':
         specifier: workspace:*
         version: link:../../../packages/client
+      '@node-black/ui':
+        specifier: workspace:*
+        version: link:../../../packages/ui
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.96.0(@types/react@19.3.4)(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.4
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite:
+        specifier: 'catalog:'
+        version: 8.4.5(@types/node@26.6.12)
+
+  drivers/notes/web:
+    dependencies:
+      '@node-black/app':
+        specifier: workspace:*
+        version: link:../../../packages/app
+      '@node-black/client':
+        specifier: workspace:*
+        version: link:../../../packages/client
+      '@node-black/editor':
+        specifier: workspace:*
+        version: link:../../../packages/editor
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
