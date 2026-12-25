@@ -1218,6 +1218,19 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "clock",
+              "name": "Hours on their clock",
+              "holds": {
+                "one_of": [
+                  "12",
+                  "24"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "undo": "automatic",
@@ -1410,6 +1423,19 @@
               "id": "zone",
               "name": "Time zone",
               "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "clock",
+              "name": "Hours on their clock",
+              "holds": {
+                "one_of": [
+                  "12",
+                  "24"
+                ]
+              },
               "required": false,
               "indexed": false,
               "worked_out": false
