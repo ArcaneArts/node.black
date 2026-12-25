@@ -31,6 +31,7 @@ export const NOTES: Check[] = [
       await page.getByRole('tab', { name: 'Journal' }).click();
       await row(page, 'Thursday 24 December').click();
       await text(page).getByText('Ice on the jetty').waitFor();
+      await title(page, 'Thursday 24 December');
       same(await page.locator('[role=row] b').allInnerTexts().then((all) => all.slice(0, 3)), ['Thursday 24 December', 'Wednesday 23 December', 'Monday 30 November'], 'the journal');
     },
   },
@@ -54,6 +55,8 @@ export const NOTES: Check[] = [
       await page.waitForURL(/\?new$/);
       await page.locator('.cm-content:focus').waitFor();
       const ref = `node:${here(page)}`;
+      // Whatever can be done to the text is there from the start.
+      await page.getByRole('toolbar', { name: 'Formatting' }).waitFor();
       await page.keyboard.type('Lamps: which, where?');
       await page.keyboard.press('Enter');
       await page.keyboard.type('Two on the jetty.');
@@ -202,6 +205,8 @@ export const NOTES: Check[] = [
     async run(page) {
       await run(page, 'write', { ref: 'node:ropes', text: '# Ropes\n\nSee [the brief](node:brief) and ![the harbor](node:hero).\n\n<script>alert(1)</script>\n\n| a | b |\n| - | - |\n| 1 | 2 |\n' });
       await text(page).getByText('See the brief').waitFor();
+      // A picture is the picture, and no card with its name.
+      await page.waitForFunction(() => (document.querySelector<HTMLImageElement>('.ed-picture img')?.clientWidth ?? 0) > 200);
       await page.locator('.nb-bar').getByRole('button', { name: 'More' }).last().click();
       const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Save as a web page' }).click()]);
       same(file.suggestedFilename(), 'Ropes and what they cost.html', 'the name of the file');
@@ -225,6 +230,18 @@ export const NOTES: Check[] = [
       await page.getByRole('option', { name: /^Winter storage/ }).first().click();
       await title(page, 'Winter storage');
       await row(page, 'Ropes and what they cost').waitFor();
+    },
+  },
+  {
+    name: 'notes: a new one from the icon of the app', at: '/apps/notes?new', on: phone,
+    async run(page) {
+      await page.locator('.cm-content:focus').waitFor();
+      await page.keyboard.type('From the icon');
+      await until(page, 'it was not saved', async () => (await byName(page, 'From the icon.md')) !== undefined);
+      // Back leads to the list, and does not make another.
+      await page.goBack();
+      await row(page, 'From the icon').waitFor();
+      same(await page.locator('[role=row] b', { hasText: /new note|From the icon/i }).count(), 1, 'new notes');
     },
   },
   {

@@ -133,6 +133,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
             editor.current = one;
             setReady(one !== null);
             if (!one) return onEditor(null);
+            // In something new the cursor is there from the start.
+            if (can && one.view.hasFocus) onEditor(one);
             onText?.(one.text, false);
             if (!alone || !owed.current) return;
             owed.current = false;
