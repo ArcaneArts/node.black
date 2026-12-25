@@ -962,7 +962,11 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 13] = [
+    let tests: [(&'static str, fn()); 14] = [
+        (
+            "lets two things have one name after a refusal",
+            a_name_that_comes_back_is_there_once,
+        ),
         (
             "makes something in a folder that is gone",
             what_was_moved_to_a_folder_that_is_gone_gets_a_place,
@@ -1051,6 +1055,38 @@ fn what_could_not_be_moved_out_is_not_thrown_away() {
         assert_eq!(desk.names(who, &from), ["plan.md"]);
         assert_eq!(desk.names(who, &to), Vec::<String>::new());
     }
+}
+
+/// Dana gives a folder and a file other names and makes new ones with the old names.
+/// The server refuses, because Dana may only read there by now, so the old ones are
+/// back under their names.
+#[test]
+fn a_name_that_comes_back_is_there_once() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    for (node, name) in [(&docs, "papers"), (&plan, "old plan.md")] {
+        let rename = op::Move {
+            r#ref: node.clone().into(),
+            to: None,
+            name: Some(name.into()),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(DANA, rename).unwrap();
+    }
+    let new = desk.folder(DANA, &id(TOP), "docs");
+    desk.file(DANA, &new, "a.md", "a");
+    desk.file(DANA, &id(TOP), "plan.md", "new");
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let names = desk.names(DANA, &id(TOP));
+    assert_eq!(names, ["docs", "plan (from Dana's PC).md", "plan.md"]);
+    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "one");
+    assert_eq!(desk.text(DANA, "/docs/a.md").unwrap(), "a");
 }
 
 /// Dana makes a file on a train and moves it to another folder. By the time it goes
