@@ -106,7 +106,7 @@ Anything saved, such as a share link or an embed, stores a ref.
 
 A ref can also point at a record, as `node:k29x#event/ev1`. Spaces and other characters that could end a word are written as in a web address, so a ref can be found in the middle of a text.
 
-**Names.** Two names in one folder cannot differ only by letter case, or by how an accent is written, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
+**Names.** Two names in one folder cannot differ only by letter case, by how an accent is written, or like `straße` and `STRASSE`, because a Mac would take them for one file and lose one. A name has at most 255 bytes, which is what every computer can keep, and no invisible characters.
 
 Every node has exactly one parent. To show it in a second place, create a link node. The target decides who has access.
 

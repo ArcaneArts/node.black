@@ -289,6 +289,8 @@ CREATE INDEX wakes_by_runner ON wakes (node, runner, user, through, number);
 CREATE INDEX changes_of_place ON changes (node, number) WHERE what = 'place';
 ",
         ),
+        // The keys know more names that are one file on some computers.
+        Step::Code(give_names_their_keys),
     ],
 };
 
