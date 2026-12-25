@@ -159,7 +159,7 @@ fn only_a_key_that_works_lets_git_in() {
     };
     let refused = no(folder, &["ls-remote", &at(&password, there)]);
     assert!(
-        refused.contains("Your own password does not work here"),
+        refused.contains("Nothing else works here"),
         "{refused}"
     );
     assert!(refused.contains("Authentication failed"), "{refused}");
