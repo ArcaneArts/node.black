@@ -607,7 +607,13 @@ async fn answer(
     say: &ChannelWriteHalf<Msg>,
 ) -> std::result::Result<(), String> {
     let Some(command) = command else {
-        return Err("this key works. There is no shell here, only repositories.".into());
+        // Whose it is, so that people notice if theirs is on the account of somebody
+        // else.
+        let user = door.accounts.account(who.user.as_str()).await;
+        let name = user.map_err(|e| e.to_string())?.name;
+        return Err(format!(
+            "this key works, for {name}. There is no shell here, only repositories."
+        ));
     };
     let (name, path) = parse(&command).ok_or("there is no such command here")?;
     let at = place(&path).ok_or_else(|| explain(&nothing(), &path))?;

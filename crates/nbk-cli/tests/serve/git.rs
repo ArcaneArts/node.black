@@ -243,7 +243,7 @@ fn a_key_has_limits_and_can_be_cut_off() {
     // Nothing else can be done with it.
     refused(
         mine.ssh_with("key", &["-T"], &[]),
-        "this key works. There is no shell here",
+        "this key works, for Sam Reed. There is no shell here",
     );
     refused(
         mine.ssh_with("key", &["-T"], &["sh"]),

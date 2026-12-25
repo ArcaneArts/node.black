@@ -48,7 +48,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
-| [russh](https://github.com/warp-tech/russh), with [ring](https://github.com/briansmith/ring) | Apache-2.0, and ISC | Being an SSH server |
+| [russh](https://github.com/warp-tech/russh), with aws-lc | Apache-2.0, and as below | Being an SSH server |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, how many files the server may open, stopping a program, the pipes a push is decided through, and letting two files change places in one step |
 | [rustls](https://github.com/rustls/rustls), with [aws-lc](https://github.com/aws/aws-lc-rs) inside and the certificates of [webpki-roots](https://github.com/rustls/webpki-roots) | MIT, Apache-2.0 or ISC. aws-lc also BSD-3-Clause, the certificates CDLA-Permissive-2.0 | TLS from a device to its server, the same on every system, and from there to others |
 | [tokio-rustls](https://github.com/rustls/tokio-rustls), [rustls-native-certs](https://github.com/rustls/rustls-native-certs) | MIT or Apache-2.0, and ISC | TLS to other servers, with the authorities the computer trusts |

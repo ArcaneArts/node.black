@@ -429,7 +429,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
 - Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
 - Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
-- Connections over SSH are not counted with those of the web. At most 200 that have not signed in are open at once, and 10 from one network.
+- `ssh git@host -p 4722` says whose account a key is on, so somebody can check that.
+- The library for SSH is `russh` 0.66.1, because 0.67.1 is younger than two weeks. From 5 January 2027 it can be updated. What 0.67.1 closes for servers is closed in `ssh.rs` as well, but for one thing: somebody who has signed in can make the server hold up to about half a gigabyte for one connection, by opening channels while both sides agree on new keys.
+- Whether a key is on some account here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
+- Something that is closed takes about 15 microseconds longer to say no than something that is not there, in every operation. That was measured on one computer, where it varies by 450.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.

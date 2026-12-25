@@ -343,6 +343,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A203 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
 | A204 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
 | A205 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
+| A206 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
+| A207 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
 
 ## Open questions
 

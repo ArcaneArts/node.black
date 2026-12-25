@@ -488,7 +488,11 @@ There are no passwords. Somebody comes in with a passkey, with the code of an au
 - The public half is no secret. It never lets anybody in by itself, only the proof that somebody has the other half.
 - There is no shell, no files and no forwarding. A command is the name of a protocol and the path of a node: `git clone ssh://git@example.org:4722/team/code`.
 - Something you cannot open and something that is not there give the same answer.
-- The server makes its own key the first time and shows the fingerprint at every start.
+- The server makes its own key the first time. It shows the fingerprint at every start, and to everybody who is signed in, where they copy the address: `me` has it as well. So whoever connects for the first time can compare.
+- It is one more door to the same rooms. A push over SSH and one over HTTPS go through the same checks, and what somebody may do is asked again right before a branch moves. Whoever is cut off in the middle of a push changes nothing.
+- Such a key is never a way in for an AI. That is MCP.
+- **Strangers get little.** Somebody who has not signed in gets 30 seconds and may send 64 KB. They count in the same crowd as everybody on the web, with 10 from one network. SSH has two threads of its own, so whatever happens there does not slow down anything else. Whoever is signed in and runs nothing for ten minutes is let go.
+- Only current algorithms: ML-KEM or X25519 to agree on a key, Ed25519 for the server, AES or ChaCha20, and no SHA-1.
 
 **The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
