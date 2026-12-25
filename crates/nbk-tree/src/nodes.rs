@@ -290,13 +290,31 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        let found = self.storage.children(at.place.id.as_str(), after, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let full = found.len() == limit;
-        let next = found.last().filter(|_| full).map(|last| last.name.clone());
-        let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-        let items = found.iter().map(entry).collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        // What is in the trash is there only for whoever can put it back. In a folder
+        // that is not, whoever opens it sees that there is something else.
+        let thrown = at.place.in_trash().is_some();
+        let (mut items, mut after) = (Vec::new(), ask.after.clone());
+        loop {
+            let found = self
+                .storage
+                .children(at.place.id.as_str(), after.as_deref(), limit);
+            let found = found.map_err(|e| self.wrong(e))?;
+            for stored in &found {
+                let place = self.place_of(stored)?;
+                if thrown && !me.sees(&place) {
+                    continue;
+                }
+                items.push(self.entry(me, &place, stored));
+                if items.len() == limit {
+                    let next = Some(stored.name.clone());
+                    return Ok(Page { items, next });
+                }
+            }
+            if found.len() < limit {
+                return Ok(Page { items, next: None });
+            }
+            after = found.last().map(|last| last.name.clone());
+        }
     }
 
     /// An error unless nothing ever had this ID. What was deleted keeps its own,

@@ -224,6 +224,8 @@ async fn what_is_in_the_trash_is_not_told_to_whoever_runs_the_folder_around_it()
     let work = json!({ "ref": "/work" });
     ground.ok(&ground.dana, "trash", work).await;
     assert_eq!(ground.level(&sam, &inner).await.as_deref(), Some("admin"));
+    let list = ground.ok(&sam, "list", json!({ "ref": inner })).await;
+    assert!(!list.to_string().contains("zebra"), "{list}");
 
     // Sam comes back after a while.
     let mut late = watch(&ground, &sam, json!({ "on": [], "after": 0 }))

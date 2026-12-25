@@ -748,6 +748,7 @@ impl Inner {
             zone: me.zone(),
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
+            by_itself: me.is_errand(),
             level,
         }
     }

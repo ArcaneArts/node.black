@@ -51,6 +51,9 @@ pub struct Caller {
     pub through: Option<String>,
     /// Whether an AI is doing this, on somebody's account or on its own.
     pub ai: bool,
+    /// Whether a node does this for them, such as an automation. Nobody has seen
+    /// what it does, so what reaches people outside waits for somebody who has.
+    pub by_itself: bool,
     /// Their level on this node.
     pub level: Level,
 }
@@ -65,6 +68,7 @@ impl Caller {
             zone: "UTC".into(),
             through: None,
             ai: false,
+            by_itself: false,
             level: Level::Write,
         }
     }

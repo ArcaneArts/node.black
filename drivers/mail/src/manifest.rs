@@ -576,6 +576,10 @@ pub(crate) fn manifest() -> Manifest {
                     "ai_later",
                     "{by} sends {subject} to {to} later, unless you stop it",
                 ),
+                NoticeDef::new(
+                    "held",
+                    "{by} wrote {subject} to {to}. It waits until somebody sends it",
+                ),
                 NoticeDef::new("failed", "{subject} did not go out: {problem}"),
                 NoticeDef::new("unknown", "It is not known whether {subject} went out"),
                 NoticeDef::new("stuck", "{address} is not working: {problem}"),
