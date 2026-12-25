@@ -275,7 +275,10 @@ async fn tables_show_what_is_going_on(stage: &Stage) {
     assert!(!rows("/launch/tasks", "Late").await.is_empty());
     assert!(rows("/launch/tasks", "Table").await.len() >= 12);
     let open = rows("/booking/bugs", "Open").await;
-    let titles: Vec<_> = open.iter().map(|row| row["title"].clone()).collect();
+    let titles: Vec<_> = open
+        .iter()
+        .map(|row| row["values"]["title"].clone())
+        .collect();
     assert!(open.len() >= 3, "{titles:?}");
     assert!(!titles.contains(&json!("Two people get the same boat")));
 }

@@ -1,6 +1,6 @@
 # The demo
 
-Status: `nbk demo` starts and is filled with people, access, files, chat, tables, comments and notices. Calendars and repositories are written, and appear as soon as `nbk` has their drivers. Mail follows. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
+Status: `nbk demo` starts and is filled with people, access, files, chat, calendars, tables, comments and notices. Repositories are written, and appear as soon as `nbk` has their driver. Mail follows. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
 
 ```sh
 nbk demo            # starts it, and keeps what you do there

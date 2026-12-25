@@ -39,6 +39,8 @@ pub fn write(s: &mut Script) {
         "table",
         json!({ "template": "bugs" }),
     );
+    // Jo finds most of them, and only reads the rest of that folder.
+    s.share(s.at(-28, 9, 42), "sam", BUGS, "jo", Level::Write);
     bugs(s);
     s.make(
         s.at(-43, 10, 0),
@@ -97,7 +99,7 @@ fn tasks(s: &mut Script) {
             &["mika"],
             2,
             "High",
-            json!({ "text": "Six shots, see the list. The evening one is missing.", "links": "{{ref /launch/shot list.md}}" }),
+            json!({ "text": "Six shots, see the list. The evening one is missing.", "links": ["{{ref /launch/shot list.md}}"] }),
             Some((-7, 8, "mika")),
             None,
         ),
@@ -145,7 +147,7 @@ fn tasks(s: &mut Script) {
             &["dana"],
             LAUNCH - 1,
             "Normal",
-            json!({ "links": "{{ref /launch/letter to the waiting list.md}}" }),
+            json!({ "links": ["{{ref /launch/letter to the waiting list.md}}"] }),
             Some((-2, 16, "dana")),
             None,
         ),
@@ -157,7 +159,7 @@ fn tasks(s: &mut Script) {
             &["ines"],
             -11,
             "High",
-            json!({ "links": "{{ref /launch/price list.csv}}" }),
+            json!({ "links": ["{{ref /launch/price list.csv}}"] }),
             None,
             Some((-11, 15, "ines")),
         ),
@@ -217,7 +219,7 @@ fn tasks(s: &mut Script) {
             &["jo", "mika"],
             4,
             "Normal",
-            json!({ "text": "I build a small one with it and write down where I get stuck.", "links": "{{ref /workshop/building manual.md}}" }),
+            json!({ "text": "I build a small one with it and write down where I get stuck.", "links": ["{{ref /workshop/building manual.md}}"] }),
             Some((-6, 9, "jo")),
             None,
         ),
@@ -253,7 +255,7 @@ fn tasks(s: &mut Script) {
             &["dana"],
             1,
             "Normal",
-            json!({ "text": "38 by my count, so 40. It could be ten more or fewer.", "links": "{{ref /launch/how many kits.ipynb}}" }),
+            json!({ "text": "38 by my count, so 40. It could be ten more or fewer.", "links": ["{{ref /launch/how many kits.ipynb}}"] }),
             None,
             None,
         ),
@@ -281,6 +283,15 @@ fn tasks(s: &mut Script) {
             .map(|who| format!("{{{{user {who}}}}}"))
             .collect();
         let mut input = task.more;
+        // Written down first, and linked once somebody works on it, because the
+        // file is often not there before.
+        let mut links = Value::Null;
+        if task.started.is_some() || task.done.is_some() {
+            links = input["links"].take();
+        }
+        if let Some(fields) = input.as_object_mut() {
+            fields.retain(|_, value| !value.is_null());
+        }
         input["title"] = task.title.into();
         input["who"] = who.into();
         input["due"] = format!("{{{{iso {}}}}}", task.due).into();
@@ -292,12 +303,11 @@ fn tasks(s: &mut Script) {
             let Some((days, hour, who)) = change else {
                 continue;
             };
-            let set = call(
-                TASKS,
-                "set",
-                json!(row(task.name)),
-                json!({ "status": status }),
-            );
+            let mut set = json!({ "status": status });
+            if !links.is_null() {
+                set["links"] = links.take();
+            }
+            let set = call(TASKS, "set", json!(row(task.name)), set);
             s.run(s.at(days, hour, 50), who, "call", set);
         }
     }
@@ -363,18 +373,22 @@ fn bugs(s: &mut Script) {
             "call",
             call(BUGS, "add", Value::Null, input),
         );
-        s.keep(&format!("row {name}"), "/reply/id");
+        s.keep(&format!("row bug {name}"), "/reply/id");
     }
     let fixed = json!({ "status": "Fixed" });
     s.run(
         s.at(-4, 11, 42),
         "sam",
         "call",
-        call(BUGS, "set", json!(row("same")), fixed),
+        call(BUGS, "set", json!(row("bug same")), fixed),
     );
 }
 
 fn outside(s: &mut Script) {
+    for tag in ["Wood", "Metal", "Office", "Press", "Neighbors", "Kit"] {
+        let add = call(OUTSIDE, "add_option", json!("tags"), json!({ "name": tag }));
+        s.run(s.at(-43, 10, 2), "ines", "call", add);
+    }
     let people = json!([
         { "title": "Birger", "organization": "Aldersund Timber", "role": "Knows every plank", "email": "orders@aldersund.example", "phone": "+00 555 0142", "tags": ["Wood"], "last_contact": "{{iso -1}}" },
         { "title": "Marit Kell", "organization": "Kell and Daughters", "role": "Runs the foundry", "email": "hello@kell.example", "phone": "+00 555 0119", "tags": ["Metal"], "last_contact": "{{iso -3}}" },
