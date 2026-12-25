@@ -1,7 +1,8 @@
 //! What each person opens, so that they find it sooner the next time.
 //!
-//! It counts how often, and half of that is gone after three weeks. It is only
-//! ever read for the person it is about.
+//! It counts how often, and half of that is gone after three weeks. It also knows
+//! when each was last, for the places somebody was at lately. It is only ever read
+//! for the person it is about.
 
 use crate::db::Result;
 use crate::feed::rest;
@@ -22,10 +23,10 @@ const MOST: usize = 500;
 #[derive(Default)]
 pub(crate) struct Used(Mutex<Vec<Opened>>);
 
-/// How much one person uses things, at one moment.
+/// How much one person uses things, at one moment, and when each was last.
 #[derive(Debug, Default)]
 pub(crate) struct Uses {
-    all: HashMap<(Num, String), f64>,
+    all: HashMap<(Num, String), (f64, Time)>,
 }
 
 /// Finds the number under which something is in the index, for one user.
@@ -38,7 +39,7 @@ fn faded(score: f64, last: Time, now: Time) -> f64 {
 /// Everything one opening counts for: the thing, and a little for the node that
 /// it is in.
 fn counts(it: &Opened) -> Vec<(String, f64)> {
-    let times = f64::from(it.times.max(1));
+    let times = f64::from(it.times);
     match &it.part {
         None => vec![(String::new(), times)],
         Some(part) => vec![(rest(&it.node, part), times), (String::new(), times * 0.3)],
@@ -100,8 +101,9 @@ impl Used {
         let mut rows = ask.query([user.as_str()])?;
         let mut out = Uses::default();
         while let Some(row) = rows.next()? {
-            let score = faded(row.get(2)?, row.get(3)?, now);
-            out.all.insert((row.get(0)?, row.get(1)?), score);
+            let last = row.get(3)?;
+            let score = faded(row.get(2)?, last, now);
+            out.all.insert((row.get(0)?, row.get(1)?), (score, last));
         }
         let new: Vec<Opened> = {
             let all = hold(&self.0);
@@ -110,7 +112,9 @@ impl Used {
         for it in new {
             for (part, count) in counts(&it) {
                 if let Some(num) = find(conn, &it.node, &part, user)? {
-                    *out.all.entry((num, part)).or_default() += faded(count, it.at, now);
+                    let (score, last) = out.all.entry((num, part)).or_default();
+                    *score += faded(count, it.at, now);
+                    *last = it.at.max(*last);
                 }
             }
         }
@@ -144,14 +148,27 @@ impl Uses {
         // Looking it up without making a new text is not worth the trouble.
         self.all
             .get(&(num, part.to_owned()))
-            .copied()
-            .unwrap_or(0.0)
+            .map_or(0.0, |(score, _)| *score)
+    }
+
+    /// When a node, or something in it, was last opened. `None` if it never was.
+    pub fn last(&self, num: Num) -> Option<Time> {
+        self.all.get(&(num, String::new())).map(|(_, last)| *last)
+    }
+
+    /// The nodes, last opened first.
+    pub fn lately(&self, count: usize) -> Vec<Num> {
+        let all = self.all.iter().filter(|((_, part), _)| part.is_empty());
+        let mut all: Vec<_> = all.map(|((num, _), (_, last))| (*last, *num)).collect();
+        all.sort_by(|a, b| b.cmp(a));
+        all.truncate(count);
+        all.into_iter().map(|(_, num)| num).collect()
     }
 
     /// Everything, most used first.
     pub fn most(&self, count: usize) -> Vec<(Num, &str)> {
         let mut all: Vec<_> = self.all.iter().collect();
-        all.sort_by(|a, b| b.1.total_cmp(a.1).then_with(|| a.0.cmp(b.0)));
+        all.sort_by(|a, b| b.1.0.total_cmp(&a.1.0).then_with(|| a.0.cmp(b.0)));
         all.truncate(count);
         all.into_iter()
             .map(|((num, part), _)| (*num, part.as_str()))

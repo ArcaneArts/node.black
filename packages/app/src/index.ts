@@ -4,6 +4,7 @@
 export { App, type AppProps } from './app.tsx';
 export { type AddressOf, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody } from './driver.ts';
 export { OwnColors } from './colors.tsx';
+export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { backStill, go, isBehind, replace, type Route, toApp, toPath, toRef, toSearch, useRoute, withQuery } from './route.ts';
 export { endingOf, type Kinds, type Links, type ShareTo, type Tells, useAddress, useDevice, useEverywhere, useHome, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';

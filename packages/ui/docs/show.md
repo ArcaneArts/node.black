@@ -42,7 +42,7 @@ Things in lanes that are moved from one to the next, such as tasks by status. Dr
 
 ## List
 
-A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). For columns or thousands of rows use `Browse`.
+A handful of rows, each with a name and at most one more line. In a panel, a page or a dialog. A row can go somewhere (`to`), do something (`onOpen`), show more (`unfold`), or have a menu (`acts`). What is unfolded can be a `List` again, however deep, and a row with nothing in it is a `leaf`. For columns or thousands of rows use `Browse`.
 
 ```tsx
 <List

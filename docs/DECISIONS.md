@@ -289,6 +289,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A144 | Signing in and opening an invitation have no colors of the organization, for the reason in A64. |
 | A145 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
 | A146 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
+| A147 | A folder that somebody only came through on the way to something in it is not in Recent. One they went back to is. |
+| A148 | Direct messages count as places, like channels. Accounts do not. |
+| A149 | Whoever can open a place may see that it was given to somebody. The Share window of that place says the same. |
+| A150 | Pinned and Recent are in the sidebar of the main app only, and not in an app for one job. |
 
 ## Open questions
 

@@ -137,6 +137,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "ref": list, "user": "lee" }),
         ),
         ("shared", Anybody, json!({})),
+        ("given", Anybody, json!({})),
         ("me", Anybody, json!({})),
         ("users", Anybody, json!({})),
         (
@@ -207,6 +208,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("here", Read, at.clone()),
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),
+        ("visit", Read, at.clone()),
         ("signal", Write, json!({ "ref": list, "message": "typing" })),
         ("calls", Anybody, json!({})),
         // Starting one needs more. That has a test of its own.

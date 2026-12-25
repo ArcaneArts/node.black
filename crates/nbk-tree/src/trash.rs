@@ -293,4 +293,35 @@ impl Inner {
         found.sort_by(|a, b| a.0.cmp(&b.0));
         Ok(crate::page(found, ask.after.as_deref(), ask.limit))
     }
+    /// What somebody was given, and where. Whoever can open a place can see there who
+    /// else can, so this says nothing they could not look up.
+    pub fn given(&self, me: &Me, ask: &op::Given) -> Result<Page<Given>> {
+        let user = match &ask.user {
+            Some(user) => self.person(user)?.id.clone(),
+            None => me.id().clone(),
+        };
+        let shared = self.storage.shared_with(user.as_str());
+        let mut found = Vec::new();
+        for (id, share) in shared.map_err(|e| self.wrong(e))? {
+            let (place, stored) = self.place(&stored::id(&id)?)?;
+            let over = share.until.is_some_and(|end| end <= me.now);
+            let gone = place.in_trash().is_some();
+            if over || gone || self.is_tucked(&stored) || me.level(&place).is_none() {
+                continue;
+            }
+            let entry = self.entry(me, &place, &stored);
+            // By its way from the top, so that what is in a place comes after it.
+            let way = entry.above.iter().map(|up| name_key(&up.name));
+            let mut key: Vec<_> = way.collect();
+            key.push(name_key(&entry.name));
+            let share = Share {
+                level: share.level,
+                only_here: share.only_here,
+                until: share.until,
+            };
+            found.push((format!("{}/{id}", key.join("/")), Given { entry, share }));
+        }
+        found.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(crate::page(found, ask.after.as_deref(), ask.limit))
+    }
 }

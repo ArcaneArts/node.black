@@ -208,6 +208,7 @@ pub struct Opened {
     pub part: Option<Part>,
     /// When.
     pub at: Time,
-    /// How often, around then.
+    /// How often, around then. With 0 it only says when: somebody was there, and
+    /// opening it is told by itself.
     pub times: u32,
 }

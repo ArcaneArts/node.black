@@ -27,6 +27,8 @@ export interface Row extends Lead {
   gone?: boolean | undefined;
   /** There, but not to be used. Say why in the note. */
   dim?: boolean | undefined;
+  /** In a list that unfolds: there is nothing in this one. It opens instead. */
+  leaf?: boolean | undefined;
 }
 
 /** A handful of things under each other, each with a name and at most one more
@@ -57,8 +59,8 @@ export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, un
           row={row}
           acts={acts}
           chosen={chosen === row.id}
-          onPress={unfold ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
-          open={unfold ? open === row.id : undefined}
+          onPress={unfold && !row.leaf ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
+          open={unfold && !row.leaf ? open === row.id : undefined}
         >
           {unfold && open === row.id ? unfold(row) : null}
         </RowView>
@@ -95,7 +97,7 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: 
     </>
   );
   return (
-    <div role="listitem" className="nb-row" data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
+    <div role="listitem" className="nb-row" data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-leaf={row.leaf || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
       <div className="nb-row-line">
         {row.to ? <a className="nb-row-main" {...link(row.to)}>{inner}</a>
           : onPress ? <button type="button" className="nb-row-main" aria-expanded={open} aria-current={chosen || undefined} onClick={() => !ended() && onPress()}>{inner}</button>

@@ -542,6 +542,22 @@ export type Found = {
   rev: number;
 };
 
+/** A place that a user was given. */
+export type Given = {
+  /** The place. */
+  entry: Entry;
+  /** What they were given there. */
+  share: Share;
+};
+
+/** One part of a long list. */
+export type GivenPage = {
+  /** What is on this page. */
+  items: Given[];
+  /** Send this as `after` to get the next page. Null at the end. */
+  next: string | null;
+};
+
 /**
  * Something that happened: one entry in the history of a node, in the list
  * of activity, and in what a device reads to catch up.
@@ -2002,7 +2018,7 @@ export interface Operations {
     };
     answer: Hits;
   };
-  /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
+  /** Names that fit what was typed so far, best first, with what you use often before the rest. For a link, a path, or choosing somebody. */
   suggest: {
     input: {
       /** Only this kind of node. */
@@ -2012,8 +2028,8 @@ export interface Operations {
       /** How many at most. Left out, 8. */
       limit?: number | null | undefined;
       /**
-       * What was typed so far. Empty gives what you used last, and
-       * `projects/ap` what is in a folder with that name.
+       * What was typed so far. Empty gives where you were last, the latest
+       * first, and `projects/ap` what is in a folder with that name.
        */
       text: string;
       /** Only what is somewhere below this. */
@@ -2532,6 +2548,18 @@ export interface Operations {
     };
     answer: EntryPage;
   };
+  /** What a user was given, one line for each place, with what they may do there. Whatever is in it goes with it, apart from folders with a list of people of their own. Only places that you can open too. A user can always open their own folder, and it is not in here. */
+  given: {
+    input: {
+      /** Where the last page ended. */
+      after?: string | null | undefined;
+      /** How many at most. */
+      limit?: number | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: GivenPage;
+  };
   /** Who you are here, and what you are connected through. */
   me: {
     input: { [none: string]: never };
@@ -2966,6 +2994,9 @@ export interface Operations {
        * up to 100, `colors/contrast` as `true` for pure black or white, and
        * `colors/brightness` as `"light"` or `"dark"`. Without one it is as on
        * the device.
+       *
+       * What is pinned in the sidebar is `pins/` and the ID of a node, as in
+       * `pins/k29x`, with a number. Lower ones come first.
        */
       values: { [name: string]: unknown };
     };
@@ -3009,6 +3040,14 @@ export interface Operations {
       ref: Target;
       /** The name of the screen. */
       screen: string;
+    };
+    answer: Done;
+  };
+  /** Remembers that you were at a node just now. `suggest` with nothing typed lists where you were, the latest first. Reading a file or a record counts by itself. This is for what is opened without that, such as a channel, a calendar or a folder. Nobody else can see it. */
+  visit: {
+    input: {
+      /** The node. */
+      ref: Target;
     };
     answer: Done;
   };
@@ -3198,6 +3237,7 @@ export const OPERATIONS = {
   ask_access: { does: 'changes', body: 'none' },
   refuse_access: { does: 'changes', body: 'none' },
   shared: { does: 'looks', body: 'none' },
+  given: { does: 'looks', body: 'none' },
   me: { does: 'looks', body: 'none' },
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
@@ -3235,6 +3275,7 @@ export const OPERATIONS = {
   here: { does: 'looks', body: 'none' },
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
+  visit: { does: 'changes', body: 'none' },
   signal: { does: 'changes', body: 'none' },
   calls: { does: 'looks', body: 'none' },
   join_call: { does: 'changes', body: 'none' },

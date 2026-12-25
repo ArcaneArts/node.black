@@ -870,6 +870,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== user));
       return accessOf(node);
     },
+    given: ({ user, after, limit }) => {
+      const id = user ? ([...nodes.values()].find((one) => one.kind === 'user' && (one.id === user || one.name === user))?.id ?? fail({ error: 'not_found', what: `user ${user}` })) : caller;
+      const all = [...nodes.values()].filter((one) => !one.trashed && !kinds.get(one.kind)?.kind.tucked && live(one.shares.get(id)) > 0 && levelOf(one.id) !== null);
+      const way = (one: Node) => entryOf(one).above.map((up) => up.name).concat(one.name).join('/');
+      return page(all.sort((a, b) => (way(a) < way(b) ? -1 : 1)).map((one) => ({ entry: entryOf(one), share: one.shares.get(id) as Share })), after, limit);
+    },
     shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
@@ -1065,6 +1071,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       for (const one of notices) if (tells(one, true, of) && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
+    visit: ({ ref }) => { const { id } = need(ref, 'read'); opened.set(caller, [id, ...(opened.get(caller) ?? []).filter((one) => one !== id)].slice(0, 60)); return {}; },
     get_choices: () => ({ values: chosenBy(caller), defaults }),
     set_defaults: ({ values }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
@@ -1108,7 +1115,6 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const all = (present.get(node.id) ?? []).filter((one) => one.screen !== screen);
       const next = [...all, { user: userName(caller), through: null, screen, place: where ?? null, since: now() }];
       present.set(node.id, next);
-      opened.set(caller, [node.id, ...(opened.get(caller) ?? []).filter((one) => one !== node.id)]);
       tellAll({ type: 'here', ref: refOf(node.id), who: next }, node.id);
       return next;
     },

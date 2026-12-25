@@ -279,6 +279,7 @@ async fn colors_have_to_be_colors() {
         json!({ "colors/surface": { "hue": 40, "saturation": 5, "light": 3 } }),
         json!({ "colors/contrast": "yes" }),
         json!({ "colors/brightness": "system" }),
+        json!({ "pins/k29x": "first" }),
     ] {
         let set = json!({ "values": wrong });
         let no = stage.run(&sam, "set_choices", set).await;

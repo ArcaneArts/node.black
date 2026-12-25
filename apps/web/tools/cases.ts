@@ -370,4 +370,20 @@ export const CASES: readonly Case[] = [
     await page.locator('[role=menu]').waitFor();
   } },
   { id: 'colors-contrast-page', to: '/at/projects/api/launch%20brief.md', then: choosing({ 'colors/contrast': true }) },
+  // What somebody pinned and where they were, and what an account can open.
+  { id: 'side', to: '/at/projects/api', then: async (page, phone) => {
+    await choosing({ 'pins/launch': 1, 'pins/budget': 2, 'pins/scans': 3 })(page, phone);
+    if (!phone) await page.locator('.nb-side').getByRole('link', { name: 'budget.md' }).hover();
+  } },
+  { id: 'side-more', to: '/at/projects/api', then: async (page, phone) => {
+    if (phone) return;
+    await page.locator('.nb-side').getByRole('button', { name: 'Show more' }).click();
+  } },
+  { id: 'access-own', to: '/at/users/dana?me=dana' },
+  { id: 'access-unfolded', to: '/at/users/claude?me=dana', then: async (page) => {
+    await page.getByRole('list', { name: 'What Claude can open' }).getByRole('button', { name: /^api/ }).click();
+    await page.waitForTimeout(400);
+  } },
+  { id: 'access-person', to: '/at/users/lee?me=dana' },
+  { id: 'access-ai', to: '/at/users/sam?through=editor' },
 ];

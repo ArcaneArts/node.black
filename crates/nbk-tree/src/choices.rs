@@ -67,6 +67,9 @@ fn check_known(name: &str, value: &Value) -> Result<()> {
         ("colors/brightness", value) if !["light", "dark"].iter().any(|it| value == it) => {
             wrong("light or dark")
         }
+        (name, value) if name.starts_with("pins/") && !value.is_number() => {
+            wrong("a number. Lower ones come first")
+        }
         _ => Ok(()),
     }
 }

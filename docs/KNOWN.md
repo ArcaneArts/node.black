@@ -80,12 +80,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
-- The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
+- The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
-- The page of an account begins with AIs, also for somebody who has none and came to change a password. That is at the bottom of the panel.
+- Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
@@ -199,7 +199,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Passkeys were tried with a device that the browser plays, and with no real one.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
-- A folder on that map shows at most twelve folders in it, and three levels.
+- The map for closing folders to an AI shows at most twelve folders in one, and three levels. The list above it has no such end, but what it names after "except" comes from the map.
+- After a start without a connection, Recent is empty until there is one. What was opened without a connection is not in it.
+- Somewhere that was opened on another device is in Recent after the next change to anything, or within half a minute of coming back to the window.
+- Building the index of the search again forgets when a channel, a calendar or a folder was last opened. Files are read from the log.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.

@@ -4,9 +4,10 @@
 import { go, type KindScreen, NodeScreen, OwnColors, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
 import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
-import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
+import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, SquareStack, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
+import { CanOpen } from './can-open.tsx';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
 import { whatHappens } from './removing.ts';
@@ -27,7 +28,7 @@ export default function User({ node }: KindScreen) {
   const body = !user || !map ? <Loading />
     : !keeps && !manages && !avatar ? <Member page={page} />
     : query.has('opened') ? <Everything page={page} />
-    : <Account page={page} onConnect={connect} />;
+    : <Account page={page} node={node} onConnect={connect} />;
   const opens = query.has('opened');
   return (
     <NodeScreen
@@ -69,14 +70,14 @@ function useConnectionActs(page: AccountPage): Acts<Connection> {
   }, [act, page, query]);
 }
 
-function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void }) {
+function Account({ page, node, onConnect }: { page: AccountPage; node: Entry; onConnect: () => void }) {
   const act = useDo();
   const { day } = useWords();
   const { query } = useRoute();
   const { who, user, users, me, map, avatar, keeps, manages, online, now, ais, look, said, own, openedOf } = page;
   const connectionActs = useConnectionActs(page);
-  const [folders, setFolders] = useState(false);
-  const ways: Way[] = avatar || !user ? [] : [...(keeps ? [] : [{ id: 'self', name: user.name, look: look(undefined) }]), ...ais.map((of) => ({ id: of.id, name: of.name, look: look(of), of }))];
+  const [asMap, setAsMap] = useState(false);
+  const ways: Way[] = avatar || !user ? [] : ais.map((of) => ({ id: of.id, name: of.name, can: said(of.limits.only).replace(/^e/, 'E'), of }));
   const chosen = ways.find((one) => one.id === query.get('through')) ?? ways[0];
   const one = chosen?.of;
   if (!user || !map) return null;
@@ -109,16 +110,14 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
     });
   };
 
-  if (ways.length === 0 && !avatar) {
+  if (keeps && !avatar && ais.length === 0) {
     return (
       <>
-        <Headline>No AI can use your account.</Headline>
-        <Text quiet>When you connect an AI, you choose which folders it can use. You can review what it opens here.</Text>
-        <ActRow>
-          <Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} />
-          <Act plain do={{ label: folders ? 'Hide my folders' : 'Show my folders', does: () => setFolders(!folders) }} />
-        </ActRow>
-        {folders && <Section title="What you can open"><Reach map={map} label="Your folders" look={look(undefined)} onPress={press} /></Section>}
+        <CanOpen page={page} node={node} />
+        <Section title="AIs">
+          <Text quiet>No AI can use your account. When you connect one, you choose which folders it can use, and you see here what it opens.</Text>
+          <ActRow><Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} /></ActRow>
+        </Section>
       </>
     );
   }
@@ -141,39 +140,52 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
   ];
   const gaps = avatar && !isOff ? flat(map).flatMap((spot) => own(spot.id).through.map((id) => ({ spot, id }))) : [];
   const did = times > 0 && <> In 30 days it <Mark full>opened things {count(times, 'time')}{opened?.more && ' or more'}</Mark>{opened?.by && `, in ${count(opened.by.size, 'folder')}`}.</>;
+  const headline = (
+    <Headline>
+      {isOff ? <><Strong>{user.name}</Strong> is turned off, and can reach nothing until somebody turns it on again.</>
+        : one && !one.on ? <><Strong>{one.name}</Strong> is cut off, and can reach nothing.</>
+        : one ? <><Strong>{one.name}</Strong> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
+        : given.length === 0 ? <><Strong>{user.name}</Strong> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
+        : <><Strong>{user.name}</Strong> can {can.map((one, at) => <Fragment key={one.key}>{at === 0 ? '' : at < can.length - 1 ? ', ' : can.length > 2 ? ', and ' : ' and '}{one}</Fragment>)}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
+    </Headline>
+  );
   return (
     <>
       {manages && !keeps && <Strip tone="quiet" title="You see this because you manage users.">What {user.name} keeps in their own folder stays closed to you.</Strip>}
+      {!avatar && !one && headline}
+      {!avatar && <CanOpen page={page} node={node} />}
       {ways.length > 0 && (
-        <Section title={keeps ? 'What can act as you' : `${user.name}, and what can act as ${user.name}`}>
-          <Ways ways={ways} map={map} chosen={chosen?.id ?? ''} now={now} acts={connectionActs} onChoose={(id) => replace(withQuery(query, { through: id }))} />
+        <Section title={keeps ? 'What can act as you' : `What can act as ${user.name}`}>
+          <Ways ways={ways} chosen={chosen?.id ?? ''} now={now} acts={connectionActs} onChoose={(id) => replace(withQuery(query, { through: id }))} />
         </Section>
       )}
-      <Headline>
-        {isOff ? <><Strong>{user.name}</Strong> is turned off, and can reach nothing until somebody turns it on again.</>
-          : one && !one.on ? <><Strong>{one.name}</Strong> is cut off, and can reach nothing.</>
-          : one ? <><Strong>{one.name}</Strong> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
-          : given.length === 0 ? <><Strong>{user.name}</Strong> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
-          : <><Strong>{user.name}</Strong> can {can.map((one, at) => <Fragment key={one.key}>{at === 0 ? '' : at < can.length - 1 ? ', ' : can.length > 2 ? ', and ' : ' and '}{one}</Fragment>)}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
-      </Headline>
+      {(avatar || one) && headline}
       {avatar && given.length === 0 && <Text quiet>Open a folder you decide about, press Share, and add {user.name} the way you would add a person.</Text>}
       {gaps.map(({ spot, id }) => (
         <Strip key={`${spot.id}-${id}`} tone="attention" act={{ label: 'Look', does: () => go(withQuery(query, { share: refOf(spot.id) })) }}>
           {id === me?.user.id ? 'You are' : `${users.find((each) => each.id === id)?.name ?? 'Somebody'} is`} kept out of {spot.name}, and can get in through {user.name}.
         </Strip>
       ))}
-      <ActRow>
-        {loose && one && <Act do={{ label: `Keep only ${least.length < 3 ? nameOf(least) : `the ${least.length} folders it used`}`, not, does: () => {
-          const before = one.limits.only;
-          const it = act('set_connection', { id: one.id, only: least.map((id) => refOf(id)) });
-          say(`${one.name} keeps only what it used`, () => { it.done.then(() => act('set_connection', { id: one.id, only: before?.map((id) => refOf(id)) ?? null }), () => {}); });
-        } }} />}
-        {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
-        {avatar && given[0] && own(given[0].id).level && <Act do={{ label: `Change access to ${given[0].name}`, icon: SlidersHorizontal, not, does: () => go(withQuery(query, { share: refOf(given[0]?.id ?? '') })) }} />}
-        {avatar && manages && <Turn page={page} />}
-        {avatar && keeps && !manages && <CutAll page={page} />}
-      </ActRow>
-      <Reach map={map} look={look(one)} label={`What ${one?.name ?? user.name} can reach`} onPress={press} />
+      {(avatar || one) && (
+        <ActRow>
+          {loose && one && <Act do={{ label: `Keep only ${least.length < 3 ? nameOf(least) : `the ${least.length} folders it used`}`, not, does: () => {
+            const before = one.limits.only;
+            const it = act('set_connection', { id: one.id, only: least.map((id) => refOf(id)) });
+            say(`${one.name} keeps only what it used`, () => { it.done.then(() => act('set_connection', { id: one.id, only: before?.map((id) => refOf(id)) ?? null }), () => {}); });
+          } }} />}
+          {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
+          {avatar && given[0] && own(given[0].id).level && <Act do={{ label: `Change access to ${given[0].name}`, icon: SlidersHorizontal, not, does: () => go(withQuery(query, { share: refOf(given[0]?.id ?? '') })) }} />}
+          {avatar && manages && <Turn page={page} />}
+          {avatar && keeps && !manages && <CutAll page={page} />}
+        </ActRow>
+      )}
+      {(avatar || one) && <CanOpen page={page} node={node} through={one} />}
+      {one && (
+        <Section>
+          <ActRow><Act do={{ label: asMap ? 'Hide the map' : 'Open or close folders on a map', icon: SquareStack, does: () => setAsMap(!asMap) }} /></ActRow>
+          {asMap && <Reach map={map} look={look(one)} label={`What ${one.name} can reach`} onPress={press} />}
+        </Section>
+      )}
       {(keeps || manages) && <Undoing key={one?.id ?? 'self'} page={page} through={one?.id} />}
       {(opened?.items.length ?? 0) > 0 && (
         <Section title="Lately" act={<Go quiet to={withQuery(query, { opened: '', ...(one && { through: one.id }) })}>All {opened?.items.length}{opened?.more ? '+' : ''}</Go>}>

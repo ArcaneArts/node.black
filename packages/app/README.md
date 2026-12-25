@@ -37,6 +37,10 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 **A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
 
+## Being somewhere
+
+`NodeScreen` says by itself that somebody is at a node, for Recent and for what is suggested before anything is typed. An app that shows a node in another way says so with `useBeingAt(ref)`, as [Mail](../../drivers/mail/web/src/app.tsx) does for the inbox of the message that is open. Give it the node, or nothing while several are in sight.
+
 ## Colors of a driver's own
 
 A style sheet uses the variables of [`base.css`](../ui/src/base.css), so it follows what somebody chose. A gray that is written out does not: mix it from `--ground` and `--text`. Look at your screens once with a color and once in high contrast (`pnpm --dir apps/web pictures colors` shows how a case asks for that).

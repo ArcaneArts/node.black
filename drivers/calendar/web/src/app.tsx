@@ -1,7 +1,7 @@
 // Every calendar somebody can open, over each other. The address says which
 // view and which day: `week/2026-12-24`.
 
-import { type AppScreen, chooseIn, go, replace, toApp, toRef, useLinks, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
+import { type AppScreen, chooseIn, go, replace, toApp, toRef, useBeingAt, useLinks, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
 import { Act, ActMenu, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
@@ -123,6 +123,9 @@ export default function Calendar({ at, open }: AppScreen) {
   const [draft, setDraft] = useState<Times | null>(null);
   const [side, setSide] = useState(false);
   const one = useMemo(() => events.find((it) => it.uid === chosen) ?? null, [events, chosen]);
+  // All of them are in sight at once. Somebody is at the one they came for, or whose
+  // event they opened.
+  useBeingAt(one?.calendar.ref ?? open ?? null);
   const writable = useMemo(() => calendars.filter((it) => it.writes), [calendars]);
   const into = writable.find((it) => it.node.ref === open) ?? writable.find((it) => it.node.above.some((folder) => folder.ref === `node:${me}`)) ?? writable[0];
   const drawn = useMemo((): readonly Placed[] => (draft && into ? [...events, {

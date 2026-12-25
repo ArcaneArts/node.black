@@ -49,16 +49,18 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
 | WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
 | WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, with the same password |
-| WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
+| WHO-20 | As Ines, open Lee's page | "What Lee can open": a line for each place, with Read, Write or Admin and where that comes from. Lee's own folder is there, and what is in it is not |
 | WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
 
 ## AIs
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, until when, and how often it opened something. "Lately" says what |
+| WHO-22 | As Sam, open "users", then "claude" | What Claude can open and change, in a sentence and then as a list. Until when, and how often it opened something. "Lately" says what |
+| WHO-47 | In that list, press "booking", and then a folder in it | It unfolds. Each line says "From booking". At the end it says that everything else is closed to it |
+| WHO-48 | As Dana, open your own page, then Lee's | Yours begins with what you can open. Lee's says what is left out, such as "except legal". No color has to be read |
 | WHO-23 | Press "Cut off Claude", and then Undo | Whatever acts as Claude can reach nothing, and then can again |
-| WHO-24 | Under the map, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
+| WHO-24 | Under the list, pull the mark on the line back, and press "Undo all since …". Then "Put it all back" | What Claude did since then is undone. What others changed meanwhile stays, and is listed. The line is only there on a day on which Claude did something |
 | WHO-25 | On your own page press "Connect an AI" | The address to paste into an AI app |
 | WHO-26 | Press "Make a key instead". Type a name, press "booking" on the map, press "Make the key" | "It can open booking." The key is shown this one time |
 | WHO-27 | Use the key: `curl -H "Authorization: Bearer <key>" "<address>/v1/list?ref=/booking"`, and then with `/launch` | The list, and then "no access" |

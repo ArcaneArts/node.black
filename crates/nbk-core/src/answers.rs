@@ -565,6 +565,14 @@ answers! {
         pub connects: Vec<UserName>,
     }
 
+    /// A place that a user was given.
+    struct Given {
+        /// The place.
+        pub entry: Entry,
+        /// What they were given there.
+        pub share: Share,
+    }
+
     /// Access that comes from a folder above.
     struct Above {
         /// What was given there.

@@ -4,6 +4,8 @@ import { type Check, desktop, menu, must, phone, same } from '@node-black/ui/tes
 import type { Page } from 'playwright';
 
 const wire = <T>(page: Page, op: string, input: unknown) => page.evaluate(([what, sent]) => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<never> } }).wire.run(String(what), sent), [op, input] as const) as Promise<T>;
+/** The map is there for whoever wants it. */
+const showMap = (page: Page) => page.getByRole('button', { name: 'Open or close folders on a map' }).click();
 const map = (page: Page, of: string) => page.getByRole('tree', { name: `What ${of} can reach` });
 const lit = (page: Page, of: string) => map(page, of).locator('[data-lit]').evaluateAll((all) => all.map((one) => one.getAttribute('data-id')).toSorted());
 type Connection = { id: string; name: string; on: boolean; limits: { level: string; only: string[] | null } };
@@ -28,27 +30,54 @@ export const USER: Check[] = [
     },
   },
   {
-    name: 'user: with no AI the optional map shows your own access', at: '/at/users/dana?me=dana', on: phone,
+    name: 'user: the page begins with what you can open, in words, and unfolds', at: '/at/users/dana?me=dana', on: phone,
     async run(page) {
-      await page.getByText('No AI can use your account.').waitFor();
-      const tree = page.getByRole('tree', { name: 'Your folders' });
-      same(await tree.count(), 0, 'map before asking');
-      await page.getByRole('button', { name: 'Show my folders' }).tap();
-      await tree.locator('[data-id=dana][data-lit=admin]').waitFor();
-      await page.getByRole('button', { name: 'Hide my folders' }).tap();
+      const list = page.getByRole('list', { name: 'What you can open' });
+      await list.waitFor();
+      const lines = async () => (await list.locator(':scope > [role=listitem]').allInnerTexts()).map((one) => one.replace(/\s*\n\s*/g, ' | '));
+      same(await lines(), ['Your own folder | It belongs to you | Admin', 'Tidewater | Everything in it | Admin', 'C | claude | in users | Shared with you here | Admin'], 'the list');
+      same(await page.locator('.usr-map').count(), 0, 'maps');
+      await list.getByRole('button', { name: /^Tidewater/ }).tap();
+      const inside = list.getByRole('list', { name: 'In Tidewater' });
+      await inside.getByRole('button', { name: /^legal/ }).waitFor();
+      must((await inside.getByRole('button', { name: /^projects/ }).innerText()).includes('From Tidewater'), 'it does not say where it comes from');
+      // And further, however deep.
+      await inside.getByRole('button', { name: /^projects/ }).tap();
+      await inside.getByRole('list', { name: 'In projects' }).getByRole('button', { name: /^api/ }).waitFor();
       await page.getByRole('button', { name: 'Connect an AI' }).tap();
       await page.getByRole('dialog').waitFor();
     },
   },
   {
+    name: 'user: the list says what an avatar cannot open, and leads to who decides', at: '/at/users/claude?me=dana', on: desktop,
+    async run(page) {
+      const list = page.getByRole('list', { name: 'What Claude can open' });
+      const api = list.getByRole('button', { name: /^api/ });
+      must(/in projects.*Shared with Claude here, until 31 Dec/s.test(await api.innerText()), await api.innerText());
+      await api.click();
+      const inside = list.getByRole('list', { name: 'In api' });
+      must(/From api, until 31 Dec/.test(await inside.getByText('README.md').locator('xpath=ancestor::*[@role="listitem"][1]').innerText()), 'README.md does not say where it comes from');
+      await page.getByText('Everything else is closed to it.').waitFor();
+      // Taken away somewhere else, and gone here.
+      await wire(page, 'unshare', { ref: 'node:crew', user: 'claude' });
+      await list.getByRole('button', { name: /^crew/ }).waitFor({ state: 'detached' });
+      await list.getByRole('button', { name: 'More for api' }).first().click();
+      await page.getByRole('menuitem', { name: 'Who can open it' }).click();
+      await page.getByRole('dialog').getByText('Claude').first().waitFor();
+    },
+  },
+  {
     name: 'user: each AI shows what it can reach, and the address remembers which', at: '/at/users/sam', on: desktop,
     async run(page) {
-      await map(page, 'Claude on my laptop').waitFor();
-      must((await lit(page, 'Claude on my laptop')).includes('scans'), 'the laptop cannot reach scans');
+      await page.getByRole('list', { name: 'What Claude on my laptop can open' }).getByRole('button', { name: /^Your own folder/ }).waitFor();
+      must((await page.getByRole('list', { name: 'What Claude on my laptop can open' }).innerText()).includes('Write'), 'it says nothing about what it may do');
       await page.getByRole('button', { name: /^Editor at work/ }).click();
       await page.getByText('Editor at work can open and change projects/api').waitFor();
+      same((await page.getByRole('list', { name: 'What Editor at work can open' }).innerText()).replace(/\s*\n\s*/g, ' | ').trim(), 'api | Chosen for Editor at work | Write', 'the list');
+      await showMap(page);
       same(await lit(page, 'Editor at work'), ['api', 'code', 'contracts', 'interviews', 'launch'], 'lit');
       await page.reload();
+      await showMap(page);
       await map(page, 'Editor at work').waitFor();
       // The map is one stop, and the arrow keys walk through it.
       await map(page, 'Editor at work').getByRole('treeitem').first().focus();
@@ -59,6 +88,7 @@ export const USER: Check[] = [
   {
     name: 'user: a folder is closed to one AI on the map, and undo opens it again', at: '/at/users/sam?through=laptop', on: desktop,
     async run(page) {
+      await showMap(page);
       const tree = map(page, 'Claude on my laptop');
       await tree.getByRole('treeitem', { name: /^taxes/ }).click();
       same(await menu(page), ['Open', 'Close it to Claude on my laptop', 'Who can open it'], 'menu');
@@ -75,6 +105,7 @@ export const USER: Check[] = [
   {
     name: 'user: keeping only what it used, and cutting it off', at: '/at/users/sam?through=laptop', on: desktop,
     async run(page) {
+      await showMap(page);
       await page.getByRole('button', { name: 'Keep only the 4 folders it used' }).click();
       await page.waitForFunction(() => document.querySelector('[data-id=journal]:not(i)')?.getAttribute('data-lit') === null);
       same((await connection(page, 'Claude on my laptop'))?.limits.only?.toSorted(), ['api', 'boathouse', 'scans', 'taxes'], 'folders');
@@ -115,6 +146,7 @@ export const USER: Check[] = [
       await dialog.getByText(/^nbk_/).waitFor();
       await dialog.getByRole('button', { name: 'Done' }).click();
       await page.getByRole('button', { name: /^Key backup script/ }).click();
+      await showMap(page);
       same(await lit(page, 'backup script'), ['archive', 'photos', 'summer'], 'lit');
       await page.getByText('It has not opened anything yet.').waitFor();
     },
@@ -126,9 +158,9 @@ export const USER: Check[] = [
       await page.getByText('You and Lee can connect AIs to it, and see what it sees.').waitFor();
       await page.getByRole('button', { name: 'Turn Claude off' }).click();
       await page.getByText('Claude is turned off, and can reach nothing').waitFor();
-      same(await lit(page, 'Claude'), [], 'lit');
+      same(await page.getByRole('list', { name: 'What Claude can open' }).count(), 0, 'lists of what it can open');
       await page.getByRole('button', { name: 'Turn Claude on' }).click();
-      await map(page, 'Claude').locator('[data-id=api][data-lit]').waitFor();
+      await page.getByRole('list', { name: 'What Claude can open' }).getByRole('button', { name: /^api/ }).waitFor();
     },
   },
   {
@@ -184,7 +216,7 @@ export const USER: Check[] = [
     name: 'user: who manages users sees the account and not the files', at: '/at/users/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByText('You see this because you manage users.').waitFor();
-      await page.getByText('everything in Tidewater except projects/api/contracts and legal').waitFor();
+      await page.getByRole('list', { name: 'What Lee can open' }).getByText('Everything in it, except projects/api/contracts and legal').waitFor();
       same(await page.getByRole('link', { name: 'Open folder' }).count(), 0, 'links to the files');
       await page.getByRole('button', { name: 'Remove Lee' }).click();
       must(await page.getByRole('dialog').getByRole('button', { name: 'Remove Lee' }).isDisabled(), 'Lee can be removed without saying who gets the folder');
@@ -204,7 +236,7 @@ export const USER: Check[] = [
   {
     name: 'user: nothing can be cut off without a connection, and the page says so', at: '/at/users/sam?through=laptop', on: desktop,
     async run(page) {
-      await map(page, 'Claude on my laptop').waitFor();
+      await page.getByRole('list', { name: 'What Claude on my laptop can open' }).waitFor();
       await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
       await page.getByText('No connection.').waitFor();
       must(await page.getByRole('button', { name: /Cut off|Needs a connection/ }).first().isDisabled(), 'it can be pressed');

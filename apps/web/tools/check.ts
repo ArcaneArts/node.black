@@ -14,13 +14,14 @@ import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
+import { SIDE } from './check-side.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
 import { USER } from './check-user.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Search inside', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
+const FOLDER = ['Open', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -61,7 +62,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const box = await boxOf(page, row('contracts'));
       await touch(page, box.x + 120, box.y + 20, { hold: 700 });
-      same(await menu(page), FOLDER.filter((one) => one !== 'Sync a folder here').map((one) => one.replace('Mac', 'phone')), 'hold');
+      same(await menu(page), FOLDER.filter((one) => !['Sync a folder here', 'Pin to sidebar'].includes(one)).map((one) => one.replace('Mac', 'phone')), 'hold');
       must(page.url().endsWith('/projects/api'), 'holding opened the folder');
       // In one step: on a busy machine a slow tap would count as a hold.
       await page.touchscreen.tap(box.x + 120, box.y + 20);
@@ -609,4 +610,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...ALONE, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN, ...COLORS], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...ALONE, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN, ...COLORS, ...SIDE], await start((to) => to.slice(1), { mode: 'made-up' }));

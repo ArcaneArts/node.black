@@ -300,6 +300,12 @@ export class Client {
     await Promise.allSettled(all.map((one) => one.fetching));
   }
 
+  /** The same for every answer of one kind, such as after something that only
+   * changes that. */
+  renew(op: OpId): void {
+    for (const held of this.held.values()) if (held.op === op) this.refresh(held, FAST);
+  }
+
   /** Asks once. Without a connection it answers with what this device has, and
    * with what was done on it since. */
   async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
