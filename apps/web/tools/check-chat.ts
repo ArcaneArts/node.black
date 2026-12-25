@@ -38,6 +38,13 @@ const write = async (page: Page, words: string, at = bar(page)) => {
 };
 /** Where something is on the screen, from the top. */
 const topOf = async (page: Page, message: string) => (await id(page, message).boundingBox())?.y ?? Number.NaN;
+/** It is in the middle of the window, and not only somewhere on the page. The
+ * mark on it is gone after a moment, so that is not what to look for. */
+const inSight = async (page: Page, message: string) => {
+  await id(page, message).waitFor();
+  const [y, high] = [await topOf(page, message), page.viewportSize()?.height ?? 0];
+  must(y > high * 0.15 && y < high * 0.8, `${message} is at ${Math.round(y)} of ${high}`);
+};
 const numbers = (page: Page) => page.locator('.nb-screen-main [data-message]').evaluateAll((all) => all.map((one) => Number((one as HTMLElement).dataset.message?.slice(1))));
 
 export const CHAT: Check[] = [
@@ -228,7 +235,8 @@ export const CHAT: Check[] = [
     name: 'chat: a link leads to an old message, and to a reply in its thread', at: '/node/harbor%23message/m3', on: { ...desktop, ...still },
     async run(page) {
       await open(page);
-      same(await id(page, 'm3').getAttribute('data-marked'), 'true', 'marked');
+      // Too close to the top to be in the middle, so only that it is there.
+      must((await topOf(page, 'm3')) > 60, 'the message is not in sight');
       await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/harbor%23message/m11r2'));
       const panel = page.getByRole('complementary', { name: 'Thread' });
       await panel.getByText('with a saw and a lamp').waitFor();
@@ -302,8 +310,7 @@ export const CHAT: Check[] = [
       must(jump < 3, `something in sight jumped by ${Math.round(jump)} on the way down`);
       must(most <= 320, `${most} messages on the page`);
       await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/log%23message/l41234?large'));
-      await id(page, 'l41234').waitFor();
-      same(await id(page, 'l41234').getAttribute('data-marked'), 'true', 'a message from long ago');
+      await inSight(page, 'l41234');
       await page.getByRole('button', { name: /newest|below/ }).click();
       await id(page, 'l100000').waitFor();
       return `${most} on the page at most, moved ${jump.toFixed(1)} px`;
