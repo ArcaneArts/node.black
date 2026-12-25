@@ -67,6 +67,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Lucide](https://lucide.dev) | ISC | Icons |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
+| [pdfjs-dist](https://github.com/mozilla/pdf.js) | Apache-2.0. Inside it OpenJPEG (BSD-2), JBIG2 of PDFium (BSD-3), qcms (MIT) and Adobe's tables of letters (BSD-3) | The pages of a PDF on phones |
 
 ## Only while building or testing
 
