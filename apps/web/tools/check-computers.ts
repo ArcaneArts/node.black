@@ -11,7 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { type Browser, chromium, type Page, webkit } from 'playwright';
+import { type Browser, type BrowserContext, chromium, type Page, webkit } from 'playwright';
+import { comeIn } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
@@ -37,16 +38,6 @@ async function start(args: readonly string[], says: RegExp): Promise<string> {
 
 const link = await start(['serve', '--listen', '127.0.0.1:0', '--folder', join(folder, 'server'), '--person', 'Sam', '--name', 'Tidewater', '--web', WEB], /(http:\S+\/invite\/\S+)/);
 const { origin } = new URL(link);
-const code = link.split('/').at(-1);
-let key = '';
-async function ask<T = Record<string, unknown>>(op: string, input: object, path = `/v1/${op}`): Promise<T> {
-  const answer = await fetch(`${origin}${path}`, { method: 'POST', headers: { 'content-type': 'application/json', ...(key && { authorization: `Bearer ${key}` }) }, body: JSON.stringify(input) });
-  const got = (await answer.json()) as T;
-  if (!answer.ok) throw new Error(`${op}: ${JSON.stringify(got)}`);
-  return got;
-}
-key = (await ask<{ key: string }>('accept', { code, password: 'ropes and tide tables', app: 'A check' }, '/auth/accept')).key;
-
 const wrong: string[] = [];
 let at = 'starting';
 let steps = 0;
@@ -54,21 +45,34 @@ let page = '';
 const PHONE = { width: 390, height: 844 };
 const DESKTOP = { width: 1280, height: 820 };
 
-async function open(browser: Browser, dark = false, phone = false): Promise<Page> {
-  const context = await browser.newContext({ viewport: phone ? PHONE : DESKTOP, colorScheme: dark ? 'dark' : 'light', ...(phone && { hasTouch: true }) });
+type Kept = Awaited<ReturnType<BrowserContext['storageState']>>;
+
+/** Another browser. With what an earlier one kept, it is signed in like that one. */
+async function open(browser: Browser, dark = false, phone = false, kept?: Kept): Promise<Page> {
+  const context = await browser.newContext({ viewport: phone ? PHONE : DESKTOP, colorScheme: dark ? 'dark' : 'light', ...(phone && { hasTouch: true }), ...(kept && { storageState: kept }) });
   const page = await context.newPage();
-  page.setDefaultTimeout(30_000);
+  // It really writes to the disk. A crowded one takes seconds to rename a file.
+  page.setDefaultTimeout(180_000);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
-  await page.goto(`${origin}/`);
-  await page.getByRole('textbox').first().waitFor();
-  await page.locator('input[autocomplete~=username]').fill('sam');
-  const next = page.locator('input[type=password]');
-  if (!(await next.isVisible())) await page.keyboard.press('Enter');
-  await next.fill('ropes and tide tables');
-  await page.keyboard.press('Enter');
+  await page.goto(kept ? `${origin}/` : link);
+  if (!kept) {
+    await page.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+    await page.getByRole('textbox', { name: 'What are you called?' }).fill('Sam');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await comeIn(page, 'Sam');
+  }
   await page.getByRole('treegrid').or(page.getByText(/^Nothing in/)).first().waitFor();
   return page;
+}
+
+/** Asks the server as whoever is signed in there. */
+async function ask<T = Record<string, unknown>>(page: Page, op: string, input: object): Promise<T> {
+  return page.evaluate(async ([to, body]) => {
+    const answer = await fetch(`/v1/${to}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    if (!answer.ok) throw new Error(`${to}: ${await answer.text()}`);
+    return answer.json();
+  }, [op, JSON.stringify(input)] as const);
 }
 
 async function step(name: string, page: Page, does: () => Promise<unknown>): Promise<void> {
@@ -138,21 +142,21 @@ try {
     await sam.getByRole('button', { name: 'Run again' }).waitFor();
   });
   await step('one that never ends is stopped', sam, async () => {
-    const top = await ask<{ id: string }>('start_job', { ref: '/workshop', run: 'echo waiting; sleep 600', title: 'Wait for the tide' });
+    const top = await ask<{ id: string }>(sam, 'start_job', { ref: '/workshop', run: 'echo waiting; sleep 600', title: 'Wait for the tide' });
     await sam.goto(`${origin}/apps/computers/job/${top.id}`);
     await sam.getByText('waiting', { exact: true }).waitFor();
     await sam.getByRole('button', { name: 'Stop' }).click();
     await sam.getByText('Sam stopped it.').waitFor();
   });
   await step('one that fails says why, and each try is there', sam, async () => {
-    const it = await ask<{ id: string }>('start_job', { ref: '/workshop', run: 'echo "try it"; exit 3', tries: 3, wait: 0, title: 'Tide tables' });
+    const it = await ask<{ id: string }>(sam, 'start_job', { ref: '/workshop', run: 'echo "try it"; exit 3', tries: 3, wait: 0, title: 'Tide tables' });
     await sam.goto(`${origin}/apps/computers/job/${it.id}`);
     await sam.getByText('It failed.').waitFor();
     await sam.getByText('It ended with 3.').waitFor();
     await sam.getByText('Try 1', { exact: true }).click();
     await sam.getByRole('log', { name: 'What it printed' }).getByText('try it').waitFor();
   });
-  await ask('start_job', { ref: `/users/sam`, run: 'true', tags: ['gpu'], title: 'Train the lighthouse to tell a very long story about every boat that ever came into the harbor, in all weathers, and back again' });
+  await ask(sam, 'start_job', { ref: `/users/sam`, run: 'true', tags: ['gpu'], title: 'Train the lighthouse to tell a very long story about every boat that ever came into the harbor, in all weathers, and back again' });
   await step('all jobs are in a list', sam, async () => {
     await sam.goto(`${origin}/apps/computers/jobs`);
     await sam.locator('[role=row]:has(b:text-is("Tide tables"))').first().waitFor();
@@ -171,11 +175,11 @@ try {
   });
   if (safari) {
     // The same pages in the other looks. Safari is what iPhones use.
-    const jobs = await ask<{ items: { id: string; title: string }[] }>('jobs', {});
+    const jobs = await ask<{ items: { id: string; title: string }[] }>(sam, 'jobs', {});
     const story = jobs.items.find((one) => one.title.startsWith('Train'))?.id;
     const tide = jobs.items.find((one) => one.title === 'Tide tables')?.id;
     for (const [name, browser, dark, phone] of [['dark', chrome, true, false], ['phone', safari, false, true], ['phone dark', safari, true, true]] as const) {
-      const other = await open(browser, dark, phone);
+      const other = await open(browser, dark, phone, await sam.context().storageState());
       for (const [what, where] of [['computer', page], ['jobs', '/apps/computers/jobs'], ['computers', '/apps/computers'], ['failed', `/apps/computers/job/${tide}`], ['waiting', `/apps/computers/job/${story}`]] as const) {
         await other.goto(`${origin}${where}`);
         await other.waitForTimeout(1500);
