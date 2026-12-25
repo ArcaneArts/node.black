@@ -17,7 +17,7 @@ const QUIET: Duration = Duration::from_secs(60);
 /// How long the input of an operation may take in all. It is small.
 const INPUT: Duration = Duration::from_secs(60);
 /// The most the input of an operation may be. Contents are not input.
-const LARGEST_INPUT: usize = 16 << 20;
+pub(crate) const LARGEST_INPUT: usize = 16 << 20;
 /// Contents up to this size stay in memory. Larger ones go to a file.
 const IN_MEMORY: usize = 1 << 20;
 
@@ -48,13 +48,14 @@ impl Arriving {
         }
     }
 
-    /// All of it, for something that is small.
-    pub(crate) async fn small(mut self) -> Reply<Vec<u8>> {
+    /// All of it, for something that is small. It is held in memory, so whoever
+    /// sends it decides how much that may be.
+    pub(crate) async fn small(mut self, most: usize) -> Reply<Vec<u8>> {
         let all = async {
             let mut out = Vec::new();
             while let Some(piece) = self.next().await? {
-                if out.len() + piece.len() > LARGEST_INPUT {
-                    let why = format!("is larger than {LARGEST_INPUT} bytes");
+                if out.len() + piece.len() > most {
+                    let why = format!("is larger than {most} bytes");
                     let error = Error::bad_input("body", why);
                     return Err(Fail::with(error, StatusCode::PAYLOAD_TOO_LARGE));
                 }
