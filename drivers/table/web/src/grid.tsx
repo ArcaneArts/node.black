@@ -187,6 +187,15 @@ export function Grid(props: GridProps) {
     // Only when the lines are others. A selection that moved is followed below.
   }, [lines]);
   useEffect(() => { held.current = idAt(now.from.line); }, [now]);
+  // Whoever types one task after the other keeps the field in sight. It moves
+  // down with every line that is drawn, so this waits for the line and not for
+  // a moment that may be too early.
+  useLayoutEffect(() => {
+    const [at, on] = [box.current, document.activeElement?.closest<HTMLElement>('.tb-add')];
+    if (!at || !on || !at.contains(on)) return;
+    const end = HEAD + on.offsetTop + height + 8;
+    if (end > at.scrollTop + at.clientHeight) at.scrollTop = end - at.clientHeight;
+  }, [lines, height]);
 
   const reveal = (line: number, column: number) => {
     const at = box.current;
