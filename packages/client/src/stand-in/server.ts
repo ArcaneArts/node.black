@@ -496,7 +496,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else if (above && node.limited) keptOut.push({ ...has, level: above.share.level });
     }
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
-    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: levelOf(node.id) === 'admin' ? openLinks.filter((one) => one.on && way.some((up) => refOf(up.id) === one.to.ref)).map(({ on: _, ...one }) => one) : [] };
+    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: levelOf(node.id) === 'admin' ? openLinks.filter((one) => one.on && way.some((up) => refOf(up.id) === one.to?.ref)).map(({ on: _, ...one }) => one) : [] };
   };
   const openLinks: (OpenLink & { on: boolean })[] = [];
   const statuses = new Map<string, NonNullable<Answer<'me'>['user']['status']>>();
@@ -840,7 +840,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     end_link: ({ ref, id }) => {
       const node = need(ref, 'admin');
-      const one = openLinks.find((each) => each.id === id && each.to.ref === refOf(node.id));
+      const one = openLinks.find((each) => each.id === id && each.to?.ref === refOf(node.id));
       if (!one) return fail({ error: 'not_found', what: 'that link' });
       one.on = false;
       return {};

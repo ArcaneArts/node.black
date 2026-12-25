@@ -13,13 +13,13 @@ export function LinkList({ node, access, me, onMake }: { node: Entry; access: Ac
   const client = useClient();
   const { ago } = useWords();
   const end = (one: OpenLink) => {
-    client.do('end_link', { ref: one.to.ref, id: one.id }, { onDone: () => say('That link does not work any more', one.by.id === me ? () => { client.do('set_connection', { id: one.id, on: true }); } : undefined) });
+    if (one.to) client.do('end_link', { ref: one.to.ref, id: one.id }, { onDone: () => say('That link does not work any more', one.by.id === me ? () => { client.do('set_connection', { id: one.id, on: true }); } : undefined) });
   };
   const byId = new Map(access.links.map((one) => [one.id, one]));
   const rows = access.links.map((one): Row => ({
     id: one.id, name: one.name, icon: Link,
     note: [
-      one.to.ref !== node.ref && `Shows all of ${one.to.name}`,
+      one.to?.ref !== node.ref && `Shows all of ${one.to?.name ?? 'a folder above'}`,
       `${one.by.id === me ? 'You' : one.by.name} made it ${ago(one.made)}`,
       one.until !== null && `ends ${ago(one.until)}`,
       one.used !== null && `last used ${ago(one.used)}`,
@@ -28,7 +28,7 @@ export function LinkList({ node, access, me, onMake }: { node: Entry; access: Ac
   if (!onMake && rows.length === 0) return null;
   return (
     <Section title="Anybody with a link" quiet {...(onMake && { act: <Act plain do={{ label: 'Make a link', does: onMake }} /> })}>
-      {rows.length > 0 && <List label="Links for anybody" rows={rows} acts={[{ id: 'link.end', label: 'End it', does: (row: Row) => { const one = byId.get(row.id); if (one) end(one); } }]} />}
+      {rows.length > 0 && <List label="Links for anybody" rows={rows} acts={[{ id: 'link.end', label: 'End it', not: (row: Row) => (byId.get(row.id)?.to ? undefined : 'Whoever decides about that folder can'), does: (row: Row) => { const one = byId.get(row.id); if (one) end(one); } }]} />}
     </Section>
   );
 }

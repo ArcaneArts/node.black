@@ -160,7 +160,9 @@ pub fn access(access: &Access) -> String {
         let mut about = format!(
             "a link by {}, to {}",
             plain(&link.by.name),
-            plain(&link.to.name)
+            link.to
+                .as_ref()
+                .map_or("a folder above".into(), |to| plain(&to.name))
         );
         if let Some(until) = link.until {
             about.push_str(&format!(", until {}", time(until)));

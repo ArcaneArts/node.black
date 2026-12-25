@@ -1187,7 +1187,9 @@ impl Inner {
         if place.in_trash().is_some() {
             return out;
         }
-        for person in everybody.all.values() {
+        // Whoever was turned off lets nobody in either.
+        let on = |person: &&Arc<Person>| person.account.state == UserState::On;
+        for person in everybody.all.values().filter(on) {
             for one in &person.account.connections {
                 let Some(to) = leads_to(one).filter(|to| place.is_open_from(to)) else {
                     continue;
@@ -1199,10 +1201,7 @@ impl Inner {
                 out.push(OpenLink {
                     id: one.id.clone(),
                     name: one.name.clone(),
-                    to: Crumb {
-                        r#ref: to.id.clone().into(),
-                        name: me.calls(to),
-                    },
+                    to: me.level(to).map(|_| to.crumb()),
                     by: person.name(),
                     made: one.made,
                     used: hold(&self.people.used).get(&one.id).copied(),

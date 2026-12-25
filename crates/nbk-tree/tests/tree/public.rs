@@ -267,9 +267,15 @@ async fn a_link_ends() {
     let (_, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;
     let all = links(&ada, "/work/deep").await;
     assert_eq!(
-        (&all[0]["name"], &all[0]["to"]["name"]),
-        (&json!("A link"), &json!("a folder above it"))
+        (&all[0]["name"], &all[0]["to"]),
+        (&json!("A link"), &Value::Null)
     );
+    // Whoever is turned off lets nobody in, and it is not listed as if they did.
+    let turn = |on: bool| json!({ "user": "sam", "on": on });
+    stage.ok(&stage.dana, "turn_user", turn(false)).await;
+    assert_eq!(links(&stage.dana, "/work").await, json!([]));
+    stage.ok(&stage.dana, "turn_user", turn(true)).await;
+    assert_ne!(links(&stage.dana, "/work").await, json!([]));
 
     // It lets nobody in any more once Sam could not make one.
     let (last, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;

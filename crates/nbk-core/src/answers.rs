@@ -536,8 +536,9 @@ answers! {
         pub id: String,
         /// The name it was given.
         pub name: String,
-        /// What it leads to: this node, or a folder that this is in.
-        pub to: Crumb,
+        /// What it leads to: this node, or a folder that this is in. Null for a
+        /// folder above that whoever asks cannot open.
+        pub to: Option<Crumb>,
         /// Who made it. It ends when they are not an Admin there any more.
         pub by: UserName,
         /// When.

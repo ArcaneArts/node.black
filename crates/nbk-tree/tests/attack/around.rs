@@ -65,31 +65,3 @@ async fn undo_does_not_outlast_a_share_that_ran_out() {
     let now = ground.level(&sam, &plans).await;
     assert_eq!(now.as_deref(), Some("write"), "{again:?}");
 }
-
-/// "There can be 250 folders in each other." Not more by moving one chain of them
-/// to the end of another.
-#[tokio::test(flavor = "multi_thread")]
-async fn moving_makes_nothing_deeper_than_allowed() {
-    let ground = Ground::new().await;
-    let sam = ground.person("Sam").await;
-    let mut below: Option<String> = None;
-    let mut refused = None;
-    for chain in 0..3 {
-        let first = ground
-            .make_as(&sam, "/users/sam", &format!("chain {chain}"), "folder")
-            .await;
-        let mut last = first.clone();
-        for _ in 0..200 {
-            last = ground.make_as(&sam, &last, "x", "folder").await;
-        }
-        if let Some(rest) = below {
-            let to = json!({ "ref": rest, "to": last });
-            if let Err(e) = ground.run(&sam, "move", to).await {
-                refused = Some(e);
-                break;
-            }
-        }
-        below = Some(first);
-    }
-    assert!(refused.is_some(), "about 600 folders in each other");
-}

@@ -1099,8 +1099,11 @@ export type OpenLink = {
   made: number;
   /** The name it was given. */
   name: string;
-  /** What it leads to: this node, or a folder that this is in. */
-  to: Crumb;
+  /**
+   * What it leads to: this node, or a folder that this is in. Null for a
+   * folder above that whoever asks cannot open.
+   */
+  to: Crumb | null;
   /** When it ends by itself. */
   until: number | null;
   /** When somebody last used it. */
