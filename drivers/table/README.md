@@ -62,7 +62,3 @@ A rule runs at most once for a row in one step, and a row that a rule added does
 A table with something that can be done is a list of `tasks`. One with a date that counts has `events`, and one with mail addresses or phone numbers has `people`. The first date and the first person that are added count, until somebody chooses others with `main`.
 
 Every view is also a CSV file below the table, such as `Board.csv`.
-
-## Speed
-
-`cargo run --release -p nbk-table --example speed` fills a table with 100,000 rows and 60 columns in the real store and prints how long things take.
