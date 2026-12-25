@@ -663,10 +663,40 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'tables: as an app of its own a table opens in it, and Back leads to all of them', at: '/?only=tables', on: phone,
+    async run(page) {
+      await page.getByRole('list', { name: 'Tables' }).getByText('launch tasks').tap();
+      await page.locator('.tb-row').first().waitFor();
+      await page.getByRole('tab', { name: 'List', exact: true }).tap();
+      await page.locator('.tb-line-of', { hasText: 'Order new fenders' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+      await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+      await page.getByRole('link', { name: 'Back to Tables' }).tap();
+      await page.getByRole('list', { name: 'Tables' }).waitFor();
+      await page.locator('.tb-mine .tb-line-of', { hasText: 'Invite the harbor office' }).locator('[data-row]').tap();
+      await page.locator('.tb-one').waitFor();
+    },
+  },
+  {
+    name: 'tables: a task from anywhere, into the list that is chosen', at: '/apps/tables?new', on: desktop,
+    async run(page) {
+      const field = page.getByRole('dialog').getByRole('textbox', { name: 'What is to do?' });
+      await field.waitFor();
+      await until(page, 'the field has no keyboard', () => field.evaluate((el) => el === document.activeElement));
+      await page.keyboard.type('Buy lamp oil tomorrow @sam');
+      await page.keyboard.press('Enter');
+      await has(page, 'Buy lamp oil', 'due', '2026-12-25');
+      await page.keyboard.press('Escape');
+      await page.locator('.tb-mine .tb-line-of', { hasText: 'Buy lamp oil' }).waitFor();
+      same(new URL(page.url()).search, '', 'the address');
+    },
+  },
+  {
     name: 'tables: a new one starts from a template, in the app and in a folder', at: '/apps/tables', on: phone,
     async run(page) {
       const dialog = page.getByRole('dialog');
-      await page.getByRole('button', { name: 'New table' }).tap();
+      await page.getByRole('button', { name: 'New', exact: true }).tap();
+      await page.getByRole('menuitem', { name: 'New table' }).tap();
       await dialog.getByRole('radio', { name: /^Contacts/ }).tap();
       await dialog.getByRole('textbox', { name: 'Name' }).fill('people we know');
       await dialog.getByRole('button', { name: 'Make the table' }).tap();

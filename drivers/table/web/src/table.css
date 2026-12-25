@@ -197,7 +197,9 @@
   /* What was understood stands over the line, and not past the edge. */
   .tb-quick { position: relative; }
   .tb-add .tb-quick { padding-left: 14px; }
-  .tb-marks { position: absolute; left: 12px; right: 12px; bottom: 100%; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px -6px var(--shade); }
+  .tb-quick:not(.tb-add *) { flex-wrap: wrap; }
+  .tb-quick:not(.tb-add *) > .tb-marks { flex-basis: 100%; flex-wrap: wrap; padding-bottom: 8px; }
+  .tb-add .tb-marks { position: absolute; left: 12px; right: 12px; bottom: 100%; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px -6px var(--shade); }
   .tb-marks > button { min-height: 32px; }
 }
 @media (pointer: coarse) {

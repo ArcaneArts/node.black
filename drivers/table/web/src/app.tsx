@@ -1,33 +1,47 @@
 // The Tables app: what is mine to do, wherever it is, and below that every
 // table somebody can open.
 
-import { type AppScreen, go, useAddress, useOfflineStrip } from '@node-black/app';
-import { type Entry, useAskAll, useClient, useList, useNode } from '@node-black/client';
-import { Act, type Acts, Canvas, List, Loading, Nothing, openMenu, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
+import { type AppScreen, go, replace, toApp, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useNode } from '@node-black/client';
+import { type Action, ActMenu, type Acts, Canvas, List, Loading, NotHere, Nothing, openMenu, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
 import { ArrowRight, CircleCheck, Plus, Table2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { setCells } from './change.ts';
 import { ListLine } from './list-view.tsx';
-import { newTable } from './make.tsx';
+import { newTable, newTask } from './make.tsx';
 import { askMine, type Mine, mineIn, sorted, WHENS } from './mine.ts';
 import { type Looked, readField } from './model.ts';
+import TableScreen from './screen.tsx';
 import './table.css';
 
 /** Tables that are asked for my tasks. More would be slow to ask one by one. */
 const MOST = 60;
 
+const HOME = { to: toApp('tables'), name: 'Tables' };
+
 export default function TablesApp({ open }: AppScreen) {
+  return open ? <One open={open} /> : <All />;
+}
+
+/** One table, where this is an app of its own. In the main app a table has its
+ * own address. */
+function One({ open }: { open: string }) {
+  const { data: node, error } = useNode(refOf(nodeOf(open)));
+  if (error) return <Screen title="Tables" back={HOME}><NotHere name="This table" /></Screen>;
+  if (!node) return <Screen title="Tables" back={HOME}><Loading /></Screen>;
+  return <TableScreen key={node.ref} node={node} at={partOf(open)} title={node.name} back={HOME} />;
+}
+
+function All() {
   const client = useClient();
   const words = useWords();
   const address = useAddress();
   const strip = useOfflineStrip();
+  const { query } = useRoute();
   const phone = useWidth() === 'phone';
   const { items: found, loading } = useList('find', { kind: 'table' });
   const tables = useMemo(() => found.filter((one) => one.trashed === null).toSorted((a, b) => (b.changed ?? 0) - (a.changed ?? 0)), [found]);
   const { data: home } = useNode(`node:${client.me}`);
-  // Somebody came for one table, such as from an app for only this.
-  const { data: wanted } = useNode(open ?? null);
-  useEffect(() => { if (wanted) go(address(wanted)); }, [wanted, address]);
 
   const some = useMemo(() => tables.slice(0, MOST), [tables]);
   const kept = useAskAll('query', some.map((one) => ({ ref: one.ref, query: { kind: 'field', sort: [{ field: 'pos' }] } })));
@@ -61,9 +75,20 @@ export default function TablesApp({ open }: AppScreen) {
     { id: 'mine.done', label: 'Done', icon: CircleCheck, not: (one) => (mayIn(one) ? undefined : 'Needs Write'), does: tick },
     { id: 'mine.table', label: 'Go to the table', icon: ArrowRight, does: (one) => { const table = tables.find((each) => each.ref === one.table); if (table) go(address(table)); } },
   ];
+  // Lists somebody can add a task to, the one that changed last first.
+  const lists = asked.filter(({ table }) => table.level === 'write' || table.level === 'admin').map(({ table }) => table);
+  const toMake: Action = { id: 'tables.new', label: 'New table', icon: Table2, does: () => { if (home) newTable(home); } };
+  const toAdd: Action = { id: 'tables.task', label: 'New task', icon: Plus, keys: 'N', not: () => (lists.length === 0 ? 'Needs a list of tasks' : undefined), does: () => newTask(lists) };
+  // From the icon of the app: a task, or a table if there is no list yet.
+  const isNew = query.has('new') && !waits && home !== undefined;
+  useEffect(() => {
+    if (!isNew) return;
+    replace(withQuery(query, { new: null }));
+    if (lists.length > 0) newTask(lists); else if (home) newTable(home);
+  }, [isNew]);
   const path = (one: Entry) => one.above.slice(1).map((each) => each.name).join(' / ') || one.above[0]?.name;
   return (
-    <Screen title="Tables" room="reading" strip={strip} main={home ? <Act main do={{ label: 'New table', icon: Plus, does: () => newTable(home) }} /> : undefined}>
+    <Screen title="Tables" room="reading" strip={strip} acts={[toAdd, toMake]} main={<ActMenu main label="New" icon={Plus} about="New" acts={[toAdd, toMake]} on={undefined} />}>
       {waits && parts.length === 0 && tables.length === 0 ? <Loading /> : tables.length === 0 ? (
         <Nothing title="No tables yet" {...(home && { act: { label: 'Make one', icon: Plus, does: () => newTable(home) } })}>Tasks, bugs, contacts, or whatever else has rows.</Nothing>
       ) : (

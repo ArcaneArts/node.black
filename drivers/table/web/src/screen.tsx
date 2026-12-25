@@ -31,11 +31,14 @@ import { askFilterOf, ViewBar } from './view-bar.tsx';
 const HEIGHTS = { short: 34, medium: 52, tall: 80 } as const;
 
 /** A table, or one row of it by itself, for a link that leads there. */
-export default function TableScreen({ node, at }: KindScreen) {
-  return at.kind === 'record' && at.type === 'row' ? <RowPage key={at.id} node={node} at={at} id={at.id} /> : <TablePage node={node} />;
+/** How an app for only this shows it: by its name, with the way back to all. */
+export interface InApp { title?: string; back?: { to: string; name: string } }
+export default function TableScreen({ node, at, title, back }: KindScreen & InApp) {
+  const own = { ...(title !== undefined && { title }), ...(back && { back }) };
+  return at.kind === 'record' && at.type === 'row' ? <RowPage key={at.id} node={node} at={at} id={at.id} own={own} /> : <TablePage node={node} own={own} />;
 }
 
-function RowPage({ node, at, id }: KindScreen & { id: string }) {
+function RowPage({ node, at, id, own }: KindScreen & { id: string; own: InApp }) {
   const { table, fields, may, loading } = useTable(node, undefined);
   const people = usePeople(node);
   const words = useWords();
@@ -43,13 +46,13 @@ function RowPage({ node, at, id }: KindScreen & { id: string }) {
   const steps = useRef(new Steps()).current;
   const add = (values: Record<string, Value>, { parent }: { parent: string }) => { steps.do(() => addRow(table, { id: newId(), values, parent })); };
   return (
-    <NodeScreen node={node} at={at} room="reading" panel={null}>
+    <NodeScreen {...own} node={node} at={at} room="reading" panel={null}>
       {loading ? <Loading as="page" /> : <RowView node={node} id={id} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />}
     </NodeScreen>
   );
 }
 
-function TablePage({ node }: { node: Entry }) {
+function TablePage({ node, own }: { node: Entry; own: InApp }) {
   const client = useClient();
   const { query } = useRoute();
   const wanted = new URLSearchParams(query).get('view') ?? undefined;
@@ -122,7 +125,7 @@ function TablePage({ node }: { node: Entry }) {
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
-      node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
+      {...own} node={node} room={board || view?.type === 'gallery' ? 'normal' : view?.type === 'form' ? 'reading' : 'full'}
       panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}

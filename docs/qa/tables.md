@@ -7,6 +7,7 @@ As Sam, unless a step says somebody else. The tables of the demo are in `launch/
 | | Do this | This should happen |
 | --- | --- | --- |
 | TAB-1 | Press **Tables** at the side. | On top is what has Sam's name in any table and is not done, by when it is due. Below are four tables, each with its folder. |
+| TAB-29 | Press **New**, then **New task**. Type `Buy lamp oil tomorrow @sam` and press Enter. | The task goes into the list named above the field, and shows up in yours. The list you used last is chosen next time. |
 | TAB-2 | Press the circle in front of one of them, then **Undo**. | It goes from the list at once, and comes back. |
 
 ## Like a spreadsheet
@@ -54,7 +55,7 @@ In the view **Table** again. The sign with the sliders, behind the last view, ha
 | --- | --- | --- |
 | TAB-23 | In `booking/bugs`, open **Report a bug**, write something and send it. | It says thank you, and the bug is in the table. |
 | TAB-24 | In `company/people outside`, open **Cards**. | One card for each person. |
-| TAB-25 | In **Tables**, press **New table**, keep **Tasks**, and give it a name. | It opens with its views: a list, a board, a table, a calendar, a timeline and what is late. |
+| TAB-25 | In **Tables**, press **New**, then **New table**, keep **Tasks**, and give it a name. | It opens with its views: a list, a board, a table, a calendar, a timeline and what is late. |
 | TAB-26 | Share that table with Jo, to read. Open it as Jo and try to change a cell. Then sort by Title. | Jo has no Add button. Changing a cell says why it does not work. Sorting makes a view of Jo's own, and Sam's stays as it was. |
 | TAB-27 | Open `launch/tasks` as Sam and as Dana, side by side. Set a status to Done as Dana. | Sam sees it right away. |
 | TAB-28 | On a phone, open **List** and tap a task. Then open **Table** and tap a cell, and tap it again. | The task comes up from below. The first tap chooses the cell, the second one opens it. |
