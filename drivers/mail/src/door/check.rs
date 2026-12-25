@@ -37,6 +37,9 @@ pub struct Verdict {
     pub refuse: bool,
     /// It goes among the junk, and why.
     pub junk: Option<String>,
+    /// The domain it says it is from, if nothing at all proves that. Many honest ones
+    /// say nothing about their mail, so that alone is no reason.
+    pub unproven: Option<String>,
 }
 
 /// What SPF says about whoever is there.
@@ -135,14 +138,14 @@ impl Checks {
             return Verdict {
                 header: format!("Authentication-Results: {name}; none\r\n"),
                 junk: Some(why.into()),
-                refuse: false,
+                ..Verdict::default()
             };
         }
         let Some(letter) = AuthenticatedMessage::parse(bytes) else {
             return Verdict {
                 header: format!("Authentication-Results: {name}; none\r\n"),
                 junk: Some("It has no headers".into()),
-                refuse: false,
+                ..Verdict::default()
             };
         };
         let looking = async {
@@ -160,7 +163,7 @@ impl Checks {
             return Verdict {
                 header: format!("Authentication-Results: {name}; none\r\n"),
                 junk: Some(unsure(whom)),
-                refuse: false,
+                ..Verdict::default()
             };
         };
         let shown = letter.from().to_owned();
@@ -182,14 +185,26 @@ impl Checks {
             DmarcResult::TempError(_) | DmarcResult::PermError(_)
         );
         let signed = dkim.iter().any(|one| *one.result() == DkimResult::Pass);
-        let whom = domain_of(&shown).unwrap_or("nobody").to_owned();
+        let whom = domain_of(&shown)
+            .unwrap_or("nobody")
+            .trim_end_matches('.')
+            .to_lowercase();
+        let is_theirs = |domain: &str| domain.trim_end_matches('.').eq_ignore_ascii_case(&whom);
+        let proven = (spf.pass && is_theirs(domain_of(from).unwrap_or(helo)))
+            || dkim.iter().any(|one| {
+                let by = one.signature().is_some_and(|it| is_theirs(&it.d));
+                by && *one.result() == DkimResult::Pass
+            });
         let junk = match () {
             () if letter.froms().is_empty() => Some("It does not say who sent it".to_owned()),
             () if letter.froms().len() > 1 => Some("It names more than one sender".to_owned()),
             () if failed && dmarc.policy() != Policy::None => {
                 Some(format!("It is not from {whom}, whatever it says"))
             }
-            () if is_unsure && dmarc.policy() != Policy::None => Some(unsure(&whom)),
+            // A malformed From, such as a trailing dot or a space, can make the
+            // check of the domain's policy fail instead of saying no. Then nothing
+            // proves the letter, and it is no better than one that was refused.
+            () if is_unsure && (dmarc.policy() != Policy::None || !proven) => Some(unsure(&whom)),
             () if failed || (spf.output.result() == SpfResult::Fail && !signed) => {
                 Some(format!("Nothing proves that it is from {whom}"))
             }
@@ -199,6 +214,7 @@ impl Checks {
             header,
             refuse: failed && dmarc.policy() == Policy::Reject,
             junk,
+            unproven: (!proven).then_some(whom),
         }
     }
 }
@@ -491,5 +507,161 @@ mod tests {
                 "nobody was asked: {time:?}"
             );
         }
+    }
+
+    /// Everybody has an address in `own.test` here.
+    #[derive(Default)]
+    struct Desk(std::sync::Mutex<Vec<crate::door::Letter>>);
+
+    #[nbk_driver::async_trait]
+    impl crate::door::Office for Desk {
+        async fn whose(&self, address: &str) -> crate::door::Whose {
+            match address.ends_with("@own.test") {
+                true => crate::door::Whose::Inbox("one".into()),
+                false => crate::door::Whose::Nobodys,
+            }
+        }
+        async fn take(&self, _: &str, letter: crate::door::Letter) -> nbk_driver::Result<()> {
+            self.0.lock().unwrap().push(letter);
+            Ok(())
+        }
+    }
+
+    /// Our own domain says nothing about its mail yet, or nobody can be asked. Whoever
+    /// writes to Lee as Dana from outside is still not Dana.
+    #[tokio::test]
+    async fn nobody_outside_writes_as_somebody_here() {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        let (mine, text) = key();
+        let world = world(&[
+            ("one._domainkey.own.test", &text),
+            ("nothing.test", "just a text"),
+        ])
+        .await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = listener.local_addr().unwrap();
+        let door = crate::door::Door {
+            name: "mail.own.test".into(),
+            tls: None,
+            checks: Checks::asking(Some(world)).unwrap(),
+            limits: crate::door::Limits {
+                greeting: Duration::from_millis(20),
+                ..crate::door::Limits::default()
+            },
+        };
+        let desk = std::sync::Arc::new(Desk::default());
+        tokio::spawn(crate::door::serve(listener, door, desk.clone()));
+        let from = |who: &str| LETTER.replace("pay@bank.test", who);
+        let signed = signed(
+            mine,
+            "own.test",
+            &["From", "Subject"],
+            &from("dana@own.test"),
+        );
+        for (letter, is_junk) in [
+            (from("dana@own.test"), true),
+            (from("Dana@OWN.test"), true),
+            // Through a list, with our signature still on it.
+            (signed, false),
+            (from("kim@nothing.test"), false),
+        ] {
+            let mut to = BufReader::new(tokio::net::TcpStream::connect(at).await.unwrap());
+            let mut line = String::new();
+            to.read_line(&mut line).await.unwrap();
+            for say in [
+                "HELO x",
+                "MAIL FROM:<eve@eve.test>",
+                "RCPT TO:<lee@own.test>",
+                "DATA",
+                &format!("{letter}."),
+            ] {
+                to.write_all(format!("{say}\r\n").as_bytes()).await.unwrap();
+                line.clear();
+                to.read_line(&mut line).await.unwrap();
+                assert!(line.starts_with(['2', '3']), "{say}: {line}");
+            }
+            let got = desk.0.lock().unwrap().pop().expect("a letter");
+            assert_eq!(got.junk.is_some(), is_junk, "{:?}: {letter}", got.junk);
+        }
+    }
+
+    /// The door and the inbox read a letter with two different libraries. If they do
+    /// not agree about who it is from, one says that it is proven for a sender that
+    /// nobody ever sees.
+    #[tokio::test]
+    async fn the_door_and_the_inbox_see_the_same_sender() {
+        let at = world(&[
+            ("eve.test", "v=spf1 ip4:203.0.113.9 -all"),
+            ("_dmarc.eve.test", "v=DMARC1; p=reject"),
+            ("bank.test", "v=spf1 -all"),
+            ("_dmarc.bank.test", "v=DMARC1; p=quarantine"),
+        ])
+        .await;
+        let (bank, eve) = ("pay@bank.test", "me@eve.test");
+        let mut wrong = Vec::new();
+        for head in [
+            format!("From: <{bank}>\r\nFrom: <{eve}>"),
+            format!("From: <{eve}>\r\nFrom: <{bank}>"),
+            format!("From : <{bank}>\r\nFrom: <{eve}>"),
+            format!("From: <{eve}>\r\nFrom : <{bank}>"),
+            format!("From\t: <{bank}>\r\nFrom: <{eve}>"),
+            format!("FROM: <{bank}>\r\nfrom: <{eve}>"),
+            format!(" From: <{bank}>\r\nFrom: <{eve}>"),
+            format!("From: <{bank}>, <{eve}>"),
+            format!("From: <{bank}> <{eve}>"),
+            format!("From: <{eve}> <{bank}>"),
+            format!("From: {bank} <{eve}>"),
+            format!("From: <{eve}> {bank}"),
+            format!("From: ({eve}) {bank}"),
+            format!("From: {bank} ({eve})"),
+            format!("From: \"<{bank}>\" <{eve}>"),
+            format!("From: \"{bank}\\\" <{eve}>\", <{bank}>"),
+            format!("From: \"a\\\" <{bank}>, \" <{eve}>"),
+            format!("From: <{bank}\r\n >\r\nX: 1\r\nFrom: <{eve}>"),
+            format!("From: <{eve}\0{bank}>"),
+            format!("From: <{eve},{bank}>"),
+            format!("From: <{eve};{bank}>"),
+            format!("From: <@eve.test:{bank}>"),
+            format!("From: <@bank.test:{eve}>"),
+            format!("From: <{bank}@eve.test>"),
+            "From: <me@eve.test@bank.test>".to_string(),
+            format!("From: <\"{eve}\"@bank.test>"),
+            format!("From: <\"{bank}\"@eve.test>"),
+            format!("From: friends: <{bank}>, <{eve}>;"),
+            format!("From: friends: <{eve}>;, <{bank}>"),
+            format!("From: =?utf-8?b?{}?=", STANDARD.encode(format!("<{bank}>"))),
+            format!(
+                "From: =?utf-8?b?{}?= <{eve}>",
+                STANDARD.encode(format!("<{bank}>"))
+            ),
+            format!("From:\r\n <{bank}>\r\nFrom: <{eve}>"),
+            format!("From:\r\nX: y\r\nFrom: <{bank}>"),
+            format!("From: \r\nFrom: <{bank}>"),
+            format!("From: <>\r\nFrom: <{bank}>"),
+            format!("From: nobody\r\nFrom: <{bank}>"),
+            format!("From: <{eve}>\r\nSender: <{bank}>\r\nFrom:"),
+            format!("Resent-From: <{eve}>\r\nFrom: <{bank}>"),
+            format!("Subject: x\rFrom: <{bank}>\r\nFrom: <{eve}>"),
+            format!("Subject: x\nFrom: <{bank}>\r\nFrom: <{eve}>"),
+            format!("X\r\nFrom: <{bank}>\r\nFrom: <{eve}>"),
+            format!("X\r\n\tFrom: <{eve}>\r\nFrom: <{bank}>"),
+            "From: <pay@bank.test\u{200b}>".to_string(),
+            "From: <pay@bank\u{3002}test>".to_string(),
+            "From: <pay@BANK.test.>".to_string(),
+            "From: <pay@ bank.test>".to_string(),
+            "From: <pay @bank.test>".to_string(),
+            "From: pay@(eve)bank.test".to_string(),
+        ] {
+            let letter = format!("{head}\r\nTo: lee@own.test\r\nSubject: Pay\r\n\r\nNow.\r\n");
+            let it = judge(at, "203.0.113.9", eve, &letter).await;
+            let read = nbk_formats::mail::read(letter.as_bytes()).unwrap();
+            let from = read.from.first().map(|p| p.address.to_lowercase());
+            let from = from.unwrap_or_default();
+            let as_bank = domain_of(&from).is_some_and(|d| d.contains("bank"));
+            if it.junk.is_none() && !it.refuse && as_bank {
+                wrong.push(format!("{head:?} is from {from}: {}", it.header));
+            }
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 }

@@ -665,12 +665,27 @@ pub(crate) async fn add(
     folder: &str,
     at: Time,
 ) -> Result<Option<Record>> {
+    let id = message::id_of(read, raw.len() as u64);
+    add_as(work, &id, read, raw, blob, folder, at).await
+}
+
+/// The same with an ID of its own, for one that only looks like another.
+pub(crate) async fn add_as(
+    work: &mut Work<'_>,
+    id: &str,
+    read: &nbk_formats::mail::Mail,
+    raw: &[u8],
+    blob: &str,
+    folder: &str,
+    at: Time,
+) -> Result<Option<Record>> {
     let got = crate::net::imap::Got {
         at: Some(at),
         size: raw.len() as u64,
         ..Default::default()
     };
     let mut message = message::from_head(read, &got, work.cx.now);
+    message.id = id.to_owned();
     if work.find("message", &message.id).await?.is_some() {
         return Ok(None);
     }

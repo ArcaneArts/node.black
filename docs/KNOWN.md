@@ -420,6 +420,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
 - Where it says who opened something, a stranger with a link is "Somebody with a link", and not which link.
 - What strangers send is counted in memory, so after a restart the hour begins again. Everybody behind one address shares it.
+- A file a stranger sends with a form link is kept for a day even if no answer uses it. One address can send up to a gigabyte an hour, so over a day it can leave a few tens of gigabytes of unused files on the disk before they are cleaned up.
 - That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
