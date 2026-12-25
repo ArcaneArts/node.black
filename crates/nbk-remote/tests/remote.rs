@@ -399,10 +399,10 @@ fn lost_answers_make_nothing_twice() {
     assert_eq!(files, 12, "{list}");
 }
 
-/// The server cannot say yet that something happened, so a device asks often.
+/// The server says that something happened, and nobody has to ask for it.
 #[test]
-fn it_hears_of_others_within_seconds() {
-    let (office, key) = Office::new();
+fn it_hears_of_others_at_once_and_again_after_a_break() {
+    let (mut office, key) = Office::new();
     let mac = device(&office, &key, "mac");
     let phone = Device::open(
         &office.folder.path().join("phone-device"),
@@ -412,26 +412,117 @@ fn it_hears_of_others_within_seconds() {
     let phone = phone.unwrap();
     let threads = phone.start(2);
     phone.always(&"/".parse().unwrap(), true).unwrap();
-    let me = office.enter(&key);
-    let there = |path: &str| {
-        let entry = office.run(&me, "get", json!({ "ref": path }));
+    let comes = |office: &Office, name: &str| {
+        let me = office.enter(&key);
+        let entry = office.run(&me, "get", json!({ "ref": format!("/{name}") }));
         let at: nbk_core::Ref = serde_json::from_value(entry["ref"].clone()).unwrap();
         let began = Instant::now();
-        while began.elapsed() < Duration::from_secs(40) {
-            if phone.is_here(&at.node).unwrap_or(false) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(50));
+        while !phone.is_here(&at.node).unwrap_or(false) {
+            assert!(
+                began.elapsed() < Duration::from_secs(60),
+                "{name} never came"
+            );
+            std::thread::sleep(Duration::from_millis(10));
         }
-        false
+        began.elapsed()
     };
-    for name in ["one.txt", "two.txt"] {
+    mac.make("one.txt", b"one");
+    mac.work(&office);
+    comes(&office, "one.txt");
+    // It listens by now, so the next ones are there long before it would ask.
+    let mut fast = 0;
+    for name in ["two.txt", "three.txt", "four.txt", "five.txt"] {
         mac.make(name, name.as_bytes());
         mac.work(&office);
-        assert!(there(&format!("/{name}")), "{name} never came");
+        fast += u32::from(comes(&office, name) < Duration::from_secs(2));
     }
+    assert!(fast >= 3, "only {fast} of 4 came at once");
+
+    office.line.down.store(true, Ordering::SeqCst);
+    office.restart();
+    office.line.mend();
+    mac.make("six.txt", b"six");
+    mac.work(&office);
+    comes(&office, "six.txt");
+
+    // Nothing happens any more, and it ends all the same.
+    let began = Instant::now();
     phone.stop();
     threads.into_iter().for_each(|one| one.join().unwrap());
+    assert!(began.elapsed() < Duration::from_secs(10), "it hangs");
+}
+
+fn everything() -> op::Watch {
+    op::Watch {
+        on: vec![],
+        after: None,
+    }
+}
+
+#[test]
+fn listening_says_what_happens_and_when_nothing_does() {
+    let (mut office, key) = Office::new();
+    let remote = office.remote(&key, "remote");
+    let mut heard = remote.watch(everything()).unwrap();
+    assert_eq!(heard.next(), Some(None), "nothing happens yet");
+    let me = office.enter(&key);
+    let entry = office.run(
+        &me,
+        "create",
+        json!({"in": "/", "name": "plan.md", "text": "low tide"}),
+    );
+    let changed = heard.by_ref().flatten().next();
+    let Some(nbk_core::Event::Changed { it, .. }) = changed else {
+        panic!("{changed:?}");
+    };
+    assert_eq!(json!(it.r#ref), entry["entry"]["ref"]);
+
+    office.restart();
+    let began = Instant::now();
+    assert!(heard.flatten().next().is_none(), "the server is gone");
+    assert!(began.elapsed() < Duration::from_secs(10));
+    // Cut off is said right away, and not only with the next request.
+    let stranger = office.remote("nbk_nobody", "stranger");
+    let refused = stranger.watch(everything()).map(|_| ());
+    assert_eq!(refused, Err(Error::SignedOut));
+    assert!(remote.watch(everything()).is_ok());
+}
+
+/// Such as a proxy that does not know connections like that. Then a device asks
+/// now and then.
+#[test]
+fn something_in_between_may_not_let_it_through() {
+    let runtime = Runtime::new().unwrap();
+    for (says, there) in [
+        ("200 OK", true),
+        ("404 Not Found", true),
+        ("502 Bad Gateway", false),
+    ] {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let _ = stream.read(&mut [0; 4096]);
+            let _ = write!(stream, "HTTP/1.1 {says}\r\ncontent-length: 2\r\n\r\nno");
+        });
+        let how = How {
+            http: client(),
+            runtime: runtime.handle().clone(),
+            notes: None,
+        };
+        let said = Remote::new(address.parse().unwrap(), "key", how).watch(everything());
+        let said = said.map(|_| ()).unwrap_err();
+        assert_eq!(
+            matches!(said, Error::Unsupported { .. }),
+            there,
+            "{says}: {said}"
+        );
+        assert_eq!(
+            matches!(said, Error::Unavailable { .. }),
+            !there,
+            "{says}: {said}"
+        );
+    }
 }
 
 #[test]
