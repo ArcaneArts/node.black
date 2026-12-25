@@ -37,7 +37,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  LARGE: ${{ inputs.large || 'nodes=20000,files=2000,rows=2000,messages=2000,events=500,mail=500,commits=500,people=5' }}
+  LARGE: ${{ inputs.large || 'nodes,files,rows,messages,events,mail,commits,people' }}
 
 jobs:
   # Programs and the store are kept as artifacts under a name that says what they
@@ -169,7 +169,7 @@ jobs:
           STORE: ${{ needs.names.outputs.store }}
       - name: Measure
         env:
-          MINUTES: ${{ inputs.minutes || '0.5' }}
+          MINUTES: ${{ inputs.minutes || '3' }}
           ONLY: ${{ inputs.only }}
         run: node packages/speed/src/measure.ts --nbk ./nbk --folder store --out results --cold --minutes "$MINUTES" --only "$ONLY"
       - if: ${{ !cancelled() }}

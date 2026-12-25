@@ -122,7 +122,7 @@ async function counts(dana: Person, large: Large): Promise<Record<keyof Large, s
     return (all?.count ?? 0) as number;
   };
   const { reply } = await dana.ask('call', { ref: large.code, action: 'commits', input: { limit: 1 } });
-  const newest = String(reply?.commits?.[0]?.message ?? '');
+  const newest = String(reply?.commits?.[0]?.title ?? '');
   return {
     files: many(await dana.all('list', { ref: large.files, limit: 1000 }), 'files'),
     nodes: 'everything',
@@ -130,7 +130,7 @@ async function counts(dana: Person, large: Large): Promise<Record<keyof Large, s
     channel: many(await tally(large.channel, 'message'), 'messages'),
     calendar: many(await tally(large.calendar, 'event'), 'events'),
     inbox: many(await tally(large.inbox, 'message'), 'letters'),
-    code: many(Number(/\d+/.exec(newest)?.[0] ?? 0), 'commits'),
+    code: many(Number(/\d+$/.exec(newest)?.[0] ?? 0), 'commits'),
   };
 }
 
@@ -253,11 +253,11 @@ async function changing(dana: Person, vera: Person, large: Large, size: Record<k
   for (const [who, other] of [[dana, vera], [vera, dana]] as const) {
     const watch = await other.watch();
     const to = `${named(other)} listens${listeners}`;
-    await change('Rename a file until somebody else hears', `${size.files}, ${to}`, who, (me, n) => heard(watch, isAbout(file.ref), () => me.ask('move', { ref: file.ref, name: `renamed by ${me.handle} ${process.pid} ${n}.md` })));
+    await change('Rename a file until somebody else hears', `${size.files}, ${to}`, who, (me) => heard(watch, isAbout(file.ref), () => me.ask('move', { ref: file.ref, name: `renamed ${request()}.md` })));
     await change('Send a message until somebody else hears', `${size.channel}, ${to}`, who, (me, n) => heard(watch, isAbout(large.channel), () => me.ask('call', { ref: large.channel, action: 'send', input: { text: `Is anybody there? ${n}` } })));
     watch.close();
     if (listeners) continue;
-    await change('Make a file', size.files, who, (me, n) => me.ask('create', { in: large.files, name: `new by ${me.handle} ${process.pid} ${n}.md`, text: 'Something short.' }));
+    await change('Make a file', size.files, who, (me) => me.ask('create', { in: large.files, name: `new ${request()}.md`, text: 'Something short.' }));
     await change('Write a file', size.files, who, (me, n) => me.ask('write', { ref: file.ref, text: `Something else ${n}.` }));
     const { items } = await who.ask('query', { ref: large.table, query: { kind: 'row', limit: 100 } });
     await change('Change a cell of a table', size.table, who, (me, n) => me.ask('call', { ref: large.table, action: 'change', input: { cells: [{ row: items[n % items.length].id, set: { hours: n } }] } }));
