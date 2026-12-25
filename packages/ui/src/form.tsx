@@ -64,7 +64,7 @@ export function wrongWith(field: Field, value: Value | undefined): string | unde
 
 /** Asks for something. One column, one field under the other, and one button
  * that says what happens. */
-export function Form({ fields, start = {}, does, onSave, onCancel, onChange, steps, children }: {
+export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel, onChange, steps, children }: {
   fields: readonly Field[];
   start?: Values;
   /** The words on the button: `Make the key`, `Save`. */
@@ -72,6 +72,8 @@ export function Form({ fields, start = {}, does, onSave, onCancel, onChange, ste
   /** Return what is wrong, by field, to keep it open. A promise keeps the
    * button waiting. */
   onSave: (values: Values) => void | Readonly<Record<string, string>> | Promise<void | Readonly<Record<string, string>>>;
+  /** The way out, where it is an answer of its own: `No`. */
+  no?: string;
   onCancel?: () => void;
   onChange?: (values: Values) => void;
   /** For a long one: which fields come on which step. */
@@ -132,7 +134,7 @@ export function Form({ fields, start = {}, does, onSave, onCancel, onChange, ste
       {children}
       {wrong[''] && <p className="nb-field-wrong" role="alert">{wrong['']}</p>}
       <div className="nb-form-foot">
-        {at > 0 ? <button type="button" className="nb-act" data-kind="button" onClick={() => setAt(at - 1)}>Back</button> : onCancel && <button type="button" className="nb-act" data-kind="button" onClick={onCancel}>Cancel</button>}
+        {at > 0 ? <button type="button" className="nb-act" data-kind="button" onClick={() => setAt(at - 1)}>Back</button> : onCancel && <button type="button" className="nb-act" data-kind="button" onClick={onCancel}>{no}</button>}
         <button type="submit" className="nb-act" data-kind="button" data-main data-busy={busy || undefined} disabled={busy}>{last ? does : 'Next'}</button>
       </div>
     </form>

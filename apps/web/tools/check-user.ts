@@ -124,6 +124,20 @@ export const USER: Check[] = [
     },
   },
   {
+    name: 'user: the time zone follows the device until somebody chooses one, and goes back to it', at: '/at/users/sam', on: { ...desktop, timezoneId: 'Europe/Berlin' },
+    async run(page) {
+      const field = page.getByRole('button', { name: /^Like your device|^Time zone/ });
+      same(await field.innerText(), 'Like your device: Berlin, Europe', 'at first');
+      await field.click();
+      await page.keyboard.type('new york');
+      await page.getByRole('option', { name: 'New York, America' }).click();
+      await page.getByText('Your time zone is New York, America').waitFor();
+      await page.waitForFunction(() => [...document.querySelectorAll('button')].some((one) => one.textContent?.trim() === 'New York, America'));
+      await page.getByRole('button', { name: 'Undo', exact: true }).click();
+      await page.getByText('Like your device: Berlin, Europe').waitFor();
+    },
+  },
+  {
     name: 'user: who manages users sees the account and not the files', at: '/at/users/lee?me=dana', on: desktop,
     async run(page) {
       await page.getByText('You see this because you manage users.').waitFor();

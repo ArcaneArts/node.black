@@ -110,6 +110,29 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an event has its own menu, and a key removes it', at: WEEK, on: desktop,
+    async run(page) {
+      const own = 'Open, Copy link, Show in tree, Remove';
+      const open = async () => (await page.getByRole('menuitem').allInnerTexts()).map((one) => one.split('\n')[0]).join(', ');
+      await event(page, 'Launch call').click({ button: 'right' });
+      await page.getByRole('menuitem').first().waitFor();
+      same(await open(), own, 'right-click');
+      await page.keyboard.press('Escape');
+      await page.getByRole('menuitem').first().waitFor({ state: 'detached' });
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Shift+F10');
+      await page.getByRole('menuitem').first().waitFor();
+      same(await open(), own, 'keyboard');
+      await page.keyboard.press('Escape');
+      await page.getByRole('menuitem').first().waitFor({ state: 'detached' });
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Backspace');
+      await until(page, 'it is still there', async () => (await heard(page, 'Launch call')).length === 0);
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await event(page, 'Launch call').waitFor();
+    },
+  },
+  {
     name: 'calendar: a drag over nothing makes an event right there', at: WEEK, on: desktop,
     async run(page) {
       await drag(page, await at(page, 25, 11.05), await at(page, 25, 12.95));
@@ -327,6 +350,20 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: an invitation in a calendar one can open is answered there, without a copy', at: '/notices?invited', on: desktop,
+    async run(page) {
+      await page.getByText('invited you to Check the engines').click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Yes' }).waitFor();
+      same(await dialog.getByText('Put it in').count(), 0, 'asks for a calendar');
+      await dialog.getByRole('button', { name: 'Yes' }).click();
+      await page.getByText('You said yes', { exact: true }).waitFor();
+      await page.waitForURL(/week\/2026-12-21/);
+      await event(page, 'Check the engines').waitFor();
+      same(await event(page, 'Check the engines').count(), 1, 'how often it is there');
+    },
+  },
+  {
     name: 'calendar: an invitation from a calendar one cannot open is answered from its notice', at: '/notices?invited', on: desktop,
     async run(page) {
       await page.getByText('invited you to Harbor party').click();
@@ -408,6 +445,19 @@ export const CALENDAR: Check[] = [
       await touch(page, from.x, from.y, { first: 420, dy: far, hold: 60 });
       await until(page, 'it did not move', async () => (await heard(page, 'Launch call'))[0]?.includes('16:00 to 16:30') ?? false);
       same(await page.locator('.cal-hours').evaluate((el) => el.scrollTop), before, 'the page moved with it');
+    },
+  },
+  {
+    name: 'calendar: a finger that holds long gets no menu of the page', at: '/apps/calendar/three/2026-12-23', on: phone,
+    async run(page) {
+      await event(page, 'Launch call').scrollIntoViewIfNeeded();
+      const hour = (await at(page, 24, 1)).y - (await at(page, 24, 0)).y;
+      const free = await at(page, 25, 15);
+      // While the finger is still down, since letting go could close it again.
+      const menu = page.getByRole('menuitem').first().waitFor({ timeout: 1200 }).then(() => true, () => false);
+      await touch(page, free.x, free.y, { first: 1000, dy: hour, hold: 60 });
+      must(!await menu, 'the menu of the page opened');
+      await page.getByRole('textbox', { name: 'Title' }).waitFor();
     },
   },
   {

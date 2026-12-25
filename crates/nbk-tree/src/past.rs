@@ -194,6 +194,22 @@ impl Inner {
         Ok(all)
     }
 
+    /// The first revision of the records in a node that somebody may read: how they
+    /// were when it came here from a folder that they cannot open.
+    pub fn records_since(&self, me: &Me, at: &Found) -> Result<Rev> {
+        let since = self.known_since(me, &at.place)?;
+        let mut before = Some(since.saturating_add(1)).filter(|_| since > 0);
+        while before.is_some() {
+            let page = self.storage.changes_of(&at.entry.id, before, 200);
+            let page = page.map_err(|e| self.wrong(e))?;
+            if let Some(last) = page.iter().find(|changed| changed.what == "inside") {
+                return Ok(last.after);
+            }
+            before = page.last().map(|last| last.number);
+        }
+        Ok(0)
+    }
+
     fn said(&self, me: &Me, place: &Place, entry: &Entry, logged: &Logged) -> Happened {
         Happened {
             change: None,
@@ -387,8 +403,13 @@ impl Inner {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
                     same(it) && who == logged.by.user.as_deref()
                 };
-                let own = page.items.iter().position(theirs);
-                let found = own.or_else(|| page.items.iter().position(same));
+                // A driver talks about what is in the node. A password that was
+                // kept in the same step is another change, with no words.
+                let ours = logged.line.id.starts_with('_');
+                let about = |it: &Happened| theirs(it) && (ours || it.what != What::Settings);
+                let find = |fits: &dyn Fn(&Happened) -> bool| page.items.iter().position(fits);
+                let own = find(&about).or_else(|| find(&theirs));
+                let found = own.or_else(|| find(&same));
                 if let Some(found) = found {
                     page.items[found].said.push(Said {
                         who: own.is_none().then(|| self.who(&logged.by)),

@@ -98,8 +98,12 @@ pub(crate) fn begin(app: &AppHandle) {
 /// Opens what this device holds for whoever is signed in. Nothing that goes wrong with it keeps
 /// them out: the page asks the server by itself.
 pub(crate) async fn open_engine(app: &AppHandle) {
-    // Nobody has tried it on a phone yet.
-    if cfg!(mobile) {
+    // Nobody has tried it on a phone yet, and an app for one job has nothing to show it with.
+    #[cfg(desktop)]
+    let runs = crate::is_main(app);
+    #[cfg(mobile)]
+    let runs = false;
+    if !runs {
         return;
     }
     let done = async {

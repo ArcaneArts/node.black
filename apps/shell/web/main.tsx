@@ -1,7 +1,7 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
 import { browserTab, go, replace, Start } from '@node-black/app';
-import { say } from '@node-black/ui';
+import { openCommandBar, say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { StrictMode, useEffect, useState } from 'react';
@@ -31,6 +31,7 @@ await onArrived(here, ({ link, shared }) => {
   const ours = here.debug && /^\/(try|lists)(\?.*)?$/.exec(link ?? '');
   if (ours) location.href = `/${ours[1]}.html${ours[2] ?? ''}`;
   else if (here.debug && link === '/dev') location.href = convertFileSrc('', 'nbk-dev');
+  else if (link === '/?search') openCommandBar();
   else if (link) void follow(link);
 });
 
@@ -43,10 +44,9 @@ async function follow(link: string) {
 }
 
 const auth = shellAuth();
-// The engine does not run on phones yet, so nothing there is said to be kept.
-const device = isPhone(here) ? browserTab() : heldDevice({ disk: !here.only });
-/** Only the app with everything in it has folders on the disk. */
+/** Only the app with everything in it, on a computer, has the engine and folders on the disk. */
 const hasFolders = !isPhone(here) && !here.only;
+const device = hasFolders ? heldDevice({ disk: true }) : browserTab();
 
 void afterSignIn(wire);
 

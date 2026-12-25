@@ -202,7 +202,11 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, cx) => {
     case 'rename_folder': return on ? { changes: [put('folder', on.id, { ...on.fields, name: input.name })], said: 'renamed a folder to {name}', values: input } : {};
     case 'disconnect': case 'connect': {
       const old = records.find((one) => one.kind === 'account');
-      const { password: _, ...rest } = input;
+      const { password, ...rest } = input;
+      const no = (field: string, why: string) => Object.assign(new Error(why), { problem: { error: 'bad_input', field, why } });
+      // Nobody has heard of the servers of this one.
+      if (String(input.address).endsWith('@nowhere.example') && !(input.imap_host && input.smtp_host)) throw no('imap_host', 'the servers of this address could not be found. Please type them in.');
+      if (password === 'wrong') throw no('password', 'The password was not accepted.');
       return { changes: [put('account', 'account', { ...old?.fields, ...rest, user: input.address ?? old?.fields.user, state: action === 'connect' ? 'fine' : 'away' })], said: `${action}ed {address}`, values: old?.fields ?? input };
     }
     default: return {};

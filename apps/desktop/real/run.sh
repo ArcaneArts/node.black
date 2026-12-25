@@ -23,7 +23,14 @@ serve() { "$nbk" demo --folder "$all/demo" --listen 127.0.0.1:$port >> "$all/dem
 start() { HOME=$home CFFIXED_USER_HOME=$home NBK_DRIVE=$drive "$app" "$@" >> "$said" 2>&1 & running=$!; }
 # Ends one of ours and waits until it is gone.
 stop() { kill "$1" 2>/dev/null; wait "$1" 2>/dev/null; }
-finish() { stop "${running:-0}"; stop "${demo:-0}"; own delete-keychain "$ring" 2>/dev/null; rm -rf "$all"; }
+finish() {
+  stop "${running:-0}"; stop "${demo:-0}"; own delete-keychain "$ring" 2>/dev/null; rm -rf "$all"
+  # macOS writes down every app that runs, with its links and its place in the menu of Finder.
+  [ "$known" = 0 ] && "$register" -u "$bundle"
+}
+register=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+bundle=${app%/Contents/MacOS/*}
+known=$("$register" -dump | grep -cF "$bundle (")
 trap finish EXIT
 
 fine() { echo "  ok    $1"; }
