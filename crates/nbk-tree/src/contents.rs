@@ -186,25 +186,21 @@ impl Inner {
         let mut started = false;
         let (mut contents, bytes): (Contents, Bytes) = match (&at.part, &ask.blob) {
             (_, Some(blob)) => {
-                if !self.has_blob(me, at, blob)? {
-                    return Err(Error::not_found(format!("blob {blob}")));
-                }
+                let (name, found) = self.blob_in(me, at, blob, ask.rev)?;
                 started = true;
-                (of(name, None), self.blob(blob, from)?)
+                let bytes = self.blob(blob, from.min(found.bytes))?;
+                let mut contents = of(name, None);
+                contents.bytes = Some(found.bytes);
+                contents.blob = Some(found);
+                (contents, bytes)
             }
             (None, None) if known.kind.sync == SyncWay::File && !at.place.holds_nodes => {
                 started = true;
                 self.version(me, at, name, ask.rev, from)?
             }
             (Some(Part::Record { kind, id }), None) => {
-                if ask.rev.is_some() {
-                    return not_yet("an earlier version of a record as a file");
-                }
-                let eyes = self.eyes(me, at)?;
-                let (rev, record) = eyes.one(kind, id)?;
-                let missing = || Error::not_found(format!("{kind} {id}"));
-                let record = record.ok_or_else(missing)?;
-                let cx = self.cx_with(me, at, eyes);
+                let (rev, record) = self.record_at(me, at, kind, id, ask.rev)?;
+                let cx = self.cx(me, at)?;
                 let export = known.driver.export(&cx, &record);
                 let file = work.ask(self.patience, &known.kind.name, export)?;
                 let mut contents = of(file.name, Some(rev));
@@ -290,26 +286,6 @@ impl Inner {
             from => self.storage.read_blob_from(id, from),
         };
         bytes.map_err(|e| self.wrong(e))
-    }
-
-    /// Whether what somebody may read mentions a blob.
-    fn has_blob(&self, me: &Me, at: &Found, blob: &str) -> Result<bool> {
-        match &at.part {
-            Some(Part::Record { kind, id }) => {
-                let shape = self.kind_of(&at.place, &at.entry)?;
-                let record = self.eyes(me, at)?.one(kind, id)?.1;
-                let def = shape.record(kind);
-                Ok(def
-                    .zip(record)
-                    .is_some_and(|(def, r)| def.blobs(&r.fields).contains(blob)))
-            }
-            Some(Part::Path(_)) => Ok(false),
-            None if at.entry.bytes.is_some() => {
-                let mut all = self.versions_for(me, at)?.into_iter();
-                Ok(all.any(|version| version.blob.id == blob))
-            }
-            None => Ok(false),
-        }
     }
 
     /// Reads something in one piece, for whoever cannot take it bit by bit.
