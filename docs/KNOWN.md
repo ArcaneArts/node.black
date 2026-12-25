@@ -76,7 +76,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
 - An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
-- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
 - What another app shares before anybody has signed in waits only until the app is closed.
