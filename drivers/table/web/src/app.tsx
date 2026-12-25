@@ -1,0 +1,93 @@
+// The Tables app: what is mine to do, wherever it is, and below that every
+// table somebody can open.
+
+import { type AppScreen, go, useAddress, useOfflineStrip } from '@node-black/app';
+import { type Entry, useAskAll, useClient, useList, useNode } from '@node-black/client';
+import { Act, type Acts, Canvas, List, Loading, Nothing, openMenu, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
+import { ArrowRight, CircleCheck, Plus, Table2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { setCells } from './change.ts';
+import { ListLine } from './list-view.tsx';
+import { newTable } from './make.tsx';
+import { askMine, type Mine, mineIn, sorted, WHENS } from './mine.ts';
+import { type Looked, readField } from './model.ts';
+import './table.css';
+
+/** Tables that are asked for my tasks. More would be slow to ask one by one. */
+const MOST = 60;
+
+export default function TablesApp({ open }: AppScreen) {
+  const client = useClient();
+  const words = useWords();
+  const address = useAddress();
+  const strip = useOfflineStrip();
+  const phone = useWidth() === 'phone';
+  const { items: found, loading } = useList('find', { kind: 'table' });
+  const tables = useMemo(() => found.filter((one) => one.trashed === null).toSorted((a, b) => (b.changed ?? 0) - (a.changed ?? 0)), [found]);
+  const { data: home } = useNode(`node:${client.me}`);
+  // Somebody came for one table, such as from an app for only this.
+  const { data: wanted } = useNode(open ?? null);
+  useEffect(() => { if (wanted) go(address(wanted)); }, [wanted, address]);
+
+  const some = useMemo(() => tables.slice(0, MOST), [tables]);
+  const kept = useAskAll('query', some.map((one) => ({ ref: one.ref, query: { kind: 'field', sort: [{ field: 'pos' }] } })));
+  const asked = useMemo(() => some.flatMap((table, i) => {
+    const fields = (kept[i]?.data?.items ?? []).map((one) => readField(one)).filter((one) => !one.removed);
+    const input = askMine(fields);
+    return input ? [{ table, fields, input }] : [];
+  }), [some, kept]);
+  const looks = useAskAll('call', asked.map(({ table, input }) => ({ ref: table.ref, action: 'look', input })));
+  /** Ticked off here a moment ago, and still on its way out of the answers. */
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const now = client.now();
+  const parts = useMemo(() => sorted(asked.flatMap(({ table, fields }, i) => { const looked = looks[i]?.data?.reply as Looked | undefined; return looked ? mineIn(table.ref, looked, fields, words, now) : []; }).filter((one) => !gone.has(one.id))), [asked, looks, words, gone, Math.floor(now / 60_000)]);
+  const waits = loading || kept.some((one) => one.loading && !one.data) || looks.some((one) => one.loading && !one.data);
+
+  const tick = (one: Mine) => {
+    const it = asked.find(({ table }) => table.ref === one.table);
+    const status = it?.fields.find((each) => each.type === 'status');
+    const to = status?.options.find((each) => each.group === 'done');
+    if (!it || !status || !to) return;
+    setGone((was) => new Set([...was, one.id]));
+    const back = () => setGone((was) => new Set([...was].filter((id) => id !== one.id)));
+    const did = setCells({ client, ref: one.table, status }, [{ row: one.row.id, field: status, value: to.id }]);
+    did.done.catch(back);
+    say(`${one.name} is done`, () => { did.undo(); back(); });
+  };
+  const nameOf = (ref: string) => tables.find((one) => one.ref === ref)?.name ?? '';
+  const show = (one: Mine) => { const table = tables.find((each) => each.ref === one.table); if (table) go(address(table, { at: { kind: 'record', type: 'row', id: one.row.id } })); };
+  const mayIn = (one: Mine) => { const level = tables.find((each) => each.ref === one.table)?.level; return level === 'write' || level === 'admin'; };
+  const acts: Acts<Mine> = [
+    { id: 'mine.done', label: 'Done', icon: CircleCheck, not: (one) => (mayIn(one) ? undefined : 'Needs Write'), does: tick },
+    { id: 'mine.table', label: 'Go to the table', icon: ArrowRight, does: (one) => { const table = tables.find((each) => each.ref === one.table); if (table) go(address(table)); } },
+  ];
+  const path = (one: Entry) => one.above.slice(1).map((each) => each.name).join(' / ') || one.above[0]?.name;
+  return (
+    <Screen title="Tables" room="reading" strip={strip} main={home ? <Act main do={{ label: 'New table', icon: Plus, does: () => newTable(home) }} /> : undefined}>
+      {waits && parts.length === 0 && tables.length === 0 ? <Loading /> : tables.length === 0 ? (
+        <Nothing title="No tables yet" {...(home && { act: { label: 'Make one', icon: Plus, does: () => newTable(home) } })}>Tasks, bugs, contacts, or whatever else has rows.</Nothing>
+      ) : (
+        <>
+          {parts.length === 0 && !waits && <Section title="Yours to do"><Nothing title="Nothing is waiting for you">Tasks that have your name in any table show up here.</Nothing></Section>}
+          {parts.map(({ when, tasks }) => (
+            <Section key={when} title={when === parts[0]?.when ? `Yours to do: ${WHENS[when].toLowerCase()}` : WHENS[when]}>
+              <Canvas reason="Lines that are ticked off, the same as in the list of a table" label={WHENS[when]}>
+                <div className="tb-mine" role="list" aria-label={WHENS[when]}>
+                  {tasks.map((one) => (
+                    <ListLine
+                      key={one.id} id={one.row.id} depth={0} has={0} open={false} row={one.row} small={when === 'today' && one.at !== null && !one.small.when?.includes(',') ? { ...one.small, when: undefined } : one.small} about={nameOf(one.table)} style={{ height: phone ? 58 : 42 }} first ticks may={mayIn(one)} phone={phone}
+                      onTick={() => tick(one)} onOpen={() => show(one)} onFold={() => {}} onRows={(_, at) => openMenu({ at, about: one.name, acts, on: one })}
+                    />
+                  ))}
+                </div>
+              </Canvas>
+            </Section>
+          ))}
+          <Section title="Tables">
+            <List label="Tables" rows={tables.map((one) => ({ id: one.ref, name: one.name, icon: Table2, note: path(one), to: address(one) }))} />
+          </Section>
+        </>
+      )}
+    </Screen>
+  );
+}

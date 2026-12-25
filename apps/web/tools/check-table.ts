@@ -609,6 +609,41 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'tables: what is mine to do is ticked off, opened, and comes back', at: '/apps/tables', on: desktop,
+    async run(page) {
+      const mine = (name: string) => page.locator('.tb-mine .tb-line-of', { hasText: name });
+      await mine('Call Noor about the six people').first().waitFor();
+      // Only what is mine and not done, wherever it is.
+      same(await mine('Print the map').count(), 0, 'what is done');
+      same(await mine(CRANE).count(), 0, 'what is for Dana');
+      await page.getByRole('checkbox', { name: 'Done: Call Noor about the six people' }).click();
+      await has(page, 'Call Noor about the six people', 'done', true);
+      await mine('Call Noor about the six people').first().waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await has(page, 'Call Noor about the six people', 'status', 'to_do');
+      await mine('Call Noor about the six people').first().waitFor();
+      await mine('Invite the harbor office').locator('[data-row]').click();
+      await page.locator('.tb-one').waitFor();
+      same(await page.getByRole('textbox', { name: 'Task', exact: true }).inputValue(), 'Invite the harbor office', 'the row');
+      await page.goBack();
+      await page.getByRole('list', { name: 'Tables' }).getByText('launch tasks').click();
+      await ready(page);
+    },
+  },
+  {
+    name: 'tables: a new one starts from a template, in the app and in a folder', at: '/apps/tables', on: phone,
+    async run(page) {
+      const dialog = page.getByRole('dialog');
+      await page.getByRole('button', { name: 'New table' }).tap();
+      await dialog.getByRole('radio', { name: /^Contacts/ }).tap();
+      await dialog.getByRole('textbox', { name: 'Name' }).fill('people we know');
+      await dialog.getByRole('button', { name: 'Make the table' }).tap();
+      await page.getByText('people we know is in').waitFor();
+      const made = (await run(page, 'find', { kind: 'table' })) as { items: { name: string; ref: string }[] };
+      must(made.items.some((one) => one.name === 'people we know'), 'there is no such table');
+    },
+  },
+  {
     name: 'table: the list is walked, ticked off and added to with the keyboard', at: `${TASKS}?view=list`, on: desktop,
     async run(page) {
       const one = (name: string) => page.locator('.tb-line-of', { hasText: name });
