@@ -73,7 +73,8 @@ pub const SHAPES: &[Shape] = &[
     // An address on one of them, such as `sam@example.org`, and the node that takes
     // what is sent there and may write from it. In small letters. `*@example.org`
     // is everything that nobody else has. It only counts in the node that has the
-    // domain.
+    // domain. A kind with these has an action `add_address` that takes the `name` in
+    // front of the `@` and what it leads `to`, for a screen of the other kind.
     Shape {
         id: "addresses",
         fields: &[("address", true), ("to", true)],

@@ -12,8 +12,9 @@ use crate::compose::{Attached, Letter, Quote, without_bcc};
 use crate::message;
 use crate::net::smtp::{Sent, Smtp};
 use crate::net::{Heard, Trouble};
+use crate::own;
 use crate::rules::person;
-use crate::sync::{self, account};
+use crate::sync::{self, ACCOUNT, account};
 use crate::thread;
 use crate::work::{Set, Work};
 use nbk_driver::*;
@@ -68,7 +69,8 @@ fn addresses(it: &Record, field: &str, seen: &mut BTreeSet<String>) -> Result<Ve
 }
 
 /// The sender: one of the addresses of this inbox, and never another.
-async fn sender(work: &mut Work<'_>, account: &Record, from: &str) -> Result<Person> {
+async fn sender(work: &mut Work<'_>, account: Option<&Record>, from: &str) -> Result<Person> {
+    let ours = own::addresses(work.cx).await?;
     let identities = work.all(Query::of("identity", 0)).await?;
     let choices = match work.cx.caller.user.is_some() {
         true => work.find("choices", "me").await?,
@@ -78,17 +80,27 @@ async fn sender(work: &mut Work<'_>, account: &Record, from: &str) -> Result<Per
     let mut wanted = address::plain(if from.is_empty() { chosen } else { from });
     if wanted.is_empty() {
         let first = identities.iter().find(|i| i.yes("first"));
-        let first = first.map_or(account.text("address"), |i| i.text("address"));
-        wanted = first.to_lowercase();
+        let first = first.or(account).map(|i| i.text("address").to_lowercase());
+        let plain = || ours.iter().find(|one| !one.starts_with('*')).cloned();
+        wanted = first.or_else(plain).unwrap_or_default();
     }
+    let is_ours = own::may_send(work.cx, &ours, &wanted).await?;
     let known = identities
         .iter()
         .find(|i| i.text("address").to_lowercase() == wanted);
-    let own = account.text("address");
-    let (address, name) = match known {
-        Some(identity) => (identity.text("address"), identity.text("name")),
-        None if own.to_lowercase() == wanted => (own, account.text("name")),
-        None => return Err(wrong("from", "is not an address of this inbox")),
+    let of_account = account.filter(|a| a.text("address").to_lowercase() == wanted);
+    let (address, name) = match (known, of_account) {
+        // One that a domain gave and took away again, or of an account that is gone.
+        (Some(_), None) if !is_ours && account.is_none() => {
+            return Err(wrong("from", "is not an address of this inbox any more"));
+        }
+        (Some(identity), _) => (identity.text("address"), identity.text("name")),
+        (None, Some(account)) => (account.text("address"), account.text("name")),
+        (None, None) if is_ours => (wanted.as_str(), ""),
+        (None, None) if wanted.is_empty() => {
+            return Err(wrong("from", "this inbox has no address yet"));
+        }
+        (None, None) => return Err(wrong("from", "is not an address of this inbox")),
     };
     let own_name = choices.as_ref().map(|c| c.text("name")).unwrap_or_default();
     let name = if own_name.is_empty() { name } else { own_name };
@@ -107,7 +119,6 @@ pub(crate) async fn queue(
 ) -> Result<Record> {
     let cx = work.cx;
     let account = account(cx).await?;
-    let account = account.ok_or_else(|| wrong("from", "no address is connected yet"))?;
     let mut seen = BTreeSet::new();
     let to = addresses(it, "to", &mut seen)?;
     let cc = addresses(it, "cc", &mut seen)?;
@@ -118,7 +129,7 @@ pub(crate) async fn queue(
     if seen.len() > MANY {
         return Err(wrong("to", format!("has more than {MANY} addresses")));
     }
-    let from = sender(work, &account, it.text("from")).await?;
+    let from = sender(work, account.as_ref(), it.text("from")).await?;
 
     // What it answers.
     let answers = match it.text("answers") {
@@ -353,13 +364,44 @@ pub(crate) async fn pass_on(
     }
 }
 
-/// Sends what is due.
-pub(crate) async fn run(mail: &Mail, cx: &Cx) -> Result<Outcome> {
-    let Some(account) = account(cx).await? else {
-        return Ok(Outcome::default());
-    };
+/// Sends what is due: from our own addresses straight to whoever it is for, and
+/// everything else through the account.
+pub(crate) async fn run(mail: &Mail, cx: &Cx, memo: Value) -> Result<Outcome> {
     let of = |state: &str| Query::of("outgoing", 0).only("state", Is::Equal, state);
-    for it in cx.all(of("sending")).await? {
+    let mut daily = own::Daily::read(&memo, cx.now);
+    let done = |mut out: Outcome, daily: &own::Daily| {
+        out.memo = daily.write();
+        Ok(out)
+    };
+    let ours = own::addresses(cx).await?;
+    let mut others = Vec::new();
+    for state in ["sending", "sent", "waiting"] {
+        for it in cx.all(of(state)).await? {
+            let from = address::read(it.text("from")).address;
+            // One that was begun stays on the way it began.
+            let begun = it.number("since").is_some();
+            match begun || own::may_send(cx, &ours, &from).await? {
+                false => others.push(it),
+                true => match state {
+                    "sent" => file(mail, cx, it).await?,
+                    "sending" if it.texts("trying").is_empty() => {
+                        own::finish(mail, cx, it).await?;
+                    }
+                    "sending" => own::in_doubt(cx, it).await?,
+                    _ if it.number("at").unwrap_or_default() > cx.now => {}
+                    _ => own::deliver(mail, cx, it, &mut daily).await?,
+                },
+            }
+        }
+    }
+    let Some(account) = account(cx).await? else {
+        return done(next(cx, &ours).await?, &daily);
+    };
+    let of = |state: &str| -> Vec<Record> {
+        let these = others.iter().filter(|it| it.text("state") == state);
+        these.cloned().collect()
+    };
+    for it in of("sending") {
         // The last run was cut off in the middle of this one.
         let filed = in_sent(mail, cx, &account, it.text("mid")).await;
         let mut work = Work::new(cx);
@@ -371,12 +413,12 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx) -> Result<Outcome> {
         thread::recount(&mut work).await?;
         cx.save(work.take()).await?;
     }
-    for it in cx.all(of("sent")).await? {
+    for it in of("sent") {
         // It went out, and only putting it among the others was cut off.
         file(mail, cx, it).await?;
     }
 
-    let mut waiting = cx.all(of("waiting")).await?;
+    let mut waiting = of("waiting");
     waiting.sort_by_key(|it| (it.number("at"), it.id.clone()));
     let due = |it: &Record| it.number("at").unwrap_or_default() <= cx.now;
     let mut smtp = None;
@@ -386,7 +428,7 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx) -> Result<Outcome> {
                 Ok(it) => Some(it),
                 Err(Trouble::Ours(e)) => return Err(e),
                 // Nothing was tried, so nothing is lost by waiting.
-                Err(trouble) => return postpone(cx, &waiting, &trouble).await,
+                Err(trouble) => return done(postpone(cx, &waiting, &trouble).await?, &daily),
             };
         }
         let Some(server) = &mut smtp else {
@@ -453,7 +495,7 @@ pub(crate) async fn run(mail: &Mail, cx: &Cx) -> Result<Outcome> {
         thread::recount(&mut work).await?;
         cx.save(work.take()).await?;
     }
-    next(cx).await
+    done(next(cx, &ours).await?, &daily)
 }
 
 async fn file(mail: &Mail, cx: &Cx, it: Record) -> Result<()> {
@@ -465,15 +507,22 @@ async fn file(mail: &Mail, cx: &Cx, it: Record) -> Result<()> {
 }
 
 /// One minute, then two, four and so on up to three hours.
-fn pause(tries: i64) -> i64 {
+pub(crate) fn pause(tries: i64) -> i64 {
     (60_000_i64 << tries.clamp(1, 9).saturating_sub(1)).min(3 * 60 * 60_000)
 }
 
-/// Wakes this again for the next one that waits.
-async fn next(cx: &Cx) -> Result<Outcome> {
+/// Wakes this again for the next one that waits, if there is a way for it.
+async fn next(cx: &Cx, ours: &BTreeSet<String>) -> Result<Outcome> {
     let waiting = Query::of("outgoing", 0).only("state", Is::Equal, "waiting");
-    let all = cx.all(waiting).await?;
-    let next = all.iter().filter_map(|it| it.number("at")).min();
+    let has_account = account(cx).await?.is_some();
+    let mut next: Option<Time> = None;
+    for it in cx.all(waiting).await? {
+        let from = address::read(it.text("from")).address;
+        if has_account || own::may_send(cx, ours, &from).await? {
+            let at = it.number("at");
+            next = next.map_or(at, |next| at.map(|at| at.min(next)));
+        }
+    }
     Ok(match next {
         Some(at) => Outcome::default().wake("send", at.max(cx.now)),
         None => Outcome::default(),
@@ -540,7 +589,7 @@ fn unknown(work: &mut Work<'_>, mut it: Record) {
     work.put(it);
 }
 
-fn who(it: &Record) -> To {
+pub(crate) fn who(it: &Record) -> To {
     match it.text("who") {
         "" => To::Everyone,
         user => To::User(user.to_owned()),
@@ -563,6 +612,10 @@ pub(crate) async fn went_out(mail: &Mail, work: &mut Work<'_>, it: Record) -> Re
         match it.text("how") {
             "forward" => old.flag("forwarded", true),
             _ => old.flag("answered", true),
+        }
+        if it.text("how") != "forward" {
+            // Nobody answers junk.
+            crate::junk::note(work, &old, false);
         }
         work.stale.insert(old.text("thread").to_owned());
         work.put(old);
@@ -591,7 +644,8 @@ pub(crate) async fn went_out(mail: &Mail, work: &mut Work<'_>, it: Record) -> Re
     Ok(())
 }
 
-/// Adds a message that is not on the server yet. `None` if we have it already.
+/// Adds a message that is not on the server yet. Without a server it only stays
+/// here. `None` if we have it already.
 pub(crate) async fn add(
     work: &mut Work<'_>,
     read: &nbk_formats::mail::Mail,
@@ -612,7 +666,8 @@ pub(crate) async fn add(
     message::fill(&mut message, read);
     message.set("raw", Some(blob));
     message.set("folders", Some(json!([folder])));
-    message.flag("upload", true);
+    let account = work.find(ACCOUNT, ACCOUNT).await?;
+    message.flag("upload", account.is_some());
     let thread = thread::find(work, &message).await?;
     message.set("thread", Some(thread));
     work.put(message.clone());

@@ -2,6 +2,7 @@
 
 use crate::backup::Keeping;
 use crate::names::{self, Names};
+use crate::post;
 use crate::{drivers, keep, limits, reach};
 use bytes::Bytes;
 use clap::Args;
@@ -56,6 +57,34 @@ pub struct Serve {
     /// Ask this name server about names, in place of the one this computer uses
     #[arg(long, env = "NBK_RESOLVER", value_name = "ADDRESS")]
     resolver: Option<SocketAddr>,
+    /// Take mail for the addresses that are kept here. 0.0.0.0:25 is for everybody,
+    /// and no other port works for the world
+    #[arg(long, env = "NBK_MAIL", value_name = "ADDRESS")]
+    mail: Option<SocketAddr>,
+    /// What this server is called where mail is concerned, such as
+    /// mail.example.org. That name has to lead here
+    #[arg(long, env = "NBK_MAIL_NAME", value_name = "NAME")]
+    mail_name: Option<String>,
+    /// A certificate for that name, as a file in PEM. Without one it makes its own,
+    /// which is enough for most
+    #[arg(
+        long,
+        env = "NBK_MAIL_CERT",
+        value_name = "FILE",
+        requires = "mail_key"
+    )]
+    mail_cert: Option<PathBuf>,
+    /// The key of that certificate
+    #[arg(
+        long,
+        env = "NBK_MAIL_KEY",
+        value_name = "FILE",
+        requires = "mail_cert"
+    )]
+    mail_key: Option<PathBuf>,
+    /// The port of other mail servers, for trying things on one computer
+    #[arg(long, env = "NBK_MAIL_OUT", value_name = "PORT", hide = true)]
+    mail_out: Option<u16>,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -118,6 +147,12 @@ impl Serve {
             dns: self.dns,
             dns_elsewhere: false,
             resolver: self.resolver,
+            mail: post::Way {
+                at: self.mail,
+                name: self.mail_name.clone(),
+                cert: self.mail_cert.clone().zip(self.mail_key.clone()),
+                out: self.mail_out,
+            },
         };
         let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
         let house = place.open()?;
@@ -184,8 +219,8 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
     }
 }
 
-/// How it gets to names, in both directions.
-#[derive(Debug, Default, Clone, Copy)]
+/// How it gets to names and to mail, in both directions.
+#[derive(Debug, Default, Clone)]
 pub(crate) struct Ways {
     /// Where to answer as a name server.
     pub dns: Option<SocketAddr>,
@@ -193,6 +228,8 @@ pub(crate) struct Ways {
     pub dns_elsewhere: bool,
     /// Whom to ask about names.
     pub resolver: Option<SocketAddr>,
+    /// Mail, in and out.
+    pub mail: post::Way,
 }
 
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
@@ -203,6 +240,8 @@ pub(crate) struct Place {
     listener: TcpListener,
     at: SocketAddr,
     dns: Option<names::Sockets>,
+    mail: Option<post::Socket>,
+    mail_out: Option<u16>,
     resolver: Option<SocketAddr>,
     settings: Settings,
     formats: Apart,
@@ -234,6 +273,7 @@ impl Place {
             }),
             None => None,
         };
+        let mail = post::Socket::open(&ways.mail, ways.resolver).await?;
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         Ok(Self {
@@ -241,6 +281,8 @@ impl Place {
             listener,
             at,
             dns,
+            mail,
+            mail_out: ways.mail.out,
             resolver: ways.resolver,
             settings: Settings {
                 address,
@@ -258,7 +300,12 @@ impl Place {
     pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
         Tree::open(Setup {
             storage: store,
-            drivers: drivers::all(&self.formats, self.dns.as_ref().map(|dns| dns.at)),
+            drivers: drivers::all(
+                &self.formats,
+                self.dns.as_ref().map(|dns| dns.at),
+                self.mail.as_ref(),
+                self.mail_out,
+            ),
             kinds: drivers::kinds(),
             clock: self.clock.clone(),
             patience: PATIENCE,
@@ -272,12 +319,20 @@ impl Place {
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Arc::new(store);
         let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
-        if let Some(resolver) = self.resolver {
-            let through = nbk_reach::Through::new(resolver);
-            let through = through.map_err(|e| format!("the name server {resolver}: {e}"))?;
-            let reach = nbk_reach::Reach::new().names(Arc::new(through));
-            tree.reach_through(reach).map_err(|e| e.to_string())?;
+        let mut names: Arc<dyn nbk_reach::Names> = match self.resolver {
+            None => Arc::new(nbk_reach::System::default()),
+            Some(resolver) => {
+                let through = nbk_reach::Through::new(resolver);
+                Arc::new(through.map_err(|e| format!("the name server {resolver}: {e}"))?)
+            }
+        };
+        if let Some(mail) = &self.mail
+            && let Some(name) = &mail.name
+        {
+            names = Arc::new(post::AtHome::new(names, name, mail.at));
         }
+        let reach = nbk_reach::Reach::new().names(names);
+        tree.reach_through(reach).map_err(|e| e.to_string())?;
         // Can be removed at any time. It is made again from everything else.
         let index = Index::open(&folder.join("search.db"));
         let index = index.map_err(|e| format!("the search index: {e}"))?;
@@ -293,6 +348,7 @@ impl Place {
             listener: self.listener,
             at: self.at,
             dns: self.dns,
+            mail: self.mail,
             settings: self.settings,
         })
     }
@@ -308,6 +364,7 @@ pub(crate) struct House {
     listener: TcpListener,
     at: SocketAddr,
     dns: Option<names::Sockets>,
+    mail: Option<post::Socket>,
     settings: Settings,
 }
 
@@ -346,10 +403,17 @@ impl House {
 
     /// The same as something to read.
     pub fn names(&self) -> String {
-        match &self.dns {
-            Some(dns) => format!("\nIt answers for the domains kept here, at {}.\n", dns.at),
-            None => String::new(),
+        let mut out = String::new();
+        if let Some(dns) = &self.dns {
+            out += &format!("\nIt answers for the domains kept here, at {}.\n", dns.at);
         }
+        if let Some(mail) = &self.mail {
+            out += &format!(
+                "\nIt takes mail for the addresses kept here, at {}.\n",
+                mail.at
+            );
+        }
+        out
     }
 
     /// Opens the doors, says so, and answers until the program has to end.
@@ -368,6 +432,9 @@ impl House {
             let names = Names::over(tended.clone());
             tokio::spawn(names.serve(dns))
         });
+        let posting = self
+            .mail
+            .map(|mail| tokio::spawn(mail.serve(tended.clone())));
         let tending = tokio::spawn(async move { tended.tend().await });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
@@ -379,6 +446,7 @@ impl House {
         let served = served.await;
         tending.abort();
         naming.inspect(|naming| naming.abort());
+        posting.inspect(|posting| posting.abort());
         // Off this thread, because it waits for the end of a piece.
         let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
         // Whatever was still running is cut off by then.

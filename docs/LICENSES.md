@@ -33,6 +33,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
+| [mail-auth](https://github.com/stalwartlabs/mail-auth) | MIT or Apache-2.0 | Checking who sent a mail, and signing our own (SPF, DKIM, DMARC). Brings `mail-builder`, `gethostname` and `lru-cache` along, and [similar](https://github.com/mitsuhiko/similar), which is Apache-2.0 |
+| [rcgen](https://github.com/rustls/rcgen) | MIT or Apache-2.0 | The certificate that the mail server makes for itself, and those for tests |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
@@ -88,7 +90,6 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
-| [rcgen](https://github.com/rustls/rcgen), certificates for tests | MIT or Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), to talk to the server in tests | MIT or Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
 | [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |

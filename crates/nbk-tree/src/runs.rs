@@ -607,6 +607,8 @@ impl Inner {
             slot: Whose::default(),
         };
         job.slot = job.whose();
+        let place = self.place(&stored::id(node)?)?.0;
+        self.has_room_for_door(&place, bytes.len() as u64)?;
         let until = Instant::now() + LINE;
         let busy = || Error::Unavailable {
             what: "a node that is busy".into(),

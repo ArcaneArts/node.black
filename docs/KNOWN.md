@@ -48,6 +48,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Only the first 200 files and addresses of a message are listed. `message.eml` has all of them.
 - Whoever knows the ID and the subject of a mail can write a letter that lands in its conversation.
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
+- An address of our own has never seen the internet. No real server has sent us anything or taken anything from us.
+- Other mail programs cannot open an inbox with an address of our own, because we do not speak IMAP or take mail from them. The apps and the web do.
+- Our server gets no certificate by itself. It makes its own, or takes one from files. So a domain here cannot insist on encryption (MTA-STS), and does not ask for reports about it unless you add that record.
+- Whether another domain insists on encryption is asked for each letter and not remembered. Somebody who can change the answers of name servers on the way can hide it.
+- Behind a proxy on the same computer, all mail seems to come from this computer. Then nobody is counted, and nobody is asked to come again.
+- Who came before is only in memory. After a restart somebody new waits a minute once more.
+- An address has only letters, digits, dots, dashes, underscores and apostrophes. Others with letters like ü cannot be written to either.
+- Reports from other servers about forged mail (DMARC) arrive as ordinary letters, if you ask for them. Nothing reads them, and we send none.
+- Between two domains on the same server, mail goes out and comes back in. At home that needs `--mail-name`, because many boxes let nobody in who is inside already.
+- An address that leads to an inbox that was deleted for good is still in the list of the domain. Mail to it is refused.
 - Microsoft accounts cannot be connected, because they need more than a password. See [what needs the owner](NEEDS-YOU.md#mail).
 - Drafts are kept here and are not put in the drafts folder of the server. Drafts from other programs are shown.
 - If a provider changes the ID of what we send, as some large ones do, the copy it files shows up as a second message.

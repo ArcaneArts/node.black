@@ -278,6 +278,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A133 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
 | A134 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
 | A135 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
+| A136 | Mail for our own domains is built on libraries, in place of running Stalwart beside us. One program, one computer, one backup. [Why](MAIL.md#why-not-a-mail-server-beside-us). |
+| A137 | Whoever can write in a domain gives out its addresses. Which server its mail goes through is for Admins, because that one sees all of it. |
+| A138 | Of two nodes with the same domain, the one that was made first has it. Otherwise anybody could take the mail of others. |
+| A139 | Mail that somebody only claims to have sent goes to spam and says why. It is refused only if their domain asks for that. |
+| A140 | One inbox with an address of our own may write to 500 people a day. The domain can say another number. |
+| A141 | An address of our own tries for four days. After four hours whoever wrote it is told that it takes long. |
+| A142 | Junk is learned by each inbox alone, from what its people move. No list of others is asked, because those would see who writes to us. |
+| A143 | We stay on `mail-auth` 0.13.3 until our compiler is 1.98 or newer, and close in front of it what later versions fixed: signatures that leave out the sender, SHA-1, and thousands of signatures in one letter. |
 
 ## Open questions
 

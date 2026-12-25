@@ -130,6 +130,12 @@ What a node was refused can have something in its words that not everybody here 
 
 **Proving that one knows a key.** Some protocols never send a key, and sign with it. `cx.mac("key", bytes)` does that with a secret somebody typed. The driver gets the signature and never the key.
 
+**Signing with a key of its own.** `cx.key("dkim")` gives the public half of a pair of keys that belongs to the node, and makes the pair the first time. `cx.sign("dkim", bytes)` signs. The other half stays with the core. It is not even given to a server that a driver writes its stand-in to.
+
+**Something that arrives.** A runner with `When::Arrives` gets what somebody left at a door of the server where nobody signs in, such as a mail. It gets an `Arrival` with the bytes as a blob. Whoever brought it hears that it is here once the outcome is saved, and brings it again after an error, so the same thing may come twice. Which node it is for is in the shapes `domains` and `addresses`.
+
+**Working with what another node lends.** A domain names an inbox in an address. That lets the inbox use the keys of the domain, and nothing else in it: `cx.lent(id)` gives a context in which `connect`, `secret`, `sign` and `leave` work, and in which there seems to be nothing. It is refused unless a record of a shape in that node names this one.
+
 **Finding a shape in other nodes.** `cx.known("domains", "name", "example.org")` finds every record of a shape with that value, wherever it is. That is how kinds of different drivers meet, and how a driver finds out that there is one of something already. It does not ask who may open those nodes, so an answer to a person says no more than "there is one already", and never where.
 
 **Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.

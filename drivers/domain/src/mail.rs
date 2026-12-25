@@ -337,6 +337,7 @@ impl Domains {
         };
         let known = cx.secret("relay_password").await?.is_some();
         Ok(Outcome::default().reply(json!({
+            "name": all.shown(),
             "on": mail.is_some(),
             "host": mail.map(|mail| text(mail, "host")),
             "sending": SENDING.iter().filter_map(shown).collect::<Fields>(),

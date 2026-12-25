@@ -72,7 +72,7 @@ impl Demo {
             dns: Some(self.dns),
             // Another demo may have that port.
             dns_elsewhere: true,
-            resolver: None,
+            ..Ways::default()
         };
         let listen = for_whom(self.listen, self.lan);
         let place = Place::take(demo.folder(), listen, None, web, ways, clock).await?;
