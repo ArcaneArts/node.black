@@ -171,6 +171,15 @@ pub trait Driver: Send + Sync + 'static {
         Err(Error::not_found(at))
     }
 
+    /// The same from a byte on, for whoever wants a part of something large, such
+    /// as the end of a film in an archive. [`Body::bytes`] still is how long all of
+    /// it is. Without this it is read from the start, up to there.
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        let mut body = self.read(cx, at).await?;
+        body.skip(from).await?;
+        Ok(body)
+    }
+
     /// What happened to something this driver lists, the last first. Starts after
     /// the one with the ID in `after`, and gives at most `limit`, so a page after
     /// the last one is empty.

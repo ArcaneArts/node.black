@@ -10,6 +10,7 @@ import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { EMBED } from './check-embed.ts';
 import { FILE } from './check-file.ts';
+import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
@@ -608,4 +609,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...ALONE, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...ALONE, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...LOG, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

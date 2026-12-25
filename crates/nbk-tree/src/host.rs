@@ -534,6 +534,29 @@ impl Host for Eyes {
         body.transpose().map_err(for_driver)
     }
 
+    async fn contents_from(&self, _node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        if self.new {
+            return Ok(None);
+        }
+        let found = self.tree.storage.contents(&self.node);
+        let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let Some(blob) = found.it else {
+            return Ok(None);
+        };
+        let from = from.min(blob.bytes);
+        let bytes = match from {
+            // From the start, damage is noticed.
+            0 => self.tree.storage.read_blob(&blob.id),
+            from => self.tree.storage.read_blob_from(&blob.id, from),
+        };
+        let bytes = bytes.map_err(|e| for_driver(self.tree.wrong(e)))?;
+        let body = Body {
+            bytes: Some(blob.bytes - from),
+            from: Box::new(Waiting(bytes)),
+        };
+        Ok(Some((blob, body)))
+    }
+
     async fn put_blob(&self, _node: &str, label: &str, bytes: Body) -> Answered<Blob> {
         let held = self.keep(label, bytes).await?;
         let blob = held.blob().clone();

@@ -53,7 +53,7 @@ Then it answers questions. Only the manifest is required.
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
-| `list`, `read` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
+| `list`, `read`, `read_from` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
 | `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
@@ -126,6 +126,8 @@ What a node was refused can have something in its words that not everybody here 
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 
+**A part of something large.** `cx.contents_from(at)` reads a node's contents from a byte on, and says which contents these are, so a driver can notice that they changed in between. What a driver lists can be read from the middle as well: `read_from` is for that, and without it the core reads up to there. The test compares both. [`drivers/files/src/packs.rs`](../drivers/files/src/packs.rs) reads the end of a packed log that way.
+
 **Other forms of a file.** A driver can list them below the node, with `list` and `read`: `text.md` is the same as Markdown, for AIs and for search. Whoever reads the node and asks for `md` gets that one, through every door. For something it lists itself, the form is below its path, as `main/report.docx/text.md`. For a record it is `event/ev1/text.md`. A record without one is given as its file on disk, inside a block of code.
 
 ## Asking for records
@@ -182,12 +184,12 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - looking at something changes nothing
 - search can find something in it
 - what belongs to one person is not told to everyone, and Read changes nothing else
-- everything it lists can be read, page by page too, and a path cannot climb out
+- everything it lists can be read, page by page and from the middle too, and a path cannot climb out
 - the history of what it lists comes to an end, and is the same page by page
 - settling twice changes nothing the second time
 - a runner beside everything else changes nothing in the folder
 
-The test is tested too. It is run against twenty-five drivers that are each broken in one way, and it has to catch them all.
+The test is tested too. It is run against twenty-six drivers that are each broken in one way, and it has to catch them all.
 
 That one is a stand-in. [`nbk-tree-test`](../crates/nbk-tree-test/src/lib.rs) is the second half, on the real core with a real store on a disk. It takes the same sample actions, and four people: one with each level, and one with none. It checks that:
 

@@ -157,8 +157,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Word files: the program is 16 MB larger for it, most of it fonts. Nobody downloads that before opening a Word file.
 - In the desktop and phone apps a Word file shows its text. The policy of the shell does not let it load the pages yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
-- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
-- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
+- A log in UTF-16, as some programs on Windows write it, is shown with a sign between all letters. Letters of older encodings show as a question mark, and a search does not find words with them.
+- Lines of a log that differ only in the time are folded where both are near what somebody looks at. One of 2 GB that says the same thing in every line shows how often it is there in the part that was read, and not in the whole file.
+- What `.log.bz2`, `.log.xz` and `.log.zst` have in them is not shown. Only `.gz` is unpacked.
+- A file in a letter or a mailbox is taken out whole each time a part of it is read, and none over 64 MB can be opened.
+- The server keeps in memory where a packed log or film can be read from. After a restart, or when 96 MB of it are used, it is gone through once more.
+- A search in a log looks for words as they are written. There are no patterns.
+- Every hundred rows of a table take the whole file apart again.
+- The first jump far ahead in a film that a zip has packed takes as long as unpacking it up to there, some seconds for each GB. After that it is quick. Most programs put films in a zip without packing them.
+- A `.tar` or `.tar.gz` over 128 MB does not open. It has no list, so all of it is gone through to make one. A zip can have any size.
+- An archive shows its first 50,000 files, and says that there are more.
+- What an archive holds cannot be put in a folder from its page. Files in it can be downloaded one by one.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 

@@ -229,19 +229,28 @@ fn zipped(file: impl ReadSeek, name: &str) -> Kind {
     let Ok(mut zip) = Zip::open(file) else {
         return kind(Group::Archive, "application/zip");
     };
-    if let Some(at) = zip.find("mimetype")
-        && let Ok(media) = zip.read(at, 200)
-    {
-        let media = String::from_utf8_lossy(&media).trim().to_owned();
-        if media.starts_with("application/vnd.oasis.opendocument.") {
-            return kind(Group::Office, &media);
-        }
-        if media == "application/epub+zip" {
-            return kind(Group::Archive, &media);
-        }
+    let says = zip.find("mimetype").map(|at| zip.read(at, 200));
+    let says = says.and_then(Result::ok).unwrap_or_default();
+    of_zip(zip.names(), &String::from_utf8_lossy(&says), name)
+}
+
+/// What a zip is, by the names of what is in it, for whoever has read only its
+/// list. `says` is what stands in its file `mimetype`, if it has one.
+pub fn of_zip<'a>(names: impl Iterator<Item = &'a str> + Clone, says: &str, name: &str) -> Kind {
+    let says = says.trim();
+    if says.starts_with("application/vnd.oasis.opendocument.") {
+        return kind(Group::Office, says);
     }
+    if says == "application/epub+zip" {
+        return kind(Group::Archive, says);
+    }
+    let has = |part: &str| {
+        let mut names = names.clone();
+        names.any(|n| n.trim_start_matches('/').eq_ignore_ascii_case(part))
+    };
     // Apple's own. We cannot read them, but most have a picture inside.
-    if zip.find("Index/Document.iwa").is_some() {
+    if has("Index/Document.iwa") {
+        let name = name.to_ascii_lowercase();
         let media = match name.rsplit('.').next() {
             Some("numbers") => "application/vnd.apple.numbers",
             Some("key") => "application/vnd.apple.keynote",
@@ -255,7 +264,7 @@ fn zipped(file: impl ReadSeek, name: &str) -> Kind {
         ("xl/workbook.xml", "spreadsheetml.sheet"),
         ("ppt/presentation.xml", "presentationml.presentation"),
     ] {
-        if zip.find(part).is_some() {
+        if has(part) {
             return kind(Group::Office, &format!("{office}.{what}"));
         }
     }
