@@ -100,14 +100,13 @@ function useCallActs(calling: Calling, now: Going | undefined): Acts {
 }
 
 /** What is not as it should be with somebody, in two words. */
-const wrongWith = (link: Going['guests'][number]['link'], name: string): Live | undefined =>
-  (link === 'there' ? undefined : link === 'coming' ? { tone: 'moving', text: 'Connecting' } : { tone: 'trouble', text: `No connection to ${name}` });
+const wrongWith = (link: Going['guests'][number]['link']): Live | undefined =>
+  (link === 'there' ? undefined : link === 'coming' ? { tone: 'moving', text: 'Connecting' } : { tone: 'trouble', text: 'No connection' });
 
 function useCallers(now: Going | undefined): readonly Caller[] {
-  const nameOf = useNames();
   return useMemo(() => (now?.guests ?? []).map((one): Caller => ({
-    id: one.id, who: one.user, you: one.you, speaking: one.speaking, silent: !one.sound, camera: one.camera, screen: one.screen, live: wrongWith(one.link, nameOf(one.user)),
-  })), [now?.guests, nameOf]);
+    id: one.id, who: one.user, you: one.you, speaking: one.speaking, silent: !one.sound, camera: one.camera, screen: one.screen, live: wrongWith(one.link),
+  })), [now?.guests]);
 }
 
 /** What matters most right now, for the line in the bar. */
@@ -117,7 +116,7 @@ function useNews(now: Going | undefined): Live | undefined {
   if (!now) return undefined;
   if (now.mute) return { tone: 'attention', text: 'Press to hear the others' };
   const lost = now.guests.find((one) => one.link === 'lost');
-  if (lost) return wrongWith('lost', nameOf(lost.user));
+  if (lost) return { tone: 'trouble', text: `No connection to ${nameOf(lost.user)}` };
   if (!online) return { tone: 'attention', text: 'No server. The call goes on.' };
   if (now.guests.some((one) => one.link === 'coming')) return { tone: 'moving', text: 'Connecting' };
   if (now.trouble) return { tone: 'attention', text: 'Nobody hears you' };

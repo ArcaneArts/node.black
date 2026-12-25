@@ -46,7 +46,7 @@ const CALLERS: Caller[] = [
   { id: '1', who: 'sam', you: true, silent: true },
   { id: '2', who: 'dana', speaking: true },
   { id: '3', who: 'lee', live: { tone: 'moving', text: 'Connecting' } },
-  { id: '4', who: 'mika', live: { tone: 'trouble', text: 'No connection to Mika Holm' } },
+  { id: '4', who: 'mika', live: { tone: 'trouble', text: 'No connection' } },
 ];
 let painted: MediaStream | undefined;
 /** Something that moves like a screen would, without anybody's screen. */
