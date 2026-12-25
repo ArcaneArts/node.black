@@ -59,6 +59,27 @@ export function Picture({ src, name, pins = [], chosen = null, onChoose, placing
   const [shape, setShape] = useState<{ ratio: number; width: number } | null>(null);
   const [broken, setBroken] = useState(false);
   const inside = zoom.s > 1;
+  const [pixels, setPixels] = useState(0);
+  // The strip is the unzoomed fit. Its CSS width can stay the same when
+  // the window moves between displays of different densities.
+  useLayoutEffect(() => {
+    const box = strip.current;
+    if (!box) return;
+    const measure = () => setPixels(box.getBoundingClientRect().width * devicePixelRatio);
+    const size = new ResizeObserver(measure);
+    size.observe(box);
+    let density: MediaQueryList;
+    const watch = () => {
+      measure();
+      density = matchMedia(`(resolution: ${devicePixelRatio}dppx)`);
+      density.addEventListener('change', watch, { once: true });
+    };
+    watch();
+    return () => {
+      size.disconnect();
+      density.removeEventListener('change', watch);
+    };
+  }, []);
 
   const inOrOut = (at: Point) => (now.current.s > 1 ? whole() : carry(now.current, 2.5, at, at, true));
   const slide = (to: string, quick = false) => {
@@ -218,17 +239,18 @@ export function Picture({ src, name, pins = [], chosen = null, onChoose, placing
       onPointerUp={up}
       onPointerCancel={up}
     >
-      <div className="nb-picture-strip" ref={strip} style={{ '--ratio': shape?.ratio ?? 1.5, '--most': shape ? `${Math.max(shape.width * 2, 160)}px` : '100cqw' } as CSSProperties}>
+      <div className="nb-picture-strip" ref={strip} style={{ '--ratio': shape?.ratio ?? 1.5 } as CSSProperties}>
         {near && !inside && before && <div className="nb-picture-frame" data-side="before"><img src={before} alt="" /></div>}
         <div
           className="nb-picture-frame"
           role="img"
           aria-label={name}
           aria-busy={(!shape && !broken) || undefined}
-          style={{ ...(inside && { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }) }}
+          style={inside ? { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` } : undefined}
         >
           <img
             src={src} alt="" draggable={false} decoding="async"
+            data-pixels={shape && !/\.svgz?$/i.test(name) && pixels * zoom.s > shape.width || undefined}
             onLoad={({ currentTarget: { naturalWidth: w, naturalHeight: h } }) => { setBroken(false); setShape(w && h ? { ratio: w / h, width: w } : { ratio: 1.5, width: 1200 }); }}
             onError={() => setBroken(true)}
           />
