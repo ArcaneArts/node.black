@@ -52,14 +52,15 @@ For [measuring](SPEED.md). It adds a folder called `large`, is kept apart from t
 | `commits` | A repository with 100,000 commits and 5,000 files |
 | `people` | 50 colleagues who can open some of it, and Vera, who was given some 500 small things one by one |
 
-All of it goes through the same operations as everything else, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush. Letters go in one after the other. The repository gets its history in one push. Many files share their contents, because two million blobs of their own would say nothing more about the tree.
+All of it goes through the same operations as everything else, in steps as large as they allow. Files have no large step, so 64 callers make them side by side. Letters go in one after the other. The repository gets its history in one push. Many files share their contents, because two million blobs of their own would say nothing more about the tree.
 
-On a computer that waits for its disk this takes hours. The workflow that measures runs it without waiting, which is fine for a store that can be made again.
+It never waits for the disk until all of it is there, like the usual demo.
 
 ## How it is made
 
 [`fill`](../crates/nbk-demo/src/lib.rs) plays three months into an empty tree through the operations every door uses, as the people who would have done it. A [clock](../crates/nbk-demo/src/clock.rs) stands at the time of each step and goes back to the real time at the end. Nothing is written into the store directly. So history, undo and access are what they would be, and a mistake in the script is refused like anybody else's. While it was written, the core refused Jo in a channel and Claude in the handbook, because nobody had given them access.
 
+- Nothing waits for the disk while it is made. All of it is flushed once, at the end, and until then the folder [cannot be opened](DESIGN.md) by anybody. If the program ends before that, the next `nbk demo` starts over.
 - The texts are in [`content`](../crates/nbk-demo/content), as the files they become. Conversations and letters are plain text with a line for each message.
 - `{{date 3}}` in a text is the third working day after the start, and `{{ref /launch/launch brief.md}}` is a ref to what was made there.
 - Pictures, PDFs, Office files, the archive and the foghorn are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
