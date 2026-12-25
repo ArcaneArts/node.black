@@ -271,14 +271,6 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
-| A129 | What somebody has seen in a folder on another server is an ordinary node, and what nobody has come to is not in the tree. [ELSEWHERE.md](ELSEWHERE.md) says why, and what the other way would have cost. |
-| A130 | A change in such a folder is confirmed when it is safe here, and goes over right after. It is not lost if the other server is gone, and the file says that it is on its way. |
-| A131 | If a file was changed on both sides, theirs keeps the name and ours stands beside it, because other programs over there may rely on that name. |
-| A132 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
-| A133 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
-| A134 | Letting go of a connection never removes anything over there. |
-| A135 | The protocols for folders on another server are small clients of our own and not OpenDAL, because that one opens its own connections and has to be given the real passwords. [ELSEWHERE.md](ELSEWHERE.md#why-not-opendal) weighs them. |
-| A136 | Whoever can open a connected folder uses it with the one account that was typed in when it was connected. Who may open which folder in it is decided here. |
 | A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
 | A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
 | A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
@@ -347,6 +339,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A199 | Two letters with the same Message-ID (or, lacking one, the same date, sender and subject) but a different body or different headers are kept apart, not merged. So a letter sent ahead with a copied ID cannot take the place of the real one, and a real one that was passed on into spam before its sender brought it is brought back to the inbox when it arrives for real. |
 | A200 | A letter that comes to the mail door in the name of one of our own domains, and that nothing aligned (SPF or DKIM) proves, goes to spam, even if that domain says nothing about its mail. People here never write to each other through that door, so a name from here at the door has to be proven. A relay that legitimately uses such a name without a signature lands in spam; whoever gets it moves it back, and the inbox learns. |
 | A201 | When the check of the sender's domain cannot be carried out — a temporary or permanent DNS error, such as the one a malformed `From` (a trailing dot, a space) causes — a letter that is otherwise unproven goes to spam, the same as one that failed the check. |
+| A202 | The protocols for folders on another server are small clients of our own and not OpenDAL, because that one opens its own connections and has to be given the real passwords. [ELSEWHERE.md](ELSEWHERE.md#why-not-opendal) weighs them. |
+| A203 | Whoever can open a connected folder uses it with the one account that was typed in when it was connected. Who may open which folder in it is decided here. |
 
 ## Open questions
 

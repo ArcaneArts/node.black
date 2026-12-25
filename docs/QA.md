@@ -71,8 +71,8 @@ These were made without you. Each can still be changed, and the third column say
 | A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
 | A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
 | A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an account of its own from the start |
-| A131 | If both sides changed a file on another server, theirs keeps the name and ours stands beside it | Ours keeps the name, and theirs stands beside it |
-| A133 | Words inside files on another server are only found if an Admin of the folder says so | Always, and some providers charge for that |
+| A195 | If both sides changed a file on another server, theirs keeps the name and ours stands beside it | Ours keeps the name, and theirs stands beside it |
+| A197 | Words inside files on another server are only found if an Admin of the folder says so | Always, and some providers charge for that |
 
 ## Never tested
 
