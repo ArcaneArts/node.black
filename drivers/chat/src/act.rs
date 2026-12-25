@@ -84,7 +84,15 @@ pub async fn edit(cx: &Cx, message: &Record, to: &str) -> Result<Outcome> {
         let why = "is empty. Delete the message instead";
         return Err(Error::bad_input("text", why));
     }
-    let after = message.clone().with("text", to).with("edited", cx.now);
+    let mut after = message.clone().with("text", to).with("edited", cx.now);
+    if cx.caller.ai {
+        // These are its words now, whoever wrote the ones before.
+        after = after.with("ai", true);
+        after.fields.remove("through");
+        if let Some(through) = &cx.caller.through {
+            after = after.with("through", through.as_str());
+        }
+    }
     let (after, out) = reworded(message, after);
     let out = out.say("edited", &nothing());
     Ok(out.patch(difference(message, &after)))
@@ -207,12 +215,15 @@ pub async fn react(cx: &Cx, message: &Record, input: &Fields) -> Result<Outcome>
     let there = cx.find("reaction", &id).await?;
     Ok(match (there, on) {
         (None, true) => {
-            let reaction = Record::new("reaction", id)
+            let mut reaction = Record::new("reaction", id)
                 .with("message", message.id.as_str())
                 .with("n", message.number("n"))
                 .with("user", user)
                 .with("emoji", emoji)
                 .with("at", cx.now);
+            if cx.caller.ai {
+                reaction = reaction.with("ai", true);
+            }
             Outcome::default().say("reacted", &reaction).put(reaction)
         }
         (Some(there), false) => Outcome::default().say("unreacted", &there).remove(&there),
@@ -266,11 +277,14 @@ pub async fn vote(cx: &Cx, poll: &Record, input: &Fields) -> Result<Outcome> {
             None => out,
         });
     }
-    let vote = Record::new("vote", id)
+    let mut vote = Record::new("vote", id)
         .with("message", poll.id.as_str())
         .with("n", poll.number("n"))
         .with("user", user)
         .with("picks", picks);
+    if cx.caller.ai {
+        vote = vote.with("ai", true);
+    }
     Ok(out.say("voted", &nothing()).put(vote))
 }
 

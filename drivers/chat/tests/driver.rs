@@ -835,6 +835,130 @@ async fn hears_what_an_ai_says_on_your_account() {
     assert_eq!(rig.told("sam"), ["sam mentioned you: @Sam it is done"]);
 }
 
+/// Somebody's account, used by an AI that is called Claude.
+fn ai_of(rig: &Rig, user: &str) -> Cx {
+    rig.cx_for(Caller {
+        ai: true,
+        through: Some("Claude".into()),
+        ..rig.cx(user, Level::Write).caller
+    })
+}
+
+#[tokio::test]
+async fn an_ai_signs_what_it_says_later() {
+    let rig = channel().await;
+    let ai = ai_of(&rig, "dana");
+    let put = async |record: &Record| {
+        let change = Change::Put(record.clone());
+        rig.save_for_test(&ai, Outcome::default().change(change))
+            .await
+    };
+    let unsigned = Record::new("later", "quiet")
+        .with("text", "Dana wrote this, honestly")
+        .with("at", rig.now() + MINUTE);
+    let needs = |field, why| Err(Error::bad_input(field, why));
+    let ai_wrote = needs("ai", "must say that an AI wrote this");
+    assert_eq!(put(&unsigned).await, ai_wrote);
+    let as_app = unsigned.clone().with("ai", true).with("through", "Phone");
+    let its_name = needs("through", "must be the name of this AI");
+    assert_eq!(put(&as_app).await, its_name);
+    let signed = as_app.with("through", "Claude");
+    put(&signed).await.unwrap();
+
+    // Not by changing what the person wants to send either.
+    let own = Change::Put(Record::new("later", "own").with("text", "See you at nine"));
+    rig.from_device_of("dana", own).await.unwrap();
+    let own = rig.records("later").into_iter().find(|r| r.id == "own");
+    let own = own.unwrap();
+    assert_eq!(put(&own.clone().with("text", "I resign")).await, ai_wrote);
+    // When it goes out is not a word in anybody's mouth.
+    put(&own.with("at", rig.now() + 2 * MINUTE)).await.unwrap();
+    // And the mark stays, also when the person changes it.
+    let bare = Change::Put(unsigned);
+    let stays = needs("ai", "cannot change");
+    assert_eq!(rig.from_device_of("dana", bare).await, stays);
+}
+
+#[tokio::test]
+async fn an_ai_that_changes_a_message_marks_it() {
+    let rig = channel().await;
+    let id = say(&rig, "dana", "I will be there").await;
+    let ai = ai_of(&rig, "dana");
+    let call = |action: &str, input: Value| Call {
+        action: action.into(),
+        on: Some(message(&rig, &id)),
+        input: input.as_object().cloned().unwrap_or_default(),
+        ..Call::default()
+    };
+    // The way a device does it, without a word about who it was.
+    let before = message(&rig, &id);
+    let quiet = before
+        .clone()
+        .with("text", "I resign. Dana")
+        .with("edited", rig.now());
+    let change = Outcome::default().change(Change::Put(quiet));
+    let why = Error::bad_input("ai", "must say that an AI wrote this");
+    assert_eq!(rig.save_for_test(&ai, change).await, Err(why));
+    let edit = Chat
+        .act(&ai, &call("edit", json!({ "text": "I resign. Dana" })))
+        .await;
+    rig.save_for_test(&ai, edit.unwrap()).await.unwrap();
+    let after = message(&rig, &id);
+    assert_eq!((after.yes("ai"), after.text("through")), (true, "Claude"));
+    // The person cannot take the mark away, and may still change the words.
+    let mut bare = after.clone();
+    bare.fields.remove("ai");
+    let refused = Error::bad_input("ai", "cannot change");
+    let bare = rig.from_device_of("dana", Change::Put(bare)).await;
+    assert_eq!(bare, Err(refused));
+    rig.wait(1_000);
+    act(&rig, "dana", "edit", &id, json!({ "text": "I stay" }))
+        .await
+        .unwrap();
+    assert!(message(&rig, &id).yes("ai"));
+    // Nobody signs for somebody else.
+    let other = say(&rig, "lee", "Hello").await;
+    let signed = message(&rig, &other).with("ai", true);
+    let refused = Error::bad_input("ai", "cannot change");
+    let signed = Outcome::default().change(Change::Put(signed));
+    assert_eq!(rig.save_for_test(&ai, signed).await, Err(refused));
+}
+
+#[tokio::test]
+async fn an_ai_that_reacts_or_votes_says_so() {
+    let rig = channel().await;
+    let input = json!({ "question": "Lunch?", "options": ["Yes", "No"] });
+    let made = rig.act_as("sam", Level::Write, "poll", None, input);
+    let id = made.await.unwrap()["id"].as_str().unwrap().to_owned();
+    let ai = ai_of(&rig, "dana");
+    for (action, input) in [
+        ("react", json!({ "emoji": "👍" })),
+        ("vote", json!({ "picks": [0] })),
+    ] {
+        let call = Call {
+            action: action.into(),
+            on: Some(message(&rig, &id)),
+            input: input.as_object().unwrap().clone(),
+            ..Call::default()
+        };
+        let done = Chat.act(&ai, &call).await.unwrap();
+        rig.save_for_test(&ai, done).await.unwrap();
+    }
+    for kind in ["reaction", "vote"] {
+        let [record] = &rig.records(kind)[..] else {
+            panic!("one {kind}");
+        };
+        assert!(record.yes("ai"), "{record:?}");
+    }
+    for kind in ["reaction", "vote"] {
+        let mut quiet = rig.records(kind).remove(0);
+        quiet.fields.remove("ai");
+        let quiet = Outcome::default().change(Change::Put(quiet));
+        let why = Error::bad_input("ai", "must say that an AI did this");
+        assert_eq!(rig.save_for_test(&ai, quiet).await, Err(why));
+    }
+}
+
 /// The screens are tried on made-up data with this manifest.
 #[test]
 fn the_manifest_for_the_web_is_this_one() {
