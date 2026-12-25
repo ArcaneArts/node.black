@@ -15,6 +15,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
         storage: Arc::new(Store::open(folder).unwrap()),
         drivers: vec![
             Arc::new(nbk_files::Files::default()),
+            Arc::new(nbk_notes::Notes),
             Arc::new(nbk_users::Users),
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
@@ -180,6 +181,7 @@ async fn a_normal_one_is_believable() {
     tables_show_what_is_going_on(&stage).await;
     the_code_has_a_history_and_open_work(&stage).await;
     people_talk_and_have_something_to_read(&stage).await;
+    notes_lead_to_each_other(&stage).await;
     somebody_from_outside_sees_one_folder(&stage).await;
     what_claude_did_today_can_be_taken_back(&stage).await;
 }
@@ -204,7 +206,9 @@ async fn it_happened_over_months(stage: &Stage) {
             assert!(changed <= now, "{path} was changed in the future");
         }
         assert!(!path.contains("{{"), "{path}");
-        let text = entry["kind"] == "file" && !entry["level"].is_null();
+        // A template is for somebody else to fill in.
+        let ours = !path.contains("/templates/") && !entry["level"].is_null();
+        let text = ours && (entry["kind"] == "file" || entry["kind"] == "note");
         if text && entry["bytes"].as_u64() < Some(200_000) {
             let read = stage.ok(&dana, "read", json!({ "ref": path })).await;
             let text = read["text"].as_str().unwrap_or_default();
@@ -336,6 +340,38 @@ async fn people_talk_and_have_something_to_read(stage: &Stage) {
     let invoices = json!({ "ref": "/money/invoices" });
     let asked = stage.ok(&ines, "get_access", invoices).await["asked"].clone();
     assert_eq!(asked[0]["user"]["name"], "Lee", "{asked}");
+}
+
+/// Notes lead to each other, and a page says what leads to it. A page that
+/// somebody cannot open is not in that.
+async fn notes_lead_to_each_other(stage: &Stage) {
+    let leads = async |who: &str, at: &str| {
+        let who = stage.enter(who).await;
+        let all = stage.all(&who, "backlinks", json!({ "ref": at })).await;
+        let all = all
+            .iter()
+            .map(|one| one["entry"]["name"].as_str().unwrap().to_owned());
+        all.collect::<std::collections::BTreeSet<_>>()
+    };
+    let how = leads("dana", "/booking/how it works.md").await;
+    for from in ["launch brief.md", "003 wind decides at seven.md", "chat"] {
+        assert!(how.contains(from), "{how:?}");
+    }
+    // Sam writes about it in a journal that is nobody else's.
+    let one = "/booking/001 one row per slot.md";
+    assert_eq!(leads("dana", one).await, ["how it works.md".into()].into());
+    assert_eq!(leads("sam", one).await.len(), 2);
+    let dana = stage.enter("dana").await;
+    let weeks = stage
+        .all(&dana, "list", json!({ "ref": "/company/weekly" }))
+        .await;
+    let weeks = weeks.iter().filter_map(|week| week["name"].as_str());
+    let mut weeks: Vec<_> = weeks.filter(|name| name.ends_with(".md")).collect();
+    weeks.sort_unstable();
+    for two in weeks.windows(2) {
+        let from = leads("jo", &format!("/company/weekly/{}", two[0])).await;
+        assert!(from.contains(two[1]), "{two:?}: {from:?}");
+    }
 }
 
 async fn somebody_from_outside_sees_one_folder(stage: &Stage) {
