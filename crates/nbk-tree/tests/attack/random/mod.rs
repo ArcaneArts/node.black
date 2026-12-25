@@ -475,6 +475,7 @@ impl World {
 
     /// Does something while others look, and compares how it went. If it worked,
     /// the model does it as well, also when it should not have worked.
+    #[allow(clippy::too_many_arguments, reason = "each is another thing to expect")]
     async fn act(
         &mut self,
         seat: usize,

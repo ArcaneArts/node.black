@@ -269,7 +269,7 @@ impl Model {
         let all: Vec<_> = node.shares.iter().collect();
         let mut left = all.iter().filter(|(user, _)| *user != without);
         let holds = |(user, share): &(&Id, &Share)| self.holds_the_key(user, share);
-        all.iter().any(|one| holds(one)) && !left.any(|one| holds(one))
+        all.iter().any(&holds) && !left.any(holds)
     }
 
     /// Every word somebody may know right now: names, texts and drafts. Each is
