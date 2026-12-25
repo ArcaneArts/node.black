@@ -6,7 +6,7 @@
 //!
 //! | Limit | Kept by |
 //! | --- | --- |
-//! | Time | The parent, which ends the child. The child's own limit on processor time is there in case the parent died. |
+//! | Time | The system, which counts how long the child worked. The parent ends it if it takes far longer than that to answer. |
 //! | Memory | The system. On macOS also a thread in the child, since the system does not count everything. Not on Windows yet. |
 //! | Output | The child, and the parent stops reading |
 //! | Files, network, other programs | The system: the child may not open anything any more. Not on Windows yet. |
@@ -51,7 +51,9 @@ const LAST_WORDS: u64 = 4096;
 /// How much one file may take.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Limits {
-    /// From start to answer.
+    /// How long it may work on it. Waiting for a busy computer does not count,
+    /// up to [`PATIENCE`] times this long. A good file must not look like a bad
+    /// one because everybody else is busy.
     pub time: Duration,
     /// What the reader may use on top of the program itself.
     pub memory: u64,
@@ -61,6 +63,10 @@ pub struct Limits {
     /// The largest answer.
     pub output: u64,
 }
+
+/// How many times longer than its work an answer may take to come. On Windows
+/// this is the only limit there is.
+pub const PATIENCE: u32 = 6;
 
 impl Default for Limits {
     fn default() -> Self {
@@ -147,7 +153,8 @@ impl Apart {
             command.env("SystemRoot", root);
         }
         let mut child = command.spawn().map_err(Error::not_working)?;
-        let talk = tokio::time::timeout(self.limits.time, talk(&mut child, bytes, self.limits));
+        let patience = self.limits.time * PATIENCE;
+        let talk = tokio::time::timeout(patience, talk(&mut child, bytes, self.limits));
         let Ok(said) = talk.await else {
             let _ = child.kill().await;
             return Err(Error::too_much(Limit::Time));

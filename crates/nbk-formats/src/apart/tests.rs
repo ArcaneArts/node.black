@@ -40,6 +40,26 @@ fn hangs() {
 
 #[test]
 #[ignore = "a child for the tests below"]
+fn works_without_an_end() {
+    if child() {
+        let time = Duration::from_secs(1);
+        child::confine(&Limits { time, ..small() }).unwrap();
+        hangs();
+    }
+}
+
+#[test]
+#[ignore = "a child for the tests below"]
+fn has_to_wait() {
+    if child() {
+        std::thread::sleep(Duration::from_millis(1500));
+        eprintln!("it was my turn at last");
+        std::process::exit(3);
+    }
+}
+
+#[test]
+#[ignore = "a child for the tests below"]
 fn eats_memory_in_small_bites() {
     if child() {
         child::confine(&small()).unwrap();
@@ -116,6 +136,22 @@ async fn a_file_that_hangs_the_reader_runs_out_of_time() {
     let got = bad("hangs", Limits { time, ..small() }).mail("x").await;
     assert_eq!(got, Err(Error::too_much(Limit::Time)));
     assert!(started.elapsed() < Duration::from_secs(20));
+}
+
+/// The system counts the work, long before the parent loses its patience.
+#[cfg(unix)]
+#[tokio::test]
+async fn work_counts_and_waiting_does_not() {
+    let got = bad("works_without_an_end", small()).mail("x").await;
+    assert_eq!(got, Err(Error::too_much(Limit::Time)));
+    let time = Duration::from_secs(1);
+    let got = bad("has_to_wait", Limits { time, ..small() })
+        .mail("x")
+        .await;
+    assert!(
+        matches!(&got, Err(Error::Crashed { how }) if how.contains("at last")),
+        "{got:?}"
+    );
 }
 
 #[cfg(unix)]
