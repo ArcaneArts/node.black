@@ -9,21 +9,23 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+bytes = "1"
+getrandom.workspace = true
 nbk-core.workspace = true
 nbk-dial.workspace = true
 nbk-driver.workspace = true
 nbk-link.workspace = true
+nbk-tree.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
 nbk-computer = { path = "../../drivers/computer" }
 nbk-files = { path = "../../drivers/files" }
 nbk-store.workspace = true
-nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
 nbk-worker.workspace = true
-tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]

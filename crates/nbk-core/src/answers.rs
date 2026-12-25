@@ -1401,6 +1401,40 @@ answers! {
         pub r#use: String,
     }
 
+    /// Something that is copied.
+    struct Copying {
+        /// Its ID.
+        pub id: String,
+        /// The names of what is copied.
+        pub names: Vec<String>,
+        /// The folder it goes to.
+        pub to: Ref,
+        /// What that is called.
+        pub to_name: String,
+        /// Whether it goes on.
+        pub busy: bool,
+        /// How many files are there already.
+        pub files: u64,
+        /// How many bytes were copied.
+        pub bytes: u64,
+        /// What is on its way right now.
+        pub now: Option<String>,
+        /// What was left out, and why. The first hundred.
+        pub left_out: Vec<LeftOut>,
+        /// Why it ended before everything was copied.
+        pub why: Option<String>,
+        /// When it began.
+        pub at: Time,
+    }
+
+    /// Something that could not be copied.
+    struct LeftOut {
+        /// Its path, from what was copied.
+        pub path: String,
+        /// Why.
+        pub why: String,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {

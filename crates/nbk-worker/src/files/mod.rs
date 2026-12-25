@@ -33,8 +33,8 @@ const PART: &str = ".nbk-";
 /// How long such an ID can be.
 const ID: std::ops::RangeInclusive<usize> = 8..=64;
 
-/// Puts something into the trash of this system. Only a test uses another one.
-type Trash = Arc<dyn Fn(&Path) -> Result<()> + Send + Sync>;
+/// Puts something into a trash. The path has no links in it.
+pub type Trash = Arc<dyn Fn(&Path) -> Result<()> + Send + Sync>;
 
 /// Gives files.
 pub struct Files {
@@ -46,6 +46,13 @@ impl Default for Files {
         Self {
             trash: Arc::new(to_trash),
         }
+    }
+}
+
+impl Files {
+    /// The same with another trash than the one of this system, for tests.
+    pub fn with_trash(trash: Trash) -> Self {
+        Self { trash }
     }
 }
 

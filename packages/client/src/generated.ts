@@ -345,6 +345,32 @@ export type Contents = {
   text: string | null;
 };
 
+/** Something that is copied. */
+export type Copying = {
+  /** When it began. */
+  at: number;
+  /** Whether it goes on. */
+  busy: boolean;
+  /** How many bytes were copied. */
+  bytes: number;
+  /** How many files are there already. */
+  files: number;
+  /** Its ID. */
+  id: string;
+  /** What was left out, and why. The first hundred. */
+  left_out: LeftOut[];
+  /** The names of what is copied. */
+  names: string[];
+  /** What is on its way right now. */
+  now: string | null;
+  /** The folder it goes to. */
+  to: Ref;
+  /** What that is called. */
+  to_name: string;
+  /** Why it ended before everything was copied. */
+  why: string | null;
+};
+
 /** A node, by name. */
 export type Crumb = {
   /** Its name. */
@@ -989,6 +1015,14 @@ export type Label = {
   now: number;
   /** What only older versions still have. */
   old: number;
+};
+
+/** Something that could not be copied. */
+export type LeftOut = {
+  /** Its path, from what was copied. */
+  path: string;
+  /** Why. */
+  why: string;
 };
 
 /** Access levels, lowest first. */
@@ -3405,6 +3439,29 @@ export interface Operations {
     };
     answer: OpenTerminal[];
   };
+  /** Copies files and folders, with everything in them: from a computer into the tree, from the tree to a computer, or anywhere else you may write. It goes on by itself, and `copies` says how far it is. A name that is taken gets a number. */
+  copy: {
+    input: {
+      /** What to copy. You need Read there, and Write for what is on a computer. */
+      from: Target[];
+      /** The folder to copy it to. You need Write there. */
+      to: Target;
+    };
+    answer: Copying;
+  };
+  /** What you are copying from this device, and what you copied in the last hour. */
+  copies: {
+    input: { [none: string]: never };
+    answer: Copying[];
+  };
+  /** Stops copying. What was copied already stays. */
+  stop_copy: {
+    input: {
+      /** Its ID. */
+      id: string;
+    };
+    answer: Done;
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -3530,5 +3587,8 @@ export const OPERATIONS = {
   run_job_again: { does: 'changes', body: 'none' },
   run_command: { does: 'changes', body: 'none' },
   terminals: { does: 'looks', body: 'none' },
+  copy: { does: 'changes', body: 'none' },
+  copies: { does: 'looks', body: 'none' },
+  stop_copy: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

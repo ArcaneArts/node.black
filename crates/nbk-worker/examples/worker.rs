@@ -29,6 +29,7 @@ async fn main() -> Result<(), String> {
     let jobs = Jobs::open(&home, program, say.clone()).await?;
     let worker = Worker::open(&home, say)?
         .giving(what::JOBS, Arc::new(jobs))
-        .giving(what::TERMINAL, Arc::new(terminals));
+        .giving(what::TERMINAL, Arc::new(terminals))
+        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()));
     worker.run().await
 }

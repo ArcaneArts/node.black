@@ -12,7 +12,7 @@
 
 mod dial;
 mod facts;
-mod files;
+pub mod files;
 mod home;
 pub mod jobs;
 mod log;
@@ -23,7 +23,6 @@ pub mod terminal;
 
 pub use dial::address;
 pub use facts::facts;
-pub use files::Files as GivesFiles;
 pub use home::{Home, Joined};
 pub use log::Log;
 pub use rules::{Allowed, Rules};

@@ -84,7 +84,8 @@ async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
     let jobs = nbk_worker::jobs::Jobs::open(home, program, say).await?;
     let worker = worker
         .giving(what::JOBS, Arc::new(jobs))
-        .giving(what::TERMINAL, Arc::new(terminals));
+        .giving(what::TERMINAL, Arc::new(terminals))
+        .giving(what::FILES, Arc::new(nbk_worker::files::Files::default()));
     tokio::select! {
         done = worker.run() => done,
         () = serve::end() => Ok(()),

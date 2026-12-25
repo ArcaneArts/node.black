@@ -233,6 +233,9 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("run_job_again", Anybody, json!({ "id": "1" })),
         ("run_command", Write, json!({ "ref": list, "run": "true" })),
         ("terminals", Write, at.clone()),
+        ("copy", Anybody, json!({ "from": [list], "to": list })),
+        ("copies", Anybody, json!({})),
+        ("stop_copy", Anybody, json!({ "id": "1" })),
         ("watch", Anybody, json!({})),
     ]
 }
