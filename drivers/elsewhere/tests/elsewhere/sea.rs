@@ -23,7 +23,15 @@ pub struct Sea {
 
 /// Every protocol there is, as a server of today speaks it and as an old one does.
 pub const ALL: [&str; 9] = [
-    "s3", "old s3", "webdav", "old webdav", "sftp", "old sftp", "ftps", "ftp", "old ftp",
+    "s3",
+    "old s3",
+    "webdav",
+    "old webdav",
+    "sftp",
+    "old sftp",
+    "ftps",
+    "ftp",
+    "old ftp",
 ];
 
 impl Sea {

@@ -9,8 +9,6 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
-/// How long the server may say nothing.
-const SILENCE: Duration = Duration::from_secs(30);
 /// The longest answer. Nobody sends more than was asked for, and a list of a folder
 /// comes in pieces much smaller than this.
 const LONGEST: u32 = 4 << 20;
@@ -68,7 +66,8 @@ impl Attrs {
     }
     /// A file, also if the server does not say what it is.
     pub fn is_file(&self) -> bool {
-        self.mode.is_none_or(|mode| matches!(mode & Self::KIND, 0 | 0o100_000))
+        self.mode
+            .is_none_or(|mode| matches!(mode & Self::KIND, 0 | 0o100_000))
     }
     /// The same as long as nobody wrote to it, as far as a disk can tell.
     pub fn version(&self) -> String {
@@ -166,6 +165,8 @@ impl<'a> Reader<'a> {
 /// A connection that somebody is signed in on.
 pub struct Talk {
     wire: Box<dyn Wire>,
+    /// How long the server may say nothing.
+    silence: Duration,
     next: u32,
     /// The server can put a file in the place of another in one step.
     pub replaces: bool,
@@ -178,9 +179,10 @@ fn silent() -> Error {
 }
 
 impl Talk {
-    pub async fn begin(wire: Box<dyn Wire>) -> Result<Self> {
+    pub async fn begin(wire: Box<dyn Wire>, silence: Duration) -> Result<Self> {
         let mut this = Self {
             wire,
+            silence,
             next: 0,
             replaces: false,
             flushes: false,
@@ -217,7 +219,7 @@ impl Talk {
             self.wire.write_all(&out).await?;
             self.wire.flush().await
         };
-        match timeout(SILENCE, send).await {
+        match timeout(self.silence, send).await {
             Ok(Ok(())) => Ok(()),
             _ => Err(silent()),
         }
@@ -233,7 +235,7 @@ impl Talk {
             self.wire.read_exact(&mut bytes).await?;
             Ok::<_, std::io::Error>(Some(bytes))
         };
-        match timeout(SILENCE, read).await {
+        match timeout(self.silence, read).await {
             Ok(Ok(Some(bytes))) => Ok(bytes),
             Ok(Ok(None)) => Err(odd()),
             _ => Err(silent()),
@@ -284,7 +286,11 @@ impl Talk {
         }
     }
 
-    pub async fn handle(&mut self, kind: u8, fill: impl FnOnce(Packet) -> Packet) -> Result<Vec<u8>> {
+    pub async fn handle(
+        &mut self,
+        kind: u8,
+        fill: impl FnOnce(Packet) -> Packet,
+    ) -> Result<Vec<u8>> {
         match self.ask(kind, fill).await? {
             Said::Handle(handle) => Ok(handle),
             Said::Status(why) => Err(refused(why)),

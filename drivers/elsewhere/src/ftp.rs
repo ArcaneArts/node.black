@@ -19,8 +19,6 @@ use tokio::time::timeout;
 
 pub type Pool = crate::pool::Pool<Talk>;
 
-/// How long the server may say nothing.
-const SILENCE: Duration = Duration::from_secs(30);
 /// The longest line, and the longest list.
 const LINE: usize = 16 * 1024;
 const LIST: u64 = 64 << 20;
@@ -29,11 +27,14 @@ pub struct Ftp<'a> {
     pub cx: &'a Cx,
     pub place: &'a Place,
     pub pool: &'a Pool,
+    /// How long the server may say nothing.
+    pub silence: Duration,
 }
 
 /// A connection that somebody is signed in on.
 pub struct Talk {
     wire: Box<dyn Wire>,
+    silence: Duration,
     /// What came after the last line.
     rest: Vec<u8>,
     /// The server lists folders in a way that programs can read.
@@ -63,11 +64,20 @@ impl Reply {
 
     fn error(&self) -> Error {
         let text = self.text.to_ascii_lowercase();
-        let gone = ["no such", "not found", "cannot find", "doesn't exist", "does not exist"];
+        let gone = [
+            "no such",
+            "not found",
+            "cannot find",
+            "doesn't exist",
+            "does not exist",
+        ];
         match self.code {
             421 | 425 | 426 | 450 | 451 => silent(),
             452 | 552 => no("file", "the server is full"),
-            530 | 430 => no("password", "the server does not know this name and password"),
+            530 | 430 => no(
+                "password",
+                "the server does not know this name and password",
+            ),
             502 | 504 | 500 => no("file", "the server cannot do that"),
             550 if gone.iter().any(|words| text.contains(words)) => Error::not_found("it"),
             553 => no("file", "the server does not take this name"),
@@ -87,7 +97,7 @@ impl Talk {
                 return Err(no("server", "it says something that is not FTP"));
             }
             let mut some = [0; 4096];
-            match timeout(SILENCE, self.wire.read(&mut some)).await {
+            match timeout(self.silence, self.wire.read(&mut some)).await {
                 Ok(Ok(read)) if read > 0 => self.rest.extend_from_slice(&some[..read]),
                 _ => return Err(silent()),
             }
@@ -98,7 +108,10 @@ impl Talk {
     async fn hear(&mut self) -> Result<Reply> {
         let odd = || no("server", "it says something that is not FTP");
         let first = self.line().await?;
-        let code: u16 = first.get(..3).and_then(|c| c.parse().ok()).ok_or_else(odd)?;
+        let code: u16 = first
+            .get(..3)
+            .and_then(|c| c.parse().ok())
+            .ok_or_else(odd)?;
         let mut text = first.get(4..).unwrap_or_default().to_owned();
         if first.as_bytes().get(3) == Some(&b'-') {
             let end = format!("{code} ");
@@ -124,10 +137,12 @@ impl Talk {
             return Err(no("file", "the server cannot have a name like this"));
         }
         let send = async {
-            self.wire.write_all(format!("{line}\r\n").as_bytes()).await?;
+            self.wire
+                .write_all(format!("{line}\r\n").as_bytes())
+                .await?;
             self.wire.flush().await
         };
-        match timeout(SILENCE, send).await {
+        match timeout(self.silence, send).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::PermissionDenied => {
                 Err(no("password", &e.to_string()))
@@ -191,7 +206,9 @@ impl Row {
         Some(Self {
             name: name.to_owned(),
             folder: kind == "dir",
-            bytes: fact("size").and_then(|n| n.parse().ok()).unwrap_or_default(),
+            bytes: fact("size")
+                .and_then(|n| n.parse().ok())
+                .unwrap_or_default(),
             written: written.to_owned(),
             changed: digits(written),
         })
@@ -244,7 +261,10 @@ fn port(text: &str) -> Option<u16> {
     if let Some(rest) = inside.strip_prefix("|||") {
         return rest.trim_end_matches('|').parse().ok();
     }
-    let all: Vec<u16> = inside.split(',').map(|n| n.trim().parse().ok()).collect::<Option<_>>()?;
+    let all: Vec<u16> = inside
+        .split(',')
+        .map(|n| n.trim().parse().ok())
+        .collect::<Option<_>>()?;
     match all[..] {
         [_, _, _, _, high, low] if high < 256 && low < 256 => Some(high * 256 + low),
         _ => None,
@@ -260,7 +280,12 @@ fn quoted(text: &str) -> Option<String> {
 
 impl Ftp<'_> {
     fn key(&self) -> String {
-        format!("{} {} {}", self.cx.node.id, self.place.user, self.place.is())
+        format!(
+            "{} {} {}",
+            self.cx.node.id,
+            self.place.user,
+            self.place.is()
+        )
     }
 
     async fn talk(&self) -> Result<Talk> {
@@ -281,6 +306,7 @@ impl Ftp<'_> {
         };
         let mut talk = Talk {
             wire: self.cx.connect(&to).await?,
+            silence: self.silence,
             rest: Vec::new(),
             lists: false,
             secure,
@@ -292,7 +318,10 @@ impl Ftp<'_> {
         }
         if to.tls == Tls::Later {
             if !talk.ask("AUTH TLS").await?.is_good() {
-                return Err(no("way", "this server has no encryption. FTP without it only works in a private network"));
+                return Err(no(
+                    "way",
+                    "this server has no encryption. FTP without it only works in a private network",
+                ));
             }
             // Whatever came before that could be from somebody on the way.
             talk.rest.clear();
@@ -345,7 +374,8 @@ impl Ftp<'_> {
         if !reply.is_good() {
             reply = talk.done("PASV").await?;
         }
-        let port = port(&reply.text).ok_or_else(|| no("server", "it says something that is not FTP"))?;
+        let port =
+            port(&reply.text).ok_or_else(|| no("server", "it says something that is not FTP"))?;
         let to = Server {
             host: self.place.host.clone(),
             port,
@@ -371,7 +401,7 @@ impl Ftp<'_> {
             let mut some = data.take(LIST);
             some.read_to_end(&mut bytes).await
         };
-        match timeout(SILENCE * 4, read).await {
+        match timeout(self.silence * 4, read).await {
             // Many hang up without saying goodbye in TLS. The server says on the first
             // connection whether that was all.
             Ok(_) => {}
@@ -382,7 +412,10 @@ impl Ftp<'_> {
             return Err(reply.error());
         }
         let text = String::from_utf8_lossy(&bytes);
-        Ok(text.lines().map(|line| line.trim_end_matches('\r').to_owned()).collect())
+        Ok(text
+            .lines()
+            .map(|line| line.trim_end_matches('\r').to_owned())
+            .collect())
     }
 
     async fn rows(&self, talk: &mut Talk, at: &str) -> Result<Vec<Row>> {
@@ -464,7 +497,7 @@ impl Ftp<'_> {
                 if read == 0 {
                     break;
                 }
-                match timeout(SILENCE, data.write_all(&some[..read])).await {
+                match timeout(self.silence, data.write_all(&some[..read])).await {
                     Ok(Ok(())) => {}
                     _ => return Err(silent()),
                 }
@@ -473,7 +506,7 @@ impl Ftp<'_> {
                 data.flush().await?;
                 data.shutdown().await
             };
-            let _ = timeout(SILENCE, end).await;
+            let _ = timeout(self.silence, end).await;
             drop(data);
             let reply = talk.hear().await?;
             if !reply.is_good() {
@@ -507,11 +540,12 @@ impl Ftp<'_> {
         let now = self.find(talk, &put.at).await?.map(Row::there);
         match (&put.over, now) {
             (Over::Nothing, None) => Ok(false),
-            (Over::Version(version), Some(There { file: Some(file), .. }))
-                if file.version == *version =>
-            {
-                Ok(true)
-            }
+            (
+                Over::Version(version),
+                Some(There {
+                    file: Some(file), ..
+                }),
+            ) if file.version == *version => Ok(true),
             _ => Err(Error::conflict("the file")),
         }
     }
@@ -532,8 +566,14 @@ impl Speaks for Ftp<'_> {
     async fn look(&self, at: &str) -> Result<Option<There>> {
         let mut talk = self.talk().await?;
         let found = match at {
-            "" => self.rows(&mut talk, "").await.map(|_| Some(There::folder(""))),
-            at => self.find(&mut talk, at).await.map(|row| row.map(Row::there)),
+            "" => self
+                .rows(&mut talk, "")
+                .await
+                .map(|_| Some(There::folder(""))),
+            at => self
+                .find(&mut talk, at)
+                .await
+                .map(|row| row.map(Row::there)),
         };
         self.give(talk, &found);
         found
@@ -562,7 +602,7 @@ impl Speaks for Ftp<'_> {
             let mut data = data;
             let mut some = vec![0; 64 * 1024];
             loop {
-                match timeout(SILENCE, data.read(&mut some)).await {
+                match timeout(talk.silence, data.read(&mut some)).await {
                     Ok(Ok(0)) => break,
                     Ok(Ok(read)) if to.write_all(&some[..read]).await.is_ok() => {}
                     // The server is gone, or whoever read it.
@@ -675,7 +715,13 @@ mod tests {
             Row::machine("Type=dir;Modify=20261224123000.123; Plans"),
             Some(row("Plans", true, 0, "20261224123000.123"))
         );
-        for other in ["type=cdir; .", "type=pdir; ..", "type=OS.unix=slink:/etc; x", "", "x"] {
+        for other in [
+            "type=cdir; .",
+            "type=pdir; ..",
+            "type=OS.unix=slink:/etc; x",
+            "",
+            "x",
+        ] {
             assert_eq!(Row::machine(other), None, "{other}");
         }
     }
@@ -691,18 +737,38 @@ mod tests {
             unix("drwxr-xr-x+  3 1000 1000     4096 Jan  1  2025 12"),
             row("12", true, 4096, "Jan 1 2025")
         );
-        assert_eq!(unix("12-24-26  12:30PM       <DIR>          My Plans"), row("My Plans", true, 0, "12-24-26 12:30PM"));
-        assert_eq!(unix("12-24-26  12:30PM                 1234 a.txt"), row("a.txt", false, 1234, "12-24-26 12:30PM"));
-        for other in ["total 12", "", "lrwxrwxrwx 1 a b 3 Dec 24 12:30 x -> y", "d"] {
+        assert_eq!(
+            unix("12-24-26  12:30PM       <DIR>          My Plans"),
+            row("My Plans", true, 0, "12-24-26 12:30PM")
+        );
+        assert_eq!(
+            unix("12-24-26  12:30PM                 1234 a.txt"),
+            row("a.txt", false, 1234, "12-24-26 12:30PM")
+        );
+        for other in [
+            "total 12",
+            "",
+            "lrwxrwxrwx 1 a b 3 Dec 24 12:30 x -> y",
+            "d",
+        ] {
             assert_eq!(Row::people(other), None, "{other}");
         }
     }
 
     #[test]
     fn finds_the_port_and_not_the_address() {
-        assert_eq!(port("Entering Extended Passive Mode (|||50123|)"), Some(50123));
-        assert_eq!(port("Entering Passive Mode (10,0,0,5,195,203)."), Some(50123));
-        assert_eq!(quoted("\"/home/s\"\"m\" is here").as_deref(), Some("/home/s\"m"));
+        assert_eq!(
+            port("Entering Extended Passive Mode (|||50123|)"),
+            Some(50123)
+        );
+        assert_eq!(
+            port("Entering Passive Mode (10,0,0,5,195,203)."),
+            Some(50123)
+        );
+        assert_eq!(
+            quoted("\"/home/s\"\"m\" is here").as_deref(),
+            Some("/home/s\"m")
+        );
         for other in ["ok", "(1,2,3)", "(10,0,0,5,900,1)", "(|||x|)"] {
             assert_eq!(port(other), None, "{other}");
         }

@@ -78,7 +78,9 @@ impl Place {
         let folder = text(settings, "folder");
         let folder = match way {
             // The address can have a part of the way in it, and the folder the rest.
-            Way::Dav => [&*path, &*folder].map(|part| part.trim_matches('/')).join("/"),
+            Way::Dav => [&*path, &*folder]
+                .map(|part| part.trim_matches('/'))
+                .join("/"),
             // From the top, or from wherever that server lets somebody in.
             _ if folder.is_empty() => path,
             _ => folder,
@@ -201,7 +203,9 @@ impl Address {
         // An IPv6 address has colons of its own, so it stands in brackets.
         let (host, port) = match host.strip_prefix('[') {
             Some(inner) => {
-                let end = inner.find(']').ok_or_else(|| wrong("has a [ without its end"))?;
+                let end = inner
+                    .find(']')
+                    .ok_or_else(|| wrong("has a [ without its end"))?;
                 (&inner[..end], inner[end + 1..].strip_prefix(':'))
             }
             None => match host.rsplit_once(':') {
@@ -212,7 +216,9 @@ impl Address {
         let port = port.map(|port| port.parse().map_err(|_| wrong("has a port that is none")));
         let fits = |c: char| c.is_ascii_alphanumeric() || "-._:".contains(c);
         if host.is_empty() || !host.chars().all(fits) {
-            return Err(wrong("is not a server. Write a name or an address, and perhaps a port"));
+            return Err(wrong(
+                "is not a server. Write a name or an address, and perhaps a port",
+            ));
         }
         Ok(Self {
             secure,
@@ -249,23 +255,38 @@ mod tests {
         let s3 = place(json!({ "way": "s3", "folder": "/photos/2024/", "region": "eu-central-1" }));
         assert_eq!(
             (&*s3.host, s3.port, s3.secure, s3.bucket()),
-            ("s3.eu-central-1.amazonaws.com", 443, true, ("photos", "2024/".into()))
+            (
+                "s3.eu-central-1.amazonaws.com",
+                443,
+                true,
+                ("photos", "2024/".into())
+            )
         );
         let home = json!({ "way": "s3", "server": "http://NAS.home:9000", "folder": "b" });
         let home = place(home);
-        assert_eq!((&*home.host, home.port, home.secure), ("nas.home", 9000, false));
+        assert_eq!(
+            (&*home.host, home.port, home.secure),
+            ("nas.home", 9000, false)
+        );
         assert_eq!(home.bucket(), ("b", String::new()));
 
         let sftp = place(json!({ "way": "sftp", "server": "nas.home:2222", "folder": "/srv/x/" }));
-        assert_eq!((sftp.port, sftp.path("a/b"), sftp.path("")), (2222, "/srv/x/a/b".into(), "/srv/x".into()));
+        assert_eq!(
+            (sftp.port, sftp.path("a/b"), sftp.path("")),
+            (2222, "/srv/x/a/b".into(), "/srv/x".into())
+        );
         let mine = place(json!({ "way": "sftp", "server": "[fd12::1]" }));
-        assert_eq!((&*mine.host, mine.port, mine.path("a"), mine.path("")), ("fd12::1", 22, "a".into(), ".".into()));
+        assert_eq!(
+            (&*mine.host, mine.port, mine.path("a"), mine.path("")),
+            ("fd12::1", 22, "a".into(), ".".into())
+        );
         let top = place(json!({ "way": "sftp", "server": "nas", "folder": "/" }));
         assert_eq!((top.path("a"), top.path("")), ("/a".into(), "/".into()));
 
         let dav = json!({ "way": "webdav", "server": "https://cloud.example.org/remote.php/dav/files/sam/", "folder": "Work" });
         assert_eq!(place(dav).folder, "remote.php/dav/files/sam/Work");
-        let ftp = |port: &str| place(json!({ "way": "ftps", "server": format!("nas{port}") })).tls();
+        let ftp =
+            |port: &str| place(json!({ "way": "ftps", "server": format!("nas{port}") })).tls();
         assert_eq!((ftp(""), ftp(":990")), (Tls::Later, Tls::Always));
     }
 
@@ -273,17 +294,36 @@ mod tests {
     fn says_what_is_wrong() {
         let wrong = |settings: Value, field: &str| {
             let e = Place::read(&settings).unwrap_err();
-            assert!(matches!(&e, Error::BadInput { field: f, .. } if f == field), "{settings}: {e}");
+            assert!(
+                matches!(&e, Error::BadInput { field: f, .. } if f == field),
+                "{settings}: {e}"
+            );
         };
         wrong(json!({}), "way");
         wrong(json!({ "way": "s3" }), "folder");
         wrong(json!({ "way": "sftp" }), "server");
-        for server in ["a b", "ftp://nas", "sam@nas", "nas:port", "nas:99999", "[fd12::1"] {
+        for server in [
+            "a b",
+            "ftp://nas",
+            "sam@nas",
+            "nas:port",
+            "nas:99999",
+            "[fd12::1",
+        ] {
             wrong(json!({ "way": "sftp", "server": server }), "server");
         }
-        wrong(json!({ "way": "sftp", "server": "nas", "folder": "/a/../b" }), "folder");
-        wrong(json!({ "way": "ftp", "server": "nas", "folder": "a\r\nDELE b" }), "folder");
-        wrong(json!({ "way": "ftp", "server": "nas", "user": "a\r\nDELE b" }), "user");
+        wrong(
+            json!({ "way": "sftp", "server": "nas", "folder": "/a/../b" }),
+            "folder",
+        );
+        wrong(
+            json!({ "way": "ftp", "server": "nas", "folder": "a\r\nDELE b" }),
+            "folder",
+        );
+        wrong(
+            json!({ "way": "ftp", "server": "nas", "user": "a\r\nDELE b" }),
+            "user",
+        );
     }
 
     /// Two people who connect to the same folder have the same one, unless it begins
@@ -302,6 +342,9 @@ mod tests {
     fn keeps_no_secret() {
         let typed = json!({ "way": "sftp", "password": "p", "key": "k", "phrase": null });
         let kept = without_secrets(typed.as_object().cloned().unwrap_or_default());
-        assert_eq!(Value::Object(kept), json!({ "way": "sftp", "has_key": true }));
+        assert_eq!(
+            Value::Object(kept),
+            json!({ "way": "sftp", "has_key": true })
+        );
     }
 }

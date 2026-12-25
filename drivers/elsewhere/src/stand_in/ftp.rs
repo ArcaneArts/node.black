@@ -136,7 +136,8 @@ impl Visit {
 
     async fn stay(mut self, stream: TcpStream) -> io::Result<()> {
         let mut line: Line = BufReader::new(Box::pin(stream));
-        line.write_all(b"220-Welcome\r\n220 to the harbor\r\n").await?;
+        line.write_all(b"220-Welcome\r\n220 to the harbor\r\n")
+            .await?;
         loop {
             let mut said = Vec::new();
             if line.read_until(b'\n', &mut said).await? == 0 {
@@ -145,7 +146,9 @@ impl Visit {
             let said = String::from_utf8_lossy(&said).trim_end().to_owned();
             let (word, rest) = said.split_once(' ').unwrap_or((&said, ""));
             let word = word.to_ascii_uppercase();
-            if word == "AUTH" && let Some(tls) = &self.tls {
+            if word == "AUTH"
+                && let Some(tls) = &self.tls
+            {
                 line.write_all(b"234 Go on\r\n").await?;
                 line = BufReader::new(Box::pin(tls.accept(line.into_inner()).await?));
                 self.safe = true;
@@ -182,7 +185,9 @@ impl Visit {
             "PBSZ" | "PROT" if self.safe => "200 Fine".into(),
             _ if !self.is_in => "530 Who are you?".into(),
             "FEAT" if is_old => "500 What?".into(),
-            "FEAT" => "211-Can do\r\n EPSV\r\n MLST type*;size*;modify*;\r\n UTF8\r\n211 End".into(),
+            "FEAT" => {
+                "211-Can do\r\n EPSV\r\n MLST type*;size*;modify*;\r\n UTF8\r\n211 End".into()
+            }
             "OPTS" | "TYPE" => "200 Fine".into(),
             "PWD" => format!("257 \"/{}\" is where you are", self.here),
             "CWD" => {
@@ -207,7 +212,11 @@ impl Visit {
                 let port = door.local_addr()?.port();
                 self.door = Some(door);
                 // Many say where they are in their own network, or worse.
-                format!("227 Entering Passive Mode (10,0,0,5,{},{})", port >> 8, port & 255)
+                format!(
+                    "227 Entering Passive Mode (10,0,0,5,{},{})",
+                    port >> 8,
+                    port & 255
+                )
             }
             "REST" => {
                 self.begin = rest.parse().unwrap_or_default();

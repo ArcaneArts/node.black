@@ -22,6 +22,7 @@ mod words;
 
 use nbk_driver::*;
 use settings::{Place, WAYS, Way};
+use std::time::Duration;
 
 /// What each protocol does. The same as [`Elsewhere`], with the settings read.
 #[async_trait]
@@ -36,13 +37,29 @@ trait Speaks: Send + Sync {
 }
 
 /// Adds the kind `elsewhere`.
-#[derive(Default)]
 pub struct Folders {
     sftp: sftp::Pool,
     ftp: ftp::Pool,
+    silence: Duration,
+}
+
+impl Default for Folders {
+    fn default() -> Self {
+        Self {
+            sftp: Default::default(),
+            ftp: Default::default(),
+            silence: Duration::from_secs(30),
+        }
+    }
 }
 
 impl Folders {
+    /// Waits for longer or shorter until a server says something. For tests.
+    #[must_use]
+    pub fn hurried(self, silence: Duration) -> Self {
+        Self { silence, ..self }
+    }
+
     async fn place(&self, cx: &Cx) -> Result<Place> {
         Place::read(&cx.settings().await?)
     }
@@ -55,11 +72,13 @@ impl Folders {
                 cx,
                 place,
                 pool: &self.sftp,
+                silence: self.silence,
             }),
             Way::Ftp | Way::Ftps => Box::new(ftp::Ftp {
                 cx,
                 place,
                 pool: &self.ftp,
+                silence: self.silence,
             }),
         }
     }
@@ -126,14 +145,20 @@ impl Elsewhere for Folders {
                 if !place.secure {
                     in_the_open(cx, &place).await?;
                 }
-                self.speak(cx, &place).list("", None).await.map_err(no_folder)?;
+                self.speak(cx, &place)
+                    .list("", None)
+                    .await
+                    .map_err(no_folder)?;
             }
             Way::Sftp => {
-                let key = sftp::Sftp::meet(cx, &place).await?;
+                let key = sftp::Sftp::meet(cx, &place, self.silence).await?;
                 settings.insert("server_key".into(), key.into());
             }
             Way::Ftp | Way::Ftps => {
-                self.speak(cx, &place).list("", None).await.map_err(no_folder)?;
+                self.speak(cx, &place)
+                    .list("", None)
+                    .await
+                    .map_err(no_folder)?;
             }
         }
         Ok(settings)

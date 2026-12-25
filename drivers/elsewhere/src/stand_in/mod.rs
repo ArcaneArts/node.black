@@ -16,7 +16,7 @@ pub use dav::{BASE, dav};
 pub use disk::Disk;
 pub use ftp::{Certificate, ftp};
 pub use s3::{Bucket, NAME, REGION, s3};
-pub use sftp::{new_key, sftp};
+pub use sftp::{new_key, sftp, sftp_at};
 
 use std::net::SocketAddr;
 use tokio::net::TcpListener;
@@ -47,11 +47,24 @@ impl Running {
     }
 
     /// Waits for connections, and lets each have a task of its own.
-    async fn start<F>(each: impl Fn(tokio::net::TcpStream) -> F + Send + 'static) -> std::io::Result<Self>
+    async fn start<F>(
+        each: impl Fn(tokio::net::TcpStream) -> F + Send + 'static,
+    ) -> std::io::Result<Self>
     where
         F: Future<Output = ()> + Send + 'static,
     {
-        let door = TcpListener::bind(("127.0.0.1", 0)).await?;
+        Self::start_at(0, each).await
+    }
+
+    /// The same on a port of one's own.
+    async fn start_at<F>(
+        port: u16,
+        each: impl Fn(tokio::net::TcpStream) -> F + Send + 'static,
+    ) -> std::io::Result<Self>
+    where
+        F: Future<Output = ()> + Send + 'static,
+    {
+        let door = TcpListener::bind(("127.0.0.1", port)).await?;
         let at = door.local_addr()?;
         let task = tokio::spawn(async move {
             // They end with the server, as if somebody pulled the plug.

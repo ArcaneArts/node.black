@@ -43,7 +43,11 @@ pub struct Unsigned<'a> {
 /// The query as it is sent and signed: written for an address, and sorted.
 pub fn query(all: &[(&str, String)]) -> String {
     let one = |(name, value): &(&str, String)| {
-        format!("{}={}", in_an_address(name, false), in_an_address(value, false))
+        format!(
+            "{}={}",
+            in_an_address(name, false),
+            in_an_address(value, false)
+        )
     };
     let mut all: Vec<_> = all.iter().map(one).collect();
     all.sort_unstable();

@@ -6,10 +6,10 @@
 
 pub(crate) mod sign;
 
+use crate::Speaks;
 use crate::http::{self, Question, no, silent};
 use crate::settings::Place;
 use crate::words::{from_an_address, in_an_address, iso, split, stamp, web};
-use crate::Speaks;
 use nbk_driver::{
     Answer, Body, Cx, Error, FileThere, Listed, Over, Put, Result, Seen, There, Value, async_trait,
     json,
@@ -153,7 +153,10 @@ impl S3<'_> {
         if self.place.host.ends_with(".amazonaws.com") && bucket.chars().all(plain) {
             return (format!("{bucket}.{}", self.place.host), String::new());
         }
-        (self.place.host.clone(), format!("/{}", in_an_address(bucket, false)))
+        (
+            self.place.host.clone(),
+            format!("/{}", in_an_address(bucket, false)),
+        )
     }
 
     /// Asks, and gives back whatever the answer is.
@@ -243,7 +246,11 @@ impl S3<'_> {
     async fn first_in(&self, at: &str) -> Result<Option<String>> {
         let inside = self.inside(at);
         let page = self.page(&inside, false, None, "2").await?;
-        Ok(page.keys.into_iter().map(|key| key.0).find(|key| *key != inside))
+        Ok(page
+            .keys
+            .into_iter()
+            .map(|key| key.0)
+            .find(|key| *key != inside))
     }
 
     async fn is_folder(&self, at: &str) -> Result<bool> {
@@ -403,7 +410,9 @@ impl S3<'_> {
 
     /// Begins to send a file in parts.
     async fn begin(&self, key: &str) -> Result<String> {
-        let answer = self.call(Call::new("POST", key).query("uploads", "")).await?;
+        let answer = self
+            .call(Call::new("POST", key).query("uploads", ""))
+            .await?;
         let text = http::text(answer).await?;
         let doc = Document::parse(&text).map_err(|_| silent())?;
         field(&doc, "UploadId").ok_or_else(silent)
@@ -416,10 +425,19 @@ impl S3<'_> {
             .await;
     }
 
-    async fn finish(&self, key: &str, upload: &str, parts: &[String], over: &Over) -> Result<String> {
+    async fn finish(
+        &self,
+        key: &str,
+        upload: &str,
+        parts: &[String],
+        over: &Over,
+    ) -> Result<String> {
         let all = parts.iter().enumerate().map(|(n, tag)| {
             let tag = tag.replace('&', "&amp;").replace('<', "&lt;");
-            format!("<Part><PartNumber>{}</PartNumber><ETag>{tag}</ETag></Part>", n + 1)
+            format!(
+                "<Part><PartNumber>{}</PartNumber><ETag>{tag}</ETag></Part>",
+                n + 1
+            )
         });
         let body = format!(
             "<CompleteMultipartUpload>{}</CompleteMultipartUpload>",
@@ -446,7 +464,12 @@ impl S3<'_> {
             let doc = Document::parse(&text).map_err(|_| silent())?;
             if let Some(code) = field(&doc, "Code") {
                 let (status, region) = (500, None);
-                return Err(No { status, code, region }.error());
+                return Err(No {
+                    status,
+                    code,
+                    region,
+                }
+                .error());
             }
             return Ok(tag(&field(&doc, "ETag").ok_or_else(silent)?));
         }
@@ -492,9 +515,7 @@ impl S3<'_> {
             }
             None => self.begin(key).await?,
         };
-        let note = |parts: &[String]| {
-            json!({ "upload": upload, "sha256": put.sha256, "size": size, "parts": parts })
-        };
+        let note = |parts: &[String]| json!({ "upload": upload, "sha256": put.sha256, "size": size, "parts": parts });
         while parts.len() as u64 * size < put.bytes {
             let from = parts.len() as u64 * size;
             let long = size.min(put.bytes - from);
@@ -553,7 +574,10 @@ impl S3<'_> {
             }
             let text = http::text(self.call(call).await?).await?;
             let doc = Document::parse(&text).map_err(|_| silent())?;
-            for one in doc.descendants().filter(|n| n.tag_name().name() == "Version") {
+            for one in doc
+                .descendants()
+                .filter(|n| n.tag_name().name() == "Version")
+            {
                 let said = |name: &str| {
                     let found = one.children().find(|n| n.tag_name().name() == name);
                     found.and_then(|n| n.text()).unwrap_or_default()
@@ -563,7 +587,10 @@ impl S3<'_> {
                 }
             }
             let more = field(&doc, "IsTruncated").as_deref() == Some("true");
-            let next = (field(&doc, "NextKeyMarker"), field(&doc, "NextVersionIdMarker"));
+            let next = (
+                field(&doc, "NextKeyMarker"),
+                field(&doc, "NextVersionIdMarker"),
+            );
             marker = match next {
                 (Some(key), Some(id)) if more => Some((key, id)),
                 _ => return Ok(None),
@@ -656,7 +683,9 @@ impl Speaks for S3<'_> {
 
     async fn look(&self, at: &str) -> Result<Option<There>> {
         let name = split(at).1.to_owned();
-        if !at.is_empty() && let Some(file) = self.file(at).await? {
+        if !at.is_empty()
+            && let Some(file) = self.file(at).await?
+        {
             let file = Some(file);
             return Ok(Some(There { name, file }));
         }
@@ -700,9 +729,12 @@ impl Speaks for S3<'_> {
         let now = self.look(&put.at).await?;
         let fits = match (&put.over, now) {
             (Over::Nothing, None) => true,
-            (Over::Version(version), Some(There { file: Some(file), .. })) => {
-                file.version == *version
-            }
+            (
+                Over::Version(version),
+                Some(There {
+                    file: Some(file), ..
+                }),
+            ) => file.version == *version,
             _ => false,
         };
         if !fits {
@@ -732,12 +764,16 @@ impl Speaks for S3<'_> {
     async fn rename(&self, from: &str, to: &str, what: Seen<'_>) -> Result<()> {
         match what {
             Seen::File(version) => {
-                let file = self.file(from).await?.filter(|file| file.version == version);
+                let file = self
+                    .file(from)
+                    .await?
+                    .filter(|file| file.version == version);
                 let file = file.ok_or_else(|| Error::not_found("the file"))?;
                 if self.look(to).await?.is_some() {
                     return Err(Error::conflict("it"));
                 }
-                self.copy(&self.key(from), &self.key(to), &file, true).await?;
+                self.copy(&self.key(from), &self.key(to), &file, true)
+                    .await?;
                 self.remove_version(&self.key(from), &file.version).await?;
                 self.keep_folder_of(from).await
             }
@@ -789,13 +825,18 @@ impl S3<'_> {
         loop {
             // Always the first page, because what was on it is gone after that.
             let page = self.page(&old, false, None, PAGE).await?;
-            let rest: Vec<_> = page.keys.into_iter().filter(|(key, _)| *key != old).collect();
+            let rest: Vec<_> = page
+                .keys
+                .into_iter()
+                .filter(|(key, _)| *key != old)
+                .collect();
             if rest.is_empty() {
                 break;
             }
             for (key, file) in rest {
                 let name = key.strip_prefix(&old).unwrap_or_default();
-                self.copy(&key, &format!("{new}{name}"), &file, false).await?;
+                self.copy(&key, &format!("{new}{name}"), &file, false)
+                    .await?;
                 self.remove_version(&key, &file.version).await?;
             }
         }
@@ -824,7 +865,10 @@ mod tests {
         let page = page.unwrap();
         assert_eq!(page.keys[0].0, "a b+.txt");
         assert_eq!(page.keys[0].1.version, "abc");
-        assert_eq!((page.folders, page.next), (vec!["photos/".into()], Some("1/2=".into())));
+        assert_eq!(
+            (page.folders, page.next),
+            (vec!["photos/".into()], Some("1/2=".into()))
+        );
         assert!(Page::read("<html>").is_err());
     }
 }

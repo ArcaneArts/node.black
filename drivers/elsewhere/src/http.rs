@@ -53,7 +53,10 @@ pub fn no(field: &str, why: &str) -> Error {
 /// What a status means for everything that this has no better words for.
 pub fn refused(status: u16) -> Error {
     match status {
-        401 => no("password", "the server does not know this name and password"),
+        401 => no(
+            "password",
+            "the server does not know this name and password",
+        ),
         403 => no("file", "the server does not allow that"),
         404 | 410 => Error::not_found("it"),
         405 | 501 => no("file", "the server cannot do that"),
@@ -63,7 +66,10 @@ pub fn refused(status: u16) -> Error {
         423 => no("file", "somebody has locked it on the server"),
         507 => no("file", "the server is full"),
         408 | 425 | 429 | 500..=599 => silent(),
-        status => no("file", &format!("the server says no, with the number {status}")),
+        status => no(
+            "file",
+            &format!("the server says no, with the number {status}"),
+        ),
     }
 }
 

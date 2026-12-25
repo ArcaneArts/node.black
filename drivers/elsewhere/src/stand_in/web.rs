@@ -106,7 +106,9 @@ pub fn part(asked: &Asked, bytes: &[u8]) -> Says {
 }
 
 /// Answers every request with what this function says.
-pub async fn web(answer: impl Fn(Asked) -> Says + Send + Sync + 'static) -> std::io::Result<Running> {
+pub async fn web(
+    answer: impl Fn(Asked) -> Says + Send + Sync + 'static,
+) -> std::io::Result<Running> {
     let answer = Arc::new(answer);
     Running::start(move |stream| {
         let answer = answer.clone();
@@ -145,7 +147,10 @@ pub async fn web(answer: impl Fn(Asked) -> Says + Send + Sync + 'static) -> std:
                         body.truncate(body.len() / 2);
                     }
                     let body = Some(Bytes::from(body));
-                    let out = out.body(Body { body, breaks: says.breaks });
+                    let out = out.body(Body {
+                        body,
+                        breaks: says.breaks,
+                    });
                     Ok(out.unwrap_or_else(|_| Response::new(Body::default())))
                 }
             });

@@ -48,7 +48,10 @@ impl Mouth {
     }
 
     async fn put(&self, at: &str, over: Over, bytes: Vec<u8>, note: &Arc<Noted>) -> Result<There> {
-        let sha256 = Sha256::digest(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+        let sha256 = Sha256::digest(&bytes)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
         let put = Put {
             at: at.into(),
             over,
@@ -126,7 +129,10 @@ const FILES: &[(&str, &str)] = &[
 /// Tells the same story to every kind of server at once.
 async fn each<F: Future<Output = ()> + Send + 'static>(story: fn(Sea) -> F) {
     let all = ALL.map(|name| {
-        (name, tokio::spawn(async move { story(Sea::new(name, FILES).await).await }))
+        (
+            name,
+            tokio::spawn(async move { story(Sea::new(name, FILES).await).await }),
+        )
     });
     for (name, told) in all {
         assert!(told.await.is_ok(), "{name}");
@@ -147,15 +153,27 @@ async fn looks_and_reads() {
         assert_eq!(to.look("nothing").await, None);
         assert_eq!(to.look("nothing/at/all").await, None);
         let file = to.look("work/deep/far.txt").await.unwrap();
-        assert_eq!((&*file.name, file.file.as_ref().unwrap().bytes), ("far.txt", 8));
+        assert_eq!(
+            (&*file.name, file.file.as_ref().unwrap().bytes),
+            ("far.txt", 8)
+        );
         // The same, however somebody looks.
         let listed = to.all("work/deep").await.unwrap();
         let version = file.file.unwrap().version;
         assert_eq!(listed[0].file.as_ref().unwrap().version, version);
 
-        assert_eq!(to.read("work/deep/far.txt", &version, 0).await.unwrap(), b"far away");
-        assert_eq!(to.read("work/deep/far.txt", &version, 4).await.unwrap(), b"away");
-        assert_eq!(to.read("work/deep/far.txt", &version, 8).await.unwrap(), b"");
+        assert_eq!(
+            to.read("work/deep/far.txt", &version, 0).await.unwrap(),
+            b"far away"
+        );
+        assert_eq!(
+            to.read("work/deep/far.txt", &version, 4).await.unwrap(),
+            b"away"
+        );
+        assert_eq!(
+            to.read("work/deep/far.txt", &version, 8).await.unwrap(),
+            b""
+        );
         // Somebody else writes to it.
         sea.put("work/deep/far.txt", "farther");
         assert!(is_conflict(to.read("work/deep/far.txt", &version, 0).await));
@@ -168,24 +186,40 @@ async fn looks_and_reads() {
 async fn writes_only_over_what_was_seen() {
     each(|sea| async move {
         let to = Mouth::new(&sea).await;
-        let new = to.write("work/new.txt", Over::Nothing, "hello").await.unwrap();
+        let new = to
+            .write("work/new.txt", Over::Nothing, "hello")
+            .await
+            .unwrap();
         assert_eq!((&*new.name, new.file.unwrap().bytes), ("new.txt", 5));
-        assert!(is_conflict(to.write("work/new.txt", Over::Nothing, "x").await));
+        assert!(is_conflict(
+            to.write("work/new.txt", Over::Nothing, "x").await
+        ));
         assert!(is_conflict(to.write("work", Over::Nothing, "x").await));
         assert_eq!(to.names("work").await, ["deep/", "new.txt", "plan.txt"]);
 
         let seen = to.version("notes.txt").await;
-        let now = to.write("notes.txt", Over::Version(seen.clone()), "four").await.unwrap();
+        let now = to
+            .write("notes.txt", Over::Version(seen.clone()), "four")
+            .await
+            .unwrap();
         let now = now.file.unwrap().version;
         assert_ne!(now, seen);
         assert_eq!(to.version("notes.txt").await, now);
         assert_eq!(to.read("notes.txt", &now, 0).await.unwrap(), b"four");
-        assert!(is_conflict(to.write("notes.txt", Over::Version(seen), "five").await));
+        assert!(is_conflict(
+            to.write("notes.txt", Over::Version(seen), "five").await
+        ));
         sea.remove("notes.txt");
-        assert!(is_conflict(to.write("notes.txt", Over::Version(now), "six").await));
+        assert!(is_conflict(
+            to.write("notes.txt", Over::Version(now), "six").await
+        ));
         assert_eq!(
             sea.files(),
-            ["work/deep/far.txt: far away", "work/new.txt: hello", "work/plan.txt: the plan"]
+            [
+                "work/deep/far.txt: far away",
+                "work/new.txt: hello",
+                "work/plan.txt: the plan"
+            ]
         );
         // Nothing is as good as something.
         to.write("empty", Over::Nothing, "").await.unwrap();
@@ -202,14 +236,27 @@ async fn writes_only_over_what_was_seen() {
 async fn copes_with_every_name() {
     each(|sea| async move {
         let to = Mouth::new(&sea).await;
-        let names = ["100% [a] #1?.txt", "a  b", "a&b=c+d;e.txt", "ü 日本.md", "\"it's\" <b>"];
+        let names = [
+            "100% [a] #1?.txt",
+            "a  b",
+            "a&b=c+d;e.txt",
+            "ü 日本.md",
+            "\"it's\" <b>",
+        ];
         for name in names {
             let at = format!("work/{name}");
             to.write(&at, Over::Nothing, name).await.unwrap();
             let version = to.version(&at).await;
-            assert_eq!(to.read(&at, &version, 0).await.unwrap(), name.as_bytes(), "{name}");
+            assert_eq!(
+                to.read(&at, &version, 0).await.unwrap(),
+                name.as_bytes(),
+                "{name}"
+            );
             let other = format!("work/deep/{name}");
-            to.folders.rename(&to.cx, &at, &other, Seen::File(&version)).await.unwrap();
+            to.folders
+                .rename(&to.cx, &at, &other, Seen::File(&version))
+                .await
+                .unwrap();
             assert_eq!(to.look(&at).await, None, "{name}");
         }
         let mut all: Vec<_> = names.map(str::to_owned).into();
@@ -237,12 +284,22 @@ async fn moves_and_removes_only_what_was_seen() {
         assert_eq!(to.names("empty").await, [""; 0]);
 
         let notes = to.version("notes.txt").await;
-        assert!(is_missing(rename("notes.txt", "n.txt", Seen::File("other")).await));
-        assert!(is_missing(rename("nothing", "n.txt", Seen::File(&notes)).await));
+        assert!(is_missing(
+            rename("notes.txt", "n.txt", Seen::File("other")).await
+        ));
+        assert!(is_missing(
+            rename("nothing", "n.txt", Seen::File(&notes)).await
+        ));
         assert!(is_missing(rename("notes.txt", "n", Seen::Folder).await));
-        assert!(is_conflict(rename("notes.txt", "work/plan.txt", Seen::File(&notes)).await));
-        assert!(is_conflict(rename("notes.txt", "empty", Seen::File(&notes)).await));
-        rename("notes.txt", "empty/n.txt", Seen::File(&notes)).await.unwrap();
+        assert!(is_conflict(
+            rename("notes.txt", "work/plan.txt", Seen::File(&notes)).await
+        ));
+        assert!(is_conflict(
+            rename("notes.txt", "empty", Seen::File(&notes)).await
+        ));
+        rename("notes.txt", "empty/n.txt", Seen::File(&notes))
+            .await
+            .unwrap();
         assert_eq!(to.version("empty/n.txt").await, notes);
 
         assert!(is_conflict(rename("work", "empty", Seen::Folder).await));
@@ -251,16 +308,24 @@ async fn moves_and_removes_only_what_was_seen() {
         assert_eq!(to.names("").await, ["empty/"]);
         assert_eq!(
             sea.files(),
-            ["empty/job/deep/far.txt: far away", "empty/job/plan.txt: the plan", "empty/n.txt: one two three"]
+            [
+                "empty/job/deep/far.txt: far away",
+                "empty/job/plan.txt: the plan",
+                "empty/n.txt: one two three"
+            ]
         );
 
-        assert!(is_conflict(remove("empty/n.txt", Seen::File("other")).await));
+        assert!(is_conflict(
+            remove("empty/n.txt", Seen::File("other")).await
+        ));
         assert!(is_conflict(remove("empty/n.txt", Seen::Folder).await));
         assert!(is_conflict(remove("empty/job", Seen::Folder).await));
         remove("empty/n.txt", Seen::File(&notes)).await.unwrap();
         remove("empty/n.txt", Seen::File(&notes)).await.unwrap();
         let far = to.version("empty/job/deep/far.txt").await;
-        remove("empty/job/deep/far.txt", Seen::File(&far)).await.unwrap();
+        remove("empty/job/deep/far.txt", Seen::File(&far))
+            .await
+            .unwrap();
         // It stays without anything in it.
         assert_eq!(to.names("empty/job").await, ["deep/", "plan.txt"]);
         remove("empty/job/deep", Seen::Folder).await.unwrap();
@@ -297,7 +362,10 @@ async fn goes_on_after_a_break() {
         // WebDAV has no way to go on with half of a file.
         if !sea.is("webdav") {
             let broken = write().await;
-            assert!(matches!(broken, Err(Error::Unavailable { .. })), "{broken:?}");
+            assert!(
+                matches!(broken, Err(Error::Unavailable { .. })),
+                "{broken:?}"
+            );
             // Nobody sees half of it.
             assert_eq!(to.look("big").await, None);
             assert_eq!(to.names("").await, ["notes.txt", "work/"]);

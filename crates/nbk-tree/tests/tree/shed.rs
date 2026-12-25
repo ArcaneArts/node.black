@@ -24,6 +24,8 @@ pub struct Inside {
     count: u64,
     /// It does not answer at all.
     pub down: bool,
+    /// Somebody changed the password.
+    pub locked: bool,
     /// It takes the question and never answers.
     pub hangs: bool,
     /// It does what it is told, and the answer gets lost. So many times.
@@ -167,6 +169,10 @@ async fn knock(shed: &Shed) -> Did<()> {
     let hangs = shed.now().hangs;
     if hangs {
         tokio::time::sleep(Duration::from_secs(3600)).await;
+    }
+    if shed.now().locked {
+        let why = "shed.secret.example.org does not know this password";
+        return Err(Error::bad_input("password", why));
     }
     match shed.now().down {
         true => Err(Error::unavailable("shed.secret.example.org")),

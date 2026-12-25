@@ -152,7 +152,7 @@ impl Inner {
             Ok(answer) => answer.map_err(Error::from),
             Err(_) => Err(silent()),
         };
-        match answer {
+        match self.hear_back(&way, answer) {
             Ok(body) => Ok(Some(Body {
                 bytes: body.bytes,
                 from: Box::new(Coming {
@@ -160,10 +160,6 @@ impl Inner {
                     _way: way,
                 }),
             })),
-            Err(e @ Error::Unavailable { .. }) => {
-                self.no_way_to(&root, &e);
-                Err(silent())
-            }
             Err(Error::Conflict { .. } | Error::NotFound { .. }) => {
                 // Somebody changed it there. The tree hears of it in a moment.
                 if let Some(folder) = self.known(node)?.map(|known| known.folder) {

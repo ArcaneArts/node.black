@@ -29,7 +29,11 @@ fn time(written: u32) -> String {
 impl Thing {
     /// The mark that stands for its contents.
     fn tag(&self) -> String {
-        format!("\"{:x}-{:x}\"", self.written, self.bytes.as_ref().map_or(0, Vec::len))
+        format!(
+            "\"{:x}-{:x}\"",
+            self.written,
+            self.bytes.as_ref().map_or(0, Vec::len)
+        )
     }
 }
 
@@ -55,11 +59,24 @@ impl Inside {
         }
         match (&*asked.method, now) {
             ("PROPFIND", None) => Says::only(404),
-            ("PROPFIND", Some(thing)) => self.describe(&at, &thing, asked.header("depth") == Some("1")),
-            ("GET", Some(Thing { bytes: Some(bytes), written, mode })) => {
+            ("PROPFIND", Some(thing)) => {
+                self.describe(&at, &thing, asked.header("depth") == Some("1"))
+            }
+            (
+                "GET",
+                Some(Thing {
+                    bytes: Some(bytes),
+                    written,
+                    mode,
+                }),
+            ) => {
                 let mut says = part(asked, &bytes);
                 says.breaks = self.breaks(says.body.len());
-                let thing = Thing { bytes: Some(bytes), written, mode };
+                let thing = Thing {
+                    bytes: Some(bytes),
+                    written,
+                    mode,
+                };
                 match self.is_old {
                     true => says,
                     false => says.header("etag", thing.tag()),
@@ -80,9 +97,9 @@ impl Inside {
             }
             ("MOVE", Some(_)) => {
                 let to = asked.header("destination").unwrap_or_default();
-                let to = to.split_once("://").map_or(to, |(_, rest)| {
-                    rest.find('/').map_or("", |at| &rest[at..])
-                });
+                let to = to
+                    .split_once("://")
+                    .map_or(to, |(_, rest)| rest.find('/').map_or("", |at| &rest[at..]));
                 let Some(to) = its(to) else {
                     return Says::only(502);
                 };
@@ -113,14 +130,23 @@ impl Inside {
             let way = in_an_address(&join(BASE, at), true);
             let way = way.trim_end_matches('/');
             let (end, mut props) = match &thing.bytes {
-                None => ("/", "<d:resourcetype><d:collection/></d:resourcetype>".to_owned()),
+                None => (
+                    "/",
+                    "<d:resourcetype><d:collection/></d:resourcetype>".to_owned(),
+                ),
                 Some(bytes) => {
                     let bytes = bytes.len();
                     let kind = "<d:resourcetype/>";
-                    ("", format!("{kind}<d:getcontentlength>{bytes}</d:getcontentlength>"))
+                    (
+                        "",
+                        format!("{kind}<d:getcontentlength>{bytes}</d:getcontentlength>"),
+                    )
                 }
             };
-            props += &format!("<d:getlastmodified>{}</d:getlastmodified>", time(thing.written));
+            props += &format!(
+                "<d:getlastmodified>{}</d:getlastmodified>",
+                time(thing.written)
+            );
             if !self.is_old {
                 let tag = thing.tag().replace('"', "&quot;");
                 props += &format!("<d:getetag>{tag}</d:getetag>");

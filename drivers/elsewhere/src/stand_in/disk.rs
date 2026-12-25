@@ -154,7 +154,14 @@ impl Inside {
         let mode = self.things.get(path).map_or(0o644, |it| it.mode);
         let written = self.tick();
         let bytes = Some(bytes);
-        self.things.insert(path.into(), Thing { bytes, written, mode });
+        self.things.insert(
+            path.into(),
+            Thing {
+                bytes,
+                written,
+                mode,
+            },
+        );
         Ok(())
     }
 
@@ -197,7 +204,11 @@ impl Inside {
         if !self.is_folder(path) {
             return Err(No::Missing);
         }
-        let below = if path.is_empty() { String::new() } else { format!("{path}/") };
+        let below = if path.is_empty() {
+            String::new()
+        } else {
+            format!("{path}/")
+        };
         let all = self.things.iter().filter_map(|(it, thing)| {
             let name = it.strip_prefix(&below)?;
             (!name.contains('/')).then(|| (name.to_owned(), thing.clone()))
@@ -242,7 +253,8 @@ impl Inside {
 
     pub fn remove_all(&mut self, path: &str) {
         let below = format!("{path}/");
-        self.things.retain(|it, _| it != path && !it.starts_with(&below));
+        self.things
+            .retain(|it, _| it != path && !it.starts_with(&below));
     }
 
     /// Whether the connection should break now, after so many bytes more.

@@ -22,7 +22,9 @@ fn base64(bytes: &[u8]) -> String {
     const LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for three in bytes.chunks(3) {
-        let all = three.iter().fold(0_u32, |all, byte| all << 8 | u32::from(*byte));
+        let all = three
+            .iter()
+            .fold(0_u32, |all, byte| all << 8 | u32::from(*byte));
         let all = all << (8 * (3 - three.len()));
         for n in 0..4 {
             out.push(match n <= three.len() {
@@ -55,7 +57,10 @@ fn read(text: &str) -> Result<Vec<Found>> {
         return Err(no("server", "this is no WebDAV server"));
     }
     let mut out = Vec::new();
-    for one in root.children().filter(|n| n.has_tag_name(("DAV:", "response"))) {
+    for one in root
+        .children()
+        .filter(|n| n.has_tag_name(("DAV:", "response")))
+    {
         let Some(href) = child(one, "href").and_then(|n| n.text()) else {
             continue;
         };
@@ -71,16 +76,20 @@ fn read(text: &str) -> Result<Vec<Found>> {
             let status = child(*n, "status").and_then(|n| n.text()).unwrap_or("200");
             status.contains("200")
         };
-        let stats = one.children().filter(|n| n.has_tag_name(("DAV:", "propstat")));
+        let stats = one
+            .children()
+            .filter(|n| n.has_tag_name(("DAV:", "propstat")));
         let Some(props) = stats.filter(fine).find_map(|n| child(n, "prop")) else {
             continue;
         };
         let said = |name: &str| child(props, name).and_then(|n| n.text()).map(str::trim);
-        let is_folder = child(props, "resourcetype")
-            .is_some_and(|kind| child(kind, "collection").is_some());
+        let is_folder =
+            child(props, "resourcetype").is_some_and(|kind| child(kind, "collection").is_some());
         let name = split(&way).1.to_owned();
         let mark = said("getetag").filter(|mark| !mark.is_empty() && !mark.starts_with("W/"));
-        let bytes = said("getcontentlength").and_then(|n| n.parse().ok()).unwrap_or_default();
+        let bytes = said("getcontentlength")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or_default();
         let version = match mark {
             Some(mark) => mark.to_owned(),
             None => format!("{bytes} {}", said("getlastmodified").unwrap_or_default()),
@@ -110,9 +119,21 @@ impl Dav<'_> {
             folder: base,
             ..
         } = self.place;
-        let (scheme, usual) = if *secure { ("https", 443) } else { ("http", 80) };
-        let host = if host.contains(':') { format!("[{host}]") } else { host.clone() };
-        let port = if *port == usual { String::new() } else { format!(":{port}") };
+        let (scheme, usual) = if *secure {
+            ("https", 443)
+        } else {
+            ("http", 80)
+        };
+        let host = if host.contains(':') {
+            format!("[{host}]")
+        } else {
+            host.clone()
+        };
+        let port = if *port == usual {
+            String::new()
+        } else {
+            format!(":{port}")
+        };
         let way = in_an_address(join(base, at).trim_end_matches('/'), true);
         // Without the last one, some servers send us to where it has one.
         let end = if folder && !way.is_empty() { "/" } else { "" };
@@ -143,7 +164,10 @@ impl Dav<'_> {
     async fn find(&self, at: &str, folder: bool, inside: bool) -> Result<Option<Vec<Found>>> {
         let headers = vec![
             ("depth".into(), if inside { "1" } else { "0" }.into()),
-            ("content-type".into(), "application/xml; charset=utf-8".into()),
+            (
+                "content-type".into(),
+                "application/xml; charset=utf-8".into(),
+            ),
         ];
         let url = self.url(at, folder);
         let answer = self.send("PROPFIND", url, headers, Body::of(ASK)).await?;
@@ -181,9 +205,16 @@ impl Speaks for Dav<'_> {
         let own = join(&self.place.folder, at);
         // The folder itself is in the list as well. It is the one with the shortest
         // way, since a server may write the start of it in another way than we do.
-        let shortest = found.iter().map(|one| one.way.len()).min().unwrap_or_default();
+        let shortest = found
+            .iter()
+            .map(|one| one.way.len())
+            .min()
+            .unwrap_or_default();
         let is_own = |one: &Found| one.way == own || one.way.len() == shortest;
-        if found.iter().any(|one| is_own(one) && one.there.file.is_some()) {
+        if found
+            .iter()
+            .any(|one| is_own(one) && one.there.file.is_some())
+        {
             return Err(Error::not_found("the folder"));
         }
         let inside = found.into_iter().filter(|one| !is_own(one));
@@ -211,7 +242,9 @@ impl Speaks for Dav<'_> {
         } else if self.still(at, version).await?.is_none() {
             return Err(Error::conflict("the file"));
         }
-        let answer = self.send("GET", self.url(at, false), headers, Body::empty()).await?;
+        let answer = self
+            .send("GET", self.url(at, false), headers, Body::empty())
+            .await?;
         match answer.status {
             200 | 206 | 416 => {
                 let is = answer.header("etag").filter(|is| is.starts_with('"'));
@@ -342,7 +375,13 @@ mod tests {
 
     #[test]
     fn writes_base64() {
-        for (plain, coded) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("sam:ü", "c2FtOsO8")] {
+        for (plain, coded) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("sam:ü", "c2FtOsO8"),
+        ] {
             assert_eq!(base64(plain.as_bytes()), coded);
         }
     }
@@ -364,7 +403,10 @@ mod tests {
         let all = all.unwrap();
         assert_eq!((&*all[0].way, &all[0].there.file), ("dav/files/sam", &None));
         let file = all[1].there.file.as_ref().unwrap();
-        assert_eq!((&*all[1].there.name, file.bytes, &*file.version), ("a b.txt", 5, "\"x1\""));
+        assert_eq!(
+            (&*all[1].there.name, file.bytes, &*file.version),
+            ("a b.txt", 5, "\"x1\"")
+        );
         assert!(read("<html/>").is_err());
         assert!(read("Welcome").is_err());
     }

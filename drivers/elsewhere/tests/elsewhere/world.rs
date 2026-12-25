@@ -1,6 +1,6 @@
 //! A small organization on real storage, which may connect to this computer.
 
-use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Result};
+use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Request, Result};
 use nbk_driver::*;
 use nbk_elsewhere::Folders;
 use nbk_reach::{Reach, Roots};
@@ -94,23 +94,36 @@ impl Driver for Basics {
             id: "basics".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![holds("folder"), holds("person"), text, Kind::file("file", "File")],
+            kinds: vec![
+                holds("folder"),
+                holds("person"),
+                text,
+                Kind::file("file", "File"),
+            ],
         }
     }
 }
 
 impl World {
     pub async fn new(roots: Roots) -> Self {
+        Self::with(Reach::new().roots(roots)).await
+    }
+
+    pub async fn with(reach: Reach) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
-        let (time, trouble, last) = (clock.clone(), Arc::<Mutex<Vec<String>>>::default(), Arc::default());
+        let (time, trouble, last) = (
+            clock.clone(),
+            Arc::<Mutex<Vec<String>>>::default(),
+            Arc::default(),
+        );
         let heard = trouble.clone();
         let tree = Tree::open(Setup {
             storage: Arc::new(Store::open(folder.path()).unwrap()),
             drivers: vec![
                 Arc::new(Basics),
                 Arc::new(Watched {
-                    folders: Folders::default(),
+                    folders: Folders::default().hurried(Duration::from_secs(5)),
                     last: Arc::clone(&last),
                 }),
             ],
@@ -125,7 +138,7 @@ impl World {
             trouble: Arc::new(move |text| heard.lock().unwrap().push(text.into())),
         });
         let tree = tree.unwrap();
-        tree.reach_through(Reach::new().roots(roots)).unwrap();
+        tree.reach_through(reach).unwrap();
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
         let world = Self {
@@ -157,6 +170,15 @@ impl World {
         answer.unwrap_or_else(|e| panic!("{id} {sent}: {e}"))
     }
 
+    /// Does something that can be taken back by this name.
+    pub async fn named(&self, request: &str, id: &str, input: Value) {
+        let request = Request {
+            op: Op::parse(id, input).unwrap(),
+            id: Some(request.into()),
+        };
+        self.tree.run(&self.dana, request).await.unwrap();
+    }
+
     pub async fn connect(&self, settings: Value) -> Result<Value> {
         let new = json!({ "in": "/", "name": "far", "kind": "elsewhere", "input": settings });
         self.run(&self.dana, "create", new).await
@@ -173,7 +195,8 @@ impl World {
     pub async fn names(&self, who: &Caller, at: &str) -> Vec<String> {
         let page = self.run(who, "list", json!({ "ref": at })).await.unwrap();
         let all = page["items"].as_array().unwrap().iter();
-        all.map(|it| it["name"].as_str().unwrap().to_owned()).collect()
+        all.map(|it| it["name"].as_str().unwrap().to_owned())
+            .collect()
     }
 
     pub async fn text(&self, at: &str) -> String {
@@ -184,7 +207,11 @@ impl World {
     /// Looks at everything over there, some time later.
     pub async fn look(&self) {
         self.wait(60_000);
-        self.tree.look_everywhere().await.unwrap();
+        let looked = self.tree.look_everywhere().await;
+        // A server that says no is told where people see it.
+        if let Err(e) = looked {
+            assert!(!matches!(e, nbk_core::Error::Broken { .. }), "{e}");
+        }
     }
 
     /// Carries over everything, however often it has to be tried.

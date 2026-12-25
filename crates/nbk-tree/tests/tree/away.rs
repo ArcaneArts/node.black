@@ -403,6 +403,49 @@ async fn a_server_that_is_gone_holds_up_nobody() {
     assert!(yard.entry("/shed/notes.txt").await["away"]["trouble"].is_null());
 }
 
+/// Nobody gets in until an Admin types the new password. Nothing is lost until then,
+/// and only Admins hear which server it is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_changed_password_stops_everything_and_loses_nothing() {
+    let yard = Yard::new("locked").await;
+    yard.names("/shed").await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    yard.shed.now().locked = true;
+    yard.write("/shed/notes.txt", "meanwhile").await;
+    for _ in 0..5 {
+        yard.try_to_carry().await;
+    }
+    let status = async |who: &Caller| {
+        let status = yard.stage.ok(who, "get_status", json!({ "ref": "/shed" }));
+        status.await["health"].to_string()
+    };
+    let why = status(yard.dana()).await;
+    assert!(why.contains("this password"), "{why}");
+    assert!(status(&sam).await.contains("not answering"));
+    let never = json!({ "ref": "/shed/work" });
+    let never = yard.stage.run(&sam, "list", never).await.unwrap_err();
+    assert!(matches!(never, Error::Unavailable { .. }), "{never}");
+    assert!(!never.to_string().contains("secret"), "{never}");
+    let entry = yard.entry("/shed/notes.txt").await;
+    assert_eq!(entry["away"]["waiting"], true, "{entry}");
+    assert_eq!(yard.names("/shed").await, ["notes.txt", "private", "work"]);
+    // The old password is not good enough to be saved again.
+    let own = json!({ "ref": "/shed", "own": { "shed": "locked" } });
+    let set = async || {
+        yard.stage
+            .run(yard.dana(), "set_settings", own.clone())
+            .await
+    };
+    assert!(set().await.is_err());
+
+    yard.shed.now().locked = false;
+    set().await.unwrap();
+    assert!(!status(yard.dana()).await.contains("this password"));
+    yard.carry().await;
+    assert!(yard.all().contains(&"notes.txt: meanwhile".into()));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_server_that_hangs_holds_up_nobody() {
     let yard = Yard::new("hangs").await;

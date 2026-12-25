@@ -100,7 +100,9 @@ fn no(status: u16, code: &str) -> Says {
 }
 
 fn escaped(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('"', "&quot;")
 }
 
 impl Object {
@@ -135,7 +137,8 @@ impl Inside {
             (_, Some("*")) => now.is_none(),
             _ => true,
         };
-        fits.then_some(()).ok_or_else(|| no(412, "PreconditionFailed"))
+        fits.then_some(())
+            .ok_or_else(|| no(412, "PreconditionFailed"))
     }
 
     fn list(&self, query: &BTreeMap<String, String>) -> Says {
@@ -170,7 +173,9 @@ impl Inside {
                 None => keys.push((name, object)),
             }
         }
-        let mut out = String::from("<?xml version=\"1.0\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType>");
+        let mut out = String::from(
+            "<?xml version=\"1.0\"?><ListBucketResult xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><EncodingType>url</EncodingType>",
+        );
         for (key, object) in keys {
             out += &format!(
                 "<Contents><Key>{}</Key><LastModified>{WRITTEN}</LastModified><ETag>{}</ETag><Size>{}</Size></Contents>",
@@ -192,7 +197,11 @@ impl Inside {
     }
 
     fn all_versions(&self, prefix: &str) -> Says {
-        let its = self.versions.iter().rev().filter(|(key, _)| key.starts_with(prefix));
+        let its = self
+            .versions
+            .iter()
+            .rev()
+            .filter(|(key, _)| key.starts_with(prefix));
         let all: String = its
             .map(|(key, object)| {
                 format!(
@@ -203,7 +212,10 @@ impl Inside {
                 )
             })
             .collect();
-        Says::with(200, format!("<ListVersionsResult>{all}</ListVersionsResult>"))
+        Says::with(
+            200,
+            format!("<ListVersionsResult>{all}</ListVersionsResult>"),
+        )
     }
 
     fn answer(&mut self, asked: &Asked) -> Says {
@@ -234,7 +246,11 @@ impl Inside {
         let has = |name: &str| query.contains_key(name);
         match (&*asked.method, key) {
             ("GET", "") if has("versioning") => {
-                let status = if self.keeps { "<Status>Enabled</Status>" } else { "" };
+                let status = if self.keeps {
+                    "<Status>Enabled</Status>"
+                } else {
+                    ""
+                };
                 let all = format!("<VersioningConfiguration>{status}</VersioningConfiguration>");
                 Says::with(200, all)
             }
@@ -244,7 +260,8 @@ impl Inside {
                 let object = match query.get("versionId") {
                     Some(id) => {
                         let mut all = self.versions.iter();
-                        all.find(|(k, o)| k == key && format!("v{}", o.id) == *id).map(|(_, o)| o)
+                        all.find(|(k, o)| k == key && format!("v{}", o.id) == *id)
+                            .map(|(_, o)| o)
                     }
                     None => self.objects.get(key),
                 };
@@ -279,10 +296,15 @@ impl Inside {
                     None => asked.body.clone(),
                     Some(source) => {
                         let source = from_an_address(source);
-                        let source = source.trim_start_matches('/').split_once('/').unwrap_or_default().1;
+                        let source = source
+                            .trim_start_matches('/')
+                            .split_once('/')
+                            .unwrap_or_default()
+                            .1;
                         let range = asked.header("x-amz-copy-source-range").unwrap_or_default();
                         let ends = range.trim_start_matches("bytes=").split_once('-');
-                        let ends = ends.and_then(|(a, b)| Some((a.parse().ok()?, b.parse::<usize>().ok()?)));
+                        let ends = ends
+                            .and_then(|(a, b)| Some((a.parse().ok()?, b.parse::<usize>().ok()?)));
                         match (self.objects.get(source), ends) {
                             (Some(object), Some((from, to))) => object.bytes[from..=to].to_vec(),
                             _ => return no(404, "NoSuchKey"),
@@ -295,8 +317,14 @@ impl Inside {
                     Some((its, parts)) if its == key => parts.insert(number, bytes),
                     _ => return no(404, "NoSuchUpload"),
                 };
-                Says::with(200, format!("<CopyPartResult><ETag>{}</ETag></CopyPartResult>", escaped(&tag)))
-                    .header("etag", tag)
+                Says::with(
+                    200,
+                    format!(
+                        "<CopyPartResult><ETag>{}</ETag></CopyPartResult>",
+                        escaped(&tag)
+                    ),
+                )
+                .header("etag", tag)
             }
             ("PUT", key) => {
                 if let Err(says) = self.may(asked, key) {
@@ -306,7 +334,11 @@ impl Inside {
                     None => asked.body.clone(),
                     Some(source) => {
                         let source = from_an_address(source);
-                        let source = source.trim_start_matches('/').split_once('/').unwrap_or_default().1;
+                        let source = source
+                            .trim_start_matches('/')
+                            .split_once('/')
+                            .unwrap_or_default()
+                            .1;
                         let Some(object) = self.objects.get(source) else {
                             return no(404, "NoSuchKey");
                         };
@@ -319,8 +351,14 @@ impl Inside {
                 };
                 let from = asked.header("x-amz-meta-nbk-from").map(str::to_owned);
                 let tag = self.put(key, bytes, from).tag();
-                Says::with(200, format!("<CopyObjectResult><ETag>{}</ETag></CopyObjectResult>", escaped(&tag)))
-                    .header("etag", tag)
+                Says::with(
+                    200,
+                    format!(
+                        "<CopyObjectResult><ETag>{}</ETag></CopyObjectResult>",
+                        escaped(&tag)
+                    ),
+                )
+                .header("etag", tag)
             }
             ("DELETE", _) if has("uploadId") => {
                 self.uploads.remove(&query["uploadId"]);
@@ -336,9 +374,13 @@ impl Inside {
             ("POST", key) if has("uploads") => {
                 self.count += 1;
                 let id = format!("upload{}", self.count);
-                self.uploads.insert(id.clone(), (key.into(), BTreeMap::new()));
+                self.uploads
+                    .insert(id.clone(), (key.into(), BTreeMap::new()));
                 let id = format!("<UploadId>{id}</UploadId>");
-                Says::with(200, format!("<InitiateMultipartUploadResult>{id}</InitiateMultipartUploadResult>"))
+                Says::with(
+                    200,
+                    format!("<InitiateMultipartUploadResult>{id}</InitiateMultipartUploadResult>"),
+                )
             }
             ("POST", key) if has("uploadId") => {
                 if let Err(says) = self.may(asked, key) {
@@ -349,13 +391,20 @@ impl Inside {
                 };
                 // Every part but the last has at least 5 MB.
                 let last = parts.keys().last().copied();
-                let small = |(n, bytes): (&usize, &Vec<u8>)| Some(*n) != last && bytes.len() < 5 << 20;
+                let small =
+                    |(n, bytes): (&usize, &Vec<u8>)| Some(*n) != last && bytes.len() < 5 << 20;
                 if parts.iter().any(small) {
                     return no(400, "EntityTooSmall");
                 }
                 let bytes = parts.into_values().flatten().collect();
                 let tag = self.put(key, bytes, None).tag();
-                Says::with(200, format!("<CompleteMultipartUploadResult><ETag>{}</ETag></CompleteMultipartUploadResult>", escaped(&tag)))
+                Says::with(
+                    200,
+                    format!(
+                        "<CompleteMultipartUploadResult><ETag>{}</ETag></CompleteMultipartUploadResult>",
+                        escaped(&tag)
+                    ),
+                )
             }
             _ => no(405, "MethodNotAllowed"),
         }
@@ -364,9 +413,15 @@ impl Inside {
 
 /// Works the signature out again.
 fn is_signed(asked: &Asked) -> Result<(), Says> {
-    let given = asked.header("authorization").ok_or_else(|| no(403, "AccessDenied"))?;
-    let scope = given.split_once("Credential=").and_then(|(_, rest)| rest.split_once(','));
-    let scope: Vec<_> = scope.map(|(scope, _)| scope.split('/').collect()).unwrap_or_default();
+    let given = asked
+        .header("authorization")
+        .ok_or_else(|| no(403, "AccessDenied"))?;
+    let scope = given
+        .split_once("Credential=")
+        .and_then(|(_, rest)| rest.split_once(','));
+    let scope: Vec<_> = scope
+        .map(|(scope, _)| scope.split('/').collect())
+        .unwrap_or_default();
     let [user, day, region, "s3", "aws4_request"] = scope[..] else {
         return Err(no(400, "AuthorizationHeaderMalformed"));
     };
@@ -376,15 +431,25 @@ fn is_signed(asked: &Asked) -> Result<(), Says> {
     if region != REGION {
         return Err(no(400, "AuthorizationHeaderMalformed"));
     }
-    let names = given.split_once("SignedHeaders=").and_then(|(_, rest)| rest.split_once(','));
-    let names: Vec<_> = names.map(|(names, _)| names.split(';').collect()).unwrap_or_default();
+    let names = given
+        .split_once("SignedHeaders=")
+        .and_then(|(_, rest)| rest.split_once(','));
+    let names: Vec<_> = names
+        .map(|(names, _)| names.split(';').collect())
+        .unwrap_or_default();
     let is_signed = |name: &str| names.contains(&name);
     // Whatever begins like this has to be signed, or somebody on the way could add it.
-    if asked.headers.iter().any(|(n, _)| n.starts_with("x-amz-") && !is_signed(n)) {
+    if asked
+        .headers
+        .iter()
+        .any(|(n, _)| n.starts_with("x-amz-") && !is_signed(n))
+    {
         return Err(no(403, "AccessDenied"));
     }
     let headers = asked.headers.iter();
-    let headers = headers.filter(|(n, _)| n != "host" && is_signed(n)).cloned();
+    let headers = headers
+        .filter(|(n, _)| n != "host" && is_signed(n))
+        .cloned();
     let headers: Vec<_> = headers.collect();
     let body = asked.header("x-amz-content-sha256").unwrap_or_default();
     if body != sign::UNSIGNED && body != sign::hash(&asked.body) {

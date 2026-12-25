@@ -13,6 +13,7 @@ use nbk_driver::{
     async_trait,
 };
 use std::collections::BTreeMap;
+use std::time::Duration;
 use talk::{AT_ONCE, Attrs, PIECE, Said, Talk, asks, open, refused};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
@@ -22,6 +23,8 @@ pub struct Sftp<'a> {
     pub cx: &'a Cx,
     pub place: &'a Place,
     pub pool: &'a Pool,
+    /// How long the server may say nothing.
+    pub silence: Duration,
 }
 
 fn thing(name: String, attrs: &Attrs) -> There {
@@ -36,7 +39,7 @@ fn thing(name: String, attrs: &Attrs) -> There {
 }
 
 /// Signs in, and says which key the server showed.
-async fn sign_in(cx: &Cx, place: &Place) -> Result<(Talk, String)> {
+async fn sign_in(cx: &Cx, place: &Place, silence: Duration) -> Result<(Talk, String)> {
     let to = Server {
         host: place.host.clone(),
         port: place.port,
@@ -51,12 +54,17 @@ async fn sign_in(cx: &Cx, place: &Place) -> Result<(Talk, String)> {
         subsystem: "sftp".into(),
     };
     let (wire, key) = cx.connect_ssh(&to, &sign_in).await?;
-    Ok((Talk::begin(wire).await?, key))
+    Ok((Talk::begin(wire, silence).await?, key))
 }
 
 impl Sftp<'_> {
     fn key(&self) -> String {
-        format!("{} {} {}", self.cx.node.id, self.place.user, self.place.is())
+        format!(
+            "{} {} {}",
+            self.cx.node.id,
+            self.place.user,
+            self.place.is()
+        )
     }
 
     /// Somebody who is signed in. One that waited may have been hung up on, so a
@@ -67,7 +75,7 @@ impl Sftp<'_> {
                 return Ok(talk);
             }
         }
-        Ok(sign_in(self.cx, self.place).await?.0)
+        Ok(sign_in(self.cx, self.place, self.silence).await?.0)
     }
 
     /// Lets the next one have it, unless something went wrong that may have left it
@@ -83,8 +91,8 @@ impl Sftp<'_> {
     }
 
     /// Connects the first time, and gives the key of the server.
-    pub async fn meet(cx: &Cx, place: &Place) -> Result<String> {
-        let (mut talk, key) = sign_in(cx, place).await?;
+    pub async fn meet(cx: &Cx, place: &Place, silence: Duration) -> Result<String> {
+        let (mut talk, key) = sign_in(cx, place, silence).await?;
         match talk.attrs(asks::STAT, &place.path("")).await? {
             Some(attrs) if attrs.is_folder() => Ok(key),
             Some(_) => Err(Error::bad_input("folder", "is a file on this server")),
@@ -115,7 +123,9 @@ impl Sftp<'_> {
 
     async fn list_all(&self, talk: &mut Talk, at: &str) -> Result<Vec<There>> {
         let path = self.place.path(at);
-        let handle = talk.handle(asks::OPENDIR, |p| p.text(path.as_bytes())).await;
+        let handle = talk
+            .handle(asks::OPENDIR, |p| p.text(path.as_bytes()))
+            .await;
         let handle = match handle {
             // Many servers have no word of its own for this.
             Err(Error::BadInput { .. }) if self.is(talk, at, Seen::Folder).await? => handle?,
@@ -164,7 +174,11 @@ impl Sftp<'_> {
         // What an earlier try got there. The name says that it is the same file.
         let have = talk.attrs(asks::STAT, &part).await?;
         let have = have.map_or(0, |attrs| attrs.bytes);
-        let have = if have > put.bytes { 0 } else { have / PIECE as u64 * PIECE as u64 };
+        let have = if have > put.bytes {
+            0
+        } else {
+            have / PIECE as u64 * PIECE as u64
+        };
         let handle = talk
             .handle(asks::OPEN, |p| {
                 let p = p.text(part.as_bytes());
@@ -205,14 +219,18 @@ impl Sftp<'_> {
         }
         if talk.flushes {
             let name = b"fsync@openssh.com";
-            talk.done(asks::EXTENDED, |p| p.text(name).text(&handle)).await?;
+            talk.done(asks::EXTENDED, |p| p.text(name).text(&handle))
+                .await?;
         }
         talk.close(&handle).await?;
         let there = talk.attrs(asks::STAT, &part).await?;
         if there.is_none_or(|there| there.bytes != put.bytes) {
             // Somebody else wrote to it, or the disk is full. The next try starts over.
             let _ = talk.done(asks::REMOVE, |p| p.text(part.as_bytes())).await;
-            return Err(Error::bad_input("file", "it did not arrive whole. Is the disk full?"));
+            return Err(Error::bad_input(
+                "file",
+                "it did not arrive whole. Is the disk full?",
+            ));
         }
         // As late as possible, since nothing keeps others from writing meanwhile.
         let before = self.fits(talk, put).await?;
@@ -222,7 +240,8 @@ impl Sftp<'_> {
             let _ = talk.done(asks::SETSTAT, all).await;
         }
         let to = self.place.path(&put.at);
-        self.put_in_place(talk, &part, &to, before.is_some()).await?;
+        self.put_in_place(talk, &part, &to, before.is_some())
+            .await?;
         let there = talk.attrs(asks::STAT, &to).await?;
         let there = there.ok_or_else(|| Error::unavailable("the server"))?;
         Ok(thing(name.to_owned(), &there))
@@ -233,9 +252,7 @@ impl Sftp<'_> {
         let now = self.find(talk, &put.at).await?;
         let fits = match (&put.over, &now) {
             (Over::Nothing, None) => true,
-            (Over::Version(version), Some(now)) => {
-                !now.is_folder() && now.version() == *version
-            }
+            (Over::Version(version), Some(now)) => !now.is_folder() && now.version() == *version,
             _ => false,
         };
         match fits {
@@ -394,7 +411,8 @@ impl Speaks for Sftp<'_> {
                 Some(_) => return Err(Error::conflict("the folder")),
                 None => {}
             }
-            talk.done(asks::MKDIR, |p| p.text(path.as_bytes()).number(0)).await
+            talk.done(asks::MKDIR, |p| p.text(path.as_bytes()).number(0))
+                .await
         };
         let made = made.await;
         self.give(talk, &made);

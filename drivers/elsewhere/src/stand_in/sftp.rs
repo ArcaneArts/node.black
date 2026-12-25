@@ -13,6 +13,11 @@ use std::time::Duration;
 /// Starts a server with this disk, and says which key it shows. Somebody with this
 /// private key may come in as well.
 pub async fn sftp(disk: Disk, theirs: Option<&str>) -> io::Result<(Running, String)> {
+    sftp_at(disk, theirs, 0).await
+}
+
+/// The same on a port of one's own, to stand in for another one.
+pub async fn sftp_at(disk: Disk, theirs: Option<&str>, port: u16) -> io::Result<(Running, String)> {
     let key = PrivateKey::random(&mut safe_rng(), Algorithm::Ed25519);
     let key = key.map_err(io::Error::other)?;
     let print = key.public_key().fingerprint(Default::default()).to_string();
@@ -26,7 +31,7 @@ pub async fn sftp(disk: Disk, theirs: Option<&str>) -> io::Result<(Running, Stri
         keys: vec![key],
         ..Config::default()
     });
-    let running = Running::start(move |stream| {
+    let running = Running::start_at(port, move |stream| {
         let visit = Visit {
             disk: disk.clone(),
             theirs: theirs.clone(),
@@ -36,9 +41,16 @@ pub async fn sftp(disk: Disk, theirs: Option<&str>) -> io::Result<(Running, Stri
         };
         let config = config.clone();
         async move {
-            if let Ok(talk) = russh::server::run_stream(config, stream, visit).await {
-                let _ = talk.await;
-            }
+            // It talks in a task of its own, which ends when this line is gone.
+            let (mut ours, its) = tokio::io::duplex(256 * 1024);
+            let mut stream = stream;
+            let talk = async {
+                if let Ok(talk) = russh::server::run_stream(config, its, visit).await {
+                    let _ = talk.await;
+                }
+            };
+            let carry = tokio::io::copy_bidirectional(&mut stream, &mut ours);
+            let _ = tokio::join!(talk, carry);
         }
     });
     Ok((running.await?, print))
@@ -95,7 +107,11 @@ impl Says {
         // The size, who it belongs to, the mode, and the times.
         let mut out = self.number(0b1111);
         out.0.extend(bytes.to_be_bytes());
-        out.number(501).number(20).number(kind | thing.mode).number(0).number(thing.written)
+        out.number(501)
+            .number(20)
+            .number(kind | thing.mode)
+            .number(0)
+            .number(thing.written)
     }
 }
 
@@ -109,7 +125,9 @@ impl<'a> Reads<'a> {
         some
     }
     fn number(&mut self) -> u32 {
-        self.take(4).iter().fold(0, |all, byte| all << 8 | u32::from(*byte))
+        self.take(4)
+            .iter()
+            .fold(0, |all, byte| all << 8 | u32::from(*byte))
     }
     fn long(&mut self) -> usize {
         (self.number() as usize) << 32 | self.number() as usize
@@ -242,7 +260,9 @@ impl Visit {
                 let page: Vec<_> = names.drain(..names.len().min(100)).collect();
                 let says = Says::new(104, number).number(page.len() as u32);
                 page.iter().fold(says, |says, (name, thing)| {
-                    says.text(name.as_bytes()).text(b"-rw-r--r-- 1 sam").attrs(thing)
+                    says.text(name.as_bytes())
+                        .text(b"-rw-r--r-- 1 sam")
+                        .attrs(thing)
                 })
             }
             13 => {

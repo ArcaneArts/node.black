@@ -246,6 +246,16 @@ impl Way {
         let missing = || Error::broken("a folder elsewhere without a way there");
         self.kind.driver.elsewhere().ok_or_else(missing)
     }
+    /// Whether nobody gets in until an Admin changes something in the settings, such as
+    /// a password that is another one by now. Then everything waits as if nobody was
+    /// there. Why, is told to the Admins, since it can name the server.
+    fn is_shut(&self, why: &Error) -> bool {
+        let Error::BadInput { field, .. } = why else {
+            return false;
+        };
+        let mut settings = self.kind.kind.settings.iter();
+        settings.any(|def| def.id == *field)
+    }
 
     fn promises(&self) -> Promises {
         let there = self.kind.driver.elsewhere();
@@ -466,9 +476,13 @@ impl Inner {
         patience: Duration,
         call: impl Future<Output = nbk_driver::Result<T>>,
     ) -> Result<T> {
-        let answer = work.ask(patience, &way.cx.node.name, call);
+        self.hear_back(way, work.ask(patience, &way.cx.node.name, call))
+    }
+
+    /// Remembers whether anybody gets through, going by an answer.
+    fn hear_back<T>(&self, way: &Way, answer: Result<T>) -> Result<T> {
         match answer {
-            Err(e @ Error::Unavailable { .. }) => {
+            Err(e) if matches!(e, Error::Unavailable { .. }) || way.is_shut(&e) => {
                 self.no_way_to(&way.root, &e);
                 Err(silent())
             }

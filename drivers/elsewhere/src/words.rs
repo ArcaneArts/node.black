@@ -11,7 +11,12 @@ fn in_utc(at: DateTime) -> Option<Time> {
 
 /// `2026-12-24T12:30:00.000Z`, as S3 writes it.
 pub fn iso(text: &str) -> Option<Time> {
-    Some(text.trim().parse::<jiff::Timestamp>().ok()?.as_millisecond())
+    Some(
+        text.trim()
+            .parse::<jiff::Timestamp>()
+            .ok()?
+            .as_millisecond(),
+    )
 }
 
 /// `Thu, 24 Dec 2026 12:30:00 GMT`, as web servers write it.
@@ -76,7 +81,9 @@ pub fn part_name(sha256: &str) -> String {
 
 /// Whether something is only on its way, so that it is nobody's file yet.
 pub fn is_part(name: &str) -> bool {
-    let inside = name.strip_prefix(".nbk-").and_then(|n| n.strip_suffix(".part"));
+    let inside = name
+        .strip_prefix(".nbk-")
+        .and_then(|n| n.strip_suffix(".part"));
     inside.is_some_and(|inside| inside.len() == 24 && inside.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
@@ -106,7 +113,11 @@ mod tests {
         assert_eq!(digits("20261224123000.250"), Some(at));
         assert_eq!(stamp(at), "20261224T123000Z");
         for bad in ["", "yesterday", "2026"] {
-            assert_eq!((iso(bad), web(bad), digits(bad)), (None, None, None), "{bad}");
+            assert_eq!(
+                (iso(bad), web(bad), digits(bad)),
+                (None, None, None),
+                "{bad}"
+            );
         }
     }
 
