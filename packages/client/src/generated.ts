@@ -574,6 +574,8 @@ export type Kind = {
   /**
    * Whether nodes of this kind stay out of lists such as "Shared with me",
    * because an app of their own shows them, such as a direct message.
+   * Nobody is told that one was shared with them. Whoever cannot see the folder
+   * it is in sees it under the names of the other people in it.
    */
   tucked: boolean;
 };
@@ -1385,7 +1387,7 @@ export type Wrong = {
 
 /** Every operation, with what it takes and what it answers. */
 export interface Operations {
-  /** One node: what it is, where it is, and what you may do with it. */
+  /** One node, or something a driver lists in one: what it is, where it is, and what you may do with it. */
   get: {
     input: {
       /** The node. */
