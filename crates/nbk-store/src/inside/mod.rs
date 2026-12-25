@@ -4,12 +4,13 @@
 mod files;
 mod history;
 mod layout;
+mod meet;
 mod read;
 mod save;
 
-pub(crate) use files::{Alone, Files};
+pub(crate) use files::{Alone, Files, Lease};
 
-use crate::central::{Floor, read_json, write_json};
+use crate::central::{Heard, read_json, write_json};
 use crate::db::{Db, IfMissing};
 use crate::note::Note;
 use crate::types::{Rev, Save, Saved, Seen, Was};
@@ -27,30 +28,30 @@ const READERS: usize = 1;
 pub(crate) struct NodeFile {
     pub node: String,
     db: Db,
-    /// The last note the central database has heard. Whoever passes notes on
-    /// holds this, so it is one at a time and in order.
-    pub heard: Mutex<i64>,
+    /// The last note the central database has heard, once the two were compared.
+    /// Whoever passes notes on holds this, so it is one at a time and in order.
+    pub heard: Mutex<Option<i64>>,
 }
 
 impl NodeFile {
-    pub fn open(path: &Path, node: &str) -> Result<Self> {
+    pub fn open(path: &Path, node: &str, missing: IfMissing) -> Result<Self> {
         Ok(Self {
             node: node.to_owned(),
-            db: Db::open(path, layout::LAYOUT, IfMissing::Fail, READERS)?,
+            db: Db::open(path, layout::LAYOUT, missing, READERS)?,
             heard: Mutex::default(),
         })
     }
 
     /// Saves a change and the note about it, in one write.
     /// Also returns whether there is a new revision.
-    pub fn save(&self, save: Save, floor: Floor) -> Result<(Saved, bool)> {
-        let heard = *hold(&self.heard);
+    pub fn save(&self, save: Save) -> Result<(Saved, bool)> {
+        let heard = hold(&self.heard).unwrap_or(0);
         let (saved, note) = self.db.write(move |conn| {
             // Notes that were heard have no use any more. This goes along with
             // a write that happens anyway.
             let sql = "DELETE FROM outbox WHERE number <= ?1";
             conn.prepare_cached(sql)?.execute([heard])?;
-            save::save(conn, save, floor)
+            save::save(conn, save)
         })?;
         let changed = note.as_ref().is_some_and(|n| n.before != n.after);
         if broken!("saves records and their note separately")
@@ -68,12 +69,26 @@ impl NodeFile {
             .read(|conn| save::answered(conn, &self.node, request))
     }
 
-    /// Whether nothing was ever saved in here.
-    pub fn is_empty(&self) -> Result<bool> {
-        self.db.read(|conn| {
-            let sql = "SELECT noted = 0 FROM about";
-            Ok(conn.query_row(sql, [], |r| r.get(0))?)
-        })
+    /// The number of the last note this file ever had. 0 if nothing was ever
+    /// saved in here, and 1 if there is only what it was made with.
+    pub fn noted(&self) -> Result<i64> {
+        self.db.read(|conn| Ok(about(conn)?.1))
+    }
+
+    /// Compares this file with what the central database has heard from it, and
+    /// settles it if one of them is an older copy that was put back. Returns
+    /// what the central database does not know and what no waiting note says any
+    /// more, as one note.
+    pub fn meet(&self, heard: Heard) -> Result<Option<Note>> {
+        let (rev, noted) = self.db.read(about)?;
+        if rev < heard.inside || noted < heard.told {
+            self.db.write(move |conn| meet::count_on(conn, heard))?;
+            passed!("an older node file counts on");
+        }
+        if noted <= heard.told {
+            return Ok(None);
+        }
+        self.db.read(|conn| meet::untold(conn, heard))
     }
 
     /// Notes with a higher number than this, oldest first.
@@ -147,6 +162,11 @@ fn leave_note(conn: &rusqlite::Connection, note: &Note) -> Result<()> {
 }
 
 fn revision(conn: &rusqlite::Connection) -> Result<Rev> {
-    let mut find = conn.prepare_cached("SELECT rev FROM about")?;
-    Ok(find.query_row([], |r| r.get(0))?)
+    Ok(about(conn)?.0)
+}
+
+/// The revision of what is in here, and the number of the last note.
+fn about(conn: &rusqlite::Connection) -> Result<(Rev, i64)> {
+    let mut find = conn.prepare_cached("SELECT rev, noted FROM about")?;
+    Ok(find.query_row([], |r| Ok((r.get(0)?, r.get(1)?)))?)
 }
