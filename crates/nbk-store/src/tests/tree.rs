@@ -112,6 +112,11 @@ fn the_trash_keeps_the_place_and_frees_the_name() {
         names(store.all_children("top", Some("a"), 9).unwrap()),
         ["Other"]
     );
+    let of = |kinds: &[&str], after| store.ids_in("top", kinds, after, 9).unwrap();
+    let kind = store.entry("a").unwrap().kind;
+    assert_eq!(of(&["nothing", &kind], None), ["a", "b"]);
+    assert_eq!(of(&[&kind], Some("a")), ["b"]);
+    assert_eq!(of(&["nothing"], None), Vec::<String>::new());
     assert_eq!(names(store.children("a", None, 9).unwrap()), ["Inside"]);
     let entry = store.entry("a").unwrap();
     assert_eq!(

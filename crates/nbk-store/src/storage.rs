@@ -45,6 +45,16 @@ pub trait Storage: Send + Sync {
     /// Everything in a node, also what is in the trash, sorted by ID, starting
     /// after one.
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>>;
+    /// The IDs of everything in a node that is of some kinds, sorted, starting
+    /// after one. Also what is in the trash. However much else is in there, this
+    /// does not read it.
+    fn ids_in(
+        &self,
+        node: &str,
+        kinds: &[&str],
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<String>>;
     /// What has this name in a node, or one with the same key.
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>>;
     /// What is in the trash, the last first, starting after the time and ID of
