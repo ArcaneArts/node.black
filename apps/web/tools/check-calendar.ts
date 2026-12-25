@@ -67,6 +67,26 @@ export const CALENDAR: Check[] = [
     },
   },
   {
+    name: 'calendar: what was just made can be moved before the server knows it', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      // A server far away.
+      await page.evaluate(() => {
+        const { wire } = window as unknown as { wire: { run: (op: string, ...more: unknown[]) => Promise<unknown> } };
+        const run = wire.run.bind(wire);
+        wire.run = async (op, ...more) => { if (op === 'call') await new Promise((done) => setTimeout(done, 900)); return run(op, ...more); };
+      });
+      await drag(page, await at(page, 24, 17), await at(page, 24, 18));
+      await page.getByRole('textbox', { name: 'Title' }).fill('Write the speech');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await event(page, 'Write the speech').waitFor();
+      const from = await middle(event(page, 'Write the speech'));
+      await drag(page, from, { x: (await at(page, 25, 17)).x, y: from.y });
+      await until(page, 'it did not move', async () => (await heard(page, 'Write the speech')).join().includes('Friday 25 December, 17:00 to 18:00'));
+      same((await heard(page, 'Write the speech')).length, 1, 'how many there are');
+    },
+  },
+  {
     name: 'calendar: a series asks how much of it moves', at: WEEK, on: desktop,
     async run(page) {
       const one = await middle(event(page, 'Standup').nth(3));
@@ -264,6 +284,13 @@ export const CALENDAR: Check[] = [
       await guest.getByText('Yes').waitFor();
     },
   },
+  ...([desktop, phone] as const).map((on): Check => ({
+    name: `calendar: ?new opens the form for a new event, once, on a ${on === phone ? 'phone' : 'desktop'}`, at: '/apps/calendar?new', on,
+    async run(page) {
+      await page.getByRole('textbox', { name: on === phone ? 'What, when and where' : 'Title' }).waitFor();
+      same(new URL(page.url()).search, '', 'what is left in the address');
+    },
+  })),
   {
     name: 'calendar: hiding a calendar hides what is in it', at: WEEK, on: desktop,
     async run(page) {

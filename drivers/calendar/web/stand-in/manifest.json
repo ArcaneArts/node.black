@@ -2017,7 +2017,11 @@
         },
         {
           "id": "moved",
-          "text": "moved {title} to {start}"
+          "text": "moved {title} to {first}"
+        },
+        {
+          "id": "moved_day",
+          "text": "moved {title} to {day}"
         },
         {
           "id": "removed",
@@ -2112,38 +2116,48 @@
       "notices": [
         {
           "id": "soon",
-          "text": "{title} starts at {start}",
+          "text": "{title} starts at {first}",
           "reaches": false
         },
         {
           "id": "day",
-          "text": "{title} is on {start}",
+          "text": "{title} is on {day}",
           "reaches": false
         },
         {
           "id": "invited",
-          "text": "{who} invited you to {title}",
+          "text": "invited you to {title}",
           "reaches": true
         },
         {
           "id": "moved",
-          "text": "{who} moved {title} to {start}",
+          "text": "moved {title} to {first}",
+          "reaches": true
+        },
+        {
+          "id": "moved_day",
+          "text": "moved {title} to {day}",
           "reaches": true
         },
         {
           "id": "changed",
-          "text": "{who} changed {title}",
+          "text": "changed {title}",
           "reaches": true
         },
         {
           "id": "cancelled",
-          "text": "{who} cancelled {title}",
+          "text": "cancelled {title}",
           "reaches": true
         },
         {
           "id": "answered",
-          "text": "{who} said {answer} to {title}",
+          "text": "said {answer} to {title}",
           "reaches": true
+        },
+        {
+          "id": "their_answer",
+          "text": "{who} said {answer} to {title}",
+          "reaches": false
         }
       ],
       "live": [],

@@ -1,7 +1,7 @@
 // Every calendar somebody can open, over each other. The address says which
 // view and which day: `week/2026-12-24`.
 
-import { type AppScreen, chooseIn, go, replace, toApp, toRef, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, chooseIn, go, replace, toApp, toRef, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
 import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
@@ -150,6 +150,18 @@ export default function Calendar({ at, open }: AppScreen) {
     if (it.uid === 'draft') return setDraft(times);
     whichOf(it, middle(), (which) => move(client, it, times, which, zone));
   }, [client, zone]);
+  const fresh = useCallback(() => {
+    if (into) phone ? quickAdd(into, zone, hour12) : onMake(nextHour(now, day, view));
+  }, [into, phone, zone, hour12, onMake, now, day, view]);
+  // `?new` opens the form at once, such as from the icon of the app on a phone.
+  const { query } = useRoute();
+  const wants = query.has('new');
+  useEffect(() => {
+    if (!wants || loading) return;
+    replace(withQuery(query, { new: null }));
+    if (into) fresh();
+    else say('There is no calendar you can add to yet');
+  }, [wants, loading, query, into, fresh]);
   const find = useCallback((it: Placed | null) => findTime({
     calendars, day: Math.max(today, it ? daysOf(it)[0] : day), minutes: it && !it.days ? (it.to - it.from) / 60_000 : 60, zone, hour12,
     onPick: (times) => (it ? onMove(it, times) : onMake(times)),
@@ -248,7 +260,7 @@ export default function Calendar({ at, open }: AppScreen) {
       title={title} room={lists ? 'normal' : 'full'} acts={all}
       strip={strip ?? waiting}
       tools={phone ? <Act quiet do={{ ...screen.today, icon: CalendarCheck }} /> : <><Act quiet do={screen.before} /><Act do={screen.today} /><Act quiet do={screen.after} /><OneOf<View> label="View" value={view} onPick={(next) => show_(next, begin(next, day))} options={(['day', 'week', 'month', 'agenda'] as const).map((id) => ({ id, name: VIEWS[id] }))} /></>}
-      main={into && <Act main do={{ label: 'New event', icon: Plus, keys: 'C', does: () => (phone ? quickAdd(into, zone, hour12) : onMake(nextHour(now, day, view))) }} />}
+      main={into && <Act main do={{ label: 'New event', icon: Plus, keys: 'C', does: fresh }} />}
       panel={{ ...panel, icon: Layers, ...((phone || draft || one) && { open: side, onOpen: (on: boolean) => (on ? setSide(true) : close()) }) }}
     >
       {body()}

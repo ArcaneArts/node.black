@@ -65,9 +65,22 @@ export function whichOf(one: Placed, at: { x: number; y: number }, does: (which:
   });
 }
 
+/** Events that are on their way, and the ID that each will have. Until then they
+ * stand in the grid under a name of our own, which no server knows. */
+const coming = new Map<string, Promise<string>>();
+export const isComing = (one: Placed): boolean => coming.has(one.seen.id);
+/** Does something with an event as soon as the server knows it. */
+function once(one: Placed, does: (one: Placed) => void): boolean {
+  const real = coming.get(one.seen.id);
+  // If it was refused, it is gone already, and the app has said why.
+  real?.then((id) => does({ ...one, seen: { ...one.seen, id } }), () => {});
+  return real !== undefined;
+}
+
 const target = ({ seen }: Placed, which: Which) => ({ on: seen.id, input: seen.key ? { key: seen.key, which } : {} });
 
 export function move(client: Client, one: Placed, times: Times, which: Which, zone: ZoneClock): void {
+  if (once(one, (real) => move(client, real, times, which, zone))) return;
   const { on, input } = target(one, which);
   const it = client.do('call', { ref: one.calendar.ref, action: 'move', on, input: { ...input, ...asInput(times, zone) } }, {
     waits: true, guess: guessLook(one.calendar.ref, moved(one.seen, asSeen(times, zone), which)),
@@ -76,6 +89,7 @@ export function move(client: Client, one: Placed, times: Times, which: Which, zo
 }
 
 export function remove(client: Client, one: Placed, which: Which): void {
+  if (once(one, (real) => remove(client, real, which))) return;
   const on = meant(one.seen, which);
   const { on: id, input } = target(one, which);
   const it = client.do('call', { ref: one.calendar.ref, action: 'remove', on: id, input }, {
@@ -85,6 +99,8 @@ export function remove(client: Client, one: Placed, which: Which): void {
 }
 
 export function change(client: Client, one: Placed, fields: Record<string, unknown>, which: Which): Promise<unknown> {
+  const real = coming.get(one.seen.id);
+  if (real) return real.then((id) => change(client, { ...one, seen: { ...one.seen, id } }, fields, which));
   const on = meant(one.seen, which);
   const { on: id, input } = target(one, which);
   const shown = Object.fromEntries(['title', 'place', 'color', 'busy', 'status', 'url'].filter((name) => name in fields).map((name) => [name, fields[name] ?? undefined]));
@@ -124,12 +140,15 @@ export function uninvite(client: Client, one: Placed, who: string): void {
 
 /** Adds an event, which stands in the grid before the server has it. */
 export function add(client: Client, ref: string, times: Times, zone: ZoneClock, fields: Record<string, unknown>): Promise<unknown> {
-  const guess: Seen = { id: 'on its way', title: String(fields.title), ...asSeen(times, zone), busy: true };
+  const id = `coming ${coming.size + 1}`;
+  const guess: Seen = { id, title: String(fields.title), ...asSeen(times, zone), busy: true };
   const it = client.do('call', { ref, action: 'add', input: { ...asInput(times, zone), zone: zone.name, ...fields } }, {
     waits: true, quiet: true,
     // In every month that is in sight. Which one it belongs to follows from its
     // time, and the same event twice is drawn once.
     guess: guessLook(ref, (events) => [...events, guess]),
   });
-  return it.done.then(() => say(`${String(fields.title)} is added`, it.undo));
+  const real = it.done.then((answer) => String((answer.reply as { id: string }).id));
+  coming.set(id, real);
+  return real.then(() => say(`${String(fields.title)} is added`, it.undo));
 }

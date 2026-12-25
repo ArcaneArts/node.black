@@ -7,7 +7,7 @@ import { useAsk, useClient } from '@node-black/client';
 import { Act, ActRow, Facts, Form, Go, Heading, Loading, Prose, Tag, Text, useWords, type Values } from '@node-black/ui';
 import { CalendarSearch, Pencil, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { answer, change, remove, whichOf } from './change.ts';
+import { answer, change, isComing, remove, whichOf } from './change.ts';
 import { DAY, type ZoneClock } from './days.ts';
 import type { Placed, Reply } from './events.ts';
 import { eventFields, REMINDERS, timesToValues, toFields } from './form.ts';
@@ -33,7 +33,7 @@ export function EventPanel({ one, zone, hour12, onClose, onFindTime }: { one: Pl
   const { clock } = useWords();
   const [edits, setEdits] = useState(false);
   const { seen, calendar } = one;
-  const real = !one.light && seen.id !== 'on its way';
+  const real = !one.light && !isComing(one);
   const { data, loading } = useAsk('call', real ? { ref: calendar.ref, action: 'open', on: seen.id, input: { zone: zone.name, ...(seen.key && { key: seen.key }) } } : null);
   const full = data?.reply as AnswerTo['open'] | undefined;
 
