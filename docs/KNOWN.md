@@ -82,11 +82,15 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
+- If somebody was cut off while the page was closed, it opens in their colors for the moment until the server has said so.
+- An app on a phone starts with a plain picture, light or dark like the phone, and only then has the colors of the person. The system draws that picture before we run.
+- A Word file, a PDF and a page of a mail keep their own white paper in high contrast.
+- What an Admin moves in the settings shows to them at once, also over a color of their own. Once they let go it is their own again.
 
 ## Components
 
 - Zooming a picture with a trackpad in Safari was written and never tried there.
-- Only tried in Chromium. Safari and Firefox have not been looked at.
+- Apart from the colors, only tried in Chromium. `BROWSER=webkit` before a check runs it in Safari's engine. Firefox has not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
 - `Board` draws all its cards, and was never measured with many.

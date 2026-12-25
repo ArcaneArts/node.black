@@ -271,6 +271,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 | A128 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
+| A129 | Light, dark and high contrast go with the account, like the hues. "System" is what holds at first and follows each device. |
+| A130 | Signing in and opening an invitation have no colors of the organization, for the reason in A64. |
+| A131 | People choose a hue and how much of it, and never how light a color is. That is worked out, so that nobody can make a page they cannot read. |
+| A132 | In high contrast, menus and windows have a thin edge. Everywhere else nothing has one. |
 
 ## Open questions
 

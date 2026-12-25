@@ -37,6 +37,10 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 **A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
 
+## Colors of a driver's own
+
+A style sheet uses the variables of [`base.css`](../ui/src/base.css), so it follows what somebody chose. A gray that is written out does not: mix it from `--ground` and `--text`. Look at your screens once with a color and once in high contrast (`pnpm --dir apps/web pictures colors` shows how a case asks for that).
+
 ## A node in the middle of a text
 
 `![Tasks](node:k29x)` in a note shows the node itself, alive. A driver says how with `embed`, a component that gets `node`, `path` and `part`. Without it there is a card with its name.

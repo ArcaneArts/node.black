@@ -10,6 +10,7 @@ Only the start was done step by step so far, on 25 December, for all six apps on
 | PHONE-4 | Look at the computer | "A device at … got through", with the address of the phone |
 | PHONE-5 | Press "Go on without protection", and sign in as `dana` | The main app shows the tree. Each other app opens on its own first page: the week, the channels, the repositories, the inbox, the notes |
 | PHONE-6 | On an iPhone, open a second app | "Dana is signed in at … in another app." "Go on as Dana" is all it takes |
+| PHONE-8 | On your own page in the app, switch on "High contrast" with the phone in dark mode. Close the app and open it again | Black up to the edges, also around the clock. After the first picture, the app opens black and never gray |
 | PHONE-7 | In a browser, on the page of Dana, cut off the line of the phone, and open both apps again | Both ask for a sign-in |
 
 ## Not there yet

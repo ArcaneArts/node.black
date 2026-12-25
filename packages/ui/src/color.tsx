@@ -4,7 +4,7 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import './color.css';
 import type { Shade } from './colors.ts';
-import { hex, rgb, strongest } from './oklch.ts';
+import { hex, onScreen, strongest } from './oklch.ts';
 
 /** Where somebody begins who has no color yet. */
 const FIRST: Shade = { hue: 250, saturation: 0 };
@@ -14,8 +14,8 @@ const ENOUGH = 60;
 const REST = 400;
 
 const LIGHT = 0.68;
-const shown = ({ hue, saturation }: Shade) => hex(rgb(LIGHT, strongest(LIGHT, hue) * (saturation / 100), hue));
-const HUES = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) => hex(rgb(LIGHT, 0.125, i * 30))).join(', ')})`;
+const shown = ({ hue, saturation }: Shade) => hex(onScreen(LIGHT, strongest(LIGHT, hue) * (saturation / 100), hue));
+const HUES = `linear-gradient(to right, ${Array.from({ length: 13 }, (_, i) => hex(onScreen(LIGHT, 0.125, i * 30))).join(', ')})`;
 
 /** A hue and its saturation, each on a line. Takes effect at once. */
 export function PickColor({ name, note, value, without = null, clears, onTry, onPick, not }: {

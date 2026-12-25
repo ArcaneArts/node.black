@@ -61,6 +61,12 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in without a password |
 | WHO-32 | Sign in with a second browser. In the first, open the menu of Password, press Change, type a new one, and switch on that everything else is signed out | The second browser is signed out by itself |
 | WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
+| WHO-38 | On your own page, at the bottom of the panel, switch on "High contrast". Then open the command bar and type `contrast` | Pure white, or pure black in the dark. The command bar has "Turn high contrast off" |
+| WHO-39 | Press "Dark", then "System" | It is dark, whatever your computer does. Then it follows your computer again |
+| WHO-40 | Under Background, move the first line, then the second | The page changes while you move. The first is the hue, the second how much of it. Everything can still be read |
+| WHO-41 | Load the page again | It opens in your colors at once, and never in others first |
+| WHO-42 | Open your page in a second browser, and change a color in the first | The second follows by itself |
+| WHO-43 | Sign out, and sign in as Lee | The page to sign in has no color, and Lee sees nothing of yours |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
 
 ## The whole organization
@@ -69,6 +75,9 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | --- | --- | --- |
 | WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
 | WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
+| WHO-44 | As Dana, under Colors, move the accent. Look at Mika in another browser | Mika's buttons have that color at once. There is no switch for light, dark or contrast here |
+| WHO-45 | As Mika, choose an accent of your own. As Dana, change the default again. As Mika, press "Back to the default" | Mika's own stays when Dana changes it, and then the new default is there |
+| WHO-46 | As Dana, move the background, and press Undo in the message | Everybody has the background they had before |
 | WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
 
 ## What does not work yet

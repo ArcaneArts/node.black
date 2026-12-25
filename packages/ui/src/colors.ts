@@ -3,7 +3,7 @@
 // apart from what is behind it. So it stays readable at every hue, and nobody has
 // to look at all of them.
 
-import { contrast, fromHex, hex, over, type Rgb, rgb, strongest } from './oklch.ts';
+import { contrast, fromHex, hex, over, onScreen, type Rgb, strongest } from './oklch.ts';
 
 /** A hue in degrees, and how much of it, from 0 to 100. */
 export interface Shade {
@@ -100,7 +100,7 @@ export function side(which: 'light' | 'dark', { contrast: strong, accent, surfac
     if (strong) return pure;
     if (plain) return fromHex(today[name]);
     const [none, all, most] = SURFACES[which][name];
-    return rgb(none + (all - none) * much, most * much, hue);
+    return onScreen(none + (all - none) * much, most * much, hue);
   };
   const [ground, panel, glass] = [standsOn('ground'), standsOn('panel'), standsOn('glass')];
   // Whichever of the two is harder to read on.
@@ -108,14 +108,14 @@ export function side(which: 'light' | 'dark', { contrast: strong, accent, surfac
   const was = fromHex(dark ? today.panel : today.ground);
   const words = (name: 'text' | 'muted' | 'faint', tinge: number, atLeast: number): Rgb => {
     if (!strong && plain) return fromHex(today[name]);
-    const color = (l: number) => rgb(l, tinge * much, hue);
+    const color = (l: number) => onScreen(l, tinge * much, hue);
     // As easy to read as without a color.
     return color(apart(dark, behind, strong ? atLeast : contrast(fromHex(today[name]), was), color));
   };
   const part = (accent?.saturation ?? 0) / 100;
   let act: Rgb = strong ? (dark ? WHITE : BLACK) : fromHex(today.strong);
   if (accent && part > 0) {
-    const strength = (l: number) => rgb(l, part * strongest(l, accent.hue), accent.hue);
+    const strength = (l: number) => onScreen(l, part * strongest(l, accent.hue), accent.hue);
     const least = apart(dark, behind, strong ? 7 : 4.6, strength);
     // Bright enough to have a color at all, which is more than it needs in the dark.
     const full = dark ? Math.max(least, 0.7) : least;

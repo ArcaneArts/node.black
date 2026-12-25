@@ -31,7 +31,7 @@ export function strongest(l: number, h: number): number {
 
 /** A color for the screen. One that is too strong for it gets weaker, and keeps
  * its hue and its lightness. */
-export function rgb(l: number, c: number, h: number): Rgb {
+export function onScreen(l: number, c: number, h: number): Rgb {
   const all = mixed(l, Math.min(c, strongest(l, h)), h);
   // As it is written down, so that whoever measures it measures what is shown.
   return all.map((one) => Math.round(curve(Math.min(1, Math.max(0, one))) * 255) / 255) as unknown as Rgb;
@@ -40,7 +40,7 @@ export function rgb(l: number, c: number, h: number): Rgb {
 export const hex = (color: Rgb): string => `#${color.map((one) => Math.round(one * 255).toString(16).padStart(2, '0')).join('')}`;
 export const fromHex = (text: string): Rgb => [1, 3, 5].map((at) => Number.parseInt(text.slice(at, at + 2), 16) / 255) as unknown as Rgb;
 
-/** Black or white of some strength on top of a color, as `rgb(0 0 0 / 6%)` is. */
+/** Black or white of some strength on top of a color, as the fills of `base.css` are. */
 export const over = (below: Rgb, above: Rgb, strength: number): Rgb => below.map((one, i) => one + ((above[i] ?? 0) - one) * strength) as unknown as Rgb;
 
 const light = (color: Rgb) => { const [r, g, b] = color.map(straight) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
