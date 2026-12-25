@@ -1,13 +1,13 @@
 // What every screen may ask about the app it is in: the kinds there are, how
 // they look, and where things are.
 
-import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
+import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refInto, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import type { Lead, Live, Sync } from '@node-black/ui';
 import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
-import type { AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
+import type { AddressOf, AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
 
 interface Setup {
@@ -79,6 +79,7 @@ export function useKinds(): Kinds {
     const webs = new Map(drivers.flatMap((one) => Object.entries(one.kinds)));
     const apps = drivers.flatMap((one) => one.apps ?? []);
     const kind = (id: string) => kinds.get(id);
+    const addressOf = (node: Entry): AddressOf => ({ rev, below } = {}) => client.wire.address({ ref: below ? refInto(node.ref, below) : node.ref, rev });
     return {
       kind,
       apps,
@@ -91,11 +92,11 @@ export function useKinds(): Kinds {
       leadOf: (node) => {
         const web = webs.get(node.kind);
         if (node.level === null && !web?.open) return { icon: FolderLock };
-        const lead = web?.lead?.(node, ({ rev } = {}) => client.wire.address({ ref: node.ref, rev }));
+        const lead = web?.lead?.(node, addressOf(node));
         if (lead) return lead;
         return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
       },
-      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, () => client.wire.address({ ref: node.ref }))),
+      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;
