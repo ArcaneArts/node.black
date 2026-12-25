@@ -14,6 +14,7 @@ mod link;
 mod notice;
 mod places;
 mod say;
+mod spot;
 mod stand_in;
 mod tray;
 
@@ -22,6 +23,7 @@ pub use icon::{FRAMES, Ink, draw};
 pub use keep::{Kept, Pause};
 pub use link::{Link, read_link};
 pub use notice::{Clock, Notices, Opens, Show, is_quiet};
-pub use places::{Chosen, Step, plan};
+pub use places::{Chosen, Step, arrange, plan};
+pub use spot::{Area, Screen, spot};
 pub use stand_in::{Scene, StandIn};
 pub use tray::{Button, Does, FolderRow, Glance, Happened, MovingRow, Need, Tray, tray};

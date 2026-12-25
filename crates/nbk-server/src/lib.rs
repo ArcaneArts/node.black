@@ -18,6 +18,7 @@ mod door;
 mod guard;
 mod input;
 mod kinds;
+mod live;
 mod operations;
 mod origin;
 mod passkeys;
@@ -31,6 +32,14 @@ mod web;
 pub use door::{Door, Settings};
 pub use serve::serve;
 pub use web::Web;
+
+/// What the doors keep for a password, under the name `password` in
+/// [`Accounts`](nbk_core::Accounts). For programs that set up an account
+/// without anybody typing one, such as the demo.
+pub async fn password_hash(password: &str) -> nbk_core::Result<String> {
+    password::check_new(password)?;
+    password::Passwords::default().hash(password).await
+}
 
 /// Does something that waits for the disk or the processor, on a thread that
 /// may.

@@ -883,6 +883,7 @@ fn first_version(files: &Files) -> Files {
         &folder.path().join("org.db"),
         "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
          DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
+         DROP INDEX changes_of_place;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;
@@ -929,6 +930,11 @@ fn first_version(files: &Files) -> Files {
     }
     std::fs::remove_dir(folder.path().join("folders")).unwrap();
     pack(folder.path())
+}
+
+/// The files of a store that version 1 made, after a few steps of the story.
+pub fn an_old_store(folder: &Path) {
+    unpack(&first_version(&clean().starts[&CHAPTERS[1]]), folder);
 }
 
 #[test]
@@ -1121,7 +1127,7 @@ fn a_disk_that_is_really_full_breaks_nothing() {
         }
     }
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::power::place_for_disks();
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
     // From nothing at all to more than a chapter needs.

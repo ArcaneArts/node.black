@@ -28,6 +28,7 @@ const typeIn = (column: number, what: string): Case['then'] => async (page, phon
   if (what === 'Enter') { if (!phone) await page.keyboard.press('Enter'); } else await page.keyboard.type(what);
 };
 
+const CREW = '/at/projects/crew';
 const HERO = '/at/projects/api/harbor%20at%20dusk.png';
 const BRIEF = '/at/projects/api/launch%20brief.md';
 
@@ -107,6 +108,32 @@ export const CASES: readonly Case[] = [
     await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
     await page.getByText('No connection.').waitFor();
   } },
+  { id: 'chat', to: `${CREW}/harbor` },
+  { id: 'chat-thread', to: `${CREW}/harbor?thread=heavy` },
+  { id: 'chat-new', to: `${CREW}/general` },
+  { id: 'chat-empty', to: `${CREW}/weather` },
+  { id: 'chat-long-name', to: encode(`/projects/crew/${LONG.replace(/\.pdf$/, '')}`) },
+  { id: 'chat-large', to: `${CREW}/log?large` },
+  { id: 'chat-message', to: '/node/harbor%23message/m5' },
+  { id: 'chat-loading', to: `${CREW}/harbor?slow` },
+  { id: 'chat-offline', to: `${CREW}/harbor`, then: async (page) => {
+    await page.getByText('He still talks about it.').waitFor();
+    await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false));
+    await page.getByText('No connection.').waitFor();
+    await page.locator('.cm-content, textarea').last().click();
+    await page.keyboard.type('Yes, they are in the van already.');
+    await page.keyboard.press('Enter');
+    await page.getByText('Goes out when you are back online').waitFor();
+  } },
+  { id: 'chat-read', to: '/at/projects/harbor%20news?me=lee' },
+  { id: 'chat-no-access', to: '/at/legal/keys?me=lee' },
+  { id: 'chat-menu', to: `${CREW}/harbor`, then: async (page, phone) => {
+    const mine = page.locator('[data-message="m13"]');
+    if (phone) await mine.dispatchEvent('contextmenu', { clientX: 200, clientY: 300 });
+    else await mine.click({ button: 'right' });
+    await page.locator('[role=menu]').waitFor();
+  } },
+  { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
   { id: 'notices', to: '/notices' },
   { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
   { id: 'sign-in', to: '/at?out' },

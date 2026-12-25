@@ -739,6 +739,12 @@ impl Session {
                 let deep = "(".repeat(1_000_000);
                 self.say(&format!("* 1 FETCH {deep}\r\n")).await
             }
+            Lie::EmptyLines => {
+                let more = b"\r\n".repeat(1 << 16);
+                loop {
+                    self.to.write_all(&more).await?;
+                }
+            }
             Lie::EndlessLine => {
                 let more = vec![b'a'; 1 << 20];
                 for _ in 0..2_000 {

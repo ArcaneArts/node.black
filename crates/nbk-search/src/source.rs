@@ -27,12 +27,14 @@ pub trait Source {
     /// `None` if there is no such thing any more. An error is remembered, and the
     /// same is asked again after the next start.
     fn scrape(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<Scraped>>;
-    /// Says in short what a node's own contents are right now, or something in it.
-    /// It has to be different whenever the text could be. For contents that also
-    /// goes for the name of the node, because the driver sees it. `None` if there
-    /// is no such thing any more. Asked about everything that may have changed since
-    /// it was read, so it has to be quick, and must not ask a driver.
-    fn stamp(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<String>>;
+    /// Whether a node's own contents, or something in it, would still give the
+    /// text that got this [`stamp`](Scraped::stamp). So nothing it was made from
+    /// may have changed: the thing itself, other records the driver looked at, and
+    /// for contents the name of the node, because the driver sees it.
+    ///
+    /// Asked about everything that may have changed since it was read, so it has
+    /// to be quick, and must not ask a driver.
+    fn still(&self, node: &NodeId, thing: Option<&Moved>, stamp: &str) -> Result<bool>;
     /// Everybody in the organization. Their names are no secret here.
     fn people(&self) -> Result<Vec<Person>>;
     /// What was opened lately, newest first, starting before a time. Only asked
@@ -157,10 +159,13 @@ pub struct Scraped {
     pub people: Vec<UserId>,
     /// When it last changed, for something that has no time of its own.
     pub changed: Option<Time>,
-    /// What [`Source::stamp`] says about what this was made from. Never empty.
-    /// If it was asked for before the text was read, and there was a change in
-    /// between, that does no harm.
+    /// What this was made from, in short, for [`Source::still`]. Never empty. If
+    /// something changed between making this and reading the text, that does no
+    /// harm.
     pub stamp: String,
+    /// The types of other records in the same node that the driver looked at. If
+    /// one of those changes, this is read again.
+    pub needs: Vec<String>,
 }
 
 /// Somebody in the organization.

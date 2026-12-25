@@ -4,6 +4,7 @@
 
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
+import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
 import { SIGN_IN } from './check-sign-in.ts';
@@ -379,4 +380,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...TABLE, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));

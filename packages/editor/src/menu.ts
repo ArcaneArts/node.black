@@ -65,9 +65,13 @@ export function openMenu(anchor: HTMLElement, label: string, choices: readonly C
   const at = anchor.getBoundingClientRect();
   const { offsetWidth: width, offsetHeight: height } = menu;
   menu.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, at.left))}px`;
-  menu.style.top = `${at.bottom + 6 + height > innerHeight ? Math.max(8, at.top - 6 - height) : at.bottom + 6}px`;
+  // Not behind a phone's keyboard.
+  const seen = window.visualViewport;
+  const below = seen ? seen.offsetTop + seen.height : innerHeight;
+  menu.style.top = `${at.bottom + 6 + height > below ? Math.max((seen?.offsetTop ?? 0) + 8, at.top - 6 - height) : at.bottom + 6}px`;
   anchor.ariaExpanded = 'true';
-  menu.focus({ preventScroll: true });
+  // On a phone the keyboard would go away, and everything would move.
+  if (matchMedia('(pointer: fine)').matches) menu.focus({ preventScroll: true });
   addEventListener('pointerdown', outside, true);
   addEventListener('resize', close);
   addEventListener('scroll', close, true);

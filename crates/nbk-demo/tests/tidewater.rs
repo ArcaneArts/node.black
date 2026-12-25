@@ -1,0 +1,323 @@
+//! The demo on the real core and real storage: that it can be filled, and that
+//! what comes out is what people will look at.
+
+use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op};
+use nbk_demo::{Clock, Demo, PEOPLE, Size, fill};
+use nbk_driver::{Value, json};
+use nbk_store::Store;
+use nbk_tree::{Kinds, Setup, Tree};
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+fn open(folder: &Path, clock: &Clock) -> Tree {
+    let tree = Tree::open(Setup {
+        storage: Arc::new(Store::open(folder).unwrap()),
+        drivers: vec![
+            Arc::new(nbk_files::Files::default()),
+            Arc::new(nbk_users::Users),
+            Arc::new(nbk_chat::Chat),
+            Arc::new(nbk_calendar::Calendars::default()),
+        ],
+        kinds: Kinds {
+            top: "folder".into(),
+            users: "folder".into(),
+            user: "user".into(),
+            file: "file".into(),
+        },
+        clock: clock.tells(),
+        // The computer that runs this may be busy.
+        patience: Duration::from_secs(300),
+        trouble: Arc::new(|text| println!("trouble: {text}")),
+    });
+    tree.unwrap()
+}
+
+struct Stage {
+    tree: Tree,
+    clock: Clock,
+    _folder: tempfile::TempDir,
+}
+
+impl Stage {
+    async fn new(size: Size) -> Self {
+        let folder = tempfile::tempdir().unwrap();
+        let clock = Clock::new();
+        let tree = open(folder.path(), &clock);
+        let start = std::time::Instant::now();
+        let filled = fill(&tree, &clock, size, "a hash").await;
+        let filled = filled.unwrap_or_else(|e| panic!("{e}"));
+        println!("{size:?} took {:?}", start.elapsed());
+        assert!(filled.claude.starts_with("nbk"), "no key for Claude");
+        Self {
+            tree,
+            clock,
+            _folder: folder,
+        }
+    }
+
+    /// Signs somebody in.
+    async fn enter(&self, who: &str) -> Caller {
+        let user = self.tree.account(who).await.unwrap();
+        let browser = Admit {
+            name: "A test".into(),
+            kind: ConnectionKind::Browser,
+            limits: Limits::NONE,
+            until: None,
+        };
+        let (_, key) = self.tree.admit(&user.id, browser).await.unwrap();
+        self.tree.enter(&key, None).await.unwrap()
+    }
+
+    async fn run(&self, who: &Caller, op: &str, input: Value) -> nbk_core::Result<Value> {
+        let answer = self.tree.run(who, Op::parse(op, input)?.into()).await?;
+        Ok(serde_json::to_value(answer).unwrap())
+    }
+
+    async fn ok(&self, who: &Caller, op: &str, input: Value) -> Value {
+        let sent = input.to_string();
+        let answer = self.run(who, op, input).await;
+        answer.unwrap_or_else(|e| panic!("{op} {sent}: {e}"))
+    }
+
+    /// What somebody may do somewhere, or nothing.
+    async fn level(&self, who: &Caller, at: &str) -> Option<String> {
+        match self.run(who, "get", json!({ "ref": at })).await {
+            Ok(entry) => entry["level"].as_str().map(str::to_owned),
+            Err(Error::NoAccess { needs: Level::Read }) => None,
+            Err(e) => panic!("{at}: {e}"),
+        }
+    }
+
+    /// Every page of something.
+    async fn all(&self, who: &Caller, op: &str, input: Value) -> Vec<Value> {
+        let (mut out, mut after) = (Vec::new(), Value::Null);
+        loop {
+            let mut input = input.clone();
+            input["after"] = after;
+            let page = self.ok(who, op, input).await;
+            out.extend(page["items"].as_array().unwrap().iter().cloned());
+            after = page["next"].clone();
+            if after.is_null() {
+                return out;
+            }
+        }
+    }
+
+    /// Every node somebody can reach from the top, with its path.
+    async fn walk(&self, who: &Caller) -> Vec<(String, Value)> {
+        let mut out = Vec::new();
+        let mut open = vec![String::new()];
+        while let Some(folder) = open.pop() {
+            let at = if folder.is_empty() { "/" } else { &folder };
+            for entry in self.all(who, "list", json!({ "ref": at })).await {
+                let path = format!("{folder}/{}", entry["name"].as_str().unwrap());
+                if entry["holds_nodes"] == true && !entry["level"].is_null() {
+                    open.push(path.clone());
+                }
+                out.push((path, entry));
+            }
+        }
+        out
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_tiny_one_has_the_people_and_their_access() {
+    let stage = Stage::new(Size::Tiny).await;
+    for person in PEOPLE {
+        let user = stage.tree.account(person.handle).await.unwrap();
+        assert_eq!(user.name, person.name);
+        let hash = stage.tree.secret(&user.id, "password").await.unwrap();
+        assert_eq!(hash, "a hash");
+    }
+    let [dana, sam, lee, ines, jo, noor] = [
+        stage.enter("dana").await,
+        stage.enter("sam").await,
+        stage.enter("lee").await,
+        stage.enter("ines").await,
+        stage.enter("jo").await,
+        stage.enter("noor").await,
+    ];
+    for (who, at, level) in [
+        (&dana, "/", Some("admin")),
+        (&dana, "/legal", Some("admin")),
+        // Running it all does not open what belongs to somebody else.
+        (&dana, "/users/sam", None),
+        (&dana, "/users/claude", None),
+        (&sam, "/users/claude", Some("admin")),
+        (&sam, "/legal", None),
+        (&sam, "/money", None),
+        (&lee, "/workshop", Some("admin")),
+        (&lee, "/money", Some("read")),
+        (&ines, "/users", Some("admin")),
+        (&ines, "/legal", Some("write")),
+        (&jo, "/booking", Some("read")),
+        (&jo, "/launch", Some("write")),
+        (&noor, "/launch/photos", Some("write")),
+        (&noor, "/launch", None),
+        (&noor, "/general", None),
+        (&noor, "/", None),
+    ] {
+        let found = stage.level(who, at).await;
+        assert_eq!(found.as_deref(), level, "{} at {at}", who.user);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_normal_one_is_believable() {
+    // Filled once for everything that follows, because it is the slow part.
+    let stage = Stage::new(Size::Normal).await;
+    it_happened_over_months(&stage).await;
+    every_calendar_has_something_soon(&stage).await;
+    somebody_from_outside_sees_one_folder(&stage).await;
+    what_claude_did_today_can_be_taken_back(&stage).await;
+}
+
+async fn it_happened_over_months(stage: &Stage) {
+    let dana = stage.enter("dana").await;
+    let now = stage.clock.now();
+    let real = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    assert!(
+        (real - now).abs() < 60_000,
+        "the clock is still in the past"
+    );
+
+    // Nothing is in the future, and nothing was left to fill in.
+    let nodes = stage.walk(&dana).await;
+    assert!(nodes.len() > 60, "only {} nodes", nodes.len());
+    for (path, entry) in &nodes {
+        if let Some(changed) = entry["changed"].as_i64() {
+            assert!(changed <= now, "{path} was changed in the future");
+        }
+        assert!(!path.contains("{{"), "{path}");
+        let text = entry["kind"] == "file" && !entry["level"].is_null();
+        if text && entry["bytes"].as_u64() < Some(200_000) {
+            let read = stage.ok(&dana, "read", json!({ "ref": path })).await;
+            let text = read["text"].as_str().unwrap_or_default();
+            assert!(!text.contains("{{"), "{path} has something left to fill in");
+        }
+    }
+
+    // It happened in order, over months, and different people did it.
+    let (mut happened, mut after) = (Vec::new(), json!(0));
+    loop {
+        let since = json!({ "after": after, "limit": 1000 });
+        let page = stage.ok(&dana, "changes", since).await;
+        happened.extend(page["items"].as_array().unwrap().iter().cloned());
+        after = page["last"].clone();
+        if page["more"] != true {
+            break;
+        }
+    }
+    let times: Vec<_> = happened.iter().filter_map(|h| h["at"].as_i64()).collect();
+    assert!(times.is_sorted(), "changes are not in the order of time");
+    let days = (times[times.len() - 1] - times[0]) / 86_400_000;
+    assert!((80..95).contains(&days), "{days} days");
+    println!("{} nodes, {} changes", nodes.len(), happened.len());
+
+    // Refs in texts lead somewhere.
+    let brief = json!({ "ref": "/launch/launch brief.md" });
+    let text = stage.ok(&dana, "read", brief.clone()).await["text"].clone();
+    let text = text.as_str().unwrap();
+    let (_, led) = text.split_once("(node:").expect("a link in the brief");
+    let to = format!("node:{}", led.split(')').next().unwrap());
+    let led = stage.ok(&dana, "get", json!({ "ref": to })).await;
+    assert_eq!(led["name"], "shot list.md");
+
+    // What Claude got wrong was taken back, and both are in the history.
+    assert!(!text.contains("4,690"), "the wrong price is still there");
+    let history = stage.all(&dana, "history", brief).await;
+    let by = |name: &str| {
+        history
+            .iter()
+            .filter(|h| h["who"]["user"]["name"] == name)
+            .count()
+    };
+    assert!(by("Claude") >= 3 && by("Dana") >= 4, "{history:?}");
+}
+
+async fn every_calendar_has_something_soon(stage: &Stage) {
+    let dana = stage.enter("dana").await;
+    let found = json!({ "kind": "calendar" });
+    let calendars = stage.all(&dana, "find", found).await;
+    // The four that are shared, and Dana's own. Not Sam's.
+    assert_eq!(calendars.len(), 5);
+    let day = |after: i64| {
+        let at = jiff::Timestamp::from_millisecond(stage.clock.now() + after * 86_400_000);
+        at.unwrap().strftime("%Y-%m-%d").to_string()
+    };
+    for calendar in calendars {
+        // Three weeks reach past the launch from every day of the week.
+        let input = json!({ "from": day(0), "to": day(22) });
+        let look = json!({ "ref": calendar["ref"], "action": "look", "input": input });
+        let seen = stage.ok(&dana, "call", look).await;
+        let events = seen["reply"]["events"].as_array().unwrap();
+        assert!(!events.is_empty(), "{} is empty", calendar["name"]);
+    }
+}
+
+async fn somebody_from_outside_sees_one_folder(stage: &Stage) {
+    let noor = stage.enter("noor").await;
+    let shared = stage.all(&noor, "shared", json!({})).await;
+    let names: Vec<_> = shared.iter().map(|e| e["name"].clone()).collect();
+    assert_eq!(names, ["photos"]);
+    // Neither what is above it, nor what happened anywhere else.
+    assert_eq!(shared[0]["above"], json!([]));
+    for happened in stage.all(&noor, "activity", json!({ "limit": 1000 })).await {
+        let at = happened["ref"].as_str().unwrap();
+        assert!(stage.level(&noor, at).await.is_some(), "{happened}");
+    }
+    // The trash has Noor's own picture and nobody else's.
+    let trash = stage.all(&noor, "list_trash", json!({})).await;
+    let names: Vec<_> = trash.iter().map(|e| e["name"].clone()).collect();
+    assert_eq!(names, ["05 too dark.jpg"]);
+}
+
+/// Dana takes back everything Claude did in the launch folder today.
+async fn what_claude_did_today_can_be_taken_back(stage: &Stage) {
+    let dana = stage.enter("dana").await;
+    let since =
+        json!({ "since": stage.clock.now() - 6 * 3_600_000, "user": "claude", "under": "/launch" });
+    let undone = stage.ok(&dana, "undo_since", since).await;
+    assert!(undone["changes"].as_array().unwrap().len() >= 3, "{undone}");
+    let brief = json!({ "ref": "/launch/launch brief.md" });
+    let text = stage.ok(&dana, "read", brief).await["text"].clone();
+    assert!(!text.as_str().unwrap().contains("Open questions"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_demo_keeps_what_was_changed_and_can_start_over() {
+    let above = tempfile::tempdir().unwrap();
+    let folder = above.path().join("demo");
+    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let tree = open(demo.folder(), demo.clock());
+    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let claude = tree.enter(&key, None).await.unwrap();
+    let note = json!({ "in": "/launch", "name": "kept.md", "text": "Still here" });
+    let made = tree.run(&claude, Op::parse("create", note).unwrap().into());
+    made.await.unwrap();
+    drop(tree);
+
+    // The next start finds everything, and does not fill it again.
+    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let tree = open(demo.folder(), demo.clock());
+    assert_eq!(demo.fill(&tree, "another").await.unwrap().claude, key);
+    let claude = tree.enter(&key, None).await.unwrap();
+    let read = |path: &str| Op::parse("read", json!({ "ref": path })).unwrap().into();
+    assert!(tree.run(&claude, read("/launch/kept.md")).await.is_ok());
+    // While it runs, nobody can take it away.
+    let cleared = Demo::reset(&folder);
+    assert!(matches!(cleared, Err(nbk_demo::Error::Running { .. })));
+    drop(tree);
+
+    Demo::reset(&folder).unwrap();
+    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let tree = open(demo.folder(), demo.clock());
+    let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
+    let claude = tree.enter(&key, None).await.unwrap();
+    assert!(tree.run(&claude, read("/launch/kept.md")).await.is_err());
+}

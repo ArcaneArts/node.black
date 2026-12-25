@@ -113,6 +113,8 @@ These were asked for on every kind of node. Two of the three do not need the dri
 
 `scrape` answers for one item at a time and always gives the same answer for the same item. So the index can be rebuilt at any moment, and when we add embeddings they use the same text. No driver will need to change.
 
+While it is asked for text, a driver can read this node: its records, its contents, blobs, its folder. It cannot see everybody's personal records, another node or a secret, and cannot reach another server, because whatever it returns is found by everybody who can open the node. If the text has words of other records in it, it is read again when a record of that type changes. So do not look at records of the item's own type: in a busy node, everything would be read again all the time.
+
 Facts are what people narrow a search with. Any name works, as in `status:done`. These mean the same everywhere, so use them where they fit:
 
 | Fact | Holds |
@@ -152,7 +154,7 @@ The contract stays at version 0 until files, a records driver, repositories and 
 ## Working on drivers in parallel
 
 - One driver is one folder in `drivers/`, screens included. Work on a driver stays in that folder.
-- It is in the program once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
+- It is in the program, `nbk`, once it has a line in [`crates/nbk-cli/src/drivers.rs`](../crates/nbk-cli/src/drivers.rs), and its screens once they have one in `apps/web/src/drivers.ts`.
 - Drivers never use each other. If two need to meet, they do it through a shape such as `events`.
 - If the contract is missing something, that is a separate change to `nbk-driver`, reviewed by itself, before the driver that needs it.
 - A driver is ready when `problems` finds none and its own tests pass.

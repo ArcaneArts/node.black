@@ -2,15 +2,18 @@
 // is in has an editor of its own, and every other cell is only drawn.
 
 import { type ChangeSpec, type EditorState } from '@codemirror/state';
-import { type EditorView, WidgetType } from '@codemirror/view';
+import { type EditorView, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view';
 import { openMenu } from '../menu.ts';
 import { cellEditor, fromPage } from './cell.ts';
 import { addColumn, addRow, type Align, type Change, fill, type Grid, gridOf, moveColumn, moveRow, removeColumn, removeRow, setAlign, setCell } from './grid.ts';
 import { besideBlock } from './blocks.ts';
 import { definedIn, describe } from './lines.ts';
 import { read } from './inline.ts';
+import { selected } from './clip.ts';
+import { wordsIn } from './outline.ts';
 import { paint } from './paint.ts';
 import { exact } from './settle.ts';
+import { offerQuote, talkingIn, talksChanged, talksIn } from '../talks.ts';
 
 const tables = new WeakMap<HTMLElement, Table>();
 const editing = new WeakMap<EditorView, EditorView>();
@@ -67,6 +70,31 @@ export function focusTable(view: EditorView, at: number, where: 'first' | 'last'
   return false;
 }
 
+/** The tables that are drawn now, by where they start in the file. */
+export const cellsAt = (view: EditorView): { table: number; cell: (row: number, column: number) => HTMLElement | null }[] =>
+  [...view.contentDOM.querySelectorAll<HTMLElement>('.ed-table')].flatMap((dom) => tables.get(dom) ?? []).map((table) => ({ table: table.from, cell: (row, column) => table.cell(row, column) }));
+
+/** Marks the cells with words that somebody commented on. */
+export const cellTalks = ViewPlugin.fromClass(class {
+  private readonly view: EditorView;
+  constructor(view: EditorView) {
+    this.view = view;
+    this.soon();
+  }
+  update(update: ViewUpdate) {
+    if (talksChanged(update) || update.docChanged || update.viewportChanged) this.soon();
+  }
+  private soon() {
+    this.view.requestMeasure({
+      key: this,
+      read: (view) => [...view.contentDOM.querySelectorAll<HTMLElement>('.ed-table')].flatMap((dom) => tables.get(dom) ?? []).map((table) => ({ table, all: table.talks() })),
+      write: (found) => {
+        for (const { table, all } of found) table.mark(all);
+      },
+    });
+  }
+});
+
 interface Place {
   row: number;
   column: number;
@@ -118,8 +146,31 @@ class Table {
   }
 
   /** Where the table starts in the file. */
-  private get from(): number {
+  get from(): number {
     return this.view.posAtDOM(this.dom) + this.widget.lead;
+  }
+
+  /** Which comments each cell has, by row and column. */
+  talks(): Map<string, { id: string; on: boolean }> {
+    const { from } = this;
+    const out = new Map<string, { id: string; on: boolean }>();
+    const all = talksIn(this.view.state, from, from + this.grid.source.length);
+    if (all.length > 0) this.grid.rows.forEach((row, y) => row.cells.forEach((cell, x) => {
+      const here = all.filter((one) => one.from < from + cell.to && one.to > from + cell.from);
+      const one = here.find(({ on }) => on) ?? here[0];
+      if (one) out.set(`${y} ${x}`, one);
+    }));
+    return out;
+  }
+
+  mark(all: ReadonlyMap<string, { id: string; on: boolean }>): void {
+    if (all.size === 0 && !this.dom.querySelector('[data-talk]')) return;
+    for (const line of this.table.rows) for (const cell of line.cells) {
+      const one = all.get(`${line.rowIndex} ${cell.cellIndex}`);
+      if (one) cell.dataset['talk'] = one.id;
+      else delete cell.dataset['talk'];
+      cell.toggleAttribute('data-on', one?.on ?? false);
+    }
   }
 
   holds(at: number): boolean {
@@ -191,7 +242,7 @@ class Table {
     this.drawing = false;
   }
 
-  private cell(row: number, column: number): HTMLElement | null {
+  cell(row: number, column: number): HTMLElement | null {
     return this.table.rows[row]?.cells[column] ?? null;
   }
 
@@ -234,6 +285,7 @@ class Table {
     const parent = this.cell(row, column);
     if (!parent) return;
     parent.replaceChildren();
+    const talking = this.view.state.facet(talkingIn);
     const editor = cellEditor({
       parent,
       text: this.text(row, column),
@@ -241,6 +293,11 @@ class Table {
       at,
       onText: (text) => this.write(text),
       onLeave: (to) => this.go(to),
+      extra: talking ? offerQuote({
+        now: talking.now,
+        words: (state) => wordsIn(selected(state)),
+        place: (at) => this.from + (this.grid.rows[row]?.cells[column]?.from ?? 0) + at,
+      }) : [],
     });
     this.active = { row, column, editor };
     editing.set(this.view, editor);

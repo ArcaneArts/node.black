@@ -2,7 +2,7 @@
 
 use super::{Heard, Trouble};
 use nbk_driver::Wire;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
@@ -18,7 +18,7 @@ pub(crate) struct Limits {
     pub line: usize,
     /// The largest message.
     pub message: usize,
-    /// The most in one answer.
+    /// The most memory one answer may take, once it was understood.
     pub answer: usize,
 }
 
@@ -38,10 +38,17 @@ pub(super) struct Talk {
     wire: Box<dyn Wire>,
     held: Vec<u8>,
     at: usize,
-    /// How much of the current answer was read.
-    pub taken: usize,
+    /// How much of the current answer was read, and since when.
+    taken: usize,
+    since: Instant,
     pub limits: Limits,
 }
+
+/// What a line takes up besides its letters.
+const LINE: usize = 40;
+/// After ten silences, an answer has to have come faster than this, in bytes a
+/// second. Otherwise a word a minute would keep us waiting for ever.
+const SLOWEST: u64 = 1024;
 
 impl Talk {
     pub fn new(wire: Box<dyn Wire>, limits: Limits) -> Self {
@@ -50,8 +57,14 @@ impl Talk {
             held: Vec::new(),
             at: 0,
             taken: 0,
+            since: Instant::now(),
             limits,
         }
+    }
+
+    /// A new answer starts, with its own limits.
+    pub fn begin(&mut self) {
+        (self.taken, self.since) = (0, Instant::now());
     }
 
     /// Turns on TLS. Whatever came before it in the open is thrown away, because
@@ -92,12 +105,18 @@ impl Talk {
         }
     }
 
-    fn count(&mut self, n: usize) -> Heard<()> {
-        self.taken += n;
-        match self.taken > self.limits.answer {
-            true => Err(Trouble::Nonsense("an answer without an end".into())),
-            false => Ok(()),
+    /// Counts what an answer takes up.
+    pub fn count(&mut self, n: usize) -> Heard<()> {
+        self.taken = self.taken.saturating_add(n);
+        if self.taken > self.limits.answer {
+            return Err(Trouble::Nonsense("an answer without an end".into()));
         }
+        let time = self.since.elapsed();
+        let least = time.as_secs().saturating_mul(SLOWEST);
+        if time > self.limits.silence * 10 && (self.taken as u64) < least {
+            return Err(Trouble::Gone("The server answers too slowly.".into()));
+        }
+        Ok(())
     }
 
     /// The next line, without its end. `None` if nothing came in time.
@@ -110,7 +129,7 @@ impl Talk {
                 let line = held[..end].strip_suffix(b"\r").unwrap_or(&held[..end]);
                 let line = line.to_vec();
                 self.at += end + 1;
-                self.count(end)?;
+                self.count(end + LINE)?;
                 return Ok(Some(line));
             }
             looked = held.len();
@@ -152,4 +171,74 @@ fn gone(e: &std::io::Error) -> Trouble {
 
 fn silent() -> Trouble {
     Trouble::Gone("The server stopped answering.".into())
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+    use nbk_driver::Result;
+    use std::pin::Pin;
+    use std::task::{Context, Poll};
+    use tokio::io::{AsyncRead, AsyncWrite, DuplexStream, ReadBuf, duplex};
+
+    struct Open(DuplexStream);
+
+    impl AsyncRead for Open {
+        fn poll_read(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            into: &mut ReadBuf<'_>,
+        ) -> Poll<std::io::Result<()>> {
+            Pin::new(&mut self.0).poll_read(cx, into)
+        }
+    }
+    impl AsyncWrite for Open {
+        fn poll_write(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+            from: &[u8],
+        ) -> Poll<std::io::Result<usize>> {
+            Pin::new(&mut self.0).poll_write(cx, from)
+        }
+        fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<std::io::Result<()>> {
+            Pin::new(&mut self.0).poll_flush(cx)
+        }
+        fn poll_shutdown(
+            mut self: Pin<&mut Self>,
+            cx: &mut Context<'_>,
+        ) -> Poll<std::io::Result<()>> {
+            Pin::new(&mut self.0).poll_shutdown(cx)
+        }
+    }
+    #[nbk_driver::async_trait]
+    impl Wire for Open {
+        async fn protect(&mut self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    /// A connection to a server that a test plays itself.
+    pub fn open(limits: Limits) -> (Talk, DuplexStream) {
+        let (here, there) = duplex(64 * 1024);
+        (Talk::new(Box::new(Open(here)), limits), there)
+    }
+
+    /// Never silent for long, and never done.
+    #[tokio::test]
+    async fn a_word_now_and_then_is_not_an_answer() {
+        let limits = Limits {
+            silence: Duration::from_millis(200),
+            ..Limits::default()
+        };
+        let (mut talk, mut there) = open(limits);
+        tokio::spawn(async move {
+            while there.write_all(b"* wait\r\n").await.is_ok() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        });
+        talk.begin();
+        let end = async { while talk.line().await.is_ok() {} };
+        let over = timeout(Duration::from_secs(30), end).await;
+        assert!(over.is_ok(), "it waited for ever");
+    }
 }

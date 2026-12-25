@@ -93,6 +93,20 @@ impl Door {
         Ok(self.accounts.enter(&key, act_as).await?)
     }
 
+    /// The key for a connection that stays open. Opening one is a `GET`, and a
+    /// browser lets any site do that and sends our cookie along. So with a cookie
+    /// it has to come from a page of ours, although it only looks.
+    pub(crate) fn key_for_live(&self, parts: &Parts) -> Reply<String> {
+        match self.key(&parts.headers)? {
+            Key::Sent(key) => Ok(key),
+            Key::Cookie(key) if origin::from_us(&parts.headers, self.address()) => Ok(key),
+            Key::Cookie(_) => {
+                let error = Error::refused("this request came from another site");
+                Err(Fail::with(error, StatusCode::FORBIDDEN))
+            }
+        }
+    }
+
     /// A key that was sent counts before a cookie, even if it is wrong.
     fn key(&self, headers: &HeaderMap) -> Result<Key, Error> {
         if let Some(sent) = headers.get(header::AUTHORIZATION) {
