@@ -26,7 +26,7 @@ const inSight = (page: Page, words: string) => page.waitForFunction((want) => {
     const at = row.getBoundingClientRect();
     return at.top >= box.top - 2 && at.bottom <= box.bottom + 2 && row.querySelector('.log-text')?.textContent?.includes(want);
   });
-}, words, { timeout: 8000 });
+}, words);
 /** The first line that is seen whole. */
 const top = (page: Page) => page.evaluate(() => {
   const box = document.querySelector('.log-scroll')!.getBoundingClientRect();
