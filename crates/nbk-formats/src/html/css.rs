@@ -36,17 +36,40 @@ impl Declared {
             });
         }
     }
+
+    /// Puts a value in the place of the old one, or at the end.
+    pub fn set(&mut self, name: &'static str, value: impl Into<String>) {
+        let value = value.into();
+        match self.all.iter_mut().find(|d| d.name == name) {
+            Some(old) => old.value = value,
+            None => self.all.push(Declaration {
+                name,
+                value,
+                important: false,
+            }),
+        }
+    }
+
+    /// Takes a property out, and gives its value.
+    pub fn take(&mut self, name: &str) -> Option<String> {
+        let at = self.all.iter().position(|d| d.name == name)?;
+        Some(self.all.remove(at).value)
+    }
 }
 
 /// More than this many rules are ignored.
 const RULES: usize = 5_000;
+/// The same for selectors, since one rule can have any number.
+const SELECTORS: usize = 50_000;
+/// And for what one rule or one `style` attribute says.
+const DECLARATIONS: usize = 1_000;
 /// How much comparing one file may cause.
 const PATIENCE: u64 = 5_000_000;
 
 /// Reads declarations, as in a `style` attribute.
 pub fn declarations(text: &str) -> Declared {
     let mut out = Declared::default();
-    for one in split(text, b';') {
+    for one in split(text, b';').into_iter().take(DECLARATIONS) {
         let Some((name, value)) = one.split_once(':') else {
             continue;
         };
@@ -89,13 +112,25 @@ fn property(name: &str, value: &str, out: &mut Declared) {
             }
             if name == "background" {
                 let mut colors = words.iter().filter(|w| color::read(w).is_some());
-                let color = colors.next_back().map_or("transparent", |w| w.as_str());
-                add("background-color", color.to_owned());
+                let color = colors.next_back().and_then(|w| color::words(w));
+                add(
+                    "background-color",
+                    color.unwrap_or_else(|| "transparent".into()),
+                );
             }
         }
         "font" => {
             if let Some(all) = font(value) {
                 all.into_iter().for_each(|(name, value)| add(name, value));
+            }
+        }
+        "color" | "background-color" => {
+            let name = match name {
+                "color" => "color",
+                _ => "background-color",
+            };
+            if let Some(color) = color::words(value) {
+                add(name, color);
             }
         }
         _ => {
@@ -112,9 +147,9 @@ fn property(name: &str, value: &str, out: &mut Declared) {
 type Fits = fn(&str) -> bool;
 
 /// Everything a style may say. What could hide text must be fully understood.
-/// Moving things over each other is not here, and neither is `position`.
+/// Moving things over each other is not here, and neither is `position`. Colors
+/// are read by [`property`].
 const ALLOWED: &[(&str, Fits)] = &[
-    ("background-color", |v| color::read(v).is_some()),
     ("border", plain),
     ("border-bottom", plain),
     ("border-bottom-color", plain),
@@ -144,7 +179,6 @@ const ALLOWED: &[(&str, Fits)] = &[
     ("border-width", plain),
     ("box-sizing", plain),
     ("clear", plain),
-    ("color", |v| color::read(v).is_some()),
     ("direction", |v| one_of(v, &["ltr", "rtl"])),
     ("display", |v| {
         one_of(
@@ -163,15 +197,13 @@ const ALLOWED: &[(&str, Fits)] = &[
                 "table-header-group",
                 "table-footer-group",
                 "table-caption",
-                "table-column",
-                "table-column-group",
             ],
         )
     }),
     ("empty-cells", plain),
     ("float", plain),
     ("font-family", fonts),
-    ("font-size", |v| size(v, 16.0).is_some()),
+    ("font-size", |v| size(v, 16.0).is_some_and(|n| n <= 300.0)),
     ("font-style", plain),
     ("font-variant", plain),
     ("font-weight", plain),
@@ -180,8 +212,8 @@ const ALLOWED: &[(&str, Fits)] = &[
     }),
     ("letter-spacing", plain),
     ("line-height", |v| {
-        v.parse().is_ok_and(|n: f32| n >= 0.5)
-            || size(v, 16.0).is_some_and(|n| n > 6.0)
+        number(v).is_some_and(|n| (0.5..=20.0).contains(&n))
+            || size(v, 16.0).is_some_and(|n| n > 6.0 && n <= 300.0)
             || v.eq_ignore_ascii_case("normal")
     }),
     ("list-style-type", plain),
@@ -193,11 +225,11 @@ const ALLOWED: &[(&str, Fits)] = &[
     ("max-height", |v| {
         size(v, 16.0).is_some() || v.eq_ignore_ascii_case("none")
     }),
-    ("max-width", |v| {
-        size(v, 16.0).is_some() || v.eq_ignore_ascii_case("none")
-    }),
+    ("max-width", |v| wide(v) || v.eq_ignore_ascii_case("none")),
     ("min-height", plain),
-    ("min-width", plain),
+    ("min-width", |v| {
+        wide(v) || v.eq_ignore_ascii_case("min-content")
+    }),
     ("opacity", |v| opacity(v).is_some()),
     ("overflow", |v| {
         one_of(v, &["hidden", "visible", "auto", "scroll"])
@@ -208,22 +240,21 @@ const ALLOWED: &[(&str, Fits)] = &[
     ("padding-left", plain),
     ("padding-right", plain),
     ("padding-top", plain),
-    ("table-layout", plain),
     ("text-align", plain),
-    ("text-decoration", plain),
+    ("text-decoration", line),
     ("text-decoration-color", plain),
     ("text-decoration-line", plain),
     ("text-decoration-style", plain),
     ("text-indent", plain),
     ("text-transform", plain),
-    ("vertical-align", plain),
+    ("vertical-align", |v| {
+        plain(v) && size(v, 16.0).is_none_or(|n| n <= 100.0)
+    }),
     ("visibility", |v| {
         one_of(v, &["hidden", "visible", "collapse"])
     }),
     ("white-space", plain),
-    ("width", |v| {
-        size(v, 16.0).is_some() || v.eq_ignore_ascii_case("auto")
-    }),
+    ("width", |v| wide(v) || v.eq_ignore_ascii_case("auto")),
     ("word-break", plain),
     ("word-spacing", plain),
     ("word-wrap", plain),
@@ -242,12 +273,54 @@ fn plain(value: &str) -> bool {
         let name = name.unwrap_or_default().to_ascii_lowercase();
         matches!(name.as_str(), "rgb" | "rgba" | "hsl" | "hsla")
     });
-    let bytes = value.as_bytes();
-    let below = bytes.windows(2).enumerate().any(|(i, pair)| {
-        let starts = i == 0 || !bytes[i - 1].is_ascii_alphanumeric();
-        pair[0] == b'-' && starts && (pair[1].is_ascii_digit() || pair[1] == b'.')
-    });
-    value.len() <= 300 && value.chars().all(fine) && functions && !below
+    // Also in `0-5px`, which browsers read as two numbers.
+    let below = |pair: &[u8]| pair[0] == b'-' && (pair[1].is_ascii_digit() || pair[1] == b'.');
+    let below = value.as_bytes().windows(2).any(below);
+    // One we cannot measure, such as `1e9px`, could be of any size.
+    let known = |word: &str| {
+        let word = word.strip_suffix("deg").unwrap_or(word);
+        !word.starts_with(|c: char| c.is_ascii_digit() || "+.".contains(c))
+            || number(word).is_some()
+            || size(word, 16.0).is_some()
+    };
+    let known = value
+        .split([' ', '\t', '\r', '\n', ',', '/', '(', ')'])
+        .all(known);
+    value.len() <= 300 && value.chars().all(fine) && functions && !below && known
+}
+
+/// A width that a page can really have.
+fn wide(value: &str) -> bool {
+    match value.strip_suffix('%').and_then(number) {
+        Some(share) => (0.0..=200.0).contains(&share),
+        None => size(value, 16.0).is_some_and(|n| n <= 2_000.0),
+    }
+}
+
+/// How a line under or through text looks, but not how thick it is: a thick one
+/// covers the text.
+fn line(value: &str) -> bool {
+    let thick = |word: &str| size(word, 16.0).is_some_and(|n| n > 0.0);
+    plain(value) && !value.split_whitespace().any(thick)
+}
+
+/// The longest length in a value, in pixels. A share is one of the whole page.
+pub fn longest(value: &str, em: f32, page: f32) -> f32 {
+    let one = |word: &str| match word.strip_suffix('%').and_then(number) {
+        Some(share) => share * page / 100.0,
+        None => size(word, em).unwrap_or_default(),
+    };
+    let all = value.split_whitespace().map(one);
+    all.fold(0.0, f32::max)
+}
+
+/// A number the way CSS writes it. Rust also takes `1.` and `inf`, which a
+/// browser does not.
+pub fn number(text: &str) -> Option<f32> {
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let fine = |c: char| c.is_ascii_digit() || c == '.';
+    let fine = digits.chars().all(fine) && digits.ends_with(|c: char| c.is_ascii_digit());
+    fine.then(|| text.parse().ok()).flatten()
 }
 
 fn fonts(value: &str) -> bool {
@@ -260,11 +333,10 @@ fn fonts(value: &str) -> bool {
 
 /// How solid something is, from 0 to 1.
 pub fn opacity(value: &str) -> Option<f32> {
-    let (number, whole) = match value.trim().strip_suffix('%') {
-        Some(number) => (number, 100.0),
-        None => (value.trim(), 1.0),
+    let (read, whole) = match value.trim().strip_suffix('%') {
+        Some(share) => (number(share)?, 100.0),
+        None => (number(value.trim())?, 1.0),
     };
-    let read: f32 = number.parse().ok()?;
     read.is_finite().then(|| (read / whole).clamp(0.0, 1.0))
 }
 
@@ -287,11 +359,11 @@ pub fn size(value: &str, em: f32) -> Option<f32> {
         return Some(*size);
     }
     let unit = value.find(|c: char| c.is_ascii_alphabetic() || c == '%');
-    let (number, unit) = value.split_at(unit.unwrap_or(value.len()));
-    let number: f32 = number.parse().ok()?;
+    let (amount, unit) = value.split_at(unit.unwrap_or(value.len()));
+    let amount = number(amount)?;
     let one = match unit {
         "px" => 1.0,
-        "" if number == 0.0 => 1.0,
+        "" if amount == 0.0 => 1.0,
         "pt" => 4.0 / 3.0,
         "pc" => 16.0,
         "in" => 96.0,
@@ -303,7 +375,7 @@ pub fn size(value: &str, em: f32) -> Option<f32> {
         "%" => em / 100.0,
         _ => return None,
     };
-    let size = number * one;
+    let size = amount * one;
     (size.is_finite() && size >= 0.0).then_some(size)
 }
 
@@ -410,6 +482,7 @@ pub struct Sheet {
     rules: Vec<Declared>,
     /// Selectors by the most telling thing about the element they are for.
     by: HashMap<String, Vec<Selector>>,
+    selectors: usize,
     patience: Cell<u64>,
 }
 
@@ -468,7 +541,9 @@ impl Sheet {
             }
             let rule = self.rules.len();
             let selectors = head.split(',').filter_map(|s| selector(s, rule));
-            for selector in selectors.collect::<Vec<_>>() {
+            let room = SELECTORS.saturating_sub(self.selectors);
+            for selector in selectors.take(room).collect::<Vec<_>>() {
+                self.selectors += 1;
                 let first = &selector.parts[0].1;
                 let key = match (&first.id, first.classes.first(), &first.tag) {
                     (Some(id), ..) => format!("#{id}"),
@@ -495,6 +570,9 @@ impl Sheet {
             keys.sort();
             keys.dedup();
             for selector in keys.iter().filter_map(|k| self.by.get(k)).flatten() {
+                if self.patience.get() == 0 {
+                    break;
+                }
                 if self.matches(tree, at, &selector.parts) {
                     let declared = &self.rules[selector.rule];
                     let left = self.patience.get();

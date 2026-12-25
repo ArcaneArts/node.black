@@ -16,7 +16,10 @@ mod look;
 mod tree;
 mod words;
 
-use crate::{Error, Limit, Result, text};
+use crate::{Error, Limit, Result, picture, text};
+use base64::Engine;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use css::{Declared, Sheet};
 pub use document::document;
 use look::Look;
@@ -105,25 +108,48 @@ pub fn decode(file: &[u8]) -> String {
 /// Makes a page safe, as it would look in a frame this many pixels wide. Pages
 /// may hide and show things depending on that.
 pub fn clean(html: &str, width: u32) -> Result<Clean> {
-    let (mut made, smuggled) = pass(html, width, false)?;
+    let Pass {
+        mut made, smuggled, ..
+    } = pass(html, width, false)?;
     // Leaving something out can change how a browser puts the rest together,
     // and then what we say about it would be wrong. So the result is read
-    // again, until it comes out as it went in. Nearly always it does at once.
-    for _ in 0..4 {
-        let (again, _) = pass(&made.html, width, true)?;
-        if again.html == made.html {
-            made.hidden = format!("{} {smuggled}", made.hidden).trim().to_owned();
+    // again, until it comes out as it went in, and what we say is about that.
+    // Nearly always it does at once.
+    for _ in 0..6 {
+        let again = pass(&made.html, width, true)?;
+        let same = again.made.html == made.html;
+        made.html = again.made.html;
+        if same {
+            for link in &mut made.links {
+                link.text.clear();
+            }
+            for (number, text) in again.linked {
+                if let Some(link) = made.links.get_mut(number) {
+                    link.text = text;
+                }
+            }
+            made.text = again.made.text;
+            made.hidden = format!("{} {smuggled}", again.made.hidden);
+            made.hidden = made.hidden.trim().to_owned();
             return Ok(made);
         }
-        (made.html, made.text, made.hidden) = (again.html, again.text, again.hidden);
     }
     Err(Error::damaged("it reads differently each time"))
 }
 
+/// What comes out of going through a page once.
+struct Pass {
+    made: Clean,
+    /// Text spelled in invisible characters. It comes apart the first time, and
+    /// is gone the next.
+    smuggled: String,
+    /// What a person sees of each link, by its number.
+    linked: Vec<(usize, String)>,
+}
+
 /// Goes through a page once. `ours` says that we made it, so the marks in it
-/// are real. Text spelled in invisible characters comes apart, since it is gone
-/// the next time.
-fn pass(html: &str, width: u32, ours: bool) -> Result<(Clean, String)> {
+/// are real.
+fn pass(html: &str, width: u32, ours: bool) -> Result<Pass> {
     let tree = Tree::read(html).ok_or_else(|| Error::too_much(Limit::Time))?;
     let mut sheet = Sheet::default();
     let mut step = Some(Step::Enter(TOP)).filter(|_| !ours);
@@ -142,11 +168,16 @@ fn pass(html: &str, width: u32, ours: bool) -> Result<(Clean, String)> {
         sheet,
         ours,
         made: Clean::default(),
-        open: vec![Open::default()],
+        open: vec![Open {
+            look: Look::of(width),
+            ..Open::default()
+        }],
         shown: Words::default(),
         hidden: Words::default(),
         smuggled: String::new(),
         link: None,
+        linked: Vec::new(),
+        pixels: 0,
     };
     let mut step = tree.next(Step::Enter(TOP), false);
     while let Some(now) = step {
@@ -164,7 +195,11 @@ fn pass(html: &str, width: u32, ours: bool) -> Result<(Clean, String)> {
     }
     out.made.text = out.shown.done();
     out.made.hidden = out.hidden.done();
-    Ok((out.made, out.smuggled))
+    Ok(Pass {
+        made: out.made,
+        smuggled: out.smuggled,
+        linked: out.linked,
+    })
 }
 
 struct Cleaning<'a> {
@@ -177,8 +212,11 @@ struct Cleaning<'a> {
     shown: Words,
     hidden: Words,
     smuggled: String,
-    /// The link we are inside of, and where its text starts.
+    /// The number of the link we are inside of, and its text so far.
     link: Option<(usize, String)>,
+    linked: Vec<(usize, String)>,
+    /// How large all pictures inside the page are together.
+    pixels: u64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -224,13 +262,13 @@ impl Cleaning<'_> {
         };
         self.shown.enter(name, element);
         if name == "img" {
-            open.look = above.look.inside(element, &style);
+            open.look = above.look.inside(element, &mut style);
             self.picture(element, &style, &open.look);
         } else if let Some(tag) = self.tag(name, &style)
             && self.open.len() < DEEPEST
         {
             // How it looks counts only if we pass it on.
-            open.look = above.look.inside(element, &style);
+            open.look = above.look.inside(element, &mut style);
             self.made.html.extend(["<", tag]);
             if name == "a" {
                 open.link = self.link(element);
@@ -272,15 +310,14 @@ impl Cleaning<'_> {
         let Some(address) = element.get("href").and_then(address) else {
             return false;
         };
-        let number = match element.get("data-link").filter(|_| self.ours) {
-            Some(number) => number.to_owned(),
-            None => self.made.links.len().to_string(),
-        };
+        let number = element.get("data-link").filter(|_| self.ours);
+        let number = number.and_then(|n| n.parse().ok());
+        let number = number.unwrap_or(self.made.links.len());
         self.attribute("href", &address);
         self.attribute("target", "_blank");
         self.attribute("rel", "noopener noreferrer nofollow");
-        self.attribute("data-link", &number);
-        self.link = Some((self.made.links.len(), String::new()));
+        self.attribute("data-link", &number.to_string());
+        self.link = Some((number, String::new()));
         self.made.links.push(Link {
             address,
             text: String::new(),
@@ -299,7 +336,7 @@ impl Cleaning<'_> {
             && let Some((number, text)) = self.link.take()
         {
             let words: Vec<_> = text.split_whitespace().collect();
-            self.made.links[number].text = words.join(" ");
+            self.linked.push((number, words.join(" ")));
         }
         if !open.name.is_empty() {
             self.shown.leave(&open.name);
@@ -350,8 +387,12 @@ impl Cleaning<'_> {
             self.attribute("data-cid", id);
         } else if start == "cid:" {
             self.attribute("data-cid", &source[4..]);
-        } else if start == "data" && is_picture(source) {
-            self.attribute("src", source);
+        } else if start == "data"
+            && let Some((picture, pixels)) = inline(source)
+            && self.pixels + pixels <= picture::PIXELS
+        {
+            self.pixels += pixels;
+            self.attribute("src", &picture);
         } else if let Some(address) = web_address(source) {
             self.attribute("data-outside", &self.made.outside.len().to_string());
             let side = |name: &'static str| {
@@ -490,16 +531,15 @@ type Fits = fn(&str) -> bool;
 const ATTRIBUTES: &[(&str, Fits)] = &[
     ("align", word),
     ("alt", |v| v.len() < 10_000),
-    ("bgcolor", |v| color::read_attribute(v).is_some()),
-    ("border", number),
-    ("cellpadding", number),
-    ("cellspacing", number),
-    ("color", |v| color::read_attribute(v).is_some()),
+    ("border", |v| number(v, 100.0)),
+    ("cellpadding", |v| number(v, 100.0)),
+    ("cellspacing", |v| number(v, 100.0)),
+    ("color", |v| color::attribute(v).is_some()),
     ("colspan", |v| v.parse().is_ok_and(|n: u32| n <= 1000)),
     ("dir", |v| {
         matches!(v.to_ascii_lowercase().as_str(), "ltr" | "rtl" | "auto")
     }),
-    ("height", number),
+    ("height", |v| number(v, 5_000.0)),
     ("lang", word),
     ("nowrap", |_| true),
     ("rowspan", |v| v.parse().is_ok_and(|n: u32| n <= 1000)),
@@ -512,7 +552,7 @@ const ATTRIBUTES: &[(&str, Fits)] = &[
     ("type", word),
     ("valign", word),
     ("value", |v| v.parse::<i32>().is_ok()),
-    ("width", number),
+    ("width", |v| number(v, 2_000.0)),
 ];
 
 fn word(value: &str) -> bool {
@@ -520,24 +560,53 @@ fn word(value: &str) -> bool {
     !value.is_empty() && value.len() <= 40 && value.chars().all(fine)
 }
 
-fn number(value: &str) -> bool {
+fn number(value: &str, most: f32) -> bool {
     let digits = value.strip_suffix('%').unwrap_or(value);
     let digits = digits.strip_suffix("px").unwrap_or(digits);
-    digits.len() <= 6 && digits.parse().is_ok_and(|n: f32| n >= 0.0)
+    css::number(digits).is_some_and(|n| (0.0..=most).contains(&n))
 }
 
 /// An address a link may lead to. Browsers skip line breaks and tabs in one, so
 /// `java\nscript:` is no way around this.
-fn address(raw: &str) -> Option<String> {
+pub(crate) fn address(raw: &str) -> Option<String> {
     let clean: String = raw
         .chars()
         .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
         .collect();
     let clean = clean.trim_matches(|c: char| c.is_control() || c == ' ');
     let (scheme, rest) = clean.split_once(':')?;
-    let known = ["http", "https", "mailto", "tel"];
-    let known = known.iter().any(|k| scheme.eq_ignore_ascii_case(k));
-    (known && !rest.is_empty() && clean.len() <= 20_000).then(|| clean.to_owned())
+    let scheme = scheme.to_ascii_lowercase();
+    let rest = match scheme.as_str() {
+        "http" | "https" => format!("//{}", web_rest(rest)?),
+        "mailto" | "tel" if !rest.is_empty() => rest.to_owned(),
+        _ => return None,
+    };
+    let mut out = format!("{scheme}:");
+    for c in rest.chars() {
+        // Nobody would see these, and some turn around what comes after them.
+        match text::hidden(c) || c.is_control() {
+            true => c
+                .encode_utf8(&mut [0; 4])
+                .bytes()
+                .for_each(|b| out.push_str(&format!("%{b:02X}"))),
+            false => out.push(c),
+        }
+    }
+    (out.len() <= 20_000).then_some(out)
+}
+
+/// What comes after `https://`, the way browsers understand it. They take any
+/// number of slashes in both directions, and `https:/logout` would lead to
+/// whatever server the page is on. A name in front of the server, as in
+/// `bank.example@evil.example`, is only there to be mistaken for it.
+fn web_rest(rest: &str) -> Option<String> {
+    let rest = rest.trim_start_matches(['/', '\\']);
+    let path = rest.find(['?', '#']).unwrap_or(rest.len());
+    let (path, more) = rest.split_at(path);
+    let path = path.replace('\\', "/");
+    let (host, path) = path.split_at(path.find('/').unwrap_or(path.len()));
+    let host = host.rsplit('@').next().unwrap_or_default();
+    (!host.is_empty()).then(|| format!("{host}{path}{more}"))
 }
 
 fn web_address(raw: &str) -> Option<String> {
@@ -548,18 +617,28 @@ fn web_address(raw: &str) -> Option<String> {
     address(raw).filter(web)
 }
 
-/// A picture inside the page itself. Not SVG, which is a page of its own.
-fn is_picture(source: &str) -> bool {
-    let Some((kind, data)) = source.split_once(',') else {
-        return false;
-    };
-    let kinds = ["png", "jpeg", "jpg", "gif", "webp", "bmp"];
+/// A picture inside the page itself, and how many pixels it has. It is written
+/// anew from its bytes, with the type they really are. Not SVG, which is a page
+/// of its own.
+fn inline(source: &str) -> Option<(String, u64)> {
+    let (kind, data) = source.split_once(',')?;
     let kind = kind.to_ascii_lowercase();
-    let coded = |b: u8| b.is_ascii_alphanumeric() || b"+/=\r\n \t%".contains(&b);
-    kinds
-        .iter()
-        .any(|k| kind == format!("data:image/{k};base64"))
-        && data.bytes().all(coded)
+    if !kind.starts_with("data:image/") || !kind.ends_with(";base64") {
+        return None;
+    }
+    let engine = GeneralPurpose::new(
+        &alphabet::STANDARD,
+        GeneralPurposeConfig::new().with_decode_padding_mode(DecodePaddingMode::Indifferent),
+    );
+    // Long ones are often on several lines.
+    let data: Vec<u8> = data.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let bytes = engine.decode(data).ok()?;
+    let (kind, ..) = picture::size(&bytes)?;
+    let data = engine.encode(&bytes);
+    Some((
+        format!("data:image/{kind};base64,{data}"),
+        picture::pixels(&bytes)?,
+    ))
 }
 
 fn escape(text: &str, out: &mut String) {
