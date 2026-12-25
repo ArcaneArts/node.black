@@ -106,10 +106,12 @@ impl Rig {
             now: Mutex::new(1_798_128_000_000),
             host,
         };
-        let outcome = rig
-            .driver
-            .create(&rig.cx("sam", Level::Admin), as_fields(input)?)
-            .await?;
+        let mut input = as_fields(input)?;
+        if !rig.kind.input.is_empty() {
+            rig.check_input(&rig.kind.input, &mut input)?;
+        }
+        let cx = rig.cx("sam", Level::Admin);
+        let outcome = rig.driver.create(&cx, input).await?;
         rig.save(None, outcome).await?;
         hold(&rig.host.before).clear();
         Ok(rig)
@@ -195,16 +197,21 @@ impl Rig {
             (None, _) if def.below => return Err(Error::bad_input("at", "needs a path")),
             (None, _) => {}
         }
-        check_fields(&def.input, &call.input)?;
-        // The driver never gets a secret, only something to use in its place.
-        for f in def.input.iter().filter(|f| f.holds == Holds::Secret) {
-            if let Some(value) = call.input.get_mut(&f.id).filter(|v| !v.is_null()) {
+        self.check_input(&def.input, &mut call.input)?;
+        self.driver.act(cx, &call).await
+    }
+
+    /// The driver never gets a secret, only something to use in its place.
+    fn check_input(&self, defs: &[FieldDef], input: &mut Fields) -> Result<()> {
+        check_fields(defs, input)?;
+        for f in defs.iter().filter(|f| f.holds == Holds::Secret) {
+            if let Some(value) = input.get_mut(&f.id).filter(|v| !v.is_null()) {
                 let real = std::mem::replace(value, stand_in(&f.id).into());
                 let real = real.as_str().unwrap_or_default().to_owned();
                 hold(&self.host.secrets).insert(f.id.clone(), real);
             }
         }
-        self.driver.act(cx, &call).await
+        Ok(())
     }
 
     /// The kind of this node, with whatever people defined in it.
@@ -809,6 +816,16 @@ impl Rig {
     /// What the next request to another server will get as its answer.
     pub fn will_answer(&self, answer: Answer) {
         hold(&self.host.answers).push(answer);
+    }
+
+    /// Keeps a secret of the node, or forgets it, as if a person had done that in
+    /// its settings.
+    pub fn keep_secret(&self, name: &str, real: Option<&str>) {
+        let mut secrets = hold(&self.host.secrets);
+        match real {
+            Some(real) => secrets.insert(name.to_owned(), real.to_owned()),
+            None => secrets.remove(name),
+        };
     }
 
     /// Every request the driver made to another server, with secrets filled in

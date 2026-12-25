@@ -59,12 +59,13 @@ svg { flex: none; display: block; }
 .nb-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .nb-glass { background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 12px 40px -8px var(--shade), 0 2px 8px -2px var(--shade); }
 
-/* A bar that content scrolls under. The blur gets weaker toward the edge. */
+/* A bar that content scrolls under. The blur gets weaker toward the edge. It is
+ * counted from that edge, because on a phone the bar also has the clock in it. */
 .nb-feather { position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; --to: to bottom; }
 .nb-feather i { position: absolute; inset: 0; backdrop-filter: blur(var(--b)); mask: linear-gradient(var(--to), #000 var(--s), transparent var(--e)); }
-.nb-feather i:nth-child(1) { --b: 2px; --s: 60%; --e: 100%; }
-.nb-feather i:nth-child(2) { --b: 6px; --s: 40%; --e: 86%; }
-.nb-feather i:nth-child(3) { --b: 14px; --s: 20%; --e: 74%; background: linear-gradient(var(--to), var(--ground) 40%, transparent); }
+.nb-feather i:nth-child(1) { --b: 2px; --s: calc(100% - 30px); --e: 100%; }
+.nb-feather i:nth-child(2) { --b: 6px; --s: calc(100% - 45px); --e: calc(100% - 11px); }
+.nb-feather i:nth-child(3) { --b: 14px; --s: calc(100% - 61px); --e: calc(100% - 20px); background: linear-gradient(var(--to), var(--ground) calc(100% - 46px), transparent); }
 .nb-feather[data-up] { --to: to top; inset: -40px 0 0; }
 .nb-feather[data-up] i:nth-child(1) { --s: calc(100% - 26px); --e: 100%; }
 .nb-feather[data-up] i:nth-child(2) { --s: calc(100% - 40px); --e: calc(100% - 12px); }

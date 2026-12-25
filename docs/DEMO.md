@@ -1,6 +1,6 @@
 # The demo
 
-Status: `nbk demo` starts and is filled with people, access, files, chat, calendars, tables, a repository with pull requests, comments and notices. Mail follows. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
+Status: `nbk demo` starts and is filled with people, access, files, chat, calendars, tables, a repository with pull requests, comments, notices and mail. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
 
 ```sh
 nbk demo            # starts it, and keeps what you do there
@@ -25,6 +25,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Jo | Reads most things, writes in some | Read next to Write |
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
+
+**Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
 
 Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
@@ -60,7 +62,8 @@ On a computer that waits for its disk this takes hours. The workflow that measur
 
 - The texts are in [`content`](../crates/nbk-demo/content), as the files they become. Conversations and letters are plain text with a line for each message.
 - `{{date 3}}` in a text is the third working day after the start, and `{{ref /launch/launch brief.md}}` is a ref to what was made there.
-- Pictures, PDFs, Office files, the archive and the foghorn are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- Pictures, PDFs, Office files, the archive, the foghorn, a film, a font and a letter with attachments are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- There is at least one file of every kind that opens on its page, so each can be tried.
 
 **To add a kind,** write one file in [`parts`](../crates/nbk-demo/src/parts) and name it in `mod.rs` with the kind of node it needs. It is left out while no driver brings that kind.
 
@@ -68,7 +71,7 @@ On a computer that waits for its disk this takes hours. The workflow that measur
 
 [A test](../crates/nbk-cli/tests/demo/day.rs) over the real server. Every step is checked from the outside, also as Noor, who must not see it: by opening it, in the activity, in the list of changes, in notices and by searching. It was tried with a leak put in on purpose, twice, and noticed both.
 
-Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. Claude pushes through the actions the web app uses, because `nbk` has no door for `git push` yet. The task is marked as done by hand, not by a rule.
+Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. The task is marked as done by hand, not by a rule.
 
 | # | Who | Does | Then |
 | --- | --- | --- | --- |

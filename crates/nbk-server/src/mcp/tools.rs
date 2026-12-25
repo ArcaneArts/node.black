@@ -7,10 +7,10 @@ use super::words::{self, Times};
 use crate::door::Door;
 use crate::kinds;
 use base64::Engine;
-use nbk_core::op::{Describe, Kinds, Read, Write};
+use nbk_core::op::{Describe, Get, Kinds, Read, Shared, Write};
 use nbk_core::{
-    Answer, Body, Caller, Contents, Does, Error, Me, OPERATIONS, Op, Operation, Request, Result,
-    Target,
+    Answer, Body, Caller, Contents, Does, Error, Me, NodeId, OPERATIONS, Op, Operation, Page,
+    Request, Result, Target,
 };
 use nbk_driver::{FieldDef, Holds, Kind};
 use serde_json::{Map, Value, json};
@@ -44,7 +44,7 @@ const DIRECT: [Direct; 8] = [
         name: "node_list",
         title: "List",
         op: "list",
-        hint: "Begin with `/` to see what there is.",
+        hint: "Begin with `/` to see what there is for you.",
         without: &[],
     },
     Direct {
@@ -325,6 +325,11 @@ async fn run(
     op: &'static Operation,
     mut input: Map<String, Value>,
 ) -> Result<Vec<Value>> {
+    let top = me.top.r#ref.to_string();
+    let at = input.get("ref").and_then(Value::as_str);
+    if op.id == "list" && me.level.is_none() && at.is_some_and(|at| at == "/" || at == top) {
+        return Ok(vec![say(places(door, caller, me).await?)]);
+    }
     let schema = op.input_schema();
     let fields = schema.get("properties").and_then(Value::as_object);
     for (name, field) in fields.into_iter().flatten() {
@@ -352,8 +357,41 @@ async fn run(
         return read_for(door, caller, read).await;
     }
     let answer = door.run(caller, Request::from(op)).await?;
-    let top = me.top.r#ref.to_string();
     Ok(vec![say(words::answer(&answer, &times, &top))])
+}
+
+/// Where somebody can begin who cannot open the top: what they were given. Nearly
+/// every avatar is one. Trying the top would only bother its Admins with a notice
+/// that means nothing.
+async fn places(door: &Door, caller: &Caller, me: &Me) -> Result<String> {
+    let get = async |id: &NodeId| {
+        let get = Get {
+            r#ref: id.clone().into(),
+        };
+        nbk_core::ask(&*door.core, caller, get).await.ok()
+    };
+    let through = me.through.as_ref();
+    let mut items = Vec::new();
+    if let Some(only) = through.and_then(|through| through.limits.only.as_ref()) {
+        for id in only {
+            items.extend(get(id).await);
+        }
+    } else {
+        items.extend(get(&me.user.id).await);
+        let shared = Shared {
+            after: None,
+            limit: Some(200),
+        };
+        items.extend(nbk_core::ask(&*door.core, caller, shared).await?.items);
+    }
+    items.retain(|entry| entry.level.is_some());
+    let list = Answer::List(Page { items, next: None });
+    let top = me.top.r#ref.to_string();
+    let list = words::answer(&list, &Times::default(), &top);
+    Ok(format!(
+        "You cannot open the top of the tree. This is what you were given, and your own folder \
+         if you have one:\n{list}"
+    ))
 }
 
 /// The kind of the node that something is about, with its records and actions.
@@ -419,7 +457,7 @@ async fn prepare_create(
     let Some(kind) = kinds.find(|kind| kind.id == wanted) else {
         return Ok(Times::default());
     };
-    read_moments(&kind.settings, values)?;
+    read_moments(&kind.input, values)?;
     Ok(Times::of(&kind))
 }
 

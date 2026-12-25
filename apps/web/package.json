@@ -12,6 +12,7 @@
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
     "check:server": "vite build --logLevel warn && node tools/check-server.ts && node tools/check-applet.ts",
+    "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
     "check:applet": "vite build --logLevel warn && node tools/check-applet.ts"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "@node-black/calendar-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
     "@node-black/mail-web": "workspace:*",
+    "@node-black/repository-web": "workspace:*",
     "@node-black/notes-web": "workspace:*",
     "@node-black/table-web": "workspace:*",
     "@node-black/ui": "workspace:*",

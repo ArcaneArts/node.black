@@ -510,6 +510,61 @@ async fn pushing_needs_write_and_is_written_down() {
     assert_eq!(moved.text("name"), "refs/heads/main");
 }
 
+/// A protected name that is not there yet can be made, but not from something
+/// that nobody has looked at. Whichever way somebody makes it.
+#[tokio::test]
+async fn a_new_protected_branch_starts_from_a_settled_commit() {
+    let rig = start().await;
+    let tip = |rig: &Rig, name: &str| {
+        let name = format!("refs/heads/{name}");
+        let found = tips(rig).into_iter().find(|(tip, _)| *tip == name);
+        found.map(|(_, commit)| commit)
+    };
+    let first = tip(&rig, "main").unwrap();
+    act(&rig, "make_branch", json!({ "name": "evil" }))
+        .await
+        .unwrap();
+    let write = json!({ "text": "nobody looked at this" });
+    act_at(&rig, "write_file", "evil/a", write).await.unwrap();
+    let evil = tip(&rig, "evil").unwrap();
+    let rule = json!({ "branches": "release/*", "through_pull": true });
+    rig.act(Level::Admin, "add_rule", None, rule).await.unwrap();
+
+    let two = "refs/heads/release/2";
+    let said = push(&rig, two, None, Some(&evil)).await;
+    assert!(said.contains("has to start from a commit"), "{said}");
+    for (action, input) in [
+        (
+            "make_branch",
+            json!({ "name": "release/2", "from": "evil" }),
+        ),
+        (
+            "rename_branch",
+            json!({ "name": "evil", "to": "release/2" }),
+        ),
+    ] {
+        let refused = act(&rig, action, input).await;
+        assert!(
+            matches!(refused, Err(Error::BadInput { .. })),
+            "{action}: {refused:?}"
+        );
+    }
+    assert_eq!(
+        (tip(&rig, "release/2"), tip(&rig, "evil")),
+        (None, Some(evil))
+    );
+
+    // From the main branch, and from another release.
+    push(&rig, two, None, Some(&first)).await;
+    assert_eq!(tip(&rig, "release/2"), Some(first.clone()));
+    let three = json!({ "name": "release/3", "from": "release/2" });
+    act(&rig, "make_branch", three).await.unwrap();
+    // And then it is not removed, to make it again.
+    let said = push(&rig, two, Some(&first), None).await;
+    assert!(said.contains("release/2 cannot be removed"), "{said}");
+    in_line(&rig).await;
+}
+
 #[tokio::test]
 async fn protected_branches() {
     let rig = start().await;
@@ -759,4 +814,17 @@ async fn an_empty_repository_starts_with_an_edit() {
     in_line(&rig).await;
     // From now on the rule holds.
     assert!(act_at(&rig, "write_file", "main/a", input).await.is_err());
+}
+
+/// The screens are tried on made-up data with this manifest.
+#[test]
+fn the_manifest_for_the_web_is_this_one() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/web/stand-in/manifest.json");
+    let mine = serde_json::to_string_pretty(&driver().manifest()).unwrap() + "\n";
+    if std::env::var_os("WRITE_MANIFEST").is_some() {
+        std::fs::write(path, &mine).unwrap();
+    }
+    let there = std::fs::read_to_string(path).unwrap_or_default();
+    let how = "run WRITE_MANIFEST=1 cargo test -p nbk-repository --test driver manifest";
+    assert!(there == mine, "it is out of date: {how}");
 }

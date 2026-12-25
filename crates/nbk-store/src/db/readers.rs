@@ -1,4 +1,5 @@
 use super::{IfMissing, connect};
+use crate::disk::Flush;
 use crate::{Result, hold};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
@@ -9,6 +10,7 @@ use std::sync::{Condvar, Mutex};
 pub(super) struct Readers {
     path: PathBuf,
     max: usize,
+    flush: Flush,
     state: Mutex<State>,
     back: Condvar,
 }
@@ -28,10 +30,11 @@ struct Place<'a> {
 }
 
 impl Readers {
-    pub fn new(path: &Path, max: usize) -> Self {
+    pub fn new(path: &Path, max: usize, flush: Flush) -> Self {
         Self {
             path: path.to_owned(),
             max: max.max(1),
+            flush,
             state: Mutex::default(),
             back: Condvar::new(),
         }
@@ -53,7 +56,7 @@ impl Readers {
 
     fn connect(&self) -> Result<Connection> {
         let conn = connect::open(&self.path, IfMissing::Fail)?;
-        connect::prepare(&conn)?;
+        connect::prepare(&conn, self.flush)?;
         conn.pragma_update(None, "query_only", true)?;
         Ok(conn)
     }
