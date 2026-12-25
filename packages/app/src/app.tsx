@@ -3,12 +3,14 @@
 
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
-import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
-import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
+import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
+import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
+import { FindBar } from './find/bar.tsx';
+import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
 import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
@@ -89,7 +91,6 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
-  const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
   const me = useMe();
@@ -111,23 +112,19 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = only ? [...appPlaces.filter((one) => one.id === `app-${only}`), notices, mine].filter((one) => one !== undefined) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
+  const tabs = (only ? [...appPlaces.filter((one) => one.id === `app-${only}`), SEARCH, notices, mine] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine]).filter((one) => one !== undefined);
   const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
-  const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
-    if (!text) return (await client.ask('activity', { limit: 30 })).items.flatMap((one, i, all): Hit[] => (all.findIndex((each) => each.ref === one.ref) === i ? [{ id: one.ref, name: one.name, to: toRef(one.ref), icon: undefined }] : []));
-    const { items } = await client.ask('search', { text, limit: 8 });
-    return items.map((one) => ({ id: one.ref, name: one.title, note: one.text || pathOf(one.entry), to: one.ref === one.entry.ref ? address(one.entry) : toRef(one.ref), ...leadOf(one.entry) }));
-  }, [client, address, leadOf]);
-
   return (
-    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar}>
+    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar} onFind={openCommandBar}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
-      <CommandBar search={search} />
+      <FindBar />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
     </Shell>
   );
 }
+
+const SEARCH: Place = { id: 'search', name: 'Search', to: '/search', icon: Search };
 
 /** What stands beside the names of the apps, such as how much is unread. */
 function useCounts(): ReadonlyMap<string, { count: number; loud: boolean }> {
@@ -156,7 +153,6 @@ function useKept(): readonly Entry[] {
 /** Which screen an address opens. */
 function Page() {
   const route = useRoute();
-  const { apps } = useKinds();
   const { only } = useSetup();
   const me = useMe();
   const lost = route.is === 'tree' && route.path === '/' && !only && me?.level === null;
@@ -174,10 +170,23 @@ function Page() {
     return part.kind === 'record' ? <At target={refOf(nodeOf(route.ref))} on={part} /> : <At target={route.ref} on={WHOLE} />;
   }
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
+  if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
-  if (route.page === 'apps') return <Screen title="Apps"><List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} /></Screen>;
+  if (route.page === 'apps') return <Apps />;
   return <Lost what={`/${route.page}`} />;
+}
+
+/** For a phone, which has no sidebar: whatever has no place in the bar at the
+ * bottom. */
+function Apps() {
+  const { apps } = useKinds();
+  return (
+    <Screen title="Apps">
+      <List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} />
+      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }]} /></Section>
+    </Screen>
+  );
 }
 
 function AppPage({ id, at, open }: { id: string; at: string; open: string | undefined }) {
