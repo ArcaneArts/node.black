@@ -86,7 +86,12 @@ impl Driver for Prepared {
                 }],
             })?;
         }
-        self.0.settle(cx).await
+        let mut out = self.0.settle(cx).await?;
+        // Whoever makes a node did all of it.
+        for line in &mut out.activity {
+            line.by = None;
+        }
+        Ok(out)
     }
     async fn act(&self, cx: &Cx, call: &Call) -> Result<Outcome> {
         self.0.act(cx, call).await
@@ -139,7 +144,7 @@ async fn prepared() -> Rig {
     Rig::create(driver, "repository", input).await.unwrap()
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     // The same input gives the same commits, so their IDs are known before.
     let side = repo(&prepared().await).await.find("side").unwrap();
@@ -217,7 +222,10 @@ async fn keeps_the_contract() {
         steps,
     };
     let driver = Arc::new(Prepared(driver()));
-    assert_eq!(problems(driver, vec![sample]).await, Vec::<String>::new());
+    let found = problems(driver.clone(), vec![sample.clone()]).await;
+    assert_eq!(found, Vec::<String>::new());
+    let found = nbk_tree_test::problems(driver, vec![sample]).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test]
