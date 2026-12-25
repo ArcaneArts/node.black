@@ -170,6 +170,16 @@ The running memory of this project. If you are picking up the work, read this fi
 | A56 | The text editor is built on CodeMirror 6, because it works on the text itself. ProseMirror, Tiptap and Lexical write the whole file anew on every save. |
 | A57 | A link to a node in a Markdown file is an ordinary link: `[Launch brief](node:k29x)`. HTML in a Markdown file is shown as text and never run. |
 | A58 | Git's own program does the serving, merging, history, blame and search, so the answers are the ones people get from their own Git. Our code reads commits, folders and files. The server needs Git installed. |
+| A59 | Every app is built with Tauri 2, in a Cargo workspace of its own, with one phone plugin of ours. [APPS.md](APPS.md) has what was tried. This answers A21. |
+| A60 | An avatar has Write in its own folder, not Admin. So it cannot share what it was given. |
+| A61 | Moving a folder needs Admin of everything inside that is limited, because a move changes who gets in. |
+| A62 | A path through a folder you cannot open always answers "no access", whether or not there is something behind it. |
+| A63 | When two devices meet and one changed a field of something the other removed, the change wins and the thing comes back. Losing work is worse than seeing something twice. |
+| A64 | Somebody without an account sees that this is node.black, and not whose. The organization's name appears once they sign in or open an invitation. |
+| A65 | A password has at least 10 characters and no other rules. A browser stays signed in for 90 days, counted from signing in. An app stays signed in until somebody cuts it off. |
+| A66 | A person who signed in before only gets a new invitation from an Admin of the whole organization, because that link lets whoever has it in. |
+| A67 | The bytes of a file are read through the node or record that mentions them, never by their hash alone. Knowing a hash gives nothing. |
+| A68 | Everything a person can do is one list of operations. HTTP, the command line, MCP and the apps all call `POST /v1/call` or the same code behind it, so none of them can do more than another. |
 
 ## Open questions
 

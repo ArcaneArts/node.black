@@ -4,7 +4,7 @@
 //! [`mail_parser`]. This turns its answer into plain data and keeps its types
 //! to ourselves.
 
-use crate::{Error, Result, name::safe_name};
+use crate::{Error, Result, html, name::safe_name};
 use mail_parser::{
     Address, HeaderValue, Message, MessageParser, MessagePart, MimeHeaders, PartType,
 };
@@ -38,9 +38,11 @@ pub struct Mail {
     pub in_reply_to: Vec<String>,
     /// The IDs of the conversation so far, oldest first.
     pub references: Vec<String>,
-    /// The text to read. Made from the HTML if there is nothing else.
+    /// The text to read. Made from the HTML if there is nothing else, and then
+    /// without what is hidden from people.
     pub text: String,
-    /// The HTML as it was sent. **Not safe to show**: clean it first.
+    /// The HTML as it was sent. **Not safe to show**: see
+    /// [`html::clean`].
     pub html: Option<String>,
     /// Everything it is made of, in order. The first is the message itself.
     pub parts: Vec<Part>,
@@ -121,23 +123,27 @@ impl Mail {
     }
 }
 
+/// How wide a mail is when nobody says so. Most are made for this.
+const WIDTH: u32 = 600;
+
 /// Reads a message.
 pub fn read(file: &[u8]) -> Result<Mail> {
     let message = parse(file)?;
     let mut mail = head_of(&message, file);
-    let html = |id: &u32| match &message.part(*id)?.body {
+    let styled = |id: &u32| match &message.part(*id)?.body {
         PartType::Html(html) => Some(html.to_string()),
         PartType::Text(text) => Some(decoders::html::text_to_html(text)),
         _ => None,
     };
     let text = |id: &u32| match &message.part(*id)?.body {
-        PartType::Html(html) => Some(decoders::html::html_to_text(html)),
+        // Only what a person would see. The rest may be meant for an AI.
+        PartType::Html(html) => html::clean(html, WIDTH).ok().map(|c| c.text),
         PartType::Text(text) => Some(text.to_string()),
         _ => None,
     };
-    let styled = |id: &u32| message.part(*id).is_some_and(MessagePart::is_text_html);
-    if message.html_body.iter().any(styled) {
-        let all: Vec<_> = message.html_body.iter().filter_map(html).collect();
+    let is_html = |id: &u32| message.part(*id).is_some_and(MessagePart::is_text_html);
+    if message.html_body.iter().any(is_html) {
+        let all: Vec<_> = message.html_body.iter().filter_map(styled).collect();
         mail.html = Some(all.join("\n"));
     }
     let bodies = match message.text_body.is_empty() {
@@ -157,6 +163,39 @@ pub fn head(file: &[u8]) -> Result<Mail> {
     let message = message.filter(|m| looks_like_mail(m));
     let message = message.ok_or_else(|| Error::not_that("a mail"))?;
     Ok(head_of(&message, file))
+}
+
+/// The headers of many messages that stand one after the other in a file, for an
+/// import. `sizes` says how long each one is. `None` stands for one that is not
+/// a mail, so that it does not spoil the others.
+///
+/// A few thousand at a time is fine. Many more do not fit in the question.
+pub fn heads(file: &[u8], sizes: &[u64]) -> Result<Vec<Option<Mail>>> {
+    let mut rest = file;
+    let mut out = Vec::with_capacity(sizes.len().min(10_000));
+    for size in sizes {
+        let split = usize::try_from(*size)
+            .ok()
+            .and_then(|s| rest.split_at_checked(s));
+        let wrong = || Error::damaged("the sizes do not fit the file");
+        let (one, more) = split.ok_or_else(wrong)?;
+        // If the parser dies on one of them, the others still count.
+        let read = std::panic::catch_unwind(|| head(one).ok());
+        out.push(read.unwrap_or_default());
+        rest = more;
+    }
+    match rest.is_empty() {
+        true => Ok(out),
+        false => Err(Error::damaged("the sizes do not fit the file")),
+    }
+}
+
+/// A message, and its HTML made safe for a frame this many pixels wide.
+pub fn shown(file: &[u8], width: u32) -> Result<(Mail, Option<html::Clean>)> {
+    let mail = read(file)?;
+    let clean = mail.html.as_deref().map(|h| html::clean(h, width));
+    let clean = clean.transpose()?;
+    Ok((mail, clean))
 }
 
 /// One part as a file, byte for byte as the sender attached it.
@@ -274,7 +313,7 @@ fn parts(message: &Message<'_>, file: &[u8], html: Option<&str>) -> Vec<Part> {
         }
     }
     // Sets, since a mail made to be slow has a million parts.
-    let shown = shown(html.unwrap_or_default());
+    let linked = content_ids(html.unwrap_or_default());
     let attachments: HashSet<u32> = message.attachments.iter().copied().collect();
     let one = |(index, part): (usize, &MessagePart<'_>)| {
         let attached = attachments.contains(&(index as u32));
@@ -284,7 +323,7 @@ fn parts(message: &Message<'_>, file: &[u8], html: Option<&str>) -> Vec<Part> {
             .is_some_and(|d| d.is_attachment());
         let role = match &part.body {
             PartType::Multipart(_) => Role::Holder,
-            _ if content_id.is_some_and(|id| shown.contains(id)) && !asked => Role::Inline,
+            _ if content_id.is_some_and(|id| linked.contains(id)) && !asked => Role::Inline,
             _ if attached || asked => Role::Attachment,
             _ => Role::Body,
         };
@@ -306,7 +345,7 @@ fn parts(message: &Message<'_>, file: &[u8], html: Option<&str>) -> Vec<Part> {
 }
 
 /// The parts that the HTML shows, by the ID it uses for them.
-fn shown(html: &str) -> HashSet<&str> {
+fn content_ids(html: &str) -> HashSet<&str> {
     let end = |c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | ')' | '&');
     let links = html.split("cid:").skip(1);
     links.filter_map(|rest| rest.split(end).next()).collect()

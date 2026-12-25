@@ -1,0 +1,12 @@
+//! A real server on a free port, and clients that talk to it: good ones, wrong
+//! ones and rude ones.
+
+mod client;
+mod contents;
+mod operations;
+mod passkeys;
+mod rude;
+mod sign_in;
+mod stand_in;
+mod uploads;
+mod web;
