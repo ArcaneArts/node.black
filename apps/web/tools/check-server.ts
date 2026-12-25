@@ -163,6 +163,25 @@ try {
     await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-canvas .cm-line', { hasText: 'That is me.' }).waitFor();
   });
+  await step('two people write in one page at the same moment', sam, async () => {
+    const line = (page: Page, text: string) => page.locator('.nb-canvas .cm-line', { hasText: text });
+    // Each sees where the other one is.
+    await line(lee, 'Ask Lee.').click();
+    await sam.locator('.ed-guest').first().waitFor();
+    await line(sam, 'We open in January.').click();
+    await Promise.all([sam.keyboard.press('End'), lee.keyboard.press('End')]);
+    await Promise.all([sam.keyboard.type(' Sam writes this here.', { delay: 25 }), lee.keyboard.type(' And Lee writes that there.', { delay: 25 })]);
+    for (const page of [sam, lee]) {
+      await line(page, 'On the 14th. Sam writes this here.').waitFor();
+      await line(page, 'That is me. And Lee writes that there.').waitFor();
+    }
+    const text = await sam.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).text());
+    if (text !== '# Launch\n\nWe open in January. On the 14th. Sam writes this here.\n\nAsk Lee. That is me. And Lee writes that there.\n') throw new Error(`it says ${JSON.stringify(text)}`);
+    // Undo takes back what one wrote, and nothing of the other.
+    await sam.keyboard.press('ControlOrMeta+z');
+    await line(lee, 'Sam writes this here.').waitFor({ state: 'detached' });
+    await line(lee, 'And Lee writes that there.').waitFor();
+  });
   await step('they hear that it was shared, and that they are mentioned', lee, async () => {
     await sam.locator('.nb-compose [contenteditable=true]').click();
     await sam.keyboard.type('Can you open that day, @le');
@@ -245,6 +264,7 @@ try {
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-shell').waitFor();
   });
+  const note = (name: string) => sam.locator('.nb-bar').getByRole('heading', { name, exact: true }).waitFor();
   /** What the server has in one of Sam's own files. */
   const has = (path: string, words: string) => sam.waitForFunction(async ([ref, find]) => {
     const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
@@ -263,6 +283,14 @@ try {
     await has('/users/sam/notes/Winter storage.md', '# Winter storage\n\nTwelve boats, see [launch](node:');
     await has('/users/sam/notes/Winter storage.md', 'and [Rules for guests](node:');
     await has('/users/sam/notes/Rules for guests.md', '# Rules for guests');
+  });
+  await step('the other one knows about it', sam, async () => {
+    await sam.locator(row('launch')).click();
+    await note('launch');
+    // It is found once the index has read the text.
+    if (!(await sam.locator('.nb-panel').isVisible())) await sam.locator('.nb-bar').getByRole('button', { name: /Comments/ }).click();
+    await sam.getByRole('list', { name: 'Linked from' }).getByRole('link', { name: /Winter storage/ }).click();
+    await note('Winter storage');
   });
   await step('a thought goes on the page of today, twice', sam, async () => {
     const today = await sam.evaluate(() => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((one) => String(one).padStart(2, '0')).join('-'); });
@@ -284,6 +312,31 @@ try {
     await sam.locator(row('On the train')).waitFor();
     await sam.context().setOffline(false);
     await has('/users/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+  });
+  await step('what is typed offline in a page that is closed again arrives by itself', sam, async () => {
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Twelve boats' }).click();
+    await sam.context().setOffline(true);
+    await sam.getByText('No connection.').first().waitFor();
+    await sam.keyboard.press('End');
+    await sam.keyboard.type('. Nobody saw this yet');
+    await sam.locator(row('On the train')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'No signal here.' }).waitFor();
+    // It is still there for whoever looks again without a connection.
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Nobody saw this yet' }).waitFor();
+    await sam.locator(row('On the train')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'No signal here.' }).waitFor();
+    await sam.context().setOffline(false);
+    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet');
+  });
+  await step('what is typed right before leaving arrives too', sam, async () => {
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Twelve boats' }).click();
+    await sam.keyboard.press('End');
+    await sam.keyboard.type(', and gone.');
+    await sam.locator(row('On the train')).click();
+    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet, and gone.');
   });
   await step('without the server it says so, and still shows what was open', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
