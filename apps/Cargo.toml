@@ -2,7 +2,7 @@
 # and needs none of the system libraries it wants on Linux.
 [workspace]
 resolver = "3"
-members = ["desktop", "shell", "shell/build", "shell/phone", "main", "chat", "calendar"]
+members = ["desktop", "shell", "shell/build", "shell/phone", "main", "chat", "calendar", "notes"]
 
 [workspace.package]
 version = "0.0.0"
