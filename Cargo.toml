@@ -1,9 +1,6 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "drivers/*"]
-# This has only screens so far. Whoever adds the Rust part takes the folder out
-# of this list, or it is never built.
-exclude = ["drivers/files"]
 
 [workspace.package]
 version = "0.0.0"
@@ -18,6 +15,8 @@ nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
+nbk-search = { path = "crates/nbk-search" }
+nbk-server = { path = "crates/nbk-server" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-tree = { path = "crates/nbk-tree" }
 async-trait = "0.1.92"
@@ -44,6 +43,9 @@ missing_docs = "warn"
 # from others is compiled quickly, because every worktree has to.
 [profile.dev.package."*"]
 opt-level = 1
+# Tests thousands of random calendars, which takes minutes without.
+[profile.dev.package.nbk-calendar]
+opt-level = 1
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
 [profile.dev.package.sha2]
@@ -53,6 +55,8 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 [profile.dev.package.nbk-driver-test]
+opt-level = 1
+[profile.dev.package.nbk-search]
 opt-level = 1
 
 # It has checks for its own authors that stop on damaged mail. A release build
