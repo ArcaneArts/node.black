@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { at, over, type Row, shown, table } from '../src/numbers.ts';
+import { page } from '../src/page.ts';
 
 const row = (more: Partial<Row>): Row => ({ what: 'Open it', size: '10 files', who: 'Dana', limit: 'press', times: [], ...more });
 
@@ -25,4 +26,12 @@ test('what is too slow says so, and what failed is not left out', () => {
   assert.match(all, /150 ms \| of 1 \| too slow/);
   assert.match(all, /9\.0 ms \| of 1 \| {2}\|/);
   assert.match(all, /failed: no \/ access/);
+});
+
+test('a page has one line for everybody, and says what is too slow', () => {
+  const linux = [row({ times: [10], first: 50 }), row({ who: 'Vera', times: [300] }), row({ what: 'Fifty people: search', who: 'All of them', times: [5] })];
+  const lines = page([linux, [row({ times: [20] })]]).split('\n');
+  assert.equal(lines.length, 4);
+  assert.equal(lines[2], '| Open it | 10 files | 10 ms / 10 ms / 50 ms | **300 ms / 300 ms** |  | 20 ms / 20 ms |  |  |');
+  assert.match(lines[3] ?? '', /Fifty people: search \| 10 files \| 5\.0 ms/);
 });
