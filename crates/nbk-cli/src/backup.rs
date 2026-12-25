@@ -3,9 +3,10 @@
 
 use crate::serve;
 use clap::{Args, Subcommand};
+use nbk_core::{BackupPlace, Failing};
 use nbk_safe::{Backup, Folder, Keeper, News, NoFolders, StillFolders, restore};
 use nbk_store::{Key, Store};
-use nbk_tree::Tree;
+use nbk_tree::{Safekeeping, Tree};
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -467,6 +468,42 @@ impl StillFolders for InUse<'_> {
     }
 }
 
+/// What the tree tells Admins about the backups.
+struct Told(Keeper);
+
+impl Safekeeping for Told {
+    fn backups(&self) -> Result<nbk_core::Backups> {
+        let wishes = self.0.wishes().map_err(wrong)?;
+        let mut status = self.0.status().map_err(wrong)?;
+        let mut troubles = Vec::new();
+        let mut places = Vec::new();
+        for place in wishes.places {
+            let status = status.remove(&place.path).unwrap_or_default();
+            // The same is wrong at every place.
+            troubles.extend(status.troubles.into_iter());
+            let failing = status.failing.map(|(since, why)| Failing { since, why });
+            places.push(BackupPlace {
+                path: place.path.display().to_string(),
+                every: place.every,
+                good: status.good,
+                states: status.states,
+                failing,
+            });
+        }
+        troubles.sort();
+        troubles.dedup();
+        Ok(nbk_core::Backups {
+            key_saved: wishes.key_is_saved,
+            places,
+            troubles,
+        })
+    }
+
+    fn make_one(&self) -> Result<()> {
+        self.0.ask().map_err(wrong)
+    }
+}
+
 /// Makes backups for as long as the server runs, on a thread of its own.
 pub struct Keeping {
     stop: Arc<AtomicBool>,
@@ -478,6 +515,9 @@ impl Keeping {
     pub fn begin(folder: &Path, store: Arc<Store>, tree: Tree) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let (stopped, keeper) = (stop.clone(), Keeper::new(folder));
+        if let Err(e) = tree.is_kept_by(Arc::new(Told(Keeper::new(folder)))) {
+            eprintln!("nbk: backups: {e}");
+        }
         let runtime = tokio::runtime::Handle::current();
         let keep = move || {
             // For the tree, which waits for its turn at a folder.

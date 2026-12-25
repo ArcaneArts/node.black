@@ -67,6 +67,8 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             Top,
             json!({ "servers": ["mail.home.arpa"] }),
         ),
+        ("get_backups", Top, json!({})),
+        ("backup_now", Top, json!({})),
         (
             "set_secret",
             Admin,

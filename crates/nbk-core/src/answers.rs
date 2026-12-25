@@ -245,6 +245,43 @@ answers! {
         pub own: Value,
     }
 
+    /// How the backups of an organization are doing.
+    #[derive(Eq)]
+    struct Backups {
+        /// Whether somebody said that the key is written down somewhere else.
+        /// Without it no backup can be opened.
+        pub key_saved: bool,
+        /// Where backups go.
+        pub places: Vec<BackupPlace>,
+        /// What is damaged in the organization itself, in words. The backups keep it
+        /// as it was before.
+        pub troubles: Vec<String>,
+    }
+
+    /// A place that backups go to.
+    #[derive(Eq)]
+    struct BackupPlace {
+        /// The folder, on the computer that runs the server.
+        pub path: String,
+        /// How many minutes there are between two backups.
+        pub every: u32,
+        /// Everything until then is safe. Null if there is no backup yet.
+        pub good: Option<Time>,
+        /// How many moments the organization can be brought back to.
+        pub states: u64,
+        /// Set if it does not work.
+        pub failing: Option<Failing>,
+    }
+
+    /// Something that does not work any more.
+    #[derive(Eq)]
+    struct Failing {
+        /// Since when.
+        pub since: Time,
+        /// Why, in words.
+        pub why: String,
+    }
+
     /// The contents of a node, or of something in one.
     struct Contents {
         /// A name for it as a file, with the ending.

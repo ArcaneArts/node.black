@@ -161,6 +161,24 @@ fn an_organization_comes_back_on_an_empty_machine() {
     server.write(&key, "after.md", "One more.\n");
     let said = here(nbk().args(["backup", "now"]));
     assert!(said.contains("done,"), "{said}");
+    // The same from the app, for whoever runs the organization.
+    let told = server.ok("/v1/get_backups", &key, &json!({}));
+    let there = &told["places"][0];
+    assert!(
+        there["path"]
+            .as_str()
+            .unwrap()
+            .ends_with("other disk/tidewater"),
+        "{told}"
+    );
+    let known = (
+        &there["states"],
+        &there["failing"],
+        &told["key_saved"],
+        &told["troubles"],
+    );
+    assert_eq!(known, (&json!(2), &Value::Null, &json!(false), &json!([])));
+    assert_eq!(server.ok("/v1/backup_now", &key, &json!({})), json!({}));
     let expected = server.everything(&key);
 
     // Killed while it makes one.

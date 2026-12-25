@@ -39,6 +39,7 @@ impl Tree {
             turns: Default::default(),
             passages: Default::default(),
             index: Default::default(),
+            safe: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -334,6 +335,15 @@ impl Inner {
 
             Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
             Op::AllowServers(it) => Answer::AllowServers(self.allow_servers(me, by, it.servers)?),
+            Op::GetBackups(_) => {
+                let backups = self.safekeeping(me)?.backups();
+                Answer::GetBackups(backups.map_err(Error::broken)?)
+            }
+            Op::BackupNow(_) => {
+                let asked = self.safekeeping(me)?.make_one();
+                asked.map_err(Error::broken)?;
+                Answer::BackupNow(Done {})
+            }
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})

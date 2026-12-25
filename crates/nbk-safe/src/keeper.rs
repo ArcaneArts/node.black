@@ -59,6 +59,9 @@ pub struct Status {
     /// What is wrong with the organization itself, in words.
     #[serde(default)]
     pub troubles: Vec<String>,
+    /// How many states there are.
+    #[serde(default)]
+    pub states: u64,
     /// When old states were last removed.
     pub cleaned: Option<i64>,
     /// How many bytes the last try wrote.
@@ -291,6 +294,7 @@ impl Keeper {
             status.troubles.extend(wrong);
             status.cleaned = Some(now());
         }
+        status.states = backup.states()?.len() as u64;
         Ok(())
     }
 
