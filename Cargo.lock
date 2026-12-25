@@ -2079,6 +2079,7 @@ dependencies = [
  "nbk-mail",
  "nbk-server",
  "nbk-store",
+ "nbk-table",
  "nbk-tree",
  "nbk-users",
  "rustix",
@@ -2313,6 +2314,21 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "nbk-table"
+version = "0.0.0"
+dependencies = [
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
