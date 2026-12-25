@@ -1,3 +1,85 @@
 # The tree and the first day
 
-Not written yet. Its steps will be `TREE-1` and up.
+Done step by step on the demo by whoever built it. Everybody's password is `low tide at six`. Sign in as Dana unless a step says otherwise. ⌘ is Ctrl on Windows and Linux.
+
+Most steps end in a message at the bottom right with **Undo** in it. Press it, and the demo is as before.
+
+## Coming in
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-1 | Before signing in, open the address with `/at/workshop/safety.md` at its end. Type `jo` and a wrong password | "The name or the password is wrong". Nothing says which of the two |
+| TREE-2 | Now the right password | You are in, and on that page, not at the top |
+| TREE-3 | Sign out: press your name at the left, then "Sign out" at the right. Sign in as Dana | The top, called Tidewater, with folders like "launch" and "workshop" |
+
+## Moving around
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-4 | Double-click "booking", then go back with the browser | The folder opens at once, and then the top is there again |
+| TREE-5 | Press "workshop" once | Beside the list: the largest things in it, how many there are, who can open it, and what happened there lately |
+| TREE-6 | Press "launch" once, then the right arrow, then the left arrow | It opens in place, under itself, and closes again |
+| TREE-7 | Press `/`, type `workshop/hulls`, press Enter | You are in "hulls" |
+| TREE-8 | Press ⌘K, type `steam box`, press Enter | `steam box.yaml` opens, although you never said where it is |
+| TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
+| TREE-10 | In "workshop", press the word "Changed" above the list | The latest change is on top |
+| TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
+
+## Adding and naming
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-12 | In "launch", press Add, then Folder. Type `spring fair`, press Enter | The folder is there, in its place in the list |
+| TREE-13 | Press Add, then Folder, then Escape | Nothing was made |
+| TREE-14 | Drag two files from your computer onto the row "spring fair" | They are in it |
+| TREE-15 | Open "spring fair" and drop one of the two into the window again | It gets a number, such as `stand 2.txt`. Nothing is written over |
+| TREE-16 | Press a file once, press F2, type another name, press Enter. Press Undo | The new name, then the old one |
+| TREE-17 | Rename a file to the name of the one beside it | "There is something called stand.txt here already", and both are as before |
+
+## Moving and throwing away
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-18 | In "launch", right-click `shot list.md`, press Move, open "photos" there, press "Move here". Press Undo | "shot list.md is now in photos", and then it is back |
+| TREE-19 | Drag `press note.md` onto "spring fair". Press Undo | It goes in, and comes back |
+| TREE-20 | Right-click `poster.svg`, press "Move to trash". Press Undo | It goes, and comes back |
+| TREE-21 | Press `press note.md`, hold ⌘ and press `shot list.md`, press Backspace. Press Undo once | Both go, and both come back |
+| TREE-22 | Right-click `price list.csv`, press Download | The file is with your other downloads |
+| TREE-23 | Right-click `website text.md`, press "Copy link". Open the link as Jo, in another browser | "Link copied. It keeps working if this is moved or renamed." Jo is on that page |
+
+## Older versions
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-24 | Open `launch brief.md` and pull the handle at the bottom to the left | The page as it was then, with who changed it and when |
+| TREE-25 | Press "Back to now" | Today's page |
+| TREE-26 | Pull it back again and press "Bring this back". Press Undo | The old page is the newest version, and nothing in between is lost. Undo takes it out again |
+
+## Others, and no connection
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-27 | Open "launch" as Dana and as Jo, side by side. Rename "spring fair" as Dana | Jo sees the new name before you can look over. Jo's face is at the top of Dana's window |
+| TREE-28 | As Jo, open "booking" | There is no Add. In the menu of a file, Rename, Move and "Move to trash" are dimmed and say "Needs Write" |
+| TREE-29 | As Dana, turn off the network in the tools of your browser. Rename a folder | "No connection", with when it looked like this, and "One change goes out when you are back" |
+| TREE-30 | Turn the network on again | The line goes away, and the new name is on the server. Load the page again to be sure |
+
+## On a phone
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-31 | Open "workshop" in a window as narrow as a phone. Press `cutting list.csv`, then the arrow at the top left | The file, and then the folder again. The five places are at the bottom |
+| TREE-32 | Press the three dots of a row | The same menu as with the right button of the mouse, with larger lines |
+
+## What does not work yet
+
+- A folder cannot be downloaded as a whole. Its files can, one by one.
+- What was thrown away comes back with Undo, for as long as the message is there. After that it is still in the trash, and there is no page yet that shows the trash.
+- Bringing back an old version of something that is not text sends it to you and back. For a file of many gigabytes that takes a while.
+
+## Never tested
+
+- Safari and Firefox. Every step was done in Chromium.
+- TREE-14 and TREE-15 with a real file manager. The files were dropped by a program, in the same way a browser gets them.
+- TREE-29 by pulling a real cable. The browser was told that it is offline.
+- TREE-31 and TREE-32 on a real phone. It was a browser that says it is one. [The phone apps](phones.md) have their own steps.
