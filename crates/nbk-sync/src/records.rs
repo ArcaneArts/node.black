@@ -180,15 +180,25 @@ fn keep_edited(
 /// The server took changes, and had them at a revision. They count as what it has
 /// until it says so itself. If we heard of that revision before this answer came,
 /// it did, and somebody may have changed the same thing since.
-pub(crate) fn sent(tx: &Tx<'_>, node: &NodeId, changes: &[Change], rev: Rev) -> Result<()> {
+///
+/// What it kept was not removed, because somebody else had edited it.
+pub(crate) fn sent(
+    tx: &Tx<'_>,
+    node: &NodeId,
+    changes: &[Change],
+    met: &nbk_core::Merged,
+) -> Result<()> {
     let have = nodes::find(tx, node)?.and_then(|node| node.have);
-    let heard = have.is_some_and(|have| have >= rev);
+    let heard = have.is_some_and(|have| have >= met.rev);
     for change in changes {
         let Some((kind, id)) = record_of(change) else {
             continue;
         };
         let mut told = load(tx, node, kind, id)?.told;
-        if !heard || broken!("takes a late answer for the newest") {
+        let kept = met
+            .kept
+            .contains(&nbk_core::Ref::record(node.clone(), kind, id));
+        if !kept && (!heard || broken!("takes a late answer for the newest")) {
             apply(&mut told, change);
         }
         settle(tx, node, kind, id, told)?;
