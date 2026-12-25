@@ -6,7 +6,7 @@ import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Di
 import { Headphones, LogIn, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useOfflineStrip } from '../node-screen.tsx';
-import { go, replace, toPath, toRef } from '../route.ts';
+import { go, replace, toPath, toRef, useRoute } from '../route.ts';
 import { useAddress, useKinds } from '../setup.tsx';
 import { type Calling, callingOf, type Going, type State } from './calling.ts';
 import { canShare, cannotCall, chosen, type Device, devices, type Known } from './media.ts';
@@ -138,7 +138,9 @@ export function DuringCall() {
   const live = useNews(now);
   const leave = { label: 'Leave the call', does: () => calling.leave() };
   const { now: clock } = useClock();
-  if (state.is === 'none') return null;
+  const route = useRoute();
+  // Its page has the same buttons, large.
+  if (state.is === 'none' || (now && route.is === 'page' && `/${route.page}` === CALL)) return null;
   if (!now) return <CallBar name={name} to={toRef(state.ref)} started={clock()} callers={[]} live={{ tone: 'moving', text: 'Waiting for the microphone' }} acts={[]} leave={leave} />;
   return <CallBar name={name} to={CALL} started={now.started} callers={callers} live={live} acts={all} leave={leave} />;
 }
