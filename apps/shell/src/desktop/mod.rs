@@ -1,6 +1,8 @@
 //! What only a computer has: the tray, folders on the disk, notices, and windows that come and go
 //! while the app keeps running.
 //!
+//! An app for one job has a window and nothing else of this. The main app syncs and tells for all.
+//!
 //! What it decides is in `nbk-desktop`, which has no windows and can be tested. This asks the
 //! system and draws.
 
@@ -11,7 +13,7 @@ mod finder;
 mod notices;
 mod tray;
 
-use crate::{line, links};
+use crate::{is_main, line, links};
 use nbk_desktop::{Opens, Show};
 use std::path::Path;
 use tauri::{App, AppHandle, Builder, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, Wry};
@@ -55,13 +57,15 @@ pub(crate) fn before(app: &mut App) {
 /// Puts the app in the tray and opens its window.
 pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
     let handle = app.handle().clone();
-    // The page of the tray asks the desk, and the desk draws in the tray.
-    let watch = desk::begin(&handle)?;
-    tray::begin(&handle)?;
-    notices::begin(&handle);
-    #[cfg(target_os = "macos")]
-    finder::begin(&handle);
-    watch();
+    if is_main(&handle) {
+        // The page of the tray asks the desk, and the desk draws in the tray.
+        let watch = desk::begin(&handle)?;
+        tray::begin(&handle)?;
+        notices::begin(&handle);
+        #[cfg(target_os = "macos")]
+        finder::begin(&handle);
+        watch();
+    }
     if is_quiet() {
         return Ok(());
     }
@@ -177,10 +181,11 @@ fn pressed(app: &AppHandle, opens: &Opens) {
 pub(crate) fn on(app: &AppHandle, event: &RunEvent) {
     match event {
         // The last window closed. Syncing goes on, and the tray is how to come back or quit.
-        // A code means that someone chose to quit.
+        // A code means that someone chose to quit. An app for one job has no tray, so it ends with
+        // its window, except on a Mac, where apps stay in the Dock.
         RunEvent::ExitRequested {
             api, code: None, ..
-        } => api.prevent_exit(),
+        } if is_main(app) || cfg!(target_os = "macos") => api.prevent_exit(),
         // With no window there is nothing to switch to, so it leaves the Dock as well. The window
         // of the tray is always there and does not count.
         #[cfg(target_os = "macos")]
@@ -188,7 +193,7 @@ pub(crate) fn on(app: &AppHandle, event: &RunEvent) {
             label,
             event: tauri::WindowEvent::Destroyed,
             ..
-        } if label == "main" => {
+        } if label == "main" && is_main(app) => {
             let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
         }
         #[cfg(target_os = "macos")]

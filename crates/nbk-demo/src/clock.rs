@@ -39,6 +39,10 @@ impl Clock {
         self.0.store(to, Ordering::SeqCst);
     }
 
+    pub(crate) fn set_real(&self) {
+        self.set(REAL);
+    }
+
     /// Back to the real time once this is dropped, however the filling ended.
     pub(crate) fn borrow(&self) -> Borrowed<'_> {
         Borrowed(self)

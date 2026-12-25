@@ -1,12 +1,13 @@
 //! What happened, and who looked.
 
+use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::{Me, Rights};
 use crate::place::Place;
 use crate::{Inner, limit, stored};
 use nbk_core::{
     CaughtUp, Error, Event, Happened, Label, Level, NodeId, Opened, Page, Part, Result, Rev, Said,
-    Settings, Size, Time, Usage, What, op,
+    Settings, Size, Time, Usage, What, Who, op,
 };
 use nbk_driver::{Fields, Holds, Value};
 use nbk_store::{Changed, Entry, Line, Logged, Opening};
@@ -237,7 +238,16 @@ impl Inner {
     }
 
     /// Everything that was changed in one node, or in one record of it.
-    pub fn history(&self, me: &Me, at: &Found, ask: &op::History) -> Result<Page<Happened>> {
+    pub fn history(
+        &self,
+        me: &Me,
+        at: &Found,
+        ask: &op::History,
+        work: &Work,
+    ) -> Result<Page<Happened>> {
+        if let Some(Part::Path(path)) = &at.part {
+            return self.past_of(me, at, path, ask, work);
+        }
         let limit = limit(ask.limit);
         let wrong = |_| Error::bad_input("after", "is not from this list");
         let after = ask.after.as_deref().map(str::parse::<i64>);
@@ -245,8 +255,7 @@ impl Inner {
         let node = at.entry.id.as_str();
         // Only the changes that touched this record, if it is about one.
         let only = match &at.part {
-            None => None,
-            Some(Part::Path(_)) => return crate::not_yet("the history of what a driver lists"),
+            None | Some(Part::Path(_)) => None,
             Some(Part::Record { kind, id }) => {
                 let eyes = self.eyes(me, at)?;
                 let was = self.history_of(at, &eyes, kind, id)?;
@@ -293,6 +302,58 @@ impl Inner {
         }
     }
 
+    /// What happened to something that a driver lists, as the driver tells it.
+    fn past_of(
+        &self,
+        me: &Me,
+        at: &Found,
+        path: &str,
+        ask: &op::History,
+        work: &Work,
+    ) -> Result<Page<Happened>> {
+        let limit = limit(ask.limit);
+        let known = self.drivers.get(&at.entry.kind)?;
+        let cx = self.cx(me, at)?;
+        let past = known.driver.past(&cx, path, ask.after.as_deref(), limit);
+        let mut past = work.ask(self.patience, &known.kind.name, past)?;
+        past.truncate(limit);
+        let full = past.len() == limit;
+        let next = past.last().filter(|_| full).map(|last| last.id.clone());
+        let name = path.rsplit('/').next().unwrap_or(path);
+        let everybody = self.everybody();
+        let items = past.into_iter().map(|past| {
+            let user = past.who.user.and_then(|id| id.parse().ok());
+            let user = user.and_then(|id| everybody.all.get(&id));
+            // The words are a value, because there may be braces in them.
+            let values = [("id", past.id), ("text", past.text)];
+            let values = values.map(|(id, value)| (id.to_owned(), Value::from(value)));
+            Happened {
+                change: None,
+                r#ref: at.at(),
+                name: name.to_owned(),
+                who: Who {
+                    name: user.is_none().then_some(past.who.name),
+                    user: user.map(|user| user.name()),
+                    through: None,
+                    really: None,
+                },
+                at: past.at,
+                what: What::Contents,
+                rev: None,
+                said: vec![Said {
+                    id: "past".into(),
+                    text: "{text}".into(),
+                    values: values.into_iter().collect(),
+                    holds: BTreeMap::new(),
+                    who: None,
+                }],
+                can_undo: false,
+            }
+        });
+        let items = items.collect();
+        Ok(Page { items, next })
+    }
+
     /// Whether a change is any business of somebody who can open the node.
     pub fn concerns(&self, me: &Me, changed: &Changed) -> bool {
         let mine = |user: &String| user == me.id().as_str();
@@ -326,8 +387,13 @@ impl Inner {
                     let who = it.who.user.as_ref().map(|user| user.id.as_str());
                     same(it) && who == logged.by.user.as_deref()
                 };
-                let own = page.items.iter().position(theirs);
-                let found = own.or_else(|| page.items.iter().position(same));
+                // A driver talks about what is in the node. A password that was
+                // kept in the same step is another change, with no words.
+                let ours = logged.line.id.starts_with('_');
+                let about = |it: &Happened| theirs(it) && (ours || it.what != What::Settings);
+                let find = |fits: &dyn Fn(&Happened) -> bool| page.items.iter().position(fits);
+                let own = find(&about).or_else(|| find(&theirs));
+                let found = own.or_else(|| find(&same));
                 if let Some(found) = found {
                     page.items[found].said.push(Said {
                         who: own.is_none().then(|| self.who(&logged.by)),

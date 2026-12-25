@@ -3,11 +3,12 @@
 import { type AppScreen, go, replace, toApp, useLinks, useOfflineStrip } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
-import { Mail, Pencil, Settings } from 'lucide-react';
+import { Mail, Pencil, Plus, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { talkActs } from './acts.ts';
 import { answerHere } from './answer.ts';
 import { askFolder, askLabels, askPerson, askTurn, askWhen } from './ask.tsx';
+import { askConnect } from './connect.tsx';
 import { sort } from './do.ts';
 import { Letters } from './letters.tsx';
 import { type Folder, folderOf, type Letter, letterOf, namesOf, type Out, outOf, type Talk, talkOf } from './model.ts';
@@ -145,7 +146,7 @@ export default function MailApp({ at, open }: AppScreen) {
 
   if (finding && nodes.length === 0) return <Screen title="Mail" strip={offline}><Loading /></Screen>;
   if (error && nodes.length === 0) return <Screen title="Mail" strip={offline}><NotHere name="Mail" /></Screen>;
-  if (inboxes.length === 0) return <Screen title="Mail" strip={offline}><Nothing title="No inbox yet" icon={Mail}>Make one in any folder with Add, and connect an address to it. One that somebody shares with you shows up here too.</Nothing></Screen>;
+  if (inboxes.length === 0) return <Screen title="Mail" strip={offline}><Nothing title="No inbox yet" icon={Mail} act={{ label: 'Connect an inbox', icon: Plus, does: () => askConnect({ client }) }}>Bring an address you have. One that somebody shares with you shows up here too.</Nothing></Screen>;
   if (place.view === 'settings') return <MailSettings inboxes={scope} back={address('inbox')} strip={offline} />;
 
   const unread = talks.filter((one) => one.unread > 0).length;

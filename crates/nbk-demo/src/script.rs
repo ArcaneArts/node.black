@@ -425,6 +425,17 @@ impl Stage {
         Ok(text)
     }
 
+    /// One record in a node, by the path the node was made at.
+    pub async fn record(&self, who: &str, path: &str, kind: &str, id: &str) -> Did<Value> {
+        let none = || broken(format!("nothing was made at {path}"));
+        let node = self.refs.get(path).ok_or_else(none)?;
+        let one = json!({ "ref": format!("{node}#{kind}/{id}") });
+        let request = Request::from(Op::parse("get_record", one)?);
+        let answer = self.tree.run(self.caller(who)?, request).await?;
+        let answer = serde_json::to_value(answer).map_err(|e| broken(e.to_string()))?;
+        Ok(answer["record"].clone())
+    }
+
     async fn ask<A: Ask + Send>(&self, who: &str, ask: A) -> Did<A::Answer> {
         nbk_core::ask(&self.tree, self.caller(who)?, ask).await
     }
