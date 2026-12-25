@@ -2,8 +2,8 @@
 //! version of who can open what is in here as well.
 
 use crate::source::*;
-use crate::{Ask, Found, Index, Progress, hold};
-use nbk_core::{Error, Level, NodeId, Page, Part, Result, Share, Time, UserId};
+use crate::{Ask, Index, Progress, Results, hold};
+use nbk_core::{Error, Level, NodeId, Part, Result, Share, Time, UserId};
 use nbk_driver::{Fields, Piece, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
@@ -268,7 +268,7 @@ impl World {
         }
     }
 
-    pub fn page(&self, index: &Index, user: &str, ask: &Ask) -> Page<Found> {
+    pub fn page(&self, index: &Index, user: &str, ask: &Ask) -> Results {
         index.search(self, &self.viewer(user), ask).unwrap()
     }
 

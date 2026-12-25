@@ -5,6 +5,7 @@ use nbk_formats::kind::{self, Kind};
 use nbk_formats::markdown::{self, Found};
 use nbk_formats::media::{self, Media};
 use nbk_formats::photo::{self, Photo, Small};
+use nbk_formats::table::{self, Grid};
 use nbk_formats::{Apart, Result, Source};
 use std::io::Cursor;
 
@@ -55,6 +56,18 @@ impl Reader {
         match self {
             Self::Here => photo::thumbnail(Cursor::new(file), side),
             Self::Apart(apart) => apart.thumbnail(file, side).await,
+        }
+    }
+    pub async fn grid(
+        &self,
+        file: Vec<u8>,
+        sheet: usize,
+        from: usize,
+        most: usize,
+    ) -> Result<Grid> {
+        match self {
+            Self::Here => table::grid(Source::from(file), sheet, from, most),
+            Self::Apart(apart) => apart.grid(file, sheet, from, most).await,
         }
     }
     pub async fn archive(&self, file: Vec<u8>) -> Result<Listing> {

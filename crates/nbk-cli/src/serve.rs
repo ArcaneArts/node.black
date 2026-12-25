@@ -200,6 +200,7 @@ impl House {
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
+                texts: folder.join("texts"),
                 web,
             },
         })

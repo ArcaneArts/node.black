@@ -88,7 +88,15 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
 
 - **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
-- **Transfer.** When you remove someone, choose who gets their things. Their folder moves into the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+
+**Removing somebody** happens in one step, and the preview says what will:
+
+- "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
+- The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
+- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
@@ -196,7 +204,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - There is one error list across all doors.
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
-MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
+MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
 ### Over HTTP
 
@@ -230,6 +238,8 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - A connection that was cut off closes at once.
 - A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
+**One text for several people** is a connection of its own, `GET /v1/text?ref=…`. What is said on it belongs to the editor and is described under [Documents](#documents). The server only finds out who is there and what they may do, and keeps finding out while the connection is open. Whoever reads, changes or comments on the file in another way gets everything that was typed up to then, because it is saved first.
+
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
 1. What a file is depends on its ending and a fixed list. Anything unknown is a download, and no file is ever sent as a script or a style sheet.
@@ -237,6 +247,23 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 3. The app's own pages only run scripts from the server, and no file counts as one.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### Over MCP
+
+[`crates/nbk-server/src/mcp`](../crates/nbk-server/src/mcp/mod.rs) follows the [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28), where every message stands alone. Programs that begin with `initialize`, as before, are answered too.
+
+An AI gets ten tools, whatever drivers there are:
+
+| Tool | Does |
+| --- | --- |
+| `node_list`, `node_search`, `node_read` | Looks around. Long text comes in pieces, and small pictures as pictures |
+| `node_write`, `node_edit`, `node_create` | Changes files. `node_edit` replaces a part of a text and leaves the rest alone |
+| `node_describe`, `node_query`, `node_call` | Finds out what a kind of node holds and can do, and does it |
+| `node_do` | Every other operation there is, by name. Without input it says what one takes |
+
+- **An answer is made to be read.** It leaves out what is empty and what only a program can use, and says who did something as "Sam, through Claude". Times are written as `2026-12-24T08:00:00Z`, and an AI can send them like that.
+- **An error says what to do next.** A name that is taken comes with the way to get a free one, and a folder that is closed with "go on without it". Whoever can open that folder for it hears about it once.
+- **A key works at its own address only.** The one of an avatar is refused at `/mcp` and at the address of any other. A browser's cookie counts at none of them.
 
 ## Access
 
@@ -323,6 +350,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
+- A runner never saves over what somebody changed while it ran. It is asked again.
+- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments
@@ -637,6 +666,10 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
 
+**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
+
+What a device holds is in a folder that only its owner can open.
+
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
@@ -775,6 +808,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
@@ -821,7 +855,9 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
-- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
+- **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
+- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those.
+- **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.
 

@@ -1,7 +1,7 @@
 //! OpenDocument files, `.odt`, `.ods` and `.odp`, from LibreOffice and others.
 
-use super::Package;
 use super::xml::{Piece, Tag, Xml};
+use super::{Package, Places};
 use crate::doc::{Block, Document, Span, Table, is_blank, push};
 use crate::html;
 use crate::source::ReadSeek;
@@ -39,6 +39,7 @@ struct Reading {
     numbered: HashMap<String, bool>,
     out: Document,
     cells: usize,
+    places: Places,
 }
 
 /// A list we are inside of.
@@ -49,7 +50,7 @@ struct List {
     fresh: bool,
 }
 
-pub(super) fn read<R: ReadSeek>(package: &mut Package<R>) -> Result<Document> {
+pub(super) fn read<R: ReadSeek>(package: &mut Package<R>, places: Places) -> Result<Document> {
     let missing = || Error::damaged("its main part is missing");
     let text = package.part("content.xml")?.ok_or_else(missing)?;
     let shared = package.part("styles.xml")?.unwrap_or_default();
@@ -58,6 +59,7 @@ pub(super) fn read<R: ReadSeek>(package: &mut Package<R>) -> Result<Document> {
         numbered: HashMap::new(),
         out: Document::default(),
         cells: 0,
+        places,
     };
     reading.styles(&shared)?;
     reading.styles(&text)?;
@@ -337,6 +339,12 @@ impl Reading {
     fn table(&mut self, xml: &mut Xml<'_>, sheet: bool) -> Result<Table> {
         let mut table = Table::default();
         let (mut row, mut again, mut in_head) = (Vec::new(), 1, false);
+        // Empty rows only count if something follows them.
+        let mut gap = 0_i64;
+        let most_empty = match self.places {
+            Places::Kept => ROWS as i64,
+            Places::Free => 3,
+        };
         while let Some(piece) = xml.next()? {
             match piece {
                 Piece::Start(tag) => match tag.name.as_str() {
@@ -362,16 +370,22 @@ impl Reading {
                         while row.last().is_some_and(Vec::is_empty) {
                             row.pop();
                         }
-                        let most = if row.is_empty() { 3 } else { ROWS as i64 };
-                        for _ in 0..again.min(most) {
+                        table.head |= in_head;
+                        if row.is_empty() {
+                            gap = gap.saturating_add(again).min(most_empty);
+                            continue;
+                        }
+                        let empty = std::iter::repeat_n(&[][..], gap as usize);
+                        let full = std::iter::repeat_n(&row[..], again.min(ROWS as i64) as usize);
+                        gap = 0;
+                        for row in empty.chain(full) {
                             if table.rows.len() >= ROWS || self.cells >= CELLS {
                                 self.out.cut = true;
                                 break;
                             }
-                            self.cells += row.len();
-                            table.rows.push(row.clone());
+                            self.cells += row.len().max(1);
+                            table.rows.push(row.to_vec());
                         }
-                        table.head |= in_head;
                     }
                     "table-header-rows" => in_head = false,
                     "table" => break,
