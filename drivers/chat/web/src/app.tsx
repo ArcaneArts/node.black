@@ -9,9 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { askChannel, askWhom } from './begin.tsx';
 import Channel from './channel.tsx';
 import * as doing from './doing.ts';
-import { plain } from './lines.tsx';
 import { inFull, isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
-import { LAST, readSaid } from './model.ts';
+import { inShort, LAST, readSaid } from './model.ts';
 
 const HOME = { to: toApp('chat'), name: 'Chat' };
 const toTalk = (ref: string, message?: string): string => toApp('chat', message ? `${nodeOf(ref)}/${message}` : nodeOf(ref));
@@ -110,10 +109,10 @@ export default function ChatApp({ at, open }: AppScreen) {
   const draw = useCallback(({ talk: one, under }: Listed): Thing => {
     const [record] = lasts[heard.indexOf(one.node.ref)]?.data?.items ?? [];
     const said = record && readSaid(record);
-    const words = said && (said.gone ? 'Deleted a message' : plain(said.text));
+    const words = said && (said.gone ? 'Deleted a message' : inShort(said));
     return {
       id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
-      note: said ? `${said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
+      note: said ? `${said.brought ? `${said.brought.name}: ` : said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
   }, [lead, lasts, heard, me, nameOf, ago]);
   const rows = useRowActs(talks);

@@ -2484,6 +2484,7 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "futures-util",
  "nbk-calendar",
  "nbk-chat",
  "nbk-core",
@@ -2493,6 +2494,7 @@ dependencies = [
  "nbk-formats",
  "nbk-import",
  "nbk-mail",
+ "nbk-notes",
  "nbk-remote",
  "nbk-repository",
  "nbk-search",
@@ -2508,6 +2510,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "ureq",
  "url",
 ]
@@ -2697,6 +2700,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-notes"
+version = "0.0.0"
+dependencies = [
+ "nbk-driver",
+ "nbk-driver-test",
+ "pulldown-cmark",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-remote"
 version = "0.0.0"
 dependencies = [
@@ -2854,6 +2868,7 @@ dependencies = [
  "nbk-example-note",
  "nbk-search",
  "nbk-store",
+ "nbk-sync",
  "serde",
  "serde_json",
  "sha2",
@@ -4162,7 +4177,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32497e9a4c7b38532efcdebeef879707aa9f794296a4f0244f6f69e9bc8574bd"
 dependencies = [
  "fastrand",
- "getrandom 0.3.4",
+ "getrandom 0.4.4",
  "once_cell",
  "rustix",
  "windows-sys 0.61.2",
