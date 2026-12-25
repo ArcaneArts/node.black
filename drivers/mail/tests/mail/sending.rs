@@ -137,6 +137,42 @@ async fn later_means_later() {
     assert_eq!(case.server.received().len(), 1);
 }
 
+/// An automation answers a letter, and at the other end a machine answers that. It
+/// must not go on without anybody.
+#[tokio::test]
+async fn what_nobody_wrote_waits_until_somebody_sends_it() {
+    let case = Case::connected(Abilities::default()).await;
+    let cx = case.rig.cx_for(Caller {
+        user: Some("sam".into()),
+        through: Some("Mail to bugs".into()),
+        ai: true,
+        by_itself: true,
+        level: Level::Write,
+        ..Caller::nobody()
+    });
+    let act = async |action: &str, on: Option<Record>, input: Value| {
+        let call = Call {
+            action: action.into(),
+            on,
+            input: input.as_object().cloned().unwrap_or_default(),
+            ..Call::default()
+        };
+        let done = crate::driver().act(&cx, &call).await?;
+        case.rig.save_for_test(&cx, done).await
+    };
+    let letter = json!({ "to": [DANA], "subject": "Hi", "text": "x" });
+    act("send", None, letter).await.unwrap();
+    pass(&case, 3 * 24 * 3600 * SECOND).await;
+    assert_eq!(case.server.received().len(), 0);
+    let told = "Mail to bugs wrote Hi to dana. It waits until somebody sends it";
+    assert_eq!(case.rig.notices(), [(To::Everyone, told.to_owned())]);
+    let out = case.rig.records("outgoing").remove(0);
+    assert!(act("retry", Some(out.clone()), Value::Null).await.is_err());
+    case.act("retry", &out.id, Value::Null).await;
+    pass(&case, 60 * SECOND).await;
+    assert_eq!(case.server.received().len(), 1);
+}
+
 #[tokio::test]
 async fn mail_from_an_ai_waits() {
     let case = Case::connected(Abilities::default()).await;

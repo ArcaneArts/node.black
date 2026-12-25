@@ -559,6 +559,9 @@ impl Host for Looks {
         not_here("saving")
     }
     async fn contents(&self, node: &str) -> Answered<Option<Body>> {
+        if self.eyes.is_far_away() {
+            return Ok(None);
+        }
         self.eyes.contents(node).await
     }
     async fn contents_from(&self, node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {

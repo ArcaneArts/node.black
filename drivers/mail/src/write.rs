@@ -214,6 +214,10 @@ pub(crate) fn edit(work: &mut Work<'_>, it: &Record) -> Result<()> {
 /// Tries again with something that did not go out, or perhaps did.
 pub(crate) fn retry(work: &mut Work<'_>, it: &Record) -> Result<()> {
     still_here(it)?;
+    if work.cx.caller.by_itself {
+        let why = "somebody has to look at it first, and send it";
+        return Err(Error::bad_input("on", why));
+    }
     let mut it = it.clone();
     // An AI has to wait here too, or this would be the way around it.
     let wait = if work.cx.caller.ai { 60_000 } else { 0 };

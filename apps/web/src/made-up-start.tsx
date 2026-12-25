@@ -14,6 +14,7 @@
 // Never part of what a server sends.
 
 import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
+import { withAutomations } from '@node-black/automation-web/stand-in';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
@@ -34,7 +35,7 @@ const filled = (world: World): World => {
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(withForms(noted, { now: THEN }), { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own') }));
-  const all = withCalendars(withDomains(THEN)(others), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const all = withCalendars(withAutomations(withDomains(THEN)(others), { now: THEN }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   const told: World['notices'] = [
     { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },
     { to: 'sam', what: 'commented', on: 'launch', about: '#event/call', who: 'dana', at: THEN - 90_000, said: 'commented on Launch call' },

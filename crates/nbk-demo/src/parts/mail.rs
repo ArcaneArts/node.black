@@ -105,6 +105,7 @@ pub fn write(s: &mut Script, (imap, smtp): (u16, u16)) {
     // One address, and several who look after it.
     s.share(s.at(-57, 9, 40), "dana", SUPPORT, "jo", Admin);
     s.share(s.at(-20, 9, 57), "jo", SUPPORT, "claude", Write);
+    super::automation::letters(s);
 }
 
 /// The boat has an address on its own domain. Nothing may leave this computer, so

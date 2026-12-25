@@ -335,14 +335,22 @@ impl Inner {
             return nothing();
         }
         let size = told.bytes.unwrap_or_default();
+        let mark = nodes::mark_of(told).cloned();
         let storing = self.storing.read();
-        if !self.cache.has(&hash) && !self.download(node, &it.name, &hash, size)? {
+        let arrived = match self.cache.has(&hash) {
+            true => Some(hash.clone()),
+            false => self.download(node, &it.name, &hash, mark.as_deref(), size)?,
+        };
+        let Some(hash) = arrived else {
             // It is something else by now. Looking may ask for that at once.
             nothing()?;
             return self.check(node).map(|_| ());
-        }
+        };
         passed!("contents arrived");
         self.note(|tx| {
+            if let Some(mark) = &mark {
+                nodes::is_behind(tx, node, mark, &hash)?;
+            }
             self.keep_contents(tx, &hash, size)?;
             tx.touch(node);
             done(tx, "fetch", node)
@@ -351,9 +359,19 @@ impl Inner {
         self.make_room()
     }
 
-    /// Brings contents to this device. `false` if the node has others now.
-    fn download(&self, node: &NodeId, name: &str, hash: &str, size: u64) -> Result<bool> {
-        let path = self.cache.coming(hash);
+    /// Brings contents to this device, and gives their hash. `None` if the node has
+    /// others now. With a mark, the server does not know the hash, and there is
+    /// nothing to compare it with the first time.
+    fn download(
+        &self,
+        node: &NodeId,
+        name: &str,
+        hash: &str,
+        mark: Option<&str>,
+        size: u64,
+    ) -> Result<Option<String>> {
+        let called = mark.unwrap_or(hash);
+        let path = self.cache.coming(called);
         let about = |e: std::io::Error| Error::io(&path, &e);
         let mut file = File::options()
             .read(true)
@@ -393,11 +411,12 @@ impl Inner {
             };
             let (contents, mut bytes) = match self.server.open(read) {
                 Ok(open) => open,
-                Err(e) if is_closed(&Error::Server(e.clone())) => return Ok(false),
+                Err(e) if is_closed(&Error::Server(e.clone())) => return Ok(None),
+                Err(nbk_core::Error::Conflict { .. }) => return Ok(None),
                 Err(e) => return Err(e.into()),
             };
-            if contents.blob.is_none_or(|blob| blob.id != *hash) {
-                return Ok(false);
+            if contents.blob.is_none_or(|blob| blob.id != called) {
+                return Ok(None);
             }
             loop {
                 let read = match bytes.read(&mut part) {
@@ -420,7 +439,8 @@ impl Inner {
                 }
             }
         }
-        let whole = have == size && cache::text(&hasher.finalize()) == *hash;
+        let found = cache::text(&hasher.finalize());
+        let whole = have == size && (found == hash || mark == Some(hash));
         if !whole && !broken!("takes half of the contents for all of them") {
             if have < size {
                 let what = "the server".to_owned();
@@ -433,8 +453,8 @@ impl Inner {
         }
         cache::flush(&file, &path)?;
         drop(file);
-        self.cache.keep(&path, hash)?;
-        Ok(true)
+        self.cache.keep(&path, &found)?;
+        Ok(Some(found))
     }
 }
 

@@ -4,6 +4,7 @@
 use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known as Kinds, OWNER};
+use crate::errands::Asker;
 use crate::find::Found;
 use crate::outside::{Mine, Owned};
 use crate::own::Typed;
@@ -69,7 +70,7 @@ pub(crate) struct Eyes {
 type Answered<T> = nbk_driver::Result<T>;
 
 /// An error from the core, for a driver that asked for something.
-fn for_driver(e: nbk_core::Error) -> Error {
+pub(crate) fn for_driver(e: nbk_core::Error) -> Error {
     use nbk_core::Error as Core;
     match e {
         Core::NotFound { what } => Error::NotFound { what },
@@ -200,6 +201,19 @@ impl Eyes {
         }
         let secret = secret.clone();
         self.tree.first_server(&self.node, name, secret, host)
+    }
+
+    /// Whether the contents are on another server, and not to be read there only to
+    /// find words in them.
+    pub fn is_far_away(&self) -> bool {
+        let Ok(node) = stored::id(&self.node) else {
+            return false;
+        };
+        let contents = self.tree.storage.contents(&self.node);
+        let Ok(Some(blob)) = contents.map(|seen| seen.it) else {
+            return false;
+        };
+        self.tree.is_only_there(&node, &blob.id) && !self.tree.is_searched_there(&node, blob.bytes)
     }
 
     pub fn was_at_folder(&self) -> bool {
@@ -567,8 +581,11 @@ impl Host for Eyes {
         }
         let found = self.tree.storage.contents(&self.node);
         let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?;
-        let body = found.it.map(|blob| self.body(&blob.id, Some(blob.bytes)));
-        body.transpose().map_err(for_driver)
+        let Some(blob) = found.it else {
+            return Ok(None);
+        };
+        let node = stored::id(&self.node).map_err(for_driver)?;
+        self.tree.body_of(&node, &blob, 0).await.map(Some)
     }
 
     async fn contents_from(&self, _node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
@@ -760,16 +777,22 @@ impl Host for Eyes {
             return Ok(None);
         }
         let id = self.node.parse().map_err(for_driver)?;
-        self.tree.behind(&id).map_err(for_driver)
+        let began = self.run.as_ref().map(|run| run.stood());
+        self.tree.behind(&id, began).map_err(for_driver)
     }
 
     async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Answered<News> {
         self.acts()?;
         // Whoever uses an action may not open what the one behind it can.
-        if self.run.is_none() || self.user.is_some() {
-            return Err(Error::broken("only a runner hears of other places"));
-        }
+        let run = self.run.as_ref().filter(|_| self.user.is_none());
+        let run = run.ok_or_else(|| Error::broken("only a runner hears of other places"))?;
         let id = self.node.parse().map_err(for_driver)?;
+        if self.tree.stood(&id).map_err(for_driver)? != run.stood() {
+            // Somebody turned it on since this began. What happened would count as
+            // heard, and nothing would come of it. So it begins again.
+            let what = "whoever stands behind this now".into();
+            return Err(Error::Unavailable { what });
+        }
         self.tree
             .heard_elsewhere(&id, after, limit)
             .map_err(for_driver)
@@ -793,8 +816,8 @@ impl Host for Eyes {
         self.acts()?;
         let looks = self.looks_around.load(Ordering::Acquire);
         let asker = match (&self.run, &self.caller) {
-            (Some(_), None) => None,
-            (None, Some(caller)) if looks => Some(caller.clone()),
+            (Some(run), None) => Asker::Runner(run.stood()),
+            (None, Some(caller)) if looks => Asker::Caller(caller.clone()),
             // Whatever else is asked ends up in front of others, or would be done
             // by nobody.
             _ => {
@@ -805,7 +828,7 @@ impl Host for Eyes {
         let id = self.node.parse().map_err(for_driver)?;
         // It asks another driver, and this thread is busy with this one.
         let tree = self.tree.clone();
-        let asking = move || tree.errand(&id, asker.as_ref(), errand);
+        let asking = move || tree.errand(&id, asker, errand);
         let asked = tokio::task::spawn_blocking(asking).await;
         asked
             .map_err(|e| Error::broken(e.to_string()))?
@@ -901,6 +924,7 @@ impl Inner {
             zone: me.zone(),
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
+            by_itself: me.is_errand(),
             level,
             proved: me.proved(),
         }

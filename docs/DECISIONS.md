@@ -319,6 +319,23 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A179 | An address of our own tries for four days. After four hours whoever wrote it is told that it takes long. |
 | A180 | Junk is learned by each inbox alone, from what its people move. No list of others is asked, because those would see who writes to us. |
 | A181 | We stay on `mail-auth` 0.13.3 until our compiler is 1.98 or newer, and close in front of it what later versions fixed: signatures that leave out the sender, SHA-1, and thousands of signatures in one letter. |
+| A182 | What an automation does counts as done by itself, and not by the person it acts for. So they hear of it, it is signed "Dana, through Mail to bugs", and a mail it writes waits until somebody sends it. That stays so when there is no difference between a user and an AI any more (S52). |
+| A183 | An automation can only be turned on by itself, never as one of several actions in a step, and whoever does says which version they have seen. If one person turns it on and another off in the same moment, the later one counts. |
+| A184 | A small app can use tables, calendars, notes, channels, files, folders and repositories, and nothing else, whoever agrees. A new kind is closed to apps until somebody decides otherwise, such as vaults and computers. |
+| A185 | Above every small app a line says who wrote it, and never to type a code for signing in there. The app cannot reach that line. |
+| A186 | An app changes something only within ten seconds after a press, at most 20 times for one press. It cannot write web or mail addresses, or have guests in an event. If somebody else changes it, it goes on running with a line at the top, and asks again only if it wants more places. |
+| A187 | An automation that was thrown away is off when somebody takes it out of the trash, also with the folder it is in, and also if the same person does. One that was changed and changed back is off as well. Whoever had it on is told, and turns it on again. |
+| A188 | An automation follows a link only if whoever turned it on named that link. Somebody could put one where new things are written to, and have something changed that they can only read. |
+| A189 | What arrives calls nobody. `@everyone`, or the name of somebody, out of a letter or a row stays a word when an automation passes it on. What is written in the step itself still calls people. |
+| A190 | A run says no numbers from the places it worked in, because whoever can open the automation may not open those. |
+| A191 | Whoever runs an avatar does not hear of what it opened that is closed to them, not even that there was something. Others may have given it that. |
+| A192 | A press counts for a small app only if it was in the app. An app cannot take the keys from the page around it, cannot call everyone in a channel, and is stopped if it says more than 1,000 things in a second. |
+| A193 | What somebody has seen in a folder on another server is an ordinary node, and what nobody has come to is not in the tree. [ELSEWHERE.md](ELSEWHERE.md) says why, and what the other way would have cost. |
+| A194 | A change in such a folder is confirmed when it is safe here, and goes over right after. It is not lost if the other server is gone, and the file says that it is on its way. |
+| A195 | If a file was changed on both sides, theirs keeps the name and ours stands beside it, because other programs over there may rely on that name. |
+| A196 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
+| A197 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
+| A198 | Letting go of a connection never removes anything over there. |
 
 ## Open questions
 

@@ -97,7 +97,7 @@ export function sayOut(out: Out, moment: (at: number) => string, name: string): 
     case 'sent': return 'Sent.';
     case 'unknown': return `It is not known whether this went out. ${out.problem ?? ''} Ask, or send it again.`;
     case 'failed': return `This did not go out. ${out.problem ?? ''}`;
-    case 'stopped': return 'Stopped. It does not go out.';
+    case 'stopped': return `${out.ai ? `${by} wrote this. ` : ''}It does not go out until somebody sends it.`;
     default: {
       const never: never = out.state;
       return never;

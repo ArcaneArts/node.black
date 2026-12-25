@@ -93,6 +93,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
 - A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
 - On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+## Automations
+
+- An address that can be called from outside does not start one yet.
+- A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
+- On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
+- A run that waits until a time from a closed place shows that time to everybody who can open the automation.
+- A step on something new that turns out to be a link fails, because it follows only links that it was given.
+- Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
+- A mail of more than 5 MB arrives without its list of files at first, so a condition about files does not hold for it.
+- A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
+- Whoever sees that it did something sees its name, also if they cannot open it.
 
 ## The demo
 
@@ -272,6 +283,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
+## Folders on another server
+
+- A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
+- Two files with the same size and version are not told apart, so if both are moved over there, both are new.
+- A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
+- A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
+- What is kept to take things back is not in the storage total of the connected folder. `get_status` has it.
+- While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
+- Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
+- Nobody can stop something that is on its way over there, other than by taking it back.
+
 ## The tree
 
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
@@ -447,6 +469,16 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Answers do not become rows of a table, tasks or events yet.
 - The pages of one form cannot be split into steps.
 - Dragging questions with a finger was only tried in Chromium, and not on a real phone.
+## Small apps
+
+- History says who pressed the button, and not that it was in an app.
+- Trying an app does not say which rules of a table would run.
+- Two people can book the same thing at the same moment, because no action takes a condition.
+- What somebody agreed to is kept on that device. On another one they are asked again.
+- An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
+- An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
+- In the desktop and phone apps the frame is compiled, and nobody has opened a small app in one. Tauri says that on Linux and Android it cannot tell a frame from the page around it. So there the worker is what keeps an app from the system, and `drivers/applet/web/tools/check.ts` has to run on a device before anybody relies on it.
+- Two small apps in the demo were made before the guide had a button in the row, so moving a hull takes two presses.
 
 ## Sync
 

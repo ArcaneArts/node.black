@@ -11,12 +11,16 @@
     "pictures": "vite build --logLevel warn --mode made-up && node tools/pictures.ts",
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
-    "check:server": "vite build --logLevel warn && node tools/check-server.ts && node tools/check-word.ts",
+    "check:server": "vite build --logLevel warn && node tools/check-server.ts && node tools/check-applet.ts && node tools/check-word.ts && node tools/check-automation-demo.ts",
+    "check:automation": "vite build --logLevel warn && node tools/check-automation-demo.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
+    "check:applet": "vite build --logLevel warn && node tools/check-applet.ts",
     "check:word": "vite build --logLevel warn && node tools/check-word.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
+    "@node-black/applet-web": "workspace:*",
+    "@node-black/automation-web": "workspace:*",
     "@node-black/calendar-web": "workspace:*",
     "@node-black/chat-web": "workspace:*",
     "@node-black/client": "workspace:*",

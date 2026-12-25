@@ -78,9 +78,7 @@ A secret is a node with a "use" permission separate from "read". A driver can us
 
 ## Automations
 
-A flow is a node with a trigger, steps and picked nodes. Triggers come from the event log or a clock. Steps are actions. Runs are virtual children with logs. CI is a flow triggered by a push that runs a container, so it needs the cloud.
-
-Picking is granting: an automation given one calendar and one light can reach one calendar and one light. Nobody fills in a scopes screen. With objects, this grows into "when a Task moves to Done, do this". A visual editor comes after that.
+Built, in [`drivers/automation`](../drivers/automation/README.md). What still waits: a push that runs a container, which needs the cloud, and drawing the steps as a picture.
 
 ## Our own document format
 
@@ -140,7 +138,9 @@ S3 for backup tools, WebDAV for Finder and phone file apps, IMAP and SMTP for ma
 
 ## Small apps made by AIs
 
-A screen made only of our components is a tree with no styling and no code, so it can be written as data. An AI could make a small app by producing that tree. It would look right because our components draw it, and it could only do what the AI's own access allows.
+Built. [Their own page](../drivers/applet/README.md) says how they work, and what keeps them locked in. The first idea was a tree of components written as data, without any code. That is still what an app sends to the screen, but it is written as a component in JSX, because that is what an AI gets right the first time.
+
+Still later: an app that runs by itself, one that opens another, and pictures from the tree in one.
 
 ## Other projects worth looking at
 

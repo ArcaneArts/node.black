@@ -373,7 +373,7 @@ impl Inner {
         // After it. If the program ends in between, nobody stands behind the new
         // version, and it does nothing.
         if let Some(standing) = standing {
-            self.stand(node, standing, saved.change)?;
+            self.stand(node, standing, (saved.rev, saved.change))?;
         }
         // An action that shows what is in there, and nothing else.
         if working == Working::Looking && !saved.reply.is_null() && !me.is_link() {
@@ -727,11 +727,14 @@ impl Inner {
         let contents = self.storage.contents(&found.entry.id);
         let contents = contents.map_err(|e| self.wrong(e))?.it;
         let empty = || Error::bad_input(field, format!("{text} is not a file with contents"));
-        let id = contents.ok_or_else(empty)?.id;
+        let blob = contents.ok_or_else(empty)?;
         // Storing it again takes no room, and holds it for this node.
-        let mut bytes = self.storage.read_blob(&id).map_err(|e| self.wrong(e))?;
+        let mut bytes = self.bytes_of(&found.place.id, &blob, 0, &Work::new())?;
         let held = self.storage.put_blob("attachments", &mut bytes);
-        eyes.hold(held.map_err(|e| self.wrong(e))?);
+        let held = held.map_err(|e| self.wrong(e))?;
+        // Not the name it had, which can be a mark for something elsewhere.
+        let id = held.blob().id.clone();
+        eyes.hold(held);
         Ok(id)
     }
 

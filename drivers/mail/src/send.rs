@@ -223,7 +223,10 @@ pub(crate) async fn queue(
         out.set(field, (!all.is_empty()).then_some(all));
     }
     out.set("from", Some(address::write(&from)));
-    out.set("state", Some("waiting"));
+    // Two machines would answer each other for good. So somebody has to look at what
+    // nobody wrote, and send it.
+    let held = cx.caller.by_itself;
+    out.set("state", Some(if held { "stopped" } else { "waiting" }));
     out.set("at", Some(at));
     out.set("who", cx.caller.user.clone());
     out.set("through", cx.caller.through.clone());
@@ -235,7 +238,9 @@ pub(crate) async fn queue(
     work.put(out.clone());
 
     let mut about = shown(&out);
-    work.wake("send", at);
+    if !held {
+        work.wake("send", at);
+    }
     if ai {
         let by = match (&cx.caller.through, &extra.rule) {
             (_, Some(rule)) => rule_name(rule),
@@ -246,6 +251,7 @@ pub(crate) async fn queue(
         about.set("by", Some(by));
         // A notice says the same to everybody, so it cannot name an hour.
         let notice = match at - cx.now <= AI_WAITS {
+            _ if held => "held",
             true => "ai",
             false => "ai_later",
         };

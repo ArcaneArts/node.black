@@ -201,3 +201,45 @@ async fn nobody_floods_everybody_who_watches() {
     let taken = [("place", place.is_ok()), ("screen", screen.is_ok())];
     assert_eq!(taken, [("place", false), ("screen", false)], "4 MB taken");
 }
+
+/// Sam runs one folder and nothing in it. The folder above goes to the trash, and
+/// what is in there is gone for whoever cannot put that very thing back. So Sam
+/// hears neither what it is called, nor that somebody did something to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_is_in_the_trash_is_not_told_to_whoever_runs_the_folder_around_it() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.make("/", "work", "folder").await;
+    let inner = ground.make("/work", "inner", "folder").await;
+    ground.share_only("/work/inner", "sam", "admin").await;
+    let limited = ground.make("/work/inner", "deep", "folder").await;
+    let limit = |on: bool| json!({ "ref": limited, "on": on });
+    let set = ground.ok(&ground.dana, "limit", limit(true)).await;
+    assert!(!set.is_null());
+    let history = json!({ "ref": limited, "limit": 1 });
+    let last = ground.ok(&ground.dana, "history", history).await;
+    let changed = last["items"][0]["change"].clone();
+    let zebra = json!({ "ref": limited, "name": "zebra" });
+    ground.ok(&ground.dana, "move", zebra).await;
+    let work = json!({ "ref": "/work" });
+    ground.ok(&ground.dana, "trash", work).await;
+    assert_eq!(ground.level(&sam, &inner).await.as_deref(), Some("admin"));
+    let list = ground.ok(&sam, "list", json!({ "ref": inner })).await;
+    assert!(!list.to_string().contains("zebra"), "{list}");
+
+    // Sam comes back after a while.
+    let mut late = watch(&ground, &sam, json!({ "on": [], "after": 0 }))
+        .await
+        .unwrap();
+    let told = heard(&mut late).await;
+    assert_eq!(has(&told, "zebra"), 0, "{told:?}");
+    // Dana can do this in the trash, by taking it back.
+    let mut now = watch(&ground, &sam, json!({ "on": [] })).await.unwrap();
+    let back = json!({ "changes": [changed] });
+    let undone = ground.ok(&ground.dana, "undo", back).await;
+    assert_eq!(undone["changes"].as_array().unwrap().len(), 1, "{undone}");
+    let deep = json!({ "ref": limited });
+    ground.ok(&ground.dana, "trash", deep).await;
+    let told = heard(&mut now).await;
+    assert!(told.is_empty(), "{told:?}");
+}
