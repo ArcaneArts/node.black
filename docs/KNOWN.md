@@ -31,13 +31,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
-
-## Drafts
-
-- Zooming a picture with a trackpad in Safari was written and never tried there.
+- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- The screens were only tried with made-up mail, and only in Chromium.
+- Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
+- A draft that was written without a connection is not in the list of drafts until there is one again.
 
 ## Components
 
+- Zooming a picture with a trackpad in Safari was written and never tried there.
 - Only tried in Chromium. Safari and Firefox have not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
@@ -57,10 +58,21 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 
+## Calendar
+
+- An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
+- Tasks in a calendar file (`VTODO`) are left out, and the import says so.
+- A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
+- Reminders by mail, or counted from the end of an event, are kept in the file and do nothing here.
+- One event with a reminder of its own has it for all its times.
+- Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
+- `understand` and `quick_add` know English only.
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A user has no page of their own yet, only a look beside the list.
+- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
+- A folder on that map shows at most twelve folders in it, and three levels.
+- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
@@ -121,5 +133,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
-- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
+- Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
+- Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
