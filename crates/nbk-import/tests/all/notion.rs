@@ -215,7 +215,8 @@ pub async fn odd_exports_of_notion() {
     let bring = |name: &'static str, files: Vec<(String, String)>| {
         let stage = &stage;
         async move {
-            let file = stage.put(dana, "/shared", name, packed(&files)).await;
+            let zip = format!("{name}.zip");
+            let file = stage.put(dana, "/shared", &zip, packed(&files)).await;
             let seen = stage.look(dana, &file).await;
             if seen.state != ImportState::Ready {
                 return seen;
@@ -227,7 +228,7 @@ pub async fn odd_exports_of_notion() {
     };
     // Another kind of export says what to choose there.
     let html = vec![(format!("Home {}.html", id(1)), "<html></html>".to_owned())];
-    let html = bring("html.zip", html).await;
+    let html = bring("html", html).await;
     assert_eq!(html.state, ImportState::Failed);
     let why = html.why.unwrap();
     assert!(why.contains("Markdown & CSV"), "{why}");
