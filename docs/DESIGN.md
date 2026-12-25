@@ -408,7 +408,7 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 **Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
 
-Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush.
+Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
@@ -607,6 +607,12 @@ Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../
 | Search the text of all files | 0.13 s |
 
 Measured without optimizing our own code, on a Mac so busy that around 500 programs were waiting for its 16 cores. So these are close to the worst case. `tests/git/measuring.rs` measures again.
+
+The **driver** puts such a folder in the tree. Branches and commits stay in the folder, and the records say where each branch and tag was last seen. After a push, an edit or a crash the two are compared, and what the records had not heard becomes a line in the activity list. So live updates, history and undo work for branches too. Undoing an edit moves the branch back, unless somebody has added to it since.
+
+Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in place of `main` is the same file as it was then. Everything a screen shows is an action that needs Read, such as `commits`, `diff`, `blame` and `search`. So the command line and an AI can ask the same questions.
+
+An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 

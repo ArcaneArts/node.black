@@ -142,13 +142,7 @@ impl Repo {
             Some(_) => return Err(Error::bad(path.to_string(), "is not a folder")),
             None => return Err(Error::not_found(path.to_string())),
         };
-        let mut all = objects.entries(folder)?;
-        all.sort_by(|a, b| {
-            let folder = |e: &gix_object::tree::Entry| e.mode.is_tree();
-            folder(b)
-                .cmp(&folder(a))
-                .then_with(|| a.filename.cmp(&b.filename))
-        });
+        let all = sorted(objects.entries(folder)?);
         let total = all.len();
         let page = all.into_iter().skip(skip).take(limit);
         let entries = page.map(|e| {
@@ -157,6 +151,30 @@ impl Repo {
         });
         let entries = entries.collect::<Result<_>>()?;
         Ok(Folder { entries, total })
+    }
+
+    /// A page of a folder, in the same order, by the name the last page ended
+    /// with.
+    pub fn folder_after(
+        &self,
+        at: Id,
+        path: &RepoPath,
+        after: Option<&RepoPath>,
+        limit: usize,
+    ) -> Result<Folder> {
+        let skip = match after {
+            None => 0,
+            Some(after) => {
+                let objects = self.objects();
+                let all = match objects.at(at, path)? {
+                    Some((EntryKind::Folder, id)) => sorted(objects.entries(id)?),
+                    _ => return Err(Error::not_found(path.to_string())),
+                };
+                let last = all.iter().position(|e| path.with(&e.filename) == *after);
+                last.ok_or_else(|| Error::not_found(after.to_string()))? + 1
+            }
+        };
+        self.folder_at(at, path, skip, limit)
     }
 
     /// What is at a path at a commit.
@@ -271,6 +289,15 @@ impl Repo {
         }
         Ok(all.into_values().filter(|m| !m.path.is_top()).collect())
     }
+}
+
+/// Folders first, then everything else, by name.
+fn sorted(mut all: Vec<gix_object::tree::Entry>) -> Vec<gix_object::tree::Entry> {
+    all.sort_by(|a, b| {
+        let first = b.mode.is_tree().cmp(&a.mode.is_tree());
+        first.then_with(|| a.filename.cmp(&b.filename))
+    });
+    all
 }
 
 /// What was in a folder: a mode and an ID for each name.
