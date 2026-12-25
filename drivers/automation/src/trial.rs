@@ -142,11 +142,12 @@ impl Trial<'_> {
         fit::input(&action.input, &mut input["input"], &self.scope.clock);
         let mut given = input["input"].as_object().cloned().unwrap_or_default();
         // A file is only read when it is really used.
-        given.retain(|_, value| value.get("file").is_none());
+        let is_file = |value: &Value| value.get("file").or(value.get("files")).is_some();
+        given.retain(|_, value| !is_file(value));
         let defs: Vec<_> = action
             .input
             .iter()
-            .filter(|def| input["input"][&def.id].get("file").is_none())
+            .filter(|def| !is_file(&input["input"][&def.id]))
             .cloned()
             .collect();
         Ok(check_fields(&defs, &given).err().map(|e| e.to_string()))

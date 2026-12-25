@@ -3,7 +3,9 @@
 
 import type { NodeRecord } from '@node-black/client';
 
-export interface Cond { what: string; is: string; value?: unknown }
+export interface One { what: string; is: string; value?: unknown }
+/** Something that holds or not, or several of those. */
+export type Cond = One | { all: Cond[] } | { any: Cond[] } | { none: Cond[] };
 export type Does = 'call' | 'create' | 'write' | 'move' | 'trash' | 'restore' | 'link' | 'comment' | 'find' | 'tell' | 'wait' | 'only_if' | 'for_each';
 
 export interface Step {

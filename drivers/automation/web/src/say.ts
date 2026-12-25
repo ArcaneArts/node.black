@@ -17,7 +17,7 @@ const HAPPENS: Record<string, string> = {
   trashed: 'something goes to the trash', restored: 'something comes back from the trash',
 };
 const DID: Record<string, string> = { added: 'arrives', changed: 'changes', removed: 'is removed' };
-const IS: Record<string, string> = {
+export const IS: Record<string, string> = {
   is: 'is', is_not: 'is not', has: 'has', has_not: 'does not have', one_of: 'is one of', starts: 'starts with', ends: 'ends with',
   above: 'is above', below: 'is below', at_least: 'is at least', at_most: 'is at most', empty: 'is empty', filled: 'is there',
 };
@@ -38,7 +38,15 @@ export function sayValue(value: unknown): string {
   });
 }
 
-export const sayCond = ({ what, is, value }: Cond): string => `${sayValue(what)} ${IS[is] ?? is}${is === 'empty' || is === 'filled' ? '' : ` ${sayValue(value)}`}`;
+export function sayCond(cond: Cond): string {
+  if ('all' in cond) return and(cond.all.map(sayCond));
+  if ('any' in cond) return cond.any.map(sayCond).join(' or ');
+  if ('none' in cond) return `not: ${cond.none.map(sayCond).join(' or ')}`;
+  const { what, is, value } = cond;
+  // A yes or no reads better without the word for it.
+  if (value === true && (is === 'is' || is === 'is_not')) return `it is ${is === 'is' ? '' : 'not '}${sayValue(what)}`;
+  return `${sayValue(what)} ${IS[is] ?? is}${is === 'empty' || is === 'filled' ? '' : ` ${sayValue(value)}`}`;
+}
 
 function sayEvery({ n = 1, unit, days = [] }: NonNullable<Start['every']>): string {
   const often = n === 1 ? `every ${unit.replace(/s$/, '')}` : `every ${n} ${unit}`;
@@ -47,7 +55,7 @@ function sayEvery({ n = 1, unit, days = [] }: NonNullable<Start['every']>): stri
 
 /** What starts it, without the "When". */
 export function sayStart(start: Start, names: Names, when: (at: number) => string): string {
-  const only = (start.only ?? []).filter((one) => 'is' in one).map(sayCond);
+  const only = (start.only ?? []).map(sayCond);
   const ifs = only.length > 0 ? `, if ${and(only)}` : '';
   if (start.when === 'hand') return `somebody presses Run now${ifs}`;
   if (start.when === 'time') return `it is ${when(start.first ?? 0)}${start.every ? `, and ${sayEvery(start.every)}` : ''}${ifs}`;
@@ -77,7 +85,7 @@ export function sayStep(step: Step, names: Names): string {
       return `Tell ${and(who)}: ${sayValue(step.text)}`;
     }
     case 'wait': return step.until ? `Wait until ${sayValue(step.until)}` : `Wait ${step.n} ${step.n === 1 ? (step.unit ?? '').replace(/s$/, '') : step.unit}`;
-    case 'only_if': return `Go on only if ${and((step.only ?? []).filter((one) => 'is' in one).map(sayCond))}`;
+    case 'only_if': return `Go on only if ${and((step.only ?? []).map(sayCond))}`;
     case 'for_each': return `For each of ${sayValue(step.over)}`;
   }
 }

@@ -19,8 +19,10 @@ pub(crate) fn input(defs: &[FieldDef], input: &mut Value, clock: &Clock) {
 
 fn one(holds: &Holds, value: Value, clock: &Clock) -> Value {
     match (holds, value) {
-        // A file that is looked up on the way.
-        (_, Value::Object(all)) if all.contains_key("file") => Value::Object(all),
+        // Files that are looked up on the way.
+        (_, Value::Object(all)) if all.contains_key("file") || all.contains_key("files") => {
+            Value::Object(all)
+        }
         (Holds::Any, value) => value,
         (_, Value::Null) => Value::Null,
         (Holds::Many(each), Value::Array(all)) => all
@@ -70,6 +72,19 @@ pub(crate) fn files(input: &mut Value) -> Result<Vec<FileAt>> {
 
 fn take(value: &mut Value, at: String, out: &mut Vec<FileAt>) -> Result<()> {
     match value {
+        // Several at once, for a field that holds several.
+        Value::Object(all) if all.len() == 1 && all.contains_key("files") => {
+            let all = match all.remove("files").unwrap_or_default() {
+                Value::Array(all) => all,
+                Value::Null => vec![],
+                one => vec![one],
+            };
+            *value = all
+                .into_iter()
+                .map(|file| json!({ "file": file }))
+                .collect();
+            take(value, at, out)
+        }
         Value::Object(all) if all.len() == 1 && all.contains_key("file") => {
             let file = all.remove("file").unwrap_or_default();
             *value = Value::Null;
@@ -143,5 +158,14 @@ mod tests {
             assert!(input.pointer(&file.into).is_some(), "{}", file.into);
         }
         assert!(super::files(&mut json!({ "blob": { "file": null } })).is_err());
+
+        let two = json!([{ "ref": "node:a" }, { "ref": "node:b", "blob": "c" }]);
+        let mut input = json!({ "input": { "files": { "files": two }, "none": { "files": [] } } });
+        let files = super::files(&mut input).unwrap();
+        assert_eq!(
+            input,
+            json!({ "input": { "files": [null, null], "none": [] } })
+        );
+        assert_eq!((files.len(), files[1].into.as_str()), (2, "/input/files/1"));
     }
 }
