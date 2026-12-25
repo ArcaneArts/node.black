@@ -3028,6 +3028,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-hands"
+version = "0.0.0"
+dependencies = [
+ "nbk-computer",
+ "nbk-core",
+ "nbk-dial",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "nbk-worker",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-import"
 version = "0.0.0"
 dependencies = [
