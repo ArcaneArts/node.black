@@ -173,6 +173,17 @@ export function Screen<T = void>(props: {
   );
 }
 
+/** For the contents of a `Panel`: `foot` stays at the bottom while the rest
+ * scrolls, such as the bar for writing under a thread. */
+export function WithFoot({ foot, children }: { foot: ReactNode; children: ReactNode }) {
+  return (
+    <div className="nb-footed">
+      <div className="nb-panel-in" data-scroll>{children}</div>
+      <div className="nb-footed-foot">{foot}</div>
+    </div>
+  );
+}
+
 /** How wide the list of a `Split` with a `title` is. The stylesheet has it too. */
 const LIST = 264;
 

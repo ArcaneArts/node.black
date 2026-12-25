@@ -7,7 +7,7 @@ export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { backStill, go, replace, type Route, toApp, toPath, toRef, toSearch, useRoute, withQuery } from './route.ts';
 export { endingOf, type Kinds, type Links, type ShareTo, useAddress, useDevice, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';
 export { addAs, type Added, dayOf, type Shaped, shapeOf, startOf, useShape } from './shapes.ts';
-export { KeepHere, Lately, NodeComments, NodeScreen, useAdmins, useOfflineStrip, usePath, useSaid, useTalks, useThreads, WhoHas } from './node-screen.tsx';
+export { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useAdmins, useOfflineStrip, usePath, useSaid, useTalks, useThreads, WhoHas } from './node-screen.tsx';
 export { type FoundAt, placeOf, useFoundAt } from './find/place.ts';
 export { download, useNodeActs } from './node-acts.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
