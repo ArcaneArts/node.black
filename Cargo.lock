@@ -2202,6 +2202,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-live"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "nbk-mail"
 version = "0.0.0"
 dependencies = [
@@ -2354,6 +2364,7 @@ name = "nbk-tree"
 version = "0.0.0"
 dependencies = [
  "getrandom",
+ "imara-diff",
  "nbk-core",
  "nbk-driver",
  "nbk-example-calendar",

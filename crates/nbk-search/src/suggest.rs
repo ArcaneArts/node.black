@@ -68,7 +68,7 @@ impl Index {
         let map = self.map();
         let done = self.db().read(|conn| {
             let sight = Sight::new(&map, viewer, None, None);
-            let look = Look::new(self, conn, sight, viewer, Far::default())?;
+            let look = Look::new(self, conn, source, sight, viewer, Far::default())?;
             names(look, source, viewer, ask, &people)
         });
         self.noticed(done)
@@ -260,7 +260,11 @@ fn pick(
         let (num, own) = place::node(place);
         let flags = look.sight().map().node(num).flags;
         // Names of nodes, and not titles of what is in them.
-        if !own || !look.sight().finds(num, true) || (ask.folders && flags & HOLDS == 0) {
+        if !own
+            || !look.sight().finds(num, true)
+            || !look.is_true(place)?
+            || (ask.folders && flags & HOLDS == 0)
+        {
             continue;
         }
         if let Some(kind) = &ask.kind {
