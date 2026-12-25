@@ -489,3 +489,42 @@ async fn a_kept_ref_does_not_tell_that_something_was_thrown_away() {
     ground.ok(&ground.dana, "trash", get.clone()).await;
     assert_eq!(ground.run(&sam, "get", get).await, Err(NO_READ));
 }
+
+/// Sam opens the same file twice within a minute. After that, asking who opened
+/// what has to end, and has to say it once.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_list_of_what_was_opened_ends() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    ground.make("/", "work", "folder").await;
+    let file = ground.text("/work", "plan.txt", "x").await;
+    ground.share("/work", "sam", "read").await;
+    for _ in 0..2 {
+        ground.ok(&sam, "read", json!({ "ref": file })).await;
+        ground.wait(60_000);
+    }
+    for (who, id, input) in [
+        (&sam, "opened_by", json!({})),
+        (&ground.dana, "opened", json!({ "ref": "/work" })),
+        // They can open nothing of it, so nothing ever fills their page.
+        (&ground.dana, "opened_by", json!({ "user": "sam", "through": "x" })),
+    ] {
+        let asked = ground.run(who, id, input);
+        let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;
+        let Ok(answer) = answer else {
+            // Its thread would keep this program from ending.
+            eprintln!("{id} never ends");
+            std::process::exit(1);
+        };
+        let items = answer.unwrap()["items"].as_array().unwrap().len();
+        assert!(items <= 1, "{id} has the same line {items} times");
+    }
+    ground.unshare("/work", "sam").await;
+    let away = json!({ "ref": file, "to": "/users/dana" });
+    ground.ok(&ground.dana, "move", away).await;
+    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/users/sam"] });
+    let (_, ai) = ground.connect(&sam, new).await.unwrap();
+    let asked = ground.run(&ai, "opened_by", json!({}));
+    let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;
+    assert!(answer.is_ok(), "opened_by never ends");
+}
