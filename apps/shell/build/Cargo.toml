@@ -1,0 +1,15 @@
+[package]
+name = "nbk-shell-build"
+description = "Build steps of the shell, and of every app made from it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+tauri-build.workspace = true

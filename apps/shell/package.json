@@ -1,0 +1,16 @@
+{
+  "name": "@node-black/shell",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "app": "node app.ts",
+    "types": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.12.6",
+    "@types/node": "catalog:",
+    "typescript": "catalog:"
+  }
+}

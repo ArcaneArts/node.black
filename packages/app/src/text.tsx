@@ -1,0 +1,77 @@
+// What text may ask of the app, in a page as well as in a comment: things to
+// link to, pictures, and where a link goes.
+
+import { type Client, type Entry, isRef, pathOf, useNode } from '@node-black/client';
+import type { Kind } from '@node-black/editor';
+import { List, say } from '@node-black/ui';
+import { go, toPath, toRef } from './route.ts';
+import { useKinds } from './setup.tsx';
+
+export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'picture' | 'add'>;
+
+/** `pictures/boat.png` in a file, as a path in the tree. */
+export function pathFrom(folder: string, to: string): string | null {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(to) || to.startsWith('#') || to.startsWith('//')) return null;
+  const out = to.startsWith('/') ? [] : folder.split('/').filter(Boolean);
+  for (const part of (to.split(/[?#]/)[0] ?? '').split('/')) {
+    if (part === '..') out.pop();
+    else if (part && part !== '.') out.push(decode(part));
+  }
+  return `/${out.join('/')}`;
+}
+function decode(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+}
+
+/** For `TextEditor`, and without a node for comments and messages. Links and
+ * pictures with a plain path start at the folder the node is in, and files that
+ * are dropped into the text go there. */
+export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHosts {
+  const folder = node && node.above.length > 1 ? pathOf({ above: node.above.slice(0, -1), name: node.above.at(-1)?.name ?? '' }) : '/';
+  const into = node?.above.at(-1)?.ref;
+  return {
+    find: async (query, want) => {
+      if (want === 'people') return (await client.ask('users', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.avatar ? 'AI' : one.handle, person: true }));
+      if (!query) return [];
+      return (await client.ask('search', { text: query, limit: 8 })).items.map((one) => ({ address: one.ref, name: one.title, about: pathOf(one.entry) }));
+    },
+    open: (to) => {
+      if ('name' in to) {
+        void client.ask('search', { text: to.name, limit: 5 }).then(({ items }) => {
+          const found = items.find((one) => one.title.toLowerCase().replace(/\.\w+$/, '') === to.name.toLowerCase()) ?? items[0];
+          if (found) go(toRef(found.ref));
+          else say(`There is nothing called ${to.name}`);
+        });
+        return;
+      }
+      const path = pathFrom(folder, to.address);
+      if (isRef(to.address)) go(toRef(to.address));
+      else if (/^(https?|mailto|tel):/i.test(to.address)) window.open(to.address, '_blank', 'noopener,noreferrer');
+      else if (path) go(toPath(path));
+    },
+    // Pictures from other servers are not loaded: that tells them who reads.
+    picture: (address) => {
+      if (isRef(address)) return client.wire.address({ ref: address });
+      if (/^data:image\//i.test(address)) return address;
+      const path = pathFrom(folder, address);
+      return path && client.wire.address({ ref: path });
+    },
+    ...(into && {
+      add: async (file: File) => {
+        const { entry } = await client.do('create', { in: into, name: file.name, rename: true }, { bytes: file }).done;
+        return { address: entry.ref, words: entry.name };
+      },
+    }),
+  };
+}
+
+/** A node inside a text. */
+export function NodeCard({ address, words }: { address: string; words: string }) {
+  const { data } = useNode(isRef(address) ? address : null);
+  const { leadOf, nameOf } = useKinds();
+  return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: toRef(address), ...(data && leadOf(data)) }]} />;
+}
