@@ -150,36 +150,42 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
     if let Some((runner, number)) = &wakes.ran {
         // Of the same person, or of the node. If that wake is gone already,
         // nothing else may go in its place.
-        let sql = "SELECT user FROM wakes WHERE number = ?1 AND node = ?2 AND runner = ?3";
-        let user: Option<Option<String>> = conn
+        let sql = "SELECT user, through FROM wakes WHERE number = ?1 AND node = ?2 AND runner = ?3";
+        let whose: Option<(Option<String>, Option<String>)> = conn
             .prepare_cached(sql)?
-            .query_row(params![number, node, runner], |r| r.get(0))
+            .query_row(params![number, node, runner], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
             .optional()?;
-        if let Some(user) = user {
-            let sql = "DELETE FROM wakes
-                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND number <= ?4";
+        if let Some((user, through)) = whose {
+            let sql = "DELETE FROM wakes WHERE node = ?1 AND runner = ?2 AND user IS ?3
+                       AND through IS ?4 AND number <= ?5";
             conn.prepare_cached(sql)?
-                .execute(params![node, runner, user, number])?;
+                .execute(params![node, runner, user, through, number])?;
         }
     }
     for wake in &wakes.asked {
         // Whoever will run sooner asks again if there is more to do. That is
         // not so for one that is due by now, because it may be running already.
         let user = by.user.as_ref().filter(|_| wake.mine);
-        let sql = "SELECT 1 FROM wakes
-                   WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at > ?4 AND at <= ?5";
-        let sooner =
-            conn.prepare_cached(sql)?
-                .exists(params![node, wake.runner, user, at, wake.at])?;
+        let through = by.through.as_ref().filter(|_| wake.mine);
+        let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4";
+        let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at > ?5 AND at <= ?6");
+        let its = params![node, wake.runner, user, through, at, wake.at];
+        let sooner = conn.prepare_cached(&sql)?.exists(its)?;
         if !sooner {
             // This one takes the place of any that would run later.
-            let sql = "DELETE FROM wakes
-                       WHERE node = ?1 AND runner = ?2 AND user IS ?3 AND at > max(?4, ?5)";
-            conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, user, at, wake.at])?;
-            let sql = "INSERT INTO wakes (node, runner, user, at) VALUES (?1, ?2, ?3, ?4)";
-            conn.prepare_cached(sql)?
-                .execute(params![node, wake.runner, user, wake.at])?;
+            let sql = format!("DELETE FROM wakes WHERE {whose} AND at > max(?5, ?6)");
+            conn.prepare_cached(&sql)?.execute(its)?;
+            let sql = "INSERT INTO wakes (node, runner, user, through, at)
+                       VALUES (?1, ?2, ?3, ?4, ?5)";
+            conn.prepare_cached(sql)?.execute(params![
+                node,
+                wake.runner,
+                user,
+                through,
+                wake.at
+            ])?;
         }
     }
     Ok(())
@@ -188,8 +194,8 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
 /// Runners that were asked to run by this time, longest waiting first. One run
 /// is enough for everything a runner was asked for by then.
 pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>> {
-    let sql = "SELECT node, runner, min(at), max(number), user FROM wakes WHERE at <= ?1
-               GROUP BY node, runner, user ORDER BY min(at), max(number) LIMIT ?2";
+    let sql = "SELECT node, runner, min(at), max(number), user, through FROM wakes WHERE at <= ?1
+               GROUP BY node, runner, user, through ORDER BY min(at), max(number) LIMIT ?2";
     let mut find = conn.prepare_cached(sql)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
     let found = find.query_map([by, limit], |r| {
@@ -199,6 +205,7 @@ pub(crate) fn due(conn: &Connection, by: Time, limit: usize) -> Result<Vec<Due>>
             at: r.get(2)?,
             number: r.get(3)?,
             user: r.get(4)?,
+            through: r.get(5)?,
         })
     })?;
     Ok(found.collect::<rusqlite::Result<_>>()?)

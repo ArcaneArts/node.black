@@ -253,6 +253,12 @@ pub(crate) fn changes_of(
     list(conn, sql, params![node, before, most(limit)])
 }
 
+/// Where one node was before, the last move first.
+pub(crate) fn moves(conn: &Connection, node: &str) -> Result<Vec<Changed>> {
+    let sql = "WHERE node = ?1 AND what = 'place' ORDER BY number DESC";
+    list(conn, sql, [node])
+}
+
 /// What one user did since a time, newest first. If `through` is given, only
 /// what they did through that.
 pub(crate) fn changes_by(

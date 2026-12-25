@@ -208,6 +208,7 @@ impl Logs {
                     node: entry.node,
                     by: entry.by,
                     line: entry.line,
+                    above: entry.above,
                 });
             }
             Ok(out)

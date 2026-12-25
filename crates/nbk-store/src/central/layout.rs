@@ -259,6 +259,18 @@ CREATE INDEX notices_by_blob ON notices (blob) WHERE blob IS NOT NULL;
 ALTER TABLE changes ADD COLUMN undo TEXT NOT NULL DEFAULT 'automatic';
 ",
         ),
+        Step::Sql(
+            "
+-- A wake that is somebody's own remembers the app or AI they used, because that
+-- may have been allowed less than they are.
+ALTER TABLE wakes ADD COLUMN through TEXT;
+DROP INDEX wakes_by_runner;
+CREATE INDEX wakes_by_runner ON wakes (node, runner, user, through, number);
+
+-- Where a node was before, without reading everything that happened in it.
+CREATE INDEX changes_of_place ON changes (node, number) WHERE what = 'place';
+",
+        ),
     ],
 };
 
