@@ -1,0 +1,26 @@
+[package]
+name = "nbk-shell"
+description = "What the desktop and phone apps share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+# Cargo hands a build script's words on only for a crate that claims to link something.
+links = "nbk-shell"
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+tauri.workspace = true
+
+[target.'cfg(not(any(target_os = "ios", target_os = "android")))'.dependencies]
+tauri = { workspace = true, features = ["tray-icon"] }
+tauri-plugin-single-instance = "2.5.5"
+
+[build-dependencies]
+nbk-shell-build.workspace = true
