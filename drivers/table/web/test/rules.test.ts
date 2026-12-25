@@ -18,6 +18,8 @@ test('rules as sentences', () => {
     [{ when: 'date', field: 'due', days: -2, at: '09:00', do: [{ tell: 'owner', text: 'Soon' }] }, '2 days before Due at 09:00, tell whoever is in Owner “Soon”'],
     [{ when: 'date', field: 'due', days: 0, do: [{ set: 'owner', to: 'dana' }] }, 'On Due, set Owner to Dana'],
     [{ when: 'enters', view: 'v1', do: [{ add: { title: 'Look at {Title}' }, under: true }, { tell: 'admins' }] }, 'When a row comes into Fires, add a subtask “Look at {Title}”, and tell the Admins'],
+    [{ when: 'date', field: 'due', days: 0, at: '09:00', only: { field: 'done', is: 'is', value: false }, do: [{ tell: 'owner', text: 'Due' }] }, 'On Due at 09:00, only where: Not done yet, tell whoever is in Owner “Due”'],
+    [{ when: 'added', only: { not: { field: 'due', is: 'empty' } }, do: [{ tell: 'admins' }] }, 'When a row is added, only for some rows, tell the Admins'],
     [{ when: 'changed', field: 'gone', do: [{ tell: 'nobody' }] }, 'When a column that is gone changes, tell somebody who is gone'],
   ];
   for (const [one, text] of says) assert.equal(sayRule(rule(one), AROUND), text);

@@ -6,33 +6,20 @@ import { type Entry, type NodeRecord, Problem, useAsk, useClient, useList, useRe
 import { Act, ActRow, Dialog, Facts, type Field, Form, Heading, List, OneOf, Screen, Section, say, show, Status, Text, type Values } from '@node-black/ui';
 import { Mail, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { askConnect } from './connect.tsx';
 import { folderOf } from './model.ts';
 
 const text = (record: NodeRecord | undefined, field: string): string => (typeof record?.fields[field] === 'string' ? record.fields[field] : '');
 
 export function MailSettings({ inboxes, back, strip }: { inboxes: readonly Entry[]; back: string; strip: ReactNode }) {
+  const client = useClient();
   return (
     <Screen title="Mail settings" room="reading" back={{ to: back, name: 'Mail' }} strip={strip}>
       {inboxes.map((one) => <InboxSettings key={one.ref} inbox={one} alone={inboxes.length === 1} />)}
+      <ActRow><Act do={{ label: 'Connect another inbox', icon: Plus, does: () => askConnect({ client }) }} /></ActRow>
     </Screen>
   );
 }
-
-const SERVERS: Field[] = [
-  { id: 'address', name: 'Address', holds: 'text', required: true, example: 'sam@example.org' },
-  { id: 'password', name: 'Password', holds: 'secret', required: true, help: 'Many providers want one made for a single app, from their security settings.' },
-  { id: 'name', name: 'Your name', holds: 'text' },
-  { id: 'servers', name: 'Type in the servers', holds: 'bool', help: 'They are usually found by themselves.' },
-  ...(['imap', 'smtp'] as const).flatMap((one): Field[] => {
-    const when = (values: Values) => values.servers === true;
-    const name = one === 'imap' ? 'Incoming' : 'Outgoing';
-    return [
-      { id: `${one}_host`, name: `${name} server`, holds: 'text', example: `${one}.example.org`, when },
-      { id: `${one}_port`, name: `${name} port`, holds: 'number', when },
-      { id: `${one}_tls`, name: `${name} protection`, holds: { one_of: ['always', 'later', 'never'] }, options: { always: { name: 'TLS' }, later: { name: 'STARTTLS' }, never: { name: 'None' } }, when },
-    ];
-  }),
-];
 
 function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
   const client = useClient();
@@ -52,7 +39,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
 
   /** Uses an action, and shows what is wrong next to the field it is about. */
   const call = async (action: string, input: Record<string, unknown>, on: string | null, close: () => void, says: string): Promise<Record<string, string> | undefined> => {
-    const given = Object.fromEntries(Object.entries(input).filter(([name, value]) => name !== 'servers' && value !== '' && value !== undefined));
+    const given = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== '' && value !== undefined));
     const it = client.do('call', { ref: inbox.ref, action, on, input: given }, { quiet: true });
     try {
       await it.done;
@@ -67,7 +54,6 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
   const ask = (title: string, fields: Field[], start: Values, does: string, save: (values: Values, close: () => void) => Promise<Record<string, string> | undefined>) => show((close) => (
     <Dialog title={title} stays onClose={close}><Form fields={fields} start={start} does={does} onCancel={close} onSave={async (values) => await save(values, close) ?? {}} /></Dialog>
   ));
-  const connect = () => ask(account ? 'Sign in again' : 'Connect an address', SERVERS, { address: text(account, 'address'), name: text(account, 'name'), imap_host: text(account, 'imap_host'), smtp_host: text(account, 'smtp_host') }, 'Connect', (values, close) => call('connect', values, null, close, 'Connected. Mail is on its way.'));
   const who = users.map((one) => one.id);
   const rule = (one?: NodeRecord) => ask(one ? 'Rule' : 'New rule', [
     { id: 'name', name: 'Name', holds: 'text' },
@@ -98,7 +84,7 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
           ]} />
         ) : <Text quiet>No address is connected to this inbox yet.</Text>}
         <ActRow>
-          <Act do={{ label: account ? 'Sign in again' : 'Connect an address', icon: Mail, not: needsAdmin, does: connect }} />
+          <Act do={{ label: account ? 'Sign in again' : 'Connect an address', icon: Mail, not: needsAdmin, does: () => askConnect({ client, inbox, account }) }} />
           {account && text(account, 'state') !== 'away' && <Act do={{ label: 'Disconnect', not: needsAdmin, does: () => { const it = client.do('call', { ref: inbox.ref, action: 'disconnect', input: {} }); say('Disconnected. The mail stays here.', it.undo); } }} />}
         </ActRow>
       </Section>

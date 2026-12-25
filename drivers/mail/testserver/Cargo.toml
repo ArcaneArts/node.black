@@ -21,4 +21,4 @@ workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["io-std", "macros", "rt-multi-thread"] }

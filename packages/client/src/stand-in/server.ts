@@ -1110,6 +1110,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const below = isRef(ref) ? partOf(ref) : undefined;
       const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
       if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
+      const listed = below?.kind === 'path' ? holder?.lists?.[below.path] : undefined;
+      if (listed !== undefined) return `data:${/\.svg$/i.test(ref) ? 'image/svg+xml' : 'text/plain'};charset=utf-8,${encodeURIComponent(listed)}`;
       if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
