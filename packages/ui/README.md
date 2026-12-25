@@ -10,7 +10,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | [A screen](docs/screen.md) | `Screen`, `Split`, `Section`, `Beside`, `Tabs`, words, `Canvas` |
 | [Show](docs/show.md) | `Browse`, `Board`, `List`, `Summary`, `Feed`, `History`, charts, marks |
 | [Do](docs/do.md) | Actions, `Act`, `ActMenu`, `Dialog`, `rename` |
-| [Ask](docs/ask.md) | `Form`, choices, pickers, `Addresses`, `Find` |
+| [Ask](docs/ask.md) | `Form`, choices, pickers, `Addresses`, `Find`, `Found` |
 | [Talk](docs/talk.md) | `Comments`, `Thread`, `Compose`, `Letter` |
 | [Tell](docs/tell.md) | `say`, `Strip`, `Offline`, `Nothing`, `NoAccess`, `Loading` |
 
@@ -30,6 +30,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | Remarks about a thing | `Comments`, in the `panel` |
 | Several fields to fill in | `Form` |
 | One setting that is on or off | `Switch` |
+| What a search found, with some of its text | `Found` |
 | One of up to five | `OneOf` |
 | One of many | `PickOne` |
 

@@ -15,6 +15,8 @@ Give an address and a password. The servers are found like this, in this order:
 3. The names nearly everybody uses, such as `imap.example.org`. No password is sent while trying.
 4. You type them in.
 
+**A mail server at home** has to be allowed by an Admin of the organization first, as [any server in a private network](DESIGN.md#other-servers). On the internet the connection is always encrypted.
+
 We never ask a third party, because that would tell it who has an account where. Both servers are tried with the password before anything is saved. The driver never sees the password, only a [stand-in](DRIVERS.md#what-some-kinds-need).
 
 ## Keeping both sides in line

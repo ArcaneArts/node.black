@@ -19,6 +19,7 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.
 - `titlebar="mac"` leaves room for the three buttons of a Mac window.
+- `onFind` puts "Search" with its key above the places. For a phone, put a place for it in `tabs`.
 
 ```tsx
 <Shell
@@ -32,11 +33,18 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 
 ## CommandBar
 
-Command+K. It finds things through `search`, and lists the actions of the screen in front by itself, because `Screen` offers them. `always` holds what can be done anywhere.
+Command+K, or `openCommandBar()`. It lists the actions of the screen in front by itself, because `Screen` offers them.
+
+- `names` is asked with every letter, so it has to be quick. With nothing typed it gives what this person used last.
+- `inside` is what is found inside of things. It is asked once somebody rests, and comes below. `says` is for something they should know, such as that not everything was read yet.
+- `all` are the pages with every result. The first one also opens with Command+Enter.
+- `always` holds what can be done anywhere.
 
 ```tsx
 <CommandBar
-  search={async (text) => [{ id: 'k29x', name: `plan ${text}`, note: '/projects/api', to: '/projects/api/plan.md', icon: NotebookText }]}
+  names={async (text) => [{ id: 'k29x', name: `plan ${text}`, note: 'projects / api', to: '/projects/api/plan.md', icon: NotebookText }]}
+  inside={async (text) => ({ hits: [{ id: 'm1', name: 'Dana', face: 'dana', text: `The ${text} is ready`, textMarks: [[4, 4 + text.length]], to: '/apps/chat' }] })}
+  all={(text) => [{ id: 'all', name: `All results for "${text}"`, to: `/search?q=${text}` }]}
   always={[{ label: 'New event', icon: CalendarDays, keys: 'C', does: () => {} }]}
 />
 ```
