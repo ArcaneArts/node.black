@@ -192,6 +192,11 @@ fn a_terminal_survives_a_restart_of_the_server() {
     window.sees("three-kept");
 }
 
+fn is_root() -> bool {
+    let id = std::process::Command::new("id").arg("-u").output().unwrap();
+    id.stdout.trim_ascii() == b"0"
+}
+
 #[test]
 fn nobody_reads_the_key_in_a_terminal_unless_the_file_says_so() {
     let it = ready("");
@@ -210,6 +215,15 @@ fn nobody_reads_the_key_in_a_terminal_unless_the_file_says_so() {
     for args in [&["/workshop", &*attack][..], &["-t", "/workshop", &attack]] {
         let done = it.shell(args, b"");
         let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        if is_root() {
+            // Nothing can be hidden from root, so nobody else gets one at all.
+            let why = String::from_utf8_lossy(&done.stderr).into_owned();
+            assert!(
+                said.is_empty() && why.contains("runs as root"),
+                "{said}{why}"
+            );
+            continue;
+        }
         assert!(
             said.contains("tried"),
             "{said}{}",
