@@ -316,7 +316,6 @@ async fn only_you_change_what_you_said() {
     let rig = channel().await;
     let id = say(&rig, "dana", "teh plan").await;
     let theirs = act(&rig, "sam", "edit", &id, json!({ "text": "my plan" })).await;
-    let not_yours = Error::bad_input("message", "was written by somebody else");
     assert_eq!(
         theirs,
         Err(Error::bad_input("message", "was written by somebody else"))
@@ -335,11 +334,11 @@ async fn only_you_change_what_you_said() {
     let from = |user: &'static str, change| rig.from_device_of(user, change);
     assert_eq!(
         from("lee", patch("text", "I quit".into())).await,
-        Err(not_yours.clone())
+        no_admin()
     );
     assert_eq!(
         from("lee", patch("mentions", Value::Null)).await,
-        Err(not_yours)
+        no_admin()
     );
     assert_eq!(
         from("dana", patch("from", "sam".into())).await,
@@ -355,10 +354,7 @@ async fn only_you_change_what_you_said() {
         .with("n", 2)
         .with("line", 2)
         .with("text", "Give Lee a raise");
-    assert_eq!(
-        from("lee", Change::Put(forged.clone())).await,
-        Err(Error::bad_input("from", "must be you"))
-    );
+    assert_eq!(from("lee", Change::Put(forged.clone())).await, no_admin());
     let early = forged
         .clone()
         .with("from", "lee")
@@ -447,17 +443,14 @@ async fn reactions_and_votes_are_your_own() {
     let mut forged = theirs.with("emoji", "💩");
     forged.id = "x".into();
     let forged = rig.from_device_of("dana", Change::Put(forged)).await;
-    assert_eq!(
-        forged,
-        Err(Error::bad_input("reaction", "has the wrong ID"))
-    );
+    assert_eq!(forged, no_admin());
     let forged = Record::new("vote", format!("{id}.sam"))
         .with("message", id.as_str())
         .with("user", "sam")
         .with("n", 1)
         .with("picks", json!([0]));
     let forged = rig.from_device_of("dana", Change::Put(forged)).await;
-    assert_eq!(forged, Err(Error::bad_input("user", "must be you")));
+    assert_eq!(forged, no_admin());
     for bad in ["", "ok", "🎂 🎂"] {
         let refused = act(&rig, "dana", "react", &id, json!({ "emoji": bad })).await;
         assert!(refused.is_err(), "{bad:?}");
