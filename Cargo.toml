@@ -49,6 +49,10 @@ opt-level = 1
 opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3
 [profile.dev.package.nbk-driver-test]
 opt-level = 1
 [profile.dev.package.nbk-search]

@@ -11,6 +11,16 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
+## Chat
+
+- A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.
+- Every message gives search its sender and whether it has a file. Asking search for those waits for the core.
+- What a message said before it was edited or deleted stays in the history of the channel, for everyone who can open it.
+- A direct message belongs to whoever started it. If that person is removed, it goes to whoever gets their things, like the rest of their folder.
+- Two people who start a direct message with each other at the same moment get two.
+- For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
+- Emoji of your own are not there yet.
+
 ## Mail
 
 - Never tried with a real provider. Gmail's way of working was tried on our own copy of it.
@@ -102,3 +112,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+
+## Server
+
+- A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
+- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
+- There can be as many connections as the system lets a program open files, which is only 256 on some Macs. After that, new ones are turned away. `nbk serve` has to raise that limit.
+- Whoever starts a download and never reads it keeps that connection until they leave.
