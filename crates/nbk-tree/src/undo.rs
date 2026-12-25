@@ -1,6 +1,5 @@
 //! Taking changes back, and leaving alone what somebody else changed since.
 
-use crate::acting::From;
 use crate::drivers::Work;
 use crate::find::Found;
 use crate::people::Me;
@@ -12,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The most changes that are taken back at once.
 const MOST: usize = 10_000;
+/// How often to look again when something arrives in a folder at the same time.
+const TRIES: usize = 20;
 
 /// What a record becomes if some revisions had not happened. `history` is
 /// everything that happened to it, newest first, and `now` is what it is.
@@ -305,14 +306,34 @@ impl Inner {
         preview: bool,
         work: &Work,
     ) -> Result<std::result::Result<Option<i64>, Skip>> {
+        for _ in 0..TRIES {
+            if let Some(done) = self.try_records_back(me, by, at, changes, preview, work)? {
+                return Ok(done);
+            }
+        }
+        Err(Error::Unavailable {
+            what: "a node that is busy".into(),
+        })
+    }
+
+    /// The same, or `None` if something arrived in its folder in the meantime.
+    fn try_records_back(
+        &self,
+        me: &Me,
+        by: &By,
+        at: &Found,
+        changes: &[Changed],
+        preview: bool,
+        work: &Work,
+    ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let personal = changes.iter().all(|changed| changed.only_for.is_some());
         let in_folder = changes.iter().any(|c| c.undo == nbk_driver::Undo::Driver);
         if !personal && at.level < Some(Level::Write) {
-            return Ok(Err(Skip::NoAccess));
+            return Ok(Some(Err(Skip::NoAccess)));
         }
         for changed in changes {
             if changed.undo == nbk_driver::Undo::Never {
-                return Ok(Err(Skip::CannotBeUndone));
+                return Ok(Some(Err(Skip::CannotBeUndone)));
             }
         }
         let back: BTreeSet<Rev> = changes.iter().map(|changed| changed.after).collect();
@@ -334,7 +355,7 @@ impl Inner {
             let fields = now.it.map(|record| record.fields);
             let then = match without(fields.as_ref(), &history, &back) {
                 Ok(then) => then,
-                Err(other) => return Ok(Err(self.changed_since(&other.by))),
+                Err(other) => return Ok(Some(Err(self.changed_since(&other.by)))),
             };
             if then == fields {
                 continue;
@@ -344,29 +365,63 @@ impl Inner {
                 None => Change::Remove { kind, id },
             });
         }
+        if !puts.is_empty() && !personal && !self.may_put_back(me, at, &puts, work)? {
+            return Ok(Some(Err(Skip::NoAccess)));
+        }
         if preview || puts.is_empty() {
-            return Ok(Ok(None));
+            return Ok(Some(Ok(None)));
         }
+        let base = base.unwrap_or(0);
         if in_folder {
-            return self.folder_back(me, by, at, puts, work);
+            return self.folder_back(me, by, at, puts, base, work);
         }
-        let saved = self.put_back(
-            me,
-            by,
-            at,
-            puts,
-            vec![],
-            Base::Whole(base.unwrap_or(0)),
-            personal,
-            work,
-        );
+        // Whoever works on a folder must not find the records changed.
+        let own = self.is_own(&at.entry.kind);
+        let what = || "a node that is busy".into();
+        let turn = own.then(|| {
+            let turn = self.turn_for(&at.place.id, self.patience);
+            turn.ok_or(Error::Unavailable { what: what() })
+        });
+        let _turn = turn.transpose()?;
+        let saved = self.put_back(me, by, at, puts, vec![], Base::Whole(base), personal, work);
         match saved {
-            Ok(change) => Ok(Ok(change)),
+            Ok(change) => Ok(Some(Ok(change))),
             // The driver says that this cannot be, or somebody was faster.
             Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
-                Ok(Err(Skip::CannotBeUndone))
+                Ok(Some(Err(Skip::CannotBeUndone)))
             }
             Err(e) => Err(e),
+        }
+    }
+
+    /// Whether somebody may put these records back. An Admin of the node may take
+    /// back anything. Everyone else can do what they could also do by hand, or
+    /// somebody with Write could lift what only an Admin may set.
+    fn may_put_back(&self, me: &Me, at: &Found, puts: &[Change], work: &Work) -> Result<bool> {
+        if at.level >= Some(Level::Admin) {
+            return Ok(true);
+        }
+        let known = self.drivers.get(&at.entry.kind)?;
+        let mut edits = Vec::new();
+        for put in puts {
+            let (kind, id, after) = match put {
+                Change::Put(record) => (&record.kind, &record.id, Some(record.clone())),
+                Change::Remove { kind, id } => (kind, id, None),
+                _ => continue,
+            };
+            let before = self.storage.record(&at.entry.id, kind, id);
+            let before = before.map_err(|e| self.wrong(e))?.it;
+            edits.push(nbk_driver::Edit { before, after });
+        }
+        let cx = self.cx(me, at)?;
+        let check = known.driver.check(&cx, &edits);
+        match work.ask(self.patience, &known.kind.name, check) {
+            Err(Error::NoAccess { .. }) => Ok(false),
+            // Whether it makes sense is asked later, with nobody as the caller.
+            Err(Error::BadInput { .. } | Error::Refused { .. } | Error::Conflict { .. }) => {
+                Ok(true)
+            }
+            checked => checked.map(|()| true),
         }
     }
 
@@ -378,23 +433,42 @@ impl Inner {
         by: &By,
         at: &Found,
         puts: Vec<Change>,
+        seen: Rev,
         work: &Work,
-    ) -> Result<std::result::Result<Option<i64>, Skip>> {
+    ) -> Result<Option<std::result::Result<Option<i64>, Skip>>> {
         let known = self.drivers.get(&at.entry.kind)?;
-        let saved = self.change(me, by, &at.place.id, None, work, |now, eyes, cx| {
+        let node = &at.place.id;
+        let mut late = false;
+        let saved = self.change(me, by, node, None, work, |now, _, cx| {
+            // `puts` was worked out before it was our turn. If something arrived
+            // since, it would be taken back with the rest.
+            let records = nbk_driver::Query::of("", 0);
+            let records = self.storage.records(node.as_str(), &records);
+            if records.map_err(|e| self.wrong(e))?.rev != seen {
+                late = true;
+                let what = "what is in there".into();
+                return Err(Error::Conflict {
+                    what,
+                    current: None,
+                });
+            }
             let undo = known.driver.undo(cx, puts.clone());
-            let outcome = work.ask(self.patience, &known.kind.name, undo)?;
-            let kind = self.kind_of(&now.place, &now.entry)?;
-            self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)
+            let outcome = work.ask(self.patience_with(known), &known.kind.name, undo)?;
+            // Who may do this was asked before. Here it is only about whether it
+            // makes sense, as for every other undo.
+            let vetted = self.vet_undo(now, known, outcome, work)?;
+            let undo = nbk_driver::Undo::Driver;
+            Ok(crate::acting::Vetted { undo, ..vetted })
         });
         match saved {
-            Ok(saved) => Ok(Ok(saved.change)),
+            Ok(saved) => Ok(Some(Ok(saved.change))),
+            Err(Error::Conflict { .. }) if late => Ok(None),
             Err(
                 Error::Conflict { .. }
                 | Error::BadInput { .. }
                 | Error::Refused { .. }
                 | Error::Unsupported { .. },
-            ) => Ok(Err(Skip::CannotBeUndone)),
+            ) => Ok(Some(Err(Skip::CannotBeUndone))),
             Err(e) => Err(e),
         }
     }

@@ -17,6 +17,7 @@ use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
 use std::io::Cursor;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use tokio::io::AsyncReadExt;
 use tokio::runtime::Handle;
@@ -38,6 +39,9 @@ pub(crate) struct Eyes {
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
     typed: Mutex<Vec<Typed>>,
+    /// Whether the driver asked for its folder, so something may be different in
+    /// there, whatever comes of this call.
+    at_folder: AtomicBool,
     /// The run this is for, if a runner is working.
     run: Option<Arc<Run>>,
     /// The same eyes, for what outlives a borrow.
@@ -82,6 +86,10 @@ impl Eyes {
 
     pub fn typed(&self) -> Vec<Typed> {
         hold(&self.typed).clone()
+    }
+
+    pub fn was_at_folder(&self) -> bool {
+        self.at_folder.load(Ordering::Acquire)
     }
 
     pub fn is_personal(&self, kind: &str) -> bool {
@@ -376,6 +384,7 @@ impl Host for Eyes {
         if !self.tree.is_own(&entry.kind) {
             return Err(Error::unsupported("a folder for a kind that has none"));
         }
+        self.at_folder.store(true, Ordering::Release);
         let folder = self.tree.storage.folder(&self.node);
         folder.map_err(|e| for_driver(self.tree.wrong(e)))
     }
@@ -438,6 +447,7 @@ impl Inner {
             new,
             held: Mutex::default(),
             typed: Mutex::default(),
+            at_folder: AtomicBool::new(false),
             run,
             this: this.clone(),
         })

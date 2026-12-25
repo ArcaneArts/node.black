@@ -339,7 +339,7 @@ impl Inner {
         };
         let filled = self.change(me, &quiet, &id, None, work, |now, eyes, cx| {
             let create = known.driver.create(cx, input.clone());
-            let outcome = work.ask(self.patience, &known.kind.name, create)?;
+            let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
             let kind = self.kind_of(&now.place, &now.entry)?;
             self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)
         });

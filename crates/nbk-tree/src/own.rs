@@ -1,7 +1,7 @@
 //! Nodes that sync in their own way: a real folder, requests in a protocol of
 //! their own, and bringing the records in line with the folder afterwards.
 
-use crate::drivers::Work;
+use crate::drivers::{Known, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::{Inner, Tree, hold, ids, stored};
@@ -11,12 +11,17 @@ use nbk_driver::{Answer, Ask, Outcome, Query, Stream, SyncWay, Undo};
 use nbk_store::{Base, By, Save, Secret, To};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 use std::time::Duration;
 use tokio::io::{AsyncRead, ReadBuf};
 
-/// How long a driver may look at a folder. A large one takes a while.
+/// How long a driver may work on a folder. A large one takes a while.
 const PATIENCE: Duration = Duration::from_secs(5 * 60);
+/// How long the end of an answer waits for the records to be in line. After
+/// that they get there without anybody waiting.
+const LAST_WORD: Duration = Duration::from_secs(10);
+/// When to look again after a driver took too long. It may still be at work.
+const LATER: [Duration; 2] = [Duration::from_secs(20), Duration::from_secs(10 * 60)];
 /// How often to look again when something was saved in the meantime.
 const TRIES: usize = 20;
 
@@ -47,33 +52,49 @@ impl Tree {
             ask,
             settle,
         } = asked;
-        let settle = settle.map(|(node, caller)| Settle { tree, node, caller });
-        // On its own, so that a panic is an error of this request. It may take
-        // as long as whoever asked has a connection.
-        let answer = tokio::spawn(async move { driver.answer(&cx, ask).await });
-        let mut answer = match answer.await {
-            Ok(answer) => answer?,
-            Err(e) => return Err(Error::broken(format!("the driver panicked: {e}"))),
-        };
-        // It settles once all of the answer is sent, or whoever asked is gone.
-        let from = answer.body.from;
-        answer.body.from = Box::new(Settling {
-            from,
-            _settle: settle,
+        let settle = settle.map(|(node, caller)| Settle {
+            tree,
+            node,
+            caller,
+            started: false,
         });
-        Ok(answer)
+        // On its own, so that a panic is an error of this request, and so that it
+        // comes to an end if whoever asked goes away. It may take as long as they
+        // have a connection.
+        let answer = tokio::spawn(async move {
+            // If this goes wrong, `settle` is dropped here, and that settles too.
+            let settle = settle;
+            let mut answer = driver.answer(&cx, ask).await?;
+            answer.body.from = Box::new(Settling {
+                from: answer.body.from,
+                settle,
+                settled: None,
+            });
+            Ok(answer)
+        });
+        match answer.await {
+            Ok(answer) => answer,
+            Err(e) => Err(Error::broken(format!("the driver panicked: {e}"))),
+        }
     }
 }
 
-/// Settles a node when it is dropped, also if that is because of an error.
+/// Settles a node after a request, once, and however the request ends. A driver
+/// that fails, or whose answer nobody reads, may have changed something all the
+/// same.
 struct Settle {
     tree: Tree,
     node: NodeId,
     caller: Caller,
+    started: bool,
 }
 
-impl Drop for Settle {
-    fn drop(&mut self) {
+impl Settle {
+    /// Settles now, on a thread that may wait.
+    fn start(&mut self) -> Option<tokio::task::JoinHandle<()>> {
+        if std::mem::replace(&mut self.started, true) {
+            return None;
+        }
         let (tree, node) = (self.tree.0.clone(), self.node.clone());
         let caller = self.caller.clone();
         let settle = move || {
@@ -85,16 +106,25 @@ impl Drop for Settle {
             }
         };
         // Without a runtime the program is ending, and it settles at the start.
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn_blocking(settle);
-        }
+        let runtime = tokio::runtime::Handle::try_current().ok()?;
+        Some(runtime.spawn_blocking(settle))
     }
 }
 
-/// The bytes of an answer, and what happens after them.
+impl Drop for Settle {
+    fn drop(&mut self) {
+        self.start();
+    }
+}
+
+/// The bytes of an answer, and what happens after them. Their end is only given
+/// once the records are in line, so that whoever pushed something finds it there.
 struct Settling {
     from: Stream,
-    _settle: Option<Settle>,
+    /// Until it was done.
+    settle: Option<Settle>,
+    /// While it is being done.
+    settled: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
 }
 
 impl AsyncRead for Settling {
@@ -103,7 +133,27 @@ impl AsyncRead for Settling {
         cx: &mut Context<'_>,
         into: &mut ReadBuf<'_>,
     ) -> Poll<std::io::Result<()>> {
-        Pin::new(&mut self.from).poll_read(cx, into)
+        let this = &mut *self;
+        if this.settled.is_none() {
+            let (room, before) = (into.remaining(), into.filled().len());
+            ready!(Pin::new(&mut this.from).poll_read(cx, into))?;
+            let over = room > 0 && into.filled().len() == before;
+            let Some(mut settle) = this.settle.take_if(|_| over) else {
+                return Poll::Ready(Ok(()));
+            };
+            let settling = settle.start();
+            this.settled = Some(Box::pin(async move {
+                if let Some(settling) = settling {
+                    let _ = tokio::time::timeout(LAST_WORD, settling).await;
+                }
+            }));
+        }
+        if let Some(settled) = &mut this.settled {
+            ready!(settled.as_mut().poll(cx));
+        }
+        // From now on this is the end, however often somebody asks.
+        this.settled = Some(Box::pin(std::future::ready(())));
+        Poll::Ready(Ok(()))
     }
 }
 
@@ -111,8 +161,15 @@ impl Inner {
     /// Checks a request before the driver gets it.
     fn may_ask(&self, tree: Tree, caller: Caller, node: &Target, ask: Ask) -> Result<Asked> {
         let me = self.me(&caller)?;
-        let at = self.find(&me, node, true)?;
         let no = |needs| Error::NoAccess { needs };
+        let at = match self.find(&me, node, true) {
+            // An ID that is not there gets the same answer as one they cannot
+            // open. Otherwise anybody could try which ones exist.
+            Err(Error::NotFound { .. }) if matches!(node, Target::Ref(_)) => {
+                return Err(no(Level::Read));
+            }
+            found => found?,
+        };
         let level = at.level.ok_or(no(Level::Read))?;
         at.whole()?;
         let known = self.drivers.get(&at.entry.kind)?;
@@ -204,8 +261,8 @@ impl Inner {
                 blobs: eyes.held(),
                 tell,
                 only_for: None,
-                // The folder has it, and the records only say so.
-                undo: Undo::Never,
+                // The driver knows how to put the folder back.
+                undo: Undo::Driver,
             });
             match saved {
                 Ok(_) => {
@@ -218,6 +275,56 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    /// How long the driver of a kind may take. Nobody can stop what a driver
+    /// started in a folder, so it gets the time to finish.
+    pub fn patience_with(&self, known: &Known) -> Duration {
+        match known.kind.sync {
+            SyncWay::Own => self.patience.max(PATIENCE),
+            _ => self.patience,
+        }
+    }
+
+    /// Something went wrong after the driver was at its folder, and nobody knows
+    /// how far it came. For whoever has the turn.
+    pub fn after_trouble(&self, me: &Me, node: &NodeId, e: &Error) {
+        self.settle_quietly(node, Some(me));
+        if !matches!(e, Error::Unavailable { .. }) {
+            return;
+        }
+        // It was given up on, and may still be at work.
+        let tree = self.arc();
+        let node = node.clone();
+        tokio::runtime::Handle::current().spawn(async move {
+            for later in LATER {
+                tokio::time::sleep(later).await;
+                let (tree, node) = (tree.clone(), node.clone());
+                let settle = move || {
+                    if let Err(e) = tree.settle(&node, None) {
+                        (tree.trouble)(&format!("node {node} could not be settled: {e}"));
+                    }
+                };
+                let _ = tokio::task::spawn_blocking(settle).await;
+            }
+        });
+    }
+
+    /// Settles where another error matters more.
+    pub fn settle_quietly(&self, node: &NodeId, me: Option<&Me>) {
+        if let Err(e) = self.settle_now(node, me) {
+            (self.trouble)(&format!("node {node} could not be settled: {e}"));
+        }
+    }
+
+    /// Counts a folder after something was saved. That it was saved matters more
+    /// than the number.
+    pub fn measure_quietly(&self, node: &NodeId) {
+        if let Err(e) = self.measure(node) {
+            (self.trouble)(&format!(
+                "the folder of node {node} could not be measured: {e}"
+            ));
+        }
     }
 
     /// Counts what is in the folder of a node.

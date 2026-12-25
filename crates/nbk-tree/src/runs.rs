@@ -358,8 +358,8 @@ impl Inner {
         let saved = self.save_run(&id, known, &eyes, &cx, &run, outcome, job.number);
         if own {
             match &saved {
-                Ok(()) => self.measure(&id)?,
-                Err(_) => self.settle_now(&id, None)?,
+                Ok(()) => self.measure_quietly(&id),
+                Err(_) => self.settle_quietly(&id, None),
             }
         }
         saved?;

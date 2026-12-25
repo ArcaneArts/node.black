@@ -69,7 +69,7 @@ impl Tree {
         let mut done = tokio::task::spawn_blocking(move || work(&tree, &doing));
         // A driver that waits forever is stopped sooner than this. One that never
         // pauses cannot be stopped at all.
-        let patience = self.0.patience + Duration::from_millis(500);
+        let more = Duration::from_millis(500);
         loop {
             tokio::select! {
                 done = &mut done => return done.unwrap_or_else(|e| {
@@ -77,7 +77,7 @@ impl Tree {
                     Err(Error::broken("the server made a mistake"))
                 }),
                 () = tokio::time::sleep(Duration::from_millis(250)) => {
-                    if now.give_up_after(patience) {
+                    if now.give_up(more) {
                         return Err(Error::Unavailable { what: "the driver".into() });
                     }
                 }

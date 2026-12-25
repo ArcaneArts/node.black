@@ -174,8 +174,8 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
 /// a driver hangs.
 pub(crate) struct Work {
     start: Instant,
-    /// When the driver was asked, in milliseconds since `start`, or one of the
-    /// two below.
+    /// Until when the driver has time, in milliseconds since `start`, or one of
+    /// the two below.
     driver: AtomicI64,
 }
 
@@ -194,16 +194,15 @@ impl Work {
         i64::try_from(self.start.elapsed().as_millis()).unwrap_or(i64::MAX)
     }
 
-    /// Gives up on a driver that has had more than this. From then on, nothing
-    /// this call does is saved.
-    pub fn give_up_after(&self, patience: Duration) -> bool {
-        let since = self.driver.load(Ordering::Acquire);
-        let patience = i64::try_from(patience.as_millis()).unwrap_or(i64::MAX);
-        since >= 0
-            && self.now().saturating_sub(since) > patience
+    /// Gives up on a driver that has had all of its time and this much more. From
+    /// then on, nothing this call does is saved.
+    pub fn give_up(&self, more: Duration) -> bool {
+        let until = self.driver.load(Ordering::Acquire);
+        until >= 0
+            && self.now().saturating_sub(until) > millis(more)
             && self
                 .driver
-                .compare_exchange(since, GAVE_UP, Ordering::AcqRel, Ordering::Acquire)
+                .compare_exchange(until, GAVE_UP, Ordering::AcqRel, Ordering::Acquire)
                 .is_ok()
     }
 
@@ -219,10 +218,10 @@ impl Work {
         call: impl Future<Output = nbk_driver::Result<T>>,
     ) -> Result<T> {
         let slow = || Error::Unavailable { what: who.into() };
-        let now = self.now();
+        let until = self.now().saturating_add(millis(patience));
         let start =
             self.driver
-                .compare_exchange(NOT_ASKED, now, Ordering::AcqRel, Ordering::Acquire);
+                .compare_exchange(NOT_ASKED, until, Ordering::AcqRel, Ordering::Acquire);
         if start.is_err() {
             // Somebody gave up on an earlier question.
             return Err(slow());
@@ -241,6 +240,10 @@ impl Work {
             Err(panic) => Err(Error::broken(format!("{who} panicked: {}", said(&*panic)))),
         }
     }
+}
+
+fn millis(time: Duration) -> i64 {
+    i64::try_from(time.as_millis()).unwrap_or(i64::MAX)
 }
 
 /// The words of a panic.

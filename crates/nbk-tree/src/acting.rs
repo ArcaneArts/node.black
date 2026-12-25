@@ -39,6 +39,15 @@ pub(crate) enum From {
     Folder,
 }
 
+/// Whether whatever is worked out is expected to change something.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Working {
+    /// It is.
+    Changing,
+    /// It only looks, as far as anybody knows before.
+    Looking,
+}
+
 /// Something a driver returned, checked and ready to be saved.
 pub(crate) struct Vetted {
     pub outcome: Outcome,
@@ -101,6 +110,24 @@ impl Inner {
         node: &NodeId,
         base: Option<Base>,
         work: &Work,
+        work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
+    ) -> Result<Saved> {
+        self.change_by(me, by, node, base, Working::Changing, work, work_out)
+    }
+
+    /// The same, for what may turn out to change nothing.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "each is another thing to work with"
+    )]
+    fn change_by(
+        &self,
+        me: &Me,
+        by: &By,
+        node: &NodeId,
+        base: Option<Base>,
+        working: Working,
+        work: &Work,
         mut work_out: impl FnMut(&Found, &Arc<Eyes>, &Cx) -> Result<Vetted>,
     ) -> Result<Saved> {
         // Before the driver does its work again, which may reach outside.
@@ -111,14 +138,17 @@ impl Inner {
             }
         }
         let mut turn = None;
+        // A folder cannot be worked on by two at once, and what happened in it
+        // does not go away when an answer is thrown away. So everyone takes turns
+        // there, apart from those who only look.
         let own = self.is_own(&self.place(node)?.1.kind);
-        if own {
-            // A folder cannot be worked on by two at once, and what happened in
-            // it does not go away when the first answer is thrown away.
-            let busy = || Error::Unavailable {
-                what: "a node that is busy".into(),
-            };
-            turn = Some(self.turn(node).ok_or_else(busy)?);
+        let my_turn = || {
+            let what = "a node that is busy".into();
+            let turn = self.turn(node);
+            turn.ok_or(Error::Unavailable { what })
+        };
+        if own && working == Working::Changing {
+            turn = Some(my_turn()?);
         }
         for tries in 0.. {
             let (place, entry) = self.place(node)?;
@@ -133,16 +163,51 @@ impl Inner {
             let (contents, records) = self.revs_now(node.as_str())?;
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
+            let vetted = work_out(&at, &eyes, &cx);
+            if own && turn.is_none() && vetted.as_ref().is_ok_and(changes_something) {
+                // It did more than look, such as a review by somebody who may
+                // only read. Whoever works on the folder must not find the
+                // records changed under them.
+                turn = Some(my_turn()?);
+                continue;
+            }
+            let nothing = |vetted: &Vetted| !changes_something(vetted);
+            if working == Working::Looking
+                && base.is_none()
+                && vetted.as_ref().is_ok_and(nothing)
+                && eyes.typed().is_empty()
+            {
+                // Nothing to keep, so the disk has nothing to do.
+                return vetted.map(|vetted| Saved {
+                    node: node.to_string(),
+                    rev: records,
+                    change: None,
+                    reply: vetted.outcome.reply,
+                    repeated: false,
+                    shown: true,
+                });
+            }
+            // From here on something may be different in the folder, whatever
+            // comes of this.
+            let in_folder = own && eyes.was_at_folder();
+            let trouble = |e: Error| {
+                if in_folder {
+                    self.after_trouble(me, node, &e);
+                }
+                e
+            };
             let Vetted {
                 outcome,
                 kind,
                 personal,
                 notices,
                 undo,
-            } = work_out(&at, &eyes, &cx)?;
+            } = vetted.map_err(trouble)?;
             let known = self.drivers.get(&at.entry.kind)?;
             let doer = (!me.ai).then(|| me.id());
-            let tell = self.tells(doer, &at.place, &cx.node, known, &kind, &notices, work)?;
+            let tell = self
+                .tells(doer, &at.place, &cx.node, known, &kind, &notices, work)
+                .map_err(trouble)?;
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
             let writes = |c: &Change| matches!(c, Change::Contents(_));
             let rev = if outcome.changes.iter().any(writes) {
@@ -150,7 +215,8 @@ impl Inner {
             } else {
                 records
             };
-            self.has_room(&at.place, weight(&outcome, &eyes.held()))?;
+            self.has_room(&at.place, weight(&outcome, &eyes.held()))
+                .map_err(trouble)?;
             let saved = self.storage.save(Save {
                 node: node.to_string(),
                 kind,
@@ -169,25 +235,20 @@ impl Inner {
                     self.tell();
                     self.live.told(told);
                     self.keep_secrets(by, node, eyes.typed())?;
-                    if own {
-                        self.measure(node)?;
+                    if in_folder {
+                        self.measure_quietly(node);
                     }
                     return Ok(saved);
                 }
-                Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES => {
+                // What happened in a folder must not happen twice.
+                Err(e) if Self::is_stale(&e) && base.is_none() && tries < TRIES && !in_folder => {
                     // From now on one after the other, or with many at once
                     // nobody would get through.
                     if turn.is_none() {
                         turn = self.turn(node);
                     }
                 }
-                Err(e) => {
-                    if own {
-                        // Something happened in the folder all the same.
-                        self.settle_now(node, Some(me))?;
-                    }
-                    return Err(self.wrong(e));
-                }
+                Err(e) => return Err(trouble(self.wrong(e))),
             }
         }
         Err(Error::broken("ran out of numbers"))
@@ -217,7 +278,12 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
-        let saved = self.change(me, by, node, base, work, |now, eyes, cx| {
+        let def = known.kind.action(&ask.action);
+        let working = match def.is_some_and(|def| def.needs == Level::Read) {
+            true => Working::Looking,
+            false => Working::Changing,
+        };
+        let saved = self.change_by(me, by, node, base, working, work, |now, eyes, cx| {
             let kind = self.kind_of(&now.place, &now.entry)?;
             let missing = || Error::not_found(format!("action {}", ask.action));
             let def = kind.action(&ask.action).ok_or_else(missing)?;
@@ -262,7 +328,7 @@ impl Inner {
                 }
             }
             let act = known.driver.act(cx, &call);
-            let outcome = work.ask(self.patience, &kind.name, act)?;
+            let outcome = work.ask(self.patience_with(known), &kind.name, act)?;
             let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
             Ok(Vetted {
                 undo: def.undo.clone(),
@@ -829,6 +895,12 @@ fn defined(known: &Known, records: Vec<Record>) -> Result<Kind> {
 fn there(eyes: &Eyes, kind: &str, id: &str) -> Result<Record> {
     let missing = || Error::not_found(format!("{kind} {id}"));
     eyes.one(kind, id)?.1.ok_or_else(missing)
+}
+
+/// Whether there is anything in it that somebody else could notice.
+fn changes_something(vetted: &Vetted) -> bool {
+    let outcome = &vetted.outcome;
+    !outcome.changes.is_empty() || !outcome.activity.is_empty() || !outcome.wakes.is_empty()
 }
 
 fn kind_of(change: &Change) -> Option<&str> {

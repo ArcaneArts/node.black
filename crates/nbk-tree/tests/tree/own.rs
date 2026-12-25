@@ -39,6 +39,8 @@ impl Driver for Boxes {
                     text("fails"),
                 ]),
                 ActionDef::new("which", "Which secret"),
+                ActionDef::new("peek", "Peek").needs(Level::Read),
+                ActionDef::new("hold", "Hold"),
             ],
             activity: vec![ActivityDef::new("put", "put {title} in")],
             ..Kind::new("box", "Box", SyncWay::Own)
@@ -76,6 +78,9 @@ impl Driver for Boxes {
                 tokio::time::sleep(Duration::from_millis(5)).await;
                 std::fs::write(path, input("text")).map_err(wrong)?;
                 std::fs::remove_file(busy).map_err(wrong)?;
+                if input("text") == "halfway" {
+                    return Err(nbk_driver::Error::refused("on purpose"));
+                }
                 let new = file(input("name"), input("text"));
                 Ok(Outcome::default().say("put", &new).put(new))
             }
@@ -86,9 +91,34 @@ impl Driver for Boxes {
                 "got": input("password"),
                 "secret": cx.secret("password").await?,
             }))),
+            "peek" => {
+                let all = std::fs::read_dir(cx.folder().await?).map_err(wrong)?;
+                Ok(Outcome::default().reply(json!(all.count())))
+            }
+            // Until somebody puts `go` in.
+            "hold" => {
+                let go = cx.folder().await?.join("go");
+                while !go.exists() {
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                Ok(Outcome::default().reply(json!("held")))
+            }
             "which" => Ok(Outcome::default().reply(json!(cx.secret("password").await?))),
             other => Err(nbk_driver::Error::unsupported(other)),
         }
+    }
+
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Did<()> {
+        let somebody = cx.caller.user.is_some();
+        let lock = |edit: &Edit| {
+            let either = edit.before.as_ref().or(edit.after.as_ref());
+            either.is_some_and(|file| file.id == "LOCK")
+        };
+        if somebody && cx.caller.level < Level::Admin && edits.iter().any(lock) {
+            let needs = Level::Admin;
+            return Err(nbk_driver::Error::NoAccess { needs });
+        }
+        Ok(())
     }
 
     async fn settle(&self, cx: &Cx) -> Did<Outcome> {
@@ -126,7 +156,7 @@ impl Driver for Boxes {
     fn answers(&self, ask: &Ask) -> Option<Level> {
         match ask.method.as_str() {
             "GET" => Some(Level::Read),
-            "PUT" => Some(Level::Write),
+            "PUT" | "BREAK" => Some(Level::Write),
             "PANIC" => panic!("on purpose"),
             _ => None,
         }
@@ -141,6 +171,10 @@ impl Driver for Boxes {
                 body.from.read_to_end(&mut text).await.map_err(wrong)?;
                 std::fs::write(path, text).map_err(wrong)?;
                 Body::of("thank you")
+            }
+            "BREAK" => {
+                std::fs::write(path, "in pieces").map_err(wrong)?;
+                return Err(nbk_driver::Error::refused("on purpose"));
             }
             _ => match std::fs::read(path) {
                 Ok(bytes) => Body::of(bytes),
@@ -194,7 +228,7 @@ async fn titles(stage: &Stage) -> Vec<String> {
     .collect()
 }
 
-/// Settling happens after the answer, so this waits for it.
+/// For what nobody read the answer of: settling happens after it.
 async fn until(stage: &Stage, expected: &[&str]) {
     for _ in 0..100 {
         if titles(stage).await == expected {
@@ -272,12 +306,13 @@ async fn a_protocol_of_its_own_has_the_same_access() {
         );
     }
 
-    // What was pushed is in the records soon, and it was Sam.
+    // At the end of the answer, what was pushed is in the records, and it was
+    // Sam.
     assert_eq!(
         ask(&stage, &sam, "PUT", "a", "by Sam").await.unwrap(),
         "200 thank you"
     );
-    until(&stage, &["README: hello", "a: by Sam"]).await;
+    assert_eq!(titles(&stage).await, ["README: hello", "a: by Sam"]);
     let history = stage
         .ok(&stage.dana, "history", json!({ "ref": "/box" }))
         .await;
@@ -303,6 +338,10 @@ async fn a_protocol_of_its_own_has_the_same_access() {
             .unwrap(),
     );
     until(&stage, &["README: hello", "a: by Sam", "b: left early"]).await;
+    // Or something goes wrong in the middle.
+    let broken = ask(&stage, &sam, "BREAK", "b", "").await;
+    assert_eq!(broken, Err(Error::refused("on purpose")));
+    until(&stage, &["README: hello", "a: by Sam", "b: in pieces"]).await;
 
     let off = json!({ "user": "sam", "on": false });
     stage.ok(&stage.dana, "turn_user", off).await;
@@ -310,6 +349,65 @@ async fn a_protocol_of_its_own_has_the_same_access() {
         ask(&stage, &sam, "GET", "README", "").await,
         Err(Error::SignedOut)
     );
+}
+
+/// Whoever has no access cannot find out which IDs there are.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_node_and_none_at_all_get_the_same_answer() {
+    let stage = Stage::new().await;
+    let lee = stage.person("Lee").await;
+    let there = stage.make("/", "box", "box").await;
+    let mut other = there.clone();
+    let last = if other.pop() == Some('2') { '3' } else { '2' };
+    other.push(last);
+    for at in [&there, &other] {
+        for method in ["GET", "PUT", "NOTHING"] {
+            let ask = Ask {
+                method: method.into(),
+                path: "README".into(),
+                query: String::new(),
+                headers: vec![],
+                body: Body::empty(),
+            };
+            let answer = stage.tree.answer(&lee, &at.parse().unwrap(), ask).await;
+            let needs = Level::Read;
+            assert_eq!(answer.err(), Some(Error::NoAccess { needs }), "{at} {method}");
+        }
+    }
+}
+
+/// Something long must not keep those waiting who only want to look, or who
+/// speak the protocol.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_looks_does_not_wait_for_a_turn() {
+    let stage = Stage::new().await;
+    stage.make("/", "box", "box").await;
+    let act = |action: &str| json!({ "ref": "/box", "action": action });
+    let holding = stage.ok(&stage.dana, "call", act("hold"));
+    let others = async {
+        for _ in 0..3 {
+            let seen = stage.ok(&stage.dana, "call", act("peek")).await;
+            assert_eq!((&seen["reply"], &seen["change"]), (&json!(1), &json!(null)));
+            let read = ask(&stage, &stage.dana, "GET", "README", "").await;
+            assert_eq!(read.unwrap(), "200 hello");
+        }
+        // This is what the other one is waiting for.
+        ask(&stage, &stage.dana, "PUT", "go", "").await.unwrap();
+    };
+    let (held, ()) = tokio::join!(holding, others);
+    assert_eq!(held["reply"], "held");
+    assert_eq!(titles(&stage).await, ["README: hello", "go: "]);
+}
+
+/// The records say what is in the folder, also after an action that failed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_is_settled_after_an_action_that_failed() {
+    let stage = Stage::new().await;
+    stage.make("/", "box", "box").await;
+    let failed = stage.run(&stage.dana, "call", put("a", "halfway")).await;
+    assert_eq!(failed, Err(Error::refused("on purpose")));
+    assert_eq!(titles(&stage).await, ["README: hello", "a: halfway"]);
+    assert_eq!(stage.trouble.lock().unwrap().as_slice(), [""; 0]);
 }
 
 /// The program died between a push and saying so.
@@ -344,6 +442,79 @@ async fn what_happened_in_a_folder_is_taken_back_by_the_driver() {
         ask(&stage, &stage.dana, "GET", "a", "").await.unwrap(),
         "200 one"
     );
+}
+
+/// The changes of a box, newest first.
+async fn changes(stage: &Stage) -> Vec<Value> {
+    let history = stage.ok(&stage.dana, "history", json!({ "ref": "/box" }));
+    let history = history.await["items"].take();
+    let all = history.as_array().unwrap().iter();
+    all.map(|item| item["change"].clone()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_push_can_be_taken_back() {
+    let stage = Stage::new().await;
+    stage.make("/", "box", "box").await;
+    ask(&stage, &stage.dana, "PUT", "a", "one").await.unwrap();
+    let undo = json!({ "changes": [changes(&stage).await[0]] });
+    let undone = stage.ok(&stage.dana, "undo", undo).await;
+    assert_eq!(undone["skipped"], json!([]));
+    assert_eq!(titles(&stage).await, ["README: hello"]);
+    let gone = ask(&stage, &stage.dana, "GET", "a", "").await;
+    assert_eq!(gone.unwrap(), "404 ");
+}
+
+/// Undo works out what to put back before it has its turn. What somebody pushes
+/// in between has to stay.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_that_is_pushed_during_an_undo_is_lost() {
+    let stage = Stage::new().await;
+    stage.make("/", "box", "box").await;
+    let mut expected = vec!["README: hello".to_owned()];
+    for round in 0..8 {
+        let (goes, stays) = (format!("goes{round}"), format!("stays{round}"));
+        let done = stage.ok(&stage.dana, "call", put(&goes, "x")).await;
+        let undo = json!({ "changes": [done["change"]] });
+        let (undone, pushed) = tokio::join!(
+            stage.ok(&stage.dana, "undo", undo),
+            ask(&stage, &stage.dana, "PUT", &stays, "y"),
+        );
+        assert_eq!(undone["skipped"], json!([]));
+        pushed.unwrap();
+        expected.push(format!("{stays}: y"));
+        let kept = ask(&stage, &stage.dana, "GET", &stays, "").await;
+        assert_eq!(kept.unwrap(), "200 y");
+        assert_eq!(titles(&stage).await, expected);
+    }
+}
+
+/// Or anybody who may write could lift what only an Admin may set.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_cannot_do_what_somebody_may_not_do_by_hand() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.make("/", "box", "box").await;
+    stage.share("/box", "sam", "write").await;
+    let no = Err(Error::NoAccess {
+        needs: Level::Admin,
+    });
+    assert_eq!(stage.run(&sam, "call", put("LOCK", "mine")).await, no);
+
+    let locked = stage.ok(&stage.dana, "call", put("LOCK", "on")).await["change"].clone();
+    let other = stage.ok(&stage.dana, "call", put("a", "one")).await["change"].clone();
+    let undo = json!({ "changes": [locked] });
+    let sams = stage.ok(&sam, "undo", undo.clone()).await;
+    assert_eq!(sams["skipped"][0]["why"]["why"], "no_access", "{sams}");
+    let seen = titles(&stage).await;
+    assert!(seen.contains(&"LOCK: on".to_owned()), "{seen:?}");
+
+    // What they could do themselves, they can take back.
+    let undone = stage.ok(&sam, "undo", json!({ "changes": [other] })).await;
+    assert_eq!(undone["skipped"], json!([]));
+    let undone = stage.ok(&stage.dana, "undo", undo).await;
+    assert_eq!(undone["skipped"], json!([]));
+    assert_eq!(titles(&stage).await, ["README: hello"]);
 }
 
 /// A driver can use a password and never see it.
