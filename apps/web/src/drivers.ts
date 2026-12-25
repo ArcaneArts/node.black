@@ -5,6 +5,7 @@ import calendar from '@node-black/calendar-web';
 import chat from '@node-black/chat-web';
 import files from '@node-black/files-web';
 import mail from '@node-black/mail-web';
+import table from '@node-black/table-web';
 import users from '@node-black/users';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, mail, calendar, chat];
+export const DRIVERS: readonly DriverWeb[] = [files, users, mail, calendar, chat, table];

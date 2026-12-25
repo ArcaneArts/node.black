@@ -1802,6 +1802,51 @@
           "can_wait": true
         },
         {
+          "id": "reminders",
+          "name": "What you will be reminded of",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "from",
+              "name": "From, such as 2026-12-21",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Until, such as 2026-12-28",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
           "id": "remind_all",
           "name": "Remind me of everything",
           "needs": "read",

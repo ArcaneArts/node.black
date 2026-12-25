@@ -1,4 +1,41 @@
-//! How many files the system lets us have open. Every connection counts as one.
+//! What the system lets us do: how many files we may have open, and whether we
+//! are root.
+
+/// Refuses to run as root, unless somebody says they know. A file from a
+/// stranger is read in a process whose limits are set to nothing: no files, no
+/// network, no other programs. But root may raise its own limits again, so as
+/// root a reader that was taken over could undo all of that and reach the whole
+/// computer. So the server will not start as root.
+///
+/// `NBK_ALLOW_ROOT=1` is the way out, for a container that has given up the
+/// power to raise limits (no `CAP_SYS_RESOURCE`), where there is nothing to
+/// gain by it.
+#[cfg(unix)]
+pub fn refuse_root() -> Result<(), String> {
+    let root = rustix::process::geteuid().as_raw() == 0;
+    let allowed = std::env::var_os("NBK_ALLOW_ROOT").is_some_and(|v| !v.is_empty());
+    check_root(root, allowed)
+}
+
+/// Windows has no root, and the readers are not confined there anyway.
+#[cfg(not(unix))]
+pub fn refuse_root() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(unix)]
+fn check_root(root: bool, allowed: bool) -> Result<(), String> {
+    if root && !allowed {
+        return Err(
+            "it will not run as root. A file from a stranger is read in a \
+            process that may open nothing, but as root that process could lift its \
+            own limits and reach the whole computer. Run nbk as an ordinary user, \
+            or set NBK_ALLOW_ROOT=1 if this is a container that cannot raise limits."
+                .into(),
+        );
+    }
+    Ok(())
+}
 
 /// Asks for as many as we can get. A Mac starts with 256 for some programs,
 /// which a few people with the app open would use up.
@@ -27,3 +64,16 @@ pub fn raise_open_files() {
 /// Windows has no such limit.
 #[cfg(not(unix))]
 pub fn raise_open_files() {}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::check_root;
+
+    #[test]
+    fn root_is_refused_unless_it_is_allowed() {
+        assert!(check_root(true, false).is_err());
+        assert!(check_root(true, true).is_ok());
+        assert!(check_root(false, false).is_ok());
+        assert!(check_root(false, true).is_ok());
+    }
+}

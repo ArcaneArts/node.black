@@ -10,6 +10,10 @@ fn ordinary_names_are_fine() {
         "日本語",
         "plan (2).md",
         "👩‍👩‍👧 family",
+        "❤️ and ❤️‍🔥",
+        "1️⃣ first",
+        "🏴󠁧󠁢󠁳󠁣󠁴󠁿 trip",
+        "می‌خواهم",
         " x",
         "a:b",
         &long,
@@ -31,6 +35,12 @@ fn names_that_cause_trouble_are_not() {
         "a\nb",
         "a\u{7f}",
         "photo\u{202e}gpj.exe",
+        "dana\u{200b}",
+        "da\u{200d}na",
+        "\u{feff}dana",
+        "dana\u{3164}",
+        "dana\u{fe0f}",
+        "dana\u{e0061}",
         &long,
     ] {
         assert!(check_name(name).is_err(), "{name:?} was allowed");

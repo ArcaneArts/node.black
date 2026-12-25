@@ -42,6 +42,9 @@ impl Inner {
                 Error::Conflict { what, current }
             }
             Stored::Refused { why } => Error::Refused { why },
+            // The same as for the contents of a file, so whoever still has it can
+            // send it again.
+            Stored::NoBlob { .. } => Error::bad_input("blob", "upload it first"),
             Stored::Taken { name } => Error::Taken { name },
             Stored::Source { why } => Error::bad_input("contents", why),
             Stored::Full { .. } => {

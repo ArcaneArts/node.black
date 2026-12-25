@@ -144,7 +144,7 @@ impl Inner {
         work: &Work,
         mut work_out: impl FnMut(&Found) -> Result<Saying>,
     ) -> Result<String> {
-        let saved = self.change(me, by, &at.place.id, None, work, |now, _, _| {
+        let saved = self.change(me, by, &at.place.id, None, work, |_, now, _, _| {
             if now.level < Some(Level::Write) {
                 let needs = Level::Write;
                 return Err(Error::NoAccess { needs });

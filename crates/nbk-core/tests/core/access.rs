@@ -1,4 +1,4 @@
-use nbk_core::{Gate, Level, Limits, NodeId, Reach, Share, Spot, Time};
+use nbk_core::{Gate, Grant, Lasts, Level, Limits, NodeId, Reach, Share, Spot, Time};
 use std::collections::BTreeMap;
 
 const NOW: Time = 1_000;
@@ -177,6 +177,22 @@ fn sharing_deeper_gives_more_and_never_less() {
     assert_eq!(reach.here.level(NOW), Some(Level::Write));
     let nobody = Reach::walk([open(&above), open(&here)], &id("lee")).unwrap();
     assert_eq!(nobody.here.level(NOW), None);
+}
+
+#[test]
+fn having_it_for_longer_is_having_more() {
+    let grant = |level, lasts| Grant::new(level, lasts);
+    let until = |time| Lasts::Until(NOW + time);
+    let write = grant(Level::Write, Lasts::Always);
+    let is = |mine: Grant, theirs: Grant| mine.is_within(theirs, NOW);
+    assert!(is(grant(Level::Read, Lasts::Always), write));
+    assert!(is(write, write));
+    assert!(!is(grant(Level::Admin, until(5)), write));
+    assert!(is(grant(Level::Write, until(5)), write));
+    assert!(!is(write, grant(Level::Admin, until(5))));
+    assert!(!is(write, Grant::NONE));
+    // What is over is nothing.
+    assert!(is(grant(Level::Admin, until(0)), Grant::NONE));
 }
 
 #[test]

@@ -316,6 +316,20 @@ export const CALENDAR: Check[] = [
     },
   })),
   {
+    name: 'calendar: two calendars with one name can be told apart, also when finding a time', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Check the engines').waitFor();
+      await page.evaluate(() => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('move', { ref: 'node:boats', name: 'home' }));
+      const list = page.getByRole('group', { name: 'Calendars' });
+      await list.getByRole('button', { name: 'home, yours' }).waitFor();
+      await list.getByRole('button', { name: 'home, boathouse' }).waitFor();
+      await until(page, 'the event does not say which', async () => (await heard(page, 'Check the engines')).join().includes('home, boathouse'));
+      await page.keyboard.press('f');
+      await page.getByRole('dialog').getByRole('region', { name: 'home, boathouse' }).waitFor();
+      await page.getByRole('dialog').getByRole('region', { name: 'home, yours' }).waitFor();
+    },
+  },
+  {
     name: 'calendar: hiding a calendar hides what is in it', at: WEEK, on: desktop,
     async run(page) {
       await event(page, 'Check the engines').waitFor();

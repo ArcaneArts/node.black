@@ -57,6 +57,40 @@ export interface Placed {
   moves: boolean;
 }
 
+/** Many calendars are called `calendar`: one's own, the company's, a friend's.
+ * Those with the same name say where they are as well, and as much of the way
+ * as it takes to tell them apart: `calendar, yours` and `calendar, company`. */
+export function named<T extends Pick<Entry, 'ref' | 'name' | 'above'>>(all: readonly T[], me: string): T[] {
+  const same = (one: T, other: T) => one.name.trim().toLowerCase() === other.name.trim().toLowerCase();
+  const way = (one: T, steps: number): string => {
+    if (one.above.length === 0) return 'shared with you';
+    return one.above.at(-1)?.ref === `node:${me}` ? 'yours' : one.above.slice(-steps).map((folder) => folder.name).join(' / ');
+  };
+  return all.map((one) => {
+    const others = all.filter((other) => other.ref !== one.ref && same(one, other));
+    if (others.length === 0) return one;
+    let steps = 1;
+    while (steps < one.above.length && others.some((other) => way(other, steps) === way(one, steps))) steps += 1;
+    return { ...one, name: `${one.name}, ${way(one, steps)}` };
+  });
+}
+
+/** A color for each calendar that nobody chose one for. It stays when a calendar
+ * is renamed and when a new one comes, and two only share one if there are more
+ * calendars than colors. */
+export function colored<C>(all: readonly Pick<Entry, 'ref' | 'made'>[], colors: readonly C[]): Map<string, C> {
+  const out = new Map<string, C>();
+  const oldest = [...all].sort((a, b) => (a.made ?? 0) - (b.made ?? 0) || (a.ref < b.ref ? -1 : 1));
+  for (const { ref } of oldest) {
+    let number = 0;
+    for (const letter of ref) number = (number * 31 + letter.charCodeAt(0)) % 1_000_003;
+    const own = colors.map((_, i) => colors[(number + i) % colors.length] as C);
+    const free = own.find((color) => ![...out.values()].includes(color)) ?? own[0];
+    if (free !== undefined) out.set(ref, free);
+  }
+  return out;
+}
+
 /** Puts an event on the clock of whoever looks. */
 export function place(seen: Seen, calendar: Entry, tint: Tint, zone: ZoneClock, moves: boolean): Placed {
   const days = typeof seen.start === 'string';

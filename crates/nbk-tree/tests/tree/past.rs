@@ -343,15 +343,9 @@ async fn undo_needs_what_the_change_needed() {
         .map(|it| it["change"].clone());
     let undo = json!({ "changes": all.collect::<Vec<_>>() });
     let done = stage.ok(&sam, "undo", undo).await;
-    // Sam may write in the folder, and neither share it nor look elsewhere.
-    let mut whys = whys(&done);
-    whys.sort();
-    whys.dedup();
-    assert_eq!(
-        whys,
-        ["Something closed: no_access", "work: no_access"],
-        "{done}"
-    );
+    // Sam may write in the folder and not share it. That something happened
+    // elsewhere is not theirs to know.
+    assert_eq!(whys(&done), ["work: no_access"], "{done}");
     assert_eq!(stage.level(&lee, "/work").await.as_deref(), Some("admin"));
     assert_eq!(done["changes"].as_array().unwrap().len(), 1);
 }

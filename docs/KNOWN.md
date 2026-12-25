@@ -164,6 +164,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
 - A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
+- A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
+- Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
+- An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
 ## Editor
@@ -220,6 +223,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+- After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
+- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
+- Copying rows that were never in sight brings them first, and has to be done a second time.
+- On the screen there is only the grid so far, and a board or a calendar is drawn as one too. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
 ## Sync
 
@@ -227,6 +234,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
+- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.

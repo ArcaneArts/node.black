@@ -1,0 +1,95 @@
+// The page of a table: its views, and the rows of the one that is chosen.
+
+import { KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
+import { type Entry, newId, useClient } from '@node-black/client';
+import { Act, type Action, Canvas, Find, Loading, Nothing, openMenu, say, Strip, Tabs, useWidth, useWords } from '@node-black/ui';
+import { MessageSquare, Plus, Search } from 'lucide-react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { changeView, columnActs, keptColumns, rowActs } from './acts.tsx';
+import { startsIn } from './adds.ts';
+import { addRow, dropRows } from './change.ts';
+import { Grid } from './grid.tsx';
+import type { Field, Value } from './model.ts';
+import { QuickAdd, type QuickHandle } from './quick-add.tsx';
+import type { Names } from './say.ts';
+import { Steps } from './undo.ts';
+import { useLines, useRows, useTable } from './use-table.ts';
+import { usePeople } from './people.ts';
+
+const HEIGHTS = { short: 34, medium: 52, tall: 80 } as const;
+
+export default function TableScreen({ node }: KindScreen) {
+  const client = useClient();
+  const { query } = useRoute();
+  const wanted = new URLSearchParams(query).get('view') ?? undefined;
+  const { table, fields, views, view, columns, may, loading, error } = useTable(node, wanted);
+  const [search, setSearch] = useState<string | null>(null);
+  const { store, looked, loading: waits, error: failed } = useRows(node.ref, loading ? undefined : view, { ...(search && { search }) });
+  const { lines, fold } = useLines(`${node.ref} ${view?.id ?? ''}`, looked, may && !search);
+  const words = useWords();
+  const people = usePeople(node);
+  const names = useMemo((): Names => ({ person: people.nameOf, title: (ref) => store.titles.get(ref), words }), [people, store, words, looked]);
+  const steps = useRef(new Steps()).current;
+  const quick = useRef<QuickHandle>(null);
+  const phone = useWidth() === 'phone';
+  const grouped = fields.find((one) => one.id === view?.fields.group);
+
+  const add = useCallback((values: Record<string, Value>, where: { group?: number; after?: string } = {}) => {
+    const id = newId();
+    const starts = where.group === undefined ? {} : startsIn(grouped, looked?.groups?.[where.group]?.value);
+    const all = { ...starts, ...values };
+    store.learn({ rows: [{ id, values: all }] });
+    steps.do(() => addRow(table, { id, values: all, ...where }));
+    return id;
+  }, [table, store, steps, grouped, looked]);
+  const drop = useCallback((ids: readonly string[], action: 'remove' | 'archive') => {
+    if (ids.length === 0) return;
+    const it = steps.do(() => dropRows(table, ids, action));
+    say(`${ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'The row') : `${ids.length.toLocaleString('en')} rows`} ${ids.length === 1 ? 'is' : 'are'} ${action === 'remove' ? 'removed' : 'archived'}`, it.undo);
+  }, [table, store, steps]);
+  const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, view, columns, may } }), [client, node.ref, view, columns, may]);
+  const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
+
+  const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => quick.current?.focus() };
+  // The browser only finds what is drawn, and that is forty rows of them all.
+  const toSearch: Action<Entry> = { id: 'table.search', label: 'Search', icon: Search, keys: 'Mod+F', does: () => setSearch(search === null ? '' : null) };
+  const talks = useTalks(node.ref);
+  const problem = error ?? failed;
+  const total = looked?.count ?? 0;
+  return (
+    <NodeScreen
+      node={node} room="full"
+      // A grid needs the width. The comments wait behind their button.
+      panel={{ name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></> }}
+      acts={may ? [toAdd, toSearch] : [toSearch]}
+      main={may ? <Act main do={toAdd} on={node} /> : undefined}
+      tools={<Act quiet do={toSearch} on={node} />}
+      strip={problem ? <Strip tone="trouble" title="This view does not work.">{problem}</Strip> : undefined}
+    >
+      {(views.length > 1 || search !== null) && (
+        <Canvas reason="Views and the search stand in line with the page, over a grid that uses all of its width" label="View">
+          <div className="tb-bar">
+            {views.length > 1 && <Tabs label="Views" at={view?.id ?? ''} onGo={(id) => replace(withQuery(query, { view: id }))} tabs={views.map((one) => ({ id: one.id, name: one.name }))} />}
+            {search !== null && <Find label="Search this table" value={search} onFind={setSearch}>{looked ? `${total.toLocaleString('en')} found` : ''}</Find>}
+          </div>
+        </Canvas>
+      )}
+      {loading || waits ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : (
+        <Grid
+          key={view?.id ?? ''} label={node.name} table={table} columns={columns} frozen={phone ? 1 : Number(view?.fields.frozen ?? 1)} height={HEIGHTS[(view?.fields.height as keyof typeof HEIGHTS | undefined) ?? 'short']}
+          lines={lines} store={store} names={names} steps={steps} people={people.ids} now={people.now} may={may} grouped={grouped}
+          onFold={fold} onColumn={onColumn} onRows={onRows} onRemove={(ids) => drop(ids, 'remove')}
+          onWidth={(field, width) => { changeView(client, node.ref, view, { columns: keptColumns(columns, view).map((one) => (one.field === field ? { ...one, width } : one)) }); }}
+          onOrder={(field, before) => {
+            const all = keptColumns(columns, view);
+            const [moved, rest] = [all.filter((one) => one.field === field), all.filter((one) => one.field !== field)];
+            const at = before === undefined ? rest.length : rest.findIndex((one) => one.field === before);
+            changeView(client, node.ref, view, { columns: [...rest.slice(0, at), ...moved, ...rest.slice(at)] });
+          }}
+          onInsert={(after) => add({}, after === undefined ? {} : { after })}
+          adds={(group) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />}
+        />
+      )}
+    </NodeScreen>
+  );
+}
