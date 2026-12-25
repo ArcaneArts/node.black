@@ -8,7 +8,7 @@ use crate::{Inner, TOP, Tree, USERS, hold, ids, stored};
 use nbk_core::*;
 use nbk_driver::{Value, async_trait};
 use nbk_store::{By, Edit, To};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Somebody with an account.
@@ -482,10 +482,15 @@ impl Inner {
     }
 
     /// Whether a link still counts. Whoever made it let everybody in, and that ends
-    /// when they could not do it any more.
+    /// when they could not do it any more. It also ends when what it shows gets into
+    /// a folder with a list of its own, or the folder it is in gets one. Nobody
+    /// decided that strangers are on that list.
     fn may_still_show(&self, person: &Person, link: &Conn, now: Time) -> bool {
         let to = leads_to(link).and_then(|to| self.place(to).ok());
-        to.is_some_and(|(to, _)| to.reach(&person.id).here.level(now) >= Some(Level::Admin))
+        to.is_some_and(|(to, _)| {
+            let admin = to.reach(&person.id).here.level(now) >= Some(Level::Admin);
+            admin && to.lists().all(|list| link.within.contains(list))
+        })
     }
 
     /// Whether somebody may still have what they connected. Whoever connects
@@ -582,7 +587,14 @@ impl Inner {
             ConnectionKind::Link => "link",
             _ => "nbk",
         })?;
+        let to = new.limits.only.iter().flatten();
+        let to = to.filter(|_| new.kind == ConnectionKind::Link).next();
+        let within = match to {
+            Some(to) => self.place(to)?.0.lists().cloned().collect(),
+            None => BTreeSet::new(),
+        };
         let one = Conn {
+            within,
             id: format!("c{}", ids::record(by.at)?),
             name: new.name,
             kind: new.kind,
@@ -1137,6 +1149,10 @@ impl Inner {
     pub fn links(&self, me: &Me, place: &Place) -> Vec<OpenLink> {
         let everybody = self.everybody();
         let mut out = Vec::new();
+        // In the trash nothing is shown to anybody.
+        if place.in_trash().is_some() {
+            return out;
+        }
         for person in everybody.all.values() {
             for one in &person.account.connections {
                 let Some(to) = leads_to(one).filter(|to| place.is_open_from(to)) else {

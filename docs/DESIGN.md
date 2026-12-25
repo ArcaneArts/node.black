@@ -422,6 +422,7 @@ An Admin can make a link to one file or folder. Whoever has it looks and downloa
 - **A link shows what is there now.** Earlier versions stay closed, because what somebody took out may be the reason why.
 - **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Neither are names: a stranger learns nobody's name, not what is above, and not whose server this is.
 - **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told.
+- **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
 - **It lives on the account of whoever made it**, as a connection like an AI or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
 - **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it.
 - With the key of a link the core only does `get`, `list` and `read`. Whatever is added to the list of operations later refuses it by itself.

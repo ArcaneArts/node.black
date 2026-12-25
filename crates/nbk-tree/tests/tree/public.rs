@@ -216,3 +216,38 @@ async fn a_link_ends() {
     assert_eq!(look(&last).await, out);
     assert_eq!(links(&stage.dana, "/work").await, json!([]));
 }
+
+/// Nobody decided that strangers are on the list of a limited folder.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_does_not_follow_into_a_limited_folder() {
+    let stage = office().await;
+    let look = async |anybody: &Caller| {
+        let got = stage.run(anybody, "get", json!({ "ref": "/" })).await;
+        got.map(drop)
+    };
+    let out = Err(Error::SignedOut);
+    let deep = stage
+        .ok(&stage.dana, "get", json!({ "ref": "/work/deep" }))
+        .await;
+    let deep = deep["ref"].clone();
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": deep })).await;
+    let to = |at: &str| json!({ "ref": deep, "to": at });
+    // Anywhere else it goes along.
+    stage.ok(&stage.dana, "move", to("/other")).await;
+    look(&anybody).await.unwrap();
+    stage.ok(&stage.dana, "move", to("/work/pay")).await;
+    assert_eq!(look(&anybody).await, out);
+    stage.ok(&stage.dana, "move", to("/other")).await;
+    look(&anybody).await.unwrap();
+    // The same if the folder it is in gets a list, or it gets one itself.
+    for at in [json!("/other"), deep.clone()] {
+        let limit = |on| json!({ "ref": at, "on": on });
+        stage.ok(&stage.dana, "limit", limit(true)).await;
+        assert_eq!(look(&anybody).await, out, "{at}");
+        stage.ok(&stage.dana, "limit", limit(false)).await;
+        look(&anybody).await.unwrap();
+    }
+    // Whoever makes one inside of a limited folder means it.
+    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work/pay/c.txt" })).await;
+    look(&anybody).await.unwrap();
+}
