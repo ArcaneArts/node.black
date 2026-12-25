@@ -25,6 +25,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
+- A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
+- A message has cards for the first three things it leads to.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -153,6 +155,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
+- What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search
@@ -171,7 +175,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, and connecting to other servers.
+- Not built yet, and says so: connecting to other servers.
+- What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
@@ -206,6 +211,18 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
+
+## Notes
+
+- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
+- A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
+- `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
+- A tag is plain text on the page. `tag:boats` in the search finds it.
+- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- A PDF is made by the print window of the browser. Nothing makes one without that window.
+- "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
+- Offline, search looks at titles and the first words of the latest 200 notes.
+- The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
 
 ## Repositories
 
