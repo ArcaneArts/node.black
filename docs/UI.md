@@ -60,7 +60,7 @@ Where the rebuilt screens differ from their drafts on purpose:
 - Text has no "Edit" button. Whoever may change it types right where they read, and it saves by itself.
 - A sitting is one version. Saves by the same person less than ten minutes apart are one mark in the history.
 - The history of a picture stands at the bottom of the window, as it does for text, and a zoomed picture has all the room above it.
-- An account shows no passkeys or recovery codes yet, and no "Act as Lee". The core does not have them.
+- An account has no recovery code and no "Act as Lee" yet. The core does not have them.
 - What a line in "Lately" changed is seen by moving the history, not by pressing the line.
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.

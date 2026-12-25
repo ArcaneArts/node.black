@@ -56,7 +56,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
+- Passkeys were written and only tried with a made-up server.
+- Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
