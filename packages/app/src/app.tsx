@@ -13,7 +13,7 @@ import type { Auth } from './sign-in/auth.ts';
 import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
-import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
+import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
 import { Tree } from './tree/tree.tsx';
@@ -60,6 +60,10 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
       const [first] = skipped;
       if (first) say(first.why.why === 'changed_since' ? `${first.name} was changed by ${first.why.who.user?.name ?? 'someone else'} since, so it stays` : `${first.name} could not be put back`);
     },
+    onElsewhere: ({ name, above }) => {
+      const folder = above.at(-1);
+      say(`What you did offline is in ${!folder || folder.ref === `node:${me}` ? 'your own folder' : folder.name} now, called ${name}`);
+    },
     onSignedOut: () => onSignedOut?.('You were signed out.'),
   }), [wire, me]);
   return (
@@ -76,7 +80,8 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const device = useDevice();
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
-  const words = useMemo(() => writing({ ...textHosts(client), Card: NodeCard }), [client]);
+  const visit = useVisit();
+  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
