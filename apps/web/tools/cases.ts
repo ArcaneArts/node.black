@@ -18,6 +18,9 @@ const open = (...names: string[]): Case['then'] => async (page, phone) => {
   if (!phone) for (const name of names) await page.locator(row(name)).getByRole('button', { name: 'Look inside' }).click();
 };
 
+const HERO = '/at/projects/api/harbor%20at%20dusk.png';
+const BRIEF = '/at/projects/api/launch%20brief.md';
+
 /** The same cases, with the same names, as the drafts had, so each picture can
  * be put beside the one it came from. */
 export const CASES: readonly Case[] = [
@@ -49,6 +52,25 @@ export const CASES: readonly Case[] = [
   { id: 'share-read', to: '/at/projects/boathouse?share=node:boathouse&me=lee' },
   { id: 'share-no-access', to: '/at?share=node:legal' },
   { id: 'share-alone', to: '/at/users/sam?share=node:sam' },
+  { id: 'file-picture', to: HERO },
+  { id: 'file-words', to: BRIEF },
+  { id: 'file-past', to: `${HERO}?rev=1` },
+  { id: 'file-past-words', to: `${BRIEF}?rev=6` },
+  { id: 'file-comment', to: `${HERO}?comment=boats` },
+  { id: 'file-comment-words', to: `${BRIEF}?comment=count` },
+  { id: 'file-zoom', to: HERO, then: async (page) => { await page.getByRole('img', { name: 'harbor at dusk.png' }).waitFor(); for (let i = 0; i < 3; i++) await page.keyboard.press('+'); await page.waitForTimeout(350); } },
+  { id: 'file-point', to: HERO, then: async (page, phone) => {
+    if (phone) await page.getByRole('button', { name: /^Comments/ }).tap();
+    await page.getByRole('button', { name: 'Point at a spot in the picture' }).click();
+  } },
+  { id: 'file-edit', to: BRIEF, then: async (page) => { await page.locator('.cm-content').first().click(); } },
+  { id: 'file-read', to: '/at/handbook.md?me=lee' },
+  { id: 'file-many-versions', to: '/at/handbook.md?rev=211' },
+  { id: 'file-fresh', to: '/at/projects/api/README.md' },
+  { id: 'file-many', to: '/at/photos/archive/IMG_00417.jpg' },
+  { id: 'file-no-preview', to: '/at/projects/api/contracts/lease%202026.pdf' },
+  { id: 'file-long-name', to: encode(`/projects/boathouse/${LONG}`) },
+  { id: 'file-offline', to: BRIEF, then: async (page) => { await page.locator('.cm-content').first().waitFor(); await page.evaluate(() => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(false)); await page.getByText('No connection.').waitFor(); } },
   { id: 'app-example', to: '/apps/example-calendar' },
   { id: 'lost', to: '/at/projects/nowhere' },
 ];

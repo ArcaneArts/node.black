@@ -173,12 +173,21 @@ importers:
 
   drivers/files/web:
     dependencies:
+      '@codemirror/merge':
+        specifier: 6.13.0
+        version: 6.13.0
+      '@codemirror/state':
+        specifier: 6.7.6
+        version: 6.7.6
       '@node-black/app':
         specifier: workspace:*
         version: link:../../../packages/app
       '@node-black/client':
         specifier: workspace:*
         version: link:../../../packages/client
+      '@node-black/editor':
+        specifier: workspace:*
+        version: link:../../../packages/editor
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../../packages/ui
@@ -207,6 +216,9 @@ importers:
       '@node-black/client':
         specifier: workspace:*
         version: link:../client
+      '@node-black/editor':
+        specifier: workspace:*
+        version: link:../editor
       '@node-black/ui':
         specifier: workspace:*
         version: link:../ui

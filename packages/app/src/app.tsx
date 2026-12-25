@@ -2,6 +2,7 @@
 // main app and every app for one job are this, with other drivers in it.
 
 import { browserKeep, Client, ClientProvider, type Entry, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { writing } from '@node-black/editor/small';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
 import { LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -11,9 +12,10 @@ import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
+import { NodeCard, textHosts } from './text.tsx';
 import { Tree } from './tree/tree.tsx';
 
-export interface AppProps extends Pick<Host, 'Writing' | 'Said'> {
+export interface AppProps {
   /** The line to the server. */
   wire: Wire;
   /** The ID of whoever is signed in. */
@@ -31,7 +33,7 @@ export interface AppProps extends Pick<Host, 'Writing' | 'Said'> {
   hour12?: boolean;
 }
 
-export function App({ wire, me, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12, Writing, Said }: AppProps) {
+export function App({ wire, me, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
   // The looks are small and wanted at the first press, so they come early.
   useEffect(() => {
@@ -49,20 +51,21 @@ export function App({ wire, me, drivers, only, keep, device, theme = 'system', t
   return (
     <ClientProvider client={client}>
       <SetupProvider drivers={drivers} device={here} only={only}>
-        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} Writing={Writing} Said={Said} />
+        <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
       </SetupProvider>
     </ClientProvider>
   );
 }
 
-function Hosted({ theme, now, timeZone, hour12, titlebar, Writing, Said }: Pick<Host, 'Writing' | 'Said'> & { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
+function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
   const { items: users } = useList('users', {});
+  const words = useMemo(() => writing({ ...textHosts(client), Card: NodeCard }), [client]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
-    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, Writing, Said, person: (id) => people.get(id) ?? { id, name: id || 'Somebody', is: 'person' } };
-  }, [client, users, now, timeZone, hour12, device.name, Writing, Said]);
+    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'Somebody', is: 'person' } };
+  }, [client, users, now, timeZone, hour12, device.name, words]);
   return <Ui host={host} theme={theme}><Window titlebar={titlebar} /></Ui>;
 }
 

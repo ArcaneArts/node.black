@@ -2,7 +2,7 @@
 
 import { type Entry, pathOf, useClient } from '@node-black/client';
 import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, CloudOff, FolderInput, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
+import { ArrowRight, Download, CloudOff, FolderInput, KeyRound, Link2, Pencil, RefreshCw, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
@@ -51,6 +51,10 @@ export function useNodeActs(): Acts<Entry> {
           say(`${on.name} is still there, and opening it brings it back`, () => device.keep?.(on.ref, was));
         },
       },
+      download: {
+        label: 'Download', icon: Download, fits: (on) => on.level !== null && on.bytes !== null, command: (on) => `nbk read ${quoted(pathOf(on))}`,
+        does: (on) => download(client.wire.address({ ref: on.ref }, { download: true }), on.name),
+      },
       copy: {
         label: 'Copy link', icon: Link2, command: (on) => `nbk link ${quoted(pathOf(on))}`,
         does: (on) => {
@@ -79,6 +83,9 @@ export function useNodeActs(): Acts<Entry> {
         label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk delete ${quoted(pathOf(on))}`,
         does: (on) => {
           const it = client.do('trash', { ref: on.ref });
+          // Whoever is looking at it goes back to where it was.
+          const folder = on.above.at(-1);
+          if (folder && location.pathname === address(on).split('?')[0]) go(address({ ...folder, above: on.above.slice(0, -1), kind: 'folder' }));
           say(`${on.name} is in the trash`, it.undo);
         },
       },
@@ -86,6 +93,14 @@ export function useNodeActs(): Acts<Entry> {
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
-    return [all.open, all.share, all.ask, '-', all.always, all.clear, '-', ...own, ...calls, '-', all.copy, all.rename, all.move, '-', all.trash];
+    return [all.open, all.share, all.ask, '-', all.always, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.rename, all.move, '-', all.trash];
   }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
+}
+
+/** Has the browser keep a file. */
+export function download(address: string, name: string): void {
+  const link = document.createElement('a');
+  link.href = address;
+  link.download = name;
+  link.click();
 }
