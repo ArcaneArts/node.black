@@ -123,7 +123,9 @@ export function Tree({ node }: { node: Entry }) {
     const more = drivers.flatMap((each) => Object.entries(each.kinds)).flatMap(([kind, { adds, icon }]) => (adds && isUsers === ('in' in adds && adds.in === 'users') ? [{ id: `add.${kind}`, label: adds.label, icon: adds.icon ?? icon, does: () => ('does' in adds ? adds.does(node) : make(kind, adds.name)) }] : []));
     // Only people have a folder in there.
     if (isUsers) return more;
-    return [all.files, all.folder, all.document, ...(more.length > 0 ? ['-' as const, ...more] : [])];
+    // A note is the same page of text, and two names for one thing help nobody.
+    const writes = drivers.some((each) => Object.values(each.kinds).some(({ adds }) => adds !== undefined && 'name' in adds && adds.name.endsWith('.md')));
+    return [all.files, all.folder, ...(writes ? [] : [all.document]), ...(more.length > 0 ? ['-' as const, ...more] : [])];
   }, [device.name, drivers, node, me?.users, pictures, query]);
 
   const canWrite = node.ref === me?.users ? node.level === 'admin' : node.level === 'write' || node.level === 'admin';

@@ -4,7 +4,7 @@
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
-import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
+import { Bell, LayoutGrid, Search, Share2, Trash2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
@@ -18,6 +18,7 @@ import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuer
 import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
+import { Trash } from './trash.tsx';
 import { Tree } from './tree/tree.tsx';
 
 export interface AppProps {
@@ -107,8 +108,8 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
   const kept = useKept();
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : [])] }] : [
-    { places: [top, shared, notices, mine].filter((one) => one !== undefined) },
+  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
+    { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
@@ -125,6 +126,7 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
 }
 
 const SEARCH: Place = { id: 'search', name: 'Search', to: '/search', icon: Search };
+const TRASH: Place = { id: 'trash', name: 'Trash', to: '/trash', icon: Trash2 };
 
 /** What stands beside the names of the apps, such as how much is unread. */
 function useCounts(): ReadonlyMap<string, { count: number; loud: boolean }> {
@@ -156,7 +158,8 @@ function Page() {
   const { only } = useSetup();
   const me = useMe();
   const lost = route.is === 'tree' && route.path === '/' && !only && me?.level === null;
-  useEffect(() => { if (lost) replace(`${toRef(`node:${me.user.id}`)}?files`); }, [lost, me]);
+  // They came for what somebody shared, and their own folder is empty at first.
+  useEffect(() => { if (lost) replace('/shared'); }, [lost]);
   if (lost) return <Loading />;
   if (route.is === 'tree') {
     // An app for one job begins with its job.
@@ -173,6 +176,7 @@ function Page() {
   if (route.page === 'search') return <SearchPage />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
+  if (route.page === 'trash') return <Trash />;
   if (route.page === 'apps') return <Apps />;
   return <Lost what={`/${route.page}`} />;
 }
@@ -184,7 +188,7 @@ function Apps() {
   return (
     <Screen title="Apps">
       <List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} />
-      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }]} /></Section>
+      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }, TRASH]} /></Section>
     </Screen>
   );
 }
@@ -263,7 +267,13 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   useEffect(() => {
     if (away) replace(address(node, { at }));
   }, [away, node, at, address]);
-  if (away) return <Frame title={node.name}><Loading /></Frame>;
+  // A link has no page of its own. It is the way to something else.
+  const leads = node.kind === 'link' ? node.link : null;
+  useEffect(() => {
+    if (leads) replace(toRef(leads));
+  }, [leads]);
+  if (away || leads) return <Frame title={node.name}><Loading /></Frame>;
+  if (node.kind === 'link' && node.level !== null) return <NodeScreen node={node} panel={null}><Nothing title="This link leads nowhere now">What it led to was removed, or it is closed to you.</Nothing></NodeScreen>;
   // A user is an account and also a folder. `?files` is the folder.
   if (own && !shut(node) && !route.query.has('files')) {
     const Own = load(own);
@@ -271,9 +281,9 @@ function NodePage({ node, at }: { node: Entry; at: Part }) {
   }
   if (node.level === null) return <NodeScreen node={node} panel={null}><Closed node={node} /></NodeScreen>;
   if (node.holds_nodes) return <Tree node={node} />;
-  return <NodeScreen node={node}><Nothing title={`No preview for ${article(called(node))} yet`}>Its driver has not brought a screen.</Nothing></NodeScreen>;
+  return <NodeScreen node={node}><Nothing title={`${article(called(node), true)} cannot be shown here yet`}>Everything else works: sharing, comments, moving it, and what happened to it.</Nothing></NodeScreen>;
 }
-const article = (name: string) => `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name === name.toUpperCase() ? name : name.toLowerCase()}`;
+const article = (name: string, begins = false) => `${begins ? 'A' : 'a'}${/^[aeiou]/i.test(name) ? 'n' : ''} ${name === name.toUpperCase() ? name : name.toLowerCase()}`;
 
 function Shared() {
   const { items, loading } = useList('shared', {});

@@ -7,7 +7,7 @@ import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
-import { go, useRoute, withQuery } from './route.ts';
+import { go, toRef, useRoute, withQuery } from './route.ts';
 import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
@@ -34,6 +34,14 @@ export function useSaid(): (said: Said) => string {
   }, [moment, users]);
 }
 
+/** In a folder, "changed it" does not say what. The name takes the place of the
+ * "it", or stands below where there is none. */
+export function naming(all: readonly Said[], name: string): { text: readonly Said[]; about: string | undefined } {
+  const at = all.findIndex((one) => /\bit\b/.test(one.text));
+  if (at < 0) return { text: all, about: all.some((one) => Object.values(one.values).includes(name)) ? undefined : name };
+  return { text: all.map((one, i) => (i === at ? { ...one, text: one.text.replace(/\bit\b/, '{its_name}'), values: { ...one.values, its_name: name } } : one)), about: undefined };
+}
+
 /** Whoever has a node has everything its driver lists in it. */
 const homeOf = (node: Entry) => refOf(nodeOf(node.ref));
 
@@ -47,8 +55,13 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
-    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at })),
-  ], [items, here]);
+    ...items.map((one, i): Did => {
+      const id = `${one.change ?? 'said'}-${one.at}-${i}`;
+      if (one.ref === node.ref) return { id, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at };
+      const { text, about } = naming(one.said, one.name);
+      return { id, who: one.who.user?.id ?? '', did: text.map(said).join(', '), at: one.at, about, to: toRef(one.ref) };
+    }),
+  ], [items, here, said, node.ref]);
   return <Feed happened={happened} {...(most !== undefined && { most })} />;
 }
 

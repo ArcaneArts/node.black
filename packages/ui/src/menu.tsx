@@ -92,7 +92,7 @@ export function MenuHost() {
                 </DropdownMenu.CheckboxItem>
               );
             })}
-            {speaks && <div className="nb-menu-command" aria-hidden>{command}</div>}
+            {speaks && <div className="nb-menu-command" data-about={!command || undefined} aria-hidden>{command ?? now?.about}</div>}
           </DropdownMenu.Content>
         </>
       </DropdownMenu.Portal>

@@ -3,7 +3,7 @@
 
 import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
-import { File, Folder, FolderLock } from 'lucide-react';
+import { File, FileSymlink, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
@@ -111,7 +111,7 @@ export function useKinds(): Kinds {
         if (node.level === null && !web?.open) return { icon: FolderLock };
         const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
         if (lead) return lead;
-        return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
+        return { icon: node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File)) };
       },
       coverOf: (node) => (node.level === null || !isMade(node) ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
       nowOf: (node, status) => {
@@ -133,10 +133,12 @@ const WHOLE: Part = { kind: 'node' };
 
 /** Where a node opens, or with `at` a part of it. Something below a folder that this person cannot see has
  * no path for them, so it is reached by its ref. */
-export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'>, more?: { query?: string | undefined; at?: Part | undefined }) => string {
+export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'> & { link?: string | null }, more?: { query?: string | undefined; at?: Part | undefined }) => string {
   const { appOf, web } = useKinds();
   const { only } = useSetup();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
+    // A link is the way to something else, and not a place.
+    if (node.link && at.kind === 'node') return toRef(node.link);
     // In an app for one job, what it is about opens in it and not by itself.
     const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
     if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}`;

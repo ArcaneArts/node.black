@@ -53,6 +53,7 @@
 .nb-split[data-whole] .nb-split-list > .nb-bar { margin-right: -6px; padding-right: 10px; }
 .nb-split-side:not([data-over]) .nb-bar > .nb-feather { visibility: hidden; }
 .nb-split[data-whole] > .nb-split-page { display: block; padding: 0; overflow: hidden; }
+.nb-split[data-whole] > .nb-split-page[data-none] { display: flex; flex-direction: column; }
 @media (min-width: 961px) { .nb-split[data-whole] .nb-split-page .nb-back { display: none; } }
 /* Too narrow for the sidebar, the list and the page. */
 @media (max-width: 960px) {
@@ -78,6 +79,7 @@
   .nb-screen:has(.nb-foot) .nb-scroll { padding-bottom: 24px; }
   .nb-bar { height: calc(60px + env(safe-area-inset-top)); margin: 0 -18px; padding: env(safe-area-inset-top) 12px 0 18px; gap: 4px; }
   .nb-bar-does { gap: 2px; }
+  .nb-bar[data-tight] .nb-who { display: none; }
   .nb-back { margin-left: -8px; }
   .nb-title { font-size: 21px; }
   /* On a phone the main thing is a round button with only its icon. */

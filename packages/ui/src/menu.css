@@ -10,6 +10,7 @@
 .nb-menu .nb-switch { scale: 0.82; margin-right: -4px; }
 .nb-menu-gap { height: 7px; }
 .nb-menu-command { margin: 7px 4px 2px; padding: 0 5px; min-height: 20px; font: 11px/20px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-menu-command[data-about] { font-family: inherit; font-size: 12px; }
 .nb-menu-wash, .nb-menu-about { display: none; }
 @media (max-width: 699px) {
   .nb-menu { min-width: 264px; padding: 7px; border-radius: 18px; }
