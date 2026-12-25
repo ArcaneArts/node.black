@@ -29,7 +29,7 @@ the page of node.black     asks the person, checks every request, asks the serve
 4. **What it wants is a request with a name**, such as "rows of `boats`". The page puts the real request together itself, from [a list of what is allowed](web/src/kit/plan.ts), and only for places the person agreed to.
 5. **The server is asked as the person**, so an app never has more than whoever looks at it.
 
-What an app never gets, whoever agrees: mail, private messages, other apps, somebody else's own folder, the whole tree, access and sharing, accounts, keys, files as attachments, and guests of an event, because they would get a letter. It also cannot write a web or mail address anywhere, because a link carries whatever is in it to wherever it leads, once somebody presses it.
+What an app can use is [a list of kinds](web/src/kit/plan.ts): tables, calendars, notes, channels, files, folders and repositories. A new kind is not on it until somebody decides so. What an app never gets, whoever agrees: mail, private messages, automations, other apps, somebody else's own folder, the whole tree, access and sharing, accounts, keys, files as attachments, and guests of an event, because they would get a letter. It also cannot write a web or mail address anywhere, because a link carries whatever is in it to wherever it leads, once somebody presses it.
 
 `pnpm --dir drivers/applet/web check` lets hostile apps loose in real browsers. Each lock is tried alone: an app against both, and a worker that somebody took over against the policy only. The same attacks first run without any lock and have to get out, or the test does not count.
 
@@ -46,6 +46,6 @@ They can change what it does with the places others agreed to. They cannot add a
 - **From one place into another.** An app that sees `prices` and may change `boats` can copy prices into boats, for everybody who can open boats. Nothing can prevent that and still let an app be useful. So the question names both places, and the people who could then read it.
 - **A button that does something else than it says.** "Refresh" can remove a row. It is in the history, and can be undone.
 - **In whose name.** History says "Dana", and not "Dana, through this app". That takes a change in the core.
-- **Words.** An app can show anything, also "type your password here". It is inside a page that has the name of the app at the top, and what is typed can only go to a place on the list.
+- **Words.** An app can show anything, also "type your code here", and it looks like the rest because it is made of the same components. So above every app there is a line that it cannot reach: who wrote it, and never to type a code or a key for signing in. What is typed can only go to a place on the list.
 - **The processor.** An app can keep one core busy until it is closed. Things that are measured by time, such as what else the computer is doing, are not prevented.
 - **The browser itself.** All of this ends where the sandbox of the browser has a hole.

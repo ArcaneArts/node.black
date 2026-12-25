@@ -127,6 +127,10 @@ try {
     await inside.getByText('Plover').waitFor();
     await inside.getByText('Out').waitFor();
   });
+  await step('the page says that it is an app, where the app cannot reach', page, async () => {
+    await page.getByText('An app that Sam wrote. Never type a code or a key for signing in here.').waitFor();
+    check(await inside.getByText('Never type a code').count() === 0, 'it is in the frame');
+  });
   await step('a form in it adds a row in her name', page, async () => {
     await inside.getByLabel('Name').fill('Heron');
     await inside.getByRole('button', { name: 'Add it' }).click();

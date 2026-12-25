@@ -273,6 +273,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
 | A129 | What an automation does counts as done by itself, and not by the person it acts for. So they hear of it, it is signed "Dana, through Mail to bugs", and a mail it writes waits until somebody sends it. That stays so when there is no difference between a user and an AI any more (S52). |
 | A130 | An automation can only be turned on by itself, never as one of several actions in a step, and whoever does says which version they have seen. If one person turns it on and another off in the same moment, the later one counts. |
+| A131 | A small app can use tables, calendars, notes, channels, files, folders and repositories, and nothing else, whoever agrees. A new kind is closed to apps until somebody decides otherwise, such as vaults and computers. |
+| A132 | Above every small app a line says who wrote it, and never to type a code for signing in there. The app cannot reach that line. |
+| A133 | An app changes something only within ten seconds after a press, at most 20 times for one press. It cannot write web or mail addresses, or have guests in an event. If somebody else changes it, it goes on running with a line at the top, and asks again only if it wants more places. |
 
 ## Open questions
 

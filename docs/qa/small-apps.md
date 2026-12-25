@@ -8,6 +8,7 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 | --- | --- | --- |
 | APP-1 | Open `booking`, then `out today` | It does not start yet. It wants two places: it sees and changes events in `test rows`, and sees rows in `hulls` |
 | APP-2 | Press "Allow this" | The app, in the look of everything else, with who is out today |
+| APP-23 | Look above the app | A line that is not a part of it says who wrote it, and never to type a code for signing in |
 | APP-3 | Press "Next" until somebody is on the list | Who rows in which hull, and when. The next Thursday has two |
 | APP-4 | Press "Book". Type a name, leave the time, and choose a hull that is on the list at that time. Press "Book" | The form stays open, and says who has that boat |
 | APP-5 | Choose a hull that is free, and press "Book" | The new row is on the list. A line at the bottom says that the app changed something in `test rows`, with "Undo" |

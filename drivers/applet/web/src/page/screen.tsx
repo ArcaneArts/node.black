@@ -112,7 +112,9 @@ function Asking({ node, app, rev, tools }: { node: Entry; app: App; rev: number;
     <NodeScreen
       node={node} tools={tools} room="full"
       acts={agreed && wanted.length > 0 ? [{ id: 'applet.stop', label: 'Take back what it may use', icon: ShieldOff, does: stop }] : []}
-      strip={since && <Strip tone="attention" who={[since.who]} act={{ label: 'All right', does: agree }}>{by} changed this app {moment(since.at)}, after you agreed to it. It can still use only the same places.</Strip>}
+      // Outside the frame, so no app can draw over it or take it away. In there everything
+      // looks like ours, because it is made of our components.
+      strip={!since ? <Strip tone="quiet">An app that {last?.who === mine ? 'you' : by ?? 'somebody'} wrote. Never type a code or a key for signing in here.</Strip> : <Strip tone="attention" who={[since.who]} act={{ label: 'All right', does: agree }}>{by} changed this app {moment(since.at)}, after you agreed to it. It can still use only the same places. Never type a code or a key for signing in here.</Strip>}
     >
       <Running key={`${mine} ${JSON.stringify(wanted)}`} node={node} app={app} places={places} me={mine} users={users} />
     </NodeScreen>
