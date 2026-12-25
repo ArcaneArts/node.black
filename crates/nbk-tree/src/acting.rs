@@ -727,11 +727,14 @@ impl Inner {
         let contents = self.storage.contents(&found.entry.id);
         let contents = contents.map_err(|e| self.wrong(e))?.it;
         let empty = || Error::bad_input(field, format!("{text} is not a file with contents"));
-        let id = contents.ok_or_else(empty)?.id;
+        let blob = contents.ok_or_else(empty)?;
         // Storing it again takes no room, and holds it for this node.
-        let mut bytes = self.storage.read_blob(&id).map_err(|e| self.wrong(e))?;
+        let mut bytes = self.bytes_of(&found.place.id, &blob, 0, &Work::new())?;
         let held = self.storage.put_blob("attachments", &mut bytes);
-        eyes.hold(held.map_err(|e| self.wrong(e))?);
+        let held = held.map_err(|e| self.wrong(e))?;
+        // Not the name it had, which can be a mark for something elsewhere.
+        let id = held.blob().id.clone();
+        eyes.hold(held);
         Ok(id)
     }
 

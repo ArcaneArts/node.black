@@ -2,7 +2,7 @@
 
 Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [ELSEWHERE.md](ELSEWHERE.md) for folders on another server, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -649,6 +649,8 @@ Reading checks the hash on the way, and a damaged blob gives an error at the end
 **Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It removes nothing if it cannot be certain: if a node file is damaged or is not in the tree, or if [an older central database was put back](#putting-back-an-older-copy).
 
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
+
+**Contents that are somewhere else.** A file in a [folder on another server](ELSEWHERE.md) has contents, and they are not here. Its version says so. It counts for nothing in the totals, cleaning up does not keep anything for it, and a backup does not miss it. If nobody has read those bytes, nobody knows their hash, and the version has a mark in its place, which no real blob can have. Where the bytes of a version are can change without the node getting a new revision, because for whoever looks at it nothing did.
 
 ### Putting back an older copy
 

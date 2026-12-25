@@ -1,6 +1,7 @@
 //! From what a caller names to the node they mean.
 
 use crate::Inner;
+use crate::drivers::Work;
 use crate::people::Me;
 use crate::place::Place;
 use nbk_core::{Error, Level, NodeId, Part, Ref, Result, Target, TreePath};
@@ -71,7 +72,8 @@ impl Inner {
     pub fn find(&self, me: &Me, target: &Target, follow: bool) -> Result<Found> {
         let mut found = match target {
             Target::Ref(at) => self.by_ref(me, at)?,
-            Target::Path(path) => self.walk(me, path)?,
+            // On its own, because this is asked before anything a driver does.
+            Target::Path(path) => self.walk(me, path, &Work::new())?,
         };
         if follow {
             found = self.follow(me, found)?;
@@ -144,7 +146,7 @@ impl Inner {
         Err(Error::refused("these links lead to each other"))
     }
 
-    fn walk(&self, me: &Me, path: &TreePath) -> Result<Found> {
+    fn walk(&self, me: &Me, path: &TreePath, work: &Work) -> Result<Found> {
         // For somebody who only has a link, what it leads to is the top. They have
         // no use for a real path, and it would tell what is above.
         let top = match me.link() {
@@ -165,6 +167,10 @@ impl Inner {
                 return Ok(at);
             }
             let child = match self.child(&at.place.id, name)? {
+                Some(child) => Some(child),
+                None => self.look_up(me, &at, name, work)?,
+            };
+            let child = match child {
                 None => None,
                 Some(entry) => {
                     let place = self.place_of(&entry)?;

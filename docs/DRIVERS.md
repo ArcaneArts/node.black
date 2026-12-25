@@ -58,6 +58,7 @@ Then it answers questions. Only the manifest is required.
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
+| `elsewhere` | The kind is a folder on another server. This is the way to list, read and write there. |
 
 To read a long list page by page, a driver passes the place of the last record it saw, which is that record's sort value and ID. The next page starts there, even if the record has been moved or removed since.
 
@@ -138,6 +139,8 @@ A runner belongs to the time in which somebody turned the node on. If they turn 
 On the other side, `Caller::by_itself` says that such a node is calling. Nobody has seen what it does. So a driver that writes to people outside keeps it until somebody sends it, as the mail does.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
+
+**A folder on another server.** A kind that says `elsewhere` holds ordinary files and folders, and the core does nearly everything: it looks what is there, makes nodes, carries over what people changed, keeps copies for undo and tells people what went wrong. The driver speaks the protocol. It has nine small questions to answer, such as `list`, `read` and `write`, in [`Elsewhere`](../crates/nbk-driver/src/elsewhere.rs). Two things matter most in there. `write`, `rename` and `remove` take what somebody has seen, and refuse if it is something else by now. And every one of them can come twice, because the last answer may have been lost. Making such a node takes its settings, and they are tried in `meet` before anything is saved. How the core does its part is in [ELSEWHERE.md](ELSEWHERE.md). [`tests/tree/shed.rs`](../crates/nbk-tree/tests/tree/shed.rs) is the smallest example, a server in memory.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).
 

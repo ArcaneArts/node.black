@@ -232,6 +232,9 @@ pub struct Trouble {
     pub access: bool,
     /// Only the first device changes anything.
     pub alone: bool,
+    /// Files are changed on another server too, and all that is known of them is
+    /// that they are different.
+    pub elsewhere: bool,
 }
 
 pub const EVERYTHING: Trouble = Trouble {
@@ -239,6 +242,7 @@ pub const EVERYTHING: Trouble = Trouble {
     kills: true,
     access: true,
     alone: false,
+    elsewhere: false,
 };
 
 impl Play {
@@ -531,6 +535,25 @@ impl Play {
 
     /// One round: somebody does something, or something goes wrong.
     pub fn round(&mut self, trouble: Trouble) -> Result<(), String> {
+        if trouble.elsewhere && self.dice.often(10) {
+            let mut world = crate::hold(&self.world);
+            let all = world.nodes.iter();
+            let files = all.filter(|(id, node)| node.kind == "file" && !world.is_trashed(id));
+            let files: Vec<_> = files.map(|(id, _)| id.clone()).collect();
+            if let Some(file) = self.dice.pick(&files) {
+                self.count += 1;
+                let text = format!("from elsewhere {}", self.count);
+                // Whoever is there has what is there in front of them.
+                let on = world.nodes[file].hash().cloned();
+                world.write_there(file, &text);
+                drop(world);
+                let saved = Saved::Contents(hash_of(text.as_bytes()), on);
+                self.saved.push(("somebody elsewhere", saved));
+                let said = format!("{file} is changed elsewhere: {text}");
+                self.tell(said);
+            }
+            return Ok(());
+        }
         let who = self.dice.below(self.actors.len());
         let what = self.dice.below(100);
         if what < 45 {
@@ -771,6 +794,14 @@ impl Play {
                 Saved::Field(..) => None,
             })
             .collect();
+        // A device that wrote over something it had not fetched, or threw it away, knew
+        // it by its mark.
+        let marked = world.unread.iter().filter(|(node, hash)| {
+            let mark = world.mark(node, hash);
+            mark.is_some_and(|mark| over.contains(&mark) || self.thrown.contains(&mark))
+        });
+        let marked: BTreeSet<_> = marked.map(|(_, hash)| hash).collect();
+        let over: BTreeSet<_> = over.into_iter().chain(marked).collect();
         for (who, saved) in &self.saved {
             if let Saved::Contents(hash, _) | Saved::OnDisk(hash, _) = saved
                 && !over.contains(hash)
@@ -861,7 +892,11 @@ impl Play {
                 let same = node.name == real.name
                     && node.kind == real.kind
                     && told.level == level
-                    && (level.is_none() || node.hash.as_ref() == real.hash())
+                    && (level.is_none() || node.hash.as_ref() == real.hash() || {
+                        // It has not come here yet.
+                        let mark = real.hash().and_then(|hash| world.mark(id, hash));
+                        node.keep == Keep::Online && mark.is_some() && node.hash == mark
+                    })
                     && (level.is_none() || node.parent.as_ref() == parent)
                     && !node.gone;
                 if !same {
@@ -1047,6 +1082,20 @@ fn a_thousand_rounds() {
     play(seed, 1000, EVERYTHING).unwrap_or_else(|e| panic!("{e}"));
 }
 
+/// The same with files that others change on another server.
+#[test]
+fn many_plays_with_files_from_elsewhere() {
+    let trouble = Trouble {
+        elsewhere: true,
+        ..EVERYTHING
+    };
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    if let Err(e) = play_many(from..from + seeds, rounds, trouble, None) {
+        panic!("{e}");
+    }
+}
+
 /// Copies of the engine that each do one thing wrong.
 const FLAWS: &[&str] = &[
     "writes over what somebody else wrote",
@@ -1099,6 +1148,7 @@ fn nothing_goes_wrong_when_nothing_goes_wrong() {
         kills: false,
         access: false,
         alone: false,
+        elsewhere: false,
     };
     for seed in 0..number("NBK_SEEDS", 8) as u64 {
         play(1000 + seed, 100, trouble).unwrap();

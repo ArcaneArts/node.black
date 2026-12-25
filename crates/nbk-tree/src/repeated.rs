@@ -55,6 +55,7 @@ impl Inner {
                 let mut settings = self.place(&node)?.0.bag.settings(saved.rev);
                 if !is_admin {
                     settings.servers.clear();
+                    settings.own = Default::default();
                 }
                 match op {
                     Op::SetQuota(_) => {

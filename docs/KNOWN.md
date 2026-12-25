@@ -283,6 +283,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
+## Folders on another server
+
+- A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
+- Two files with the same size and version are not told apart, so if both are moved over there, both are new.
+- A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
+- A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
+- What is kept to take things back is not in the storage total of the connected folder. `get_status` has it.
+- While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
+- Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
+- Nobody can stop something that is on its way over there, other than by taking it back.
+
 ## The tree
 
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.

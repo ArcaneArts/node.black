@@ -16,8 +16,8 @@ pub(super) const A_TIME: &str = "2026-12-24T09:00:00+01:00";
 /// be large.
 const LONGEST: usize = 80_000;
 /// What the core calls its times.
-const CORE_TIMES: [&str; 9] = [
-    "made", "changed", "at", "when", "until", "used", "last", "edited", "since",
+const CORE_TIMES: [&str; 10] = [
+    "made", "changed", "looked", "at", "when", "until", "used", "last", "edited", "since",
 ];
 /// Times are numbers above this, which was in 1973. Below it a number of the same
 /// name is something else.
@@ -245,7 +245,7 @@ impl Telling<'_> {
         }
         for (name, value) in all {
             // Only a program can use these.
-            let program = ["hash", "marks", "title_marks", "above", "inside"];
+            let program = ["hash", "mark", "marks", "title_marks", "above", "inside"];
             if !own && (program.contains(&name.as_str()) || value == Value::Bool(false)) {
                 continue;
             }

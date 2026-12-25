@@ -12,6 +12,7 @@
 mod access;
 mod acting;
 mod ahead;
+mod away;
 mod bag;
 mod calls;
 mod choices;
@@ -90,7 +91,7 @@ pub struct Setup {
 /// they are.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kinds {
-    /// The top of the tree.
+    /// The top of the tree, and every plain folder.
     pub top: String,
     /// The folder that every account is in.
     pub users: String,
@@ -130,6 +131,8 @@ pub(crate) struct Inner {
     choosing: Mutex<()>,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
+    /// Folders that are on another server.
+    away: away::Aways,
     /// Who makes backups, if somebody does.
     safe: OnceLock<Arc<dyn Safekeeping>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
