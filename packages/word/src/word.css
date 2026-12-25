@@ -1,0 +1,7 @@
+.wd { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
+.wd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; padding: 4px 8px 8px; }
+.wd-page { position: relative; flex: 1; min-height: 0; }
+.wd-page iframe { display: block; width: 100%; height: 100%; border: 0; border-radius: var(--round); background: transparent; color-scheme: light; opacity: 0; }
+.wd-page iframe[data-open] { opacity: 1; transition: opacity 160ms ease-out; }
+.wd-wait { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: reduce) { .wd-page iframe[data-open] { transition: none; } }
