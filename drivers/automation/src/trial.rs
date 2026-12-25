@@ -86,9 +86,8 @@ impl Trial<'_> {
                     };
                 }
             }
-            Does::Do(op, input) => {
-                let input = self.scope.fill(input)?;
-                self.operation(step, op, input).await?;
+            Does::Do(op, written) => {
+                self.operation(step, op, written).await?;
                 self.later(step);
             }
         }
@@ -106,7 +105,8 @@ impl Trial<'_> {
         self.scope.values.insert(step.id.clone(), value);
     }
 
-    async fn operation(&mut self, step: &Step, op: &str, mut input: Value) -> Result<()> {
+    async fn operation(&mut self, step: &Step, op: &str, written: &Value) -> Result<()> {
+        let mut input = self.scope.fill(written)?;
         let to = if matches!(op, "create" | "link") {
             "in"
         } else {
@@ -123,7 +123,7 @@ impl Trial<'_> {
         let wrong = match level.as_ref().and_then(Value::as_str) {
             None => Some("you cannot open it".to_owned()),
             Some("read") => Some("you can only read there".to_owned()),
-            Some(_) if op == "call" => self.fits(&at, &mut input).await?,
+            Some(_) if op == "call" => self.fits(&at, written, &mut input).await?,
             Some(_) => None,
         };
         self.say(step, json!({ "does": op, "at": at, "input": input }), wrong);
@@ -131,7 +131,7 @@ impl Trial<'_> {
     }
 
     /// Whether an action takes this, as far as that can be told without it.
-    async fn fits(&self, at: &str, input: &mut Value) -> Result<Option<String>> {
+    async fn fits(&self, at: &str, written: &Value, input: &mut Value) -> Result<Option<String>> {
         let name = plain(&input["action"]);
         let Some(kind) = kind_at(self.cx, node_of(at), None).await? else {
             return Ok(None);
@@ -139,15 +139,20 @@ impl Trial<'_> {
         let Some(action) = kind.action(&name) else {
             return Ok(Some(format!("there is no action {name} there")));
         };
-        fit::input(&action.input, &mut input["input"], &self.scope.clock);
+        let written = &written["input"];
+        fit::input(
+            &action.input,
+            written,
+            &mut input["input"],
+            &self.scope.clock,
+        );
         let mut given = input["input"].as_object().cloned().unwrap_or_default();
         // A file is only read when it is really used.
-        let is_file = |value: &Value| value.get("file").or(value.get("files")).is_some();
-        given.retain(|_, value| !is_file(value));
+        given.retain(|name, _| !fit::is_file(&written[name.as_str()]));
         let defs: Vec<_> = action
             .input
             .iter()
-            .filter(|def| !is_file(&input["input"][&def.id]))
+            .filter(|def| !fit::is_file(&written[&def.id]))
             .cloned()
             .collect();
         Ok(check_fields(&defs, &given).err().map(|e| e.to_string()))

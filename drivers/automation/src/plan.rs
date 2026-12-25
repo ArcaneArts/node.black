@@ -357,7 +357,13 @@ fn operation(does: &str, fields: &Fields) -> Result<Value> {
     Ok(match does {
         "call" => json!({
             "ref": at,
-            "action": needed(fields, "action")?,
+            "action": match needed(fields, "action")? {
+                // Whoever sends something must not choose what is done with it.
+                action if value::is_open(&action) => {
+                    return Err(wrong("action", "is one action, and no value"));
+                }
+                action => action,
+            },
             "on": there(fields, "on"),
             "input": match there(fields, "input") {
                 Value::Null => json!({}),
@@ -816,6 +822,11 @@ mod tests {
             (
                 json!({}),
                 json!([{ "does": "call", "at": "node:x" }]),
+                "s1.action",
+            ),
+            (
+                json!({}),
+                json!([{ "does": "call", "at": "node:x", "action": "{start.what}" }]),
                 "s1.action",
             ),
             // A step cannot use what comes after it, or is only known in another.

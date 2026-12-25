@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { allSteps, type Step } from './model.ts';
 import { type Names, sayError, sayStep } from './say.ts';
 
-interface Did { state: 'done' | 'skipped' | 'waiting'; ref?: string; found?: number; until?: number }
+interface Did { state: 'done' | 'skipped' | 'waiting'; ref?: string; until?: number }
 interface RunRow extends Row { run: NodeRecord }
 
 const STATE: Record<string, string> = { waiting: 'Waiting', done: 'Done', nothing: 'Nothing to do', failed: 'Did not work', stopped: 'Stopped' };

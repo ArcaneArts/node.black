@@ -2,7 +2,10 @@
 //! channel and folder.
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
-use nbk_driver::{Value, json};
+use nbk_driver::{
+    ActionDef, CONTRACT, Call, Cx, Driver, Kind, Manifest, Outcome, RecordDef, Value, async_trait,
+    json,
+};
 use nbk_mail::{Mail, Reader};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
@@ -10,8 +13,37 @@ use std::path::Path;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 type Answer = nbk_core::Result<Value>;
+
+/// A step that takes as long as a test wants, so that something can happen in the
+/// middle of a run.
+struct Doors;
+static ARRIVED: Semaphore = Semaphore::const_new(0);
+static OPEN: Semaphore = Semaphore::const_new(0);
+
+#[async_trait]
+impl Driver for Doors {
+    fn manifest(&self) -> Manifest {
+        Manifest {
+            id: "doors".into(),
+            version: "0".into(),
+            contract: CONTRACT,
+            kinds: vec![Kind {
+                records: vec![RecordDef::new("nothing", vec![])],
+                actions: vec![ActionDef::new("knock", "Knock")],
+                ..Kind::records("door", "Door")
+            }],
+        }
+    }
+
+    async fn act(&self, _cx: &Cx, _call: &Call) -> nbk_driver::Result<Outcome> {
+        ARRIVED.add_permits(1);
+        OPEN.acquire().await.unwrap().forget();
+        Ok(Outcome::default())
+    }
+}
 
 struct Stage {
     tree: Tree,
@@ -35,6 +67,7 @@ fn open(folder: &Path, clock: &Arc<AtomicI64>, trouble: &Arc<Mutex<Vec<String>>>
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_table::Tables),
             Arc::new(nbk_automation::Automations),
+            Arc::new(Doors),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -587,4 +620,90 @@ async fn it_starts_only_for_the_place_it_waits_at() {
     let rows = stage.records("/bugs", "row").await;
     let titles: Vec<_> = rows.iter().map(|row| &row["fields"]["title"]).collect();
     assert_eq!(titles, ["By hand", "In the yard"]);
+}
+
+/// Dana turns it off while it is in the middle of a run. Whatever comes after that
+/// step is not told to anybody.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_tells_nobody_after_it_was_turned_off() {
+    let stage = Stage::new().await;
+    let door = json!({ "in": "/", "name": "door", "kind": "door" });
+    stage.ok("create", door).await;
+    let steps = json!([
+        { "does": "call", "at": "/door", "action": "knock" },
+        { "does": "tell", "who": ["jo", "everyone"], "text": "Sorry about that" },
+    ]);
+    let plan = json!({ "start": { "when": "hand" }, "steps": steps, "on": true });
+    stage.act_as(&stage.dana, "save", plan).await.unwrap();
+    stage.act_as(&stage.dana, "run", json!({})).await.unwrap();
+    stage.clock.fetch_add(1500, Ordering::SeqCst);
+    let tree = stage.tree.clone();
+    let at_work = tokio::spawn(async move { tree.tend_once().await });
+    let arrived = tokio::time::timeout(Duration::from_secs(20), ARRIVED.acquire());
+    arrived.await.unwrap().unwrap().forget();
+    stage
+        .act_as(&stage.dana, "turn_off", json!({}))
+        .await
+        .unwrap();
+    OPEN.add_permits(10);
+    at_work.await.unwrap().unwrap();
+    stage.tend().await;
+    let told = stage.run_as(&stage.jo, "notices", json!({})).await.unwrap();
+    assert!(!told.to_string().contains("Sorry about that"), "{told}");
+    let run = &stage.runs().await[0]["fields"];
+    assert_eq!(
+        (&run["state"], &run["error"]),
+        (&json!("stopped"), &json!("off"))
+    );
+}
+
+/// "It does exactly what they turned on." The name of the automation is not a part of
+/// that, and anybody with Write can give it another one. So it is not something to
+/// put into a place that they cannot open.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_name_says_nothing_in_a_closed_place() {
+    let stage = Stage::new().await;
+    let steps = json!([{ "does": "call", "at": "/bugs", "action": "add",
+                         "input": { "title": "From {run.name}: {start.subject}" } }]);
+    let plan = json!({ "start": start(), "steps": steps, "on": true });
+    stage.act_as(&stage.dana, "save", plan).await.unwrap();
+    let at = stage
+        .ok("get", json!({ "ref": "/shared/Mail to bugs" }))
+        .await["ref"]
+        .clone();
+    let rename = json!({ "ref": at, "name": "Jo was here" });
+    stage.run_as(&stage.jo, "move", rename).await.unwrap();
+    stage.arrives("Boat leaks", "m1").await;
+    stage.tend().await;
+    let rows = json!(stage.records("/bugs", "row").await).to_string();
+    assert!(rows.contains("Boat leaks"), "{rows}");
+    assert!(!rows.contains("Jo was here"), "{rows}");
+}
+
+/// The same with the real chat, which reads Markdown.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_letter_calls_nobody_in_the_channel() {
+    let stage = Stage::new().await;
+    let steps = json!([{ "does": "call", "at": "/team", "action": "send",
+                         "input": { "text": "{start.subject}" } }]);
+    let plan = json!({ "start": start(), "steps": steps, "on": true });
+    stage.act_as(&stage.dana, "save", plan).await.unwrap();
+    let subjects = [
+        "@everyone",
+        "&#64;here",
+        "@&#101;veryone",
+        "&commat;channel",
+        "@jo",
+    ];
+    for (n, subject) in subjects.iter().enumerate() {
+        stage.arrives(subject, &format!("m{n}")).await;
+    }
+    stage.tend().await;
+    let said = stage.records("/team", "message").await;
+    assert_eq!(said.len(), subjects.len());
+    for message in &said {
+        let fields = &message["fields"];
+        assert_eq!(fields["calls"], Value::Null, "{fields}");
+        assert_eq!(fields["mentions"], Value::Null, "{fields}");
+    }
 }

@@ -235,3 +235,131 @@ async fn it_goes_by_the_clock() {
     rig.wake_until(rig.now()).await.unwrap();
     assert_eq!(rig.told("dana").len(), 4);
 }
+
+/// One that passes on what arrives, without a condition.
+async fn passes_on(steps: Value) -> Rig {
+    let rig = Rig::create(Arc::new(Automations), "automation", Value::Null).await;
+    let rig = rig.unwrap();
+    rig.give("sam", Some(Level::Admin));
+    rig.give("dana", Some(Level::Read));
+    let start = json!({ "when": "happens", "at": "node:mail", "what": "added" });
+    let all = json!({ "start": start, "steps": steps, "on": true });
+    rig.act(Level::Write, "save", None, all).await.unwrap();
+    rig
+}
+
+/// Something that arrives, with fields that whoever sent it chose.
+fn sent(fields: Value) -> Happening {
+    let mut it = mail("m1", "", 0);
+    let Done::Added { record } = &mut it.what else {
+        unreachable!()
+    };
+    record.fields = fields.as_object().cloned().unwrap();
+    it
+}
+
+/// "What was put in is not looked at again." A step says `{ "file": … }` to take a
+/// file along, and the core reads it as whoever turned this on. Somebody sends just
+/// that, and would get any file that person can open.
+#[tokio::test]
+async fn what_arrives_is_never_taken_for_a_file() {
+    let rig = passes_on(json!([
+        { "does": "call", "at": "node:bugs", "action": "add", "input": {
+            "title": "{start.title}", "more": "{start.more}", "deep": { "in": ["{start.deep}"] },
+            "photo": { "file": "{start.photo}" } } },
+    ]))
+    .await;
+    let file = json!({ "file": "node:salaries" });
+    rig.happens(sent(json!({
+        "title": file, "more": { "files": ["node:salaries"] }, "deep": [file, { "a": file }],
+        "photo": "node:photo",
+    })));
+    rig.run("hear").await.unwrap();
+    rig.run("work").await.unwrap();
+    let calls = rig.errands();
+    let call = calls.iter().find(|it| it.op == "call").unwrap();
+    let files: Vec<_> = call.files.iter().map(|file| file.at.as_str()).collect();
+    assert_eq!(files, ["node:photo"], "{:?}", call.files);
+}
+
+/// Everybody who can open it reads its runs, and may not open the places. How many
+/// things there are is one of the things they must not learn there.
+#[tokio::test]
+async fn a_run_says_no_numbers_from_a_closed_place() {
+    let rig = passes_on(json!([
+        { "id": "late", "does": "find", "at": "node:legal", "record": "case" },
+        { "id": "all", "does": "for_each", "over": "{start.to}", "steps": [
+            { "id": "say", "does": "tell", "who": "{start.to}", "text": "Look" } ] },
+    ]))
+    .await;
+    rig.happens(sent(json!({ "to": ["dana", "dana", "dana"] })));
+    rig.run("hear").await.unwrap();
+    let case = |n: i32| json!({ "kind": "case", "id": format!("c{n}"), "fields": {} });
+    let cases: Vec<_> = (0..37).map(case).collect();
+    rig.will_run(Ran {
+        answer: json!({ "items": cases }),
+        ..Ran::default()
+    });
+    rig.run("work").await.unwrap();
+    let run = &rig.records("run")[0];
+    assert_eq!(run.text("state"), "done", "{run:?}");
+    let log = json!(run.fields["log"]).to_string();
+    assert!(!log.contains("37") && !log.contains(":3"), "{log}");
+}
+
+/// Whoever presses on a device chooses the ID of that. It must not be the one of a
+/// run that is there, or that would be gone, with what it says it did.
+#[tokio::test]
+async fn nobody_writes_over_a_run_by_pressing() {
+    let rig = rig().await;
+    rig.happens(mail("m1", "boat", 0));
+    rig.run("hear").await.unwrap();
+    let before = rig.records("run")[0].clone();
+    let press = Record::new("press", &before.id).with("by", "lee");
+    let press = press.with("at", 1).with("what", "run");
+    rig.from_device_of("lee", Change::Put(press)).await.unwrap();
+    rig.run("work").await.unwrap();
+    let after = &rig.records("run")[0];
+    assert_eq!(after.fields["number"], before.fields["number"], "{after:?}");
+    assert_eq!(after.fields.get("press"), None);
+    assert_eq!(rig.records("press").len(), 0);
+}
+
+/// A letter with "@everyone" in it comes from anybody in the world. It must not call
+/// everyone here, unless whoever wrote the step did.
+#[tokio::test]
+async fn what_arrives_calls_nobody() {
+    let say = |text: &str| json!({ "does": "call", "at": "node:team", "action": "send", "input": { "text": text } });
+    let comment = json!({ "does": "comment", "at": "node:team", "text": "{start.a}" });
+    let steps = [
+        say("{start.a}"),
+        say("New: {start.a}"),
+        say("@here {start.b}"),
+        comment,
+    ];
+    let rig = passes_on(json!(steps)).await;
+    let a = "(@everyone) @Channel! &#64;here @&#101;veryone";
+    let b = "me@everyone.example, sam@here.example";
+    rig.happens(sent(json!({ "a": a, "b": b })));
+    rig.run("hear").await.unwrap();
+    rig.run("work").await.unwrap();
+    let mut texts = Vec::new();
+    for it in rig.errands() {
+        let input = Value::Object(it.input);
+        match it.op.as_str() {
+            "call" => texts.push(input["input"]["text"].as_str().unwrap().to_owned()),
+            "comment" => texts.push(input["text"].as_str().unwrap().to_owned()),
+            _ => {}
+        }
+    }
+    assert_eq!(texts.len(), 4, "{texts:?}");
+    assert_eq!(texts.remove(2), format!("@here {b}"));
+    for text in texts {
+        let small = text.to_lowercase();
+        for loud in ["@everyone", "@channel", "&#64;", "@&"] {
+            assert!(!small.contains(loud), "{text}");
+        }
+        // It reads the same.
+        assert!(text.replace('\u{2060}', "").ends_with(a), "{text}");
+    }
+}

@@ -58,6 +58,8 @@ struct Walk<'a> {
     log: Fields,
     changes: Vec<i64>,
     done: usize,
+    /// Whether it did anything, also if that changed nothing.
+    did: bool,
     kinds: BTreeMap<String, Option<Kind>>,
 }
 
@@ -127,7 +129,7 @@ impl Walk<'_> {
                     Err(e) => return Ok(Flow::End(End::Later(e.to_string()))),
                 };
                 if let Some(refused) = ran.refused {
-                    return Ok(refused_by(step, refused));
+                    return Ok(refused_by(self.cx, step, refused));
                 }
                 let mut found = Vec::new();
                 for item in ran.answer["items"].as_array().into_iter().flatten() {
@@ -147,7 +149,9 @@ impl Walk<'_> {
                         break;
                     }
                 }
-                self.note(at, json!({ "state": "done", "found": found.len() }));
+                // How many there are is not for everybody who can open this.
+                self.did |= !found.is_empty();
+                self.note(at, json!({ "state": "done" }));
                 self.scope.values.insert(step.id.clone(), found.into());
                 Ok(Flow::On)
             }
@@ -201,7 +205,8 @@ impl Walk<'_> {
                     );
                     return Ok(failed(step, "too_many", None, why));
                 }
-                self.note(at, json!({ "state": "done", "found": all.len() }));
+                self.did |= !all.is_empty();
+                self.note(at, json!({ "state": "done" }));
                 for (n, one) in all.into_iter().enumerate() {
                     let outer = self.scope.values.insert("each".into(), one);
                     let flow = self.steps(steps, &format!("{at}.{n}.")).await?;
@@ -255,9 +260,24 @@ impl Walk<'_> {
         self.cx.ask(errand).await
     }
 
-    async fn operation(&mut self, step: &Step, at: &str, op: &str, input: &Value) -> Result<Flow> {
-        let mut input = match self.scope.fill(input) {
+    async fn operation(
+        &mut self,
+        step: &Step,
+        at: &str,
+        op: &str,
+        written: &Value,
+    ) -> Result<Flow> {
+        // What people read there must not call anybody because of what arrived.
+        self.scope.loud = op != "call" && op != "comment";
+        let filled = self.scope.fill(written);
+        self.scope.loud = true;
+        let mut input = match filled {
             Ok(input) => input,
+            Err(e) => return Ok(bad(step, e)),
+        };
+        // Before anything else touches it, so that both are still alike.
+        let files = match fit::files(written, &mut input) {
+            Ok(files) => files,
             Err(e) => return Ok(bad(step, e)),
         };
         if op == "call" {
@@ -273,20 +293,17 @@ impl Walk<'_> {
             let kind = self.kinds.get(&node).and_then(Option::as_ref);
             let action = kind.and_then(|kind| kind.action(input["action"].as_str()?));
             if let Some(action) = action {
-                fit::input(&action.input, &mut input["input"], &self.scope.clock);
+                let clock = &self.scope.clock;
+                fit::input(&action.input, &written["input"], &mut input["input"], clock);
             }
             on_one(&mut input);
         }
-        let files = match fit::files(&mut input) {
-            Ok(files) => files,
-            Err(e) => return Ok(bad(step, e)),
-        };
         let ran = match self.ask(op, input, at, files).await {
             Ok(ran) => ran,
             Err(e) => return Ok(Flow::End(End::Later(e.to_string()))),
         };
         if let Some(refused) = ran.refused {
-            return Ok(refused_by(step, refused));
+            return Ok(refused_by(self.cx, step, refused));
         }
         let mut value = answered(op, &ran);
         // Many actions only answer with an ID, and later steps want to say what it
@@ -319,8 +336,15 @@ impl Walk<'_> {
     /// Tells somebody. It is saved together with that it was done, so it happens
     /// once.
     async fn tell(&mut self, step: &Step, at: &str, who: &Value, text: &str) -> Result<Flow> {
+        self.did = true;
         if self.log.contains_key(at) {
             return Ok(Flow::On);
+        }
+        // Everything else is refused if it was turned off or changed meanwhile. This
+        // goes out without anybody being asked.
+        let behind = self.cx.behind().await?;
+        if behind.is_none_or(|behind| behind.stopped.is_some()) {
+            return Ok(Flow::End(End::Wait(self.cx.now)));
         }
         let (who, text) = match (self.scope.fill(who), self.scope.text(text)) {
             (Ok(who), Ok(text)) => (who, text),
@@ -358,7 +382,7 @@ impl Walk<'_> {
                 file: None,
             });
         }
-        self.note(at, json!({ "state": "done", "found": out.notices.len() }));
+        self.note(at, json!({ "state": "done" }));
         let kept = Record::new("run", self.run.id.clone()).with("log", self.log.clone());
         self.cx.save(out.patch(kept)).await?;
         Ok(Flow::On)
@@ -380,13 +404,12 @@ fn on_one(input: &mut Value) {
     }
 }
 
-fn refused_by(step: &Step, refused: Refused) -> Flow {
-    let error = match refused.stopped {
-        Some(Stopped::Changed) => "changed".into(),
-        Some(Stopped::Gone) => "gone".into(),
-        None => refused.error,
-    };
-    failed(step, &error, refused.field, refused.why)
+fn refused_by(cx: &Cx, step: &Step, refused: Refused) -> Flow {
+    match refused.stopped {
+        // It is looked at again at once, and then all of it says why it ended.
+        Some(_) => Flow::End(End::Wait(cx.now)),
+        None => failed(step, &refused.error, refused.field, refused.why),
+    }
 }
 
 /// What later steps can use of an answer.
@@ -457,10 +480,13 @@ pub(crate) async fn scope(
     if plan.wants_attached() {
         start["attached"] = attached(cx, &start, with).await?;
     }
-    let run = json!({ "at": began, "name": cx.node.name, "ref": format!("node:{}", cx.node.id) });
+    // Without its name. Anybody who can change it can give it another one, and that
+    // does not stop it.
+    let run = json!({ "at": began, "ref": format!("node:{}", cx.node.id) });
     Ok(Scope {
         values: Fields::from_iter([("start".to_owned(), start), ("run".to_owned(), run)]),
         clock: Clock::new(&plan.start.zone)?,
+        loud: true,
     })
 }
 
@@ -479,6 +505,7 @@ async fn go_on(cx: &Cx, plan: &Plan, run: Record) -> Result<Outcome> {
         log: log.unwrap_or_default(),
         changes: vec![],
         done: 0,
+        did: false,
         kinds: BTreeMap::new(),
         run,
     };
@@ -494,8 +521,7 @@ async fn go_on(cx: &Cx, plan: &Plan, run: Record) -> Result<Outcome> {
     };
     let mut out = Outcome::default();
     let mut now = Record::new("run", walk.run.id.clone());
-    let did =
-        !walk.changes.is_empty() || walk.log.values().any(|it| it["found"].as_u64() > Some(0));
+    let did = walk.did || !walk.changes.is_empty();
     now = now.with("log", walk.log).with("changes", walk.changes);
     now = match flow {
         Flow::On | Flow::Skip => {
@@ -573,6 +599,11 @@ async fn pressed(cx: &Cx, of: &str) -> Result<()> {
             id => cx.find("run", id).await?,
         };
         let mut out = Outcome::default().remove(&press);
+        // Whoever pressed on a device chose the ID, and it is the one of a run then.
+        if cx.find("run", &press.id).await?.is_some() {
+            cx.save(out).await?;
+            continue;
+        }
         match (press.text("what"), old) {
             ("stop", Some(old)) if old.text("state") == "waiting" => {
                 out = out.patch(ended(&old, cx.now, "by_hand"));

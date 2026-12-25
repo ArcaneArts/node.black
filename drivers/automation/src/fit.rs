@@ -6,10 +6,20 @@ use crate::times::Clock;
 use crate::value::plain;
 use nbk_driver::*;
 
-/// Makes the input of an action fit what it asks for.
-pub(crate) fn input(defs: &[FieldDef], input: &mut Value, clock: &Clock) {
+/// Whether a step says that a file goes here. `written` is the step, and never what
+/// was put into it: whatever arrives could look like that as well.
+pub(crate) fn is_file(written: &Value) -> bool {
+    let one = |all: &Fields| all.contains_key("file") || all.contains_key("files");
+    written
+        .as_object()
+        .is_some_and(|all| all.len() == 1 && one(all))
+}
+
+/// Makes the input of an action fit what it asks for. `written` is what the step
+/// says there.
+pub(crate) fn input(defs: &[FieldDef], written: &Value, input: &mut Value, clock: &Clock) {
     let Value::Object(input) = input else { return };
-    for def in defs {
+    for def in defs.iter().filter(|def| !is_file(&written[&def.id])) {
         if let Some(value) = input.get_mut(&def.id) {
             let old = std::mem::take(value);
             *value = one(&def.holds, old, clock);
@@ -19,10 +29,6 @@ pub(crate) fn input(defs: &[FieldDef], input: &mut Value, clock: &Clock) {
 
 fn one(holds: &Holds, value: Value, clock: &Clock) -> Value {
     match (holds, value) {
-        // Files that are looked up on the way.
-        (_, Value::Object(all)) if all.contains_key("file") || all.contains_key("files") => {
-            Value::Object(all)
-        }
         (Holds::Any, value) => value,
         (_, Value::Null) => Value::Null,
         (Holds::Many(each), Value::Array(all)) => all
@@ -62,58 +68,61 @@ fn one(holds: &Holds, value: Value, clock: &Clock) -> Value {
     }
 }
 
-/// Takes the files out of an input. Where one was, there is nothing until the core
-/// has read it.
-pub(crate) fn files(input: &mut Value) -> Result<Vec<FileAt>> {
+/// Takes the files out of an input, wherever the step says that there is one. Where
+/// one was, there is nothing until the core has read it.
+pub(crate) fn files(written: &Value, input: &mut Value) -> Result<Vec<FileAt>> {
     let mut out = Vec::new();
-    take(input, String::new(), &mut out)?;
+    take(written, input, String::new(), &mut out)?;
     Ok(out)
 }
 
-fn take(value: &mut Value, at: String, out: &mut Vec<FileAt>) -> Result<()> {
-    match value {
+fn take(written: &Value, value: &mut Value, at: String, out: &mut Vec<FileAt>) -> Result<()> {
+    if is_file(written) {
+        let mut given = value.take();
+        if written.get("files").is_none() {
+            out.push(file_at(&given["file"], at)?);
+            return Ok(());
+        }
         // Several at once, for a field that holds several.
-        Value::Object(all) if all.len() == 1 && all.contains_key("files") => {
-            let all = match all.remove("files").unwrap_or_default() {
-                Value::Array(all) => all,
-                Value::Null => vec![],
-                one => vec![one],
-            };
-            *value = all
-                .into_iter()
-                .map(|file| json!({ "file": file }))
-                .collect();
-            take(value, at, out)
+        let all = match given["files"].take() {
+            Value::Array(all) => all,
+            Value::Null => vec![],
+            one => vec![one],
+        };
+        *value = vec![Value::Null; all.len()].into();
+        for (n, file) in all.iter().enumerate() {
+            out.push(file_at(file, format!("{at}/{n}"))?);
         }
-        Value::Object(all) if all.len() == 1 && all.contains_key("file") => {
-            let file = all.remove("file").unwrap_or_default();
-            *value = Value::Null;
-            let place = match &file {
-                Value::String(at) => Some((at.clone(), None)),
-                Value::Object(it) => {
-                    let text = |name: &str| it.get(name).and_then(Value::as_str).map(str::to_owned);
-                    text("ref").map(|at| (at, text("blob")))
-                }
-                _ => None,
-            };
-            let (from, blob) = place.ok_or_else(|| Error::bad_input("file", "there is none"))?;
-            out.push(FileAt {
-                at: from,
-                blob,
-                into: at,
-            });
-            Ok(())
+        return Ok(());
+    }
+    match (written, value) {
+        (Value::Object(written), Value::Object(all)) => {
+            all.iter_mut().try_for_each(|(name, one)| {
+                let written = written.get(name).unwrap_or(&Value::Null);
+                let name = name.replace('~', "~0").replace('/', "~1");
+                take(written, one, format!("{at}/{name}"), out)
+            })
         }
-        Value::Object(all) => all.iter_mut().try_for_each(|(name, one)| {
-            let name = name.replace('~', "~0").replace('/', "~1");
-            take(one, format!("{at}/{name}"), out)
-        }),
-        Value::Array(all) => {
-            let mut all = all.iter_mut().enumerate();
-            all.try_for_each(|(n, one)| take(one, format!("{at}/{n}"), out))
+        // A list that is another one by now came from a value.
+        (Value::Array(written), Value::Array(all)) if written.len() == all.len() => {
+            let mut all = written.iter().zip(all).enumerate();
+            all.try_for_each(|(n, (written, one))| take(written, one, format!("{at}/{n}"), out))
         }
         _ => Ok(()),
     }
+}
+
+fn file_at(file: &Value, into: String) -> Result<FileAt> {
+    let place = match file {
+        Value::String(at) => Some((at.clone(), None)),
+        Value::Object(it) => {
+            let text = |name: &str| it.get(name).and_then(Value::as_str).map(str::to_owned);
+            text("ref").map(|at| (at, text("blob")))
+        }
+        _ => None,
+    };
+    let (at, blob) = place.ok_or_else(|| Error::bad_input("file", "there is none"))?;
+    Ok(FileAt { at, blob, into })
 }
 
 #[cfg(test)]
@@ -146,22 +155,27 @@ mod tests {
     }
 
     #[test]
-    fn files_are_taken_out_wherever_they_are() {
+    fn files_are_taken_out_where_the_step_says_so() {
         let file = json!({ "ref": "node:mail/m1/a.pdf", "name": "a.pdf" });
+        let written =
+            json!({ "blob": { "file": "{each}" }, "input": { "x/y": [{ "file": "node:a" }] } });
         let mut input =
             json!({ "blob": { "file": file }, "input": { "x/y": [{ "file": "node:a" }] } });
-        let files = files(&mut input).unwrap();
+        let files = files(&written, &mut input).unwrap();
         assert_eq!(input, json!({ "blob": null, "input": { "x/y": [null] } }));
         let into: Vec<_> = files.iter().map(|file| file.into.as_str()).collect();
         assert_eq!(into, ["/blob", "/input/x~1y/0"]);
         for file in &files {
             assert!(input.pointer(&file.into).is_some(), "{}", file.into);
         }
-        assert!(super::files(&mut json!({ "blob": { "file": null } })).is_err());
+        let none = json!({ "blob": { "file": null } });
+        assert!(super::files(&none, &mut none.clone()).is_err());
 
         let two = json!([{ "ref": "node:a" }, { "ref": "node:b", "blob": "c" }]);
+        let written =
+            json!({ "input": { "files": { "files": "{x}" }, "none": { "files": "{y}" } } });
         let mut input = json!({ "input": { "files": { "files": two }, "none": { "files": [] } } });
-        let files = super::files(&mut input).unwrap();
+        let files = super::files(&written, &mut input).unwrap();
         assert_eq!(
             input,
             json!({ "input": { "files": [null, null], "none": [] } })

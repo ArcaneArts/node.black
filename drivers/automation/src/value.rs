@@ -41,6 +41,8 @@ struct Slot {
 pub(crate) struct Scope {
     pub values: Fields,
     pub clock: Clock,
+    /// Whether what is put in may call or mention somebody.
+    pub loud: bool,
 }
 
 fn wrong(why: impl Into<String>) -> Error {
@@ -201,7 +203,10 @@ impl Scope {
         for turn in &slot.turns {
             at = self.turn(at, turn);
         }
-        at
+        match self.loud {
+            true => at,
+            false => all_quiet(at),
+        }
     }
 
     fn turn(&self, value: Value, turn: &str) -> Value {
@@ -238,6 +243,46 @@ impl Scope {
             },
             (_, value) => value,
         }
+    }
+}
+
+/// Something nobody sees, to put where a name would begin.
+const BETWEEN: char = '\u{2060}';
+
+/// A text that came from somewhere, in which nobody is called or mentioned. Anybody
+/// in the world can send a letter with `@everyone` in it. It reads the same. An `@`
+/// can also be written as `&#64;`, where Markdown is read.
+fn quiet(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut before = None;
+    for (at, c) in text.char_indices() {
+        out.push(c);
+        let rest = &text[at + c.len_utf8()..];
+        let inside = before.is_some_and(|c: char| c.is_alphanumeric() || c == '_');
+        let begins = match c {
+            // Not in the middle of an address.
+            '@' => !inside && rest.starts_with(|c: char| !c.is_whitespace() && c != BETWEEN),
+            '&' => rest.starts_with('#') || rest.starts_with("commat"),
+            _ => false,
+        };
+        if begins {
+            out.push(BETWEEN);
+        }
+        before = Some(c);
+    }
+    out
+}
+
+/// The same for every text in a value.
+fn all_quiet(value: Value) -> Value {
+    match value {
+        Value::String(text) => quiet(&text).into(),
+        Value::Array(all) => all.into_iter().map(all_quiet).collect(),
+        Value::Object(all) => {
+            let quiet = |(name, one)| (name, all_quiet(one));
+            Value::Object(all.into_iter().map(quiet).collect())
+        }
+        other => other,
     }
 }
 
@@ -319,6 +364,7 @@ mod tests {
         Scope {
             values: values.as_object().cloned().unwrap_or_default(),
             clock: Clock::new("Europe/Berlin").unwrap_or_else(|e| panic!("{e}")),
+            loud: true,
         }
     }
 
