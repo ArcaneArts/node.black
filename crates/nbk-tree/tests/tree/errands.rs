@@ -33,6 +33,8 @@ impl Driver for Robots {
                 ActionDef::new("off", "Turn off").stands(),
                 ActionDef::new("cheat", "Rename"),
                 ActionDef::new("peek", "Look").input(vec![text("op").required(), any("input")]),
+                ActionDef::new("keep", "Look and keep")
+                    .input(vec![text("op").required(), any("input")]),
                 ActionDef::new("press", "Press").input(vec![text("op").required(), any("input")]),
                 ActionDef::new("who", "Who").needs(Level::Read),
             ],
@@ -81,6 +83,13 @@ impl Driver for Robots {
                     .ask(errand(text("op"), &input["input"], "peek", 0))
                     .await?;
                 Outcome::default().reply(json!(ran))
+            }
+            // The same, and it writes down what it saw.
+            "keep" => {
+                let ran = cx
+                    .ask(errand(text("op"), &input["input"], "keep", 0))
+                    .await?;
+                out.put(said.with("ran", json!(ran)))
             }
             "press" => {
                 let press = Record::new("press", cx.new_id()).with("op", text("op"));
@@ -872,4 +881,45 @@ async fn it_takes_files_along_only_from_its_places() {
     let read = json!({ "ref": "/inbox/got.txt" });
     let got = it.stage.ok(&it.stage.dana, "read", read).await;
     assert_eq!(got["text"], "open.txt");
+}
+
+/// "It does exactly what they turned on." Dana reads what it does, and Jo changes
+/// it just before Dana's click arrives. Dana said yes to something else.
+#[tokio::test(flavor = "multi_thread")]
+async fn turning_it_on_is_about_what_they_have_seen() {
+    let it = Scene::new().await;
+    let read = json!({ "ref": it.robot, "query": { "kind": "rule" } });
+    let seen = it.stage.ok(&it.stage.dana, "query", read).await;
+    assert_eq!(seen["items"].as_array().unwrap().len(), 1);
+    it.teach(&it.jo, "steal", &add(&it.bugs, "by Jo")).await;
+    let places = json!({ "places": [it.support, it.bugs] });
+    // Whoever says what they have seen is told that it is not that any more.
+    let mut call = json!({ "ref": it.robot, "action": "on", "input": places });
+    call["base"] = seen["rev"].clone();
+    let told = it.stage.run(&it.stage.dana, "call", call.clone()).await;
+    assert!(matches!(told, Err(Error::Conflict { .. })), "{told:?}");
+    // And whoever does not say it finds out as well.
+    call.as_object_mut().unwrap().remove("base");
+    let blind = it.stage.run(&it.stage.dana, "call", call).await;
+    it.mail().await;
+    let bugs = json!(it.records(&it.bugs, "thing").await).to_string();
+    assert!(!bugs.contains("by Jo"), "{blind:?}, and then: {bugs}");
+}
+
+/// What Dana can open does not end up where Jo can read it, because Dana used
+/// something in a folder that both can open.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_action_that_looks_leaves_nothing_behind() {
+    let it = Scene::new().await;
+    let secret = add(&it.legal, "we let Jo go");
+    it.stage.ok(&it.stage.dana, "call", secret).await;
+    let look = json!({ "ref": it.legal, "query": { "kind": "thing", "limit": 10 } });
+    let keep = json!({ "op": "query", "input": look });
+    let kept = it.act(&it.stage.dana, "keep", keep).await;
+    let notes = json!({ "ref": it.robot, "query": { "kind": "note", "limit": 10 } });
+    let notes = it.stage.ok(&it.jo, "query", notes).await.to_string();
+    assert!(
+        !notes.contains("we let Jo go"),
+        "{kept:?}, and Jo reads: {notes}"
+    );
 }
