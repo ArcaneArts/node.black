@@ -6,6 +6,7 @@ import { createElement } from 'react';
 
 export default driver({
   id: 'users',
+  pages: { connect: () => import('./src/let-in.tsx') },
   kinds: {
     user: {
       icon: UserRound,

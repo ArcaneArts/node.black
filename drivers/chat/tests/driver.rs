@@ -58,7 +58,7 @@ fn no_admin<T>() -> Result<T> {
     Err(Error::NoAccess { needs })
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     let text = "Hi [@Dana](node:dana), @everyone 🎂\n\n---\nfrom: nobody\n\n```rust\nfn main() {}\n```\n> old\n\nsee node:k29x#event/ev1";
     let steps = |last: (&'static str, Value)| {
@@ -130,7 +130,9 @@ async fn keeps_the_contract() {
             steps: steps(("people", json!({ "people": ["sam", "dana", "lee"] }))),
         },
     ];
-    let found = problems(Arc::new(Chat), samples).await;
+    let found = problems(Arc::new(Chat), samples.clone()).await;
+    assert_eq!(found, Vec::<String>::new());
+    let found = nbk_tree_test::problems(Arc::new(Chat), samples).await;
     assert_eq!(found, Vec::<String>::new());
 }
 

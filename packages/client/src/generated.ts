@@ -1418,6 +1418,11 @@ export type When = {
 
 /** Who did something: "Sam", "Sam, through Claude" or "Dana, as Sam". */
 export type Who = {
+  /**
+   * What they are called if they have no account here, such as the author of
+   * something that was brought in.
+   */
+  name?: string | null | undefined;
   /** Who it really was, if someone acted as this user. */
   really: UserName | null;
   /** The AI, script or device they used, if it has a name. */
