@@ -45,6 +45,24 @@ function edges() {
 act('Edges', async () => say(edges()), 'itself');
 act('Background', async () => say(`worked in the background ${JSON.stringify((await about()).looked.slice(-4).map((one) => ({ ...one, at: new Date(one.at).toTimeString().slice(0, 8) })))}`), 'itself');
 act('Secret', async () => check('a secret comes back, and goes', await invoke<boolean>('try_secret')), 'itself');
+act('Calls', async () => {
+  // Without opening a microphone. Whether people hear each other takes two people.
+  const has = { secure: isSecureContext, devices: typeof navigator.mediaDevices?.getUserMedia === 'function', connections: typeof RTCPeerConnection === 'function' };
+  check('a page can ask for a microphone', has.secure && has.devices, has);
+  if (!has.connections) return check('two connections find each other', false, has);
+  const [one, two] = [new RTCPeerConnection(), new RTCPeerConnection()];
+  one.onicecandidate = ({ candidate }) => { if (candidate) void two.addIceCandidate(candidate); };
+  two.onicecandidate = ({ candidate }) => { if (candidate) void one.addIceCandidate(candidate); };
+  for (const kind of ['audio', 'video'] as const) one.addTransceiver(kind);
+  await one.setLocalDescription(await one.createOffer());
+  await two.setRemoteDescription(one.localDescription!);
+  await two.setLocalDescription(await two.createAnswer());
+  await one.setRemoteDescription(two.localDescription!);
+  for (let i = 0; i < 100 && one.connectionState !== 'connected'; i++) await wait(100);
+  check('two connections find each other', one.connectionState === 'connected', one.connectionState);
+  one.close();
+  two.close();
+}, 'itself');
 act('Nobody there', async () => {
   const said = await invoke('find_server', { text: 'http://127.0.0.1:9' }).then(() => 'found one', (e: { unreachable?: string }) => e.unreachable);
   check('a server that is not there', typeof said === 'string' && said !== 'found one', said);

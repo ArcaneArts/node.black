@@ -37,10 +37,10 @@ targets:
         CFBundleVersion: "{{apple.bundle-version}}"
         UIApplicationShortcutItems: [ADDS]
         CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
-        NSCameraUsageDescription: To add a photo you take.
+        NSCameraUsageDescription: To add a photo you take, and to be seen in a call.
         NSPhotoLibraryUsageDescription: To add a photo you choose.
-        NSMicrophoneUsageDescription: To record sound with a video.
-        UIBackgroundModes: [fetch]
+        NSMicrophoneUsageDescription: To record sound with a video, and to be heard in a call.
+        UIBackgroundModes: [MODES]
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).work]
         NBKGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
     entitlements:
