@@ -109,7 +109,7 @@ impl Game {
         let new = format!("n{}", self.made);
         let parent = self.chance.pick(&self.folders).clone();
         let name = self.text(3);
-        match self.chance.below(10) {
+        match self.chance.below(12) {
             0..=2 => {
                 self.world.node(&new, Some(&parent), &name, "folder");
                 self.folders.push(new);
@@ -139,10 +139,21 @@ impl Game {
                 let piece = self.piece();
                 self.world.put(&node, &part, owner, piece);
             }
-            _ => {
+            9 => {
                 let node = self.any();
                 let part = format!("#message/m{}", self.chance.below(6));
                 self.world.take(&node, &part, None);
+            }
+            10 if !self.leaves.is_empty() => {
+                let node = self.chance.pick(&self.leaves).clone();
+                let (name, text) = (self.text(2), self.text(20));
+                self.world.write(&node, &name, &text);
+            }
+            _ => {
+                let node = self.any();
+                if !USERS.contains(&node.as_str()) {
+                    self.world.edit(&node, |node| node.spot.name = name);
+                }
             }
         }
         self.world.wait(self.chance.below(50) as Time * MINUTE);
@@ -361,10 +372,40 @@ fn while_the_index_is_behind_nothing_hidden_is_shown() {
                 .world
                 .with(|state| state.opens(&viewer, &one.r#ref.node));
             assert!(fine, "{user} sees {one:?}");
+            game.world.with(|state| is_true(state, user, one));
             found += 1;
         }
     }
     assert!(found > 50, "only {found} results");
+}
+
+/// What is shown is what is there right now, and not what was there once.
+fn is_true(state: &super::world::State, user: &str, one: &crate::Found) {
+    let node = &state.nodes[&one.r#ref.node];
+    let part = one.r#ref.part.as_ref();
+    let (title, text) = match part.map(|part| crate::feed::rest(&one.r#ref.node, part)) {
+        None => {
+            let text = node.contents.as_ref().map(|piece| piece.text.clone());
+            (node.spot.name.clone(), text.unwrap_or_default())
+        }
+        Some(part) => {
+            let key = |owner: &str| (part.clone(), owner.to_owned());
+            let thing = node
+                .things
+                .get(&key(""))
+                .or_else(|| node.things.get(&key(user)));
+            let thing = thing.filter(|thing| !thing.gone);
+            let piece = &thing.unwrap_or_else(|| panic!("{one:?} is gone")).piece;
+            (piece.title.clone(), piece.text.clone())
+        }
+    };
+    assert_eq!(one.title, title.trim(), "an old title");
+    let shown = one.text.trim_matches('…').trim();
+    let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        flat.contains(shown),
+        "an old text: {shown:?} is not in {flat:?}"
+    );
 }
 
 /// A tree whose last word is always yes.
@@ -405,6 +446,13 @@ impl crate::Source for Yes<'_> {
         thing: Option<&crate::Moved>,
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
+    }
+    fn stamp(
+        &self,
+        node: &nbk_core::NodeId,
+        thing: Option<&crate::Moved>,
+    ) -> nbk_core::Result<Option<String>> {
+        self.0.stamp(node, thing)
     }
     fn people(&self) -> nbk_core::Result<Vec<crate::Person>> {
         self.0.people()

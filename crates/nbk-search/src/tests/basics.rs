@@ -494,13 +494,13 @@ fn long_texts_lead_to_the_right_place() {
         "{:?}",
         &text[at..at + 40]
     );
-    // Renaming it reads nothing again.
+    // Renaming it reads that one again, because its driver sees the name.
     world.with(|state| state.asked = 0);
     world.edit("log", |node| node.spot.name = "diary.txt".into());
     world.index(&index);
     assert_eq!(world.find(&index, "dana", "diary lighthouse"), ["node:log"]);
     assert!(world.find(&index, "dana", "\"log.txt\"").is_empty());
-    assert_eq!(world.with(|state| state.asked), 0);
+    assert_eq!(world.with(|state| state.asked), 1);
 }
 
 #[test]
@@ -524,6 +524,91 @@ fn a_driver_that_fails_is_asked_again_later() {
         ["node:talk#message/m1"]
     );
     assert_eq!(world.find(&index, "dana", "pier"), ["node:plan"]);
+}
+
+#[test]
+fn what_was_cleaned_up_is_not_found_by_what_it_said() {
+    let world = office();
+    let draft = Piece {
+        text: "a raise for nobody".into(),
+        ..Piece::default()
+    };
+    world.put("talk", "#draft/d1", Some("sam"), draft);
+    world.node("bin", Some("top"), "severance", "folder");
+    world.node("inbin", Some("bin"), "list", "file");
+    let (_folder, index) = empty();
+    world.index(&index);
+    // Cleaned up, then shared. The index has not read any of it again.
+    world.edit("plan", |node| node.spot.name = "notes.md".into());
+    world.edit("bin", |node| node.spot.name = "team".into());
+    world.write("plan", "notes.md", "Nothing to see here.");
+    world.say("talk", "#message/m1", "sam", "Good morning");
+    world.say("talk", "#message/m2", "sam", "Good night");
+    world.put(
+        "talk",
+        "#draft/d1",
+        Some("sam"),
+        Piece {
+            text: "coffee".into(),
+            ..Piece::default()
+        },
+    );
+    for node in ["projects", "bin"] {
+        world.share(node, "sam", Some(share(Level::Read)));
+    }
+    let names = |text: &str| {
+        let ask = Suggest {
+            text: text.into(),
+            nodes: true,
+            limit: 8,
+            ..Suggest::default()
+        };
+        index
+            .suggest(&world, &world.viewer("sam"), &ask)
+            .unwrap()
+            .len()
+    };
+    for old in [
+        "harbor",
+        "pier",
+        "crane",
+        "crane from:sam",
+        "severance",
+        "raise",
+        "list in:severance",
+        "cranes",
+    ] {
+        assert_eq!(world.find(&index, "sam", old), [""; 0], "{old}");
+        assert_eq!(names(old), 0, "{old}");
+    }
+    assert_eq!(names("severance/li"), 0, "the old name of a folder");
+    // Whatever did not change is found all the same.
+    assert_eq!(world.find(&index, "sam", "list"), ["node:inbin"]);
+    assert_eq!(names("team/li"), 1);
+    world.index(&index);
+    assert_eq!(world.find(&index, "sam", "notes nothing"), ["node:plan"]);
+    assert_eq!(world.find(&index, "sam", "morning").len(), 1);
+    assert_eq!(world.find(&index, "sam", "coffee").len(), 1);
+    assert_eq!(world.find(&index, "sam", "team").len(), 1);
+}
+
+#[test]
+fn a_text_that_cannot_be_read_any_more_is_not_found_by_what_it_said() {
+    let world = office();
+    let (_folder, index) = empty();
+    world.index(&index);
+    world.with(|state| state.broken.extend([id("plan"), id("talk")]));
+    world.write("plan", "Harbor plan.md", "Something else.");
+    world.say("talk", "#message/m1", "sam", "Good morning");
+    world.index(&index);
+    for old in ["pier", "crane"] {
+        assert_eq!(world.find(&index, "dana", old), [""; 0], "{old}");
+    }
+    assert_eq!(
+        world.find(&index, "dana", "plan"),
+        ["node:plan"],
+        "its name is still true"
+    );
 }
 
 #[test]
