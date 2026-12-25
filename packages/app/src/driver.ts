@@ -10,6 +10,10 @@ import type { ComponentType } from 'react';
  * `screen: () => import('./screen.tsx')`. The file exports it as its default. */
 export type Lazy<P> = () => Promise<{ default: ComponentType<P> }>;
 
+/** Where a browser can load a node from: as it was at a revision, or something
+ * its driver lists below it, such as the `small.jpg` of a photo. */
+export type AddressOf = (options?: { rev?: number; below?: string }) => string;
+
 /** How one kind of node looks and opens. The words for it, such as its name and
  * its actions, come from the driver's manifest and are not repeated here. */
 export interface KindWeb {
@@ -18,7 +22,7 @@ export interface KindWeb {
   iconOf?: (node: Entry) => Icon;
   /** What stands in front of its name instead of an icon, such as a small
    * picture or a face. */
-  lead?: (node: Entry, address: (options?: { rev?: number }) => string) => Lead | undefined;
+  lead?: (node: Entry, address: AddressOf) => Lead | undefined;
   /** Its page. Without one it opens as a folder if other nodes can be in it,
    * and otherwise says that there is no preview. Start from `NodeScreen`. */
   screen?: Lazy<KindScreen>;
@@ -28,7 +32,7 @@ export interface KindWeb {
    * such as somebody's account. The page gets a node whose `level` is null. */
   open?: true;
   /** A large picture, for a folder that is shown as pictures. */
-  cover?: (node: Entry, address: () => string) => string | undefined;
+  cover?: (node: Entry, address: AddressOf) => string | undefined;
   /** What is going on with it, in a few words, for its row: `4 unread`. It is
    * made from the numbers and the health the driver reports. Without this, a
    * node that is stuck still says why. */

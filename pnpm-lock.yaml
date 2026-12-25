@@ -225,12 +225,6 @@ importers:
 
   drivers/files/web:
     dependencies:
-      '@codemirror/merge':
-        specifier: 6.13.0
-        version: 6.13.0
-      '@codemirror/state':
-        specifier: 6.7.6
-        version: 6.7.6
       '@node-black/app':
         specifier: workspace:*
         version: link:../../../packages/app

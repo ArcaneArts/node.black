@@ -105,6 +105,29 @@ impl Cache {
         put
     }
 
+    /// Stores what is in a file, and leaves the file alone. On a Mac or an iPhone the
+    /// two share their bytes until one changes, so that takes no time and no room.
+    pub fn put_file(&self, path: &Path, from: &mut File) -> Result<(String, u64)> {
+        if !cfg!(target_vendor = "apple") {
+            return self.put(from);
+        }
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        let file = self.folder.join("new").join(number.to_string());
+        let put = (|| {
+            let about = |e: std::io::Error| Error::io(&file, &e);
+            fs::copy(path, &file).map_err(about)?;
+            let mut copy_of = File::open(&file).map_err(about)?;
+            let (hash, bytes) = copy(&mut copy_of, &mut std::io::sink(), &file)?;
+            flush(&copy_of, &file)?;
+            self.keep(&file, &hash)?;
+            Ok((hash, bytes))
+        })();
+        if put.is_err() {
+            let _ = fs::remove_file(&file);
+        }
+        put
+    }
+
     /// Gives a finished file its name.
     pub fn keep(&self, file: &Path, hash: &str) -> Result<()> {
         let place = self.place(hash);
