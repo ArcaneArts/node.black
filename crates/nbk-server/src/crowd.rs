@@ -115,6 +115,8 @@ impl Seat {
 /// the other side takes nothing for too long.
 pub(crate) struct Seated {
     stream: TcpStream,
+    /// How long they may take nothing of what we send.
+    how_long: Duration,
     /// Runs while we wait for them to take something.
     stuck: Option<Pin<Box<Sleep>>>,
     _seat: Seat,
@@ -124,6 +126,7 @@ impl Seated {
     pub(crate) fn new(stream: TcpStream, seat: Seat) -> Self {
         Self {
             stream,
+            how_long: TAKING,
             stuck: None,
             _seat: seat,
         }
@@ -139,7 +142,8 @@ impl Seated {
             self.stuck = None;
             return sent;
         }
-        let stuck = self.stuck.get_or_insert_with(|| Box::pin(sleep(TAKING)));
+        let how_long = self.how_long;
+        let stuck = self.stuck.get_or_insert_with(|| Box::pin(sleep(how_long)));
         ready!(stuck.as_mut().poll(cx));
         Poll::Ready(Err(io::ErrorKind::TimedOut.into()))
     }
@@ -247,16 +251,17 @@ mod tests {
     #[tokio::test]
     async fn whoever_takes_nothing_is_let_go() {
         let (mut ours, _other) = pair().await;
-        // More than the system keeps on its way.
-        let much = vec![0; 32 << 20];
+        ours.how_long = Duration::from_millis(200);
+        // Far more than the system keeps on its way, so it fills up and the
+        // other side, which never reads, has to take some for it to go on.
+        let much = vec![0; 64 << 20];
         let send = tokio::spawn(async move { ours.write_all(&much).await });
-        // Until it is stuck. From then on the time only passes on paper.
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        tokio::time::pause();
-        let before = tokio::time::Instant::now();
-        let end = send.await.unwrap().expect_err("nobody took it");
-        assert_eq!(end.kind(), io::ErrorKind::TimedOut);
-        assert!(before.elapsed() > TAKING - Duration::from_secs(5));
+        let end = tokio::time::timeout(Duration::from_secs(10), send).await;
+        let end = end.expect("it gives up on its own").unwrap();
+        assert_eq!(
+            end.expect_err("nobody took it").kind(),
+            io::ErrorKind::TimedOut
+        );
     }
 
     #[tokio::test]

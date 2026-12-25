@@ -349,15 +349,18 @@ async fn a_connection_never_waits_for_itself() {
 async fn millions_of_small_values_are_refused_before_they_are_read() {
     let server = Server::start().await;
     let sam = server.program("sam");
-    let many = format!(
-        r#"{{"id": 1, "op": "me", "x": [{}0]}}"#,
-        "0,".repeat(1_000_000)
-    );
-    let got = sam.send("POST", "/v1/me", many.clone()).await;
+    let bomb = |n| format!(r#"{{"id": 1, "op": "me", "x": [{}0]}}"#, "0,".repeat(n));
+    // Over HTTP the input may be large, so a bomb is many values in few bytes.
+    let got = sam.send("POST", "/v1/me", bomb(1_000_000)).await;
     let said = got.json()["message"].to_string();
     assert!(got.status == 400 && said.contains("values"), "{said}");
+    // On the live connection a message is small, so even a bomb under that is
+    // refused for its values, before it is read.
     let mut line = open(&server, &sam).await.ok().unwrap();
-    line.0.send(Message::text(many)).await.expect("sent");
+    line.0
+        .send(Message::text(bomb(300_000)))
+        .await
+        .expect("sent");
     assert_eq!(line.closed().await, 1008);
     // A long text is one value, whatever is in it.
     let text = "a,{[\\\"".repeat(200_000);

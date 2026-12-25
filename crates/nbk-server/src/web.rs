@@ -38,9 +38,12 @@ struct File {
     packed: [OnceCell<Bytes>; 2],
 }
 
+/// A way to compress what we send.
+type Pack = fn(&[u8]) -> io::Result<Vec<u8>>;
+
 /// The ways to compress, the better one first. Browsers only take that over a
 /// protected connection.
-const PACKING: [(&str, fn(&[u8]) -> io::Result<Vec<u8>>); 2] = [("br", brotli), ("gzip", gzip)];
+const PACKING: [(&str, Pack); 2] = [("br", brotli), ("gzip", gzip)];
 
 fn brotli(mut bytes: &[u8]) -> io::Result<Vec<u8>> {
     let mut out = Vec::new();

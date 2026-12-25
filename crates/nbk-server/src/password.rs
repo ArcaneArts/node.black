@@ -39,8 +39,11 @@ pub(crate) struct Passwords {
     strangers: Arc<Semaphore>,
     known: Arc<Semaphore>,
     /// Strangers who are checked or wait for it, by where they come from.
-    waiting: Arc<Mutex<HashMap<Network, usize>>>,
+    waiting: Waiting,
 }
+
+/// How many strangers from each network are checked or waiting.
+type Waiting = Arc<Mutex<HashMap<Network, usize>>>;
 
 impl Default for Passwords {
     fn default() -> Self {
@@ -63,7 +66,7 @@ pub(crate) enum Line {
 /// A place in a line. It is free again when this is dropped.
 pub(crate) struct Turn {
     line: Arc<Semaphore>,
-    counted: Option<(Network, Arc<Mutex<HashMap<Network, usize>>>)>,
+    counted: Option<(Network, Waiting)>,
 }
 
 impl Drop for Turn {
