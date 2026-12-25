@@ -22,7 +22,8 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
   const { moment } = useWords();
-  const { items: users } = useList('users', {});
+  // Also those who were removed, because history still speaks of them.
+  const { items: users } = useList('users', { gone: true });
   return useCallback((said) => {
     const words = said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
       const value = said.values[name];

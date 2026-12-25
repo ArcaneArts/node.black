@@ -201,6 +201,25 @@ try {
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
+  await step('somebody is removed, and comes back', sam, async () => {
+    // Not from their folder, because that one is closed to Sam.
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    await sam.goto(`${origin}/node/${id}`);
+    await sam.getByRole('button', { name: 'Remove Lee' }).click();
+    const dialog = sam.getByRole('dialog', { name: 'Remove Lee' });
+    await dialog.getByRole('button', { name: 'Who gets their things' }).click();
+    await sam.getByRole('option', { name: /Sam/ }).click();
+    await dialog.getByText('Lee loses', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Remove Lee' }).click();
+    await heading(sam, 'users');
+    await sam.locator(row('sam')).waitFor();
+    await sam.locator(row('lee')).waitFor({ state: 'detached' });
+    await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await sam.getByRole('button', { name: 'Undo' }).click();
+    await sam.locator(row('lee')).waitFor();
+    await lee.getByRole('button', { name: 'Use a passkey' }).click();
+    await lee.locator('.nb-shell').waitFor();
+  });
   await step('the trash gives it back', sam, async () => {
     await sam.goto(`${origin}/at/projects`);
     await sam.locator(row('five megabytes.bin')).click({ button: 'right' });
