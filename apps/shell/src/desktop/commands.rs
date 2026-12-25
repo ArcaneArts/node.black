@@ -158,7 +158,7 @@ fn bring(app: AppHandle, into: Option<nbk_core::NodeId>) -> Done<Option<String>>
 /// Whether to ask this person now what should always be on this computer.
 #[tauri::command(async)]
 fn first(app: AppHandle, desk: State<'_, Desk>) -> bool {
-    line::user(&app).is_some_and(|user| !desk.has_asked(&user))
+    !desk.is_broken() && line::user(&app).is_some_and(|user| !desk.has_asked(&user))
 }
 
 /// How many bytes are free where the folders are. Nothing if the system does not say.

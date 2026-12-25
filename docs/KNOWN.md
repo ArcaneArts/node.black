@@ -89,6 +89,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Without a connection the desktop app shows what it had loaded and opens nothing else, because its page still asks the server and not the engine. The folders on the disk work.
 - Only folders stand on the disk. A single file that is always synced is on this computer and not in Finder.
 - At the first start, sizes are only known for folders somebody is Admin of.
+- "Remove from this Mac" on something that was only opened does nothing yet. The engine clears it when it needs the room.
 - No build has the signature of a known developer yet. So macOS asks for the password when a new version wants its key, and Windows warns about the installer.
 - On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.

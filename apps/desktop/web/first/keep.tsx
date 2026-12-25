@@ -54,6 +54,8 @@ export function KeepHere({ device, keeps, onDone }: {
   const choices = there?.choices ?? [];
   const chosen = choices.filter((one) => on.has(one.ref));
   const takes = chosen.reduce((sum, one) => sum + (one.bytes ?? 0), 0);
+  /** Only an Admin may see how large something is. */
+  const some = chosen.some((one) => one.bytes === null) ? 'More than ' : '';
   const free = there?.free ?? null;
   const over = free !== null && takes > free;
   const shown = all || choices.length <= FEW + 1 ? choices : choices.slice(0, FEW);
@@ -66,12 +68,12 @@ export function KeepHere({ device, keeps, onDone }: {
         : shown.map((one) => (
           <Switch
             key={one.ref} name={one.mine ? 'Your own folder' : one.name} on={on.has(one.ref)} onSwitch={(to) => turn(one.ref, to)}
-            note={one.bytes === null ? 'Its size is not known' : one.bytes === 0 ? 'Empty' : size(one.bytes)}
+            {...(one.bytes !== null && { note: one.bytes === 0 ? 'Empty' : size(one.bytes) })}
           />
         ))}
       {shown.length < choices.length && <Act plain do={{ label: `Show all ${choices.length}`, does: () => setAll(true) }} />}
       {over ? <Strip title={`${size(takes)} do not fit.`}>{device[0]?.toUpperCase()}{device.slice(1)} has {size(free)} free.</Strip>
-        : free !== null && <Text quiet small>{takes > 0 ? `${size(takes)} of the ${size(free)} that are free` : `${size(free)} are free`}</Text>}
+        : free !== null && <Text quiet small>{takes > 0 ? `${some}${size(takes)} of the ${size(free)} that are free` : `${size(free)} are free`}</Text>}
       <Act plain do={{ label: 'Sync a folder I have', icon: FolderPlus, does: () => void keeps.bring().then((name) => { if (name) say(`${name} is syncing`); }, (e: unknown) => say(e instanceof Error ? e.message : String(e))) }} />
       <Switch name={`Start with ${device}`} note={`${device === 'this Mac' ? 'In the menu bar' : 'Beside the clock'}, without a window. Then everything is in step before you look.`} on={starts} onSwitch={setStarts} />
       <Act

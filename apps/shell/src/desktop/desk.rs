@@ -129,6 +129,11 @@ impl Desk {
         lock(&self.kept).asked.iter().any(|one| one == user)
     }
 
+    /// Whether there is no engine although somebody is signed in. Then nothing can be kept.
+    pub(super) fn is_broken(&self) -> bool {
+        lock(&self.broken).is_some()
+    }
+
     /// They were asked, and this is what they chose.
     pub(super) fn keep_here(&self, user: String, nodes: &[nbk_core::NodeId]) -> Result<(), String> {
         let engine = self.engine()?;

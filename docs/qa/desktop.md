@@ -90,7 +90,7 @@ To remove everything: switch "Start with this computer" off, quit, and delete `/
 
 - Without a connection the app shows what it had loaded, and cannot open anything else. The folders on the disk work.
 - A calendar, a table, a chat or a repository has no file on the disk. Neither has a single file that is always synced, only folders.
-- Sizes are only known for folders you are Admin of.
+- At the first start, sizes are only shown for folders you are Admin of.
 - A new version of the app is asked for its password by macOS when it wants the key, because builds have no signature of a known developer yet.
 
 ## What was never tested
