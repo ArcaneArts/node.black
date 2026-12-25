@@ -24,20 +24,37 @@ function asks(def: FieldDef, value: unknown): 'pick' | 'yes' | 'person' | 'file'
 
 const FILES = 'Add the files that came with what started it';
 
+/** How many inputs are in sight before somebody asks for all of them. */
+const FEW = 6;
+const MORE = '_more';
+
 /** The fields to ask for. What only a program can write is left out, and stays as
  * it is. `files` says whether something with files started it. */
 export function fieldsOf(action: Pick<ActionDef, 'input'>, input: Readonly<Record<string, unknown>>, puts: readonly Put[], people: readonly string[], files: boolean): Field[] {
-  return action.input.flatMap((def): Field[] => {
-    const { id, name, required } = def;
+  const all = action.input.flatMap((def): Field[] => {
+    const { id, required } = def;
+    // `Repeats: daily, weekly` is a name, and what can be said.
+    const [name = '', help] = def.name.replace(', in Markdown', '').split(': ', 2);
     switch (asks(def, input[id])) {
       case 'not': return [];
       case 'file': return files || input[id] ? [{ id, name, holds: 'bool', help: FILES }] : [];
       case 'yes': return [{ id, name, holds: 'bool' }];
       case 'pick': return [{ id, name, holds: def.holds, required }];
       case 'person': return [{ id, name, holds: def.holds, required, people }];
-      case 'text': return [{ id, name: name.replace(', in Markdown', ''), holds: 'text', required, puts, long: /Markdown/.test(name), example: typeof def.holds === 'string' ? EXAMPLE[def.holds] : undefined }];
+      case 'text': return [{ id, name, help, holds: 'text', required, puts, long: /Markdown/.test(def.name), example: typeof def.holds === 'string' ? EXAMPLE[def.holds] : undefined }];
     }
   });
+  // An action can ask for a lot that hardly anybody needs. What has a value, or
+  // has to have one, is always there.
+  const needed = (one: Field) => one.required || input[one.id] !== undefined;
+  let room = FEW - all.filter(needed).length;
+  const shown = all.map((one) => needed(one) || room-- > 0);
+  if (shown.every(Boolean)) return all;
+  return [
+    ...all.filter((_, i) => shown[i]),
+    { id: MORE, name: 'Show everything it can take', holds: 'bool' },
+    ...all.filter((_, i) => !shown[i]).map((one): Field => ({ ...one, when: (now) => now[MORE] === true })),
+  ];
 }
 
 const plain = (value: unknown): Value => (value === undefined || value === null ? null : typeof value === 'object' ? (Array.isArray(value) ? value.join(', ') : JSON.stringify(value)) : (value as Value));

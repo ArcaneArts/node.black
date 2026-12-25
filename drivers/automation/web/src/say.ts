@@ -72,7 +72,7 @@ export function sayStep(step: Step, names: Names): string {
   const place = (ref: string | undefined): string => (!ref ? '' : ref.startsWith('{') ? sayValue(ref) : names.place(ref) ?? SOMEWHERE);
   switch (step.does) {
     case 'call': return `${names.action(step.at ?? '', step.action ?? '') ?? words(step.action ?? '')} in ${place(step.at)}`;
-    case 'create': return `Put ${sayValue(step.name)} in ${place(step.at)}`;
+    case 'create': return step.file === undefined ? `Make ${sayValue(step.name)} in ${place(step.at)}` : `Keep ${sayValue(step.file)} in ${place(step.at)}`;
     case 'write': return `Write ${place(step.at)}`;
     case 'move': return step.to ? `Move ${place(step.at)} to ${place(step.to)}` : `Rename ${place(step.at)}`;
     case 'trash': return `Put ${place(step.at)} in the trash`;

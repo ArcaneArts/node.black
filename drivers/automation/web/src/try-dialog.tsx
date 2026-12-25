@@ -58,7 +58,7 @@ function Try({ client, node, plan, names, close }: { client: Client; node: strin
 /** The values a step would use, in a line. */
 function sayWould(would: Record<string, unknown>): string {
   if (would.does === 'only_if') return would.goes_on ? 'It goes on' : 'It ends here';
-  if (would.does === 'for_each') return `${would.times} times`;
+  if (would.does === 'for_each') return would.times === 1 ? 'Once' : would.times === 0 ? 'Not at all, there are none' : `${would.times} times`;
   if (would.does === 'tell') return String(would.text);
   const input = (would.input ?? {}) as Record<string, unknown>;
   const inner = (would.does === 'call' ? input.input : input) as Record<string, unknown> | undefined;

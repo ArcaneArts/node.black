@@ -36,7 +36,7 @@ test('it reads as a sentence', () => {
   assert.ok(plan);
   assert.equal(sayStart(plan.start, names, String), 'a message arrives in support, if its files is there');
   assert.deepEqual(allSteps(plan.steps).map((one) => sayStep(one, names)), [
-    'Add in bugs', 'For each of its files', 'Put name in inbox', 'send in a place you cannot open',
+    'Add in bugs', 'For each of its files', 'Keep each of them in inbox', 'send in a place you cannot open',
   ]);
   const start = { when: 'time' as const, first: 9, every: { unit: 'weeks', days: ['mon', 'thu'] } };
   assert.equal(sayStart(start, names, () => '9:00'), 'it is 9:00, and every week on Monday and Thursday');
@@ -75,6 +75,12 @@ test('an action becomes a form with values, and comes back the same', () => {
   assert.deepEqual(fields.map((one) => [one.id, one.holds]), [['text', 'text'], ['due', 'text'], ['state', { one_of: ['New', 'Done'] }], ['who', { many: 'user' }], ['files', 'bool']]);
   assert.deepEqual([fields[0]?.name, fields[0]?.long, fields[0]?.puts?.length], ['Message', true, 1]);
   assert.deepEqual(inputOf(SEND, input, startOf(SEND, input)), input);
+  // Of many, only those that matter are in sight.
+  const many = { input: [...SEND.input, ...['a', 'b', 'c', 'd'].map((id) => ({ id, name: `${id}: like this`, holds: 'text', required: false }))] } as unknown as Pick<ActionDef, 'input'>;
+  const shown = fieldsOf(many, { c: 'x' }, [], [], false);
+  assert.deepEqual(shown.map((one) => one.id), ['text', 'due', 'state', 'who', 'a', 'c', '_more', 'b', 'd']);
+  assert.deepEqual([shown[4]?.name, shown[4]?.help, shown.at(-1)?.when?.({}), shown.at(-1)?.when?.({ _more: true })], ['a', 'like this', false, true]);
+  assert.deepEqual(inputOf(many, { c: 'x' }, { text: 'y', c: 'x', _more: true }), { text: 'y', c: 'x' });
   // A choice that is a value of something else is a text, so it is not lost.
   assert.equal(fieldsOf(SEND, { state: '{start.state}' }, [], [], false).find((one) => one.id === 'state')?.holds, 'text');
   assert.deepEqual(inputOf(SEND, {}, { text: 'x', due: '', files: false }), { text: 'x' });

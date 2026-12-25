@@ -5,7 +5,8 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "exports": {
-    ".": "./index.ts"
+    ".": "./index.ts",
+    "./stand-in": "./stand-in/index.ts"
   },
   "scripts": {
     "types": "tsc --noEmit",

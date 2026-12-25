@@ -164,6 +164,11 @@ export default function Automation({ node }: KindScreen): ReactNode {
       ) : behind && behind.closed.length > 0 ? <Strip tone="trouble" title="It cannot reach one of its places any more.">{who} lost access there.</Strip> : undefined}
     >
       <Headline>When <Mark>{sayStart(plan.start, names, (at) => time.format(at))}</Mark></Headline>
+      <Switch
+        name="On" on={on} {...(!may && { not: 'Needs Write' })}
+        note={on && behind ? `It acts for ${names.person(behind.user) ?? 'somebody'}, only in the places it names, and never as an Admin` : 'Whoever turns it on lets it act for them'}
+        onSwitch={(to) => { void act(to ? 'turn_on' : 'turn_off', {}, to ? 'It is on, and acts for you' : 'It is off'); }}
+      />
       {may && (
         <ActRow>
           <Act do={{ label: 'What starts it', icon: Pencil, does: askStart }} />
@@ -171,11 +176,6 @@ export default function Automation({ node }: KindScreen): ReactNode {
           <Act do={tryIt} />
         </ActRow>
       )}
-      <Switch
-        name="On" on={on} {...(!may && { not: 'Needs Write' })}
-        note={on && behind ? `It acts for ${names.person(behind.user) ?? 'somebody'}, only in the places it names, and never as an Admin` : 'Whoever turns it on lets it act for them'}
-        onSwitch={(to) => { void act(to ? 'turn_on' : 'turn_off', {}, to ? 'It is on, and acts for you' : 'It is off'); }}
-      />
       <Section title="Then" {...(may && { act: <ActMenu label="Add a step" icon={Plus} about="Add a step" acts={adds} on={undefined} /> })}>
         {rows.length === 0 ? <Text quiet>No steps yet.</Text> : <List label="Steps" rows={rows} acts={acts} few={30} />}
       </Section>

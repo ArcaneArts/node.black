@@ -37,7 +37,11 @@ function StepDialog(ask: AskStep & { close: () => void }): ReactNode {
   );
 }
 
-const TITLE: Field = { id: 'title', name: 'What to call this step', holds: 'text', help: 'Left out, it is described by what it does' };
+/** What a step has besides the input of its action. No input is called like this,
+ * because the names of a driver never begin with a line. */
+const CALLED = '_title';
+const USED_ON = '_on';
+const TITLE: Field = { id: CALLED, name: 'What to call this step', holds: 'text', help: 'Left out, it is described by what it does' };
 const titled = (step: Step, title: unknown): Step => {
   const { title: _, ...rest } = step;
   return title ? { ...rest, title: String(title) } : rest;
@@ -58,13 +62,13 @@ function Call({ step, isNew, at, puts, things, files, people, pick, onSave, clos
       {place && action && (
         <Form
           key={`${place.ref} ${action.id}`} does={isNew ? 'Add' : 'Save'} onCancel={close}
-          start={{ ...startOf(action, before), ...(step.on && { on: step.on }), ...(step.title && { title: step.title }) }}
+          start={{ ...startOf(action, before), ...(step.on && { [USED_ON]: step.on }), ...(step.title && { [CALLED]: step.title }) }}
           fields={[
-            ...(action.on ? [{ id: 'on', name: `Which ${action.on.replaceAll('_', ' ')}`, holds: 'text' as const, required: true, puts: things }] : []),
+            ...(action.on ? [{ id: USED_ON, name: `Which ${action.on.replaceAll('_', ' ')}`, holds: 'text' as const, required: true, puts: things }] : []),
             ...fieldsOf(action, before, puts, people, files),
             TITLE,
           ]}
-          onSave={({ on, title, ...values }: Values) => {
+          onSave={({ [USED_ON]: on, [CALLED]: title, ...values }: Values) => {
             onSave(titled({ id: step.id, does: 'call', at: place.ref, action: action.id, ...(on && { on: String(on) }), input: inputOf(action, before, values) }, title));
             close();
           }}
@@ -85,13 +89,13 @@ function Create({ step, isNew, at, puts, files, pick, onSave, close }: AskStep &
       {place && (
         <Form
           does={isNew ? 'Add' : 'Save'} onCancel={close}
-          start={{ name: step.name ?? (each ? '{each.name}' : ''), text: step.text ?? '', ...(step.title && { title: step.title }) }}
+          start={{ name: step.name ?? (each ? '{each.name}' : ''), text: step.text ?? '', ...(step.title && { [CALLED]: step.title }) }}
           fields={[
             { id: 'name', name: 'Name', holds: 'text', required: true, puts, example: 'notes.md' },
             ...(each ? [] : [{ id: 'text', name: 'Text', holds: 'text' as const, long: true, puts }]),
             TITLE,
           ]}
-          onSave={({ name, text, title }) => {
+          onSave={({ name, text, [CALLED]: title }) => {
             onSave(titled({ id: step.id, does: 'create', at: place.ref, name: String(name), ...(each ? { file: step.file } : { text: String(text ?? '') }) }, title));
             close();
           }}
@@ -115,8 +119,8 @@ function Plain({ step, puts, things, people, onSave, close, does }: AskStep & { 
   const known = Object.fromEntries(Object.entries(step).filter(([, value]) => ['string', 'number'].includes(typeof value) || Array.isArray(value))) as Values;
   return (
     <Form
-      does={does} onCancel={close} start={known} fields={[...(fields[step.does] ?? []), TITLE]}
-      onSave={({ title, ...values }) => {
+      does={does} onCancel={close} start={{ ...known, ...(step.title && { [CALLED]: step.title }) }} fields={[...(fields[step.does] ?? []), TITLE]}
+      onSave={({ [CALLED]: title, ...values }) => {
         const now = Object.fromEntries((fields[step.does] ?? []).map(({ id }) => [id, values[id]]));
         onSave(titled({ ...step, ...now } as Step, title));
         close();
