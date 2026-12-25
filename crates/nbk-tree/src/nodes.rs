@@ -141,22 +141,24 @@ impl Inner {
         if folder.reach(me.id()).inside().level(me.now).is_some() {
             return Ok(false);
         }
+        // Asked for by kind, because there may be thousands of files around them.
+        let kinds = self.drivers.holders();
         let mut after: Option<String> = None;
         loop {
-            let page = self
-                .storage
-                .all_children(folder.id.as_str(), after.as_deref(), 500);
+            let id = folder.id.as_str();
+            let page = self.storage.ids_in(id, &kinds, after.as_deref(), 500);
             let page = page.map_err(|e| self.wrong(e))?;
-            let Some(last) = page.last() else {
-                return Ok(false);
-            };
-            after = Some(last.id.clone());
-            for child in &page {
-                if self.drivers.holds_nodes(&child.kind)
-                    && me.level(&*self.place_of(child)?).is_none()
-                {
-                    return Ok(true);
+            for id in &page {
+                match self.place(&stored::id(id)?) {
+                    Ok((child, _)) if me.level(&child).is_none() => return Ok(true),
+                    // It was deleted a moment ago.
+                    Ok(_) | Err(Error::NotFound { .. }) => {}
+                    Err(e) => return Err(e),
                 }
+            }
+            after = page.into_iter().next_back();
+            if after.is_none() {
+                return Ok(false);
             }
         }
     }
