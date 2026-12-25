@@ -75,6 +75,7 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
   const { query } = useRoute();
   const { who, user, users, me, map, avatar, keeps, manages, online, now, ais, look, said, own, openedOf } = page;
   const connectionActs = useConnectionActs(page);
+  const [folders, setFolders] = useState(false);
   const ways: Way[] = avatar || !user ? [] : [...(keeps ? [] : [{ id: 'self', name: user.name, look: look(undefined) }]), ...ais.map((of) => ({ id: of.id, name: of.name, look: look(of), of }))];
   const chosen = ways.find((one) => one.id === query.get('through')) ?? ways[0];
   const one = chosen?.of;
@@ -112,9 +113,12 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
     return (
       <>
         <Headline>No AI can use your account.</Headline>
-        <Text quiet>Connect one and you choose which of these folders it may use. This page then shows what it can reach and everything it opens.</Text>
-        <ActRow><Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} /></ActRow>
-        <Reach map={map} label="Your folders" look={() => ({ level: null })} onPress={press} />
+        <Text quiet>When you connect an AI, you choose which folders it can use. You can review what it opens here.</Text>
+        <ActRow>
+          <Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} />
+          <Act plain do={{ label: folders ? 'Hide my folders' : 'Show my folders', does: () => setFolders(!folders) }} />
+        </ActRow>
+        {folders && <Section title="What you can open"><Reach map={map} label="Your folders" look={look(undefined)} onPress={press} /></Section>}
       </>
     );
   }
