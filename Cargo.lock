@@ -2818,6 +2818,7 @@ dependencies = [
  "nbk-files",
  "nbk-store",
  "nbk-tree",
+ "nbk-tree-test",
  "nbk-users",
  "rustix",
  "serde",

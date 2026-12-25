@@ -176,6 +176,17 @@ export class Named extends WidgetType {
 
 const NODE = /^node:/;
 
+/** How high each card was the last time. The page only has what is in sight, and
+ * without this it would jump whenever one comes back. */
+const heights = new Map<string, number>();
+function remember(address: string, height: number): void {
+  heights.delete(address);
+  heights.set(address, height);
+  if (heights.size > 500) for (const [first] of heights) { heights.delete(first); break; }
+}
+/** After that long, a card is as high as it is. */
+const PATIENCE = 3000;
+
 /** A picture, or a node shown as a card. */
 export class Picture extends WidgetType {
   readonly address: string;
@@ -193,19 +204,25 @@ export class Picture extends WidgetType {
     return other.address === this.address && other.words === this.words && other.wide === this.wide;
   }
   override get estimatedHeight(): number {
-    return this.wide ? 280 : -1;
+    return this.wide ? (heights.get(this.address) ?? 280) : -1;
   }
   override toDOM(view: EditorView): HTMLElement {
     const all = view.state.facet(hosts);
     const dom = element('span', this.wide ? 'ed-picture ed-wide' : 'ed-picture');
-    dom.addEventListener('click', () => {
+    const isCard = NODE.test(this.address) && all.card !== undefined;
+    dom.addEventListener('click', (event) => {
+      // What is pressed inside of a card belongs to the card. Its edge and its name
+      // stand for the whole thing.
+      if (isCard && event.target !== dom && !(event.target instanceof Element && event.target.closest('[data-embed-name]'))) return;
       const at = view.posAtDOM(dom);
       const to = /^!\[[^\]]*\](?:\((?:<[^>]*>|[^)])*\)|\[[^\]]*\])?/.exec(view.state.sliceDoc(at, at + 4000))?.[0].length ?? 0;
       view.dispatch({ selection: { anchor: at, head: at + to }, userEvent: 'select.pointer' });
     });
     if (NODE.test(this.address) && all.card) {
       dom.classList.add('ed-card');
-      this.gone = all.card({ address: this.address, words: this.words }, dom) ?? null;
+      const gone = all.card({ address: this.address, words: this.words }, dom);
+      const steady = this.wide ? this.keepHeight(dom, view) : () => {};
+      this.gone = () => { steady(); gone?.(); };
       return dom;
     }
     void this.load(dom, all, view);
@@ -213,6 +230,24 @@ export class Picture extends WidgetType {
   }
   override destroy(): void {
     this.gone?.();
+  }
+  /** Holds the room that it took last time until there is something in it. */
+  private keepHeight(dom: HTMLElement, view: EditorView): () => void {
+    const known = heights.get(this.address) ?? 0;
+    if (known > 0) dom.style.minHeight = `${known}px`;
+    const free = () => { dom.style.minHeight = ''; };
+    const timer = setTimeout(free, PATIENCE);
+    const watch = new ResizeObserver(() => {
+      const inside = dom.firstElementChild?.getBoundingClientRect().height ?? 0;
+      if (inside >= known) free();
+      if (inside > 0 && dom.style.minHeight === '') remember(this.address, dom.getBoundingClientRect().height);
+      view.requestMeasure();
+    });
+    watch.observe(dom);
+    // What the app draws comes a moment later.
+    const come = new MutationObserver(() => { if (dom.firstElementChild) { watch.observe(dom.firstElementChild); come.disconnect(); } });
+    come.observe(dom, { childList: true });
+    return () => { clearTimeout(timer); watch.disconnect(); come.disconnect(); };
   }
   private async load(dom: HTMLElement, all: Hosts, view: EditorView) {
     const image = document.createElement('img');

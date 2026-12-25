@@ -61,7 +61,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onTheirs,
   useLayoutEffect(() => {
     if (!parent.current) return;
     const host = document.createElement('div');
-    if (latest.current.show.kind !== 'page') host.style.height = '100%';
+    if (latest.current.show.kind !== 'page' && latest.current.show.kind !== 'rich') host.style.height = '100%';
     parent.current.append(host);
     const options = latest.current.show;
     let made: Editor | null = null;
@@ -136,7 +136,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onTheirs,
   useImperativeHandle<Editor | null, Editor | null>(ref, () => editor, [editor]);
 
   return (
-    <div ref={parent} style={show.kind === 'page' ? undefined : { height: '100%' }}>
+    <div ref={parent} style={show.kind === 'page' || show.kind === 'rich' ? undefined : { height: '100%' }}>
       {editor && !locked && !barred && <KeysBar editor={editor} />}
       {Card && cards.map(({ key, address, words, dom }) => createPortal(<Card address={address} words={words} />, dom, key))}
     </div>

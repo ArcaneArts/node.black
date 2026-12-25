@@ -4,7 +4,7 @@
 import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, refToRecord, Unreachable, useAsk, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { type Host, List, Loading, NotHere, Nothing, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
-import { Bell, LayoutGrid, Search, Share2, Waves } from 'lucide-react';
+import { Bell, LayoutGrid, Search, Settings2, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
@@ -85,7 +85,8 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   const visit = useVisit();
-  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
+  const { origin } = useSetup();
+  const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
@@ -195,6 +196,7 @@ function Page() {
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
   if (route.page === 'apps') return <Apps />;
+  if (route.page === 'settings') return <Settings />;
   return <Lost what={`/${route.page}`} />;
 }
 
@@ -202,10 +204,11 @@ function Page() {
  * bottom. */
 function Apps() {
   const { apps } = useKinds();
+  const me = useMe();
   return (
     <Screen title="Apps">
       <List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} />
-      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }]} /></Section>
+      <Section><List label="More" rows={[{ id: 'shared', name: 'Shared with me', icon: Share2, to: '/shared' }, ...(me?.level === 'admin' ? [{ id: 'settings', name: `Settings of ${me.top.name}`, icon: Settings2, to: '/settings' }] : [])]} /></Section>
     </Screen>
   );
 }
@@ -216,6 +219,12 @@ function AppPage({ id, at, open }: { id: string; at: string; open: string | unde
   if (!app) return <Lost what={id} />;
   const Own = load(app.screen);
   return <Own at={at} open={open} />;
+}
+
+const organization = () => import('./organization.tsx');
+function Settings() {
+  const Own = load(organization);
+  return <Own />;
 }
 
 const WHOLE: Part = { kind: 'node' };
@@ -248,8 +257,10 @@ function At({ target, on }: { target: string; on: Part }) {
   const last = useRef<{ target: string; ref: string } | null>(null);
   if (found) last.current = { target, ref: found.ref };
   const known = found ? null : last.current?.target === target ? last.current.ref : null;
-  const { data: again } = useNode(known);
-  const entry = found ?? again ?? (known ? client.entry(known) : undefined);
+  const { data: again, error: no } = useNode(known);
+  // What is remembered bridges the moment of a rename. A no from the server ends
+  // it, or a folder that was closed would look empty.
+  const entry = found ?? again ?? (known && !(no instanceof Problem) ? client.entry(known) : undefined);
   const into = entry ? partOf(entry.ref) : WHOLE;
   const { data: holder, loading: asking } = useNode(entry && into.kind === 'path' ? refOf(nodeOf(entry.ref)) : null);
   const shows = holder && web(holder.kind)?.screen ? holder : undefined;
