@@ -11,6 +11,7 @@
 
 mod access;
 mod acting;
+mod ahead;
 mod bag;
 mod calls;
 mod contents;
@@ -35,6 +36,7 @@ mod removal;
 mod repeated;
 mod runs;
 mod search;
+mod several;
 mod stored;
 mod talks;
 mod trash;

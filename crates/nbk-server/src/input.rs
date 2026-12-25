@@ -189,6 +189,7 @@ mod tests {
         let want = [
             "arrive.place",
             "call.input",
+            "call_all.calls",
             "comment.place",
             "create.input",
             "merge.changes",

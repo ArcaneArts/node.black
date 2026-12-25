@@ -140,6 +140,16 @@ export type Called = {
   rev: number;
 };
 
+/** What several actions did in one step. */
+export type CalledAll = {
+  /** The number of the change, for taking it back. Null if nothing changed. */
+  change: number | null;
+  /** What the driver answered to each. */
+  replies: unknown[];
+  /** The revision now. */
+  rev: number;
+};
+
 /** A call that goes on. */
 export type CallNow = {
   /** Who said that they will not come, or left. */
@@ -961,6 +971,21 @@ export type NoticeSettings = {
   until: number | null;
   /** The time zone they are in. `UTC` until an app has said another one. */
   zone: string;
+};
+
+/** One of several actions in one step. */
+export type OneCall = {
+  /** The action. */
+  action: string;
+  /** What the action asks for. */
+  input?: { [name: string]: unknown } | undefined;
+  /**
+   * A name for what it answers, such as `list`. A later call can say
+   * `@list` in place of a text, or `@list.id` for a part of the answer.
+   */
+  name?: string | null | undefined;
+  /** The ID of the record to use it on, if it works on records. */
+  on?: string | null | undefined;
 };
 
 /** One test on a field. */
@@ -2109,6 +2134,18 @@ export interface Operations {
     };
     answer: Called;
   };
+  /** Uses several actions of a node in one step: all of them, or none. It is one change in history, and one to take back. Each action finds what the ones before it did. For scripts, imports and AIs. */
+  call_all: {
+    input: {
+      /** Refuse if anything in the node changed after this revision. */
+      base?: number | null | undefined;
+      /** What to do, in this order. At most 1000. */
+      calls: OneCall[];
+      /** The node. */
+      ref: Target;
+    };
+    answer: CalledAll;
+  };
   /** Saves changes to records that were made on a device, perhaps a while ago. They are merged field by field, and the later value stays. Records that are yours alone, such as how far you have read, need no more than Read. */
   merge: {
     input: {
@@ -2815,6 +2852,7 @@ export const OPERATIONS = {
   record_changes: { does: 'looks', body: 'none' },
   tally: { does: 'looks', body: 'none' },
   call: { does: 'changes', body: 'none' },
+  call_all: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },
   get_status: { does: 'looks', body: 'none' },
   read_export: { does: 'changes', body: 'none' },
