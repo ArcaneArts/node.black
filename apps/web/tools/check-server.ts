@@ -172,6 +172,55 @@ try {
     await lee.locator(row('launch.md')).dblclick();
     await lee.locator('.nb-canvas .cm-line', { hasText: 'On the 14th.' }).waitFor();
   });
+  // Colors. Lee cannot open the top, and starts with those of the organization.
+  const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const differs = (page: Page, from: string) => page.waitForFunction((was) => getComputedStyle(document.body).backgroundColor !== was, from);
+  const choose = (page: Page, op: string, values: object) => page.evaluate(async ([what, sent]) => { const got = await fetch(`/v1/${what}`, { method: 'POST', body: JSON.stringify({ values: sent }) }); if (!got.ok) throw new Error(await got.text()); }, [op, values] as const);
+  const BLUE = { hue: 250, saturation: 100 };
+  await step('the colors an Admin chose arrive at everybody', sam, async () => {
+    const [plain, theirs] = [await ground(sam), await ground(lee)];
+    await sam.goto(`${origin}/settings`);
+    await sam.getByRole('slider', { name: 'Background, saturation' }).focus();
+    await sam.keyboard.press('End');
+    await differs(lee, theirs);
+    await differs(sam, plain);
+    if ((await ground(lee)) !== (await ground(sam))) throw new Error('the two do not have the same');
+  });
+  await step('a color of their own opens with the page, and never another one first', lee, async () => {
+    const blue = await ground(lee);
+    await choose(lee, 'set_choices', { 'colors/surface': { hue: 25, saturation: 100 } });
+    await differs(lee, blue);
+    const red = await ground(lee);
+    if ((await ground(sam)) !== blue) throw new Error('it is not theirs alone');
+    await lee.addInitScript(() => {
+      const seen = new Set<string>();
+      const look = () => {
+        const [behind, page] = [document.documentElement, document.body].map((one) => one && getComputedStyle(one).backgroundColor);
+        if (behind) seen.add(!page || page === 'rgba(0, 0, 0, 0)' ? behind : page);
+        requestAnimationFrame(look);
+      };
+      look();
+      Object.assign(window, { seen });
+    });
+    await lee.reload();
+    await lee.locator('.nb-side').waitFor();
+    await lee.waitForTimeout(1500);
+    const seen = await lee.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+    if (seen.length !== 1 || seen[0] !== red) throw new Error(`it was ${seen.join(', ')}, and is ${red}`);
+    await choose(lee, 'set_choices', { 'colors/surface': null });
+    await lee.waitForFunction((was) => getComputedStyle(document.body).backgroundColor === was, blue);
+  });
+  await step('the default is taken back with undo', sam, async () => {
+    const blue = await ground(sam);
+    await choose(sam, 'set_defaults', { 'colors/surface': { hue: BLUE.hue + 90, saturation: 100 } });
+    await differs(sam, blue);
+    const last = await sam.evaluate(async () => ((await (await fetch('/v1/history?ref=/')).json()) as { items: { change: number }[] }).items[0]?.change);
+    await sam.evaluate(async (change) => { await fetch('/v1/undo', { method: 'POST', body: JSON.stringify({ changes: [change] }) }); }, last);
+    for (const page of [sam, lee]) await page.waitForFunction((was) => getComputedStyle(document.body).backgroundColor === was, blue);
+    await choose(sam, 'set_defaults', { 'colors/surface': null });
+    await differs(lee, blue);
+    await sam.goBack();
+  });
   await step('what one types arrives at the other', lee, async () => {
     await lee.locator('.nb-canvas .cm-line', { hasText: 'Ask Lee.' }).click();
     await lee.keyboard.press('End');
