@@ -17,6 +17,8 @@ export default driver({
       adds: { label: 'Inbox', name: 'inbox' },
     },
   },
+  // A letter somebody saved. The files driver takes it apart.
+  files: { eml: () => import('./src/file.tsx') },
   apps: [{
     id: 'mail',
     name: 'Mail',

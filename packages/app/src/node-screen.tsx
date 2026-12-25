@@ -163,7 +163,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
+export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, place = null, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -186,6 +186,8 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   room?: 'normal' | 'reading' | 'full';
   /** Says to others that this person is looking at it. */
   here?: boolean;
+  /** Where in it they are, or what they do there, for the others. */
+  place?: unknown;
   /** The faces of everyone who has access. */
   people?: boolean;
   children: ReactNode;
@@ -199,7 +201,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const { online } = useGoing();
   const offline = useOfflineStrip();
   const { data: access } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
-  const others = useHere(here && node.level !== null ? node.ref : null);
+  const others = useHere(here && node.level !== null ? node.ref : null, place);
   const talks = useTalks(node.ref);
   const address = useAddress();
   const up = path.at(-2);
