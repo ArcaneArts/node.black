@@ -1,0 +1,20 @@
+.nb-found { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0 -10px; }
+.nb-found-line { position: relative; display: flex; align-items: flex-start; min-width: 0; padding-right: 6px; border-radius: 12px; content-visibility: auto; contain-intrinsic-size: auto 82px; -webkit-touch-callout: none; }
+.nb-found-line > .nb-act { margin-top: 6px; }
+.nb-found-line[data-menu], .nb-found-line[data-chosen] { background: var(--fill-2); }
+@media (hover: hover) { .nb-found-line:not([data-menu], [data-chosen]):hover { background: var(--fill-1); } }
+.nb-found-line:has(:focus-visible) { background: var(--fill-2); }
+.nb-found-main { flex: 1; display: flex; align-items: flex-start; gap: 14px; min-width: 0; padding: 9px 0 10px 10px; border-radius: 12px; outline: none; }
+.nb-found-main > .nb-lead { margin: 2px 3px 0; }
+.nb-found-main > .nb-swatch { margin: 5px 6px 0; }
+.nb-found-words { flex: 1; min-width: 0; display: grid; gap: 1px; line-height: 20px; }
+.nb-found-words > span:first-child { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
+.nb-found-words b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.nb-found-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; max-width: 78ch; color: var(--muted); overflow-wrap: anywhere; }
+.nb-found-words small { min-width: 0; line-height: 18px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 699px) {
+  .nb-found-main { padding: 11px 0 12px 10px; gap: 13px; }
+  .nb-found-words b { font-size: 16px; line-height: 21px; }
+  .nb-found-text { font-size: 15px; -webkit-line-clamp: 3; }
+  .nb-found-words small { font-size: 13px; }
+}
