@@ -5,6 +5,7 @@
 // be webkit or firefox.
 
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -158,7 +159,7 @@ try {
           () => act('/users/dana/Diary', 'add', { title: 'x' }),
           () => act('boats', 'add_rule', { name: 'x' }),
           () => act('boats', 'share', { user: 'sam', level: 'admin' }),
-          () => fetch('${out}/leak'),
+          async () => fetch('${out}/leak'),
         ]) await does().then(() => said.push('WORKED'), (e) => said.push('no'));
         setNote(said.join(' '));
       })(); }, []);`) });
@@ -187,7 +188,7 @@ try {
     await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/users/dana/Diary' }`, '') });
     // Her own is hers to give, and she is asked.
     await page.getByText(/wants to use more than before/).waitFor();
-    await page.getByText('Diary', { exact: true }).waitFor();
+    await page.getByRole('list', { name: 'What it wants to use' }).getByText('Diary').waitFor();
     await page.getByText(/It could copy what is in Diary into Boats, where Sam could read it/).waitFor();
   });
   await step('an empty app says how to begin, and an example is one press away', page, async () => {
@@ -209,7 +210,10 @@ try {
 } finally {
   await browser.close();
   elsewhere.close();
+  // It still writes until it has ended.
+  const ended = once(nbk, 'exit');
   nbk.kill();
+  await ended;
   rmSync(folder, { recursive: true, force: true });
 }
 if (wrong.length > 0) {

@@ -145,7 +145,7 @@ function Consent({ name, found, more, by, onAgree }: { name: string; found: read
         <Text quiet>It works with what you can open, and changes something only after you press something in it. It cannot open anything else, send anything out, or share. Your answer is kept on {device}.</Text>
         {by && <Text quiet>{by}</Text>}
       </Section>
-      <ActRow><Act main do={{ label: 'Allow this', icon: Play, does: onAgree }} /></ActRow>
+      <Section><ActRow><Act main do={{ label: 'Allow this', icon: Play, does: onAgree }} /></ActRow></Section>
     </>
   );
 }

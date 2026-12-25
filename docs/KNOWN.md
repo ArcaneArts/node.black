@@ -299,6 +299,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Small apps
 
 - History says who pressed the button, and not that it was in an app.
+- Trying an app does not say which rules of a table would run.
+- Two people can book the same thing at the same moment, because no action takes a condition.
 - What somebody agreed to is kept on that device. On another one they are asked again.
 - An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
 - An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
