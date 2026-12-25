@@ -338,7 +338,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       had.at = now();
       return;
     }
-    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false };
+    const notice = { to, id: `n${(made += 1)}`, who: whoIs(caller), ref: node ? refOf(node.id) : null, name: node?.name ?? null, what, said: { id: what, text, values: {}, holds: {} }, at: now(), times, seen: false, file: null };
     notices.unshift(notice);
     for (const watcher of watchers) if (watcher.who() === to && watcher.on.length === 0) queueMicrotask(() => plugged && watcher.hear({ type: 'notice', it: notice }));
   };
