@@ -10,6 +10,7 @@
     "types": "pnpm --recursive --if-present types",
     "build": "pnpm --recursive --if-present build",
     "test": "pnpm --recursive --if-present test",
+    "lint": "node packages/ui/tools/lint.ts",
     "check": "pnpm --recursive --if-present --workspace-concurrency=1 check"
   },
   "devDependencies": {

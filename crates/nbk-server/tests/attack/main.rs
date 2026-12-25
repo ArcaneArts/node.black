@@ -71,6 +71,9 @@ async fn a_new_password_ends_what_the_old_one_opened() {
         let got = sam.post("/auth/accept", accept).await.ok();
         sam.take_cookies(&got);
 
+        // Checking a password takes a while on a busy computer, so Sam waits for
+        // the first one to be in, and not for a time.
+        let came_in = tokio::sync::Notify::new();
         let thief = async |wait: u64| {
             let mut keys = Vec::new();
             tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
@@ -81,10 +84,12 @@ async fn a_new_password_ends_what_the_old_one_opened() {
                     return keys;
                 }
                 keys.push(got.json()["key"].as_str().unwrap().to_owned());
+                came_in.notify_one();
             }
         };
         let change = async {
-            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            came_in.notified().await;
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
             let new = json!({ "password": "the new password", "sign_out_others": true });
             sam.post("/auth/set_password", new).await.ok();
         };

@@ -9,6 +9,7 @@ mod edit;
 mod keep;
 mod layout;
 mod node;
+mod older;
 mod point;
 mod read;
 mod save;
@@ -20,12 +21,13 @@ pub(crate) use common::{above, changed_by_request, first_answer, read_json, usag
 pub(crate) use edit::{edit, edit_all};
 pub(crate) use keep::{keep, kept, kept_by};
 pub(crate) use node::{Begun, begin, create, delete};
+pub(crate) use older::{accept_older, found_older, is_older, last_number};
 pub(crate) use point::{Found, point, pointing_at};
 pub(crate) use read::*;
 pub(crate) use save::{held, named, ran, save};
 pub(crate) use take::{
-    Floor, change_of, clear_marks, is_marked, logged, mark, marks, mentions, take, waiting,
-    with_file,
+    Heard, Mark, change_of, clear_marks, heard, logged, mark, mark_of, marks, mentions, take,
+    waiting, with_file,
 };
 pub(crate) use tell::{
     blobs_are_known, count_unseen, due, next_wake, nobody_is_forgotten, notices, see, tell,
@@ -39,6 +41,6 @@ use std::path::Path;
 /// Everybody lists folders at the same time, so this file gets a few readers.
 const READERS: usize = 4;
 
-pub(crate) fn open(path: &Path) -> Result<Db> {
-    Db::open(path, layout::LAYOUT, IfMissing::Make, READERS)
+pub(crate) fn open(path: &Path, missing: IfMissing) -> Result<Db> {
+    Db::open(path, layout::LAYOUT, missing, READERS)
 }

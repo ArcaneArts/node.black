@@ -4,7 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, office, table, text, vcf,
+    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, office, pdf, table, text,
+    vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -97,6 +98,8 @@ questions! {
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
     }
+    /// See [`pdf::read`].
+    pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`office::read`].
     office() -> doc::Document { |file, _limits| office::read(file.parts()) }
 
