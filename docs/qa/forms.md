@@ -12,7 +12,7 @@ As Mika, unless a step says somebody else. The forms of the demo are `launch/tes
 | FORM-4 | Right-click an answer and press Delete, then **Undo**. | It is gone, and back. |
 | FORM-5 | Press the arrow at the top. | A CSV with a line for each answer and a column for each question. |
 | FORM-6 | In the tree, press the arrow in front of `test rows`. | The answers, right there. They cannot be dragged anywhere. |
-| FORM-7 | As Noor, open it. | The same answers. There is no "Questions", and Delete says "Needs Write". |
+| FORM-7 | Press the faces at the top and give Noor Read. As Noor, open it from "Shared with me". | The same answers. There is no "Questions", and Delete says "Needs Write". |
 
 ## Putting one together
 
@@ -25,7 +25,7 @@ As Mika, unless a step says somebody else. The forms of the demo are `launch/tes
 | FORM-12 | Add a **Files** and a **Something in here**, for a calendar. Drag them into another order. On a phone as well. | They stay where you put them, also after loading the page again. |
 | FORM-13 | Press "Fill in". Choose No, then Yes. | The question about food is only there with Yes. |
 | FORM-14 | Press the calendar question. | Your calendars, and none that you cannot open. |
-| FORM-15 | Send it without an answer to the first question. Then with one. | "is needed" next to it. Then thanks, and "Change it" for an hour. |
+| FORM-15 | Send it without an answer to the first question. Then with one. | "This needs an answer" under it. Then thanks, and "Change it" for an hour. |
 | FORM-16 | Remove "Do you come?". Look at the answer you sent. | The other question is always asked now. The answer still says both. |
 
 ## For anybody

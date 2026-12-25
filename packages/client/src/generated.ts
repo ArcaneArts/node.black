@@ -32,6 +32,10 @@ export type ActionDef = {
   /**
    * The one type of record that an action for `anyone`
    * may add. It cannot change or remove anything.
+   *
+   * For an action `by link`, somebody without an account may
+   * also change one. The core does not know which of them are theirs. The driver
+   * has to, such as from a secret it gave them.
    */
   adds: string | null;
   /**
@@ -43,6 +47,15 @@ export type ActionDef = {
   anyone: boolean;
   /** Whether it works on something the driver lists, given by its path. */
   below: boolean;
+  /**
+   * Whether somebody without an account may use it, who has a link that leads
+   * straight to this node, such as to fill in a form. The caller is a
+   * `stranger` then. It takes no user, node or
+   * secret from them, and it may only reply, or do what
+   * `adds` says. Nothing it replies may be news to anybody
+   * who has the link.
+   */
+  by_link?: boolean | undefined;
   /** Whether it may wait until a device is online again. */
   can_wait: boolean;
   /** Unique inside the kind, such as `move`. */
@@ -1241,7 +1254,9 @@ export type RecordDef = {
    * The field with the user that each of these is about, for what everyone
    * sees and only that user says: whether they come, a vote, a reaction, a
    * review. That user may add, change and remove it with no more than Read,
-   * as long as the field names them before and after.
+   * as long as the field names them before and after. It has to be filled in,
+   * unless this is what an action `adds by link`: what came
+   * from somebody without an account is of nobody.
    */
   of: string | null;
   /**
