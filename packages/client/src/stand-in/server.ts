@@ -165,6 +165,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const present = new Map<string, Present[]>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
+  /** Servers in the network at home that an Admin allowed. */
+  let allowed: string[] = [];
   const settings = new Map<string, NoticeSettings>();
   const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: null, until: null, nodes: [] };
   /** The time zones people chose. The others follow their device. */
@@ -673,14 +675,22 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = find1(ref);
       if (node.kind === 'user' && levelOf(node.id) === null) looksAfter(node.id);
       else need(ref, 'read');
-      return { rev: node.rev, quota: node.quota, own: node.settings };
+      return { rev: node.rev, quota: node.quota, servers: node.parent === null ? allowed : [], own: node.settings };
+    },
+    allow_servers: ({ servers }) => {
+      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      const was = allowed;
+      allowed = servers;
+      did(top, 'settings', 'changed which servers may be reached', {}, () => { allowed = was; });
+      return { rev: top.rev, quota: top.quota, servers: allowed, own: top.settings };
     },
     set_settings: ({ ref, own }) => {
       const node = need(ref, 'admin');
       const was = node.settings;
       node.settings = own;
       did(node, 'settings', 'changed the settings', {}, () => { node.settings = was; });
-      return { rev: node.rev, quota: node.quota, own };
+      return { rev: node.rev, quota: node.quota, servers: node.parent === null ? allowed : [], own };
     },
     read: ({ ref, rev, from, to }) => {
       const node = need(ref, 'read');
@@ -884,7 +894,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const was = node.quota;
       node.quota = bytes ?? null;
       did(node, 'settings', 'changed the quota', {}, () => { node.quota = was; });
-      return { rev: node.rev, quota: node.quota, own: node.settings };
+      return { rev: node.rev, quota: node.quota, servers: [], own: node.settings };
     },
     undo: (input) => {
       const { changes = [], requests = [], preview } = input;

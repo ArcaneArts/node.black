@@ -4,11 +4,12 @@
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
 use crate::find::Found;
+use crate::outside::{Mine, Owned};
 use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
-use crate::{Inner, hold, ids, not_yet};
+use crate::{Inner, hold, ids};
 use nbk_core::{ConnectionKind, Hidden, Level, Result};
 use nbk_driver::{
     Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
@@ -68,6 +69,12 @@ fn for_driver(e: nbk_core::Error) -> Error {
 }
 
 impl Eyes {
+    /// These eyes, for a connection that outlives the call to the driver.
+    fn whole(&self) -> Answered<Arc<Eyes>> {
+        let over = || Error::broken("the call is over");
+        self.this.upgrade().ok_or_else(over)
+    }
+
     /// Keeps a blob until the call is over.
     pub fn hold(&self, blob: Held) {
         hold(&self.held).push(blob);
@@ -80,13 +87,59 @@ impl Eyes {
     /// Takes a secret somebody typed, and gives what the driver gets for it.
     pub fn type_secret(&self, name: &str, secret: &str) -> Result<String> {
         let mut typed = hold(&self.typed);
-        typed.retain(|(known, _)| known != name);
-        typed.push((name.to_owned(), Hidden::new(secret)));
+        typed.retain(|known| known.name != name);
+        typed.push(Typed {
+            name: name.to_owned(),
+            secret: Hidden::new(secret),
+            servers: vec![],
+        });
         self.tree.stand_in(&self.node, name)
     }
 
     pub fn typed(&self) -> Vec<Typed> {
         hold(&self.typed).clone()
+    }
+
+    pub fn is_typed(&self, name: &str) -> bool {
+        hold(&self.typed).iter().any(|known| known.name == name)
+    }
+
+    /// What this node's secrets are called, with their stand-ins.
+    pub fn stand_ins(&self) -> Result<Vec<(String, String)>> {
+        let mut names: BTreeSet<_> = hold(&self.typed).iter().map(|t| t.name.clone()).collect();
+        if !self.new {
+            let kept = self.tree.storage.secrets(&self.node);
+            names.extend(kept.map_err(|e| self.tree.wrong(e))?);
+        }
+        let with = |name: String| Ok((self.tree.stand_in(&self.node, &name)?, name));
+        let all = names.into_iter().map(with);
+        all.map(|one| one.map(|(fake, name)| (name, fake)))
+            .collect()
+    }
+
+    /// One of them, and which servers it is for.
+    pub fn owned(&self, name: &str) -> Result<Owned> {
+        let typed = hold(&self.typed);
+        if let Some(typed) = typed.iter().find(|typed| typed.name == name) {
+            return Ok(Owned {
+                secret: Some(typed.secret.clone()),
+                servers: typed.servers.clone(),
+            });
+        }
+        drop(typed);
+        self.tree.owned(&self.node, name)
+    }
+
+    /// A secret is about to go to a server that it was not known to be for.
+    pub fn goes(&self, name: &str, secret: &Hidden, host: &str) -> Result<()> {
+        for typed in hold(&self.typed).iter_mut() {
+            if typed.name == name {
+                typed.servers.push(host.to_owned());
+                return Ok(());
+            }
+        }
+        let secret = secret.clone();
+        self.tree.first_server(&self.node, name, secret, host)
     }
 
     pub fn was_at_folder(&self) -> bool {
@@ -346,11 +399,18 @@ impl Host for Eyes {
     async fn changed(
         &self,
         _node: &str,
-        _kind: &str,
-        _after: i64,
-        _limit: usize,
+        kind: &str,
+        after: i64,
+        limit: usize,
     ) -> Answered<Vec<Moved>> {
-        not_yet("asking which records changed").map_err(for_driver)
+        if self.new || is_ours(kind) {
+            return Ok(vec![]);
+        }
+        if self.is_personal(kind) {
+            return Err(Error::unsupported("asking which personal records changed"));
+        }
+        let moved = self.tree.storage.changed(&self.node, kind, after, limit);
+        Ok(moved.map_err(|e| for_driver(self.tree.wrong(e)))?.it)
     }
 
     async fn save(&self, _node: &str, outcome: Outcome) -> Answered<()> {
@@ -418,8 +478,7 @@ impl Host for Eyes {
     }
 
     async fn secret(&self, _node: &str, name: &str) -> Answered<Option<String>> {
-        let new = hold(&self.typed).iter().any(|(known, _)| known == name);
-        let known = new || {
+        let known = self.is_typed(name) || {
             let known = self.tree.storage.secret(&self.node, name);
             known.map_err(|e| for_driver(self.tree.wrong(e)))?.is_some()
         };
@@ -430,12 +489,20 @@ impl Host for Eyes {
         stand_in.map(Some).map_err(for_driver)
     }
 
-    async fn connect(&self, _node: &str, _to: &Server) -> Answered<Box<dyn Wire>> {
-        not_yet("connecting to another server").map_err(for_driver)
+    async fn connect(&self, _node: &str, to: &Server) -> Answered<Box<dyn Wire>> {
+        let allowed = self.tree.allowed().map_err(for_driver)?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        self.tree.reach().connect(to, &allowed, secrets).await
     }
 
-    async fn fetch(&self, _node: &str, _ask: Ask, _most: Option<u64>) -> Answered<Answer> {
-        not_yet("asking another server").map_err(for_driver)
+    async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
+        let reach = self.tree.reach();
+        if let Some(most) = most {
+            return reach.fetch_public(ask, most).await;
+        }
+        let allowed = self.tree.allowed().map_err(for_driver)?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        reach.fetch(ask, &allowed, secrets).await
     }
 
     fn new_id(&self) -> String {
