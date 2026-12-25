@@ -83,13 +83,17 @@ It works in pages, code and plain text. In a table, the whole cell is marked.
 
 `<PageChanges before={older} after={newer} />` shows a page as it looks when it is done, with new words marked and removed ones struck through where they were. It goes by what somebody reads: a word that became bold is a change, and `*` instead of `_` is not. For code there is `Compare`.
 
+## Out of the editor
+
+`toPaper(text, { title, picture, link })` gives a page as one HTML file, with its pictures in it and nothing that runs. `printPaper(paper, title)` opens the print window of the browser with it, which can also save a PDF.
+
 ## What a page asks of the program around it
 
 The editor knows nothing about nodes or servers. Each of these is optional, and what is missing is not offered.
 
 | Function | Does |
 | --- | --- |
-| `find(query, want)` | Things to link to, after `[[` or `@` |
+| `find(query, want)` | Things to link to, after `[[` or `@`. One with `make` does not exist yet, and is made when somebody picks it. |
 | `open(to)` | Somebody followed a link |
 | `picture(address)` | Where to load a picture from, or null to show its words |
 | `add(file)` | Keeps a pasted or dropped file and returns its address |

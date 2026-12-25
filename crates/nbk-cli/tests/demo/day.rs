@@ -333,9 +333,9 @@ fn a_day_of_work() {
     // Everybody finds what they can open. Noor comes last, when all of it is in
     // the index, and finds the one note.
     for who in [&day.dana, &day.sam, &day.jo, &day.claude] {
-        day.finds_all(who, &["calendar", "channel", "file", "repository", "table"]);
+        day.finds_all(who, &["calendar", "channel", "note", "repository", "table"]);
     }
-    assert_eq!(day.finds(&day.noor), BTreeSet::from(["file".to_owned()]));
+    assert_eq!(day.finds(&day.noor), BTreeSet::from(["note".to_owned()]));
 
     // Dana takes back what Claude did today. What others wrote stays.
     let since = json!({ "since": 0, "user": "claude", "under": tasks });

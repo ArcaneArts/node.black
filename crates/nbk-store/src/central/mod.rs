@@ -22,7 +22,7 @@ pub(crate) use edit::{edit, edit_all};
 pub(crate) use keep::{keep, kept, kept_by};
 pub(crate) use node::{Begun, begin, create, delete};
 pub(crate) use older::{accept_older, found_older, is_older, last_number};
-pub(crate) use point::{Found, point, pointing_at};
+pub(crate) use point::{Found, point, pointing_at, points_there};
 pub(crate) use read::*;
 pub(crate) use save::{held, named, ran, save};
 pub(crate) use take::{
