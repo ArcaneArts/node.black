@@ -423,7 +423,7 @@ export const CHAT: Check[] = [
       must(box !== null, 'it is not there');
       await touch(page, box.x + 140, box.y + 20, { hold: 700 });
       const all = await menu(page);
-      same(all, ['React', 'Reply', 'Pin', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
+      same(all, ['React', 'Reply', 'Pin', 'Remind me', 'Copy text', 'Copy link', 'Mark as unread', 'Delete'], 'the menu');
     },
   },
   {
@@ -731,7 +731,7 @@ export const CHAT: Check[] = [
       const choose = async (words: string, what: string) => { await line(page, words).click({ button: 'right' }); await page.getByRole('menuitem', { name: what }).click(); };
       await choose('Good morning', 'Do not send');
       await mine.waitFor({ state: 'detached' });
-      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.locator('.nb-notice', { hasText: 'Not sent' }).getByRole('button', { name: 'Undo' }).click();
       await mine.waitFor();
       await choose('Good morning', 'Send now');
       await until(page, async () => (await messages(page, 'node:d-claude')).at(-1)?.fields.text === 'Good morning' && (await mine.count()) === 1 && (await mine.getByText(/^Goes out/).count()) === 0, 'it did not go out, or twice');
