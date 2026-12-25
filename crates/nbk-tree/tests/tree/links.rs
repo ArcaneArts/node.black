@@ -1,196 +1,227 @@
-//! Links that show one thing to anybody who has them.
+//! What points at something, and who may know.
 
+use crate::search::{search, settle};
 use crate::stage::Stage;
-use nbk_core::{Accounts, Caller, Core, Error, Level, OPERATIONS, Op, op};
-use nbk_driver::{Value, json};
+use nbk_core::{Caller, Error};
+use nbk_driver::{Level, Value, json};
+use tempfile::TempDir;
 
-const NO: Error = Error::NoAccess { needs: Level::Read };
-
-/// Makes a link, and is somebody who opens it.
-async fn open(stage: &Stage, maker: &Caller, input: Value) -> (Caller, Value) {
-    let made = stage.ok(maker, "make_link", input).await;
-    let key = made["key"].as_str().unwrap();
-    assert!(key.starts_with("link_"), "a door has to know what this is");
-    (stage.tree.enter(key, None).await.unwrap(), made)
+/// Where something is mentioned, as `name#record type` or only the name.
+async fn pointing(stage: &Stage, who: &Caller, at: &str) -> Vec<String> {
+    let page = stage.ok(who, "backlinks", json!({ "ref": at })).await;
+    assert_eq!(page["next"], json!(null));
+    let shown = |it: &Value| {
+        let name = it["entry"]["name"].as_str().unwrap();
+        let part = it["ref"].as_str().unwrap().split_once('#');
+        let kind = part.map(|(_, part)| part.split('/').next().unwrap());
+        kind.map_or_else(|| name.to_owned(), |kind| format!("{name}#{kind}"))
+    };
+    let mut all: Vec<_> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(shown)
+        .collect();
+    all.sort();
+    all
 }
 
-/// A folder with a file, a closed folder and an open one in it.
-async fn office() -> Stage {
+/// A plan, and everything that can point at it, in a folder and in another one.
+async fn office() -> (Stage, String, TempDir) {
     let stage = Stage::new().await;
-    for (at, name, kind) in [
-        ("/", "work", "folder"),
-        ("/", "other", "folder"),
-        ("/work", "a.txt", "text"),
-        ("/work", "deep", "folder"),
-        ("/work/deep", "b.txt", "text"),
-        ("/work", "pay", "folder"),
-        ("/work/pay", "c.txt", "text"),
-    ] {
-        stage.make(at, name, kind).await;
+    let folder = tempfile::tempdir().unwrap();
+    search(&stage, folder.path());
+    let dana = &stage.dana;
+    for name in ["work", "closed"] {
+        stage.make("/", name, "folder").await;
     }
-    let limit = json!({ "ref": "/work/pay", "on": true });
-    stage.ok(&stage.dana, "limit", limit).await;
-    let write = |text: &str| json!({ "ref": "/work/a.txt", "text": text });
-    stage.ok(&stage.dana, "write", write("before")).await;
-    stage.ok(&stage.dana, "write", write("now")).await;
-    stage
+    let plan = stage.make("/work", "plan.md", "example_note").await;
+    for folder in ["work", "closed"] {
+        let at = format!("/{folder}");
+        let link = json!({ "in": at, "to": plan, "name": format!("{folder} link") });
+        stage.ok(dana, "link", link).await;
+        let list = stage.make(&at, &format!("{folder} list"), "list").await;
+        let add = json!({ "title": "Read it", "about": plan });
+        let add = json!({ "ref": list, "action": "add", "input": add });
+        stage.ok(dana, "call", add).await;
+        // In the text of a title, with something behind it.
+        let add = json!({ "title": format!("See {plan}, please") });
+        let add = json!({ "ref": list, "action": "add", "input": add });
+        stage.ok(dana, "call", add).await;
+        let note = format!("{folder} talk.md");
+        let note = stage.make(&at, &note, "example_note").await;
+        let text = format!("It is in [the plan]({plan}), and again: {plan}.");
+        stage
+            .ok(dana, "write", json!({ "ref": note, "text": text }))
+            .await;
+    }
+    settle(&stage).await;
+    (stage, plan, folder)
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_link_shows_one_thing_and_what_is_in_it() {
-    let stage = office().await;
-    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
-    // Dana can open what is limited, and it does not go along.
-    assert_eq!(stage.names(&anybody, "/work").await, ["a.txt", "deep"]);
-    assert_eq!(stage.names(&anybody, "/work/deep").await, ["b.txt"]);
-    let read = json!({ "ref": "/work/a.txt" });
+async fn links_fields_and_texts_are_found_from_the_other_end() {
+    let (stage, plan, _folder) = office().await;
+    let sam = stage.person("Sam").await;
+    let closed = stage.run(&sam, "backlinks", json!({ "ref": plan })).await;
+    let needs = Level::Read;
+    assert_eq!(closed, Err(Error::NoAccess { needs }));
+
+    let all = pointing(&stage, &stage.dana, &plan).await;
     assert_eq!(
-        stage.ok(&anybody, "read", read.clone()).await["text"],
-        "now"
+        all,
+        [
+            "closed link",
+            "closed list#thing",
+            "closed list#thing",
+            "closed talk.md",
+            "work link",
+            "work list#thing",
+            "work list#thing",
+            "work talk.md"
+        ]
     );
-    let get = op::Get {
-        r#ref: "/work/a.txt".parse().unwrap(),
-    };
-    let entry = nbk_core::ask(&stage.tree, &anybody, get).await.unwrap();
-    assert_eq!(entry.level, Some(Level::Read));
-    // Neither who works here nor what is above it.
-    assert_eq!(entry.changed_by, None);
-    assert_eq!(entry.above.len(), 1);
-    assert_eq!(entry.above[0].name, "work");
-    for at in ["/", "/other", "/work/pay", "/work/pay/c.txt", "/users/dana"] {
-        for id in ["get", "list", "read"] {
-            let got = stage.run(&anybody, id, json!({ "ref": at })).await;
-            assert_eq!(got, Err(NO), "{id} {at}");
-        }
-    }
-    // What it said before is nobody's business.
-    let past = json!({ "ref": "/work/a.txt", "rev": 1 });
-    assert_eq!(stage.run(&anybody, "read", past).await, Err(NO));
-    let read = serde_json::from_value(json!({ "ref": "/work/a.txt", "rev": 1 })).unwrap();
-    let opened = stage.tree.open(&anybody, read).await;
-    assert_eq!(opened.map(drop), Err(NO));
-    // In the trash it is gone.
-    stage
-        .ok(&stage.dana, "trash", json!({ "ref": "/work/a.txt" }))
+    // By path, and through a link, it is about the same.
+    assert_eq!(
+        pointing(&stage, &stage.dana, "/closed/closed link").await,
+        all
+    );
+    // Whoever cannot open a place does not hear that something in it does.
+    stage.share("/work", "sam", "read").await;
+    let works: Vec<_> = all
+        .into_iter()
+        .filter(|it| it.starts_with("work"))
+        .collect();
+    assert_eq!(pointing(&stage, &sam, &plan).await, works);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn it_follows_every_change() {
+    let (stage, plan, _folder) = office().await;
+    let dana = &stage.dana;
+    let empty = json!({ "ref": "/work/work talk.md", "text": "never mind" });
+    stage.ok(dana, "write", empty).await;
+    stage.ok(dana, "trash", json!({ "ref": "/closed" })).await;
+    settle(&stage).await;
+    let sam = stage.person("Sam").await;
+    stage.share("/", "sam", "read").await;
+    let left = ["work link", "work list#thing", "work list#thing"];
+    assert_eq!(pointing(&stage, &sam, &plan).await, left);
+    // What is in the trash is still there for people who can put it back.
+    assert_eq!(pointing(&stage, dana, &plan).await.len(), 7);
+
+    let list = stage
+        .ok(dana, "get", json!({ "ref": "/work/work list" }))
         .await;
-    assert_eq!(stage.names(&anybody, "/work").await, ["deep"]);
+    let list = list["ref"].as_str().unwrap();
+    let things = json!({ "ref": list, "query": { "kind": "thing" } });
+    let things = stage.ok(dana, "query", things).await["items"].clone();
+    for thing in things.as_array().unwrap() {
+        let gone = json!([{ "remove": { "kind": "thing", "id": thing["id"] } }]);
+        let gone = json!({ "ref": list, "base": 0, "changes": gone });
+        stage.ok(dana, "merge", gone).await;
+    }
     stage
-        .run(&anybody, "read", json!({ "ref": "/work/a.txt" }))
-        .await
-        .unwrap_err();
+        .ok(dana, "trash", json!({ "ref": "/work/work link" }))
+        .await;
+    settle(&stage).await;
+    assert_eq!(pointing(&stage, &sam, &plan).await, [""; 0]);
 }
 
-/// Whoever adds an operation does not have to think of links.
+/// Something that only one person can see points somewhere. Nobody else is told,
+/// and they see it by the ID that they know.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_link_can_do_nothing_else() {
-    let stage = office().await;
-    let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": "/work" })).await;
-    let mut tried = 0;
-    for about in OPERATIONS {
-        if ["get", "list", "read", "watch"].contains(&about.id) {
-            continue;
-        }
-        let inputs = [
-            json!({}),
-            json!({ "ref": "/work" }),
-            json!({ "ref": "/work/a.txt", "text": "mine" }),
-            json!({ "in": "/work", "name": "mine" }),
-            json!({ "text": "a" }),
-            json!({ "user": "dana" }),
-        ];
-        for input in inputs {
-            let Ok(op) = Op::parse(about.id, input) else {
-                continue;
-            };
-            tried += 1;
-            let got = stage.tree.run(&anybody, op.into()).await;
-            assert_eq!(got.map(drop), Err(NO), "{}", about.id);
-        }
-    }
-    assert!(tried > 40, "only {tried}");
-    let watch = op::Watch {
-        on: vec![],
-        after: None,
-    };
-    let got = stage.tree.watch(&anybody, watch).await;
-    assert_eq!(got.map(drop), Err(Error::SignedOut));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn only_an_admin_opens_something_to_everybody() {
-    let stage = office().await;
+async fn what_is_personal_only_points_for_its_owner() {
+    let (stage, plan, _folder) = office().await;
     let sam = stage.person("Sam").await;
     stage.share("/work", "sam", "write").await;
-    let link = json!({ "ref": "/work" });
-    let no = Err(Error::NoAccess {
-        needs: Level::Admin,
-    });
-    assert_eq!(stage.run(&sam, "make_link", link.clone()).await, no);
-    let ai = stage.connected(&stage.dana, None, "admin", None).await;
-    assert_eq!(stage.run(&ai, "make_link", link.clone()).await, no);
-    // Nor is there another way to one, or to a larger one.
-    let new = json!({ "name": "x", "kind": "link", "level": "read" });
-    let got = stage.run(&stage.dana, "connect", new).await;
-    assert!(matches!(got, Err(Error::BadInput { .. })), "{got:?}");
-    let (anybody, made) = open(&stage, &stage.dana, link).await;
-    for more in [json!({ "only": ["/"] }), json!({ "level": "write" })] {
-        let mut set = more;
-        set["id"] = made["connection"]["id"].clone();
-        let got = stage.run(&stage.dana, "set_connection", set).await;
-        assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
-    }
-    assert_eq!(stage.level(&anybody, "/other").await, None);
+    let before = pointing(&stage, &stage.dana, &plan).await;
+    let mark = json!({ "at": 1, "words": format!("leave before {plan} is out") });
+    let mark = json!([{ "put": { "kind": "mark", "id": "here", "fields": mark } }]);
+    let mark = json!({ "ref": "/work/work list", "base": 0, "changes": mark });
+    stage.ok(&sam, "merge", mark).await;
+    settle(&stage).await;
+    assert_eq!(pointing(&stage, &stage.dana, &plan).await, before);
+    let page = stage.ok(&sam, "backlinks", json!({ "ref": plan })).await;
+    let marks = page["items"].as_array().unwrap().iter();
+    let marks = marks.map(|it| it["ref"].as_str().unwrap());
+    let marks: Vec<_> = marks.filter(|at| at.contains("#mark/")).collect();
+    assert_eq!(marks.len(), 1, "{page}");
+    assert!(marks[0].ends_with("#mark/here"), "{marks:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_link_ends() {
-    let stage = office().await;
+async fn a_comment_points_from_its_conversation() {
+    let (stage, plan, _folder) = office().await;
+    let note = "/work/work talk.md";
+    let say = json!({ "ref": note, "text": format!("Compare {plan}") });
+    let talk = stage.ok(&stage.dana, "comment", say).await["id"].clone();
+    let more = json!({ "ref": note, "thread": talk, "text": format!("And {plan} again") });
+    stage.ok(&stage.dana, "comment", more).await;
+    settle(&stage).await;
+    let page = stage
+        .ok(&stage.dana, "backlinks", json!({ "ref": plan }))
+        .await;
+    let talks = page["items"].as_array().unwrap().iter();
+    let talks = talks.map(|it| it["ref"].as_str().unwrap().to_owned());
+    let talks: Vec<_> = talks.filter(|at| at.contains("#_")).collect();
+    let talk = format!("#_talk/{}", talk.as_str().unwrap());
+    assert!(talks.len() == 1 && talks[0].ends_with(&talk), "{talks:?}");
+}
+
+/// Asked about one record, only what points at that one counts. A node is full of
+/// things that point at each other, and that is no news.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_record_has_backlinks_of_its_own() {
+    let (stage, _, _folder) = office().await;
+    let dana = &stage.dana;
+    let list = stage
+        .ok(dana, "get", json!({ "ref": "/work/work list" }))
+        .await;
+    let list = list["ref"].as_str().unwrap().to_owned();
+    let things = json!({ "ref": list, "query": { "kind": "thing" } });
+    let things = stage.ok(dana, "query", things).await["items"].clone();
+    let one = format!("{list}#thing/{}", things[0]["id"].as_str().unwrap());
+    let two = format!("{list}#thing/{}", things[1]["id"].as_str().unwrap());
+    for (folder, at) in [("work", &one), ("closed", &two)] {
+        let add = json!({ "title": "x", "about": at });
+        let add =
+            json!({ "ref": format!("/{folder}/{folder} list"), "action": "add", "input": add });
+        stage.ok(dana, "call", add).await;
+    }
+    assert_eq!(pointing(&stage, dana, &one).await, ["work list#thing"]);
+    assert_eq!(pointing(&stage, dana, &two).await, ["closed list#thing"]);
+    assert_eq!(pointing(&stage, dana, &list).await, ["closed list#thing"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn many_of_them_come_page_by_page() {
+    let (stage, plan, _folder) = office().await;
     let sam = stage.person("Sam").await;
-    stage.share("/work", "sam", "admin").await;
-    let out = Err(Error::SignedOut);
-    let look = async |anybody: &Caller| {
-        let got = stage.run(anybody, "get", json!({ "ref": "/work" })).await;
-        got.map(drop)
-    };
-
-    let until = stage.now() + 1000;
-    let short = json!({ "ref": "/work", "until": until });
-    let (short, _) = open(&stage, &sam, short).await;
-    let (long, made) = open(&stage, &sam, json!({ "ref": "/work", "name": "Press" })).await;
-    look(&short).await.unwrap();
-    stage.wait(1000);
-    assert_eq!(look(&short).await, out);
-
-    // Whoever is Admin sees it, also deeper in, and can end what others made.
-    let links = async |who: &Caller, at: &str| {
-        let access = stage.ok(who, "get_access", json!({ "ref": at })).await;
-        access["links"].clone()
-    };
-    let all = links(&stage.dana, "/work/deep").await;
-    assert_eq!(all.as_array().unwrap().len(), 1, "{all}");
-    assert_eq!(
-        (
-            &all[0]["name"],
-            &all[0]["by"]["name"],
-            &all[0]["to"]["name"]
-        ),
-        (&json!("Press"), &json!("Sam"), &json!("work"))
-    );
-    assert_eq!(links(&stage.dana, "/work/pay").await, json!([]));
-    let lee = stage.person("Lee").await;
-    stage.share("/work", "lee", "write").await;
-    assert_eq!(links(&lee, "/work").await, json!([]));
-    let end = json!({ "ref": "/work", "id": made["connection"]["id"] });
-    stage.run(&lee, "end_link", end.clone()).await.unwrap_err();
-    stage.ok(&stage.dana, "end_link", end).await;
-    assert_eq!(look(&long).await, out);
-    let key = made["key"].as_str().unwrap();
-    assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
-
-    // It lets nobody in any more once Sam could not make one.
-    let (last, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;
-    look(&last).await.unwrap();
-    stage.share("/work", "sam", "write").await;
-    assert_eq!(look(&last).await, out);
-    assert_eq!(links(&stage.dana, "/work").await, json!([]));
+    stage.share("/work", "sam", "read").await;
+    for n in 0..30 {
+        let folder = if n % 2 == 0 { "work" } else { "closed" };
+        let add = json!({ "title": format!("{n} {plan} {plan}#x/{n}"), "about": plan });
+        let add =
+            json!({ "ref": format!("/{folder}/{folder} list"), "action": "add", "input": add });
+        stage.ok(&stage.dana, "call", add).await;
+    }
+    settle(&stage).await;
+    for (who, expected) in [(&stage.dana, 38), (&sam, 19)] {
+        let (mut all, mut after) = (Vec::new(), Value::Null);
+        loop {
+            let ask = json!({ "ref": plan, "after": after, "limit": 4 });
+            let page = stage.ok(who, "backlinks", ask).await;
+            let items = page["items"].as_array().unwrap().iter();
+            all.extend(items.map(|it| it["ref"].as_str().unwrap().to_owned()));
+            after = page["next"].clone();
+            if after.is_null() {
+                break;
+            }
+        }
+        let every = all.len();
+        all.sort();
+        all.dedup();
+        assert_eq!((every, all.len()), (expected, expected));
+    }
 }

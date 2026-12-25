@@ -12,6 +12,7 @@ mod nodes;
 mod notices;
 mod own;
 mod past;
+mod public;
 mod removal;
 mod runs;
 mod search;
