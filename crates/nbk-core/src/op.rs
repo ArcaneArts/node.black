@@ -164,7 +164,7 @@ operations! {
     /// what you can open.
     Search "search" (Looks, Needs::SignIn) -> Page<Hit> {
         /// The words to look for. Also `"these after one another"`, `-without`,
-        /// `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:calendar`,
+        /// `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
         /// `before:2026-12-01`, `after:2026-11` and `on:yesterday`.
         text: String,
         /// Only what is somewhere below this.
