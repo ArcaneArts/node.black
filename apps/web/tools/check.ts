@@ -7,6 +7,7 @@ import type { Page } from 'playwright';
 import { CHAT } from './check-chat.ts';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
+import { SIGN_IN } from './check-sign-in.ts';
 import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
@@ -317,6 +318,27 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'notices: say who, lead there, and stop counting once seen', at: '/notices', on: desktop,
+    async run(page) {
+      const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
+      same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
+      await page.getByText('wants access to boathouse, 10 times · 10:15').dblclick();
+      // Whoever is asked wants to answer, so sharing opens.
+      await dialog(page).getByText('Share boathouse').waitFor();
+      await page.keyboard.press('Escape');
+      await page.goBack();
+      await page.waitForFunction(() => /Notices\s*2/.test(document.querySelector('.nb-side')?.textContent ?? ''));
+      await page.getByRole('button', { name: 'Mark all as seen' }).click();
+      await page.getByRole('button', { name: 'Mark all as seen' }).waitFor({ state: 'detached' });
+      await page.locator('[role=option], [role=row]').filter({ hasText: 'mentioned you' }).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Nothing from launch brief.md' }).click();
+      await page.getByRole('button', { name: 'What you hear about' }).click();
+      await dialog(page).getByText('launch brief.md').waitFor();
+      await dialog(page).getByRole('button', { name: 'For an hour' }).click();
+      await page.getByText('Quiet until 11:40. New ones wait here.').waitFor();
+    },
+  },
+  {
     name: 'nothing moves with reduced motion', at: '/at', on: { ...desktop, reducedMotion: 'reduce' },
     async run(page) {
       await page.locator(row('projects')).dblclick();
@@ -357,4 +379,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER, ...CHAT], await start((to) => to.slice(1)));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER, ...SIGN_IN, ...CHAT], await start((to) => to.slice(1), { mode: 'made-up' }));

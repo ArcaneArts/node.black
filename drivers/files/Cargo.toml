@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 nbk-driver.workspace = true
+nbk-formats.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["io-util"] }
 
 [dev-dependencies]

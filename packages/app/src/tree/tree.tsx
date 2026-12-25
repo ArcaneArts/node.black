@@ -69,7 +69,7 @@ export function Tree({ node }: { node: Entry }) {
     const bytes = bytesOf(one);
     return {
       id: one.ref, name: one.name, ...leadOf(one), cover: coverOf(one), live: liveOf(one), sync, holds: opens(one) && one.level !== null,
-      note: `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
+      note: one.level === null ? undefined : `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
       dim: shut(one) || (!online && sync === 'online'),
     };
   }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);
@@ -111,17 +111,20 @@ export function Tree({ node }: { node: Entry }) {
       folder: { label: 'Folder', icon: FolderPlus, does: () => make('folder', 'new folder') },
       document: { label: 'Document', icon: FilePlus2, does: () => make('file', 'untitled.md', '') },
     });
-    const more = drivers.flatMap((each) => Object.entries(each.kinds)).flatMap(([kind, { adds, icon }]) => (adds ? [{ id: `add.${kind}`, label: adds.label, icon: adds.icon ?? icon, does: () => make(kind, adds.name) }] : []));
+    const isUsers = node.ref === me?.users;
+    const more = drivers.flatMap((each) => Object.entries(each.kinds)).flatMap(([kind, { adds, icon }]) => (adds && isUsers === ('in' in adds && adds.in === 'users') ? [{ id: `add.${kind}`, label: adds.label, icon: adds.icon ?? icon, does: () => ('does' in adds ? adds.does(node) : make(kind, adds.name)) }] : []));
+    // Only people have a folder in there.
+    if (isUsers) return more;
     return [all.files, all.folder, all.document, ...(more.length > 0 ? ['-' as const, ...more] : [])];
-  }, [device.name, drivers, node.ref, pictures, query]);
+  }, [device.name, drivers, node, me?.users, pictures, query]);
 
-  const canWrite = node.level === 'write' || node.level === 'admin';
+  const canWrite = node.ref === me?.users ? node.level === 'admin' : node.level === 'write' || node.level === 'admin';
   const missing = !online && items.length === 0 && error !== undefined;
   const toggle = { label: pictures ? 'Show as a list' : 'Show as pictures', icon: pictures ? Rows3 : LayoutGrid, does: () => go(withQuery(query, { as: pictures ? 'rows' : 'pictures' })) };
 
   return (
     <DropArea
-      {...(canWrite && { onFiles: (list: File[], into: string | null) => send(list, into ?? node.ref) })}
+      {...(canWrite && node.ref !== me?.users && { onFiles: (list: File[], into: string | null) => send(list, into ?? node.ref) })}
       onMove={(ids, into) => {
         const moved = ids.flatMap((id) => shown.find((each) => each.ref === id) ?? []);
         const to = shown.find((each) => each.ref === into);

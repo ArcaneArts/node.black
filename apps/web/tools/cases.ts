@@ -124,6 +124,15 @@ export const CASES: readonly Case[] = [
     await page.locator('[role=menu]').waitFor();
   } },
   { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
+  { id: 'notices', to: '/notices' },
+  { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
+  { id: 'sign-in', to: '/at?out' },
+  { id: 'sign-in-invitation', to: '/invite/welcome' },
+  { id: 'sign-in-old', to: '/invite/old' },
+  { id: 'user-invite', to: '/at/users?me=dana', then: async (page) => {
+    await page.getByRole('button', { name: 'Add', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Person or AI' }).click();
+  } },
   { id: 'app-example', to: '/apps/example-calendar' },
   { id: 'mail', to: '/apps/mail' },
   { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
