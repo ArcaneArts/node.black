@@ -216,10 +216,22 @@ fn a_part_of_a_file_and_a_copy_that_was_kept() {
     let kept: &[(&str, &str)] = &[("if-none-match", all.header("etag"))];
     assert_eq!(server.ask(&read, kept, Value::Null).status, 304);
     // Whoever has the link sees no earlier version, whatever they ask for.
-    server.ok("/v1/write", json!({"ref": "/press/kit.md", "text": "# New\n"}));
-    for more in ["&rev=1", "&rev=2", "&rev=99", &format!("&blob={}", all.header("etag").trim_matches('"'))] {
+    server.ok(
+        "/v1/write",
+        json!({"ref": "/press/kit.md", "text": "# New\n"}),
+    );
+    for more in [
+        "&rev=1",
+        "&rev=2",
+        "&rev=99",
+        &format!("&blob={}", all.header("etag").trim_matches('"')),
+    ] {
         let got = server.ask(&format!("{read}{more}"), &[], Value::Null);
-        assert!(got.status >= 400 && !got.text.contains("Kit"), "{more}: {}", got.text);
+        assert!(
+            got.status >= 400 && !got.text.contains("Kit"),
+            "{more}: {}",
+            got.text
+        );
     }
     server.ok("/v1/end_link", json!({"ref": "/press", "id": id}));
     for headers in [kept, &[("range", "bytes=2-4")]] {

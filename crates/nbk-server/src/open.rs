@@ -17,7 +17,13 @@ use std::sync::Arc;
 async fn find(door: &Door, key: &str) -> Reply<Caller> {
     let caller = door.accounts.open_link(key).await;
     // Whether it ended, was taken back or never was one is nobody's business.
-    let gone = |e| if is_out(&e) { Error::not_found("this link") } else { e };
+    let gone = |e| {
+        if is_out(&e) {
+            Error::not_found("this link")
+        } else {
+            e
+        }
+    };
     Ok(caller.map_err(gone)?)
 }
 

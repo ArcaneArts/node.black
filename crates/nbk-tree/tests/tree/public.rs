@@ -375,7 +375,11 @@ async fn a_link_does_not_count_changes() {
     }
     all.push(stage.ok(&anybody, "read", json!({ "ref": "/a.txt" })).await);
     for it in all {
-        assert_eq!((&it["rev"], &it["inside"]), (&Value::Null, &Value::Null), "{it}");
+        assert_eq!(
+            (&it["rev"], &it["inside"]),
+            (&Value::Null, &Value::Null),
+            "{it}"
+        );
     }
 }
 
