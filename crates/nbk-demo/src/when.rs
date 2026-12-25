@@ -72,7 +72,8 @@ impl When {
 
     /// Fills in the dates in a text. `{{date 3}}` is `9 January`, `{{day 3}}` is
     /// `Friday`, `{{iso 3}}` is `2027-01-09` and `{{year 3}}` is `2027`, each for
-    /// the third working day after the start. `launch` is a day as well.
+    /// the third working day after the start. `{{digits 3}}` is for calendar
+    /// files, `{{sent 3}}` and `{{from 3}}` for letters. `launch` is a day as well.
     ///
     /// Anything else in braces stays, for whoever knows it.
     pub fn fill(&self, text: &str) -> String {
@@ -88,6 +89,9 @@ impl When {
                 "day" => "%A",
                 "short" => "%a %-d %b",
                 "iso" => "%Y-%m-%d",
+                "digits" => "%Y%m%d",
+                "sent" => "%a, %d %b %Y",
+                "from" => "%a %b %e",
                 "month" => "%B",
                 "year" => "%Y",
                 _ => return None,

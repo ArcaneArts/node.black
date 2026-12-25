@@ -21,6 +21,7 @@
     "@node-black/calendar-web": "workspace:*",
     "@node-black/files-web": "workspace:*",
     "@node-black/mail-web": "workspace:*",
+    "@node-black/repository-web": "workspace:*",
     "@node-black/notes-web": "workspace:*",
     "@node-black/table-web": "workspace:*",
     "@node-black/ui": "workspace:*",

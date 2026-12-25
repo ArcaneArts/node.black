@@ -317,6 +317,8 @@ export function withCalendars(world: World, { now, many = 0, invited = false }: 
     ...(invited && { notices: [
       { to: 'sam', what: 'driver', id: 'invited', who: 'dana', at: now - 5 * MINUTE, said: 'invited you to Harbor party', file: POST('REQUEST', 'party.danas@nbk', 'SUMMARY:Harbor party\nLOCATION:Pier 4\nDTSTART:20261231T200000Z\nDTEND:20261231T230000Z\nORGANIZER;X-NBK-USER=dana:urn:nbk:user:dana') },
       { to: 'sam', what: 'driver', id: 'answered', who: 'lee', at: now - 9 * MINUTE, said: 'said yes to Launch call', file: POST('REPLY', 'call.launch@nbk', 'SUMMARY:Launch call\nDTSTART:20261224T150000Z\nATTENDEE;X-NBK-USER=lee;PARTSTAT=ACCEPTED:urn:nbk:user:lee') },
+      // This one is in a calendar that Sam can open.
+      { to: 'sam', what: 'driver', id: 'invited', who: 'lee', at: now - 12 * MINUTE, said: 'invited you to Check the engines', file: POST('REQUEST', 'check.boats@nbk', 'SUMMARY:Check the engines\nDTSTART:20261223T100000Z\nDTEND:20261223T120000Z\nORGANIZER;X-NBK-USER=lee:urn:nbk:user:lee') },
       ...(world.notices ?? []),
     ] as World['notices'] }),
     nodes: [
