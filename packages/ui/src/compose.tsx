@@ -59,6 +59,12 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
   const [added, setAdded] = useState<readonly File[]>([]);
   const [at, setAt] = useState(0);
   const [cut, setCut] = useState<{ sign: string; from: number; typed: string } | null>(null);
+  /** The list of a file input, a drop or the clipboard is empty again right after
+   * the event, and React may ask for it later than that. */
+  const add = (all: Iterable<File>) => {
+    const files = [...all];
+    setAdded((now) => [...now, ...files]);
+  };
   const { Writing } = useHost();
   const writing = useRef<WritingHandle>(null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -88,7 +94,7 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
       const from = text.lastIndexOf(words);
       if (from >= 0 && words !== '') write(text.slice(0, from) + by + text.slice(from + words.length));
     },
-    add: (all) => setAdded((now) => [...now, ...all]),
+    add: (all) => add(all),
   }));
   const offers = (cut && suggest?.[cut.sign]?.(cut.typed).slice(0, 7)) || [];
   const chosen = offers[Math.min(at, offers.length - 1)];
@@ -135,12 +141,13 @@ export function Compose({ label, onSend, onLater, start = '', onText, onTyping, 
     setAdded([]);
     setCut(null);
   };
-  const add = (all: Iterable<File>) => setAdded((now) => [...now, ...all]);
-
   return (
     <form
       className="nb-compose"
       onSubmit={(e) => { e.preventDefault(); send(); }}
+      // A button here leaves the cursor where it is. On a phone the keyboard stays
+      // open, and Send does not move away from under the finger.
+      onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
       onDragOver={(e) => files && e.dataTransfer.types.includes('Files') && (e.preventDefault(), e.stopPropagation())}
       onDrop={(e) => {
         if (!files || e.dataTransfer.files.length === 0) return;

@@ -387,6 +387,30 @@ export const CHAT: Check[] = [
       // Also on another device of theirs, and for nobody else.
       await until(page, async () => (await wire<{ items: unknown[] }>(page, 'query', { ref: 'node:harbor', query: { kind: 'draft', limit: 5 } })).items.length === 1, 'the server does not have it');
       same((await wire<{ items: unknown[] }>(page, 'query', { ref: 'node:harbor', query: { kind: 'draft', limit: 5 } }, 'dana')).items.length, 0, 'Dana sees it');
+      // A file added right after the last word was taken out of it still counts.
+      await bar(page).click();
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      await page.locator('.nb-foot input[type=file]').setInputFiles([{ name: 'tide.csv', mimeType: 'text/csv', buffer: Buffer.from('high,low\n') }]);
+      await page.locator('.nb-compose-files').getByText('tide.csv').waitFor();
+    },
+  },
+  {
+    name: 'chats: what is marked as unread stays so, also right after something new came in', at: `${APP}/harbor`, on: { ...desktop, ...still },
+    async run(page) {
+      await open1(page, 'harbor');
+      await open(page);
+      await page.waitForTimeout(1200);
+      await call(page, 'dana', 'send', { text: 'The tide is in.' });
+      await line(page, 'The tide is in.').waitFor();
+      await id(page, 'heavy').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Mark as unread' }).click();
+      await row(page, 'weather').click();
+      await open1(page, 'weather');
+      await page.waitForTimeout(1200);
+      await row(page, 'harbor').click();
+      await open1(page, 'harbor');
+      same(await page.locator('.nb-thread-new + [data-message]').getAttribute('data-message'), 'heavy', 'the first new message');
     },
   },
   {
@@ -878,6 +902,8 @@ export const CHAT: Check[] = [
       same((await messages(page, 'node:weather')).length, 0, 'messages before they press Send');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
       await line(page, 'Look at this').getByText('wind.csv').waitFor();
+      // The keyboard of a phone stays open for the next one.
+      must(await bar(page).evaluate((el) => el === document.activeElement), 'the cursor is not in the bar any more');
     },
   },
   {
