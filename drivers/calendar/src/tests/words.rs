@@ -8,12 +8,18 @@ use crate::zones::Zones;
 const NOW: &str = "2026-12-24T10:00:00";
 
 fn read(text: &str, zone: &str) -> Understood {
+    read_with(text, zone, false)
+}
+
+/// `whole` is a clock with 24 hours.
+fn read_with(text: &str, zone: &str, whole: bool) -> Understood {
     let zones = Zones::default();
     understood(
         text,
         NOW.parse().unwrap(),
         &zones.get(zone).unwrap(),
         &zones,
+        whole,
     )
     .unwrap_or_else(|e| panic!("{text}: {e}"))
 }
@@ -216,8 +222,28 @@ fn nothing_people_type_breaks_it() {
         let text: Vec<_> = (0..=chance.below(7)).map(|_| *chance.one(&words)).collect();
         let text = text.join(" ");
         // An error is fine for the year 12000. A crash is not.
-        let _ = understood(&text, NOW.parse().unwrap(), &zone, &zones);
+        let _ = understood(&text, NOW.parse().unwrap(), &zone, &zones, false);
         let _ = repeats(&text, &zones);
+    }
+}
+
+#[test]
+fn seven_is_in_the_morning_on_a_clock_with_24_hours() {
+    for (text, twelve, whole) in [
+        ("Run friday 7:00", "19:00", "07:00"),
+        ("Run friday 7:30-8:15", "19:30", "07:30"),
+        // Nobody writes this for the evening.
+        ("Run friday 07:00", "07:00", "07:00"),
+        ("Run friday 7:00pm", "19:00", "19:00"),
+        // Said and not read off a clock, so it is whichever is likely.
+        ("Dinner friday at 7", "19:00", "19:00"),
+        ("Standup friday 9:15", "09:15", "09:15"),
+    ] {
+        for (clock, starts) in [(false, twelve), (true, whole)] {
+            let found = short(&read_with(text, "Europe/Amsterdam", clock));
+            let starts = format!("2026-12-25T{starts}");
+            assert!(found.contains(&format!(" {starts} ")), "{text}: {found}");
+        }
     }
 }
 

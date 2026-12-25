@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- What the mast on the breakwater sends every ten minutes. We read "gust" at seven. -->
+<station id="breakwater-1" height="12.5" unit="m/s">
+  <place lat="52.9571" lon="4.7624">The end of the breakwater</place>
+  <limits>
+    <rowing>8.0</rowing>
+    <warning>10.8</warning>
+  </limits>
+  <measured day="{{iso -1}}">
+    <wind at="06:40" from="SW" speed="4.1" gust="5.6"/>
+    <wind at="06:50" from="SW" speed="4.4" gust="6.0"/>
+    <wind at="07:00" from="WSW" speed="5.2" gust="7.3"/>
+    <wind at="07:10" from="WSW" speed="5.9" gust="8.2">
+      <note>Over the limit. No rows before the next look at nine.</note>
+    </wind>
+  </measured>
+  <mast checked="{{iso -20}}" by="Lee &amp; Sam"/>
+</station>

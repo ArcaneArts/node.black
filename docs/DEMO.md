@@ -63,7 +63,8 @@ It never waits for the disk until all of it is there, like the usual demo.
 - Nothing waits for the disk while it is made. All of it is flushed once, at the end, and until then the folder [cannot be opened](DESIGN.md) by anybody. If the program ends before that, the next `nbk demo` starts over.
 - The texts are in [`content`](../crates/nbk-demo/content), as the files they become. Conversations and letters are plain text with a line for each message.
 - `{{date 3}}` in a text is the third working day after the start, and `{{ref /launch/launch brief.md}}` is a ref to what was made there.
-- Pictures, PDFs, Office files, the archive and the foghorn are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- Pictures, PDFs, Office files, the archive, the foghorn, a film, a font and a letter with attachments are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- There is at least one file of every kind that opens on its page, so each can be tried.
 
 **To add a kind,** write one file in [`parts`](../crates/nbk-demo/src/parts) and name it in `mod.rs` with the kind of node it needs. It is left out while no driver brings that kind.
 
@@ -71,7 +72,7 @@ It never waits for the disk until all of it is there, like the usual demo.
 
 [A test](../crates/nbk-cli/tests/demo/day.rs) over the real server. Every step is checked from the outside, also as Noor, who must not see it: by opening it, in the activity, in the list of changes, in notices and by searching. It was tried with a leak put in on purpose, twice, and noticed both.
 
-Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. Claude pushes through the actions the web app uses, because `nbk` has no door for `git push` yet. The task is marked as done by hand, not by a rule.
+Not in it yet: that the message shows the task (step 2) and that things show the note (step 10), because the core cannot say yet what points at something. The live card of step 6 is for a test of the app. The task is marked as done by hand, not by a rule.
 
 | # | Who | Does | Then |
 | --- | --- | --- | --- |

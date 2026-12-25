@@ -77,7 +77,7 @@ const BUDGET = '# Budget\n\nThe roof comes first. Everything else waits until we
 const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false, worked_out: false });
 /** What a search finds in a PDF of four pages. */
 const LEASE = ['\fPage 1', 'Lease of the boathouse and the north pier', 'Between the harbor office and Tidewater, for the year 2026.', '\fPage 2', 'The rent is due on the first of each month. It covers water and the crane, and does not cover power.', '\fPage 3', 'Tidewater may put up signs, moor up to eleven boats, and use the slipway between sunrise and sunset.', '\fPage 4', 'Either side can end the lease with three months of notice. The harbor master settles what is not written here.'].join('\n');
-const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, holds_nodes: false, settings: [], tucked: false, copy_last: [], ...more });
+const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], input: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, holds_nodes: false, settings: [], tucked: false, copy_last: [], ...more });
 
 /** The kinds in the organization, and what one of them can do. Bring your own
  * for the driver you are building screens for. */
