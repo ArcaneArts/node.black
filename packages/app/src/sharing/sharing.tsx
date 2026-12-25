@@ -1,10 +1,11 @@
 // Who can open something, and where that comes from. It opens over whatever is
 // being shared, from `?share` in the address.
 
-import { type Access, type Entry, type Has, type Level, pathOf, type Share, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
+import { type Access, type Entry, type Has, type Level, pathOf, Problem, type Share, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
 import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Strong, Switch, Text, useWords } from '@node-black/ui';
 import { KeyRound, UserRoundPlus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { useClosed } from '../closed.ts';
 import { toPath } from '../route.ts';
 import { useKinds, useMe } from '../setup.tsx';
 import { called, LEVEL, letIn, levelsFor, RANK } from './words.ts';
@@ -12,7 +13,9 @@ import { called, LEVEL, letIn, levelsFor, RANK } from './words.ts';
 const DAY = 86_400_000;
 
 export function Sharing({ target, onClose }: { target: string; onClose: () => void }) {
-  const { data: node, error } = useNode(target || null);
+  const { data: found, error } = useNode(target || null);
+  const unknown = useClosed(error instanceof Problem && error.wrong.error === 'no_access' ? target : null);
+  const node = found ?? unknown;
   const { data: access } = useAsk('get_access', node && node.level !== null ? { ref: node.ref } : null);
   const me = useMe();
   const { leadOf } = useKinds();
@@ -27,7 +30,7 @@ export function Sharing({ target, onClose }: { target: string; onClose: () => vo
     onClose();
     if (all.length > 0 && node) say(all.length === 1 ? `Access to ${called(node)} was changed` : `${all.length} changes to who has access`, () => { for (const undo of all.toReversed()) undo(); });
   };
-  if (error) return <Dialog title="Sharing" onClose={onClose}><Nothing title="It is not there any more" /></Dialog>;
+  if (error && !(error instanceof Problem && error.wrong.error === 'no_access')) return <Dialog title="Sharing" onClose={onClose}><Nothing title="It is not there any more" /></Dialog>;
   if (!node || !(access || closed)) return <Dialog title="Sharing" onClose={onClose}><Loading /></Dialog>;
   return (
     <Dialog title={admin ? `Share ${node.name}` : `Who can open ${node.name}`} lead={leadOf(node)} onClose={close}>

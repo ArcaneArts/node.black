@@ -4,7 +4,7 @@
 import { type Entry, type Part, pathOf, refInto, type Said, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toPath, useRoute, withQuery } from './route.ts';
@@ -21,17 +21,23 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
   const { moment } = useWords();
-  return (said) => said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
+  const { items: users } = useList('users', {});
+  return useCallback((said) => said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
     const value = said.values[name];
-    return said.holds[name] === 'time' && typeof value === 'number' ? moment(value) : value === undefined || value === null ? name : String(value);
-  });
+    if (value === undefined || value === null) return name;
+    if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
+    if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
+    return String(value);
+  }), [moment, users]);
 }
 
 /** What happened to a node lately, and everything in it. */
 export function Lately({ node, most }: { node: Entry; most?: number }) {
   const said = useSaid();
   const { items } = useList('activity', { under: node.ref, limit: 20 });
-  const here = useAsk('here', { ref: node.ref }).data ?? [];
+  const me = useMe();
+  // One line for each person, however many windows they have open.
+  const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
     ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at })),
@@ -42,7 +48,8 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
 /** Who has a node, by face and name. Opens sharing. */
 export function WhoHas({ node }: { node: Entry }) {
   const { data } = useAsk('get_access', { ref: node.ref });
-  const here = useAsk('here', { ref: node.ref }).data ?? [];
+  const me = useMe();
+  const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one) => one.user.id !== me?.user.id);
   const { query } = useRoute();
   return <People who={(data?.users ?? []).map((one) => one.user.id)} here={here.map((one) => one.user.id)} none="Only its owner" onPress={() => go(withQuery(query, { share: node.ref }))} />;
 }

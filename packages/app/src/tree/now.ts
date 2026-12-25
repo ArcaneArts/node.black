@@ -12,7 +12,8 @@ export function useNow(nodes: readonly Entry[]): ReadonlyMap<string, Live> {
   const me = useMe();
   // A folder with thousands of files would be thousands of questions.
   const few = nodes.length <= 300 ? nodes : [];
-  const asks = few.filter((one) => one.level !== null && one.kind !== 'folder');
+  // What is still being sent, and what a driver lists, is not a node yet.
+  const asks = few.filter((one) => one.level !== null && one.rev !== null && one.kind !== 'folder');
   const statuses = useAskAll('get_status', asks.map((one) => ({ ref: one.ref })));
   const seen = useAskAll('here', online ? asks.filter((one) => one.kind === 'file' || one.kind === 'user').map((one) => ({ ref: one.ref })) : []);
   return useMemo(() => {
