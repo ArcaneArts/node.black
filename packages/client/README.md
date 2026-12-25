@@ -74,7 +74,7 @@ It says `unsupported` for what it leaves out: settings of accounts, connections,
 | File | What |
 | --- | --- |
 | `src/generated.ts` | Made by `tools/generate.ts`. Never changed by hand. |
-| `src/wire.ts` | The line to the server, small on purpose. `http.ts` is the real one, and `sign-in.ts` gets people in. |
+| `src/wire.ts` | The line to the server, small on purpose. `http.ts` is the real one, `line.ts` its lasting connection, and `sign-in.ts` gets people in. |
 | `src/client.ts` | Answers kept in memory, changes on their way, and what waits |
 | `src/guess.ts` | What an answer looks like after a change |
 | `src/keep.ts` | What stays on this device |

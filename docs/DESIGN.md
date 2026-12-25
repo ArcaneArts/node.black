@@ -166,7 +166,7 @@ A driver's manifest lists its actions and what they ask for. Every client is bui
 | --- | --- |
 | CLI | `nbk do /projects/launch move --on standup --start 2026-12-25T10:00` |
 | HTTP | `POST /v1/call` with the same input as below |
-| WebSocket | `{"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
+| WebSocket | `{"id":1,"op":"call","ref":"…","action":"move","on":"…","input":{"start":…}}` |
 | MCP | tool `node_call` with `ref`, `action`, `on` and `input` |
 | Web | A menu entry and a form, with no code written for them |
 
@@ -216,6 +216,19 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
 - A large upload can go on after a break. It follows the IETF's [Resumable Uploads for HTTP](https://datatracker.ietf.org/doc/draft-ietf-httpbis-resumable-upload/), draft 16. What the server says it has is flushed to disk.
 - An upload reaches the core only once all of it is here. So a slow sender holds up nobody, and one that breaks off leaves nothing behind. The price is that a large file is written twice.
+
+**A connection that stays open**, `GET /v1/live`, is for hearing what changes. Any operation works over it too. Everything has an `id` that the caller chooses.
+
+```text
+{"id": 1, "op": "list", "ref": "/"}          {"id": 1, "ok": {…}}
+{"id": 2, "op": "watch"}                     {"id": 2, "ok": {}}, and then {"id": 2, "event": {…}}
+{"id": 2, "stop": true}
+```
+
+- Whoever was away for a while says so with the number of the last change they know, and gets what is missing. If that is too much, they get one `behind` and ask again for what they show.
+- Somebody who reads too slowly gets `behind` as well. Nothing piles up for them.
+- A connection that was cut off closes at once.
+- A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 

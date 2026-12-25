@@ -10,7 +10,7 @@ publish.workspace = true
 
 [dependencies]
 argon2 = { version = "0.6.0", features = ["password-hash"] }
-axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "ws"] }
 bytes = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom.workspace = true
@@ -34,8 +34,10 @@ webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
 [dev-dependencies]
 base64 = "0.23.1"
 hyper = { version = "1", features = ["client"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 p256 = "0.14.0"
 tokio = { workspace = true, features = ["macros", "signal"] }
+tokio-tungstenite = "0.29.0"
 
 [lints]
 workspace = true
