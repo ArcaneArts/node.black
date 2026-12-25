@@ -316,6 +316,12 @@ Search results are filtered by access before they are counted. A count is a leak
 - **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
 - **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
 
+### What points at something
+
+- `backlinks` gives every link, every field that holds a node, every text that mentions it, and every comment. Only from places you can open, and what is personal only to whoever it belongs to.
+- Asked about a node, it leaves out what points there from inside that node. Asked about one record in it, only refs to exactly that record count.
+- Links and fields are known the moment they are saved. Refs in a text are found when the search index reads it.
+
 ### Runners
 
 - A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.

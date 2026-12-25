@@ -261,7 +261,10 @@ impl Driver for Lists {
             FieldDef::new("by", "By", Holds::User).required(),
             FieldDef::new("yes", "Yes", Holds::Bool),
         ];
-        let mark = vec![FieldDef::new("at", "At", Holds::Number).indexed()];
+        let mark = vec![
+            FieldDef::new("at", "At", Holds::Number).indexed(),
+            FieldDef::new("words", "Words", Holds::Text),
+        ];
         let column = vec![FieldDef::new("holds", "Holds", Holds::Text).required()];
         let misdeed = vec![FieldDef::new("how", "How", Holds::Text).required()];
         let list = Kind {

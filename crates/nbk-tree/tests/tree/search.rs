@@ -28,13 +28,13 @@ async fn stage() -> (Stage, TempDir) {
     (stage, folder)
 }
 
-fn search(stage: &Stage, folder: &Path) {
+pub fn search(stage: &Stage, folder: &Path) {
     let index = Index::open(&folder.join("search.db")).unwrap();
     stage.tree.search_with(index).unwrap();
 }
 
 /// Waits until the index has read everything.
-async fn settle(stage: &Stage) {
+pub async fn settle(stage: &Stage) {
     loop {
         let progress = stage.tree.indexed().await.unwrap().unwrap();
         if progress.waiting == 0 {
