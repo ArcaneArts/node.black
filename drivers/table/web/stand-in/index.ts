@@ -60,6 +60,8 @@ export function tasks(now: number): NodeRecord[] {
     row('t1b', ['Tell the fishing boats', 'to_do', 'lee', 0], 1, 't1'),
     { kind: 'view', id: 'all', fields: { name: 'All tasks', type: 'grid', pos: place(1) } },
     { kind: 'view', id: 'by_status', fields: { name: 'By status', type: 'grid', pos: place(2), group: 'status', totals: { cost: 'sum', hours: 'sum' } } },
+    { kind: 'rule', id: 'due_today', fields: { name: 'Due today', on: true, when: 'date', field: 'due', days: 0, at: '09:00', only: { field: 'done', is: 'is', value: false }, do: [{ tell: 'owner', text: 'Due {when}: {title}' }], pos: place(1) } as unknown as NodeRecord['fields'] },
+    { kind: 'view', id: 'open', fields: { name: 'Open and late', type: 'grid', pos: place(4), sort: [{ field: 'due' }], filter: { all: [{ field: 'status', is: 'none_of', value: ['done'] }, { field: 'due', is: 'before', value: '2026-12-30' }] } } },
     { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
 }
@@ -101,7 +103,32 @@ const rowOf = ({ id, fields }: NodeRecord): Row => {
 const byPlace = (a: NodeRecord, b: NodeRecord): number => (String(a.fields.pos) < String(b.fields.pos) ? -1 : 1);
 const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' || typeof value === 'boolean' ? String(value) : '');
 
-function look(records: readonly NodeRecord[], input: Fields): Looked {
+/** Whether a row passes a filter. Days are compared as they are written, and of
+ * the words for one it knows today. */
+function passes(row: Fields, filter: unknown, now: number, me: string): boolean {
+  if (filter === null || filter === undefined) return true;
+  const { all, any, field: id, is, value } = filter as { all?: unknown[]; any?: unknown[]; field?: string; is?: string; value?: unknown };
+  if (all) return all.every((one) => passes(row, one, now, me));
+  if (any) return any.some((one) => passes(row, one, now, me));
+  const own = row[id ?? ''] ?? null;
+  const has = own === null ? [] : Array.isArray(own) ? own : [own];
+  const wanted = (Array.isArray(value) ? value : [value]).map((one: unknown) => (one === 'me' ? me : one === 'today' ? dated(now) : one));
+  const [first] = wanted as (string | number)[];
+  switch (is) {
+    case 'empty': return has.length === 0;
+    case 'filled': return has.length > 0;
+    case 'is': return value === false ? own !== true : has.includes(first);
+    case 'any_of': return wanted.some((one) => has.includes(one));
+    case 'none_of': case 'is_not': return !wanted.some((one) => has.includes(one));
+    case 'has': return text(own).toLowerCase().includes(text(first).toLowerCase());
+    case 'has_not': return !text(own).toLowerCase().includes(text(first).toLowerCase());
+    case 'before': case 'below': return own !== null && first !== undefined && (own as string | number) < first;
+    case 'after': case 'above': return own !== null && first !== undefined && (own as string | number) > first;
+    default: return true;
+  }
+}
+
+function look(records: readonly NodeRecord[], input: Fields, now: number, me: string): Looked {
   const all = records.filter((one) => one.kind === 'row' && one.fields.archived !== true).toSorted(byPlace);
   if (Array.isArray(input.rows)) {
     const wanted = new Set(input.rows as string[]);
@@ -112,6 +139,7 @@ function look(records: readonly NodeRecord[], input: Fields): Looked {
   const words = text(input.search).toLowerCase();
   const ids = new Set(all.map((one) => one.id));
   let top = words ? all.filter((one) => text(one.fields.title).toLowerCase().includes(words)) : all.filter((one) => typeof one.fields.parent !== 'string' || !ids.has(one.fields.parent));
+  top = top.filter((one) => passes(one.fields as Fields, view?.filter, now, me));
   const sort = (input.sort ?? view?.sort ?? []) as { field: string; down?: boolean }[];
   for (const { field: by, down } of sort.toReversed()) {
     const value = (one: NodeRecord): string | number | null => { const own = (one.fields as Fields)[by]; return typeof own === 'number' || typeof own === 'string' ? own : null; };
@@ -152,8 +180,8 @@ function withSubtasks(some: readonly NodeRecord[], all: readonly NodeRecord[]): 
 
 const PEOPLE = ['sam', 'dana', 'lee', 'claude'];
 
-const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records, now, newId }) => {
-  if (action === 'look') return { reply: look(records, input) };
+const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records, now, me, newId }) => {
+  if (action === 'look') return { reply: look(records, input, now, me) };
   const fields = records.filter((one) => one.kind === 'field').map((one) => readField(one));
   const status = fields.find((one) => one.type === 'status');
   const rows = records.filter((one) => one.kind === 'row').toSorted(byPlace);
@@ -219,9 +247,66 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       for (const one of rows) if (ids.has(text(one.fields.parent))) ids.add(one.id);
       return { changes: [...ids].flatMap((id): Change[] => { const one = known.get(id); return !one ? [] : action === 'remove' ? [{ remove: { kind: 'row', id } }] : [{ put: { ...one, fields: { ...one.fields, archived: true } } }]; }), said: action === 'remove' ? 'removed {count} rows' : 'archived {count} rows', values: { count: ids.size } };
     }
-    case 'change_field': case 'change_view': case 'change_my_view':
+    case 'change_field': case 'change_view': case 'change_my_view': case 'change_rule':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: Object.fromEntries(Object.entries({ ...on.fields, ...input }).filter(([, value]) => value !== null)) as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    case 'read_csv': case 'import_csv': {
+      const all = text(input.text);
+      const [head = [], ...lines] = readBlock(all, (all.split('\n')[0] ?? '').includes(';') ? ';' : ',');
+      const guessed = head.map((name, i) => {
+        const cells = lines.map((line) => line[i] ?? '').filter((cell) => cell !== '');
+        const found = fields.find((one) => one.name.toLowerCase() === name.toLowerCase());
+        return { name, type: found?.type ?? (cells.every((cell) => /^[\d.,]+$/.test(cell)) ? 'number' : 'text'), examples: cells.slice(0, 3), filled: cells.length, ...(found && { field: found.id }) };
+      });
+      if (action === 'read_csv') return { reply: { columns: guessed, rows: lines.length } };
+      const columns = (input.columns ?? guessed) as { name: string; type?: string; field?: string; skip?: boolean }[];
+      const last = records.filter((one) => one.kind === 'field').toSorted(byPlace).at(-1);
+      const made = columns.flatMap((one, i) => (one.skip || one.field ? [] : [field(`csv_${i}`, one.name, one.type ?? 'text', { pos: `${text(last?.fields.pos)}${place(i)}` })]));
+      fields.push(...made.map((one) => readField(one)));
+      const places = between(undefined, undefined, lines.length);
+      const added = lines.map((line, j) => set(newId(), { pos: places[j], ...(status && { status: status.options[0]?.id }) }, Object.fromEntries(columns.flatMap((one, i) => (one.skip || !line[i] ? [] : [[one.field ?? `csv_${i}`, line[i]]]))), refused));
+      return { changes: [...made.map((one): Change => ({ put: one })), ...added], said: 'imported {count} rows', values: { count: lines.length }, reply: { added: lines.length, refused, refused_count: refused.length } };
+    }
+    case 'add_view': case 'add_my_view': {
+      const id = newId();
+      const last = records.filter((one) => one.kind === 'view').toSorted(byPlace).at(-1);
+      return { changes: [{ put: { kind: action === 'add_view' ? 'view' : 'my_view', id, fields: { ...input, pos: `${text(last?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the view {name}', values: input, reply: { id } };
+    }
+    case 'add_rule': {
+      const id = newId();
+      return { changes: [{ put: { kind: 'rule', id, fields: { on: true, ...input, pos: place(1) } as NodeRecord['fields'] } }], said: 'added the rule {name}', values: input, reply: { id } };
+    }
+    case 'remove_view': case 'remove_my_view': case 'remove_rule':
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      return { changes: [{ remove: { kind: on.kind, id: on.id } }], said: 'removed {name}', values: on.fields };
+    case 'add_field': {
+      const { options: given = [], after, before, back_name: _, ...own } = input as Fields & { options?: (string | Fields)[] };
+      const base = text(own.name).toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'field';
+      let id = base;
+      for (let n = 2; fields.some((one) => one.id === id); n += 1) id = `${base}_${n}`;
+      const all = records.filter((one) => one.kind === 'field').toSorted(byPlace);
+      const at = after !== undefined ? all.findIndex((one) => one.id === after) : before !== undefined ? all.findIndex((one) => one.id === before) - 1 : all.length - 1;
+      const made = given.map((one) => (typeof one === 'string' ? { name: one } : one)).map((one) => ({ id: text(one.name).toLowerCase().replaceAll(' ', '_'), ...one }));
+      return { changes: [{ put: { kind: 'field', id, fields: { ...own, ...(made.length > 0 && { options: made }), pos: `${text(all[at]?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the field {name}', values: own, reply: { id } };
+    }
+    case 'change_type': {
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      const to = { ...readField(on), type: input.type } as Field;
+      const values = rows.flatMap((one) => { const value = (one.fields as Fields)[on.id]; return value === undefined ? [] : [{ row: one, value, got: read(to, typeof value === 'number' ? String(value) : value, now, PEOPLE) }]; });
+      const lost = values.filter((one) => 'why' in one.got);
+      const reply = { kept: values.length - lost.length, lost: lost.length, examples: lost.slice(0, 3).map((one) => ({ row: one.row.id, title: text(one.row.fields.title), was: readField(on).options.find((each) => each.id === one.value)?.name ?? String(one.value) })) };
+      if (input.preview === true) return { reply };
+      return { changes: [{ put: { ...on, fields: { ...on.fields, type: input.type } as NodeRecord['fields'] } }, ...values.map(({ row, value, got }): Change => ({ put: { ...row, fields: Object.fromEntries(Object.entries({ ...row.fields, [on.id]: 'why' in got ? null : got.value, ...('why' in got && { [`${on.id}__was`]: String(value) }) }).filter(([, one]) => one !== null)) as NodeRecord['fields'] } }))], said: 'made the field {name} a {type}', values: { ...on.fields, ...input }, reply };
+    }
+    case 'add_option': case 'change_option': case 'remove_option': {
+      if (!on) throw new Error(`${action} needs the record it is about`);
+      const { option, after, ...own } = input;
+      const old = (on.fields.options ?? []) as Fields[];
+      const one = action === 'add_option' ? { id: text(own.name).toLowerCase().replaceAll(' ', '_'), ...own } : { ...old.find((each) => each.id === option), ...own };
+      const rest = old.filter((each) => each.id !== one.id);
+      const to = after === undefined ? (action === 'add_option' ? rest.length : old.findIndex((each) => each.id === option)) : after === '' ? 0 : rest.findIndex((each) => each.id === after) + 1;
+      return { changes: [{ put: { ...on, fields: { ...on.fields, options: action === 'remove_option' ? rest : [...rest.slice(0, to), one, ...rest.slice(to)] } as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    }
     case 'remove_field':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: { ...on.fields, removed: true } } }], said: 'removed {name}', values: on.fields };

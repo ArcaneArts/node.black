@@ -1,8 +1,9 @@
 // Where everybody else is in the text.
 
-import { type Extension, StateEffect, StateField } from '@codemirror/state';
+import { type ChangeDesc, type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, WidgetType } from '@codemirror/view';
-import type { Guest } from './say.ts';
+import type { Guest, Place } from './say.ts';
+import { steps } from './text.ts';
 
 export const setGuests = StateEffect.define<readonly Guest[]>();
 
@@ -46,13 +47,24 @@ const draw = (guests: readonly Guest[], length: number): DecorationSet =>
     return [caret, Decoration.mark({ class: 'ed-guest-range', attributes: { style: `--who: var(--${tintOf(guest.who.id)})` } }).range(Math.min(a, b), Math.max(a, b))];
   })), true);
 
+/** Moves everybody along with a change. Whoever made it goes on after it, and the
+ * others stay in front, as in crates/nbk-live/src/room.rs. The server only says
+ * where somebody is if that is somewhere else. */
+const along = (guests: readonly Guest[], change: ChangeDesc, client?: string): Guest[] => guests.map((guest) => {
+  const place = (at: number) => change.mapPos(Math.min(at, change.length), guest.client === client ? 1 : -1);
+  return { ...guest, ranges: guest.ranges.map(([from, to]): Place => [place(from), place(to)]) };
+});
+
 const field = StateField.define<{ guests: readonly Guest[]; marks: DecorationSet }>({
   create: () => ({ guests: [], marks: Decoration.none }),
   update(value, tr) {
     let { guests } = value;
     const news = tr.effects.find((effect) => effect.is(setGuests));
     if (news) guests = news.value as readonly Guest[];
-    else if (tr.docChanged) guests = guests.map((guest) => ({ ...guest, ranges: guest.ranges.map(([from, to]) => [tr.changes.mapPos(Math.min(from, tr.changes.length)), tr.changes.mapPos(Math.min(to, tr.changes.length))]) }));
+    else if (tr.docChanged) {
+      const by = tr.annotation(steps) ?? [];
+      guests = by.length > 0 ? by.reduce((all, { client, change }) => along(all, change, client), guests) : along(guests, tr.changes);
+    }
     else return value;
     return { guests, marks: draw(guests, tr.newDoc.length) };
   },
@@ -60,3 +72,5 @@ const field = StateField.define<{ guests: readonly Guest[]; marks: DecorationSet
 });
 
 export const guests: Extension = field;
+/** Where everybody else is. */
+export const guestsIn = (state: EditorState): readonly Guest[] => state.field(field, false)?.guests ?? [];

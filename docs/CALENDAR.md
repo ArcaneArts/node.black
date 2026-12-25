@@ -1,6 +1,6 @@
 # Calendar
 
-Status: the driver, its app and the way of an invitation work on a real server. CalDAV is written and waits for an address on the server. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
+Status: the driver, its app and the way of an invitation work on a real server. Calendar apps can use it over CalDAV. The code is [`drivers/calendar`](../drivers/calendar/src/lib.rs).
 
 A calendar is a node, and each event in it is a record. Read lets someone see it, answer invitations and set their own reminders. Write lets them add and change events. Admin lets them share it.
 
@@ -73,14 +73,15 @@ Apple Calendar, iPhones, DAVx5 and Thunderbird can use the calendars here. [`dav
 - **The driver** answers whatever reads one calendar, through `Core::answer`. The core checks access first.
 - **The door** is for what spans calendars: who somebody is, and the list of their calendars. The server lends it a `Shelf` with a handful of operations, all done as the person who signed in. Saving and removing are actions, with the same checks, history and invitations as in the app.
 
-[A test](../drivers/calendar/tests/real/caldav.rs) has a whole shelf on the real tree, in about 80 lines. A server needs the same.
+The server's shelf is [`shelf.rs`](../crates/nbk-server/src/protocols/shelf.rs).
 
-**What the server does:**
+**To connect an app,** make a key for it on the page of your account. Then add a CalDAV account in the app, with:
 
-- Makes one `Dav::new("/dav")` and passes on every request below `/dav`, with the rest of the path.
-- Leads `/.well-known/caldav` to `/dav/`. Clients look there first.
-- Signs people in with a name and a key for that app, over Basic, since calendar apps know nothing else. Without one it answers 401 with `WWW-Authenticate: Basic`.
-- Lets the methods `PROPFIND`, `PROPPATCH`, `REPORT` and `MKCALENDAR` through.
+- the address of the server,
+- the name of your folder as the user name,
+- the key as the password.
+
+How the server lets apps in is in [the design](DESIGN.md#git-and-calendar-apps).
 
 | A client | Gets |
 | --- | --- |

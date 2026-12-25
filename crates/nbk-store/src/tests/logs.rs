@@ -95,18 +95,39 @@ fn the_activity_list_is_complete_and_newest_first() {
     assert_eq!(whats(&both), ["d"]);
 
     // Page by page gives the same.
-    let mut paged = Vec::new();
-    let mut ask = Ask {
+    let pages = |mut ask: Ask| {
+        let mut paged = Vec::new();
+        loop {
+            let page = store.activity(&ask).unwrap();
+            assert!(page.len() <= ask.limit);
+            let Some(last) = page.last() else {
+                return paged;
+            };
+            ask.before = Some((last.by.at, last.number));
+            paged.extend(page);
+        }
+    };
+    let two = Ask {
         limit: 2,
         ..Ask::default()
     };
-    loop {
-        let page = store.activity(&ask).unwrap();
-        let Some(last) = page.last() else { break };
-        ask.before = Some((last.by.at, last.number));
-        paged.extend(page);
-    }
-    assert_eq!(paged, lines);
+    assert_eq!(pages(two.clone()), lines);
+
+    // So does looking in several places, also when one is in another. What is in
+    // neither is left out.
+    let within = |places: &[&str]| Ask {
+        within: places.iter().map(|place| (*place).to_owned()).collect(),
+        ..two.clone()
+    };
+    assert_eq!(pages(within(&["list"])), list);
+    assert_eq!(pages(within(&["page", "nowhere", "list"])), lines);
+    assert_eq!(pages(within(&["page", "top"])), lines);
+    assert_eq!(pages(within(&["nowhere"])), []);
+    let dana = Ask {
+        user: Some("dana".into()),
+        ..within(&["page", "list"])
+    };
+    assert_eq!(whats(&pages(dana)), ["d", "b", "late"]);
     assert_eq!(recount(folder.path()), Vec::<String>::new());
 }
 
