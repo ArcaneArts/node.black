@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import type { Access, Answer, Change, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
-import { nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
+import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
 
@@ -299,7 +299,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       one.by = caller;
     }
     const said: Said = { id: what, text, values, holds: {} };
-    const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? node.versions.length : null, said: [said], can_undo: undo !== undefined };
+    const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? (node.versions.at(-1)?.rev ?? null) : null, said: [said], can_undo: undo !== undefined };
     log.push({ it, request, undo, touches: node.id, who: caller });
     tellAll({ type: 'changed', it, parent: node.parent }, node.id);
     return change;
@@ -516,21 +516,23 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const { into } = aim(ref);
       const file = into ? node.lists?.[into] : undefined;
       if (file !== undefined) return { name: into.split('/').at(-1) ?? '', rev: 1, blob: { id: `${node.id}-${into}`, bytes: file.length }, bytes: file.length, text: file.slice(from ?? 0, to ?? undefined) };
-      if (into || partOf(ref).kind !== 'node') fail({ error: 'unsupported', what: 'reading a part of something here' });
-      const version = rev ? node.versions.find((one) => one.rev === rev) : node.versions.at(-1);
+      if (into || (isRef(ref) && partOf(ref).kind === 'record')) fail({ error: 'unsupported', what: 'reading a part of something here' });
+      const version = rev ? node.versions.findLast((one) => one.rev <= rev) : node.versions.at(-1);
       if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
       const part = version.text?.slice(from ?? 0, to ?? undefined);
       return { name: node.name, rev: version.rev, blob: { id: `${node.id}-${version.rev}`, bytes: version.bytes ?? 0 }, bytes: version.bytes ?? null, text: part ?? null };
     },
-    write: ({ ref, text, base }, _, bytes) => {
+    write: ({ ref, text, base, blob }, _, bytes) => {
       const node = need(ref, 'write');
-      if (base !== undefined && base !== null && base !== node.versions.length) fail({ error: 'conflict', what: node.name, current: node.versions.length });
+      const latest = node.versions.at(-1);
+      if (base !== undefined && base !== null && latest && latest.rev > base) fail({ error: 'conflict', what: node.name, current: latest.rev });
       const next = bytes?.text ?? text ?? undefined;
-      node.versions.push({ rev: node.versions.length + 1, by: caller, at: now(), text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length });
+      const old = blob ? node.versions.find((one) => blob === `${node.id}-${one.rev}`) : undefined;
+      node.versions.push({ ...(old ?? { text: next, picture: bytes?.picture, bytes: bytes?.size ?? new TextEncoder().encode(next ?? '').length }), rev: node.rev + 1, by: caller, at: now() });
       const mine = node.versions.length;
       did(node, 'contents', 'changed {name}', { name: node.name }, () => {
         const before = node.versions[mine - 2];
-        if (before) node.versions.push({ ...before, rev: node.versions.length + 1, by: caller, at: now() });
+        if (before) node.versions.push({ ...before, rev: (node.rev += 1), by: caller, at: now() });
       });
       return entryOf(node);
     },
@@ -621,6 +623,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     users: ({ text, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
     history: ({ ref, after, limit }) => {
       const node = need(ref, 'read');
+      const [first] = node.versions;
+      // The seeds do not say who made each of 50,000 pictures.
+      if (first && !log.some((one) => one.touches === node.id && one.it.what === 'made')) {
+        log.unshift({ it: { change: 0, ref: refOf(node.id), name: node.name, who: whoIs(first.by), at: first.at, what: 'made', rev: first.rev, said: [{ id: 'seed', text: 'added it', values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: node.id, who: first.by });
+      }
       return page(log.filter((one) => one.touches === node.id && (partOf(ref).kind === 'node' || one.it.ref === ref)).map((one) => one.it).toReversed(), after, limit);
     },
     activity: ({ under, user, after, limit }) => {
@@ -648,7 +655,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const all = threads.get(node.id) ?? [];
       const had = all.find((one) => one.id === thread);
       if (thread && !had) fail({ error: 'not_found', what: 'this conversation' });
-      const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, rev: node.versions.length, remarks: [remark], resolved: null };
+      const next: Thread = had ? { ...had, remarks: [...had.remarks, remark] } : { id: `t${(made += 1)}`, ref: ref.startsWith('node:') ? (ref as Thread['ref']) : refOf(node.id), place: where ?? null, rev: node.versions.at(-1)?.rev ?? null, remarks: [remark], resolved: null };
       threads.set(node.id, had ? all.map((one) => (one === had ? next : one)) : [...all, next]);
       did(node, 'nothing', 'commented on {name}', { name: node.name }, () => threads.set(node.id, all));
       return next;
@@ -749,8 +756,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return answer(user, op, input, {}, undefined);
     },
     address({ ref, rev }) {
-      const node = nodes.get(nodeOf(ref));
-      const version = rev ? node?.versions.find((one) => one.rev === rev) : node?.versions.at(-1);
+      let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
+      if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
+      const version = rev ? node?.versions.findLast((one) => one.rev <= rev) : node?.versions.at(-1);
       return version?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(version?.text ?? '')}`;
     },
     watch(input, hear) {
