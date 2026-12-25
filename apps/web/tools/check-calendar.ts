@@ -215,6 +215,38 @@ export const CALENDAR: Check[] = [
     },
   })),
   {
+    name: 'calendar: every view leads to every other', at: WEEK, on: desktop,
+    async run(page) {
+      const views = ['day', 'three', 'week', 'month', 'agenda', 'year'];
+      await event(page, 'Launch call').waitFor();
+      for (const from of views) {
+        for (const to of views) {
+          for (const view of [from, to]) {
+            await page.keyboard.press(String(views.indexOf(view) + 1));
+            await page.waitForURL(new RegExp(`/apps/calendar/${view}/`));
+          }
+          must(await page.getByRole('button', { name: 'Today', exact: true }).count() === 1, `from ${from} to ${to} nothing is left`);
+          must(page.url().includes('/2026-'), `from ${from} to ${to} it is ${page.url()}`);
+        }
+      }
+      // Nobody loses their place by looking at the whole month or year.
+      const address = (path: string) => page.waitForURL(`**/apps/calendar/${path}`);
+      await page.goto(new URL('/apps/calendar/week/2026-12-07', page.url()).href);
+      await page.locator('.cal-column').first().waitFor();
+      for (const wide of ['4', '6']) {
+        await page.keyboard.press(wide);
+        await page.waitForURL(/(month|year)/);
+        await page.keyboard.press('3');
+        await address('week/2026-12-07');
+      }
+      // And a week with today in it leads to today.
+      await page.keyboard.press('t');
+      await address('week/2026-12-21');
+      await page.keyboard.press('1');
+      await address('day/2026-12-24');
+    },
+  },
+  {
     name: 'calendar: two quick steps are two weeks', at: WEEK, on: desktop,
     async run(page) {
       await event(page, 'Launch call').waitFor();
