@@ -60,7 +60,7 @@ pub const SHAPES: &[Shape] = &[
         ],
     },
     // A name on the internet that is looked after here, such as `example.org`.
-    // Small letters, the way it goes over the wire, and no dot at the end. `mail`
+    // Small letters, the way it goes over the wire, and no dot at the end. `post`
     // is there if it has mail here, and says how that is sent: the `host` that it
     // comes from, the `selector` of the key `dkim` that signs it, `daily` for how
     // many people one inbox may write to, and `relay_host`, `relay_port`,
@@ -68,7 +68,7 @@ pub const SHAPES: &[Shape] = &[
     // sends it.
     Shape {
         id: "domains",
-        fields: &[("name", true), ("mail", false)],
+        fields: &[("name", true), ("post", false)],
     },
     // An address on one of them, such as `sam@example.org`, and the node that takes
     // what is sent there and may write from it. In small letters. `*@example.org`

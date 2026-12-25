@@ -12,7 +12,7 @@ use nbk_tree::Whose;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Two kinds: an `office` that has addresses, and a `box` that takes what comes.
+/// Two kinds: an `office` that has addresses, and a `letterbox` that takes what comes.
 pub struct Letters;
 
 fn field(id: &str, holds: Holds) -> FieldDef {
@@ -35,7 +35,7 @@ impl Driver for Letters {
                 Kind {
                     input: vec![text("name")],
                     records: vec![
-                        RecordDef::new("office", vec![text("name").indexed(), text("mail")]),
+                        RecordDef::new("office", vec![text("name").indexed(), text("post")]),
                         RecordDef::new(
                             "door",
                             vec![
@@ -54,7 +54,7 @@ impl Driver for Letters {
                         Provides {
                             shape: "domains".into(),
                             record: "office".into(),
-                            fields: ["name", "mail"].map(same).into(),
+                            fields: ["name", "post"].map(same).into(),
                         },
                         Provides {
                             shape: "addresses".into(),
@@ -82,7 +82,7 @@ impl Driver for Letters {
                         RunnerDef::new("take", When::Arrives),
                         RunnerDef::new("count", When::Asked),
                     ],
-                    ..Kind::records("box", "Box")
+                    ..Kind::records("letterbox", "Letterbox")
                 },
             ],
         }
@@ -107,7 +107,7 @@ impl Driver for Letters {
                 // The same one in the same call, and it can be used at once.
                 assert_eq!(cx.key("seal").await?, public);
                 assert_eq!(cx.sign("seal", b"x").await?.len(), 256);
-                let office = cx.record("office", "one").await?.with("mail", "yes");
+                let office = cx.record("office", "one").await?.with("post", "yes");
                 Outcome::default().put(office).reply(json!(public.len()))
             }
             "lead" => {
@@ -202,8 +202,8 @@ async fn an_address_leads_to_one_node() {
     let stage = Stage::new().await;
     let office = make(&stage, "y.test", "office", json!({ "name": "y.test" })).await;
     let (sam, rest) = (
-        make(&stage, "sam", "box", json!({})).await,
-        make(&stage, "rest", "box", json!({})).await,
+        make(&stage, "sam", "letterbox", json!({})).await,
+        make(&stage, "rest", "letterbox", json!({})).await,
     );
     lead(&stage, &office, "sam@y.test", &sam).await;
     let whose = async |address: &str| stage.tree.whose(address).await.unwrap();
@@ -236,9 +236,8 @@ async fn an_address_leads_to_one_node() {
     // In the trash it rests, and comes back. Gone is gone.
     stage.ok(&stage.dana, "trash", json!({ "ref": sam })).await;
     assert_eq!(whose("sam@y.test").await, Whose::Resting);
-    let left = stage
-        .tree
-        .leave(&id(&sam), to("sam@y.test"), Arc::default());
+    let resting = id(&sam);
+    let left = stage.tree.leave(&resting, to("sam@y.test"), Arc::default());
     assert!(left.await.is_err());
     stage
         .ok(&stage.dana, "restore", json!({ "ref": sam }))
@@ -251,11 +250,11 @@ async fn an_address_leads_to_one_node() {
 async fn nobody_takes_the_mail_of_a_domain_that_is_here_already() {
     let stage = Stage::new().await;
     let real = make(&stage, "real", "office", json!({ "name": "y.test" })).await;
-    let sam = make(&stage, "sam", "box", json!({})).await;
+    let sam = make(&stage, "sam", "letterbox", json!({})).await;
     lead(&stage, &real, "sam@y.test", &sam).await;
     call(&stage, &real, "open", json!({})).await;
     let fake = make(&stage, "fake", "office", json!({ "name": "y.test" })).await;
-    let eve = make(&stage, "eve", "box", json!({})).await;
+    let eve = make(&stage, "eve", "letterbox", json!({})).await;
     call(&stage, &fake, "open", json!({})).await;
     for address in ["sam@y.test", "lee@y.test", "*@y.test"] {
         lead(&stage, &fake, address, &eve).await;
@@ -275,7 +274,7 @@ async fn nobody_takes_the_mail_of_a_domain_that_is_here_already() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_comes_in_is_there_when_it_says_so() {
     let stage = Stage::new().await;
-    let sam = make(&stage, "sam", "box", json!({})).await;
+    let sam = make(&stage, "sam", "letterbox", json!({})).await;
     let leave = async |bytes: &[u8], doubt: Option<&str>| {
         let arrival = Arrival {
             doubt: doubt.map(str::to_owned),
@@ -303,9 +302,8 @@ async fn what_comes_in_is_there_when_it_says_so() {
     let no = leave(b"nonsense", None).await;
     assert!(matches!(no, Err(Error::BadInput { .. })), "{no:?}");
     let office = make(&stage, "o", "office", json!({ "name": "o.test" })).await;
-    let no = stage
-        .tree
-        .leave(&id(&office), to("a@o.test"), Arc::default());
+    let office = id(&office);
+    let no = stage.tree.leave(&office, to("a@o.test"), Arc::default());
     assert!(matches!(no.await, Err(Error::Unsupported { .. })));
     // Somebody without access sees nothing of it.
     let eve = stage.person("Eve").await;
@@ -322,7 +320,7 @@ async fn what_comes_in_is_there_when_it_says_so() {
 async fn a_stranger_cannot_fill_more_than_there_is_room_for() {
     let stage = Stage::new().await;
     let folder = stage.make("/", "small", "folder").await;
-    let new = json!({ "in": folder, "name": "sam", "kind": "box" });
+    let new = json!({ "in": folder, "name": "sam", "kind": "letterbox" });
     let made = stage.ok(&stage.dana, "create", new).await;
     let sam = made["entry"]["ref"].as_str().unwrap().to_owned();
     let quota = json!({ "ref": folder, "bytes": 3000 });
@@ -341,7 +339,7 @@ async fn a_stranger_cannot_fill_more_than_there_is_room_for() {
 async fn keys_and_passwords_are_lent_and_never_given_away() {
     let stage = Stage::new().await;
     let office = make(&stage, "o", "office", json!({ "name": "y.test" })).await;
-    let sam = make(&stage, "sam", "box", json!({})).await;
+    let sam = make(&stage, "sam", "letterbox", json!({})).await;
     assert_eq!(call(&stage, &office, "open", json!({})).await, 294);
     call(&stage, &office, "tell", json!({ "word": "a password" })).await;
     let ask = json!({ "ref": sam, "action": "try_it", "input": { "office": id(&office) } });

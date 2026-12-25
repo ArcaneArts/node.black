@@ -42,6 +42,19 @@ pub(super) struct Spf {
     pub output: SpfOutput,
     /// The domain says that they may send for it.
     pub pass: bool,
+    /// Somebody was asked. Not for a letter from this computer itself.
+    pub asked: bool,
+}
+
+impl Spf {
+    /// Nobody was asked.
+    pub fn nothing(domain: &str) -> Self {
+        Self {
+            output: SpfOutput::new(domain.to_owned()),
+            pass: false,
+            asked: false,
+        }
+    }
 }
 
 impl Checks {
@@ -71,11 +84,7 @@ impl Checks {
     /// Whether this address may send for the domain of the sender. Without a
     /// sender it is about the name of the server.
     pub(super) async fn spf(&self, ip: IpAddr, helo: &str, name: &str, from: &str) -> Spf {
-        let domain = domain_of(from).unwrap_or(helo).to_owned();
-        let nothing = || Spf {
-            output: SpfOutput::new(domain.clone()),
-            pass: false,
-        };
+        let nothing = || Spf::nothing(domain_of(from).unwrap_or(helo));
         let Some(auth) = &self.0 else {
             return nothing();
         };
@@ -84,6 +93,7 @@ impl Checks {
             Ok(output) => Spf {
                 pass: output.result() == SpfResult::Pass,
                 output,
+                asked: true,
             },
             Err(_) => nothing(),
         }
@@ -136,6 +146,7 @@ impl Checks {
         let shown = letter.from().to_owned();
         let header = AuthenticationResults::new(name);
         let header = match from {
+            _ if !spf.asked => header,
             "" => header.with_spf_ehlo_result(&spf.output, ip, helo),
             from => header.with_spf_mailfrom_result(&spf.output, ip, from, helo),
         };

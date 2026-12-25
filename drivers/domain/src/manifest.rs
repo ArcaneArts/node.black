@@ -168,7 +168,7 @@ fn actions() -> Vec<ActionDef> {
             .now(),
         ActionDef::new("mail_on", "Have mail here")
             .input(vec![text("host", "Name of the mail server")]),
-        ActionDef::new("mail_off", "Have no mail here any more"),
+        ActionDef::new("mail_off", "Have no mail here any more").needs(Level::Admin),
         ActionDef::new("mail_records", "Add the records mail needs").input(vec![
             field("only", "Only these", Holds::Many(Box::new(Holds::Text))),
             yes("replace", "Also where something else is there"),
@@ -264,7 +264,7 @@ pub(crate) fn manifest() -> Manifest {
                 Provides {
                     shape: "domains".into(),
                     record: "domain".into(),
-                    fields: ["name", "mail"].map(same).into(),
+                    fields: [same("name"), ("post".to_owned(), "mail".to_owned())].into(),
                 },
                 Provides {
                     shape: "addresses".into(),

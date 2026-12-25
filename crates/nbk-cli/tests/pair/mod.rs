@@ -52,7 +52,7 @@ impl World {
         let of = |kind: &str| -> Vec<Record> {
             let query = json!({ "ref": at, "query": { "kind": kind, "limit": 500 } });
             let found = from.ok("query", query);
-            serde_json::from_value(found["records"].clone()).unwrap()
+            serde_json::from_value(found["items"].clone()).unwrap()
         };
         let zone = Zone::of(
             &of("domain")[0],
@@ -72,7 +72,9 @@ impl Zones for World {
     fn find(&self, name: &Name) -> Option<Arc<Zone>> {
         self.asked.lock().unwrap().push(name.to_string());
         let zones = self.zones.lock().unwrap();
-        zones.iter().find(|zone| zone.name.zone_of(name)).cloned()
+        let its = zones.iter().find(|zone| zone.name.zone_of(name));
+        // Whatever is not there does not exist, as the ending of a name would say.
+        its.or(zones.first()).cloned()
     }
     async fn key(&self, _: &Zone) -> Option<Box<dyn Signs>> {
         None

@@ -55,7 +55,7 @@ fn settles(sam: &Sam, domain: &str, name: &str) {
 fn all(sam: &Sam, at: &str, kind: &str) -> Vec<Value> {
     let query = json!({ "ref": at, "query": { "kind": kind, "limit": 100 } });
     let found = sam.ok("query", query);
-    found["records"].as_array().unwrap().clone()
+    found["items"].as_array().unwrap().clone()
 }
 
 /// The message with this subject, once it is there.
@@ -131,13 +131,8 @@ fn two_servers_write_to_each_other() {
     settles(&lee, "b.test", "lee");
     world.learns(&sam, "/a.test");
     world.learns(&lee, "/b.test");
-    let health = |sam: &Sam, at: &str| sam.ok("get", json!({ "ref": at }))["health"].clone();
-    assert_eq!(
-        health(&sam, "/sam")["state"],
-        "fine",
-        "{}",
-        health(&sam, "/sam")
-    );
+    let status = sam.ok("get_status", json!({ "ref": "/sam" }));
+    assert_eq!(status["health"], "fine", "{status}");
 
     // There, with proof of who it is from, and encrypted on the way.
     sends(
@@ -163,7 +158,7 @@ fn two_servers_write_to_each_other() {
         assert!(text.contains(has), "{has} is not in\n{text}");
     }
     // Sam hears that one of the two does not exist, in the same conversation.
-    let told = gets(&sam, "/sam", "Not delivered: The mast");
+    let told = gets(&sam, "/sam", "Re: The mast");
     assert_eq!(told["fields"]["from"], "mailer-daemon@a.test");
     let text = raw(&sam, "/sam", &told);
     assert!(
@@ -185,13 +180,17 @@ fn two_servers_write_to_each_other() {
     lee.call("/lee", "choose", None, json!({ "undo": 0 }));
     let draft = draft["reply"]["id"].as_str().unwrap().to_owned();
     lee.call("/lee", "send_draft", Some(&draft), json!({}));
-    let back = gets(&sam, "/sam", "Re: The mast");
-    assert_eq!(back["fields"]["folders"], json!(["inbox"]));
+    let from_lee = || {
+        let all = all(&sam, "/sam", "message").into_iter();
+        let mut all = all.filter(|it| it["fields"]["from"] == "lee@b.test");
+        all.next()
+    };
+    until("the answer", || from_lee().is_some());
+    assert_eq!(from_lee().unwrap()["fields"]["folders"], json!(["inbox"]));
+    // One conversation: the letter, whom it did not reach, and the answer.
     let threads = all(&sam, "/sam", "thread");
-    let mast = threads
-        .iter()
-        .find(|t| t["fields"]["subject"] == "The mast");
-    assert_eq!(mast.unwrap()["fields"]["count"], 2, "{threads:#?}");
+    assert_eq!(threads.len(), 1, "{threads:#?}");
+    assert_eq!(threads[0]["fields"]["count"], 3);
 
     // Somebody who only says that they are Sam is not believed. The domain of Sam
     // says what to do with that.

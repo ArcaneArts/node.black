@@ -205,7 +205,9 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
         }
     }
-    for runner in &kind.runners {
+    // One for what arrives has nothing to do by itself.
+    let by_itself = |runner: &&RunnerDef| runner.when != When::Arrives;
+    for runner in kind.runners.iter().filter(by_itself) {
         for _ in 0..2 {
             let before = match runner.beside {
                 true => rig.in_folder().await.ok(),

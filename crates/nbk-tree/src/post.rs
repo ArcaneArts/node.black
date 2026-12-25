@@ -46,7 +46,7 @@ impl Inner {
         };
         let found = self.known("domains", "name", &domain.into())?;
         let has = found.first();
-        match has.filter(|it| it.fields.get("mail").is_some_and(|mail| !mail.is_null())) {
+        match has.filter(|it| it.fields.get("post").is_some_and(|post| !post.is_null())) {
             Some(it) => self.whose_in(&it.node, front, domain),
             None => Ok(Whose::Nobodys),
         }

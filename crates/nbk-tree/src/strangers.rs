@@ -1,5 +1,5 @@
 //! For doors at which nobody signs in, such as a name server that answers the
-//! whole world, and one that takes in mail.
+//! whole world, and one that takes in letters.
 //!
 //! Whoever comes to such a door has no account, so there is no access to check in
 //! here. The door decides what a stranger may hear, which is why it only gets the

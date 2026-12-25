@@ -815,8 +815,10 @@ async fn mail_that_is_elsewhere_stays_there_until_somebody_says_so() {
         .await
         .unwrap();
     assert_eq!(off(&rig), 3, "switched off and not removed");
-    assert_eq!(states(&rig).await[0], "mx there");
+    let ours = "@ MX 10 mail.example.test".to_owned();
+    assert!(lines(&rig).contains(&ours));
     rig.undo();
+    assert_eq!(off(&rig), 1);
     assert_eq!(states(&rig).await[0], "mx other");
 }
 

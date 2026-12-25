@@ -63,13 +63,16 @@ pub(crate) async fn answer(work: &mut Work<'_>, old: &Record, input: &Fields) ->
     draft.flag("quote", true);
     draft.set("changed", Some(work.cx.now));
     // From the address it was sent to. The door knows it, also for a hidden copy.
-    let came = Some(old.text(crate::arrive::CAME_TO).to_owned());
-    let came = came.filter(|to| own.contains(to) && !old.yes("mine"));
-    let from = came.as_ref();
-    let from = from.or_else(|| received.iter().find(|t| own.contains(&address::plain(t))));
+    let came = old.text(crate::arrive::CAME_TO).to_owned();
+    let mut to = [vec![came], received.clone()].concat().into_iter();
+    let from = to.find_map(|to| {
+        let plain = address::plain(&to);
+        let bare = crate::own::without_tag(&plain);
+        [plain, bare].into_iter().find(|one| own.contains(one))
+    });
     let from = match old.yes("mine") {
         true => Some(old.text("from").to_owned()),
-        false => from.map(|t| address::plain(t)),
+        false => from,
     };
     let from = from.filter(|f| own.contains(&f.to_lowercase()));
     let text = input

@@ -444,10 +444,7 @@ impl Talk<'_> {
         }
         let door = &self.shared.door;
         let helo = self.helo.clone().unwrap_or_default();
-        let nothing = || Spf {
-            output: mail_auth::SpfOutput::new(domain_of(from).unwrap_or(&helo).to_owned()),
-            pass: false,
-        };
+        let nothing = || Spf::nothing(domain_of(from).unwrap_or(&helo));
         let spf = self.spf.clone().unwrap_or_else(nothing);
         let verdict = door
             .checks

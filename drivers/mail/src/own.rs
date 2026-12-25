@@ -102,6 +102,18 @@ pub(crate) async fn addresses(cx: &Cx) -> Result<BTreeSet<String>> {
     Ok(out)
 }
 
+/// An address without what somebody put behind a plus, which is only for whoever
+/// reads it.
+pub(crate) fn without_tag(address: &str) -> String {
+    match address.rsplit_once('@') {
+        Some((front, domain)) => {
+            let front = front.split('+').next().unwrap_or_default();
+            format!("{front}@{domain}")
+        }
+        None => address.to_owned(),
+    }
+}
+
 /// Whether this inbox may write from an address, with the ones it has.
 pub(crate) async fn may_send(cx: &Cx, own: &BTreeSet<String>, address: &str) -> Result<bool> {
     let address = address.to_lowercase();
@@ -126,7 +138,7 @@ pub(crate) async fn domain(cx: &Cx, address: &str) -> Result<Option<Domain>> {
     let found = cx.known("domains", "name", name.as_str()).await?;
     // Of two, the one that was made first has it.
     let first = found.into_iter().next();
-    let mail = |known: &Known| known.fields.get("mail")?.as_object().cloned();
+    let mail = |known: &Known| known.fields.get("post")?.as_object().cloned();
     Ok(first.and_then(|known| {
         Some(Domain {
             mail: mail(&known)?,
@@ -277,6 +289,19 @@ pub(crate) async fn deliver(mail: &Mail, cx: &Cx, it: Record, daily: &mut Daily)
 
 type Said = Vec<(String, Sent)>;
 
+/// What a server said, without the number in front that is meant for programs:
+/// `5.1.1 No such person`.
+fn in_words(said: &str) -> String {
+    let (first, rest) = said.split_once(' ').unwrap_or((said, ""));
+    let mut parts = first.split('.');
+    let number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    let is_code = parts.clone().count() == 3 && parts.all(number);
+    match is_code && !rest.trim().is_empty() {
+        true => rest.trim().to_owned(),
+        false => said.to_owned(),
+    }
+}
+
 /// Writes down what became of some of them.
 fn note(it: &mut Record, said: Said) {
     let (mut left, mut no) = (left(it), refused(it));
@@ -289,9 +314,9 @@ fn note(it: &mut Record, said: Said) {
             }
             Sent::Never(because) => {
                 left.retain(|one| *one != who);
-                no.insert(who, because);
+                no.insert(who, in_words(&because));
             }
-            Sent::Later(because) => why = Some(because),
+            Sent::Later(because) => why = Some(in_words(&because)),
             Sent::Unknown => {}
         }
     }
@@ -398,6 +423,7 @@ async fn close(mail: &Mail, cx: &Cx, it: Record) -> Result<()> {
 /// Puts a letter in the inbox that says whom something did not reach, and why.
 /// This one never leaves the inbox, so nobody can be made to get it.
 async fn answer(mail: &Mail, work: &mut Work<'_>, it: &Record, no: &Refused) -> Result<()> {
+    // With the same subject, so that it is in the same conversation.
     let subject = send::shown(it).text("subject").to_owned();
     let people: Vec<_> = no
         .iter()
@@ -415,7 +441,10 @@ async fn answer(mail: &Mail, work: &mut Work<'_>, it: &Record, no: &Refused) -> 
             address: format!("mailer-daemon@{host}"),
         },
         to: vec![from.clone()],
-        subject: format!("Not delivered: {subject}"),
+        subject: match it.text("subject").get(..3) {
+            Some(start) if start.eq_ignore_ascii_case("re:") => it.text("subject").to_owned(),
+            _ => format!("Re: {}", it.text("subject")),
+        },
         at: work.cx.now / 1000 * 1000,
         mid: format!("{}@{host}", message::id("", &["answer", it.text("mid")])),
         refs: vec![it.text("mid").to_owned()],
@@ -672,4 +701,24 @@ async fn servers(cx: &Cx, domain: &str) -> Result<Vec<String>> {
     // A dot alone says that nobody takes any.
     let hosts = all.into_iter().map(|(_, host)| host);
     Ok(hosts.filter(|host| !host.is_empty()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbers_for_programs_are_left_out() {
+        for (said, is) in [
+            ("5.1.1 No such person", "No such person"),
+            ("4.7.1 Come again", "Come again"),
+            ("5.1.1", "5.1.1"),
+            ("No such person", "No such person"),
+            ("192.0.2.1 is blocked", "192.0.2.1 is blocked"),
+        ] {
+            assert_eq!(in_words(said), is);
+        }
+        assert_eq!(without_tag("sam+a+b@x.test"), "sam@x.test");
+        assert_eq!(without_tag("sam@x.test"), "sam@x.test");
+    }
 }

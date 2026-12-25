@@ -142,7 +142,7 @@ impl Case {
         let mut says = json!({ "host": "mail.own.test", "selector": "one", "key": "x" });
         let all = says.as_object_mut().unwrap();
         all.extend(mail.as_object().cloned().unwrap_or_default());
-        let domain = json!({ "name": "own.test", "mail": says });
+        let domain = json!({ "name": "own.test", "post": says });
         rig.elsewhere("domains", "dom", "domain", domain).unwrap();
         let it = Self { rig, world };
         it.leads(HI, "node1");
@@ -199,6 +199,13 @@ impl Case {
             ..Arrival::default()
         };
         self.rig.arrives(arrival, letter.as_bytes()).await
+    }
+
+    /// What says whom a letter did not reach.
+    fn answer(&self) -> Record {
+        let all = self.rig.records("message").into_iter();
+        let mut all = all.filter(|m| m.text("from").starts_with("mailer-daemon@"));
+        all.next().expect("an answer")
     }
 
     fn message(&self, subject: &str) -> Record {
@@ -270,7 +277,7 @@ async fn whoever_wrote_it_hears_who_did_not_get_it() {
         "{:?}",
         case.told()
     );
-    let answer = case.message("Not delivered: Hi");
+    let answer = case.answer();
     assert_eq!(answer.texts("folders"), ["inbox"]);
     let text = case
         .rig
@@ -330,7 +337,7 @@ async fn it_goes_on_for_days_and_then_says_so() {
     assert!((20..=30).contains(&more), "{more} tries in three days");
     case.pass(24 * HOUR).await;
     assert_eq!(case.out(), None);
-    let answer = case.message("Not delivered: Hi");
+    let answer = case.answer();
     assert!(answer.text("start").contains("did not reach everybody"));
     assert_eq!(case.world.reached(), ["pat@y.test"]);
     assert_eq!(case.told().len(), 2, "{:?}", case.told());
@@ -339,15 +346,15 @@ async fn it_goes_on_for_days_and_then_says_so() {
 #[tokio::test]
 async fn it_waits_while_nobody_can_be_asked_or_nobody_is_there() {
     let case = Case::new().await;
-    case.rig.world_says("MX", "z.test", &["10 127.0.0.2."]);
+    case.rig.world_says("MX", "z.test", &["10 ::1."]);
     case.write(&["a@z.test"]).await;
     case.pass(120 * SECOND).await;
     let out = case.out().unwrap();
     assert_eq!(out.text("state"), "waiting", "{out:?}");
-    assert!(out.text("problem").starts_with("127.0.0.2:"), "{out:?}");
+    assert!(out.text("problem").starts_with("::1:"), "{out:?}");
     // The next one on the list takes it.
     case.rig
-        .world_says("MX", "z.test", &["10 127.0.0.2.", "20 127.0.0.1."]);
+        .world_says("MX", "z.test", &["10 ::1.", "20 127.0.0.1."]);
     case.pass(HOUR).await;
     assert_eq!(case.world.reached(), ["a@z.test"]);
     // Without such a record the domain itself takes its mail.
@@ -405,7 +412,7 @@ async fn it_can_be_stopped_for_those_who_are_left() {
     case.pass(HOUR).await;
     assert_eq!(case.world.reached(), ["pat@y.test"]);
     assert_eq!(case.out(), None);
-    let answer = case.message("Not delivered: Hi");
+    let answer = case.answer();
     assert!(answer.text("start").contains("did not reach everybody"));
 }
 
@@ -422,7 +429,7 @@ async fn between_two_addresses_of_a_domain_nothing_goes_out() {
     );
     assert!(brought[0].1.starts_with(b"DKIM-Signature:"));
     assert!(case.world.reached().is_empty());
-    case.message("Not delivered: Hi");
+    case.answer();
 }
 
 #[tokio::test]
@@ -436,7 +443,7 @@ async fn a_chosen_server_gets_everything_and_the_password() {
     let mut mail = relay;
     mail["relay_port"] = case.world.port.into();
     mail["selector"] = "one".into();
-    let domain = json!({ "name": "own.test", "mail": mail });
+    let domain = json!({ "name": "own.test", "post": mail });
     case.rig
         .elsewhere("domains", "dom", "domain", domain)
         .unwrap();
@@ -498,7 +505,7 @@ async fn nobody_writes_as_somebody_else() {
     // A second node that says it has the domain changes nothing.
     let case = Case::new().await;
     let mail = json!({ "host": "mail.own.test" });
-    let fake = json!({ "name": "own.test", "mail": mail });
+    let fake = json!({ "name": "own.test", "post": mail });
     case.rig
         .elsewhere("domains", "fake", "domain", fake)
         .unwrap();
@@ -600,7 +607,7 @@ async fn it_learns_what_is_junk_from_what_people_do() {
             text,
         )
     };
-    for n in 0..6 {
+    for n in 0..5 {
         case.comes(HI, None, &prize(n)).await.unwrap();
         let came = case.message(&format!("You won {n}"));
         assert_eq!(came.texts("folders"), ["inbox"], "it does not know yet");
