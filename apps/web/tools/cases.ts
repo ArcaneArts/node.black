@@ -248,6 +248,11 @@ export const CASES: readonly Case[] = [
     await page.getByRole('menuitem', { name: 'Sort downward' }).click();
     await page.getByText('for everybody.').waitFor();
   } },
+  { id: 'table-calendar', to: `${TABLE}?view=month`, then: async (page) => { await page.locator('.tb-chip').first().waitFor(); } },
+  { id: 'table-timeline', to: `${TABLE}?view=time`, then: async (page) => { await page.locator('.tb-bar-of').first().waitFor(); } },
+  { id: 'table-gallery', to: `${TABLE}?view=gallery` },
+  { id: 'table-form', to: `${TABLE}?view=ask`, then: async (page) => { await page.getByRole('button', { name: 'Send' }).waitFor(); } },
+  { id: 'table-list', to: `${TABLE}?view=list`, then: async (page) => { await page.locator('.tb-line-of').first().waitFor(); } },
   { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
   { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },

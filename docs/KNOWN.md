@@ -283,11 +283,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
-- The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
+- A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
 - A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
 - A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.
