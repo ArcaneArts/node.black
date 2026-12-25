@@ -415,6 +415,12 @@ fn kinds(all: &[Manifest]) -> Value {
         if !kind.input.is_empty() {
             out["input"] = fields(&kind.input, true);
         }
+        // Some kinds are written and not filled in, such as a small app. How is
+        // in an action, and nobody would look for it before there is one.
+        if kind.actions.iter().any(|action| action.id == "guide") {
+            let how = "Make an empty one, and node_call its action guide before you write it.";
+            out["first"] = how.into();
+        }
         out
     });
     all.collect()

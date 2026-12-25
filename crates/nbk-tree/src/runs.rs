@@ -4,6 +4,7 @@
 use crate::acting::{From, record_of};
 use crate::calls::Over;
 use crate::drivers::{Known, Work};
+use crate::errands::Stood;
 use crate::host::Eyes;
 use crate::own::QUEUE;
 use crate::people::Me;
@@ -153,9 +154,15 @@ pub(crate) struct Run {
     end: Option<watch::Sender<bool>>,
     /// It depends on everything in the node.
     whole: bool,
+    /// Who stood behind the node when it began, by which time that was.
+    stood: Option<Stood>,
 }
 
 impl Run {
+    pub fn stood(&self) -> Option<Stood> {
+        self.stood
+    }
+
     fn has_to_end(&self) -> bool {
         self.end.as_ref().is_some_and(|end| *end.borrow())
     }
@@ -459,6 +466,17 @@ impl Inner {
         }
     }
 
+    /// What should run now, and is at it already. Not what runs all the time.
+    fn at_it(&self) -> Vec<Whose> {
+        let chores = hold(&self.runs.chores);
+        let always = |slot: &Whose| {
+            let chore = chores.get(&(slot.0.clone(), slot.1.clone()));
+            chore.is_some_and(|chore| chore.when == Often::Always)
+        };
+        let running = hold(&self.runs.running).clone();
+        running.into_iter().filter(|slot| !always(slot)).collect()
+    }
+
     /// Everything that should run now.
     fn due_now(&self) -> Result<Vec<Job>> {
         let _one = hold(&self.runs.looking);
@@ -712,10 +730,12 @@ impl Inner {
         };
         let by = By {
             user: job.user.clone(),
-            through: match job.user {
-                Some(_) => job.through.clone(),
-                None => Some(format!("{RUNNER}{}", job.runner)),
+            through: match (&job.user, &me) {
+                (Some(_), Some(me)) => me.by(None).through,
+                (Some(_), None) => job.through.clone(),
+                (None, _) => Some(format!("{RUNNER}{}", job.runner)),
             },
+            way: me.as_ref().and_then(Me::way),
             at: (self.clock)(),
             ..By::default()
         };
@@ -734,6 +754,11 @@ impl Inner {
             seen: Mutex::default(),
             end: beside.then(|| watch::Sender::new(false)),
             whole: def.is_some_and(|def| def.whole),
+            // Before it reads anything.
+            stood: match known.kind.acts_by.is_empty() {
+                true => None,
+                false => self.stood(&id)?,
+            },
             node: nbk_driver::Node {
                 id: entry.id.clone(),
                 kind: entry.kind.clone(),
@@ -876,7 +901,7 @@ impl Inner {
         let by = By {
             // If the program dies right after this, the run is repeated and
             // changes nothing.
-            request: number.map(|number| format!("wake-{number}")),
+            request: number.map(|number| crate::errands::woken(&run.by, number)),
             ..run.by.clone()
         };
         let nobody = run.by.user.is_none();
@@ -991,6 +1016,15 @@ impl Tree {
     pub async fn tend_once(&self) -> Result<()> {
         self.0.runs.stop.send_replace(false);
         self.wait(|tree, _| tree.find_chores()).await?;
+        // From another time, when somebody did not wait for the end.
+        let before = self.0.at_it();
+        let end = tokio::time::Instant::now() + Duration::from_secs(30);
+        let at_it = |slot: &Whose| hold(&self.0.runs.running).contains(slot);
+        for slot in &before {
+            while at_it(slot) && tokio::time::Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         let mut jobs = tokio::task::JoinSet::new();
         for job in self.wait(|tree, _| tree.due_now()).await? {
             let tree = self.0.clone();

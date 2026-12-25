@@ -93,6 +93,17 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
 - A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
 - On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+## Automations
+
+- An address that can be called from outside does not start one yet.
+- A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
+- On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
+- A run that waits until a time from a closed place shows that time to everybody who can open the automation.
+- A step on something new that turns out to be a link fails, because it follows only links that it was given.
+- Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
+- A mail of more than 5 MB arrives without its list of files at first, so a condition about files does not hold for it.
+- A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
+- Whoever sees that it did something sees its name, also if they cannot open it.
 
 ## The demo
 
@@ -439,6 +450,16 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Answers do not become rows of a table, tasks or events yet.
 - The pages of one form cannot be split into steps.
 - Dragging questions with a finger was only tried in Chromium, and not on a real phone.
+## Small apps
+
+- History says who pressed the button, and not that it was in an app.
+- Trying an app does not say which rules of a table would run.
+- Two people can book the same thing at the same moment, because no action takes a condition.
+- What somebody agreed to is kept on that device. On another one they are asked again.
+- An app opens only with a connection, because the frame it runs in cannot be kept by the browser.
+- An app cannot show pictures, write files or web addresses, or have guests in an event. An address that the person typed themselves is refused too.
+- In the desktop and phone apps the frame is compiled, and nobody has opened a small app in one. Tauri says that on Linux and Android it cannot tell a frame from the page around it. So there the worker is what keeps an app from the system, and `drivers/applet/web/tools/check.ts` has to run on a device before anybody relies on it.
+- Two small apps in the demo were made before the guide had a button in the row, so moving a hull takes two presses.
 
 ## Sync
 

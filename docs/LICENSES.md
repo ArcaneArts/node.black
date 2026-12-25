@@ -42,6 +42,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [qrcodegen](https://github.com/nayuki/QR-Code-generator) | MIT | Pictures that a phone reads with its camera, for signing in |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
+| [rquickjs](https://github.com/DelSkayn/rquickjs), with [QuickJS-ng](https://github.com/quickjs-ng/quickjs) inside | MIT | Trying a small app on the server, in the process that can open nothing |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
@@ -78,6 +79,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 
 | Library | License | For |
 | --- | --- | --- |
+| [acorn](https://github.com/acornjs/acorn), [acorn-jsx](https://github.com/acornjs/acorn-jsx) | MIT | Reading the file of a small app |
 | [docx-editor](https://github.com/eigenpal/docx-editor) by EigenPal: `core`, `fonts` and `i18n`, and nothing else from there. `pro`, `editor-api`, `docx-to-pdf` and `telemetry` need a paid license and must not come in, not even as something optional. | Apache-2.0 | Word files on their pages. It loads when one is opened, in a frame. |
 | What it brings: `prosemirror-*`, `orderedmap`, `fast-xml-parser` and its small parts, `bidi-js`, `utif2`, `pako`, `harfbuzzjs` with [HarfBuzz](https://harfbuzz.github.io) inside, `emf-converter` | MIT. `pako` also Zlib, `emf-converter` Apache-2.0 | Editing, right-to-left text, old pictures and the shapes of letters |
 | Fonts from its package: Carlito, Liberation, Selawik, Noto Sans Arabic, Math and Symbols 2, and Caladea. TeX Gyre is left out. | OFL-1.1, Caladea Apache-2.0 | As wide as the fonts of Word, so that lines and pages break where they do there. Their licenses go along, in `assets/word-frame/licenses`. |
@@ -87,6 +89,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
 | [pdfjs-dist](https://github.com/mozilla/pdf.js) | Apache-2.0. Inside it OpenJPEG (BSD-2), JBIG2 of PDFium (BSD-3), qcms (MIT) and Adobe's tables of letters (BSD-3) | The pages of a PDF on phones |
+| [react-reconciler](https://github.com/facebook/react/tree/main/packages/react-reconciler), `scheduler` | MIT | React without a page, for small apps |
 
 ## Only while building or testing
 

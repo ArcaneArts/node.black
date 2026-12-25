@@ -547,11 +547,11 @@ impl Inner {
 
     /// What somebody opened. Whoever only manages users sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
-    /// The same goes for an AI that was only given some folders.
+    /// The same goes for an AI that was only given some folders, and for whoever runs
+    /// an avatar: others may have given it something that is closed to them.
     pub fn opened_by(&self, me: &Me, ask: &op::OpenedBy) -> Result<Page<Opened>> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
         let themselves = me.id() == &person.id && !me.is_small();
-        let full = themselves || self.rights(me, &person.id)? == Rights::Full;
         let query = nbk_store::Ask {
             user: Some(person.id.to_string()),
             through: ask.through.clone(),
@@ -560,7 +560,7 @@ impl Inner {
             limit: 500,
             ..Default::default()
         };
-        self.openings(me, query, limit(ask.limit), full)
+        self.openings(me, query, limit(ask.limit), themselves)
     }
 
     fn openings(

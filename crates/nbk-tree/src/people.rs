@@ -147,6 +147,9 @@ pub(crate) struct Me {
     pub also: Vec<Me>,
     /// How many such nodes are behind this one.
     pub rounds: u32,
+    /// The links such a node may follow. `None` for everybody else, who may follow
+    /// any.
+    pub links: Option<Vec<NodeId>>,
     pub now: Time,
     /// Every folder with something in it that they cannot open, once somebody
     /// asked.
@@ -172,6 +175,7 @@ impl Me {
             really: None,
             also: vec![],
             rounds: 0,
+            links: None,
             now,
             hidden: OnceLock::new(),
         }
@@ -205,6 +209,18 @@ impl Me {
 
     /// What they may do somewhere, with the limits of their connection.
     pub fn level(&self, place: &Place) -> Option<Level> {
+        let level = self.could(place);
+        match self.looking {
+            // Refused before a driver is asked. What it does in a folder, or
+            // outside, could not be stopped any more when it comes to saving.
+            true => level.min(Some(Level::Read)),
+            false => level,
+        }
+    }
+
+    /// The same, also while a driver only looks around for them. To say what they
+    /// could do there themselves.
+    pub fn could(&self, place: &Place) -> Option<Level> {
         // Not what the one who made it may do, who is Admin in more places.
         if self.is_link() {
             let to = self.link().filter(|to| place.is_open_from(to));
@@ -212,7 +228,7 @@ impl Me {
         }
         let level = place.reach(self.id()).here.level(self.now);
         let level = self.capped(level, place.up().map(|p| &p.id));
-        self.least(level, |other| other.level(place))
+        self.least(level, |other| other.could(place))
     }
 
     /// What they would have at something if it was in another folder, such as the
@@ -236,12 +252,6 @@ impl Me {
         level: Option<Level>,
         way: impl IntoIterator<Item = &'a NodeId>,
     ) -> Option<Level> {
-        let level = match self.looking {
-            // Refused before a driver is asked. What it does in a folder, or
-            // outside, could not be stopped any more when it comes to saving.
-            true => level.min(Some(Level::Read)),
-            false => level,
-        };
         let Some(connection) = &self.connection else {
             return level;
         };
@@ -325,6 +335,7 @@ impl Me {
             really: self.really.as_ref().map(NodeId::to_string),
             at: self.now,
             request: request.map(|id| self.request(id)),
+            way: self.way(),
         }
     }
 
@@ -475,7 +486,16 @@ impl Inner {
     /// before this returns, even if it failed: after an error from the disk nobody
     /// knows whether it was saved.
     pub fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<nbk_store::Saved>> {
+        let mut ended = Vec::new();
+        for edit in &edits {
+            if matches!(edit.to, To::Trashed(true)) {
+                ended.extend(self.end_in(&stored::id(&edit.node)?)?);
+            }
+        }
         let saved = self.storage.edit_all(edits);
+        if saved.is_err() {
+            self.not_ended(ended)?;
+        }
         self.places.forget();
         let saved = saved.map_err(|e| self.wrong(e))?;
         self.tell();
@@ -579,6 +599,7 @@ impl Inner {
             really: None,
             also: vec![],
             rounds: 0,
+            links: None,
             now,
             hidden: OnceLock::new(),
         })

@@ -356,6 +356,30 @@ pub(crate) async fn run(
     done
 }
 
+/// The locked frame for small apps. It comes with this app and not from the server, and from this
+/// address and not from that of the page, because Tauri gives every page the policy of the app.
+const FRAME: &str = "/frames/applet.html";
+/// The same as `LOCKED` in `crates/nbk-server/src/web.rs`, apart from who may show it: here the page
+/// around it has another address.
+const LOCKED: &str = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; \
+    worker-src blob:; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; \
+    frame-ancestors tauri: http://tauri.localhost https://tauri.localhost";
+
+fn frame(app: &AppHandle) -> Option<Response<Vec<u8>>> {
+    let page = app.asset_resolver().get(FRAME[1..].to_owned())?;
+    let mut out = Response::new(page.bytes);
+    for (name, value) in [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CONTENT_SECURITY_POLICY, LOCKED),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ] {
+        let value = tauri::http::HeaderValue::from_static(value);
+        out.headers_mut().insert(name, value);
+    }
+    Some(out)
+}
+
 /// Contents for the page, at `nbk://localhost/read?ref=…`: pictures, films, downloads.
 pub(crate) async fn contents(app: AppHandle, request: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let plain = |status: u16| {
@@ -363,6 +387,9 @@ pub(crate) async fn contents(app: AppHandle, request: Request<Vec<u8>>) -> Respo
         *out.status_mut() = status.try_into().unwrap_or_default();
         out
     };
+    if request.uri().path() == FRAME {
+        return frame(&app).unwrap_or_else(|| plain(404));
+    }
     let line = app.state::<Line>();
     let Ok(server) = line.server().await else {
         return plain(401);

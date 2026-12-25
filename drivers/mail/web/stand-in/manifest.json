@@ -3391,6 +3391,11 @@
           "reaches": false
         },
         {
+          "id": "held",
+          "text": "{by} wrote {subject} to {to}. It waits until somebody sends it",
+          "reaches": false
+        },
+        {
           "id": "failed",
           "text": "{subject} did not go out: {problem}",
           "reaches": false

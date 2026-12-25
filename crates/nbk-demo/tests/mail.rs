@@ -19,6 +19,7 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
     Tree::open(Setup {
         storage,
         drivers: vec![
+            Arc::new(nbk_automation::Automations),
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
             Arc::new(nbk_domain::Domains::default()),

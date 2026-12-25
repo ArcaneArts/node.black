@@ -1,0 +1,126 @@
+export const uses = {
+  rows: { at: '/booking/test rows', may: 'write' },
+  hulls: { at: '/workshop/hulls' },
+};
+
+const HALF_HOUR = 30 * 60 * 1000;
+
+// For finding "Hull 7" in "Hull 7. Has rowed before.", and not "Hull 1" in "Hull 10".
+const words = (text) => ' ' + (text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+
+export default function App() {
+  const [at, setAt] = useState(today());
+  const [booking, setBooking] = useState(false);
+  const midnight = new Date(at + 'T00:00').getTime();
+
+  const shown = useEvents('rows', { from: at, to: at });
+  // Which boat it is stands in the notes, and those are only in the records.
+  const kept = useRecords('rows', 'event', {
+    only: [{ any: [{ field: 'last', is: 'at_least', value: midnight }, { field: 'repeats', is: 'there' }] }],
+    sort: [{ field: 'first' }],
+    limit: 500,
+  });
+  const hulls = useRows('hulls', { sort: ['number'] });
+
+  const loading = shown.loading || kept.loading || hulls.loading;
+  const error = shown.error || kept.error || hulls.error;
+
+  const notesOf = (id) => kept.records.find((one) => one.id === id)?.notes;
+  const boatOf = (id) => hulls.rows.find((hull) => words(notesOf(id)).includes(words(hull.title)))?.id;
+
+  // What repeats and names no boat says when the jetty is open. Everything else is somebody in a boat.
+  const events = shown.events.filter((one) => one.status !== 'cancelled');
+  const timed = events.filter((one) => typeof one.start === 'number');
+  const opening = timed.find((one) => one.repeats && !boatOf(one.id));
+  const out = timed.filter((one) => !one.repeats || boatOf(one.id));
+  const wholeDay = events.filter((one) => typeof one.start !== 'number');
+  const next = kept.records.find((one) => !one.repeats && one.status !== 'cancelled' && one.first >= midnight + 24 * 60 * 60 * 1000);
+
+  const onDay = /\d/.test(day(at)) ? 'on ' + day(at) : day(at).toLowerCase();
+  const ready = hulls.rows.filter((hull) => hull.status === 'Ready');
+  const takenBy = (boat, start) => out.find((one) => boatOf(one.id) === boat && one.start < start + HALF_HOUR && one.end > start);
+
+  const slots = [];
+  const from = opening ? opening.start : midnight + 16 * HALF_HOUR;
+  const to = opening ? opening.end : midnight + 40 * HALF_HOUR;
+  for (let start = from; start + HALF_HOUR <= to; start += HALF_HOUR) {
+    if (start + HALF_HOUR > Date.now() && ready.some((hull) => !takenBy(hull.id, start))) slots.push(start);
+  }
+  const cannot = loading ? 'Still loading'
+    : at < today() ? 'This day is over'
+    : ready.length === 0 ? 'No boat is ready'
+    : slots.length === 0 ? 'No time is left on this day'
+    : undefined;
+
+  const book = async ({ name, start, boat, note }) => {
+    const when = Number(start);
+    const taken = takenBy(boat, when);
+    const hull = ready.find((one) => one.id === boat);
+    if (taken) return { boat: hull.title + ' is out with ' + taken.title + ' at that time' };
+    await act('rows', 'add', {
+      title: name.trim(),
+      start: new Date(when).toISOString(),
+      end: 'PT30M',
+      zone: (opening || kept.records.find((one) => one.zone))?.zone,
+      notes: hull.title + (note ? '. ' + note.trim() : ''),
+    });
+    setBooking(false);
+    say('Booked: ' + name.trim() + ', ' + clock(when));
+  };
+
+  if (error) return <Strip tone="trouble">{error}</Strip>;
+  return (
+    <>
+      <Headline>
+        {loading ? day(at) : out.length === 0 ? 'Nobody is out ' + onDay : <><Strong>{out.length}</Strong> {out.length === 1 ? 'row' : 'rows'} {onDay}</>}
+      </Headline>
+      <PickDay label="Day" value={at} onPick={setAt} />
+      <ActRow>
+        <Act label="Book" icon="plus" main does={() => setBooking(true)} not={cannot} />
+        {at !== today() && <Act label="Today" does={() => setAt(today())} />}
+        {!loading && next && <Act label={'Next: ' + day(next.first)} icon="calendar" does={() => setAt(dayOf(next.first))} />}
+      </ActRow>
+      {wholeDay.map((one) => <Strip key={one.id} tone="attention">{one.title}</Strip>)}
+      <Section title="Out on the water">
+        {loading ? <Loading /> : out.length === 0 ? <Nothing title="No rows on this day" /> : (
+          <List
+            label="Rows"
+            rows={out.map((one) => ({
+              id: one.id + (one.key || ''),
+              name: one.title,
+              note: notesOf(one.id) || 'No boat written down',
+              end: clock(one.start) + ' to ' + clock(one.end),
+              icon: 'sailboat',
+            }))}
+          />
+        )}
+        {!loading && (
+          <Text quiet small>
+            {opening ? 'Open ' + clock(opening.start) + ' to ' + clock(opening.end) + (opening.place ? ', ' + opening.place : '') : 'There are no opening hours in the calendar for this day.'}
+          </Text>
+        )}
+      </Section>
+      {booking && (
+        <Dialog title={'Book a test row ' + onDay} onClose={() => setBooking(false)}>
+          <Form
+            fields={[
+              { id: 'name', name: 'Name', holds: 'text', required: true },
+              { id: 'start', name: 'Time', holds: 'choice', required: true, options: slots.map((start) => ({ id: String(start), name: clock(start) })) },
+              { id: 'boat', name: 'Boat', holds: 'choice', required: true, options: ready.map((hull) => ({ id: hull.id, name: hull.title + (hull.goes_to ? ' (' + hull.goes_to + ')' : '') })) },
+              { id: 'note', name: 'Note', holds: 'text', long: true },
+            ]}
+            start={{ start: String(slots[0]) }}
+            does="Book"
+            onSave={book}
+            onCancel={() => setBooking(false)}
+          />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+function dayOf(time) {
+  const date = new Date(time);
+  return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+}

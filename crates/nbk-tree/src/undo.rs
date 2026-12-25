@@ -949,11 +949,8 @@ impl Inner {
             to,
             tell: vec![],
         };
-        let saved = self.storage.edit(edit);
-        self.places.forget();
-        let saved = saved.map_err(|e| self.wrong(e))?;
-        self.tell();
-        Ok(Ok(saved.change))
+        let saved = self.edit_all(vec![edit])?.pop();
+        Ok(Ok(saved.and_then(|saved| saved.change)))
     }
 }
 

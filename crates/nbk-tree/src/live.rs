@@ -262,7 +262,7 @@ impl Inner {
             }
         } else if watched(&place)
             && parent.is_some()
-            && place.trashed.is_none()
+            && place.in_trash().is_none()
             && matches!(what, What::Made | What::Place)
         {
             // They see that it is there, and nothing else about it.
@@ -295,7 +295,10 @@ impl Inner {
     fn may_open(&self, me: &Me, changed: &Changed, place: &Place) -> Result<bool> {
         let was = |field: &str| changed.was.get(field).and_then(Value::as_str);
         let near = || {
+            // Something closed is only there for them in a folder that is not in the
+            // trash.
             let above = place.above.as_ref();
+            let above = above.filter(|above| above.in_trash().is_none());
             me.sees(place) || above.is_some_and(|above| me.sees(above))
         };
         let left = || {
@@ -308,7 +311,9 @@ impl Inner {
         };
         Ok(match &*changed.what {
             "place" => place.holds_nodes && (near() || left()?),
-            "limited" => near(),
+            // What is in the trash is there only for whoever can put it back, and not
+            // for everybody who can open the folder it is in.
+            "limited" => me.sees(place) || place.in_trash().is_none() && near(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
             // Something that is over already makes no difference.

@@ -157,6 +157,7 @@ fn mail(id: &str, rounds: u32) -> Happening {
         at: 0,
         node: "node:mail".into(),
         kind: "list".into(),
+        places: vec!["node:mail".into()],
         what: Done::Added {
             record: Record::new("thing", id).with("title", "Boat leaks"),
         },

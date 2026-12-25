@@ -37,7 +37,7 @@ impl Inner {
             name: stored.name.clone(),
             kind: stored.kind.clone(),
             holds_nodes: place.holds_nodes,
-            level,
+            level: me.could(place),
             above: vec![],
             rev: None,
             inside: None,
@@ -199,7 +199,7 @@ impl Inner {
             name,
             kind,
             holds_nodes,
-            level: at.level,
+            level: me.could(&at.place),
             above,
             rev: None,
             inside: None,
@@ -293,28 +293,34 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        let mut after = ask.after.clone();
-        let mut items: Vec<Entry> = Vec::new();
+        // What is in the trash is there only for whoever can put it back. In a folder
+        // that is not, whoever opens it sees that there is something else, and closed.
+        // Somebody who only has a link does not. A page with a gap in it would say so
+        // too, so it is filled up.
+        let thrown = at.place.in_trash().is_some();
+        let (mut items, mut after) = (Vec::new(), ask.after.clone());
         loop {
-            let left = limit - items.len();
             let found = self
                 .storage
-                .children(at.place.id.as_str(), after.as_deref(), left);
+                .children(at.place.id.as_str(), after.as_deref(), limit);
             let found = found.map_err(|e| self.wrong(e))?;
-            let last = found.last().filter(|_| found.len() == left);
-            after = last.map(|last| last.name.clone());
             for stored in &found {
-                let entry = self.entry(me, &*self.place_of(stored)?, stored);
-                // Others see that something is there and closed. Somebody who only
-                // has a link does not. A page with a gap in it would say so too, so
-                // it is filled up.
-                if entry.level.is_some() || !me.is_link() {
-                    items.push(entry);
+                let place = self.place_of(stored)?;
+                let entry = self.entry(me, &place, stored);
+                let closed = me.is_link() && entry.level.is_none();
+                if closed || thrown && !me.sees(&place) {
+                    continue;
+                }
+                items.push(entry);
+                if items.len() == limit {
+                    let next = Some(stored.name.clone());
+                    return Ok(Page { items, next });
                 }
             }
-            if after.is_none() || items.len() == limit {
-                return Ok(Page { items, next: after });
+            if found.len() < limit {
+                return Ok(Page { items, next: None });
             }
+            after = found.last().map(|last| last.name.clone());
         }
     }
 

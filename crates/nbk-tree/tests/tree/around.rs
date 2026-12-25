@@ -105,6 +105,9 @@ async fn it_sees_what_the_person_can_open_and_no_more() {
     assert_eq!(seen["items"][0]["fields"]["title"], "a boat");
     let seen = ask(&stage, &sam, &window, "see", "query", things(&closed)).await;
     assert_eq!(seen, "closed");
+    // It changes nothing, and still says what Sam could do there.
+    let seen = ask(&stage, &sam, &window, "see", "get", json!({ "ref": open })).await;
+    assert_eq!(seen["level"], "write");
     let seen = ask(
         &stage,
         &stage.dana,

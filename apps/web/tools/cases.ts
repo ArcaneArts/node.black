@@ -26,6 +26,8 @@ const openBar = (text: string): Case['then'] => async (page) => {
   await page.waitForTimeout(400);
 };
 
+const AUTOMATION = '/at/projects/boathouse/letters%20to%20tasks';
+const written: NonNullable<Case['then']> = async (page) => { await page.getByText('Write down a task').first().waitFor(); };
 const TABLE = '/at/projects/boathouse/launch%20tasks';
 const FORM = '/at/projects/boathouse/harbor%20day';
 const ready: Case['then'] & {} = async (page) => { await page.locator('.tb-row').first().waitFor(); };
@@ -280,6 +282,12 @@ export const CASES: readonly Case[] = [
     await page.getByRole('button', { name: 'Add the 5 missing records' }).waitFor();
   } },
   { id: 'domain-new', to: '/at/projects', then: async (page) => { await page.getByRole('button', { name: 'Add', exact: true }).click(); await page.getByRole('menuitem', { name: 'Domain' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'automation', to: AUTOMATION, then: written },
+  { id: 'automation-run', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: /^Did not work/ }).click(); await page.waitForTimeout(300); } },
+  { id: 'automation-start', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'What starts it' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'automation-step', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'More for Write down a task' }).click(); await page.getByRole('menuitem', { name: 'Change' }).click(); await page.getByRole('dialog').waitFor(); } },
+  { id: 'automation-try', to: AUTOMATION, then: async (page, phone) => { await written(page, phone); await page.getByRole('button', { name: 'Try it' }).click(); await page.getByText('Two books are due').click(); await page.getByText('This is what would happen').waitFor(); } },
+  { id: 'automation-empty', to: `${AUTOMATION.replace('letters%20to%20tasks', 'new%20automation')}` },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
   { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },

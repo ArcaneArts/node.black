@@ -4,6 +4,8 @@
 //! below with the kind of node it needs. While no driver brings that kind, the
 //! part is left out, and nothing else notices.
 
+mod applets;
+mod automation;
 mod calendar;
 mod chat;
 mod comments;
@@ -38,7 +40,7 @@ pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [Part; 11] = [
+    let parts: &[Part] = &[
         ("file", files::write),
         ("file", formats::write),
         ("channel", chat::write),
@@ -47,12 +49,14 @@ pub fn write(script: &mut Script) {
         ("table", tables::write),
         ("form", forms::write),
         ("domain", domain::write),
+        ("applet", applets::write),
+        ("automation", automation::write),
         ("file", comments::write),
         // Last, because it is about what the others made.
         ("file", traces::write),
         ("file", notices::write),
     ];
-    for (kind, write) in parts {
+    for &(kind, write) in parts {
         if script.has(kind) {
             write(script);
         }

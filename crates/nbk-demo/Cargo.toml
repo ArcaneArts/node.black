@@ -25,6 +25,8 @@ thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "rt"] }
 
 [dev-dependencies]
+nbk-applet = { path = "../../drivers/applet" }
+nbk-automation = { path = "../../drivers/automation" }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-domain = { path = "../../drivers/domain" }

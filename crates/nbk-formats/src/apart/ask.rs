@@ -5,7 +5,7 @@ use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
     Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
-    notebook, office, packed, pdf, photo, rtf, table, text, vcf,
+    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -153,6 +153,10 @@ questions! {
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`rtf::read`].
     rtf() -> doc::Document { |file, limits| rtf::read(&file.bytes(limits.input)?) }
+    /// See [`script::run`].
+    script(kit: usize) -> String {
+        |file, limits| script::run(&file.bytes(limits.input)?, kit, limits.memory / 2)
+    }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
     /// See [`office::read`].
