@@ -257,8 +257,14 @@ impl Driver for Lists {
             FieldDef::new("about", "About", Holds::Node),
             FieldDef::new("file", "File", Holds::Blob),
             FieldDef::new("double", "Double", Holds::Number).worked_out(),
+            FieldDef::new("touched", "Touched", Holds::Number).keeps_count(),
         ];
-        let input = thing.iter().filter(|f| !f.worked_out).cloned().collect();
+        let typed = |f: &&FieldDef| !f.worked_out && !f.keeps_count;
+        let input: Vec<_> = thing.iter().filter(typed).cloned().collect();
+        let some = input
+            .iter()
+            .map(|f| FieldDef::new(&f.id, &f.name, f.holds.clone()));
+        let some = some.collect();
         let vote = vec![
             FieldDef::new("by", "By", Holds::User).required(),
             FieldDef::new("yes", "Yes", Holds::Bool),
@@ -278,6 +284,7 @@ impl Driver for Lists {
             actions: vec![
                 ActionDef::new("add", "Add").input(input),
                 ActionDef::new("count", "Count").on("thing"),
+                ActionDef::new("set", "Set").on("thing").input(some),
                 ActionDef::new("read_to", "Read up to")
                     .needs(Level::Read)
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
@@ -393,6 +400,15 @@ impl Driver for Lists {
                 let now = thing.number("count").unwrap_or_default();
                 tokio::time::sleep(Duration::from_millis(2)).await;
                 let patch = Record::new("thing", thing.id.clone()).with("count", now + 1);
+                Ok(Outcome::default().say("added", &thing).patch(patch))
+            }
+            // Says each time that it was here, like a driver that writes when
+            // something was last changed.
+            "set" => {
+                let thing = call.on.clone().unwrap();
+                let mut patch = Record::new("thing", thing.id.clone());
+                patch.fields = input;
+                let patch = patch.with("touched", CALLS.load(Ordering::SeqCst));
                 Ok(Outcome::default().say("added", &thing).patch(patch))
             }
             "today" => Ok(Outcome::default().reply(json!(today(cx)))),
