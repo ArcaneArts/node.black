@@ -218,7 +218,9 @@ impl World {
             };
             let give = json!({ "ref": pulse, "user": user[5..], "level": level });
             ground.ok(&ground.dana, "share", give).await;
-            heart.shares.insert(user.clone(), Share { level, ..FOR_GOOD });
+            heart
+                .shares
+                .insert(user.clone(), Share { level, ..FOR_GOOD });
         }
         nodes.insert(pulse.clone(), heart);
 
@@ -260,9 +262,9 @@ impl World {
         for (seat, at) in [(0, &top), (0, &top), (1, &sams), (1, &sams), (2, &lees)] {
             world.create(seat, at, What::Folder).await;
             let all = world.model.children(at);
-            let new = all.into_iter().find(|id| {
-                !made.contains(id) && !words_in(&world.model.nodes[id].name).is_empty()
-            });
+            let new = all
+                .into_iter()
+                .find(|id| !made.contains(id) && !words_in(&world.model.nodes[id].name).is_empty());
             made.push(new.unwrap());
         }
         let connections = [
@@ -320,7 +322,8 @@ impl World {
         let leaks: Vec<_> = leaks.map(|word| self.about(word)).collect();
         if !leaks.is_empty() {
             let who = self.seats[seat].name;
-            self.wrong.push(format!("LEAK {who} heard {leaks:?}: {asked}"));
+            self.wrong
+                .push(format!("LEAK {who} heard {leaks:?}: {asked}"));
         }
     }
 
@@ -498,7 +501,8 @@ impl World {
             loop {
                 let next = tokio::time::timeout(Duration::from_secs(60), events.next());
                 let Ok(next) = next.await else {
-                    self.wrong.push(format!("EARS {name} heard nothing for a minute"));
+                    self.wrong
+                        .push(format!("EARS {name} heard nothing for a minute"));
                     ended = true;
                     break;
                 };
@@ -518,13 +522,15 @@ impl World {
                         for id in [Some(&at), parent.as_ref()].into_iter().flatten() {
                             if !self.ears[n].saw.contains(id) && !self.ears[n].late {
                                 let place = self.model.path(id);
-                                self.wrong.push(format!("EARS {name} heard of {place}: {it:?}"));
+                                self.wrong
+                                    .push(format!("EARS {name} heard of {place}: {it:?}"));
                             }
                         }
                         heard.insert(at);
                     }
                     Event::Access if !self.ears[n].news && !self.ears[n].late => {
-                        self.wrong.push(format!("EARS {name} heard Access for nothing"));
+                        self.wrong
+                            .push(format!("EARS {name} heard Access for nothing"));
                     }
                     Event::Behind => {
                         ended = true;
@@ -539,7 +545,8 @@ impl World {
                 let missed: Vec<_> = missed.filter(|id| !heard.contains(*id)).collect();
                 if !missed.is_empty() {
                     let missed: Vec<_> = missed.iter().map(|id| self.model.path(id)).collect();
-                    self.wrong.push(format!("EARS {name} did not hear of {missed:?}"));
+                    self.wrong
+                        .push(format!("EARS {name} did not hear of {missed:?}"));
                 }
             }
             if !ended {
@@ -887,8 +894,7 @@ impl World {
         let on = self.model.cut.contains(&id);
         let who = &self.seats[seat];
         let model = &self.model;
-        let theirs =
-            who.user == other.user || model.nodes[&other.user].what == What::Avatar;
+        let theirs = who.user == other.user || model.nodes[&other.user].what == What::Avatar;
         let free = who.only.is_none() && who.really.is_none();
         let say = if !model.works(who) {
             gone(model, who)
@@ -1023,9 +1029,7 @@ impl World {
                 for user in model.nodes.keys().filter(|id| model.is_user(id)) {
                     match (level_in(model, user), level_in(&open, user)) {
                         (Some(level), _) => users.insert(user[5..].to_owned(), json!(level)),
-                        (None, Some(level)) => {
-                            kept_out.insert(user[5..].to_owned(), json!(level))
-                        }
+                        (None, Some(level)) => kept_out.insert(user[5..].to_owned(), json!(level)),
                         _ => None,
                     };
                 }
@@ -1126,7 +1130,12 @@ impl World {
                 "find" => json!({ "under": under }),
                 "search" => json!({ "text": "u", "under": under }),
                 "list_trash" | "activity" => json!({ "under": under }),
-                "kinds" | "shared" | "me" | "users" | "changes" | "notices"
+                "kinds"
+                | "shared"
+                | "me"
+                | "users"
+                | "changes"
+                | "notices"
                 | "get_notice_settings" => json!({}),
                 "connections" | "opened_by" => json!({ "user": user }),
                 "get_record" => json!({ "ref": format!("{at}#{kind}/mine") }),
@@ -1139,7 +1148,8 @@ impl World {
             if let Err(Error::BadInput { why, .. }) = &answer
                 && (why.contains("required") || why.contains("no such field"))
             {
-                self.wrong.push(format!("the test asks wrongly: {asked}: {why}"));
+                self.wrong
+                    .push(format!("the test asks wrongly: {asked}: {why}"));
             }
             let told = answer.map_or_else(|e| format!("{e:?}"), |it| it.to_string());
             self.scan(n, &asked, &told);

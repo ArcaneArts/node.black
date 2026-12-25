@@ -286,6 +286,7 @@ impl Driver for Careless {
             text("says"),
         ];
         let draft = vec![text("text"), FieldDef::new("file", "File", Holds::Blob)];
+        let signed = vec![FieldDef::new("by", "By", Holds::User), text("text")];
         let action = |id: &str, needs: Level, input: Vec<FieldDef>| {
             ActionDef::new(id, id).needs(needs).input(input)
         };
@@ -294,15 +295,21 @@ impl Driver for Careless {
                 RecordDef::new("note", note.clone()),
                 RecordDef::new("vote", vote).of("by"),
                 RecordDef::new("draft", draft.clone()).personal(),
+                RecordDef::new("signed", signed),
             ],
             actions: vec![
                 action("add", Level::Write, note),
                 action("slowly", Level::Write, vec![text("title")]),
-                action("draft", Level::Read, draft),
+                action("draft", Level::Read, draft.clone()),
+                action("draft_aloud", Level::Read, draft),
+                action("sign", Level::Write, vec![text("text")]),
                 action("open_blob", Level::Read, vec![text("id")]),
                 action("look_at", Level::Read, vec![text("node")]),
             ],
-            activity: vec![ActivityDef::new("added", "added something")],
+            activity: vec![
+                ActivityDef::new("added", "added something"),
+                ActivityDef::new("drafted", "wrote a draft: {text}"),
+            ],
             live: vec![LiveDef {
                 id: "typing".into(),
                 needs: Level::Read,
@@ -337,10 +344,22 @@ impl Driver for Careless {
                 self.0.open.acquire().await.unwrap().forget();
                 Ok(note(input.clone()))
             }
-            "draft" => {
+            "draft" | "draft_aloud" => {
                 let mut draft = Record::new("draft", "mine");
                 draft.fields = input.clone();
-                Ok(Outcome::default().put(draft))
+                let out = Outcome::default();
+                Ok(match call.action.as_str() {
+                    "draft_aloud" => out.say("drafted", &draft),
+                    _ => out,
+                }
+                .put(draft))
+            }
+            "sign" => {
+                let signed = Record::new("signed", cx.new_id())
+                    .with("by", cx.caller.user.clone())
+                    .with("text", text("text"));
+                let id = signed.id.clone();
+                Ok(Outcome::default().put(signed).reply(json!(id)))
             }
             "open_blob" => {
                 let bytes = cx.blob(text("id")).await?;
@@ -355,5 +374,20 @@ impl Driver for Careless {
             }
             other => Err(nbk_driver::Error::unsupported(other)),
         }
+    }
+
+    /// What is signed is only for whoever signed it, and for Admins.
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Did<()> {
+        let Some(me) = &cx.caller.user else {
+            return Ok(());
+        };
+        let both = |edit: &Edit| [edit.before.clone(), edit.after.clone()];
+        let all = edits.iter().flat_map(both).flatten();
+        let mut signed = all.filter(|record| record.kind == "signed");
+        if cx.caller.level < Level::Admin && signed.any(|record| record.text("by") != me) {
+            let needs = Level::Admin;
+            return Err(nbk_driver::Error::NoAccess { needs });
+        }
+        Ok(())
     }
 }

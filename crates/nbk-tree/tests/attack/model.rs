@@ -252,7 +252,9 @@ pub fn words_in(text: &str) -> BTreeSet<String> {
     let mut rest = text.as_str();
     while let Some(at) = rest.find('u') {
         rest = &rest[at + 1..];
-        let end = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        let end = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
         if end > 0 && rest[end..].starts_with('u') {
             out.insert(format!("u{}u", &rest[..end]));
             rest = &rest[end + 1..];
