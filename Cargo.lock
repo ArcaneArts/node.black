@@ -2072,6 +2072,7 @@ dependencies = [
  "nbk-mail",
  "nbk-server",
  "nbk-store",
+ "nbk-table",
  "nbk-tree",
  "nbk-users",
  "rustix",
@@ -2283,9 +2284,14 @@ dependencies = [
 name = "nbk-table"
 version = "0.0.0"
 dependencies = [
- "jiff 0.2.46",
+ "jiff 1.1.1",
+ "nbk-core",
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
+ "tempfile",
  "tokio",
 ]
 

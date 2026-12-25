@@ -455,7 +455,7 @@ pub(super) fn add_unit(date: &Val, n: f64, unit: &str, clock: &Clock) -> Done {
         Val::Day(day) => day.checked_add(span).map(Val::Day).map_err(|_| far()),
         Val::Time(at) => {
             let at = clock.civil(*at).and_then(|at| at.checked_add(span).ok());
-            let at = at.and_then(|at| at.to_zoned(clock.zone.clone()).ok());
+            let at = at.and_then(|at| at.to_zoned_datetime(clock.zone.clone()).ok());
             at.map(|at| Val::Time(at.timestamp().as_millisecond()))
                 .ok_or_else(far)
         }

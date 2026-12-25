@@ -62,3 +62,23 @@ A rule runs at most once for a row in one step, and a row that a rule added does
 A table with something that can be done is a list of `tasks`. One with a date that counts has `events`, and one with mail addresses or phone numbers has `people`. The first date and the first person that are added count, until somebody chooses others with `main`.
 
 Every view is also a CSV file below the table, such as `Board.csv`.
+
+## Speed
+
+A table with 100,000 rows and 60 columns in the real store, measured on 24 December 2026 on an M4 Max. The numbers are processor time, because the computer was busy with other work. Waiting for the disk is not in them.
+
+| | |
+| --- | --- |
+| Show the first 100 rows, or the next | 20 ms |
+| Change a cell, add a row, move a row | Under 10 ms |
+| A board with three groups and their counts | 1.2 s |
+| Filter with "or", sorted by a date | 1.5 s |
+| Groups with the sums of two columns | 1.6 s |
+| Sort or filter by a formula | 1.7 s |
+| Sort by a sum over subtasks | 2.8 s |
+| Search in every text | 2.0 s |
+| Change 33,333 rows in one step | 9.9 s |
+| Give a column another type | 12 s |
+| Add 100,000 rows | 14 s |
+
+Whatever counts, or looks at a column without an index, reads all 100,000 rows. Most of that time goes into reading their JSON.

@@ -41,7 +41,7 @@ impl Clock {
     /// What the calendar and the clock say at a moment, here.
     pub(crate) fn civil(&self, at: Time) -> Option<jiff::civil::DateTime> {
         let at = Timestamp::from_millisecond(at).ok()?;
-        Some(at.to_zoned(self.zone.clone()).datetime())
+        Some(at.to_zoned_datetime(self.zone.clone()).datetime())
     }
     /// The moment a day has a certain time, here.
     pub(crate) fn at(&self, day: Date, hour: i8, minute: i8) -> Option<Time> {
@@ -50,7 +50,7 @@ impl Clock {
         }
         let at = day
             .at(hour, minute, 0, 0)
-            .to_zoned(self.zone.clone())
+            .to_zoned_datetime(self.zone.clone())
             .ok()?;
         Some(at.timestamp().as_millisecond())
     }

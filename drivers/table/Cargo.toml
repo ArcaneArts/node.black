@@ -10,11 +10,17 @@ publish.workspace = true
 
 [dependencies]
 nbk-driver.workspace = true
-jiff = "0.2"
+# Its own copy of the time zones, so every computer gives the same answer.
+jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-fat", "tzdb-bundle-always"] }
 
 [dev-dependencies]
+nbk-core.workspace = true
 nbk-driver-test.workspace = true
-tokio.workspace = true
+nbk-store.workspace = true
+nbk-tree.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true
