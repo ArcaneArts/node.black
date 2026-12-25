@@ -674,7 +674,7 @@ A volume is where bytes live: a disk, or a bucket on any S3-compatible service o
 
 In plain layout, an edit made directly on the disk is a real edit. The server takes the disk as correct, records the change as made by "filesystem", keeps the previous version and syncs the new one everywhere else.
 
-`nbk export` turns any folder, or the whole organization, into the plain layout at any time. It is how we prove nobody is locked in, so it runs in CI.
+`nbk export <path> <folder>` turns any folder, or everything somebody can open, into the plain layout at any time. An event becomes an `.ics`, a mail an `.eml`, a repository a bare one, and whatever has no format of its own is in a JSON file with every field. It asks the server as the person who runs it, so nobody gets out what they cannot open. `export.json` says what each file was, and its real name if a disk could not hold that. It is how we prove nobody is locked in, so it runs in CI.
 
 ### Encryption
 
