@@ -417,8 +417,13 @@ fn read(at: Ref, blob: Option<String>) -> op::Read {
 /// forbids the most, so what it forbids is replaced everywhere: the folder may go
 /// to another computer.
 fn on_disk(name: &str, taken: &mut HashSet<String>) -> String {
-    let mut good = nbk_sync::name_anywhere(name);
-    if good.is_empty() || good == "." || good == ".." {
+    // The last dot of a name becomes another letter, so these two are looked for
+    // before that.
+    let mut good = match name {
+        "." | ".." => String::new(),
+        name => nbk_sync::name_anywhere(name),
+    };
+    if good.is_empty() {
         good = "_".into();
     }
     let (stem, ending) = match good.rsplit_once('.') {

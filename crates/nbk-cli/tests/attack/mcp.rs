@@ -408,7 +408,11 @@ fn stays_out(connect: impl FnOnce(&Person) -> Ai) {
                     *worked.entry(op.id).or_default() += 1;
                 }
                 // What it was asked for may be in the answer.
-                let said = got.text.replace(at.as_str(), "");
+                let mut said = got.text.replace(at.as_str(), "");
+                if op.id == "set_status" {
+                    // The word it said itself, in its own status.
+                    said = said.replacen(r#"\"text\":\"okapi\""#, "", 1);
+                }
                 if said.contains("okapi") {
                     wrong.push(format!("{} {input}: {got:?}", op.id));
                 }

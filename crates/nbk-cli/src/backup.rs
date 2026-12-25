@@ -591,7 +591,7 @@ mod tests {
     #[test]
     fn dates_are_right() {
         assert_eq!(date(0), "1970-01-01 00:00 UTC");
-        assert_eq!(date(1_798_189_260_000), "2026-12-25 07:01 UTC");
+        assert_eq!(date(1_798_189_260_000), "2026-12-25 09:01 UTC");
         assert_eq!(date(1_709_164_800_000), "2024-02-29 00:00 UTC");
     }
 }

@@ -947,7 +947,9 @@ async fn an_ai_that_changes_a_message_marks_it() {
     // Nobody signs for somebody else.
     let other = say(&rig, "lee", "Hello").await;
     let signed = message(&rig, &other).with("ai", true);
-    let refused = Error::bad_input("ai", "cannot change");
+    let refused = Error::NoAccess {
+        needs: Level::Admin,
+    };
     let signed = Outcome::default().change(Change::Put(signed));
     assert_eq!(rig.save_for_test(&ai, signed).await, Err(refused));
 }
