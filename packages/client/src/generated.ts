@@ -2220,7 +2220,7 @@ export interface Operations {
   read: {
     input: {
       /**
-       * Another form to have it in, by the ending of a file. `md` is text with
+       * Another format to have it in, by the ending of a file. `md` is text with
        * headings and lists, whatever the file is, and the best one to read for
        * an AI. An error says so if there is none.
        */
