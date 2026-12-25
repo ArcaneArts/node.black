@@ -18,8 +18,9 @@ export interface Site {
   close: () => Promise<void>;
 }
 
-/** Serves the built workbench to browsers nobody sees. */
-export async function start(names: readonly string[]): Promise<Site> {
+/** Serves the built workbench to browsers nobody sees. Blur is only for who looks
+ * at it: without a graphics card it takes seconds for every frame of a menu. */
+export async function start(names: readonly string[], { blur = false } = {}): Promise<Site> {
   const server = await preview({ configFile: new URL('../vite.config.ts', import.meta.url).pathname, root: new URL('../bench', import.meta.url).pathname, logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
   const base = server.resolvedUrls?.local[0];
   if (!base) throw new Error('the workbench did not start');
@@ -39,6 +40,13 @@ export async function start(names: readonly string[]): Promise<Site> {
       page.on('pageerror', (e) => wrong.push(e.message));
       page.on('request', (r) => {
         if (!r.url().startsWith(base) && !/^(?:data|blob):/.test(r.url())) wrong.push(`asked for ${r.url()}`);
+      });
+      // Long, for a machine that does many other things. Nothing waits this long.
+      page.setDefaultTimeout(60_000);
+      if (!blur) await page.addInitScript(() => {
+        const plain = new CSSStyleSheet();
+        plain.replaceSync('*, ::before, ::after { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }');
+        document.adoptedStyleSheets = [plain];
       });
       await before?.(page);
       if (slow) {

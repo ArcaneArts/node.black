@@ -39,7 +39,8 @@ test('a day, a month, and what stands above a list', () => {
   assert.deepEqual(['2026-12-24', '2026-12-25', '2026-12-23', '2026-12-18', '2026-12-17', '2025-12-24'].map((day) => groupOf(day, '2026-12-24')),
     ['Today', 'Today', 'Yesterday', 'Last seven days', 'December', 'December 2025']);
   assert.equal(monthOf('2026-02-01', '2026-12-24'), 'February');
-  assert.deepEqual(['2026-12-24', '2026-12-24 2', '2026-12-240', 'december'].map((title) => dayOfNote({ title })), ['2026-12-24', '2026-12-24', null, null]);
+  assert.deepEqual(['2026-12-24', '2026-12-24 2', '2026-12-240', 'december'].map((title) => dayOfNote({ title, folder: { ref: 'node:j', name: 'Journal' } })), ['2026-12-24', '2026-12-24', null, null]);
+  assert.equal(dayOfNote({ title: '2026-12-24', folder: { ref: 'node:w', name: 'weekly' } }), null, 'the minutes of a meeting');
 });
 
 test('a template gets its day, and what it does not know stays', () => {

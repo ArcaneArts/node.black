@@ -183,12 +183,13 @@ fn wrong_method(op: &Operation, method: &Method) -> Option<Response> {
 }
 
 /// How many values the input of an operation may have. Each takes far more room
-/// in memory than the two letters it can be sent as.
-const MOST_VALUES: usize = 200_000;
+/// in memory than the two letters it can be sent as. Shared with MCP, which
+/// reads JSON from outside too.
+pub(crate) const MOST_VALUES: usize = 200_000;
 
 /// About how many values some JSON has, without reading any. Each comes after a
 /// comma or opens a list or an object, and what is in quotes does not count.
-fn values(json: &[u8]) -> usize {
+pub(crate) fn values(json: &[u8]) -> usize {
     let (mut count, mut quoted, mut skip) = (0, false, false);
     for byte in json {
         match byte {

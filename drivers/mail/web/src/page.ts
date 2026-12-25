@@ -152,7 +152,8 @@ const STYLE = `
 html{overflow:hidden;color-scheme:light dark}
 /* A frame is see-through only if it is as dark as the page around it. */
 html:has(.rich){color-scheme:light}
-body{margin:0;overflow-wrap:anywhere;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+/* The space above the first and below the last line is part of its height. */
+body{display:flow-root;margin:0;overflow-wrap:anywhere;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 body.plain{background:transparent;color:var(--text)}
 /* Somebody else's colors were chosen for white paper. */
 body.rich{background:#fff;color:#19191a;padding:16px;border-radius:10px;box-sizing:border-box;overflow-x:auto}

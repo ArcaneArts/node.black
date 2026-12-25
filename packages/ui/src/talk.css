@@ -5,6 +5,8 @@
 .nb-cover { position: absolute; inset: 0; border-radius: 13px; }
 @media (hover: hover) { .nb-talk:not([data-on]):has(.nb-cover):hover { background: var(--fill-1); } }
 .nb-remark { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; pointer-events: none; overflow-wrap: anywhere; }
+/* The whole comment can be pressed, and a link in it by itself. */
+.nb-remark a { position: relative; pointer-events: auto; }
 .nb-remark > .nb-face { grid-row: 1; }
 .nb-remark > :not(.nb-face) { grid-column: 2; }
 .nb-remark-head { display: flex; align-items: baseline; gap: 7px; line-height: 24px; }
