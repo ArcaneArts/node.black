@@ -196,6 +196,7 @@ mod tests {
             "set_quiet.hours",
             "set_settings.own",
             "signal.values",
+            "signal_call.values",
             "tally.query",
         ];
         assert_eq!(json, want);
