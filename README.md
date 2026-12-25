@@ -24,6 +24,7 @@ To look around without a server: `pnpm install`, then `pnpm --dir apps/web dev`.
 - [Foundation](docs/FOUNDATION.md): the next steps, and what can be built in parallel
 - [The QA guide](docs/QA.md): everything there is to try, step by step
 - [The demo](docs/DEMO.md): who is in it, what to try, and how to add to it
+- [Speed](docs/SPEED.md): how it behaves with 2 million things in it, and how to measure that
 - [Apps](docs/APPS.md): the desktop and phone apps, how to build one and how to add one
 - [Interface](docs/UI.md): how screens get made and turned into components
 - [Later](docs/LATER.md): notes on everything that waits
