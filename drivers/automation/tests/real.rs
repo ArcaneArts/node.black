@@ -3,8 +3,8 @@
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
 use nbk_driver::{
-    ActionDef, CONTRACT, Call, Cx, Driver, Kind, Manifest, Outcome, RecordDef, Value, async_trait,
-    json,
+    ActionDef, CONTRACT, Call, Cx, Driver, Kind, Level, Manifest, Outcome, RecordDef, Value,
+    async_trait, json,
 };
 use nbk_mail::{Mail, Reader};
 use nbk_store::Store;
@@ -32,7 +32,9 @@ impl Driver for Doors {
             contract: CONTRACT,
             kinds: vec![Kind {
                 records: vec![RecordDef::new("nothing", vec![])],
-                actions: vec![ActionDef::new("knock", "Knock")],
+                // It only looks, so it is not refused when it is done. What comes after it is
+                // what this is about.
+                actions: vec![ActionDef::new("knock", "Knock").needs(Level::Read)],
                 ..Kind::records("door", "Door")
             }],
         }
@@ -631,7 +633,7 @@ async fn it_tells_nobody_after_it_was_turned_off() {
     stage.ok("create", door).await;
     let steps = json!([
         { "does": "call", "at": "/door", "action": "knock" },
-        { "does": "tell", "who": ["jo", "everyone"], "text": "Sorry about that" },
+        { "does": "tell", "who": "everyone", "text": "Sorry about that" },
     ]);
     let plan = json!({ "start": { "when": "hand" }, "steps": steps, "on": true });
     stage.act_as(&stage.dana, "save", plan).await.unwrap();
