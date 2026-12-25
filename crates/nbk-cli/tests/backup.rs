@@ -292,7 +292,7 @@ fn an_organization_comes_back_on_an_empty_machine() {
     let server = Server::start(&second);
     assert_eq!(server.invite, None, "Sam is in already");
     assert_eq!(server.everything(&key), expected);
-    let sign_in = json!({"user": "sam", "password": "a long sentence", "app": "Another"});
+    let sign_in = json!({"user": "sam-reed", "password": "a long sentence", "app": "Another"});
     assert!(server.ok("/auth/password", "", &sign_in)["key"].is_string());
     server.write(&key, "later.md", "It goes on.\n");
 }
