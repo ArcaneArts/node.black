@@ -78,6 +78,10 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | --- | --- | --- |
 | FILE-30 | Open `workshop / kit, drawing 7.zip`, then `parts`, then `cutting list.csv` | The archive opens like a folder, without unpacking it. The table is in there, and Back goes step by step |
 | FILE-31 | Reload the page there | The same table in the archive |
+| FILE-47 | In that archive press `Size` and `Changed` at the top of the list | It is sorted by them |
+| FILE-48 | Open a file in the archive and press the arrow down at the top | That file is downloaded, and not the archive |
+| FILE-49 | Pack a film of some hundred MB: `zip film.zip film.mp4`. Put it in a folder, open it, open the film and drag its bar to the end | It starts within a second or two, and goes on from where you let go |
+| FILE-50 | `zip -r all.zip` a folder that has a `.zip` or a `.log.gz` in it. Open them in there | An archive in an archive opens the same way, and a log is at its end |
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
 | FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |

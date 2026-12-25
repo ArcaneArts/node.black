@@ -21,6 +21,7 @@ use miniz_oxide::inflate::core::{BlockBoundaryState, DecompressorOxide, decompre
 use serde::{Deserialize, Serialize};
 use std::ops::Range;
 
+const CHANGED: &str = "it is not what it was when it was packed";
 /// How far back deflate can reach.
 const BEFORE: usize = 32 << 10;
 /// How much is unpacked before somebody gets to see it.
@@ -40,6 +41,8 @@ pub struct Place {
     /// Bits of the byte before that belong to what follows, and how many.
     byte: u8,
     bits: u8,
+    /// The sum it has to have in the end, where nothing in it says so.
+    expects: Option<u32>,
     /// The sum of what came out since the head, and how much that was.
     sum: u32,
     long: u64,
@@ -73,17 +76,20 @@ impl Place {
             inside: false,
             byte: 0,
             bits: 0,
+            expects: None,
             sum: 0,
             long: 0,
             before: Vec::new(),
         }
     }
 
-    /// The start of deflate with nothing around it, as in a zip.
-    pub fn deflate() -> Self {
+    /// The start of deflate with nothing around it, as in a zip, which has the sum
+    /// somewhere else.
+    pub fn deflate(sum: u32) -> Self {
         Self {
             gzip: false,
             inside: true,
+            expects: Some(sum),
             ..Self::gzip()
         }
     }
@@ -239,6 +245,7 @@ struct Unpacker<'a> {
     /// What came out before, and room for more.
     out: Vec<u8>,
     filled: usize,
+    expects: Option<u32>,
     sum: Hasher,
     long: u64,
 }
@@ -267,6 +274,7 @@ impl<'a> Unpacker<'a> {
             said: None,
             out,
             filled: before.len(),
+            expects: from.expects,
             sum: Hasher::new_with_initial(from.sum),
             long: from.long,
         }
@@ -288,6 +296,7 @@ impl<'a> Unpacker<'a> {
             inside,
             byte: state.bit_buf,
             bits: state.num_bits,
+            expects: self.expects,
             sum: self.sum.clone().finalize(),
             long: self.long,
             before: before.to_vec(),
@@ -323,9 +332,9 @@ impl<'a> Unpacker<'a> {
                         return Ok(Step::Short);
                     };
                     let four = |at: usize| u32::from_le_bytes([0, 1, 2, 3].map(|n| sums[at + n]));
-                    if four(0) != self.sum.clone().finalize() || four(4) != self.long as u32 {
-                        let why = "it is not what it was when it was packed";
-                        return Err(Error::damaged(why));
+                    self.is_what_it_was(four(0))?;
+                    if four(4) != self.long as u32 {
+                        return Err(Error::damaged(CHANGED));
                     }
                     self.read += 8;
                     self.now = Now::Head;
@@ -337,6 +346,13 @@ impl<'a> Unpacker<'a> {
                     }
                 }
             }
+        }
+    }
+
+    fn is_what_it_was(&self, sum: u32) -> Result<()> {
+        match self.sum.clone().finalize() == sum {
+            true => Ok(()),
+            false => Err(Error::damaged(CHANGED)),
         }
     }
 
@@ -378,6 +394,9 @@ impl<'a> Unpacker<'a> {
                     true => Now::Sums,
                     false => Now::End,
                 };
+                if let Some(sum) = self.expects {
+                    self.is_what_it_was(sum)?;
+                }
                 Ok(None)
             }
             _ => Err(Error::damaged("it stops making sense in the middle")),

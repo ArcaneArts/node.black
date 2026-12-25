@@ -111,6 +111,14 @@ questions! {
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
     }
+    /// See [`archive::zip_end`].
+    zip_end(long: u64) -> archive::End {
+        |file, limits| archive::zip_end(&file.bytes(limits.input)?, long)
+    }
+    /// See [`archive::zip_list`].
+    zip_list(end: archive::End) -> archive::Listing {
+        |file, limits| archive::zip_list(&file.bytes(limits.input)?, &end)
+    }
     /// See [`packed::walk`].
     walk(from: packed::Place, last: bool, every: u64, most: u64) -> packed::Walked {
         |file, limits| packed::walk(&file.bytes(limits.input)?, &from, last, every, most)

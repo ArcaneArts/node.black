@@ -80,6 +80,19 @@ An answer says up to where it `looked`. If that is less than what was asked for,
 
 **A file that changed while it was open** is compared at its start and where its end was. If both are the same, there is more of it. If not, it was cut short or replaced, and the page says so. Whoever was reading further up keeps what they had until they want the new one.
 
+## Archives
+
+A `.zip` is browsed like a folder: into it, up again, and what is in it opens like any other file. So do `.tar` and `.tar.gz`.
+
+- **Nothing is unpacked to look at it.** A zip has its list at its end, so only that is read, whether it has 40 KB or 40 GB. It is kept in memory, and so opening the next file in it reads nothing again.
+- **Only what somebody reads is read.** A film that a zip holds as it is can be watched from its middle at once. One that is packed is gone through up to there the first time, and after that it starts from the nearest of the places that were kept, as with [logs](#logs).
+- **Archives in archives** work the same way, up to four deep, and none of them is unpacked whole.
+- **A file is what it was when it was packed, or it ends in an error.** Its length and its sum are checked by whoever reads all of it.
+
+Some archives are made to hurt. One of 400 KB can hold 400 MB of zeros, or gigabytes. It costs only what somebody reads of it, and what is made from a whole file, such as its text, stops at 128 MB. A path such as `../../etc/passwd` becomes `etc/passwd`. A path with more than 200 folders, or longer than 4,096 letters, is left out, and the page says that something is missing. What an archive says about its own sizes is never believed.
+
+`.7z` and `.rar` are not opened, see [below](#what-we-do-not-read-and-why).
+
 ## HTML from strangers
 
 A page is built anew out of what is on a list of elements, attributes and styles. What is not on it is gone, whether it looks harmless or not.

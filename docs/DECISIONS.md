@@ -273,6 +273,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A128 | A log is only read in its viewer. "Show how it is written" opens it as text, to change it. Whether long lines wrap is remembered on the device. |
 | A129 | In a log two lines count as the same if only the time differs, and only where that time stands at the start of a line, in the brackets of a web server, or under a name such as `time`. A time anywhere else is part of what the line says. |
 | A130 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
+| A131 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
+| A132 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
 
 ## Open questions
 

@@ -65,7 +65,10 @@ fn any_part_can_be_read_from_the_place_before_it() {
     let two = [gzip(first), gzip(second), vec![0; 100]].concat();
     for (packed, start) in [
         (gzip(&text), Place::gzip()),
-        (bare.finish().unwrap(), Place::deflate()),
+        (
+            bare.finish().unwrap(),
+            Place::deflate(crc32fast::hash(&text)),
+        ),
         (two, Place::gzip()),
     ] {
         for step in [40_000, 300_000, usize::MAX / 2] {

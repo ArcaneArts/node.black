@@ -24,17 +24,17 @@ mod below;
 mod kept;
 mod letters;
 mod log;
-mod packs;
 mod reader;
 mod room;
+mod spots;
 
 use kept::Kept;
 use nbk_driver::*;
 use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
-use packs::Packs;
 use reader::Reader;
 use room::{Held, Room};
+use spots::Spots;
 
 /// Adds the `folder` and `file` kinds.
 #[derive(Debug, Clone, Default)]
@@ -42,7 +42,7 @@ pub struct Files {
     reader: Reader,
     room: Room,
     kept: Kept,
-    packs: Packs,
+    spots: Spots,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the
@@ -167,18 +167,13 @@ impl Driver for Files {
     }
 
     async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
-        if let Some(body) = self.long(cx, at, from).await? {
-            return Ok(body);
-        }
-        let mut body = self.read_below(cx, at).await?;
-        body.skip(from).await?;
-        Ok(body)
+        self.read_below(cx, at, from).await
     }
 }
 
 /// `2026-12-24T12:30:00`, with a `Z` if it is in UTC. A camera only knows its own
 /// clock, so without one it may be some hours off.
-fn moment(text: &str) -> Option<Time> {
+pub(crate) fn moment(text: &str) -> Option<Time> {
     let at: jiff::civil::DateTime = text.trim_end_matches('Z').parse().ok()?;
     let at = jiff::tz::TimeZone::UTC.to_timestamp(at).ok()?;
     Some(at.as_millisecond())

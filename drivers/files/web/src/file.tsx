@@ -59,6 +59,7 @@ function Within({ holder, at }: Where) {
 
 function File({ node, where }: { node: Entry; where?: Where }) {
   const { nameOf, viewerOf } = useKinds();
+  const client = useClient();
   const address = useAddress();
   const kind = whatIs(node.name);
   // A very large one can only be read. Each letter would take too long.
@@ -80,7 +81,10 @@ function File({ node, where }: { node: Entry; where?: Where }) {
   const text = writtenAs(node.name) ?? (drawn || log ? 'plain' : undefined);
   const what = text && written ? text : log ? 'log' : named === 'other' && short && typeof says === 'string' ? 'plain' : named;
   const back = named === 'log' || log ? { label: 'Show the log', icon: ScrollText } : named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
-  const tools = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  // The menu of the page is about the archive, and this file is not in it.
+  const save = where && <Act quiet do={{ label: 'Download', icon: Download, does: () => download(client.wire.address({ ref: node.ref }, { download: true }), node.name) }} />;
+  const turn = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  const tools = (save || turn) && <>{save}{turn}</>;
   if (isText(what) && unsure && log === null && probe.loading) return <NodeScreen node={where?.holder ?? node} {...(where && { at: where.at })} panel={null}><Loading as="page" /></NodeScreen>;
   if (isText(what)) {
     const up = where?.at.path.split('/').slice(0, -1);
@@ -225,8 +229,13 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   return (
     <NodeScreen
       node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' || viewer?.full ? 'full' : 'normal'}
-      {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
-      {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
+      tools={(
+        <>
+          {what === 'picture' && spot >= 0 && pictures.length > 1 && <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} />}
+          {tools}
+          {pages && !past && <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} />}
+        </>
+      )}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
       panel={{
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),

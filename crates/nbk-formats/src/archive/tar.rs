@@ -1,6 +1,6 @@
 //! Tar files, front to back, since they have no list.
 
-use super::{ENTRIES, Entry, Listing, limited, safe_path};
+use super::{ENTRIES, Entry, Kept, Listing, Packing, limited, safe_path};
 use crate::{Error, Result, text};
 use std::io::{BufRead, Read};
 
@@ -32,7 +32,7 @@ pub(super) fn starts(from: &mut impl BufRead) -> Result<bool> {
 
 pub(super) fn list(from: impl Read) -> Result<Listing> {
     let mut out = Listing::default();
-    let mut all = Tar { from, index: 0 };
+    let mut all = Tar::new(from);
     while out.entries.len() < ENTRIES {
         match all.next() {
             Ok(None) => return Ok(out),
@@ -40,7 +40,7 @@ pub(super) fn list(from: impl Read) -> Result<Listing> {
             // The first part of a file that stops halfway is worth showing.
             Err(_) => break,
             Ok(Some((entry, size))) => {
-                out.entries.push(entry);
+                out.add(entry);
                 if all.skip(size).is_err() {
                     break;
                 }
@@ -52,7 +52,7 @@ pub(super) fn list(from: impl Read) -> Result<Listing> {
 }
 
 pub(super) fn one(from: impl Read, index: usize, most: u64) -> Result<Vec<u8>> {
-    let mut all = Tar { from, index: 0 };
+    let mut all = Tar::new(from);
     while let Some((entry, size)) = all.next()? {
         if entry.index == index {
             let out = limited((&mut all.from).take(size), most)?;
@@ -67,11 +67,32 @@ pub(super) fn one(from: impl Read, index: usize, most: u64) -> Result<Vec<u8>> {
 }
 
 struct Tar<R> {
-    from: R,
+    from: Counted<R>,
     index: usize,
 }
 
+/// Knows how much was read.
+struct Counted<R> {
+    from: R,
+    at: u64,
+}
+
+impl<R: Read> Read for Counted<R> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.from.read(into)?;
+        self.at += read as u64;
+        Ok(read)
+    }
+}
+
 impl<R: Read> Tar<R> {
+    fn new(from: R) -> Self {
+        Self {
+            from: Counted { from, at: 0 },
+            index: 0,
+        }
+    }
+
     /// The next file or folder, and how many bytes follow it.
     fn next(&mut self) -> Result<Option<(Entry, u64)>> {
         let (mut name, mut size): (Option<String>, Option<u64>) = (None, None);
@@ -141,6 +162,12 @@ impl<R: Read> Tar<R> {
                         bytes,
                         modified: changed.map(|c| c.to_string()),
                         locked: false,
+                        kept: file.then(|| Kept {
+                            at: self.from.at,
+                            long: bytes,
+                            sum: 0,
+                            packing: Packing::Tar,
+                        }),
                     };
                     return Ok(Some((entry, bytes)));
                 }

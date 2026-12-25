@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { chromium, type Page } from 'playwright';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
@@ -25,6 +26,25 @@ for await (const line of createInterface(nbk.stdout)) {
   if (link) break;
 }
 if (!link) throw new Error('nbk ended before it gave a link');
+
+/** A zip with one file in it, not packed. */
+function zipOf(name: string, bytes: Buffer): Buffer {
+  const head = Buffer.alloc(26);
+  head.writeUInt16LE(20, 0);
+  head.writeUInt32LE(crc32(bytes), 10);
+  head.writeUInt32LE(bytes.length, 14);
+  head.writeUInt32LE(bytes.length, 18);
+  head.writeUInt16LE(Buffer.byteLength(name), 22);
+  const file = Buffer.concat([Buffer.from('PK\x03\x04'), head, Buffer.from(name), bytes]);
+  const list = Buffer.concat([Buffer.from('PK\x01\x02\x14\0'), head, Buffer.alloc(14), Buffer.from(name)]);
+  const end = Buffer.alloc(22);
+  end.write('PK\x05\x06', 0, 'latin1');
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(list.length, 12);
+  end.writeUInt32LE(file.length, 16);
+  return Buffer.concat([file, list, end]);
+}
 
 const browser = await chromium.launch();
 const wrong: string[] = [];
@@ -195,6 +215,24 @@ try {
       return out;
     }, refs);
     if (new Set(said).size !== 1 || !said[0]?.startsWith('403')) throw new Error(`Lee hears ${said.join('\n')}`);
+  });
+  await step('an archive opens like a folder, and a part of what is in it can be read', sam, async () => {
+    const inner = Buffer.from(Array.from({ length: 300_000 }, (_, i) => i % 251));
+    const zip = zipOf('films/a.mp4', inner).toString('base64');
+    const got = await sam.evaluate(async (packed) => {
+      const body = await (await fetch(`data:application/zip;base64,${packed}`)).blob();
+      await fetch('/v1/create?in=/&name=films.zip', { method: 'POST', body });
+      const part = await fetch('/v1/read?ref=/films.zip/inside/films/a.mp4', { headers: { range: 'bytes=200000-200003' } });
+      const over = await fetch('/v1/read?ref=/films.zip/inside/films/a.mp4', { headers: { range: 'bytes=300000-' } });
+      return [part.status, part.headers.get('content-range'), [...new Uint8Array(await part.arrayBuffer())].join(), over.status];
+    }, zip);
+    const wanted = [206, 'bytes 200000-200003/300000', [0, 1, 2, 3].map((i) => (200_000 + i) % 251).join(), 416];
+    if (JSON.stringify(got) !== JSON.stringify(wanted)) throw new Error(`it says ${JSON.stringify(got)}`);
+    await sam.goto(`${origin}/at/films.zip`);
+    await sam.locator(row('films')).dblclick();
+    await sam.locator(row('a.mp4')).waitFor();
+    await sam.goBack();
+    await sam.locator(row('films')).waitFor();
   });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);

@@ -2660,6 +2660,7 @@ dependencies = [
 name = "nbk-files"
 version = "0.0.0"
 dependencies = [
+ "crc32fast",
  "flate2",
  "futures-util",
  "jiff 1.1.1",

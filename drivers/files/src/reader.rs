@@ -1,6 +1,6 @@
 //! Taking files apart: in a process of its own, or right here.
 
-use nbk_formats::archive::{self, Listing};
+use nbk_formats::archive::{self, End, Listing};
 use nbk_formats::html::Clean;
 use nbk_formats::kind::{self, Kind};
 use nbk_formats::lines::{Found as Lines, Search};
@@ -122,10 +122,16 @@ impl Reader {
             Self::Apart(apart) => apart.archive(file).await,
         }
     }
-    pub async fn archive_one(&self, file: Vec<u8>, index: usize) -> Result<Vec<u8>> {
+    pub async fn zip_end(&self, tail: Vec<u8>, long: u64) -> Result<End> {
         match self {
-            Self::Here => archive::one(Cursor::new(file), index, 64 << 20),
-            Self::Apart(apart) => Ok(apart.archive_one(file, index).await?.0),
+            Self::Here => archive::zip_end(&tail, long),
+            Self::Apart(apart) => apart.zip_end(tail, long).await,
+        }
+    }
+    pub async fn zip_list(&self, list: Vec<u8>, end: End) -> Result<Listing> {
+        match self {
+            Self::Here => archive::zip_list(&list, &end),
+            Self::Apart(apart) => apart.zip_list(list, end).await,
         }
     }
     pub async fn walk(

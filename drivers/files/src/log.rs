@@ -11,11 +11,9 @@
 //! The words are written as in an address, so `/` is `%2F` and `%` is `%25`.
 
 use crate::Files;
-use crate::packs::{Gz, name_in};
 use nbk_driver::*;
-use nbk_formats::lines::{Finder, Found, Search};
+use nbk_formats::lines::Search;
 use percent_encoding::percent_decode_str;
-use tokio::io::AsyncReadExt;
 
 /// How many lines are found at a time.
 const HITS: usize = 5000;
@@ -72,111 +70,34 @@ fn asked(at: &str) -> Option<(&str, Ask)> {
 }
 
 impl Files {
-    /// What is asked about a log, or a part of a file that is packed. `None` for
-    /// everything else.
-    pub(crate) async fn long(&self, cx: &Cx, at: &str, from: u64) -> Result<Option<Body>> {
-        if cx.node.kind != "file" {
-            return Ok(None);
-        }
-        if let Some((file, ask)) = asked(at) {
-            let answer = match file {
-                "" => self.ask_log(cx, ask).await?,
-                file => self.ask_within(cx, file, ask).await?,
-            };
-            let mut body = Body::of(answer.to_string());
-            body.skip(from).await?;
-            return Ok(Some(body));
-        }
-        let packed = at.strip_prefix("inside/");
-        if packed.is_some_and(|name| name == name_in(&cx.node.name))
-            && let Some(gz) = self.gz(cx).await?
-        {
-            return Ok(Some(self.unpack_from(cx, &gz, from)));
-        }
-        Ok(None)
-    }
-
-    /// The file in a `.gz`, for a list.
-    pub(crate) async fn only_one(&self, cx: &Cx) -> Result<Option<Thing>> {
-        let Some(gz) = self.gz(cx).await? else {
+    /// What is asked about a log, wherever it is. `None` for every other path.
+    pub(crate) async fn about_log(&self, cx: &Cx, at: &str) -> Result<Option<Value>> {
+        let Some((file, ask)) = asked(at) else {
             return Ok(None);
         };
-        let known = gz.reached();
-        Ok(Some(Thing {
-            path: format!("inside/{}", name_in(&cx.node.name)),
-            what: What::File,
-            bytes: known.done.then_some(known.bytes),
-            changed: None,
-            facts: Fields::new(),
-        }))
-    }
-
-    async fn ask_log(&self, cx: &Cx, ask: Ask) -> Result<Value> {
-        let gz = self.gz(cx).await?;
-        match (ask, gz) {
-            (Ask::About, Some(gz)) => self.about_packed(cx, &gz).await,
-            (Ask::About, None) => {
-                let blob = cx.contents_from(0).await?.map(|(blob, _)| blob.bytes);
-                Ok(about(blob.unwrap_or(0)))
-            }
-            (Ask::Find(search), Some(gz)) => {
-                let to = search.to.min(search.from.saturating_add(UNPACKS));
-                let search = Search { to, ..search };
-                Ok(json!(self.find_unpacked(cx, &gz, search).await?))
-            }
-            (Ask::Find(search), None) => Ok(json!(self.find_stored(cx, search).await?)),
+        let way = self.way(cx, file).await?;
+        if !way.rest.is_empty() {
+            return Err(Error::not_found(at));
         }
-    }
-
-    async fn about_packed(&self, cx: &Cx, gz: &Gz) -> Result<Value> {
-        let known = self.go_on(cx, gz).await?;
-        Ok(json!({
-            "bytes": known.bytes, "done": known.done,
-            "packed": { "read": known.read, "of": known.of }, "wrong": known.wrong,
-        }))
-    }
-
-    /// Looks through the contents as they come from the disk.
-    async fn find_stored(&self, cx: &Cx, search: Search) -> Result<Found> {
-        let to = search.to.min(search.from.saturating_add(LOOKS));
-        let search = Search { to, ..search };
-        let mut finder = Finder::new(&search)?;
-        let _turn = self.packs.turns.acquire().await;
-        // With the byte before, which says whether a line starts here.
-        let mut at = search.from.saturating_sub(1);
-        let Some((_, mut body)) = cx.contents_from(at).await? else {
-            return Ok(finder.finish(true));
-        };
-        let mut piece = vec![0; 256 << 10];
-        loop {
-            let read = body.from.read(&mut piece).await;
-            let read = read.map_err(|e| Error::broken(format!("reading a file: {e}")))?;
-            if read == 0 {
-                return Ok(finder.finish(true));
+        // A `.log.gz` is a log.
+        let spot = self.one_in(cx, &way.spot).await?.unwrap_or(way.spot);
+        let answer = match ask {
+            Ask::About => {
+                let (known, packed) = self.known(cx, &spot).await?;
+                let packed = packed.then(|| json!({ "read": known.read, "of": known.of }));
+                json!({
+                    "bytes": known.bytes, "done": known.done,
+                    "packed": packed, "wrong": known.wrong,
+                })
             }
-            if !finder.feed(at, &piece[..read]) {
-                return Ok(finder.finish(false));
+            Ask::Find(search) => {
+                let looks = if spot.is_packed() { UNPACKS } else { LOOKS };
+                let to = search.to.min(search.from.saturating_add(looks));
+                json!(self.find(cx, &spot, Search { to, ..search }).await?)
             }
-            at += read as u64;
-        }
-    }
-
-    /// The same for a log in an archive or a letter, which is unpacked whole.
-    async fn ask_within(&self, cx: &Cx, file: &str, ask: Ask) -> Result<Value> {
-        let text = self.within(cx, file).await?;
-        let Ask::Find(search) = ask else {
-            return Ok(about(text.len() as u64));
         };
-        let mut finder = Finder::new(&search)?;
-        let start = usize::try_from(search.from.saturating_sub(1)).unwrap_or(usize::MAX);
-        let rest = text.get(start..).unwrap_or_default();
-        let goes_on = finder.feed(start as u64, rest);
-        Ok(json!(finder.finish(goes_on)))
+        Ok(Some(answer))
     }
-}
-
-fn about(bytes: u64) -> Value {
-    json!({ "bytes": bytes, "done": true, "packed": null, "wrong": null })
 }
 
 #[cfg(test)]
