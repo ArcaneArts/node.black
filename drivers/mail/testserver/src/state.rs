@@ -214,6 +214,8 @@ pub(crate) struct Message {
     pub at: i64,
     pub modseq: u64,
     pub bytes: Bytes,
+    /// The name it is kept under, once it is.
+    pub kept: Option<Arc<str>>,
 }
 
 impl Message {
@@ -360,6 +362,7 @@ impl State {
             at,
             modseq: 0,
             bytes,
+            kept: None,
         };
         match self.folder(address, &folder) {
             Some(folder) => folder.add(message),

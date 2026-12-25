@@ -489,6 +489,20 @@ impl Driver for Lists {
         Ok(Body::of(thing.text("title")))
     }
 
+    async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
+        let title = match item {
+            Item::Record(it) if it.kind == "thing" => it.text("title").to_owned(),
+            Item::Record(it) if it.kind == "mark" => {
+                format!("read up to {}", it.number("at").unwrap_or_default())
+            }
+            _ => return Ok(vec![]),
+        };
+        Ok(vec![Piece {
+            title,
+            ..Piece::default()
+        }])
+    }
+
     async fn show(&self, _cx: &Cx, records: Vec<Record>) -> Did<Vec<Record>> {
         let double = |record: Record| {
             let count = record.number("count").unwrap_or_default();

@@ -57,6 +57,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+- Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
 
@@ -96,10 +98,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
+- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Comments are not found yet.
+- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
 
-- Not built yet, and says so: search, what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.

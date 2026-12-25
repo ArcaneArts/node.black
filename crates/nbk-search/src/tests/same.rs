@@ -83,6 +83,15 @@ fn make(seed: u64, more: bool) -> World {
     let mut both: Vec<&str> = WORDS.to_vec();
     both.extend(HIDDEN);
     world.node("vault", Some("work"), "vault", "folder");
+    world.node("plans", Some("work"), "plans", "folder");
+    if more {
+        // Closed folders with names that are asked for, and one in between.
+        world.node("plans2", Some("vault"), "plans", "folder");
+        world.node("plans3", Some("sam"), "plans archive", "folder");
+        world.node("harbor2", Some("vault"), "harbor", "folder");
+        world.node("inner", Some("plans"), "budget", "folder");
+        world.edit("inner", |node| node.spot.gate = Gate::Limited);
+    }
     world.edit("vault", |node| node.spot.gate = Gate::Limited);
     for nr in 0..120 {
         if more {
@@ -118,7 +127,8 @@ fn make(seed: u64, more: bool) -> World {
         let name = text(&mut open, &WORDS, 3);
         match open.below(3) {
             0 => {
-                world.node(&id, Some("work"), &name, "file");
+                let folder = *open.pick(&["work", "plans"]);
+                world.node(&id, Some(folder), &name, "file");
                 world.write(&id, &name, &text(&mut open, &WORDS, 20));
             }
             1 => {
@@ -160,6 +170,9 @@ fn compare(seed: u64) {
             format!("{word} {}", chance.pick(&WORDS)),
         ]);
         asks.extend([
+            format!("in:plans {word}"),
+            format!("in:harbor {word}"),
+            format!("in:budget {word}"),
             format!("from:sam {word}"),
             format!("{word} -plan"),
             format!("kind:secret {word}"),
@@ -184,14 +197,19 @@ fn compare(seed: u64) {
     ];
     for _ in 0..60 {
         let text = chance.pick(&asks).clone();
+        let mut viewer = without.viewer("lee");
+        if chance.one_in(4) {
+            viewer.only = Some([id("work"), id("vault")].into());
+        }
+        let under = chance.one_in(4).then(|| id("work"));
         for far in caps {
             let mut ask = Ask {
                 text: text.clone(),
+                under: under.clone(),
                 limit: 7,
                 ..Ask::default()
             };
             for _ in 0..4 {
-                let viewer = without.viewer("lee");
                 let one = small.search_as_far(&without, &viewer, &ask, far).unwrap();
                 let two = large.search_as_far(&with, &viewer, &ask, far).unwrap();
                 assert_eq!(one, two, "{text:?} with {far:?}, seed {seed}");
@@ -201,20 +219,20 @@ fn compare(seed: u64) {
                 }
             }
         }
-        let ask = Suggest {
-            text: text.clone(),
-            nodes: true,
-            people: true,
-            limit: 8,
-            ..Suggest::default()
-        };
-        let viewer = without.viewer("lee");
-        let one = small.suggest(&without, &viewer, &ask).unwrap();
-        assert_eq!(
-            one,
-            large.suggest(&with, &viewer, &ask).unwrap(),
-            "suggestions for {text:?}"
-        );
+        for before in ["", "plans/", "budget/", "vault/plans/"] {
+            let ask = Suggest {
+                text: format!("{before}{text}"),
+                under: under.clone(),
+                folders: before.is_empty() && chance.one_in(3),
+                nodes: true,
+                people: true,
+                limit: 8,
+                ..Suggest::default()
+            };
+            let one = small.suggest(&without, &viewer, &ask).unwrap();
+            let two = large.suggest(&with, &viewer, &ask).unwrap();
+            assert_eq!(one, two, "suggestions for {ask:?}, seed {seed}");
+        }
     }
 }
 

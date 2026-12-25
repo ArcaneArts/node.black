@@ -29,8 +29,10 @@ pub struct Kind {
     pub backing: Backing,
     /// How copies on devices stay in step.
     pub sync: SyncWay,
-    /// File endings this kind owns. A file with one of them becomes a node of
-    /// this kind when somebody brings it in.
+    /// File endings this kind owns. For a kind that is one file, a file with one
+    /// of them becomes a node of this kind when somebody brings it in. For any
+    /// other kind the file stays a file, byte for byte, and apps offer to make
+    /// one of these from it.
     #[serde(default)]
     pub extensions: Vec<String>,
     /// The records kept inside. Only for [`SyncWay::Records`].

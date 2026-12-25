@@ -10,7 +10,7 @@
 //! word would be a waste. Then the folders they can open are made a part of the
 //! question, and SQLite skips the rest by itself.
 
-use crate::ask::{Around, Table, Term, Typed, person, read};
+use crate::ask::{Around, Table, Term, Typed, by, read};
 use crate::db::{Fault, Result, fact};
 use crate::expr::Expr;
 use crate::feed::{find_part, node_id, num_in_file};
@@ -35,8 +35,11 @@ pub struct Ask {
     pub under: Option<NodeId>,
     /// Only in this kind of node.
     pub kind: Option<String>,
-    /// Only what is by or about this user.
-    pub person: Option<UserId>,
+    /// Only what this user wrote, sent or made.
+    pub by: Option<UserId>,
+    /// Only what comes with something: `file`, `link`, `picture`, or any other
+    /// fact that holds.
+    pub has: Option<String>,
     /// Only what happened or changed at this time or later.
     pub from: Option<Time>,
     /// Only what happened or changed before this time.
@@ -347,11 +350,11 @@ impl<'a, 'c> Look<'a, 'c> {
             let kinds = std::mem::take(&mut typed.kinds);
             self.only_kinds(|id| kinds.iter().any(|kind| id.starts_with(kind.as_str())));
         }
-        if let Some(user) = &ask.person {
-            let mut any = vec![Expr::Word(tags::user(user.as_str()))];
-            let them: Vec<&Person> = people.iter().filter(|person| person.id == *user).collect();
-            any.push(person(&them));
-            self.always.push(Expr::Any(any));
+        if let Some(user) = &ask.by {
+            self.always.push(by(user, people));
+        }
+        if let Some(what) = &ask.has {
+            self.always.push(Expr::Word(tags::has(&tags::name(what))));
         }
         self.always.append(&mut typed.facts);
         self.not = std::mem::take(&mut typed.not);

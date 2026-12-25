@@ -141,3 +141,41 @@ async fn cleans_a_page_and_reads_many_heads() {
     assert_eq!(found.iter().filter(|m| m.is_none()).count(), 1);
     assert_eq!(found[1_999].as_ref().unwrap().subject, "Number 1999");
 }
+
+/// A Word file of a few hundred kilobytes that wants to be gigabytes.
+#[tokio::test]
+async fn a_word_file_that_unpacks_to_far_more_is_stopped() {
+    use flate2::{Compression, write::DeflateEncoder};
+    let mut packed = DeflateEncoder::new(Vec::new(), Compression::fast());
+    let start = b"<w:document xmlns:w=\"w\"><w:body><w:p><w:r><w:t>";
+    packed.write_all(start).unwrap();
+    let much = vec![b'a'; 1 << 20];
+    for _ in 0..400 {
+        packed.write_all(&much).unwrap();
+    }
+    let packed = packed.finish().unwrap();
+    let name = b"word/document.xml";
+    let mut file = b"PK\x03\x04\x14\0\0\0\x08\0\0\0\0\0\0\0\0\0".to_vec();
+    file.extend((packed.len() as u32).to_le_bytes());
+    file.extend(100_u32.to_le_bytes());
+    file.extend([name.len() as u8, 0, 0, 0]);
+    file.extend(name);
+    file.extend(&packed);
+    let at = file.len() as u32;
+    file.extend(b"PK\x01\x02\x14\0\x14\0\0\0\x08\0\0\0\0\0\0\0\0\0");
+    file.extend((packed.len() as u32).to_le_bytes());
+    file.extend(100_u32.to_le_bytes());
+    file.extend([name.len() as u8, 0]);
+    file.extend([0; 16]);
+    file.extend(name);
+    let size = file.len() as u32 - at;
+    file.extend(b"PK\x05\x06\0\0\0\0\x01\0\x01\0");
+    file.extend(size.to_le_bytes());
+    file.extend(at.to_le_bytes());
+    file.extend([0, 0]);
+    assert!(file.len() < 5_000_000);
+    let apart = apart();
+    assert_eq!(apart.archive(file.clone()).await.unwrap().entries.len(), 1);
+    let got = apart.markdown(file, "a.docx".into()).await;
+    assert!(matches!(got, Err(Error::TooMuch { .. })), "{got:?}");
+}

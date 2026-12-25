@@ -36,6 +36,7 @@ impl Tree {
             runs: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
+            index: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -227,6 +228,8 @@ impl Inner {
             Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
+            Op::Search(it) => Answer::Search(self.search(me, it)?),
+            Op::Suggest(it) => Answer::Suggest(self.suggest(me, it)?),
             Op::Kinds(_) => Answer::Kinds(self.drivers.manifests.clone()),
             Op::Create(it) => Answer::Create(self.create(me, by, &at()?, it, bytes, work)?),
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
@@ -284,7 +287,6 @@ impl Inner {
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
-            Op::Search(_) => return not_yet("search"),
             Op::Backlinks(_) => return not_yet("backlinks"),
             Op::SetSecret(_) => return not_yet("keeping a secret for a node"),
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),

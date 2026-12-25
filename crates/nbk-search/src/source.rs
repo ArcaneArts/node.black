@@ -164,6 +164,9 @@ pub struct Person {
     pub name: String,
     /// Their mail address, if they gave one.
     pub email: Option<String>,
+    /// Whether their account is turned off. What they wrote is still found, and
+    /// nobody is offered their name.
+    pub off: bool,
 }
 
 /// Somebody opened something.

@@ -146,12 +146,50 @@ answers! {
         pub entry: Entry,
         /// What to show as its title.
         pub title: String,
-        /// The text around what was found.
+        /// Where in the title the words are, counted as in `marks`.
+        pub title_marks: Vec<(usize, usize)>,
+        /// The text around what was found, in one line.
         pub text: String,
-        /// Where in that text the words are, as first and last character.
+        /// Where in that text the words are: the first character of each, and
+        /// the one after its last. Counted in units of UTF-16, as browsers do.
         pub marks: Vec<(usize, usize)>,
+        /// How many characters of its whole text come before that piece, counted
+        /// the same way. Null if it has no text.
+        pub at: Option<u64>,
         /// When it happened or was written, if that means something.
         pub when: Option<Time>,
+    }
+
+    /// What to suggest names of.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum Suggested {
+        /// Nodes and people.
+        All,
+        /// Only nodes.
+        Nodes,
+        /// Only what others can be put in.
+        Folders,
+        /// Only people and avatars.
+        People,
+    }
+
+    /// A name that fits what was typed.
+    struct Suggestion {
+        /// The node. For a person, their folder.
+        pub r#ref: Ref,
+        /// Its name, or what people call them.
+        pub name: String,
+        /// Its kind. Empty for a person.
+        pub kind: String,
+        /// Who it is, if it is a person or an avatar.
+        pub user: Option<UserName>,
+        /// The way to it, starting at the highest folder you can open. Empty for
+        /// a person.
+        pub above: Vec<Crumb>,
+        /// Where in the name the letters are that were typed. The first of each,
+        /// and the one after its last, in units of UTF-16.
+        pub marks: Vec<(usize, usize)>,
     }
 
     /// Something that points at a node.
