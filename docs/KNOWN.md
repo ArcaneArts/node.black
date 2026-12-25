@@ -118,7 +118,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
-- Never tried on a real phone, in Firefox, with a screen reader, or with text that runs from right to left.
+- Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.
 - One table cell is edited at a time. Several cells cannot be selected, and rows and columns move through a menu, not by dragging.

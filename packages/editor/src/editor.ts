@@ -1,8 +1,9 @@
 // One editor for pages, code and plain text. It holds the text of a file, and
 // gives back every byte of it that nobody touched.
 
-import { Compartment, EditorState, type Extension, Text, Transaction } from '@codemirror/state';
-import { redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
+import { insertBracket } from '@codemirror/autocomplete';
+import { Compartment, EditorState, type Extension, StateEffect, StateField, Text, Transaction } from '@codemirror/state';
+import { indentLess, indentMore, redo, redoDepth, undo, undoDepth } from '@codemirror/commands';
 import { EditorView } from '@codemirror/view';
 import { between } from './between.ts';
 import { type Kept, open, openText, save } from './bytes.ts';
@@ -58,6 +59,12 @@ export interface Now {
   redo: boolean;
 }
 
+const setCovered = StateEffect.define<number>();
+const coveredBelow = StateField.define<number>({
+  create: () => 0,
+  update: (value, tr) => tr.effects.reduce((now, effect) => (effect.is(setCovered) ? effect.value : now), value),
+});
+
 const same = (a: Now, b: Now) => (Object.keys(a) as (keyof Now)[]).every((key) => (key === 'looks' ? a.looks.size === b.looks.size && [...a.looks].every((one) => b.looks.has(one)) : a[key] === b[key]));
 
 export type Action = CommandName | 'link' | 'picture' | 'undo' | 'redo' | 'find' | 'line';
@@ -84,6 +91,8 @@ export class Editor {
           // Only "\n" is a line break here. The others were put aside on opening.
           EditorState.lineSeparator.of('\n'),
           keepEnds(odd),
+          coveredBelow,
+          EditorView.scrollMargins.of((view) => ({ bottom: view.state.field(coveredBelow) })),
           this.lock.of(this.locks(locked)),
           show.kind === 'page' ? page(show) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
           now ? talking({ now, words: show.kind === 'page' ? (state) => wordsIn(selected(state), 'file') : (state) => state.sliceDoc(state.selection.main.from, state.selection.main.to) }) : [],
@@ -167,7 +176,11 @@ export class Editor {
     else if (action === 'picture') return pickPicture(this.view);
     else if (action === 'find') return void openSearchPanel(this.view);
     else if (action === 'line') return void gotoLine(this.view);
-    else if (this.kind !== 'page') return;
+    else if (this.kind !== 'page') {
+      if (action === 'deeper') indentMore(view);
+      else if (action === 'shallower') indentLess(view);
+      else return;
+    }
     else if (action === 'link') return void askForLink(view);
     else {
       const spec = COMMANDS[action](view.state);
@@ -215,8 +228,30 @@ export class Editor {
     return this.view.state.facet(hosts).add !== undefined;
   }
 
+  get isPage(): boolean {
+    return this.kind === 'page';
+  }
+
+  /** Types something at the cursor, with its partner if it is a bracket. */
+  type(text: string): void {
+    const view = cellIn(this.view) ?? this.view;
+    view.dispatch(insertBracket(view.state, text) ?? { ...view.state.replaceSelection(text), userEvent: 'input.type', scrollIntoView: true });
+  }
+
+  /** How much is covered at the bottom, by a keyboard for example. The cursor
+   * stays above it. */
+  set covered(pixels: number) {
+    if (this.view.state.field(coveredBelow) === pixels) return;
+    this.view.dispatch({ effects: setCovered.of(pixels) });
+    if (pixels > 0) this.view.dispatch({ effects: EditorView.scrollIntoView(this.view.state.selection.main.head, { y: 'nearest' }) });
+  }
+
   focus(): void {
     this.view.focus();
+  }
+
+  blur(): void {
+    if (this.view.dom.contains(document.activeElement) && document.activeElement instanceof HTMLElement) document.activeElement.blur();
   }
 
   destroy(): void {

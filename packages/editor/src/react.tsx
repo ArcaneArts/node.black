@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { openText, open } from './bytes.ts';
 import { Editor, type EditorOptions, type Kind } from './editor.ts';
 import { alone, type Keep } from './live/alone.ts';
+import { KeysBar } from './keysbar.tsx';
 import { changedSince } from './markdown/changes.ts';
 import { Live, type LiveNow, type LiveOptions } from './live/live.ts';
 import type { Quote, Talk } from './talks.ts';
@@ -128,6 +129,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
 
   return (
     <div ref={parent} style={show.kind === 'page' ? undefined : { height: '100%' }}>
+      {editor && !locked && !barred && <KeysBar editor={editor} />}
       {Card && cards.map(({ key, address, words, dom }) => createPortal(<Card address={address} words={words} />, dom, key))}
     </div>
   );

@@ -30,6 +30,8 @@ const [editor, setEditor] = useState<Editor | null>(null);
 
 `Compare` shows two versions of a file, beside each other or in one column.
 
+On a phone, a bar with everything the keys cannot do stands above the keyboard, by itself. `EditorBar` hides there. In code it has the brackets and signs that are two taps away on most phones.
+
 ## Comments and messages
 
 `@node-black/editor/small` is for the bar somebody writes a comment or a message in, and for showing it afterwards. The app puts both parts into the host of `packages/ui`, so `Compose`, `Comments` and `Thread` use them and no screen has to.

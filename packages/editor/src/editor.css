@@ -293,3 +293,12 @@
 .ed-gone { color: var(--muted); text-decoration: line-through var(--faint); }
 .ed-gone:not(.ed-gone-block) { margin-right: 5px; }
 .ed-gone-block { display: block; max-width: 660px; padding: 0 0 6px calc(var(--in) * var(--step)); }
+
+/* Above a phone's keyboard. It has everything the other bar has. */
+@media (pointer: coarse) and (max-width: 699px) { .ed-bar[role] { display: none; } }
+.ed-keys { position: fixed; z-index: 70; left: 0; right: 0; display: flex; align-items: center; padding: 0 4px; background: color-mix(in srgb, var(--ground) 94%, transparent); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 -1px 0 var(--fill-2); }
+.ed-keys .ed-bar { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; gap: 6px; }
+.ed-keys button { min-width: 42px; height: 44px; }
+.ed-keys .ed-key { min-width: 38px; font: 16px/1 var(--mono); color: var(--text); }
+.ed-keys-away { flex: none; display: grid; place-items: center; padding: 0; border: 0; color: var(--muted); background: none; }
+.ed-keys button:active { background: var(--fill-2); }

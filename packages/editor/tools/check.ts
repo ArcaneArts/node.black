@@ -6,6 +6,7 @@
 
 import { CODE_CHECKS } from './check-code.ts';
 import { PAGE_CHECKS } from './check-page.ts';
+import { PHONE_CHECKS } from './check-phone.ts';
 import { SMALL_CHECKS } from './check-small.ts';
 import { TALK_CHECKS } from './check-talks.ts';
 import { BROWSERS, DESKTOP, few, PHONE, start } from './site.ts';
@@ -14,7 +15,7 @@ const words = process.argv.slice(2).filter((one) => one !== '--');
 const named = words.filter((one) => one in BROWSERS);
 const names = named.length > 0 ? named : ['chromium'];
 const only = words.filter((one) => !(one in BROWSERS));
-const checks = [...PAGE_CHECKS, ...TALK_CHECKS, ...SMALL_CHECKS, ...CODE_CHECKS].filter(({ name }) => only.length === 0 || only.some((word) => name.includes(word)));
+const checks = [...PAGE_CHECKS, ...TALK_CHECKS, ...PHONE_CHECKS, ...SMALL_CHECKS, ...CODE_CHECKS].filter(({ name }) => only.length === 0 || only.some((word) => name.includes(word)));
 const jobs = names.flatMap((browser) => checks.filter((check) => !check.only || check.only === browser).map((check) => ({ browser, check })));
 
 const site = await start(names);
