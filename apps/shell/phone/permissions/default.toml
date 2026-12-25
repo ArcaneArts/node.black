@@ -1,0 +1,12 @@
+[default]
+description = "Everything here. The pages in our apps are our own."
+permissions = [
+  "allow-look",
+  "allow-may-tell",
+  "allow-ask-to-tell",
+  "allow-tell",
+  "allow-remind",
+  "allow-reminders",
+  "allow-register-listener",
+  "allow-remove-listener",
+]

@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, office, pdf, photo,
-    table, text, vcf,
+    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, notebook, office,
+    pdf, photo, rtf, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,10 @@ questions! {
     table(from: usize, most: usize) -> table::Rows {
         |file, limits| table::read(&file.bytes(limits.input)?, from, most)
     }
+    /// See [`table::grid`].
+    grid(sheet: usize, from: usize, most: usize) -> table::Grid {
+        |file, _limits| table::grid(file, sheet, from, most)
+    }
 
     /// See [`photo::read`].
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
@@ -109,6 +113,10 @@ questions! {
     }
     /// See [`pdf::read`].
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
+    /// See [`rtf::read`].
+    rtf() -> doc::Document { |file, limits| rtf::read(&file.bytes(limits.input)?) }
+    /// See [`notebook::markdown`].
+    notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
     /// See [`office::read`].
     office() -> doc::Document { |file, _limits| office::read(file.parts()) }
 

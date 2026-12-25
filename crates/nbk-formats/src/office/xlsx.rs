@@ -1,7 +1,7 @@
 //! Excel files, `.xlsx`: the values as people see them, without the formulas.
 
 use super::xml::{Piece, Tag, Xml};
-use super::{Package, title};
+use super::{Package, Places, title};
 use crate::Result;
 use crate::doc::{Block, Document, Span, Table};
 use crate::source::ReadSeek;
@@ -29,12 +29,14 @@ struct Book {
     /// Some files count days from 1904.
     from_1904: bool,
     cells: usize,
+    places: Places,
 }
 
 pub(super) fn read<R: ReadSeek>(
     package: &mut Package<R>,
     main: &str,
     text: &str,
+    places: Places,
 ) -> Result<Document> {
     let links = package.linked(main, "")?;
     let folder = main.rsplit_once('/').map_or("", |(folder, _)| folder);
@@ -48,6 +50,7 @@ pub(super) fn read<R: ReadSeek>(
         shown: looks(&package.part(&beside("styles.xml"))?.unwrap_or_default())?,
         from_1904: false,
         cells: 0,
+        places,
     };
     let mut sheets = Vec::new();
     let mut xml = Xml::new(text);
@@ -96,14 +99,18 @@ impl Book {
                     // Empty rows are not in the file. A few keep the shape, and
                     // a million of them do not.
                     let at = tag.number("r").unwrap_or(row + 1).max(row + 1);
-                    let gap = (at - row - 1).min(3);
+                    let keep = self.places == Places::Kept;
+                    let gap = (at - row - 1).min(if keep { ROWS as i64 } else { 3 });
                     row = at;
-                    if table.rows.len() >= ROWS || self.cells >= CELLS {
+                    // One that is too far down is left out, and never moves up.
+                    let far = keep && at > ROWS as i64;
+                    if far || table.rows.len() >= ROWS || self.cells >= CELLS {
                         *cut = true;
                         break;
                     }
-                    if !table.rows.is_empty() {
+                    if keep || !table.rows.is_empty() {
                         table.rows.extend((0..gap).map(|_| Vec::new()));
+                        self.cells += gap as usize;
                     }
                     table.rows.push(Vec::new());
                 }
@@ -129,7 +136,9 @@ impl Book {
         while table.rows.last().is_some_and(Vec::is_empty) {
             table.rows.pop();
         }
-        drop_empty_columns(&mut table);
+        if self.places == Places::Free {
+            drop_empty_columns(&mut table);
+        }
         table.head = head(&table);
         Ok(table)
     }

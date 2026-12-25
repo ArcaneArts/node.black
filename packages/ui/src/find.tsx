@@ -131,12 +131,12 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
     return () => { old = true; };
   }, [text, search]);
 
-  const front = offered.get().at(-1);
-  const here = useMemo(() => (front?.all ?? []).filter((one): one is Ready => one !== '-'), [front]);
+  // Usually one. A list with a whole screen beside it is two.
+  const fronts = useMemo(() => offered.get().slice(-2).reverse().map(({ about, all }) => ({ about, all: all.filter((one): one is Ready => one !== '-') })), []);
   const everywhere = always.map((one): Ready => ({ id: one.id ?? 'once', label: typeof one.label === 'function' ? one.label() : one.label, icon: one.icon, keys: one.keys, command: typeof one.command === 'function' ? one.command() : one.command, not: one.not?.(), on: one.on?.(), does: () => one.does() }));
   const groups: { name: string; lines: Line[] }[] = [
     { name: '', lines: like ? hits.map((hit): Line => ({ kind: 'hit', hit })) : [] },
-    { name: front?.about ? `Here, in ${front.about.length > 40 ? 'this' : front.about}` : 'Here', lines: here.filter((one) => fits(one.label, like)).slice(0, like ? 5 : 8).map((act): Line => ({ kind: 'act', act })) },
+    ...fronts.map(({ about, all }, i) => ({ name: about ? `Here, in ${about.length > 40 ? 'this' : about}` : 'Here', lines: all.filter((one) => fits(one.label, like)).slice(0, like ? 5 : i === 0 ? 8 : 4).map((act): Line => ({ kind: 'act', act })) })),
     { name: 'Everywhere', lines: everywhere.filter((one) => fits(one.label, like)).map((act): Line => ({ kind: 'act', act })) },
     { name: 'Lately', lines: like ? [] : hits.slice(0, 5).map((hit): Line => ({ kind: 'hit', hit })) },
   ].filter((one) => one.lines.length > 0);
@@ -183,8 +183,8 @@ function Bar({ search, always, onClose }: { search: (text: string) => readonly H
             />
           </label>
           <div className="nb-command-list" id={list} role="listbox" aria-label="Found" ref={box}>
-            {groups.map((group) => (
-              <div key={group.name} role="group" aria-label={group.name || 'Found'}>
+            {groups.map((group, place) => (
+              <div key={`${place} ${group.name}`} role="group" aria-label={group.name || 'Found'}>
                 {group.name && <h3>{group.name}</h3>}
                 {group.lines.map((line) => {
                   i += 1;

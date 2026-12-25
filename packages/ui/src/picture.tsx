@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Minimize2 } from 'lucide-react';
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './picture.css';
+import { isFromEdge } from './swipe.tsx';
 import { useHost } from './host.tsx';
 import { FaceAt } from './marks.tsx';
 import { growsPicture } from './travel.ts';
@@ -87,7 +88,7 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
       for (const id of fingers.current.keys()) view.current?.setPointerCapture(id);
       hand.current = { does: 'pinch', from: halfway(a, b), apart: Math.max(1, distance(a, b)), base: now.current };
     } else if (now.current.s > 1) hand.current = { does: 'pan', from: at, base: now.current };
-    else if (e.pointerType !== 'mouse' && !placing && (before || after)) {
+    else if (e.pointerType !== 'mouse' && !isFromEdge(e) && !placing && (before || after)) {
       hand.current = { does: 'swipe', from: at, dx: 0, on: false };
       setNear(true);
     }

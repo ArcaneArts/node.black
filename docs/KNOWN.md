@@ -25,7 +25,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
-- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
 
@@ -66,17 +66,26 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Apps
 
-- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
-- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
+- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
+- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
+- A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
+- When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
+- What another app shares before anybody has signed in waits only until the app is closed.
+- A shared thing is always saved in a folder. It cannot go straight into a message, a mail or a table yet.
+- Leaving the folder picker throws away what was shared.
+- On an iPhone, work in the background was seen on leaving the app. The regular look for news was not, because a simulator never starts it.
 
 ## Desktop
 
 - The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
 - On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
-- On Windows and Linux the tray, notices and links were built and never tried.
+- On Linux nobody has pressed a notice, and on Windows nobody has seen one. Links and starting with the computer were not tried on either.
 - Only one server at a time.
 - There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
 
@@ -95,6 +104,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
+- Rich text can be read and not changed yet.
+- A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
+- Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
+- A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
@@ -171,7 +184,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
-- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
+- Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
+- If you edit something on one device and remove it on another that was away, the edit is gone from the list, and still in history. Between two people the edit wins. Devices do not say yet which changes were their own.
 
 ## Editor
 
@@ -217,6 +231,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
+- If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
 
@@ -230,7 +246,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
 - The server does not know anybody's time zone yet and works in UTC. A single day typed into a cell is worked out on the screen and right. Pasted times, and views such as "Late", are off by the difference.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
-- On the screen there is only the grid so far, and a board or a calendar is drawn as one too. Adding a column or a view, filters, rules and importing need the command line or an AI.
+- A board draws the first 100 cards of a lane and does not say that there are more.
+- A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
+- On the screen there are the grid, the board and the row so far, and a list or a calendar is drawn as a grid. Adding a column or a view, filters, rules and importing need the command line or an AI.
 
 ## Sync
 
