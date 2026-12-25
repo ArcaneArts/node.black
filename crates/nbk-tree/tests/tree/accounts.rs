@@ -76,7 +76,10 @@ async fn cutting_off_works_at_once() {
     stage.ok(&stage.dana, "set_connection", set(false)).await;
     let out = Err(Error::SignedOut);
     assert_eq!(stage.run(&ai, "me", json!({})).await, out);
-    assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
+    // Whoever has the key may know that somebody did this. Nobody else.
+    assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
+    let other = stage.tree.enter("never one of ours", None).await;
+    assert_eq!(other, Err(Error::SignedOut));
     stage.ok(&stage.dana, "set_connection", set(true)).await;
     stage.ok(&ai, "me", json!({})).await;
 
@@ -90,7 +93,22 @@ async fn cutting_off_works_at_once() {
     let key = made["key"].as_str().unwrap();
     stage.tree.enter(key, None).await.unwrap();
     stage.wait(1000);
+    // It ended by itself.
     assert_eq!(stage.tree.enter(key, None).await, Err(Error::SignedOut));
+
+    // An account that is turned off cuts off everything on it. Lee has a way to
+    // sign in, or the account would wait for an invitation again after that.
+    let (user, hash) = (&lee.user, json!("a hash"));
+    stage.tree.set_secret(user, "password", hash).await.unwrap();
+    let new = json!({ "user": "lee", "name": "x", "kind": "device", "level": "admin" });
+    let made = stage.ok(&lee, "connect", new).await;
+    let key = made["key"].as_str().unwrap();
+    stage.tree.enter(key, None).await.unwrap();
+    let turn = |on| json!({ "user": "lee", "on": on });
+    stage.ok(&stage.dana, "turn_user", turn(false)).await;
+    assert_eq!(stage.tree.enter(key, None).await, Err(Error::CutOff));
+    stage.ok(&stage.dana, "turn_user", turn(true)).await;
+    stage.tree.enter(key, None).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

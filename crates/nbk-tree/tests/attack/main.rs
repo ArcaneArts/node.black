@@ -1,0 +1,14 @@
+//! Attempts to see or change what one should not, by somebody who did not write
+//! the tree. Every test here is a promise from the docs, and most of them were
+//! broken once.
+
+mod ending;
+mod ground;
+mod limits;
+mod model;
+mod notices;
+mod past;
+mod random;
+mod search;
+mod taking;
+mod telling;

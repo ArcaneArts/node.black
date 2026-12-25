@@ -1,0 +1,101 @@
+/* A table is one surface. Space keeps columns apart, not lines, and the only
+ * colors are those that people chose for their own words. */
+
+.tb-bar { padding-inline: var(--edge); }
+.tb { position: relative; height: 100%; min-height: 0; }
+.tb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; outline: none; user-select: none; -webkit-user-select: none; }
+.tb-head { position: sticky; top: 0; z-index: 5; display: flex; background: var(--ground); color: var(--muted); font-size: 12px; }
+.tb-name, .tb-cell { position: relative; flex: none; display: flex; align-items: center; min-width: 0; height: 100%; padding: 0 10px; }
+.tb-name > button { flex: 1; min-width: 0; height: 100%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-name[data-right] > button { text-align: right; }
+.tb-name[data-moves] { opacity: 0.4; }
+.tb-name > i { position: absolute; top: 0; right: -5px; z-index: 1; width: 10px; height: 100%; cursor: col-resize; touch-action: none; }
+.tb-name > i::after { content: ''; position: absolute; inset: 9px 4px; border-radius: 1px; background: var(--faint); opacity: 0; transition: opacity 160ms var(--ease); }
+.tb-more { display: flex; align-items: center; padding: 0 6px; }
+.tb-drop { position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--text); z-index: 3; }
+.tb-body { position: relative; }
+
+.tb-row { position: absolute; left: 0; display: flex; width: 100%; }
+.tb [data-stays] { position: sticky; left: 0; z-index: 2; background: var(--ground); }
+.tb-side { flex: none; width: 44px; padding-right: 10px; display: flex; align-items: center; justify-content: flex-end; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tb-cell { white-space: nowrap; overflow: hidden; gap: 6px; }
+.tb-cell[data-title] { font-weight: 500; }
+.tb-cell > small { flex: none; color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.tb-row[data-done] .tb-cell[data-title] .tb-text { color: var(--muted); }
+.tb-cell[data-right] { justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.tb-text, .tb-old, .tb-to { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tb-old { color: var(--muted); font-style: italic; }
+.tb-wait { width: 45%; height: 9px; border-radius: 5px; background: var(--fill-2); }
+.tb-deep { flex: none; padding-left: calc((var(--deep) - 1) * 18px); color: var(--faint); }
+.tb-fold { flex: none; display: grid; place-items: center; width: 20px; height: 20px; margin-left: -6px; border-radius: 6px; color: var(--muted); }
+.tb-fold > svg, .tb-group > button > svg { transition: rotate 200ms var(--ease); }
+.tb-fold[aria-expanded='true'] > svg, .tb-group > button[aria-expanded='true'] > svg { rotate: 90deg; }
+
+.tb-pill { flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
+.tb-pill > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tint, var(--faint)); }
+.tb-pill[data-group='todo'] > i { background: none; box-shadow: inset 0 0 0 2px var(--tint, var(--faint)); }
+.tb-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-several { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; }
+.tb-person { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.tb-person > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.tb-several > .tb-person + .tb-person { margin-left: -4px; }
+.tb-to { display: inline-flex; align-items: center; gap: 5px; }
+.tb-to[data-shut] { color: var(--muted); }
+.tb-check { display: grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--faint); }
+.tb-check[data-on] { background: var(--strong); color: var(--on-strong); box-shadow: none; }
+.tb-progress { display: flex; align-items: center; gap: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.tb-progress > i { flex: 1; height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--muted) calc(var(--full) * 100%), var(--fill-2) 0); }
+.tb-progress > span { min-width: 34px; text-align: right; }
+.tb-rating { display: inline-flex; gap: 2px; color: var(--fill-3); }
+.tb-rating > [data-on] { color: var(--muted); fill: currentcolor; }
+
+.tb-over { position: sticky; left: 0; z-index: 3; width: 0; height: 0; }
+.tb-block, .tb-active, .tb-grows, .tb-handle { position: absolute; pointer-events: none; }
+.tb-block { z-index: 1; border-radius: 6px; background: var(--fill-2); }
+.tb-active { z-index: 1; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--fill-3); }
+.tb-active[data-here] { box-shadow: inset 0 0 0 2px var(--text); }
+.tb-grows { z-index: 1; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--muted); }
+.tb-handle { z-index: 2; width: 9px; height: 9px; border-radius: 3px; background: var(--text); box-shadow: 0 0 0 2px var(--ground); cursor: crosshair; pointer-events: auto; touch-action: none; }
+
+.tb-type { position: absolute; z-index: 6; padding: 0 10px; border: 0; border-radius: 6px; outline: none; background: var(--panel); line-height: var(--line); resize: none; overflow: hidden; field-sizing: content; max-height: 220px; opacity: 0; pointer-events: none; }
+.tb-type[data-on] { opacity: 1; pointer-events: auto; box-shadow: 0 0 0 2px var(--text), 0 8px 24px -6px var(--shade); }
+.tb-type[data-right] { text-align: right; }
+.tb-under { position: absolute; z-index: 7; padding: 5px; border-radius: 13px; }
+.tb-found { display: grid; gap: 1px; width: 240px; max-height: 280px; overflow-y: auto; }
+.tb-found > button { display: flex; align-items: center; gap: 9px; min-height: 32px; min-width: 0; padding: 0 9px; border-radius: 8px; text-align: left; }
+.tb-found > button > :nth-last-child(1):is(svg) { margin-left: auto; color: var(--muted); }
+.tb-found > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-found > button > .nb-face { overflow: hidden; }
+.tb-found > button[data-at] { background: var(--fill-2); }
+.tb-found > p, .tb-days > p { padding: 7px 9px; color: var(--muted); }
+.tb-days { width: 258px; }
+
+.tb-group { position: absolute; left: 0; width: 100%; }
+.tb-group > button { position: sticky; left: 0; z-index: 2; display: inline-flex; align-items: center; gap: 9px; height: 100%; padding: 0 12px 0 15px; background: var(--ground); font-weight: 600; }
+.tb-group > button > svg, .tb-group small { color: var(--muted); font-weight: 400; }
+.tb-group > span { position: absolute; top: 0; height: 100%; padding: 0 10px; text-align: right; color: var(--muted); line-height: var(--line); font-variant-numeric: tabular-nums; }
+.tb-add { position: absolute; left: 0; z-index: 4; width: 100%; }
+.tb-add > * { position: sticky; left: 0; width: min(var(--space), 860px); height: 100%; }
+.tb-quick { display: flex; align-items: center; gap: 10px; height: 100%; min-height: 34px; padding: 0 10px 0 29px; color: var(--muted); }
+.tb-quick > input { flex: 1; min-width: 120px; height: 100%; padding: 0; border: 0; background: none; outline: none; color: var(--text); }
+.tb-quick > input::placeholder { color: var(--muted); opacity: 1; }
+.tb-marks { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
+.tb-marks > button { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
+
+@media (hover: hover) {
+  .tb-name:hover > i::after { opacity: 1; }
+  .tb-name:hover > button { color: var(--text); }
+  .tb-fold:hover { background: var(--fill-2); color: var(--text); }
+}
+@media (max-width: 699px) {
+  /* What was understood stands over the line, and not past the edge. */
+  .tb-quick { position: relative; padding-left: 14px; }
+  .tb-marks { position: absolute; left: 12px; right: 12px; bottom: 100%; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px -6px var(--shade); }
+  .tb-marks > button { min-height: 32px; }
+}
+@media (pointer: coarse) {
+  .tb-quick { min-height: 44px; }
+  .tb-quick > input { font-size: 16px; }
+  .tb-found > button { min-height: 42px; }
+  .tb-type[data-on] { font-size: 16px; }
+}

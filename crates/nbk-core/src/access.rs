@@ -85,6 +85,14 @@ impl Grant {
         }
     }
 
+    /// Whether this allows nothing that the other does not, now or later.
+    pub fn is_within(self, other: Self, now: Time) -> bool {
+        let fits = |mine: Lasts, theirs: Lasts| !mine.at(now) || mine <= theirs;
+        fits(self.read, other.read)
+            && fits(self.write, other.write)
+            && fits(self.admin, other.admin)
+    }
+
     /// What is left of it where only Admins come in from above.
     fn admins_only(self) -> Self {
         Self::new(Level::Admin, self.admin)
@@ -180,6 +188,12 @@ impl Reach {
             below,
             beside,
         }
+    }
+
+    /// What this gives in every folder inside, also one that is made later.
+    /// Unless that has a list of its own.
+    pub fn inside(&self) -> Grant {
+        self.below
     }
 
     /// Walks down from the top. `None` if there is nothing to walk.
