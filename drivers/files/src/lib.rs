@@ -9,14 +9,19 @@
 //! | `about.json` | What it is, by its contents, and what a picture or a song says about itself |
 //! | `small.jpg` | A small copy of a picture, the cover of a song, or the picture some documents bring |
 //! | `inside/…` | The files in an archive |
+//! | `parts/…` | The files that came with a letter |
+//! | `mails/…` | The letters in a mailbox, each like a `.eml` |
 //!
-//! A file in an archive has the same things below it.
+//! A file in an archive, a letter or a mailbox has the same things below it.
 //!
 //! `table/0/100` is a hundred rows of the first sheet of a table, from row 100
-//! on, as JSON. It is for a screen and is not listed.
+//! on, as JSON. `letter.json` is a letter with its page made safe, and
+//! `people.json` everybody in a file with contacts. They are for a screen and are
+//! not listed.
 
 mod below;
 mod kept;
+mod letters;
 mod reader;
 mod room;
 
