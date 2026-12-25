@@ -1,6 +1,7 @@
 //! A node's own file: the records inside it, their history, and notes for the
 //! central database about what changed.
 
+mod choice;
 mod files;
 mod history;
 mod layout;
@@ -137,7 +138,7 @@ impl NodeFile {
     #[cfg(test)]
     pub fn plan(&self, query: &Query) -> Result<String> {
         self.db.read(|conn| {
-            let (sql, values) = read::question(query);
+            let (sql, values) = read::question(conn, query)?;
             let mut explain = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}"))?;
             let steps = explain.query_map(rusqlite::params_from_iter(values), |r| r.get(3))?;
             Ok(steps.collect::<rusqlite::Result<Vec<String>>>()?.join("; "))
