@@ -129,7 +129,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Things from other drivers show at most 500 for the days in sight.
 - Calendars in the list cannot be put in another order or in groups.
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
-- CalDAV is written and has no address on the server yet, so nobody can use it. The tree cannot say yet which records changed, so an app would read the versions of all events each time.
+- The tree cannot say yet which records changed, so a calendar app reads the versions of all events each time it asks for news.
 - CalDAV was tested with requests in the shape that Apple, DAVx5 and Thunderbird send, and with none of those programs.
 - The order of calendars in Apple Calendar is not kept.
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
@@ -217,11 +217,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Notes
 
-- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
 - A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
 - `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
 - A tag is plain text on the page. `tag:boats` in the search finds it.
-- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- Where no lasting connection gets through, such as behind some company networks, two people who type at the same time have their words put together when each one saves.
+- What was typed offline in a page is not counted in "changes go out when you are back". It goes out too.
+- The search on a device without a connection does not see words that were typed offline in a page that existed before.
 - A PDF is made by the print window of the browser. Nothing makes one without that window.
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.
@@ -230,6 +231,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
+- Git comes in over HTTP. SSH has no door yet.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -250,7 +252,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
-- Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.

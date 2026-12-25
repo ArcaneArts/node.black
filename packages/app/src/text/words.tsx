@@ -1,14 +1,15 @@
 // Text somebody can read, and type in right where they read it. It saves by
 // itself, and what others changed meanwhile comes in.
 
-import { beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
-import { type Editor, PageChanges, type Quote, TextEditor, weave } from '@node-black/editor';
+import { type Answer, beside, type Doing, type Entry, Problem, useAsk, useClient, useGoing } from '@node-black/client';
+import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
 import { useMe, useVisit } from '../setup.tsx';
 import { NodeCard, textHosts } from '../text.tsx';
 import { Changes } from './changes.tsx';
+import { connectTo, sendWaiting, WAITING } from './together.ts';
 import type { FileVersion } from './versions.ts';
 
 export type TextKind = 'page' | 'code' | 'plain';
@@ -55,7 +56,10 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const visit = useVisit();
   const folder = node.above.at(-1)?.ref;
   const hosts = useMemo(() => textHosts(client, node, visit), [client, folder, visit]);
-  const { editor, change, save } = useSaving(node, data, onSaving, (text) => onText?.(text, false));
+  /** Without a lasting connection, and for a file that is too large to share, this
+   * window saves it by itself. */
+  const [alone, setAlone] = useState(!client.wire.text || node.rev === null);
+  const { editor, change, save } = useSaving(node, alone ? data : undefined, onSaving);
   const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : { kind: what, name: node.name }), [what, hosts, node.name]);
   // What it said when it was opened. After that the editor has it.
   const [start, setStart] = useState(data?.text ?? undefined);
@@ -63,6 +67,31 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     if (start === undefined && typeof data?.text === 'string') setStart(data.text);
   }, [data, start]);
   const made = useRef<Editor | null>(null);
+  const live = useTogether(node, alone, made, data);
+  /** Words that nobody has yet, when it turns out that this window is alone. */
+  const owed = useRef(false);
+  /** What the editor begins with when it comes back, such as after a look at an
+   * older version. */
+  const resumed = useRef<string | undefined>(undefined);
+  const away = useRef(false);
+  if (past) away.current = true;
+  else if (away.current) {
+    away.current = false;
+    resumed.current = made.current?.text;
+  }
+  const goAlone = useCallback((safe: boolean) => {
+    live.alone.current = true;
+    owed.current = !safe;
+    if (!safe) resumed.current = made.current?.text;
+    setAlone(true);
+  }, []);
+  const [together] = useState(() => ({ connect: connectTo(client, node.ref, () => goAlone(live.safe.current)), keep: client.place(WAITING) }));
+  const onLive = (now: LiveNow) => {
+    live.safe.current = now.safe;
+    if (now.how === 'over' && now.why === 'large') goAlone(now.safe);
+    // What the server has on its disk is safe, also before it is in the file.
+    else onSaving(now.trouble !== undefined || (now.how === 'over' && !now.safe) ? 'stuck' : now.safe ? 'saved' : 'saving');
+  };
   const [ready, setReady] = useState(false);
   const talks = useMemo(() => {
     const text = made.current?.text ?? start ?? '';
@@ -88,9 +117,22 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
     <Canvas reason="Text is changed right where it is read" label={node.name} tall={what !== 'page'}>
       <div style={{ height: what === 'page' ? undefined : '100%' }} onFocus={() => can && onEditor(made.current)}>
         <TextEditor
-          id={node.ref} file={start} show={show} locked={!can} focus={focus} Card={NodeCard} onSave={save}
-          onChange={(one) => { change(); onText?.(one.text, true); }}
-          onReady={(one) => { made.current = one; editor.current = one; setReady(one !== null); if (one) onText?.(one.text, false); else onEditor(null); }}
+          id={alone ? `${node.ref} alone` : node.ref} file={resumed.current ?? start} show={show} locked={!can} focus={focus} Card={NodeCard}
+          onSave={alone ? save : saved} {...(!alone && { live: together, onLive })}
+          onChange={(one) => { if (alone) change(); onText?.(one.text, true); }}
+          onTheirs={(one) => onText?.(one.text, false)}
+          onReady={(one) => {
+            made.current = one;
+            editor.current = one;
+            setReady(one !== null);
+            if (!one) return onEditor(null);
+            onText?.(one.text, false);
+            if (!alone || !owed.current) return;
+            owed.current = false;
+            change();
+            // They are sent from here now.
+            void sendLeft(together.keep, node.ref, null).then((left) => (left.how === 'refused' ? left.forget() : undefined));
+          }}
           talks={talks} chosenTalk={chosen} onTalk={onTalk} onQuote={onQuote}
         />
       </div>
@@ -108,23 +150,39 @@ function exactly(bytes: Uint8Array): string | null {
   }
 }
 
-/** Saves what somebody types, and lets in what others typed. */
-function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void, onTheirs: (text: string) => void) {
+/** The server saves it, and the browser must not offer to. */
+const saved = () => {};
+
+/** What is left to do when a page closes that several people can write in. */
+function useTogether(node: Entry, alone: boolean, made: RefObject<Editor | null>, data: Answer<'read'> | undefined): { safe: RefObject<boolean>; alone: RefObject<boolean> } {
+  const client = useClient();
+  const safe = useRef(true);
+  /** Saved from this window from now on, and by nobody else. */
+  const now = useRef(alone);
+  const last = useRef(data);
+  last.current = data;
+  useEffect(() => () => {
+    if (now.current) return;
+    // What was typed in the last moment is not in the answer yet.
+    const text = made.current?.text;
+    if (last.current && text !== undefined && text !== last.current.text) client.know('read', { ref: node.ref }, { ...last.current, text });
+    void sendWaiting(client, node.ref).catch(() => {});
+  }, [client, node.ref]);
+  return { safe, alone: now };
+}
+
+/** Saves what somebody types, and lets in what others typed. For a window that is
+ * alone with a text. */
+function useSaving(node: Entry, data: { text: string | null; rev: number | null } | undefined, onSaving: (how: Saving) => void) {
   const client = useClient();
   const { online } = useGoing();
   const me = useMe();
   const editor = useRef<Editor | null>(null);
-  const now = useRef({ node, data, online, onSaving, onTheirs, name: me?.user.name ?? 'mine' });
-  now.current = { node, data, online, onSaving, onTheirs, name: me?.user.name ?? 'mine' };
+  const now = useRef({ node, data, online, onSaving, name: me?.user.name ?? 'mine' });
+  now.current = { node, data, online, onSaving, name: me?.user.name ?? 'mine' };
   /** The text the server has, as far as this window knows, and what is not
    * there yet. */
   const kept = useRef<{ rev: number | null; text: string; dirty: boolean; since: number; sending: Doing<'write'> | null; timer: ReturnType<typeof setTimeout> | undefined }>({ rev: null, text: '', dirty: false, since: 0, sending: null, timer: undefined });
-
-  /** Words from somebody else come in. */
-  const bring = useCallback((text: string) => {
-    editor.current?.replace(text);
-    now.current.onTheirs(text);
-  }, []);
 
   const save = useCallback(() => {
     const [one, k] = [editor.current, kept.current];
@@ -172,7 +230,7 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     const both = weave(k.text, mine, theirs.text);
     Object.assign(k, { text: theirs.text, rev: theirs.rev });
     if (both !== null && editor.current) {
-      bring(both);
+      editor.current.replace(both);
       k.dirty = true;
       return save();
     }
@@ -185,7 +243,7 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
       await client.do('write', { ref: on.ref, text: mine }).done.catch(() => {});
       say('Somebody changed the same line. Theirs is in the history');
     }
-    if (copy) bring(theirs.text);
+    if (copy) editor.current?.replace(theirs.text);
     k.dirty = false;
     now.current.onSaving('saved');
   }, [client, save]);
@@ -206,13 +264,13 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     if (k.rev === null || !k.dirty) {
       const first = k.rev === null;
       Object.assign(k, { rev: data.rev, text: data.text });
-      if (!first) bring(data.text);
+      if (!first) editor.current?.replace(data.text);
       return;
     }
     const both = editor.current && weave(k.text, editor.current.text, data.text);
     // On the same line it meets when this is saved.
     if (both === null || !editor.current) return;
-    bring(both);
+    editor.current.replace(both);
     Object.assign(k, { rev: data.rev, text: data.text });
   }, [data]);
 
