@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 getrandom.workspace = true
+imara-diff = "0.2.0"
 nbk-core.workspace = true
 nbk-driver.workspace = true
 nbk-search.workspace = true

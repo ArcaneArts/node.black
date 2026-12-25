@@ -83,7 +83,10 @@ pub(crate) struct New {
     nodes: BTreeMap<Num, Option<Arc<Spot>>>,
     /// Their numbers, because the file does not have those either.
     nums: HashMap<NodeId, Num>,
-    looks: BTreeSet<(What, Num)>,
+    /// What has to be looked at, each with a number of its own. It stays in here
+    /// until the file has it as well, so that it is always in one of the two.
+    looks: BTreeMap<(What, Num), u64>,
+    turn: u64,
 }
 
 impl New {
@@ -98,6 +101,25 @@ impl New {
 
     pub fn nums(&self) -> HashMap<NodeId, Num> {
         self.nums.clone()
+    }
+
+    fn look(&mut self, what: What, num: Num) {
+        self.turn += 1;
+        self.looks.insert((what, num), self.turn);
+    }
+
+    /// What nodes are called now, where the file may still have an old name.
+    pub fn names(&self) -> HashMap<Num, String> {
+        let nodes = self.nodes.iter();
+        let named = nodes.filter_map(|(num, spot)| Some((*num, tidy(&spot.as_ref()?.name))));
+        named.collect()
+    }
+
+    /// Nodes with something in them that may be different from what was read.
+    pub fn late(&self) -> HashSet<Num> {
+        let late = |what: What| matches!(what, What::Contents | What::Inside);
+        let looks = self.looks.keys().filter(|(what, _)| late(*what));
+        looks.map(|(_, num)| *num).collect()
     }
 }
 
@@ -298,8 +320,8 @@ impl Index {
         for what in what {
             match what {
                 Touched::Node => {}
-                Touched::Contents => drop(new.looks.insert((What::Contents, num))),
-                Touched::Inside => drop(new.looks.insert((What::Inside, num))),
+                Touched::Contents => new.look(What::Contents, num),
+                Touched::Inside => new.look(What::Inside, num),
             }
         }
         Ok(())
@@ -315,7 +337,7 @@ impl Index {
         map.set(num, node, None);
         let mut new = hold(&self.new);
         new.nodes.insert(num, None);
-        new.looks.insert((What::Remove, num));
+        new.look(What::Remove, num);
         Ok(())
     }
 
@@ -379,7 +401,7 @@ impl Index {
                 (inside, spot.has_inside),
             ] {
                 if on {
-                    new.looks.insert((what, num));
+                    new.look(what, num);
                 }
             }
         }
@@ -464,8 +486,8 @@ impl Index {
     /// Writes down what was followed.
     fn settle(&self, worker: &mut Worker) -> Result<()> {
         let (nodes, looks, last) = {
-            let mut new = hold(&self.new);
-            (new.nodes.clone(), std::mem::take(&mut new.looks), new.last)
+            let new = hold(&self.new);
+            (new.nodes.clone(), new.looks.clone(), new.last)
         };
         let mut used = self.used.take();
         let done = self.db().write(|conn| {
@@ -487,7 +509,7 @@ impl Index {
                     None => forget_node(conn, *num)?,
                 }
             }
-            for (what, num) in &looks {
+            for (what, num) in looks.keys() {
                 wait_for(conn, *what, *num, "")?;
             }
             let list = conn
@@ -518,6 +540,8 @@ impl Index {
             Ok(kinds) => {
                 worker.kinds = kinds;
                 self.used.written(used.len());
+                // Whatever has to be looked at again since then stays.
+                new.looks.retain(|look, turn| looks.get(look) != Some(turn));
                 for (num, was) in nodes {
                     let same = match (new.nodes.get(&num), &was) {
                         (Some(Some(now)), Some(was)) => Arc::ptr_eq(now, was),
@@ -533,10 +557,7 @@ impl Index {
                 }
                 Ok(())
             }
-            Err(e) => {
-                new.looks.extend(looks);
-                Err(e)
-            }
+            Err(e) => Err(e),
         }
     }
 
@@ -568,6 +589,10 @@ impl Index {
             place: 0,
         };
         let old = Row::read(conn, num)?;
+        if spot.has_contents && old.as_ref().is_some_and(|old| old.name != row.name) {
+            // Its driver knew it by its old name when it read the contents.
+            wait_for(conn, What::Contents, num, "")?;
+        }
         let same = |old: &Row| {
             // Its time to the minute, unless it has one of its own.
             let when = old.at.is_some() || minute(old.changed) == minute(row.changed);
@@ -717,7 +742,11 @@ impl Index {
             for (num, text) in &read {
                 done_with(conn, what, *num)?;
                 match text {
-                    Answer::Failed => failed(conn, *num, "", "")?,
+                    // What it said before is not true any more either.
+                    Answer::Failed => {
+                        failed(conn, *num, "", "")?;
+                        write_contents(conn, *num, None, worker)?;
+                    }
                     Answer::Nothing => write_contents(conn, *num, None, worker)?,
                     Answer::Text(text) => write_contents(conn, *num, Some(text), worker)?,
                 }
@@ -760,6 +789,7 @@ impl Index {
                     Answer::Failed => {
                         let owner = moved.owner.as_ref().map_or("", NodeId::as_str);
                         failed(conn, num, &part, owner)?;
+                        drop_part(conn, home, &part)?;
                     }
                     Answer::Nothing => drop_part(conn, home, &part)?,
                 }
@@ -909,6 +939,15 @@ pub(crate) fn find_part(
     num_in_file(conn, id.as_str(), "")
 }
 
+/// Nodes with something in them that is to be read again, as far as the file
+/// knows.
+pub(crate) fn late(conn: &Connection) -> Result<HashSet<Num>> {
+    let mut ask = conn.prepare_cached("SELECT num FROM waiting WHERE what IN (?1, ?2)")?;
+    let whats = (What::Contents as u8, What::Inside as u8);
+    let nums = ask.query_map(whats, |row| row.get(0))?;
+    Ok(nums.collect::<rusqlite::Result<_>>()?)
+}
+
 fn there(conn: &Connection, num: Num, part: &str) -> Result<bool> {
     let mut ask =
         conn.prepare_cached("SELECT 1 FROM texts WHERE num = ?1 AND part = ?2 LIMIT 1")?;
@@ -965,6 +1004,7 @@ struct Text {
     time: Time,
     tags: Vec<String>,
     people: Vec<UserId>,
+    stamp: String,
 }
 
 enum Answer {
@@ -1009,6 +1049,7 @@ fn read(scraped: Scraped) -> Option<Text> {
         time: 0,
         tags: vec![],
         people: scraped.people,
+        stamp: scraped.stamp,
     };
     let mut any = false;
     for piece in scraped.pieces {
@@ -1096,6 +1137,7 @@ impl Row {
             time: self.time(),
             tags: &self.tags,
             shared,
+            stamp: "",
         };
         item.write(conn, place, texts, worker)?;
         Ok(place)
@@ -1117,6 +1159,8 @@ struct Item<'a> {
     tags: &'a str,
     /// Everything it is found by besides its words.
     shared: String,
+    /// What a record was made from. For a node it is in its own row.
+    stamp: &'a str,
 }
 
 impl Item<'_> {
@@ -1143,11 +1187,11 @@ impl Item<'_> {
         for (at, (begins, text)) in texts.iter().enumerate() {
             let place = place + at as i64;
             let mut put = conn.prepare_cached(
-                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )?;
             put.execute(rusqlite::params![
                 place, self.num, self.part, at as i64, begins, self.title, self.at, self.time,
-                self.tags, text
+                self.tags, text, self.stamp
             ])?;
             let words = Words::of(text);
             if words.is_empty() {
@@ -1295,6 +1339,9 @@ fn write_contents(
         }
     }
     let tags = words.join(" ");
+    let stamp = text.map_or("", |text| text.stamp.as_str());
+    conn.prepare_cached("UPDATE nodes SET stamp = ?2 WHERE num = ?1")?
+        .execute((num, stamp))?;
     if tags == old.tags && at == old.at && texts == own_text(conn, num)? {
         return Ok(());
     }
@@ -1340,6 +1387,11 @@ fn write_part(
     }
     drop(rows);
     if same && count == texts.len() {
+        // It says the same, but may be made from something else now.
+        conn.prepare_cached(
+            "UPDATE texts SET stamp = ?3 WHERE num = ?1 AND part = ?2 AND stamp <> ?3",
+        )?
+        .execute((num, part, &text.stamp))?;
         return Ok(());
     }
     if count > 0 {
@@ -1361,6 +1413,7 @@ fn write_part(
         time: text.time,
         tags: &tags,
         shared,
+        stamp: &text.stamp,
     };
     item.write(conn, place, &texts, worker)
 }

@@ -1,0 +1,520 @@
+//! The device: what it is made of, and who does the work.
+
+use crate::cache::Cache;
+use crate::clash::Here;
+use crate::db::{Db, Tx, all, id, one};
+use crate::server::Server;
+use crate::status::Moving;
+use crate::waiting::{self, Slot};
+use crate::{Error, Heard, Result, about, hold};
+use nbk_core::{NodeId, Time};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, RwLock};
+use std::time::Duration;
+
+/// What a device is told when it starts.
+#[derive(Debug, Clone)]
+pub struct Settings {
+    /// What people call this device, such as "Sam's MacBook". It is in the name
+    /// of a second version.
+    pub name: String,
+    /// The most room for what was opened, in bytes. What is always synced, and
+    /// what the server does not have yet, is not counted against it. Null for no
+    /// limit.
+    pub room: Option<u64>,
+    /// How much of a large file is sent at once. After a cut, at most this much
+    /// is sent again.
+    pub part: u64,
+    /// The kind of node that is an ordinary folder, and an ordinary file.
+    pub folder: String,
+    /// See [`folder`](Settings::folder).
+    pub file: String,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            name: "another device".into(),
+            room: None,
+            part: 4 * 1024 * 1024,
+            folder: "folder".into(),
+            file: "file".into(),
+        }
+    }
+}
+
+/// The clocks of a device.
+pub trait Clock: Send + Sync {
+    /// The time of day, which people and other computers can change. Only ever
+    /// shown, and never used to decide something.
+    fn now(&self) -> Time;
+    /// How long this program has been running. Never goes back.
+    fn running(&self) -> Duration;
+}
+
+/// The clocks of this computer.
+pub(crate) struct ThisClock(std::time::Instant);
+
+impl Clock for ThisClock {
+    fn now(&self) -> Time {
+        let since = std::time::SystemTime::UNIX_EPOCH.elapsed();
+        since.map_or(0, |since| since.as_millis() as Time)
+    }
+    fn running(&self) -> Duration {
+        self.0.elapsed()
+    }
+}
+
+/// What a device holds, and what keeps it in step with the server.
+///
+/// Reading and changing always works at once, with or without a connection.
+/// Everything else is work, which happens in [`step`](Device::step). An app
+/// calls [`start`](Device::start) once and forgets about it.
+#[derive(Clone)]
+pub struct Device {
+    pub(crate) it: Arc<Inner>,
+}
+
+pub(crate) struct Inner {
+    pub server: Arc<dyn Server>,
+    pub db: Db,
+    pub cache: Cache,
+    pub clock: Arc<dyn Clock>,
+    pub settings: Settings,
+    /// Taken for reading while contents are stored and not yet written down, and
+    /// for writing while some are cleared.
+    pub storing: RwLock<()>,
+    live: Mutex<Live>,
+    bell: Condvar,
+    listeners: Mutex<Vec<Sender<Heard>>>,
+}
+
+/// What is only true while the program runs.
+#[derive(Default)]
+pub(crate) struct Live {
+    /// Whether the server answered the last time.
+    pub online: bool,
+    /// How often in a row it did not.
+    silent: u32,
+    /// Do not ask it again before this.
+    ask_at: Duration,
+    /// How often there was a reason to ask what happened on the server, and up to
+    /// which of those we did.
+    nudges: u64,
+    asked: u64,
+    heard: u64,
+    /// When we last did.
+    heard_at: Duration,
+    /// What is being worked on.
+    busy: HashSet<Job>,
+    sending: HashMap<i64, Vec<Slot>>,
+    /// Something on its way may move more than itself.
+    alone: bool,
+    /// What did not work, how often, and when to try again.
+    later: HashMap<Job, (u32, Duration)>,
+    /// What is being transferred.
+    pub moving: BTreeMap<u64, Moving>,
+    /// When to try again what the server did not take.
+    pub unstick_at: Duration,
+    pub stop: bool,
+}
+
+/// One piece of work.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum Job {
+    /// Hear what happened on the server.
+    CatchUp,
+    /// Look at everything again, because access may have changed.
+    Again,
+    /// Send a change, by its number.
+    Send(i64),
+    /// Something about one node: `check`, `look`, `kind`, `records` or `fetch`.
+    Node(&'static str, NodeId),
+}
+
+/// How often to ask what happened on the server if nothing says that something
+/// did.
+const LISTEN: Duration = Duration::from_secs(60);
+
+/// What there is to do about nodes, in the order that it matters.
+const TODO: [&str; 5] = ["check", "look", "kind", "records", "fetch"];
+
+/// What came of a [`step`](Device::step).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// Something was done, and there may be more.
+    Did,
+    /// There is nothing to do right now. With a time, there will be then.
+    Idle(Option<Duration>),
+}
+
+impl Device {
+    /// Opens what a device holds, in a folder of its own. Makes it if this is the
+    /// first time.
+    pub fn open(folder: &Path, server: Arc<dyn Server>, settings: Settings) -> Result<Self> {
+        let clock = Arc::new(ThisClock(std::time::Instant::now()));
+        Self::open_with(folder, server, settings, clock)
+    }
+
+    /// The same with other clocks.
+    pub fn open_with(
+        folder: &Path,
+        server: Arc<dyn Server>,
+        settings: Settings,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
+        let db = Db::open(folder)?;
+        let cache = Cache::open(&folder.join("contents"))?;
+        let it = Inner {
+            server,
+            db,
+            cache,
+            clock,
+            settings,
+            storing: RwLock::default(),
+            live: Mutex::new(Live {
+                nudges: 1,
+                ..Live::default()
+            }),
+            bell: Condvar::new(),
+            listeners: Mutex::default(),
+        };
+        it.throw_out_strays()?;
+        // Whatever the server did not take may be fine by now.
+        it.note(|tx| {
+            crate::db::run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
+            Ok(())
+        })?;
+        Ok(Self { it: Arc::new(it) })
+    }
+
+    /// Starts working in the background, on this many threads, until the device is
+    /// [stopped](Device::stop). One more listens to the server.
+    pub fn start(&self, threads: usize) -> Vec<std::thread::JoinHandle<()>> {
+        let worker = |_| {
+            let device = self.clone();
+            std::thread::spawn(move || device.work())
+        };
+        let mut all: Vec<_> = (0..threads.max(1)).map(worker).collect();
+        let device = self.clone();
+        all.push(std::thread::spawn(move || device.listen()));
+        all
+    }
+
+    /// Ends what [`start`](Device::start) started, after the piece of work that is
+    /// going on. Nothing is lost by ending the program instead.
+    pub fn stop(&self) {
+        self.it.live().stop = true;
+        self.it.bell.notify_all();
+    }
+
+    fn work(&self) {
+        loop {
+            if self.it.live().stop {
+                return;
+            }
+            let wait = match self.step() {
+                Ok(Step::Did) => continue,
+                Ok(Step::Idle(wait)) => wait.unwrap_or(Duration::from_secs(60)),
+                Err(e) => {
+                    self.it.tell(Heard::Trouble(e));
+                    Duration::from_secs(5)
+                }
+            };
+            let live = self.it.live();
+            if !live.stop {
+                let _ = self.it.bell.wait_timeout(live, wait);
+            }
+        }
+    }
+
+    /// Listens to the server, so that what others do shows up at once.
+    fn listen(&self) {
+        while !self.it.live().stop {
+            let after = self.it.db.read(about::last).ok().flatten();
+            let watch = nbk_core::op::Watch { on: vec![], after };
+            if let Ok(events) = self.it.server.watch(watch) {
+                // Whatever happened while nobody listened.
+                self.nudge();
+                for event in events {
+                    if self.it.live().stop {
+                        return;
+                    }
+                    match event {
+                        nbk_core::Event::Changed { .. } => self.nudge(),
+                        nbk_core::Event::Access | nbk_core::Event::Behind => {
+                            let _ = self.it.note(|tx| about::set_again(tx, true));
+                            self.nudge();
+                        }
+                        nbk_core::Event::Notice { it } => self.it.tell(Heard::Notice(it)),
+                        nbk_core::Event::Here { .. } | nbk_core::Event::Live { .. } => {}
+                    }
+                }
+            }
+            let live = self.it.live();
+            if !live.stop {
+                let _ = self.it.bell.wait_timeout(live, Duration::from_secs(5));
+            }
+        }
+    }
+
+    /// Something may have happened on the server, or the network is back. Asks
+    /// now and does not wait for the next time.
+    pub fn nudge(&self) {
+        let mut live = self.it.live();
+        live.nudges += 1;
+        live.ask_at = Duration::ZERO;
+        drop(live);
+        self.it.bell.notify_all();
+    }
+
+    /// Stops all traffic, or lets it go on. What is changed meanwhile waits.
+    pub fn pause(&self, on: bool) -> Result<()> {
+        self.it.save(|tx| about::set_paused(tx, on))?;
+        self.nudge();
+        Ok(())
+    }
+
+    /// Tells what happens on this device, from now on.
+    pub fn hear(&self) -> Receiver<Heard> {
+        let (to, from) = channel();
+        hold(&self.it.listeners).push(to);
+        from
+    }
+
+    /// Does one piece of work, if there is one. An app uses
+    /// [`start`](Device::start), which calls this over and over.
+    pub fn step(&self) -> Result<Step> {
+        let job = match self.it.next()? {
+            Ok(job) => job,
+            Err(wait) => return Ok(Step::Idle(wait)),
+        };
+        let done = self.it.work_on(&job);
+        #[cfg(test)]
+        crate::tests::faults::trace(&job, &done);
+        self.it.finished(job, done)?;
+        // Another thread may have waited for this one.
+        self.it.bell.notify_all();
+        Ok(Step::Did)
+    }
+}
+
+impl Inner {
+    pub fn live(&self) -> MutexGuard<'_, Live> {
+        hold(&self.live)
+    }
+
+    /// Wakes whoever waits for work.
+    pub fn ring(&self) {
+        self.bell.notify_all();
+    }
+
+    /// Tells everybody who listens.
+    pub fn tell(&self, what: Heard) {
+        hold(&self.listeners).retain(|to| to.send(what.clone()).is_ok());
+    }
+
+    /// See [`Db::save`].
+    pub fn save<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
+        let (done, touched) = self.db.save(work)?;
+        touched
+            .into_iter()
+            .for_each(|it| self.tell(Heard::Node(it)));
+        Ok(done)
+    }
+
+    /// See [`Db::note`].
+    pub fn note<T>(&self, work: impl FnOnce(&Tx<'_>) -> Result<T>) -> Result<T> {
+        let (done, touched) = self.db.note(work)?;
+        touched
+            .into_iter()
+            .for_each(|it| self.tell(Heard::Node(it)));
+        Ok(done)
+    }
+
+    pub fn here(&self) -> Here {
+        Here {
+            device: self.settings.name.clone(),
+            now: self.clock.now(),
+        }
+    }
+
+    /// Takes the next piece of work, or says how long there is none.
+    fn next(&self) -> Result<std::result::Result<Job, Option<Duration>>> {
+        let now = self.clock.running();
+        let mut guard = self.live();
+        let live = &mut *guard;
+        let (paused, again) = self
+            .db
+            .read(|c| Ok((about::paused(c)?, about::again(c)?)))?;
+        if paused {
+            return Ok(Err(None));
+        }
+        if !live.online && now < live.ask_at {
+            return Ok(Err(Some(live.ask_at - now)));
+        }
+        // Also now and then for no reason, in case nobody tells us.
+        let late = now >= live.heard_at + LISTEN;
+        let behind = live.heard < live.nudges || !live.online || late;
+        if behind && !live.busy.contains(&Job::CatchUp) {
+            live.asked = live.nudges;
+            live.busy.insert(Job::CatchUp);
+            return Ok(Ok(Job::CatchUp));
+        }
+        let mut soonest: Option<Duration> = None;
+        let waits = |soonest: &mut Option<Duration>, live: &Live, job: &Job| {
+            let at = live.later.get(job).map(|(_, at)| *at);
+            let Some(at) = at.filter(|at| *at > now) else {
+                return false;
+            };
+            *soonest = Some(soonest.map_or(at, |s| s.min(at)));
+            true
+        };
+        if again && !live.busy.contains(&Job::Again) {
+            live.busy.insert(Job::Again);
+            return Ok(Ok(Job::Again));
+        }
+        let busy: HashSet<i64> = live.sending.keys().copied().collect();
+        let taken = live.sending.values().flatten().cloned().collect();
+        let soon = std::cell::Cell::new(None);
+        // What others did comes first, so that nothing is sent on top of something
+        // we could have known.
+        let next = self.db.read(|c| {
+            if behind {
+                return Ok(None);
+            }
+            waiting::next(c, &busy, taken, live.alone, |seq| {
+                let mut at = soon.get();
+                let late = waits(&mut at, live, &Job::Send(seq));
+                soon.set(at);
+                late
+            })
+        })?;
+        if let Some(wait) = next {
+            live.alone = wait.is_large();
+            live.sending.insert(wait.seq, wait.takes());
+            return Ok(Ok(Job::Send(wait.seq)));
+        }
+        soonest = soonest.into_iter().chain(soon.get()).min();
+        for what in TODO {
+            let sql = "SELECT node FROM todo WHERE what = ?1 LIMIT 200";
+            let nodes = self.db.read(|c| all(c, sql, &[&what], |r| id(r, 0)))?;
+            for node in nodes {
+                let job = Job::Node(what, node);
+                if live.busy.contains(&job) || waits(&mut soonest, live, &job) {
+                    continue;
+                }
+                live.busy.insert(job.clone());
+                return Ok(Ok(job));
+            }
+        }
+        Ok(Err(soonest.map(|at| at.saturating_sub(now))))
+    }
+
+    fn work_on(&self, job: &Job) -> Result<()> {
+        match job {
+            Job::CatchUp => self.catch_up(),
+            Job::Again => self.look_again(),
+            Job::Send(seq) => self.send(*seq),
+            Job::Node("check", node) => self.check(node).map(|_| ()),
+            Job::Node("look", node) => self.look(node),
+            Job::Node("kind", node) => self.learn_kind(node),
+            Job::Node("records", node) => self.fetch_records(node),
+            Job::Node(_, node) => self.fetch(node),
+        }
+    }
+
+    /// Notes how a piece of work went, and when to try again.
+    fn finished(&self, job: Job, done: Result<()>) -> Result<()> {
+        let now = self.clock.running();
+        let mut live = self.live();
+        live.busy.remove(&job);
+        if let Job::Send(seq) = &job {
+            live.sending.remove(seq);
+            live.alone = false;
+        }
+        let was_online = live.online;
+        let e = match done {
+            Ok(()) => {
+                (live.online, live.silent) = (true, 0);
+                live.later.remove(&job);
+                if job == Job::CatchUp {
+                    live.heard = live.asked;
+                    live.heard_at = now;
+                }
+                drop(live);
+                if !was_online {
+                    self.tell(Heard::Online(true));
+                }
+                return Ok(());
+            }
+            Err(e) => e,
+        };
+        if e.is_offline() {
+            live.online = false;
+            live.nudges += 1;
+            live.ask_at = now + backoff(live.silent);
+            live.silent += 1;
+            drop(live);
+            if was_online {
+                self.tell(Heard::Online(false));
+            }
+            return Ok(());
+        }
+        let (tries, _) = live.later.get(&job).copied().unwrap_or_default();
+        live.later.insert(job, (tries + 1, now + backoff(tries)));
+        drop(live);
+        match e {
+            // The next look puts it right.
+            Error::Busy { .. } => Ok(()),
+            e => {
+                self.tell(Heard::Trouble(e));
+                Ok(())
+            }
+        }
+    }
+
+    /// How often a piece of work has failed.
+    pub fn tries(&self, job: &Job) -> u32 {
+        self.live().later.get(job).map_or(0, |(tries, _)| *tries)
+    }
+
+    /// Removes contents that nothing in the database knows of, because the
+    /// program ended between storing them and writing that down.
+    fn throw_out_strays(&self) -> Result<()> {
+        let known: HashSet<String> = self
+            .db
+            .read(|c| all(c, "SELECT hash FROM contents", &[], |r| Ok(r.get(0)?)))?
+            .into_iter()
+            .collect();
+        for hash in self.cache.list()? {
+            if !known.contains(&hash) {
+                self.cache.remove(&hash)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Stores contents on this device and writes down that they are here.
+    pub fn keep_contents(&self, tx: &Tx<'_>, hash: &str, bytes: u64) -> Result<()> {
+        let sql = "INSERT OR IGNORE INTO contents (hash, bytes) VALUES (?1, ?2)";
+        crate::db::run(tx, sql, &[&hash, &(bytes as i64)])?;
+        Ok(())
+    }
+
+    /// How many bytes contents have that are here.
+    pub fn held(&self, hash: &str) -> Result<Option<u64>> {
+        let sql = "SELECT bytes FROM contents WHERE hash = ?1";
+        let read = |r: &rusqlite::Row<'_>| Ok(r.get::<_, i64>(0)? as u64);
+        self.db.read(|c| one(c, sql, &[&hash], read))
+    }
+}
+
+/// How long to wait after so many failures in a row: a second, then twice as long
+/// each time, up to five minutes.
+fn backoff(failures: u32) -> Duration {
+    Duration::from_secs((1_u64 << failures.min(9)).min(300))
+}

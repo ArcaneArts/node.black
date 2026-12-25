@@ -18,6 +18,7 @@ use nbk_search::{
     Viewer,
 };
 use nbk_store::Entry;
+use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -289,6 +290,20 @@ impl Reading<'_> {
     }
 }
 
+/// The values of a record in a few letters. Two that are different are the same
+/// here once in more times than there will ever be records.
+fn in_short(record: &Record) -> Result<String> {
+    let values = serde_json::to_vec(&record.fields);
+    let mut hash = Sha256::new();
+    hash.update(values.map_err(|e| Error::broken(e.to_string()))?);
+    let hash = hash.finalize();
+    Ok(hash
+        .iter()
+        .take(16)
+        .map(|byte| format!("{byte:02x}"))
+        .collect())
+}
+
 /// How far each type of record was read, as `{"event":12}`.
 type Mark = BTreeMap<String, i64>;
 
@@ -414,6 +429,9 @@ impl Source for Reading<'_> {
                 Cx::new(at, nobody, (tree.clock)(), eyes)
             }
         };
+        // Before the driver reads anything. If it changes in between, the next look
+        // at it notices.
+        let stamp = self.stamp(node, thing)?.unwrap_or_default();
         let asked = Work::new();
         let pieces = asked.ask(
             tree.patience,
@@ -422,6 +440,7 @@ impl Source for Reading<'_> {
         )?;
         let mut scraped = Scraped {
             pieces,
+            stamp,
             ..Scraped::default()
         };
         let record = match &item {
@@ -439,6 +458,33 @@ impl Source for Reading<'_> {
             scraped.changed = self.changed(&entry.id, &record.kind, &id)?;
         }
         Ok(Some(scraped))
+    }
+
+    fn stamp(&self, node: &NodeId, thing: Option<&Moved>) -> Result<Option<String>> {
+        let storage = &self.0.storage;
+        let found = match thing.map(|thing| (&thing.part, &thing.owner)) {
+            None => {
+                let Some(name) = self.entry(node)?.map(|entry| entry.name) else {
+                    return Ok(None);
+                };
+                let seen = storage.contents(node.as_str());
+                seen.map(|seen| Ok(seen.it.map(|blob| format!("{} {name}", blob.id))))
+            }
+            Some((Part::Record { kind, id }, owner)) => {
+                let id = match owner {
+                    Some(user) => format!("{user}/{id}"),
+                    None => id.clone(),
+                };
+                let seen = storage.record(node.as_str(), kind, &id);
+                seen.map(|seen| seen.it.as_ref().map(in_short).transpose())
+            }
+            Some((Part::Path(_), _)) => return Ok(None),
+        };
+        match found {
+            Ok(stamp) => stamp,
+            Err(nbk_store::Error::NotFound { .. }) => Ok(None),
+            Err(e) => Err(self.0.wrong(e)),
+        }
     }
 
     fn people(&self) -> Result<Vec<Person>> {

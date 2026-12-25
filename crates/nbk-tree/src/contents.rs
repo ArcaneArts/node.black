@@ -109,7 +109,7 @@ impl Inner {
         let base = ask.base.map(Base::Touched);
         match &at.part {
             None if known.kind.sync == SyncWay::File && !known.kind.holds_nodes => {
-                self.change(me, by, &at.place.id, base, |_, eyes, cx| {
+                self.change(me, by, &at.place.id, base, work, |_, eyes, cx| {
                     eyes.hold(held.clone());
                     let outcome = Outcome {
                         changes: vec![Change::Contents(held.blob().clone())],
@@ -138,6 +138,7 @@ impl Inner {
                     by,
                     &at.place.id,
                     base,
+                    work,
                     |now, eyes, cx| -> Result<Vetted> {
                         let shape = self.kind_of(&now.place, &now.entry)?;
                         let existing = eyes.one(kind, id)?.1;
@@ -279,7 +280,7 @@ impl Inner {
                     .is_some_and(|(def, r)| def.blobs(&r.fields).contains(blob)))
             }
             Some(Part::Path(_)) => Ok(false),
-            None if at.entry.inside.is_none() => {
+            None if at.entry.bytes.is_some() => {
                 let all = self.storage.versions(&at.entry.id);
                 let mut all = all.map_err(|e| self.wrong(e))?.into_iter();
                 Ok(all.any(|version| version.blob.id == blob))
@@ -291,12 +292,7 @@ impl Inner {
     /// Reads something in one piece, for whoever cannot take it bit by bit.
     pub fn read_text(&self, me: &Me, at: &Found, ask: &op::Read, work: &Work) -> Result<Contents> {
         let (mut contents, bytes) = self.read(me, at, ask, work)?;
-        let mut all = Vec::new();
-        let read = bytes.take(LONGEST_TEXT + 1).read_to_end(&mut all);
-        read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
-        if all.len() as u64 <= LONGEST_TEXT {
-            contents.text = String::from_utf8(all).ok();
-        }
+        contents.text = short_text(bytes)?;
         Ok(contents)
     }
 
@@ -349,6 +345,15 @@ impl Read for Slowly {
         let next = async { tokio::time::timeout(patience, from.read(into)).await };
         self.runtime.block_on(next)?
     }
+}
+
+/// Everything, if it is text and not too long.
+pub(crate) fn short_text(bytes: Bytes) -> Result<Option<String>> {
+    let mut all = Vec::new();
+    let read = bytes.take(LONGEST_TEXT + 1).read_to_end(&mut all);
+    read.map_err(|e| Error::broken(format!("reading stopped: {e}")))?;
+    let short = all.len() as u64 <= LONGEST_TEXT;
+    Ok(String::from_utf8(all).ok().filter(|_| short))
 }
 
 /// Bytes from storage, for a driver. Drivers run on threads that may wait, so

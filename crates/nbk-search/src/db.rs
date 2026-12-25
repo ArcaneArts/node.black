@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 1;
+const VERSION: i64 = 2;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -36,6 +36,7 @@ CREATE TABLE nodes (
   people  TEXT NOT NULL,     -- who it is by, with spaces between
   place   INTEGER NOT NULL,  -- where its name is in the index, or 0
   tags    TEXT NOT NULL,     -- the facts about its own text
+  stamp   TEXT NOT NULL DEFAULT '', -- what its own text was made from
   mark    TEXT               -- who can open it, if that is special
 ) STRICT;
 CREATE UNIQUE INDEX nodes_by_id ON nodes (id, owner);
@@ -57,7 +58,8 @@ CREATE TABLE texts (
   at      INTEGER,           -- when it happened, if its driver said so
   time    INTEGER NOT NULL,  -- the same, or when it last changed
   tags    TEXT NOT NULL,
-  text    TEXT NOT NULL
+  text    TEXT NOT NULL,
+  stamp   TEXT NOT NULL      -- what it was made from
 ) STRICT;
 CREATE UNIQUE INDEX texts_by_part ON texts (num, part, section);
 
