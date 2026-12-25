@@ -1,7 +1,7 @@
 // The Chat app: every channel and conversation somebody can open, wherever it
 // is, with what is new first.
 
-import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
@@ -105,6 +105,14 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
+  // `?new` is what a phone offers when somebody holds the icon of the app.
+  const { query } = useRoute();
+  const begins = query.has('new') && !loading;
+  useEffect(() => {
+    if (!begins) return;
+    replace(withQuery(new URLSearchParams(location.search), { new: null }));
+    write.does();
+  }, [begins]);
 
   const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // The last words, where there is a line for them.
