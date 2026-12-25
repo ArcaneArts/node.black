@@ -151,6 +151,16 @@ impl Stage {
         blob["id"].as_str().unwrap().to_owned()
     }
 
+    /// Has a driver answer in a protocol of its own.
+    pub async fn answer(
+        &self,
+        who: &Caller,
+        at: &str,
+        ask: Ask,
+    ) -> nbk_core::Result<nbk_driver::Answer> {
+        self.tree.answer(who, &at.parse()?, ask).await
+    }
+
     /// Lets time pass, and what has to happen by then happen.
     pub async fn later(&self, minutes: i64) {
         self.clock.fetch_add(minutes * 60_000, Ordering::SeqCst);
