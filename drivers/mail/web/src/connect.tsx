@@ -110,7 +110,7 @@ function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<E
               const address = `${front}@${domain.name}`;
               const ref = await make(address);
               const { reply } = await client.do('call', { ref: domain.ref, action: 'add_address', input: { name: front, to: ref } }, { quiet: true }).done;
-              // It looks by itself every few minutes, and nobody wants to wait for that.
+              // It looks by itself every minute, and nobody wants to wait for that.
               await client.do('call', { ref, action: 'check_now', input: {} }, { quiet: true }).done;
               onClose();
               if (!inbox) go(`${toApp('mail', 'inbox')}?open=${encodeURIComponent(ref)}`);

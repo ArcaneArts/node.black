@@ -572,7 +572,7 @@ pub(crate) fn manifest() -> Manifest {
                 // and looks which ones there are.
                 runner("arrive", When::Arrives),
                 runner("learn", When::Asked),
-                runner("own", When::Every(300)),
+                runner("own", When::Every(60)),
             ],
             provides: vec![
                 Provides {
