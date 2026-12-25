@@ -31,6 +31,15 @@ export interface Said {
   pinnedBy: string | undefined;
   /** Somebody wrote it in another service, and `from` only brought it here. */
   brought: Brought | undefined;
+  /** It is no message but a call that is over. */
+  call: Called | undefined;
+}
+/** A call that is over. */
+export interface Called {
+  /** How long it was, in milliseconds. */
+  time: number;
+  /** Who was in it, in the order they came. */
+  people: readonly string[];
 }
 export interface Brought {
   name: string;
@@ -68,8 +77,25 @@ export function readSaid({ id, fields }: NodeRecord): Said {
     id, n: number(fields.n) ?? 0, line: number(fields.line), from: text(fields.from) ?? '', at: number(fields.at) ?? 0, text: text(fields.text) ?? '',
     ai: fields.ai === true, through: text(fields.through), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
     edited: fields.edited != null, gone: fields.gone != null, replies: number(fields.replies) ?? 0, lastAt: number(fields.last_at), people: texts(fields.people),
-    files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by), brought: readBrought(fields.brought),
+    files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by), brought: readBrought(fields.brought), call: readCall(fields.call),
   };
+}
+
+function readCall(value: unknown): Called | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { started, ended, people } = value as Record<string, unknown>;
+  const who = Array.isArray(people) ? people.flatMap((one: unknown) => (typeof one === 'object' && one !== null && 'user' in one ? [text(one.user) ?? []].flat() : [])) : [];
+  return { time: Math.max(0, (number(ended) ?? 0) - (number(started) ?? 0)), people: who };
+}
+
+/** `called, 12 min, with Dana and Lee`: what stands after the name of whoever
+ * called. */
+export function aboutCall({ time, people }: Called, from: string, nameOf: (id: string) => string): string {
+  const others = people.filter((id) => id !== from).map(nameOf);
+  if (others.length === 0) return 'called, and nobody answered';
+  const minutes = Math.round(time / 60_000);
+  const long = minutes < 1 ? 'less than a minute' : minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return `called, ${long}, with ${others.length > 1 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others[0]}`;
 }
 
 /** A deleted message only stays on screen while a thread hangs from it. */

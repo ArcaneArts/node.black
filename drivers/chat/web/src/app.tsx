@@ -1,7 +1,7 @@
 // The Chat app: every channel and conversation somebody can open, wherever it
 // is, with what is new first.
 
-import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useAddress, useCalls, useKinds, useMe, useNodeActs, useOfflineStrip } from '@node-black/app';
 import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
@@ -106,15 +106,17 @@ export default function ChatApp({ at, open }: AppScreen) {
   const narrow = width === 'phone';
   const heard = useMemo(() => (narrow ? list.filter(({ talk: one, under }) => one.direct || under === NEW).slice(0, 30).map(({ talk: one }) => one.node.ref) : []), [narrow, list]);
   const lasts = useAskAll('query', heard.map((ref) => ({ ref, query: LAST })));
+  const calls = useCalls();
   const draw = useCallback(({ talk: one, under }: Listed): Thing => {
+    const inCall = calls.get(one.node.ref);
     const [record] = lasts[heard.indexOf(one.node.ref)]?.data?.items ?? [];
     const said = record && readSaid(record);
     const words = said && (said.gone ? 'Deleted a message' : inShort(said));
     return {
-      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
+      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), ...(inCall && { live: { tone: 'someone', text: `In a call: ${[...new Set(inCall)].map(nameOf).join(', ')}` } as const }), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
       note: said ? `${said.brought ? `${said.brought.name}: ` : said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
-  }, [lead, lasts, heard, me, nameOf, ago]);
+  }, [lead, lasts, heard, me, nameOf, ago, calls]);
   const rows = useRowActs(talks);
 
   if (loading) return <Screen title="Chat" strip={offline}><Loading /></Screen>;

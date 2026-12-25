@@ -1,6 +1,6 @@
 // The page of a channel, and of a conversation between a few people.
 
-import { go, type KindScreen, NodeScreen, toRef, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { CallButton, CallStrip, go, type KindScreen, NodeScreen, toRef, useAddress, useLinks, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, refToRecord, Unreachable, useAsk, useClient } from '@node-black/client';
 import { Act, type Acts, acts, Compose, type ComposeHandle, DropArea, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
 import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot } from 'lucide-react';
@@ -151,7 +151,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
         label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
           : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
-        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought && !one.call); if (own && !editing) setEditing(own); }}
         files={!editing}
         onSend={(text, files) => {
           if (editing) {
@@ -171,8 +171,8 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
   return (
     <DropArea says={() => (into ? 'Drop to add it to the folder and send it' : 'Drop to send it')} {...(mayWrite && !editing && { onFiles: (files: File[]) => { bar.current?.add(files); bar.current?.focus(); } })}>
     <NodeScreen
-      node={node} acts={pageActs} panel={panel} foot={foot} {...(home && { title: home.name, lead: home.lead, back: home.back })}
-      tools={newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}
+      node={node} acts={pageActs} panel={panel} foot={foot && <><CallStrip node={node} />{foot}</>} {...(home && { title: home.name, lead: home.lead, back: home.back })}
+      tools={<>{newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}<CallButton node={node} /></>}
     >
       {talk.error instanceof Unreachable ? <NotHere name={node.name} />
         : talk.loading ? <Loading />
