@@ -6,7 +6,7 @@ import { Act, type Action, Dialog, Loading, Nothing, openMenu, say, show, Strip,
 import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { columnActs, keptColumns, rowActs } from './acts.tsx';
-import { startsIn } from './adds.ts';
+import { groupFor, startsIn } from './adds.ts';
 import { addColumn } from './column-dialogs.tsx';
 import { addRow, dropRows, setCells } from './change.ts';
 import { BoardView } from './board-view.tsx';
@@ -93,12 +93,13 @@ function TablePage({ node, own }: { node: Entry; own: InApp }) {
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
   const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }), rules: () => openRules({ node: node.ref, fields, views, people: people.all, may }) };
+  const into = groupFor(grouped, lines.groups);
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => {
     // Only a grid has a field for it in sight.
     if (quick.current) return quick.current.focus();
     show((close) => (
       <Dialog title="New" onClose={close}>
-        <QuickAdd starts fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group: 0 } : {})} onLeave={close} />
+        <QuickAdd starts fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group: into } : {})} onLeave={close} />
       </Dialog>
     ));
   } };
@@ -115,7 +116,7 @@ function TablePage({ node, own }: { node: Entry; own: InApp }) {
     name: node.name, icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
     children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
   };
-  const adds = (group: number) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
+  const adds = (group: number) => <QuickAdd ref={group === into ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />;
   const tick = (id: string, done: boolean) => {
     const to = table.status?.options.find((one) => (one.group === 'done') === done);
     if (table.status && to) steps.do(() => setCells(table, [{ row: id, field: table.status!, value: to.id }]));

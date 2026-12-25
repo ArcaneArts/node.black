@@ -225,6 +225,22 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: Add begins a task and never finishes it, in groups as well', at: `${TASKS}?view=list`, on: desktop,
+    async run(page) {
+      await page.locator('.tb-line-of').first().waitFor();
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.keyboard.type('A pennant for each boat');
+      await page.keyboard.press('Enter');
+      await has(page, 'A pennant for each boat', 'status', 'to_do');
+      await page.goto(page.url().replace('view=list', 'view=by_status'));
+      await ready(page);
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.keyboard.type('Another pennant');
+      await page.keyboard.press('Enter');
+      await has(page, 'Another pennant', 'status', 'to_do');
+    },
+  },
+  {
     name: 'table: groups fold, and a row added in one belongs to it', at: `${TASKS}?view=by_status`, on: desktop,
     async run(page) {
       await ready(page);
