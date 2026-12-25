@@ -153,6 +153,13 @@ impl Blobs {
         }
     }
 
+    /// How many bytes it has.
+    pub fn size(&self, hash: Hash) -> Result<u64> {
+        let place = self.place(hash);
+        let found = std::fs::metadata(&place).map_err(|e| Error::io(&place, &e))?;
+        Ok(found.len())
+    }
+
     fn open_at(&self, hash: Hash, from: u64) -> Result<Box<dyn Read + Send>> {
         let place = self.place(hash);
         let opened = self.disk.open(&place, from);

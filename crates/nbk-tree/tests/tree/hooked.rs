@@ -69,6 +69,9 @@ impl Storage for Hooked {
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
         self.store.read_blob(id)
     }
+    fn blob_size(&self, id: &str) -> Result<u64> {
+        self.store.blob_size(id)
+    }
     fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {
         self.store.read_blob_from(id, from)
     }
