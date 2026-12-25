@@ -308,6 +308,7 @@ impl Device {
                     if self.it.live().stop {
                         return;
                     }
+                    let Some(event) = event else { continue };
                     match event {
                         nbk_core::Event::Changed { .. } => self.nudge(),
                         nbk_core::Event::Access | nbk_core::Event::Behind => {

@@ -117,6 +117,8 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ),
         ("unshare", Admin, json!({ "ref": list, "user": "lee" })),
         ("limit", Admin, json!({ "ref": list, "on": false })),
+        ("make_link", Admin, at.clone()),
+        ("end_link", Admin, json!({ "ref": list, "id": "none" })),
         ("ask_access", Anybody, at.clone()),
         (
             "refuse_access",

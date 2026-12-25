@@ -40,6 +40,21 @@ pub(crate) fn from_us(headers: &HeaderMap, known: Option<&Url>) -> bool {
     }
 }
 
+/// Whether a page of another site wants this as a part of itself, such as a
+/// picture or a frame. It cannot read what it gets, but it can see whether there
+/// was something, and so find out what is here. A link that somebody follows is
+/// not a part of anything.
+///
+/// Browsers count another port or another name of the same domain as the same
+/// site, and send our cookie along from there.
+pub(crate) fn inside_another(headers: &HeaderMap) -> bool {
+    let is = |name: &str, all: &[&str]| {
+        let value = headers.get(name).and_then(|h| h.to_str().ok());
+        value.is_some_and(|value| all.contains(&value))
+    };
+    is("sec-fetch-site", &["cross-site", "same-site"]) && !is("sec-fetch-dest", &["document"])
+}
+
 /// The address of the page that sent this, if it is ours. Passkeys belong to
 /// one, and a cookie needs to know if the connection is protected.
 pub(crate) fn page(headers: &HeaderMap, known: Option<&Url>) -> Option<Url> {
@@ -58,6 +73,27 @@ mod tests {
         });
         let known = Url::parse("https://files.example.org").unwrap();
         from_us(&headers.collect(), Some(&known))
+    }
+
+    #[test]
+    fn a_link_may_lead_here_and_nothing_else_may() {
+        let asks = |site: &'static str, dest: &'static str| {
+            let all = [("sec-fetch-site", site), ("sec-fetch-dest", dest)];
+            let headers = all.map(|(name, value)| {
+                let name = axum::http::HeaderName::from_static(name);
+                (name, axum::http::HeaderValue::from_static(value))
+            });
+            inside_another(&headers.into_iter().collect())
+        };
+        for site in ["cross-site", "same-site"] {
+            assert!(!asks(site, "document"), "{site}");
+            for part in ["object", "iframe", "image", "script", "empty"] {
+                assert!(asks(site, part), "{site} {part}");
+            }
+        }
+        assert!(!asks("same-origin", "image") && !asks("none", "image"));
+        // Apps, scripts and browsers over plain HTTP do not say.
+        assert!(!inside_another(&HeaderMap::new()));
     }
 
     #[test]

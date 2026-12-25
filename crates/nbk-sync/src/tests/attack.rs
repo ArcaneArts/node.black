@@ -184,7 +184,10 @@ impl Server for Restarts {
     fn open(&self, read: op::Read) -> nbk_core::Result<(Contents, Bytes)> {
         self.line.open(read)
     }
-    fn watch(&self, watch: op::Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(
+        &self,
+        watch: op::Watch,
+    ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         self.line.watch(watch)
     }
 }
@@ -268,7 +271,10 @@ impl Server for Slow {
     fn open(&self, read: op::Read) -> nbk_core::Result<(Contents, Bytes)> {
         self.line.open(read)
     }
-    fn watch(&self, watch: op::Watch) -> nbk_core::Result<Box<dyn Iterator<Item = Event> + Send>> {
+    fn watch(
+        &self,
+        watch: op::Watch,
+    ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
         self.line.watch(watch)
     }
 }
