@@ -1,12 +1,10 @@
 //! CalDAV on the real tree, with the shelf that a server lends it.
 
-mod stage;
-
+use crate::stage::Stage;
 use nbk_calendar::dav::{Calendar, Dav, Shelf, Someone};
 use nbk_core::Caller;
 use nbk_driver::*;
 use serde_json::from_value;
-use stage::Stage;
 
 /// Everything here is done as whoever signed in, so nothing else has to check
 /// what they may do.

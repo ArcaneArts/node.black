@@ -73,7 +73,7 @@ Apple Calendar, iPhones, DAVx5 and Thunderbird can use the calendars here. [`dav
 - **The driver** answers whatever reads one calendar, through `Core::answer`. The core checks access first.
 - **The door** is for what spans calendars: who somebody is, and the list of their calendars. The server lends it a `Shelf` with a handful of operations, all done as the person who signed in. Saving and removing are actions, with the same checks, history and invitations as in the app.
 
-[A test](../drivers/calendar/tests/caldav.rs) has a whole shelf on the real tree, in about 80 lines. A server needs the same.
+[A test](../drivers/calendar/tests/real/caldav.rs) has a whole shelf on the real tree, in about 80 lines. A server needs the same.
 
 **What the server does:**
 
