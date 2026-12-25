@@ -9,7 +9,7 @@ import { type Acts, Canvas, type ComposeHandle, History, size, Status, type Talk
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { useFoundAt } from '../find/place.ts';
-import { KeepHere, Lately, NodeComments, NodeScreen, useThreads, WhoHas } from '../node-screen.tsx';
+import { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useThreads, WhoHas } from '../node-screen.tsx';
 import { useRoute } from '../route.ts';
 import { useVersions } from './use-versions.ts';
 import { type Saving, type TextKind, Words } from './words.tsx';
@@ -64,7 +64,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
   const [open, setOpen] = useState<boolean | undefined>(query.has('comment') || undefined);
   const composer = useRef<ComposeHandle>(null);
   const talks = useMemo(() => threads.flatMap(({ one, about }): Talk[] => {
-    const [first, ...rest] = one.remarks.map((each) => ({ id: each.id, who: each.who.user?.id ?? '', at: each.at, text: each.text }));
+    const [first, ...rest] = one.remarks.map(remarkOf);
     return first ? [{ id: one.id, remarks: [first, ...rest], quote: about?.words }] : [];
   }), [threads]);
   /** The words to mark. Without a passage it is not known where they are, and the

@@ -82,7 +82,8 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
 function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
-  const { items: users } = useList('users', {});
+  // Also those who were removed, because history still speaks of them.
+  const { items: users } = useList('users', { gone: true });
   const visit = useVisit();
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
   const host = useMemo((): Host => {

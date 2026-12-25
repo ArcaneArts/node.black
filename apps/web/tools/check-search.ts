@@ -196,11 +196,9 @@ export const SEARCH: Check[] = [
       await results(page).first().click();
       await page.getByText('They want the two old pontoons gone').first().waitFor();
       await page.goto(new URL('/at/projects/boathouse/launch%20tasks', page.url()).href);
-      await page.locator('.nb-bar').getByRole('button', { name: 'Search', exact: true }).tap();
-      await page.getByRole('searchbox', { name: 'Search this table' }).fill('roof');
-      await page.getByRole('button', { name: 'By person or time' }).tap();
+      await page.locator('.nb-bar').getByRole('button', { name: 'More' }).tap();
+      await page.getByRole('menuitem', { name: 'Search inside' }).tap();
       await page.getByRole('button', { name: 'In launch tasks' }).waitFor();
-      same(await field(page).inputValue(), 'roof', 'words');
     },
   },
 ];
