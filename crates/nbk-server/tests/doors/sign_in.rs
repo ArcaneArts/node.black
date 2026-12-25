@@ -334,3 +334,103 @@ async fn before_signing_in_a_server_says_what_it_speaks_and_not_whose_it_is() {
     let got = proxy.get("/auth/about").await.ok();
     assert_eq!(got.json(), answer(&["password", "passkey"]));
 }
+
+/// How somebody spells a name must not tell whether it is one. A letter with an
+/// accent can be one character or two, and both are the same name.
+#[tokio::test]
+async fn guessing_under_two_spellings_tells_nothing() {
+    let server = Server::start().await;
+    server.core.person("andr\u{e9}", "andre");
+    let mut told = Vec::new();
+    for (name, from) in [("andr", "10.1.1.1"), ("ren", "10.1.1.2")] {
+        let guess = server.browser().with("x-forwarded-for", from);
+        let mut statuses = Vec::new();
+        for n in 0..8 {
+            let accent = ["\u{e9}", "e\u{301}"][n % 2];
+            let ask = password(&format!("{name}{accent}"), "wrong wrong");
+            statuses.push(guess.post("/auth/password", ask).await.status.as_u16());
+        }
+        told.push(statuses);
+    }
+    assert_eq!(
+        told[0], told[1],
+        "somebody who is there, and somebody who is not"
+    );
+}
+
+/// Strangers from many networks guess at once. Each guess takes a while, and
+/// whoever was here before must not stand behind all of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_crowd_of_strangers_does_not_keep_anybody_out() {
+    let server = Server::start().await;
+    let sam = sam(&server).await;
+    let done = std::sync::atomic::AtomicUsize::new(0);
+    let strangers = (0..60).map(|n| {
+        let guess = server
+            .browser()
+            .with("x-forwarded-for", &format!("10.3.{n}.1"));
+        let done = &done;
+        async move {
+            let ask = password(&format!("nobody{n}"), "wrong wrong");
+            let got = guess.post("/auth/password", ask).await;
+            done.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            got.status.as_u16()
+        }
+    });
+    let known = async {
+        // After all of them have asked.
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        let got = sam.post("/auth/password", password("sam", PASSWORD)).await;
+        got.ok();
+        done.load(std::sync::atomic::Ordering::Relaxed)
+    };
+    let (statuses, before) = tokio::join!(futures_util::future::join_all(strangers), known);
+    assert!(statuses.iter().all(|status| *status == 401), "{statuses:?}");
+    assert!(before < 40, "{before} of 60 strangers came first");
+}
+
+/// What strangers send is kept in memory until all of it is here.
+#[tokio::test]
+async fn strangers_cannot_send_much() {
+    let server = Server::start().await;
+    let much = format!(
+        r#"{{"user": "sam", "password": "{}"}}"#,
+        "x".repeat(100_000)
+    );
+    let got = server.browser().send("POST", "/auth/password", much).await;
+    assert_eq!(got.status, 413, "{got:?}");
+}
+
+/// A page on another port, or beside us on the same domain, counts as the same
+/// site for a browser, which sends our cookie along. It cannot read an answer,
+/// but it could see whether there was one.
+#[tokio::test]
+async fn a_page_nearby_cannot_find_out_what_is_here() {
+    let server = Server::start().await;
+    let mut sam = server.browser();
+    let accept = json!({"code": "invite-sam", "password": PASSWORD});
+    let got = sam.post("/auth/accept", accept).await.ok();
+    let mut near = server.stranger().with("sec-fetch-site", "same-site");
+    near.take_cookies(&got);
+    sam.take_cookies(&got);
+    for dest in ["object", "iframe", "image"] {
+        let part = near.with("sec-fetch-dest", dest);
+        let there = part.get("/v1/get?ref=/projects").await;
+        let missing = part.get("/v1/get?ref=/nothing").await;
+        assert_eq!((there.status, &there.body), (missing.status, &missing.body));
+        assert_eq!(there.status, 403, "{dest}");
+    }
+    // Following a link is fine, and so is a picture in a page of ours.
+    let link = near.with("sec-fetch-dest", "document");
+    link.get("/v1/read?ref=/projects/README.md").await.ok();
+    let own = sam.with("sec-fetch-site", "same-origin");
+    let got = own.with("sec-fetch-dest", "image");
+    got.get("/v1/read?ref=/projects/README.md").await.ok();
+    // Browsers over plain HTTP do not say where they come from.
+    let got = sam.get("/v1/get?ref=/projects").await.ok();
+    assert!(
+        got.header("content-security-policy")
+            .contains("frame-ancestors 'none'")
+    );
+    assert_eq!(got.header("cross-origin-resource-policy"), "same-origin");
+}

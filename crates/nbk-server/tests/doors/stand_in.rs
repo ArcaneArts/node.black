@@ -482,6 +482,13 @@ impl StandIn {
         }
     }
 
+    /// Somebody else, who never came.
+    pub fn person(&self, handle: &str, name: &str) {
+        let mut state = self.state();
+        let user = state.add_user(name, name, false);
+        state.users.get_mut(&user).expect("just made").handle = handle.into();
+    }
+
     /// A key for a user, without signing in.
     pub fn key(&self, handle: &str, kind: ConnectionKind) -> String {
         let mut state = self.state();
