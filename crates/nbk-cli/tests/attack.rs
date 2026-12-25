@@ -255,7 +255,7 @@ fn only_somebody_who_runs_everything_acts_as_others() {
     let new = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear diary" });
     eve.ok("create", new);
     let ai = sam.connect("ai", "admin");
-    let diary = format!("ref={}&act_as=eve", format!("{}/diary.txt", "/users/eve"));
+    let diary = "ref=/users/eve/diary.txt&act_as=eve";
     let read = sam.get(&format!("/v1/read?{diary}"), &[]);
     assert_eq!((read.status, read.text.as_str()), (200, "Dear diary"));
     for (who, name) in [(&max, "Max"), (&ai, "Sam's AI")] {
@@ -548,4 +548,61 @@ fn a_draft_in_a_shared_inbox_is_its_writers() {
     let input = json!({ "to": ["kim@example.org"], "subject": "x", "text": "x" });
     let send = json!({ "ref": at, "action": "send", "input": input });
     assert_eq!(lee.run("call", send).status, 403);
+}
+
+/// What only an Admin may do is not undone by somebody with Write. Sam runs the
+/// inbox of support, and decides which addresses it writes from.
+#[test]
+fn undo_with_write_is_no_way_to_be_an_admin() {
+    let (_server, sam) = start();
+    let lee = person(&sam, "Lee");
+    let at = sam.make("/", "support", "inbox", json!({}));
+    sam.share(&at, &lee, "write");
+    let address =
+        |to: &str| json!({ "ref": at, "action": "save_identity", "input": { "address": to } });
+    let refused = lee.run("call", address("lee@example.org"));
+    assert_eq!(refused.status, 403, "{refused:?}");
+    let shown = || {
+        let query = json!({ "ref": at, "query": { "kind": "identity" } });
+        sam.ok("query", query)["items"].clone()
+    };
+    let made = sam.ok("call", address("boss@example.org"));
+    let id = shown()[0]["id"].clone();
+    let gone = json!({ "ref": at, "action": "remove_identity", "on": id, "input": {} });
+    let gone = sam.ok("call", gone);
+    assert_eq!(shown(), json!([]));
+    let mut wrong = Vec::new();
+    for (what, change) in [("removing", &gone), ("saving", &made)] {
+        let before = shown();
+        let undone = lee.run("undo", json!({ "changes": [change["change"]] }));
+        if shown() != before {
+            wrong.push(format!("Lee took back {what}: {undone:?}"));
+        }
+        // For the next one it is there again.
+        sam.ok("call", address("boss@example.org"));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Following another calendar takes an Admin, because nobody can put anything of
+/// their own in it after that. Lee has Write.
+#[test]
+fn a_calendar_follows_another_only_if_an_admin_says_so() {
+    let (_server, sam) = start();
+    let lee = person(&sam, "Lee");
+    let at = sam.make("/", "team", "calendar", json!({}));
+    sam.share(&at, &lee, "write");
+    let follow = json!({ "address": "https://example.org/a.ics" });
+    let follow = json!({ "ref": at, "action": "subscribe", "input": follow });
+    let refused = lee.run("call", follow);
+    assert_eq!(refused.status, 403, "{refused:?}");
+    let feed = json!({ "kind": "feed", "id": "feed", "fields": { "every": 6 } });
+    let merge = json!({ "ref": at, "base": 0, "changes": [{ "put": feed }] });
+    let merged = lee.run("merge", merge);
+    let new = json!({ "title": "Lunch", "start": "2026-12-28T12:00" });
+    let new = sam.run("call", json!({ "ref": at, "action": "add", "input": new }));
+    assert_ne!(
+        merged.status, 200,
+        "{merged:?}, and Sam's own event: {new:?}"
+    );
 }

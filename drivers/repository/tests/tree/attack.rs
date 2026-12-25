@@ -108,3 +108,24 @@ async fn a_slow_push_does_not_get_around_a_new_rule() {
     .await;
     assert_eq!(place.main().await, second, "Git said {said:?}");
 }
+
+/// Which branch is the main one is for an Admin to choose. Sam has Write, and
+/// takes back what Dana chose.
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_with_write_does_not_choose_the_main_branch() {
+    let place = Place::new().await;
+    let sam = place.person("Sam", Some("write")).await;
+    let new = json!({ "name": "next" });
+    place.call(&place.dana, "make_branch", new).await.unwrap();
+    let set = |to: &str| json!({ "name": to });
+    let refused = place.call(&sam, "set_main", set("next")).await;
+    assert!(
+        matches!(refused, Err(Error::NoAccess { .. })),
+        "{refused:?}"
+    );
+    let chosen = place.call(&place.dana, "set_main", set("next")).await;
+    let chosen = chosen.unwrap()["change"].clone();
+    let undone = place.undo(&sam, &chosen).await;
+    let main = place.repo().await.default_branch().unwrap();
+    assert_eq!(main, "next", "{undone}");
+}
