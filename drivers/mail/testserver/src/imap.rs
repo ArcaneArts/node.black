@@ -405,6 +405,29 @@ impl Session {
         })
     }
 
+    /// Says that there are more messages. Unlike the rest of the news, this may be
+    /// said at any time.
+    async fn mention(&mut self, who: &str) -> Result<()> {
+        let Some(open) = self.open.as_mut() else {
+            return Ok(());
+        };
+        let before = open.uids.len();
+        {
+            let state = self.shared.look();
+            let account = state.accounts.get(who);
+            let folder = account.and_then(|a| a.folders.get(&open.folder));
+            let all = folder.map(|f| f.messages.as_slice()).unwrap_or_default();
+            let known = open.uids.last().copied().unwrap_or_default();
+            let new = all.iter().map(|m| m.uid).filter(|uid| *uid > known);
+            open.uids.extend(new);
+        }
+        let now = open.uids.len();
+        if now != before {
+            self.say(&format!("* {now} EXISTS\r\n")).await?;
+        }
+        Ok(())
+    }
+
     /// Tells the client what changed in the open folder since it last heard.
     async fn news(&mut self) -> Result<bool> {
         let Some((who, open)) = self.who.clone().zip(self.open.as_mut()) else {
@@ -483,6 +506,11 @@ impl Session {
         if changes && look_only {
             return Ok(no("[READ-ONLY] you may only look"));
         }
+        // What it answers about, it has to have mentioned.
+        self.mention(who).await?;
+        let Some(open) = &self.open else {
+            return Ok(bad("open a folder first"));
+        };
         // The numbers that a set stands for, of messages that are there.
         let chosen = |set: &str| -> Vec<u32> {
             let last = open.uids.last().copied().unwrap_or_default();
@@ -496,7 +524,9 @@ impl Session {
         };
         match name {
             "FETCH" => {
-                let uids = chosen(&word(0));
+                let mut uids = chosen(&word(0));
+                let withheld = self.shared.look().faults.withholds.clone();
+                uids.retain(|uid| !withheld.contains(uid));
                 self.fetch(who, &folder, uids, &rest[1..], by_uid).await
             }
             "SEARCH" => {

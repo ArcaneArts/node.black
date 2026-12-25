@@ -9,6 +9,7 @@
 
 mod doing;
 mod looking;
+mod opening;
 
 use crate::ground::{Ground, browser};
 use crate::model::{Id, Model, Node, Seat, Share, What, refs_in, words_in};
@@ -210,6 +211,8 @@ struct World {
     last: Option<Id>,
     /// How often each thing about a node was changed.
     turns: BTreeMap<(Id, String), u64>,
+    /// Links that show something to anybody.
+    openings: Vec<opening::Opening>,
     log: Vec<String>,
     wrong: Vec<String>,
 }
@@ -363,6 +366,7 @@ impl World {
             last: None,
             turns: BTreeMap::new(),
             pulse,
+            openings: vec![],
             log: vec![],
             wrong: vec![],
             ground: ground.clone(),
@@ -744,6 +748,7 @@ async fn nobody_is_told_more_than_the_rules_say() {
     let mut world = World::new(seed).await;
     for step in 1..=steps {
         world.step().await;
+        world.try_links(step % 20 == 0).await;
         if step % 3 == 0 {
             world.hear().await;
         }

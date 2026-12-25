@@ -80,6 +80,13 @@ impl Place {
         std::iter::successors(Some(self), |place| place.above.as_deref())
     }
 
+    /// This and all it is in that has a list of its own: what is limited, and the
+    /// folders of people.
+    pub fn lists(&self) -> impl Iterator<Item = &NodeId> {
+        let own = self.up().filter(|p| p.limited || p.bag.user.is_some());
+        own.map(|place| &place.id)
+    }
+
     /// Whether somebody who is let in at a node gets in here as well. Something on
     /// the way with a list of its own keeps them out, and so does the folder of a
     /// person.

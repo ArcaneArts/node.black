@@ -35,6 +35,8 @@ It makes no difference how something changed here. An action, an undo and an edi
 
 **A message is not gone until every folder was looked at.** If it left one folder, it may be on its way to another.
 
+**A message that the server lists and does not hand over** is written down and asked for again, after seconds at first and later every hour. Until it is here, the inbox says that it is still fetching.
+
 **A folder is only removed on the server when the server says it is empty.** Servers throw away what is in them.
 
 Old mail comes in steps, newest first: the headers of everything, then the messages themselves. Each step is saved together with how far it got. Between two steps, new mail and whatever people did go first.
@@ -138,6 +140,9 @@ The list was scrolled in a browser with 100,000 made-up conversations. 32 rows a
 - The connection cut at 20 different places, and after the server did something but before it said so.
 - Six kinds of lies, such as a message of four billion gigabytes.
 - Sending: stopped in time, stopped too late, refused, refused for now, cut off, taken without a word, and found interrupted after a crash.
+- A server that lists a message a moment before it hands it over, and one that never does.
+- A server that is gone for a while. The inbox says so at once, and gets the mail when it is back.
+- From one end to the other with `nbk serve`: receiving, answering, taking a sent mail back, sending later, and the program killed in between, also in the middle of sending. Without encryption, because the server for tests has none.
 - Four messages of one conversation, arriving in each of the 24 possible orders.
 - A newsletter with scripts, a hidden picture, a lying link, hidden orders for an AI, and a file that claims to be a picture. Reading it loads nothing.
 - The screens, in Chromium, used the way a person would: only with the keyboard, with a finger, without a connection, with Read only, and on a screen 320 pixels wide. `pnpm --dir apps/web check mail` does it.

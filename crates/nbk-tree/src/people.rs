@@ -8,7 +8,7 @@ use crate::{Inner, TOP, Tree, USERS, hold, ids, stored};
 use nbk_core::*;
 use nbk_driver::{Value, async_trait};
 use nbk_store::{By, Edit, To};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// Somebody with an account.
@@ -73,7 +73,7 @@ pub(crate) struct People {
 #[derive(Default)]
 pub(crate) struct Everybody {
     pub all: BTreeMap<NodeId, Arc<Person>>,
-    /// Those who were removed. Nothing but their names is of any use.
+    /// Those who were removed, for their names and for what they had connected.
     pub left: BTreeMap<NodeId, Arc<Person>>,
     /// Who has a key, by its hash, and for which connection.
     keys: HashMap<String, (NodeId, String)>,
@@ -82,9 +82,10 @@ pub(crate) struct Everybody {
 impl Everybody {
     fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
         let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
-        let left = all.extract_if(.., left).collect();
+        let left: BTreeMap<_, _> = all.extract_if(.., left).collect();
         let mut keys = HashMap::new();
-        for person in all.values() {
+        // Also those of somebody who was removed, so that `enter` can say so.
+        for person in all.values().chain(left.values()) {
             for one in &person.account.connections {
                 keys.insert(one.key.clone(), (person.id.clone(), one.id.clone()));
             }
@@ -92,8 +93,8 @@ impl Everybody {
         Self { all, left, keys }
     }
 
-    /// Whether somebody turned this connection off, or its whole account. One that
-    /// ended by itself was not.
+    /// Whether somebody turned this connection off, or its whole account, or
+    /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
         self.all.get(&caller.user).is_none_or(|person| {
             let mut own = person.account.connections.iter();
@@ -481,10 +482,15 @@ impl Inner {
     }
 
     /// Whether a link still counts. Whoever made it let everybody in, and that ends
-    /// when they could not do it any more.
+    /// when they could not do it any more. It also ends when what it shows gets into
+    /// a folder with a list of its own, or the folder it is in gets one. Nobody
+    /// decided that strangers are on that list.
     fn may_still_show(&self, person: &Person, link: &Conn, now: Time) -> bool {
         let to = leads_to(link).and_then(|to| self.place(to).ok());
-        to.is_some_and(|(to, _)| to.reach(&person.id).here.level(now) >= Some(Level::Admin))
+        to.is_some_and(|(to, _)| {
+            let admin = to.reach(&person.id).here.level(now) >= Some(Level::Admin);
+            admin && to.lists().all(|list| link.within.contains(list))
+        })
     }
 
     /// Whether somebody may still have what they connected. Whoever connects
@@ -581,7 +587,14 @@ impl Inner {
             ConnectionKind::Link => "link",
             _ => "nbk",
         })?;
+        let to = new.limits.only.iter().flatten();
+        let to = to.filter(|_| new.kind == ConnectionKind::Link).next();
+        let within = match to {
+            Some(to) => self.place(to)?.0.lists().cloned().collect(),
+            None => BTreeSet::new(),
+        };
         let one = Conn {
+            within,
             id: format!("c{}", ids::record(by.at)?),
             name: new.name,
             kind: new.kind,
@@ -611,7 +624,10 @@ impl Inner {
         let through = by.through.as_deref();
         let through = through.filter(|_| crate::runs::runner_of(by).is_none());
         let through = through.map(|id| {
-            let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
+            let of = user.as_ref().and_then(|u| {
+                let left = || everybody.left.get(&u.id);
+                everybody.all.get(&u.id).or_else(left)
+            });
             let one = of.and_then(|p| p.connection(id));
             Through {
                 id: id.to_owned(),
@@ -1133,6 +1149,10 @@ impl Inner {
     pub fn links(&self, me: &Me, place: &Place) -> Vec<OpenLink> {
         let everybody = self.everybody();
         let mut out = Vec::new();
+        // In the trash nothing is shown to anybody.
+        if place.in_trash().is_some() {
+            return out;
+        }
         for person in everybody.all.values() {
             for one in &person.account.connections {
                 let Some(to) = leads_to(one).filter(|to| place.is_open_from(to)) else {
