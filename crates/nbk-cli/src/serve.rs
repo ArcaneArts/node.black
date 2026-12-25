@@ -116,9 +116,11 @@ impl Serve {
         let listen = for_whom(self.listen, self.lan);
         let ways = Ways {
             dns: self.dns,
+            dns_elsewhere: false,
             resolver: self.resolver,
         };
-        let house = House::open(&folder, listen, address, web, ways, Arc::new(now)).await?;
+        let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
+        let house = place.open()?;
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
         let others = house.others().await + &house.names();
@@ -187,8 +189,113 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
 pub(crate) struct Ways {
     /// Where to answer as a name server.
     pub dns: Option<SocketAddr>,
+    /// Whether any other port is as good, if that one is taken.
+    pub dns_elsewhere: bool,
     /// Whom to ask about names.
     pub resolver: Option<SocketAddr>,
+}
+
+type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// A port, and a folder for an organization. It is not open yet.
+pub(crate) struct Place {
+    folder: PathBuf,
+    listener: TcpListener,
+    at: SocketAddr,
+    dns: Option<names::Sockets>,
+    resolver: Option<SocketAddr>,
+    settings: Settings,
+    formats: Apart,
+    clock: Clock,
+}
+
+impl Place {
+    /// `address` is what people use, if there is a proxy in front, and `web` a web
+    /// app to use in place of our own.
+    pub async fn take(
+        folder: &Path,
+        listen: SocketAddr,
+        address: Option<Url>,
+        web: Option<&Path>,
+        ways: Ways,
+        clock: Clock,
+    ) -> Result<Self> {
+        let web = self::web(web)?;
+        // First of all, so that nothing is made if somebody else has the port.
+        let listener = TcpListener::bind(listen).await;
+        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
+        let at = listener.local_addr().map_err(|e| e.to_string())?;
+        let dns = match ways.dns {
+            Some(dns) => Some(match names::Sockets::open(dns).await {
+                Err(_) if ways.dns_elsewhere => {
+                    names::Sockets::open(SocketAddr::new(dns.ip(), 0)).await?
+                }
+                opened => opened?,
+            }),
+            None => None,
+        };
+        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
+        Ok(Self {
+            folder: folder.to_owned(),
+            listener,
+            at,
+            dns,
+            resolver: ways.resolver,
+            settings: Settings {
+                address,
+                uploads: folder.join("uploads"),
+                texts: folder.join("texts"),
+                web,
+                connections: limits::connections(),
+            },
+            formats,
+            clock,
+        })
+    }
+
+    /// The tree over a store, with every driver there is.
+    pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
+        Tree::open(Setup {
+            storage: store,
+            drivers: drivers::all(&self.formats, self.dns.as_ref().map(|dns| dns.at)),
+            kinds: drivers::kinds(),
+            clock: self.clock.clone(),
+            patience: PATIENCE,
+            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+        })
+    }
+
+    /// Opens the store and the tree in the folder.
+    pub fn open(self) -> Result<House> {
+        let folder = &self.folder;
+        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        let store = Arc::new(store);
+        let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
+        if let Some(resolver) = self.resolver {
+            let through = nbk_reach::Through::new(resolver);
+            let through = through.map_err(|e| format!("the name server {resolver}: {e}"))?;
+            let reach = nbk_reach::Reach::new().names(Arc::new(through));
+            tree.reach_through(reach).map_err(|e| e.to_string())?;
+        }
+        // Can be removed at any time. It is made again from everything else.
+        let index = Index::open(&folder.join("search.db"));
+        let index = index.map_err(|e| format!("the search index: {e}"))?;
+        tree.search_with(index).map_err(|e| e.to_string())?;
+        let imports = folder.join("imports");
+        let core = Importing::new(Arc::new(tree.clone()), &self.formats, imports, self.clock);
+        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
+        Ok(House {
+            tree,
+            store,
+            core,
+            folder: self.folder,
+            listener: self.listener,
+            at: self.at,
+            dns: self.dns,
+            settings: self.settings,
+        })
+    }
 }
 
 /// An organization that is open and has a port, and does not answer yet.
@@ -205,71 +312,6 @@ pub(crate) struct House {
 }
 
 impl House {
-    /// Opens the store and the tree in a folder. `address` is what people use,
-    /// if there is a proxy in front, and `web` a web app to use in place of our
-    /// own.
-    pub async fn open(
-        folder: &Path,
-        listen: SocketAddr,
-        address: Option<Url>,
-        web: Option<&Path>,
-        ways: Ways,
-        clock: Arc<dyn Fn() -> i64 + Send + Sync>,
-    ) -> Result<Self> {
-        let web = self::web(web)?;
-        // First of all, so that nothing is made if somebody else has the port.
-        let listener = TcpListener::bind(listen).await;
-        let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
-        let at = listener.local_addr().map_err(|e| e.to_string())?;
-        let dns = match ways.dns {
-            Some(dns) => Some(names::Sockets::open(dns).await?),
-            None => None,
-        };
-
-        keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let store = Arc::new(store);
-        let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
-        let tree = Tree::open(Setup {
-            storage: store.clone(),
-            drivers: drivers::all(&formats, dns.as_ref().map(|dns| dns.at)),
-            kinds: drivers::kinds(),
-            clock: clock.clone(),
-            patience: PATIENCE,
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
-        });
-        let tree = tree.map_err(|e| e.to_string())?;
-        if let Some(resolver) = ways.resolver {
-            let through = nbk_reach::Through::new(resolver);
-            let through = through.map_err(|e| format!("the name server {resolver}: {e}"))?;
-            let reach = nbk_reach::Reach::new().names(Arc::new(through));
-            tree.reach_through(reach).map_err(|e| e.to_string())?;
-        }
-        // Can be removed at any time. It is made again from everything else.
-        let index = Index::open(&folder.join("search.db"));
-        let index = index.map_err(|e| format!("the search index: {e}"))?;
-        tree.search_with(index).map_err(|e| e.to_string())?;
-        let imports = folder.join("imports");
-        let core = Importing::new(Arc::new(tree.clone()), &formats, imports, clock);
-        let core = core.map_err(|e| format!("{}: {e}", folder.display()))?;
-        Ok(Self {
-            tree,
-            store,
-            core,
-            folder: folder.to_owned(),
-            listener,
-            at,
-            dns,
-            settings: Settings {
-                address,
-                uploads: folder.join("uploads"),
-                texts: folder.join("texts"),
-                web,
-                connections: limits::connections(),
-            },
-        })
-    }
-
     pub fn folder(&self) -> &Path {
         &self.folder
     }
