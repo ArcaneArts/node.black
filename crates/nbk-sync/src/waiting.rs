@@ -83,6 +83,25 @@ impl Wait {
         }
     }
 
+    /// The hashes of everything that this needs and that may be nowhere else: its
+    /// contents, and the files that records or an action mention. Some may be the
+    /// hash of something else entirely, which does no harm.
+    pub fn mentions(&self) -> Vec<String> {
+        let mut found = Vec::new();
+        match &self.what {
+            What::Merge { changes, .. } => {
+                for change in changes {
+                    if let Change::Put(it) | Change::Patch(it) = change {
+                        it.fields.values().for_each(|v| hashes(v, &mut found));
+                    }
+                }
+            }
+            What::Ask { input, .. } => hashes(input, &mut found),
+            _ => found.extend(self.contents().map(|(hash, _)| hash.to_owned())),
+        }
+        found
+    }
+
     /// Everything that no other change may touch while this one is on its way,
     /// and that what comes later has to wait for.
     pub fn takes(&self) -> Vec<Slot> {
@@ -122,6 +141,16 @@ impl Wait {
 pub(crate) enum Slot {
     Node(NodeId),
     Name(NodeId, String),
+}
+
+/// Everything in a value that can be the hash of some contents.
+pub(crate) fn hashes(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) if crate::cache::is_hash(text) => out.push(text.clone()),
+        Value::Array(all) => all.iter().for_each(|one| hashes(one, out)),
+        Value::Object(all) => all.values().for_each(|one| hashes(one, out)),
+        _ => {}
+    }
 }
 
 const COLUMNS: &str = "seq, request, node, into_, what, at, tick, stuck";

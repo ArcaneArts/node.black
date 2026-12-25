@@ -30,8 +30,8 @@ pub(crate) fn blobs_are_known(
         let hash = named(&blob.id)?;
         let comes_along = held.iter().any(|held| held.hash() == hash);
         if !comes_along && !has(hash)? {
-            let why = format!("blob {hash} was never saved for this node");
-            return Err(Error::refused(why));
+            let hash = hash.to_string();
+            return Err(Error::NoBlob { hash });
         }
     }
     Ok(())

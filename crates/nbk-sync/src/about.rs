@@ -44,6 +44,16 @@ pub(crate) fn set_paused(tx: &Tx<'_>, paused: bool) -> Result<()> {
     Ok(())
 }
 
+/// Whether the server said that we are signed out.
+pub(crate) fn out(conn: &Connection) -> Result<bool> {
+    Ok(field(conn, "out")?.unwrap_or_default())
+}
+
+pub(crate) fn set_out(tx: &Tx<'_>, out: bool) -> Result<()> {
+    run(tx, "UPDATE about SET out = ?1", &[&out])?;
+    Ok(())
+}
+
 /// Who we are.
 pub(crate) fn me(conn: &Connection) -> Result<Option<Me>> {
     let text: Option<String> = field(conn, "me")?;

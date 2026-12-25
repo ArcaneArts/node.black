@@ -229,5 +229,7 @@ pub(crate) fn named(id: &str) -> Result<Hash> {
 /// The blob that was stored for this change.
 pub(crate) fn held(blobs: &[Held], hash: Hash) -> Result<&Held> {
     let found = blobs.iter().find(|held| held.hash() == hash);
-    found.ok_or_else(|| Error::refused(format!("blob {hash} was never saved for this node")))
+    found.ok_or_else(|| Error::NoBlob {
+        hash: hash.to_string(),
+    })
 }
