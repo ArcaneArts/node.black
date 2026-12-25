@@ -102,11 +102,7 @@ impl Writing {
 
 impl Stream {
     /// Hands over the file, piece by piece.
-    pub fn read(
-        &self,
-        from: &Backup,
-        each: &mut dyn FnMut(&[u8]) -> Result<()>,
-    ) -> Result<()> {
+    pub fn read(&self, from: &Backup, each: &mut dyn FnMut(&[u8]) -> Result<()>) -> Result<()> {
         let mut bytes = 0;
         self.walk(from, &mut |name, list| {
             if !list {

@@ -1,7 +1,7 @@
 //! The one key of an organization. What is kept for other services is sealed with
 //! it, and so is every backup. It is in a file of its own, and never in either.
 
-use crate::disk::{Disk, ThisDisk, flush_folder};
+use crate::disk::{Disk, Flush, ThisDisk};
 use crate::{Error, Result};
 use chacha20poly1305::aead::Generate;
 use hkdf::Hkdf;
@@ -48,6 +48,10 @@ impl Key {
     /// Reads the key in a file. If there is none, that is an error: a new one
     /// opens nothing that was sealed with the old one.
     pub fn read(file: &Path) -> Result<Self> {
+        Self::read_with(file, Flush::Always)
+    }
+
+    pub(crate) fn read_with(file: &Path, flush: Flush) -> Result<Self> {
         let bytes = std::fs::read(file).map(Zeroizing::new);
         let bytes = bytes.map_err(|e| Error::io(file, &e))?;
         if bytes.len() != 32 {
@@ -56,20 +60,24 @@ impl Key {
         }
         // The program may have died last time between giving the key its name and
         // flushing that. Nothing may be sealed with it before.
-        flush_name(file)?;
+        flush_name(file, flush)?;
         Ok(Self(bytes))
     }
 
     /// Reads the key in a file, and makes one if there is none yet.
     pub fn read_or_make(file: &Path) -> Result<Self> {
-        match Self::read(file) {
+        Self::read_or_make_with(file, Flush::Always)
+    }
+
+    pub(crate) fn read_or_make_with(file: &Path, flush: Flush) -> Result<Self> {
+        match Self::read_with(file, flush) {
             Err(Error::Missing { .. }) => {
                 let key = chacha20poly1305::Key::try_generate().map_err(|e| Error::Disk {
                     file: file.display().to_string(),
                     why: format!("the system gives no random numbers: {e}"),
                 })?;
                 let key = Self(Zeroizing::new(key.to_vec()));
-                key.write(file)?;
+                key.write_with(file, flush)?;
                 Ok(key)
             }
             read => read,
@@ -79,16 +87,20 @@ impl Key {
     /// Puts the key in a file that only this user can read. It is safely on disk
     /// when this returns.
     pub fn write(&self, file: &Path) -> Result<()> {
+        self.write_with(file, Flush::Always)
+    }
+
+    fn write_with(&self, file: &Path, flush: Flush) -> Result<()> {
         let about = |e| Error::io(file, &e);
         let unfinished = file.with_extension("new");
         step!("make a key");
         let mut new = private_file(&unfinished).map_err(about)?;
         new.write_all(&self.0).map_err(about)?;
-        new.sync_all().map_err(about)?;
+        flush.file(&new).map_err(about)?;
         drop(new);
         passed!("a key is written");
         ThisDisk.rename(&unfinished, file).map_err(about)?;
-        flush_name(file)?;
+        flush_name(file, flush)?;
         passed!("a key is made");
         Ok(())
     }
@@ -176,9 +188,9 @@ fn check(bytes: &[u8]) -> Vec<u8> {
     letters
 }
 
-fn flush_name(file: &Path) -> Result<()> {
+fn flush_name(file: &Path, flush: Flush) -> Result<()> {
     step!("flush the folder of the key");
-    flush_folder(file.parent().unwrap_or(Path::new(".")))
+    flush.folder(file.parent().unwrap_or(Path::new(".")))
 }
 
 /// A file that only this user can read.

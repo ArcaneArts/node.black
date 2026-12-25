@@ -4,6 +4,7 @@
 //! RustCrypto project, with a new random nonce each time. The node and the name
 //! are part of what is checked, so a sealed secret only opens where it belongs.
 
+use crate::disk::Flush;
 use crate::{Error, Key, Result, hold};
 use chacha20poly1305::aead::{Aead, Generate, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
@@ -39,13 +40,15 @@ impl std::fmt::Debug for Secret {
 /// The key, in a file of its own. Read when it is first needed.
 pub(crate) struct Seal {
     file: PathBuf,
+    flush: Flush,
     cipher: Mutex<Option<XChaCha20Poly1305>>,
 }
 
 impl Seal {
-    pub fn new(file: PathBuf) -> Self {
+    pub fn new(file: PathBuf, flush: Flush) -> Self {
         Self {
             file,
+            flush,
             cipher: Mutex::default(),
         }
     }
@@ -89,8 +92,8 @@ impl Seal {
             return Ok(cipher.clone());
         }
         let key = match make {
-            true => Key::read_or_make(&self.file)?,
-            false => Key::read(&self.file)?,
+            true => Key::read_or_make_with(&self.file, self.flush)?,
+            false => Key::read_with(&self.file, self.flush)?,
         };
         let cipher = XChaCha20Poly1305::new_from_slice(key.bytes());
         let cipher = cipher.map_err(|_| self.wrong("this is not a key"))?;

@@ -51,7 +51,8 @@ impl Filling {
         let list = seals.seal(LIST, &list)?;
         let pieces = self.bytes.len();
         self.bytes.extend_from_slice(&list);
-        self.bytes.extend_from_slice(&(list.len() as u32).to_le_bytes());
+        self.bytes
+            .extend_from_slice(&(list.len() as u32).to_le_bytes());
         self.bytes.extend_from_slice(END);
         let name = name_of(&self.bytes);
         let written = target.put(&name, &self.bytes);

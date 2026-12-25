@@ -68,7 +68,8 @@ impl Backup {
         let states = self.states()?;
         let at: Vec<i64> = states.iter().map(|state| state.at).collect();
         let keep = kept(&at);
-        let (stay, go): (Vec<_>, Vec<_>) = states.into_iter().zip(keep).partition(|(_, keep)| *keep);
+        let (stay, go): (Vec<_>, Vec<_>) =
+            states.into_iter().zip(keep).partition(|(_, keep)| *keep);
         let mut needed = Needed::default();
         for (state, _) in &stay {
             self.need(&self.state(&state.name)?, &mut needed)?;
@@ -97,7 +98,9 @@ impl Backup {
                 continue;
             }
             let inside = self.cache.inside(pack.number)?;
-            let used = inside.iter().filter(|(name, _)| needed.names.contains(name));
+            let used = inside
+                .iter()
+                .filter(|(name, _)| needed.names.contains(name));
             let used: usize = used.map(|(_, place)| place.bytes).sum();
             if used == 0 {
                 self.target.remove(&pack.name)?;
@@ -191,7 +194,10 @@ impl Backup {
             if places.is_empty() {
                 needed.missing.push(what());
             } else if places.iter().any(|place| place.kind == Kind::LongBlob) {
-                match self.piece(name, Kind::LongBlob).and_then(|it| self.long_blob(&it)) {
+                match self
+                    .piece(name, Kind::LongBlob)
+                    .and_then(|it| self.long_blob(&it))
+                {
                     Err(e) if e.is_about_one_thing() => needed.missing.push(what()),
                     stream => self.need_stream(&what(), &stream?, needed)?,
                 }

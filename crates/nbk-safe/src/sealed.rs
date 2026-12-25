@@ -103,8 +103,13 @@ impl Seals {
     /// can be looked for without reading it.
     pub fn name(&self, kind: Kind, of: &[u8]) -> Name {
         // A long one and a short one are looked for the same way.
-        let kind = if kind == Kind::LongBlob { Kind::Blob } else { kind };
-        let mut mac = Hmac::<Sha256>::new((&*self.names).into());
+        let kind = if kind == Kind::LongBlob {
+            Kind::Blob
+        } else {
+            kind
+        };
+        let mac = Hmac::<Sha256>::new_from_slice(&self.names[..]);
+        let mut mac = mac.unwrap_or_else(|_| unreachable!("a key of any length will do"));
         mac.update(&[kind as u8]);
         mac.update(of);
         Name(mac.finalize().into_bytes().into())
@@ -120,7 +125,10 @@ impl Seals {
             msg: &packed,
             aad: about,
         };
-        let sealed = self.cipher.encrypt(&nonce, payload).map_err(|e| wrong(&e))?;
+        let sealed = self
+            .cipher
+            .encrypt(&nonce, payload)
+            .map_err(|e| wrong(&e))?;
         Ok([&nonce[..], &sealed[..]].concat())
     }
 
@@ -202,7 +210,11 @@ mod tests {
         }
         let text = b"the same again ".repeat(900);
         assert!(seals.seal(b"", &text).unwrap().len() < 1000);
-        assert_ne!(seals.seal(b"", b"x"), seals.seal(b"", b"x"), "new each time");
+        assert_ne!(
+            seals.seal(b"", b"x"),
+            seals.seal(b"", b"x"),
+            "new each time"
+        );
     }
 
     #[test]

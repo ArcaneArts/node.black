@@ -98,6 +98,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
+**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -191,6 +193,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
@@ -219,6 +222,7 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- The header `nbk-zone` says the time zone of the device, such as `Europe/Berlin`. The connection that stays open takes it once, as in `/v1/live?zone=Europe/Berlin`.
 - `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
 - An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
@@ -524,6 +528,8 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
+**Filling a new store.** An import into an empty organization has thousands of changes that nobody relies on before the last one. If it is interrupted, it is thrown away and done again. So a store that never existed before can be filled without a single flush in between, and flushed as a whole at the end. Until then there is a mark in its folder, and no store with that mark can be opened. The mark is on disk before anything else is, and goes after everything else is. A store that is in use, or was, cannot be filled this way, and one that a program left half filled cannot be finished by another.
+
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
@@ -564,6 +570,28 @@ A node that syncs in its own way, such as a repository, gets a real folder. The 
 
 Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
+### Other servers
+
+A mail server, a calendar somebody follows, a picture in a mail: every connection to somewhere else goes through [`nbk-reach`](../crates/nbk-reach/src/lib.rs).
+
+**Where it may go.** A name is looked up once, each address is checked, and the connection goes to one that was checked. So a name cannot lead somewhere else a moment later.
+
+| Who chose the address | Public internet | Private network, or this computer |
+| --- | --- | --- |
+| A stranger, such as in a mail | Yes, with a limit of bytes and time | Never |
+| Somebody with Admin on the node | Yes, encrypted | Only a server that is on the list |
+| Another server that sends us on | Checked again each time | Never from the internet into a private network |
+
+The list belongs to the organization. Only an Admin of all of it can change it, as a person and not through an AI, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
+
+Private means everything that is not certainly public: this computer, also under its public address, networks at home, what a cloud tells its own machines, and every range that is kept for something else.
+
+**Where a secret may go.** A password belongs to the servers it was tried with while somebody typed it. After that it goes nowhere else. Somebody with Write can use the inbox, and cannot point it at a server of theirs to get the password. If it was not tried right away, it belongs to the first server it goes to. An address that is secret itself, such as a private calendar's, says by itself where it belongs.
+
+It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
+
+**Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
@@ -584,7 +612,8 @@ Killing a program does not imitate losing power, because the operating system st
 | Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
-| Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
+| A store that is being filled is refused or whole, wherever the program is killed | Proven, at every step of finishing it and at some before. That it is flushed before its mark goes is proven for the order of our own steps. |
+| Every connection to a store that is in use asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
 | The whole store survives losing power | Proven as far as a program can. It runs on a small disk that is really one file, and copies of that file are taken while several writers are at work. What the system had not handed to the disk is not in them. A store that never flushes comes back damaged. Only on macOS. |
@@ -1012,6 +1041,7 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-reach       Connections to other servers. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files and records exist.

@@ -6,6 +6,7 @@ mod still;
 mod upgrade;
 mod writer;
 
+use crate::disk::Flush;
 use crate::{Error, Result};
 use readers::Readers;
 use rusqlite::Connection;
@@ -43,6 +44,23 @@ pub(crate) enum IfMissing {
     Fail,
 }
 
+/// Moves everything out of a file's log into the file itself, and flushes that.
+/// Nobody else may have it open.
+pub(crate) fn empty_log(path: &Path) -> Result<()> {
+    let named = |e: Error| e.about(path);
+    let conn = connect::open(path, IfMissing::Fail)?;
+    connect::prepare(&conn, Flush::Always).map_err(named)?;
+    let sql = "PRAGMA wal_checkpoint(TRUNCATE)";
+    let busy: i64 = conn
+        .query_row(sql, [], |row| row.get(0))
+        .map_err(|e| named(e.into()))?;
+    if busy != 0 {
+        let folder = path.display().to_string();
+        return Err(Error::InUse { folder });
+    }
+    Ok(())
+}
+
 impl Db {
     /// Opens a file and brings it up to date. A file from a newer version is
     /// refused before anything in it is touched.
@@ -51,6 +69,7 @@ impl Db {
         layout: Layout,
         missing: IfMissing,
         max_readers: usize,
+        flush: Flush,
     ) -> Result<Self> {
         let named = |e: Error| e.about(path);
         let conn = connect::open(path, missing)?;
@@ -59,13 +78,13 @@ impl Db {
             let file = path.display().to_string();
             return Err(Error::Missing { file });
         }
-        connect::prepare(&conn).map_err(named)?;
+        connect::prepare(&conn, flush).map_err(named)?;
         connect::prepare_to_write(&conn).map_err(named)?;
         passed!("a file is open");
         let db = Self {
             path: path.to_owned(),
-            writer: Writer::new(conn, path),
-            readers: Readers::new(path, max_readers),
+            writer: Writer::new(conn, path, flush),
+            readers: Readers::new(path, max_readers, flush),
         };
         if (version as usize) < layout.steps.len() {
             db.write(move |conn| upgrade::run(conn, layout))?;

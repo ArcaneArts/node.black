@@ -120,9 +120,15 @@ impl Restoring<'_> {
             }
             all => all?,
         };
-        let mut all: HashMap<_, _> = all.into_iter().map(|db| (db.name, Some(db.stream))).collect();
+        let mut all: HashMap<_, _> = all
+            .into_iter()
+            .map(|db| (db.name, Some(db.stream)))
+            .collect();
         if all.is_empty() {
-            let others = self.others(found)?.first().map(|(_, all)| all.keys().cloned());
+            let others = self
+                .others(found)?
+                .first()
+                .map(|(_, all)| all.keys().cloned());
             all.extend(others.into_iter().flatten().map(|name| (name, None)));
         }
         // Always there, or it is not an organization.
@@ -221,8 +227,9 @@ impl Restoring<'_> {
     fn blobs(&mut self, state: &State) -> Result<()> {
         let all = match blobs(self.from, &state.blobs) {
             Err(e) if e.is_about_one_thing() => {
-                self.troubles
-                    .push(format!("The list of files is damaged, so none is back. ({e})"));
+                self.troubles.push(format!(
+                    "The list of files is damaged, so none is back. ({e})"
+                ));
                 return Ok(());
             }
             all => all?,
@@ -348,7 +355,10 @@ fn check(path: impl AsRef<Path>) -> Result<()> {
     let mut parts = path.components();
     match parts.all(|part| matches!(part, Component::Normal(_))) {
         true => Ok(()),
-        false => Err(Error::damaged(path.display().to_string(), "it leads elsewhere")),
+        false => Err(Error::damaged(
+            path.display().to_string(),
+            "it leads elsewhere",
+        )),
     }
 }
 

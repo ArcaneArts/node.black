@@ -217,11 +217,7 @@ impl Backup {
         Ok(None)
     }
 
-    fn databases(
-        &mut self,
-        making: &mut Making<'_>,
-        old: &Old,
-    ) -> Result<Stream> {
+    fn databases(&mut self, making: &mut Making<'_>, old: &Old) -> Result<Stream> {
         let mut list = Vec::new();
         for db in making.moment.databases()? {
             making.go_on()?;
@@ -337,7 +333,9 @@ impl Backup {
                     Some(wanted) => here.next_if_eq(&wanted),
                     None => here.next(),
                 };
-                let Some(blob) = wanted.or(on_disk) else { break };
+                let Some(blob) = wanted.or(on_disk) else {
+                    break;
+                };
                 let name = self.seals.name(Kind::Blob, &blob);
                 let known = self.has(name)? && (!self.doubt || self.is_whole(name)?);
                 if on_disk.is_none() {
@@ -372,12 +370,7 @@ impl Backup {
         list.finish(self)
     }
 
-    fn blob(
-        &mut self,
-        moment: &Moment<'_>,
-        blob: [u8; 32],
-        name: Name,
-    ) -> Result<()> {
+    fn blob(&mut self, moment: &Moment<'_>, blob: [u8; 32], name: Name) -> Result<()> {
         let mut from = moment.read_blob(blob)?;
         let mut start = Vec::new();
         // The hash is compared at the end, and what is damaged gives an error there.
@@ -476,9 +469,8 @@ impl Backup {
                             let name = format!("{} in node {node}", inside.display());
                             let kept = old.folder(self, node)?.into_iter();
                             let this = line(It::Folder);
-                            let mut kept = kept.filter(|old| {
-                                (&old.path, &old.raw) == (&this.path, &this.raw)
-                            });
+                            let mut kept =
+                                kept.filter(|old| (&old.path, &old.raw) == (&this.path, &this.raw));
                             let Some(kept) = kept.next() else {
                                 making.troubles.push(format!(
                                     "{name} cannot be read: {why}. No backup has it."

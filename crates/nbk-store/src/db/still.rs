@@ -1,4 +1,5 @@
 use super::{IfMissing, connect};
+use crate::disk::Flush;
 use crate::{Error, Result};
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
@@ -28,7 +29,7 @@ impl Still {
             let file = path.display().to_string();
             return Err(Error::Missing { file });
         }
-        connect::prepare(&conn).map_err(named)?;
+        connect::prepare(&conn, Flush::Always).map_err(named)?;
         let begin = || {
             conn.pragma_update(None, "query_only", true)?;
             conn.execute_batch("BEGIN")?;

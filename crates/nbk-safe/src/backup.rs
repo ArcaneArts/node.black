@@ -230,7 +230,10 @@ impl Backup {
         let mut all = Vec::new();
         for file in self.target.list("states")? {
             // Anything else in there is not ours.
-            let at = file.name.strip_prefix("states/").and_then(|name| name.split_once('-'));
+            let at = file
+                .name
+                .strip_prefix("states/")
+                .and_then(|name| name.split_once('-'));
             if let Some(at) = at.and_then(|(at, _)| at.parse().ok()) {
                 let name = file.name;
                 all.push(Found { name, at });
@@ -274,5 +277,7 @@ fn read_about(target: &dyn Target) -> Result<Option<About>> {
         text => text?,
     };
     let about = serde_json::from_slice(&text);
-    about.map(Some).map_err(|e| Error::damaged(ABOUT, e.to_string()))
+    about
+        .map(Some)
+        .map_err(|e| Error::damaged(ABOUT, e.to_string()))
 }

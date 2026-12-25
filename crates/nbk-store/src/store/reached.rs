@@ -7,7 +7,7 @@
 //! until somebody says that this is fine.
 
 use super::Store;
-use crate::disk::{Disk, ThisDisk, flush_folder};
+use crate::disk::{Disk, Flush, ThisDisk};
 use crate::{Error, Result, central, hold};
 use std::io::{ErrorKind, Write};
 use std::path::Path;
@@ -46,7 +46,7 @@ impl Store {
         passed!("a restored store goes on");
         // If the program dies before this, it leaves out some more numbers.
         std::fs::remove_file(&path).map_err(about)?;
-        flush_folder(&self.folder)
+        self.flush.folder(&self.folder)
     }
 
     /// Compares the two when the store opens.
@@ -72,7 +72,7 @@ impl Store {
         let mut reached = hold(&self.reached);
         let last = self.central.read(central::last_number)?;
         if last > *reached {
-            write(&self.folder, last)?;
+            write(&self.folder, last, self.flush)?;
             *reached = last;
         }
         Ok(())
@@ -94,16 +94,16 @@ impl Store {
 }
 
 /// Under another name first, so the file is never half written.
-fn write(folder: &Path, last: i64) -> Result<()> {
+fn write(folder: &Path, last: i64, flush: Flush) -> Result<()> {
     let path = folder.join(REACHED);
     let unfinished = path.with_extension("new");
     let about = |e| Error::io(&path, &e);
     step!("write how far it is");
     let mut file = std::fs::File::create(&unfinished).map_err(about)?;
     file.write_all(last.to_string().as_bytes()).map_err(about)?;
-    file.sync_all().map_err(about)?;
+    flush.file(&file).map_err(about)?;
     drop(file);
     ThisDisk.rename(&unfinished, &path).map_err(about)?;
     passed!("how far it is is written");
-    flush_folder(folder)
+    flush.folder(folder)
 }

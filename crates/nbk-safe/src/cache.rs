@@ -5,8 +5,6 @@ use crate::sealed::{Kind, Name};
 use crate::stream::Stream;
 use crate::{Error, Result};
 use rusqlite::{Connection, OptionalExtension, params};
-#[cfg(test)]
-use std::collections::HashSet;
 use std::path::Path;
 
 /// Goes up when the tables change. An older file is made again.
@@ -208,14 +206,5 @@ impl Cache {
             }
         }
         Ok(all.commit()?)
-    }
-
-    /// The names of all pieces in all packs that are not in this set.
-    #[cfg(test)]
-    pub fn others(&self, than: &HashSet<Name>) -> Vec<Name> {
-        let mut find = self.0.prepare("SELECT DISTINCT name FROM pieces").unwrap();
-        let found = find.query_map([], |r| r.get(0).map(Name)).unwrap();
-        let found = found.map(rusqlite::Result::unwrap);
-        found.filter(|name| !than.contains(name)).collect()
     }
 }

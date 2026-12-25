@@ -105,7 +105,9 @@ impl Lines {
 /// Reads such a list.
 pub(crate) fn lines<T: DeserializeOwned>(from: &Backup, stream: &Stream) -> Result<Vec<T>> {
     let text = stream.read_all(from)?;
-    let lines = text.split(|byte| *byte == b'\n').filter(|line| !line.is_empty());
+    let lines = text
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty());
     let lines = lines.map(serde_json::from_slice);
     let lines: serde_json::Result<Vec<T>> = lines.collect();
     lines.map_err(|e| Error::damaged("a list", e.to_string()))
