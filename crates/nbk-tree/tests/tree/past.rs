@@ -462,7 +462,14 @@ async fn a_few_things_have_the_same_past_for_everybody() {
     let of = |at: &str| expected.iter().filter(|line| line["ref"] == at).count();
     assert!(of(&deep) >= 3 && of(&note) >= 3 && of(&inner) >= 1);
     assert_eq!(of(&hidden), 0);
-    assert_eq!(list(&lee, 4).await, expected);
+    // And of their own folder, which is closed to Dana.
+    let own = json!(format!("node:{}", lee.user));
+    let (own, shared): (Vec<_>, Vec<_>) = list(&lee, 4)
+        .await
+        .into_iter()
+        .partition(|line| line["ref"] == own);
+    assert_eq!(own.len(), 1, "{own:?}");
+    assert_eq!(shared, expected);
 
     // An AI on Dana's account that was given one file hears only of that.
     let only = [note.as_str()];
