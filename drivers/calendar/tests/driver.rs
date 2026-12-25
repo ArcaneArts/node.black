@@ -609,22 +609,14 @@ async fn late_is_better_than_never() {
 #[tokio::test]
 async fn a_whole_day_starts_where_you_are() {
     let rig = calendar().await;
-    // Nine in the morning of the day itself, in Sydney.
-    let caller = Caller {
-        zone: "Australia/Sydney".into(),
-        ..rig.cx("lee", Level::Read).caller
-    };
-    let cx = rig.cx_for(caller);
-    let call = Call {
-        action: "remind_all".into(),
-        input: json!({ "before": [], "days": [-540] })
-            .as_object()
-            .unwrap()
-            .clone(),
-        ..Call::default()
-    };
-    let out = Calendars::default().act(&cx, &call).await.unwrap();
-    rig.save_for_test(&cx, out).await.unwrap();
+    // Nine in the morning of the day itself. Lee sets it in Amsterdam, and is in
+    // Sydney by then.
+    rig.lives_in("lee", "Europe/Amsterdam");
+    let nine = json!({ "before": [], "days": [-540] });
+    rig.act_as("lee", Level::Read, "remind_all", None, nine)
+        .await
+        .unwrap();
+    rig.lives_in("lee", "Australia/Sydney");
     act(
         &rig,
         "remind_all",
@@ -644,6 +636,29 @@ async fn a_whole_day_starts_where_you_are() {
         .unwrap();
     assert_eq!(rig.told("lee"), ["Birthday is on Sun 10 Jan 2027"]);
     assert!(rig.told("sam").is_empty());
+}
+
+/// Somebody who only wants to hear of one event is somewhere as well.
+#[tokio::test]
+async fn a_reminder_of_one_event_goes_by_the_same_clock() {
+    let rig = calendar().await;
+    rig.lives_in("lee", "America/New_York");
+    let id = add(&rig, json!({ "title": "Birthday", "start": "2027-01-10" })).await;
+    let evening = json!({ "before": [180] });
+    rig.act_as("lee", Level::Read, "remind", Some(&id), evening)
+        .await
+        .unwrap();
+    // A phone in another place plans it for the same moment, or it would come
+    // twice.
+    let ask = json!({ "from": "2027-01-08", "to": "2027-01-12", "zone": "Asia/Tokyo" });
+    let plans = rig.act_as("lee", Level::Read, "reminders", None, ask).await;
+    let nine_there = moment("2027-01-10T02:00:00Z");
+    assert_eq!(plans.unwrap()["reminders"][0]["at"], nine_there);
+    rig.run("remind").await.unwrap();
+    rig.wake_until(nine_there - 1000).await.unwrap();
+    assert!(rig.told("lee").is_empty());
+    rig.wake_until(nine_there).await.unwrap();
+    assert_eq!(rig.told("lee"), ["Birthday is on Sun 10 Jan 2027"]);
 }
 
 fn file(text: impl Into<Vec<u8>>) -> File {

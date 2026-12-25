@@ -167,7 +167,6 @@ fn records() -> Vec<RecordDef> {
             vec![
                 many("before", "Minutes before", Holds::Number),
                 many("days", "Minutes before the day", Holds::Number),
-                text("zone", "Time zone"),
             ],
         )
         .personal(),

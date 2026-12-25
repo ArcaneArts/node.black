@@ -392,6 +392,7 @@ impl Host for Eyes {
             name: person.account.name.clone(),
             email: person.email(),
             ai: person.account.avatar,
+            zone: person.zone(),
         });
         Ok(shown.collect())
     }
