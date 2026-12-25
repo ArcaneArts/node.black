@@ -413,7 +413,13 @@ fn a_number_of_a_wake_is_never_used_twice() {
         let due = store.due(9, 9).unwrap().pop().unwrap();
         let changes = vec![Change::Put(thing("sent", json!({ "rank": rank })))];
         let request = format!("wake-{}", due.number);
-        let mut run = save("list", things(), by(9, &request), Base::Touched(99), changes);
+        let mut run = save(
+            "list",
+            things(),
+            by(9, &request),
+            Base::Touched(99),
+            changes,
+        );
         run.runner = Some("send".into());
         run.woken = Some(due.number);
         store.save(run).unwrap();

@@ -1670,10 +1670,10 @@ fn story(seed: u64, length: usize, flaw: &str) -> std::result::Result<usize, Str
     let (seed_text, length) = (seed.to_string(), length.to_string());
     let how = format!("{},{flaw}", QUICK.1);
     for deaths in 0.. {
-        // Opening the store passes about 270 places.
+        // Now and then while it opens the store, which passes about 20 places.
         let after = match dice.roll(5) {
-            0 => 255 + dice.roll(40),
-            _ => 290 + dice.roll(900),
+            0 => 1 + dice.roll(40),
+            _ => 20 + dice.roll(900),
         };
         // In the end it has to get through.
         let after = if deaths > 400 { 0 } else { after };
