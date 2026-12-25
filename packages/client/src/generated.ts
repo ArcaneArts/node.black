@@ -107,6 +107,26 @@ export type BacklinkPage = {
   next: string | null;
 };
 
+/**
+ * How people call each other at a node. Whoever can open it sees who is in a
+ * call there, and can join.
+ */
+export type CallDef = {
+  /** The lowest level that may start one. */
+  needs: Level;
+  /**
+   * The runner that runs once when a call is over, as nobody. In place of its
+   * memo it gets a `CallOver`, and nobody else can give it one. It is one
+   * that runs when `Asked`.
+   */
+  over: string;
+  /**
+   * Whether it rings for everybody who can open the node, as between a few
+   * people. Without it they only see that there is one.
+   */
+  rings: boolean;
+};
+
 /** What an action did. */
 export type Called = {
   /**
@@ -118,6 +138,26 @@ export type Called = {
   reply: unknown;
   /** The revision now. */
   rev: number;
+};
+
+/** A call that goes on. */
+export type CallNow = {
+  /** Who said that they will not come, or left. */
+  away: NodeId[];
+  /** Who started it. */
+  by: NodeId;
+  /** Its ID. The next call there has another. */
+  id: string;
+  /** Where. */
+  ref: Ref;
+  /** Until when it rings. Null if it does not. */
+  rings: number | null;
+  /** When it started. */
+  started: number;
+  /** Goes up with every change, so that older news can be told from newer. */
+  turn: number;
+  /** Who is in it, in the order they came. */
+  who: InCall[];
 };
 
 /** What happened while a device was away. */
@@ -354,6 +394,12 @@ export type Event = {
   /** Who sent it. */
   who: Who;
 } | {
+  /** The call, or null if it is over. */
+  call: CallNow | null;
+  /** Where. */
+  ref: Ref;
+  type: "call";
+} | {
   /** The notice. */
   it: Notice;
   type: "notice";
@@ -517,6 +563,24 @@ export type Holds = "text" | "number" | "bool" | "time" | "date" | "user" | "nod
   many: Holds;
 } | "any" | "secret";
 
+/** Somebody who is in a call. */
+export type InCall = {
+  /** Whether others can see them. */
+  camera: boolean;
+  /** The screen they are in it with. */
+  screen: string;
+  /** Whether others can see their screen. */
+  sharing: boolean;
+  /** Since when. */
+  since: number;
+  /** Whether others can hear them. */
+  sound: boolean;
+  /** The AI, script or device, if it has a name. */
+  through: Through | null;
+  /** Who. */
+  user: UserName;
+};
+
 /** A way in for someone who cannot sign in yet. */
 export type Invitation = {
   /** The secret part of the link. It is shown once and works once. */
@@ -530,6 +594,17 @@ export type Invitation = {
 /** How a field is compared with a value. */
 export type Is = "equal" | "not" | "one_of" | "below" | "at_least" | "has" | "missing" | "there";
 
+/** You are in a call. */
+export type Joined = {
+  /** The call, with you in it. */
+  call: CallNow;
+  /**
+   * A way through this server, for people who cannot reach each other
+   * directly. Null if whoever runs it did not turn that on.
+   */
+  relay: Relay | null;
+};
+
 /** One kind of node. Start from `Kind::new` and fill in what it has. */
 export type Kind = {
   /** What people, programs and AIs can do to it. */
@@ -538,6 +613,12 @@ export type Kind = {
   activity: ActivityDef[];
   /** Where the truth is. */
   backing: Backing;
+  /**
+   * Whether people can call each other here, with sound and pictures. The core
+   * keeps track of who is in a call, and the driver hears of it once it is
+   * over.
+   */
+  calls?: CallDef | null | undefined;
   /**
    * For `SyncWay::Own`: names at the top of the folder that a backup copies
    * last, because the rest points at them. No action or runner runs on the
@@ -951,6 +1032,21 @@ export type RecordDef = {
 
 /** A stable pointer to a node, or to something in it. Survives renaming and moving. */
 export type Ref = `node:${string}`;
+
+/**
+ * How to pass sound and pictures through this server. This is what browsers
+ * call a TURN server.
+ */
+export type Relay = {
+  /** The password that goes with it. */
+  credential: string;
+  /** When it stops working. */
+  until: number;
+  /** Its addresses, such as `turn:black.example:3478?transport=udp`. */
+  urls: string[];
+  /** The name to use, only for you and this call. */
+  username: string;
+};
 
 /** One thing somebody said. */
 export type Remark = {
@@ -2364,6 +2460,61 @@ export interface Operations {
     };
     answer: Done;
   };
+  /** Every call that goes on right now in something you can open. */
+  calls: {
+    input: { [none: string]: never };
+    answer: CallNow[];
+  };
+  /** Joins the call at a node, or starts one. Sound and pictures go from browser to browser, and this is how they learn of each other. Say it again every few seconds with the `id` of the call, or you are out of it. */
+  join_call: {
+    input: {
+      /** Whether others can see you. */
+      camera?: boolean | undefined;
+      /** The call you are in already. Left out, whichever goes on there now. */
+      id?: string | null | undefined;
+      /** The node. */
+      ref: Target;
+      /**
+       * A name for this screen. You are in a call with one at a time, and the
+       * last one you joined with counts.
+       */
+      screen: string;
+      /** Whether others can see your screen. */
+      sharing?: boolean | undefined;
+      /**
+       * When the call you are in started, in milliseconds since 1970. With it a
+       * call goes on after the server was started again.
+       */
+      since?: number | null | undefined;
+      /** Whether others can hear you. */
+      sound?: boolean | undefined;
+    };
+    answer: Joined;
+  };
+  /** Leaves a call. If you are not in it, this says that you will not come, and your devices stop ringing. */
+  leave_call: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** The name of the screen. Left out, whichever you are in it with. */
+      screen?: string | null | undefined;
+    };
+    answer: Done;
+  };
+  /** Tells one screen in a call something, such as how to reach you. Nobody else hears it, and it is not kept. It arrives as the message `call`, with the name of your screen in `from`. */
+  signal_call: {
+    input: {
+      /** The node. */
+      ref: Target;
+      /** The name of your screen. */
+      screen: string;
+      /** The name of theirs. */
+      to: string;
+      /** What it says. */
+      values?: { [name: string]: unknown } | undefined;
+    };
+    answer: Done;
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -2458,5 +2609,9 @@ export const OPERATIONS = {
   arrive: { does: 'changes', body: 'none' },
   leave: { does: 'changes', body: 'none' },
   signal: { does: 'changes', body: 'none' },
+  calls: { does: 'looks', body: 'none' },
+  join_call: { does: 'changes', body: 'none' },
+  leave_call: { does: 'changes', body: 'none' },
+  signal_call: { does: 'changes', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

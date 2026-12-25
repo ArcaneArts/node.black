@@ -50,6 +50,9 @@ pub(crate) struct Calls {
 /// One call.
 struct Going {
     id: String,
+    /// See [`CallNow::turn`]. It starts at the time, so it is also higher after
+    /// the server was started again.
+    turn: i64,
     by: NodeId,
     started: Time,
     rings: Option<Time>,
@@ -84,12 +87,19 @@ impl Going {
         CallNow {
             r#ref: node.clone().into(),
             id: self.id.clone(),
+            turn: self.turn,
             by: self.by.clone(),
             started: self.started,
             rings: self.rings,
             who: self.guests.iter().map(|guest| guest.it.clone()).collect(),
             away: self.away.iter().cloned().collect(),
         }
+    }
+
+    /// The same after a change that everybody hears of.
+    fn changed(&mut self, node: &NodeId) -> CallNow {
+        self.turn += 1;
+        self.now(node)
     }
 
     /// Takes people out, and remembers how long they were in it. Returns whether
@@ -194,6 +204,7 @@ impl Inner {
             let call = Going {
                 rings: (def.rings && ask.id.is_none()).then_some(now + RINGS),
                 id,
+                turn: now,
                 started,
                 by: mine.clone(),
                 guests: vec![],
@@ -258,12 +269,13 @@ impl Inner {
                 news = true;
             }
         }
-        let call = call.now(node);
-        if news {
-            // Under the lock, so that nobody hears of two changes the wrong way
-            // round.
-            self.ring_call(node, Some(call.clone()));
+        if !news {
+            let call = call.now(node);
+            return Ok(Joined { call, relay: None });
         }
+        let call = call.changed(node);
+        // Under the lock, so that nobody hears of two changes the wrong way round.
+        self.ring_call(node, Some(call.clone()));
         Ok(Joined { call, relay: None })
     }
 
@@ -298,9 +310,11 @@ impl Inner {
     /// Tells everybody what a call is like now. If nobody is left in it, it is
     /// over.
     fn after_leaving(&self, all: &mut HashMap<NodeId, Going>, node: &NodeId, now: Time) {
-        let Some(call) = all.get(node) else { return };
+        let Some(call) = all.get_mut(node) else {
+            return;
+        };
         if !call.guests.is_empty() {
-            return self.ring_call(node, Some(call.now(node)));
+            return self.ring_call(node, Some(call.changed(node)));
         }
         if let Some(call) = all.remove(node) {
             self.ring_call(node, None);
@@ -387,13 +401,12 @@ impl Inner {
                 Ok(_) | Err(Error::NotFound { .. }) => false,
                 Err(_) => true,
             };
-            let late = |call: &Going, rings: Time| call.rings.is_some() && rings <= now;
             if call.sweep(now, |guest| now - guest.seen < time && may(guest)) {
                 self.after_leaving(&mut all, &node, now);
-            } else if call.rings.is_some_and(|rings| late(call, rings)) {
+            } else if call.rings.is_some_and(|rings| rings <= now) {
                 // Nobody answered. It goes on, and does not ring any more.
                 call.rings = None;
-                self.ring_call(&node, Some(call.now(&node)));
+                self.ring_call(&node, Some(call.changed(&node)));
             }
         }
     }

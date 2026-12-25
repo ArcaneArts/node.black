@@ -106,6 +106,24 @@ test('a search understands what the real one does', async () => {
   assert.equal((await wire.run('search', { text: 'nowhere' })).reading, true);
 });
 
+test('a call is news to everybody who can open the node, and what two say to each other is not', async () => {
+  const wire = standIn({ me: 'sam' });
+  const [heard, said]: [string[], unknown[]] = [[], []];
+  wire.watch({}, (event) => event.type === 'call' && heard.push(event.call?.who.map((one) => one.user.name).join(', ') ?? 'over'));
+  wire.watch({ on: ['node:api'] }, (event) => event.type === 'live' && said.push(event.values));
+  await wire.other('dana', 'join_call', { ref: 'node:api', screen: 'd1' });
+  const { call } = await wire.run('join_call', { ref: 'node:api', screen: 's1', sound: true });
+  assert.deepEqual((await wire.run('calls', {})).map((one) => one.who.length), [2]);
+  await wire.other('dana', 'signal_call', { ref: 'node:api', screen: 'd1', to: 's1', values: { is: 'hello' } });
+  await wire.run('signal_call', { ref: 'node:api', screen: 's1', to: 'd1', values: { is: 'hello' } });
+  await wire.run('leave_call', { ref: 'node:api', screen: 's1' });
+  await wire.other('dana', 'leave_call', { ref: 'node:api' });
+  await new Promise((done) => setTimeout(done));
+  assert.deepEqual(heard, ['Dana', 'Dana, Sam', 'Dana', 'over']);
+  assert.deepEqual(said, [{ is: 'hello', from: 'd1', to: 's1' }]);
+  assert.equal(await wrong(wire.run('join_call', { ref: 'node:api', screen: 's1', id: call.id })), 'not_found');
+});
+
 test('names follow the rules of the tree', async () => {
   const wire = standIn();
   const create = (name: string, rename = false) => wire.run('create', { in: 'node:api', name, rename });

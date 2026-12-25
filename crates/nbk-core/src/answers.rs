@@ -932,6 +932,8 @@ answers! {
         pub r#ref: Ref,
         /// Its ID. The next call there has another.
         pub id: String,
+        /// Goes up with every change, so that older news can be told from newer.
+        pub turn: i64,
         /// Who started it.
         pub by: UserId,
         /// When it started.

@@ -112,7 +112,8 @@ export function httpWire(options: HttpOptions = {}): Wire {
   const run: Wire['run'] = async <O extends OpId>(op: O, input: Input<O>, { request, bytes, signal, onProgress }: RunOptions = {}) => {
     const all = { ...input, ...beside, request };
     if (bytes === undefined || OPERATIONS[op].body !== 'bytes_in') {
-      const got = await to(`/v1/${op}`, { method: 'POST', body: JSON.stringify(all), signal: signal ?? null });
+      // Whoever closes the window still says goodbye.
+      const got = await to(`/v1/${op}`, { method: 'POST', body: JSON.stringify(all), signal: signal ?? null, keepalive: op === 'leave' || op === 'leave_call' });
       return (await got.json()) as Answer<O>;
     }
     const path = `/v1/${op}?${query(all)}`;

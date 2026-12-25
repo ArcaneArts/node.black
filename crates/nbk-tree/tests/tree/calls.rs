@@ -60,6 +60,8 @@ async fn a_call_from_start_to_end() {
     // Somebody answered, so it does not ring any more.
     let now = stage.ok(&sam, "calls", json!({})).await;
     assert_eq!(now[0]["rings"], Value::Null);
+    // Whoever hears of both knows which is newer.
+    assert!(now[0]["turn"].as_i64() > joined["call"]["turn"].as_i64());
 
     // Saying it again is not news, and turning something on is.
     stay(&stage, &stage.dana, &list, "d1", &joined).await;
