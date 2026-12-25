@@ -58,7 +58,11 @@ enum What {
     Connect { by: String, ai: Ai },
     /// Makes a link for anybody, which somebody without an account uses from here
     /// on.
-    Open { by: String, path: String, name: String },
+    Open {
+        by: String,
+        path: String,
+        name: String,
+    },
     /// An operation, with its input as a door gets it.
     Do { op: &'static str, input: Value },
     /// The same with contents.

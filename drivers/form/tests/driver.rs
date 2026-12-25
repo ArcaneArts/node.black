@@ -152,7 +152,7 @@ async fn questions_have_an_order_and_can_depend_on_earlier_ones() {
 
     // Asked and needed only if they come. What is not asked is not kept.
     let sent = form.fill("sam", json!({ coming.clone(): true })).await;
-    assert_eq!(why(sent), format!("{food}: needs an answer"));
+    assert_eq!(why(sent), "Food: needs an answer");
     form.fill("sam", json!({ "Coming": false, "Food": "Fish" }))
         .await
         .unwrap();
@@ -221,7 +221,7 @@ async fn every_type_takes_what_fits_and_nothing_else() {
     for (of, more, good, kept, bad) in fits {
         let id = form.ask(of, of, more).await;
         let got = form.fill("sam", json!({ id.clone(): bad })).await;
-        assert!(why(got).starts_with(&id), "{of}");
+        assert!(why(got).starts_with(of), "{of}");
         form.fill("sam", json!({ id.clone(): good })).await.unwrap();
         let last = form
             .rig

@@ -428,8 +428,8 @@ impl Host for Eyes {
         self.next(node).map_err(for_driver)
     }
 
-    async fn look(&self, node: &str) -> Answered<Node> {
-        let look = || {
+    async fn peek(&self, node: &str) -> Answered<Node> {
+        let peek = || {
             let needs = Level::Read;
             let caller = self.caller.as_ref();
             let me = self
@@ -444,7 +444,7 @@ impl Host for Eyes {
                 name: found.entry.name,
             })
         };
-        look().map_err(for_driver)
+        peek().map_err(for_driver)
     }
 
     async fn people(&self, text: &str) -> Answered<Vec<Person>> {

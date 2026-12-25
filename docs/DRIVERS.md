@@ -75,7 +75,7 @@ Most drivers use none of these.
 
 **People without an account.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
 
-**What somebody chose.** `cx.look` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
+**What somebody chose.** `cx.peek` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
 
 **Something to make one with.** A kind can say what making one takes, in `input`, the same way an action does. It is checked and drawn like that, and AIs and programs read it in the list of kinds. A field can hold an uploaded file, so a repository is made from a Git bundle, or a password. A kind that says nothing gets whatever somebody sent, as they sent it.
 

@@ -156,7 +156,7 @@ pub trait Host: Send + Sync {
     /// Another node of the same driver, for a caller who can open it.
     async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
     /// What a node is, for a caller who can open it.
-    async fn look(&self, node: &str) -> Result<Node> {
+    async fn peek(&self, node: &str) -> Result<Node> {
         Err(Error::not_found(node))
     }
     /// Users with this ID, or with this in their name or address.
@@ -273,12 +273,12 @@ impl Cx {
     /// For something that whoever is asking has chosen, such as one of their
     /// calendars. Takes its ID or a ref. An error if they cannot open it, and
     /// always for a caller who is nobody.
-    pub async fn look(&self, node: &str) -> Result<Node> {
+    pub async fn peek(&self, node: &str) -> Result<Node> {
         if self.caller.user.is_none() {
             let needs = Level::Read;
             return Err(Error::NoAccess { needs });
         }
-        self.host.look(node).await
+        self.host.peek(node).await
     }
     /// A user by ID.
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {

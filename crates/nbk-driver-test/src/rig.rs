@@ -1115,7 +1115,7 @@ impl Host for Eyes {
         Ok((node, level, Arc::new(eyes)))
     }
 
-    async fn look(&self, node: &str) -> Result<Node> {
+    async fn peek(&self, node: &str) -> Result<Node> {
         let id = node.strip_prefix("node:").unwrap_or(node);
         let found = hold(&self.of.others).get(id).cloned();
         let (node, _, people) = found.ok_or_else(|| Error::not_found(format!("node {id}")))?;

@@ -2588,6 +2588,7 @@ dependencies = [
  "nbk-core",
  "nbk-driver",
  "nbk-files",
+ "nbk-form",
  "nbk-formats",
  "nbk-mail",
  "nbk-mail-testserver",

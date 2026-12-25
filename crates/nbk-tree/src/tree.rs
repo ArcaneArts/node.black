@@ -197,8 +197,8 @@ impl Inner {
             let why = "needs at least 16 random letters";
             return Err(Error::bad_input("request", why));
         }
-        // To look at something counts as before, through the account of whoever made
-        // the link. What a stranger changes, nobody here has done.
+        // What a stranger does with a link, nobody here has done. It is noted as
+        // "Somebody with a link", and not as the person who made the link.
         let by = me.by(request.id.as_deref());
         if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);

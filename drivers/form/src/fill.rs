@@ -113,12 +113,12 @@ async fn clean(
     held: &[&str],
     out: &mut Filled,
 ) -> Result<Value> {
-    let bad = |why: &str| wrong(&one.id, why);
+    let bad = |why: &str| wrong(&one.label, why);
     let text = |most: usize| {
         let text = value.as_str().ok_or_else(|| bad("has to be a text"))?;
         let text = plain(text);
         match text.chars().count() > most {
-            true => Err(wrong(&one.id, format!("has more than {most} characters"))),
+            true => Err(wrong(&one.label, format!("has more than {most} characters"))),
             false => Ok(Value::from(text.trim_end())),
         }
     };
@@ -172,7 +172,7 @@ async fn clean(
                 .as_array()
                 .ok_or_else(|| bad("has to be a list of files"))?;
             if all.len() > FILES {
-                return Err(wrong(&one.id, format!("takes at most {FILES} files")));
+                return Err(wrong(&one.label, format!("takes at most {FILES} files")));
             }
             let mut files = Vec::new();
             for file in all {
@@ -192,12 +192,12 @@ async fn clean(
                 .ok_or_else(|| bad("has to be something in here"))?;
             // As whoever fills it in sees it. What they cannot open is not there.
             let node = cx
-                .look(said)
+                .peek(said)
                 .await
                 .map_err(|_| bad("is nothing that you can open"))?;
             if !one.kind.is_empty() && node.kind != one.kind {
                 return Err(wrong(
-                    &one.id,
+                    &one.label,
                     format!("has to be a {}", one.kind.replace('_', " ")),
                 ));
             }
@@ -244,7 +244,7 @@ async fn answers(cx: &Cx, all: Vec<Question>, input: &Fields) -> Result<Filled> 
         };
         match value.filter(|value| !is_empty(value)) {
             Some(value) => drop(out.values.insert(one.id.clone(), value)),
-            None if one.is_needed(&out.values) => return Err(wrong(&one.id, "needs an answer")),
+            None if one.is_needed(&out.values) => return Err(wrong(&one.label, "needs an answer")),
             None => {}
         }
         // What it was only asked for is not needed to read the answer later.

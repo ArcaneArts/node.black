@@ -341,11 +341,26 @@ fn form(sam: &Person) -> (String, Person, Value) {
     let at = sam.make(&work, "signup", "form", json!({ "intro": "Hello" }));
     sam.share(&work, &lee, "read");
     let act = |who: &Person, action: &str, input: Value| {
-        who.ok("call", json!({ "ref": at, "action": action, "input": input }))
+        who.ok(
+            "call",
+            json!({ "ref": at, "action": action, "input": input }),
+        )
     };
-    act(sam, "add_question", json!({ "label": "Name", "type": "text", "must": true }));
-    act(sam, "add_question", json!({ "label": "Papers", "type": "files" }));
-    act(sam, "add_question", json!({ "label": "Calendar", "type": "node", "kind": "calendar" }));
+    act(
+        sam,
+        "add_question",
+        json!({ "label": "Name", "type": "text", "must": true }),
+    );
+    act(
+        sam,
+        "add_question",
+        json!({ "label": "Papers", "type": "files" }),
+    );
+    act(
+        sam,
+        "add_question",
+        json!({ "label": "Calendar", "type": "node", "kind": "calendar" }),
+    );
     act(&lee, "fill_in", json!({ "values": { "Name": "okapi" } }));
     let link = link(sam, &at);
     (at, lee, link)
@@ -376,7 +391,15 @@ fn send_file(sam: &Person, link: &Value, bytes: &[u8]) -> Got {
 fn a_stranger_fills_in_a_form_and_learns_nothing() {
     let (_server, sam) = start();
     let (at, lee, link) = form(&sam);
-    let words = ["okapi", "zebra", "Lee", "Sam", "Tidewater", &lee.id, &sam.id];
+    let words = [
+        "okapi",
+        "zebra",
+        "Lee",
+        "Sam",
+        "Tidewater",
+        &lee.id,
+        &sam.id,
+    ];
     let mut wrong = Vec::new();
     let mut ask = |op: &str, input: Value| {
         let got = stranger(&sam, &link, op, &input);
@@ -387,8 +410,14 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
         got
     };
     let shown = ask("call", call(&at, "show_form", json!({})));
-    assert!(shown.text.contains("Name") && !shown.text.contains("Calendar"), "{shown:?}");
-    let sent = ask("call", call(&at, "fill_in", json!({ "values": { "Name": "Rosa" } })));
+    assert!(
+        shown.text.contains("Name") && !shown.text.contains("Calendar"),
+        "{shown:?}"
+    );
+    let sent = ask(
+        "call",
+        call(&at, "fill_in", json!({ "values": { "Name": "Rosa" } })),
+    );
     assert_eq!(sent.status, 200, "{sent:?}");
     let reply = sent.json()["reply"].clone();
     let mine = json!({ "answer": reply["answer"], "key": reply["key"] });
@@ -399,7 +428,9 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
     // Not the answers, not by any of the ways there are.
     let others = sam.ok("query", json!({ "ref": at, "query": { "kind": "answer" } }));
     let first = others["items"].as_array().unwrap().iter();
-    let first = first.map(|one| one["id"].clone()).find(|id| *id != reply["answer"]);
+    let first = first
+        .map(|one| one["id"].clone())
+        .find(|id| *id != reply["answer"]);
     let first = first.unwrap().as_str().unwrap().to_owned();
     let record = format!("{at}#answer/{first}");
     let csv = format!("{at}/answers.csv");
@@ -421,9 +452,18 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
         ("record_changes", json!({ "ref": at, "after": 0 })),
         ("search", json!({ "text": "okapi" })),
         ("undo", json!({ "changes": [1, 2, 3, 4, 5, 6, 7, 8] })),
-        ("merge", json!({ "ref": at, "base": 0, "changes": [{ "remove": { "kind": "answer", "id": first } }] })),
-        ("call_all", json!({ "ref": at, "calls": [{ "action": "fill_in", "input": { "values": { "Name": "x" } } }] })),
-        ("call", json!({ "ref": at, "action": "remove_answer", "on": first, "input": {} })),
+        (
+            "merge",
+            json!({ "ref": at, "base": 0, "changes": [{ "remove": { "kind": "answer", "id": first } }] }),
+        ),
+        (
+            "call_all",
+            json!({ "ref": at, "calls": [{ "action": "fill_in", "input": { "values": { "Name": "x" } } }] }),
+        ),
+        (
+            "call",
+            json!({ "ref": at, "action": "remove_answer", "on": first, "input": {} }),
+        ),
     ];
     for action in ["add_question", "change_form", "tell_me"] {
         let input = json!({ "label": "x", "type": "text", "closed": true, "on": true });
@@ -431,10 +471,16 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
     }
     for (op, input) in tries {
         let got = ask(op, input.clone());
-        assert!([400, 403, 404, 422].contains(&got.status), "{op} {input}: {got:?}");
+        assert!(
+            [400, 403, 404, 422].contains(&got.status),
+            "{op} {input}: {got:?}"
+        );
     }
     // Nor somebody else's, whatever is said about whose it is.
-    for theirs in [json!({ "answer": first }), json!({ "answer": first, "key": reply["key"] })] {
+    for theirs in [
+        json!({ "answer": first }),
+        json!({ "answer": first, "key": reply["key"] }),
+    ] {
         let got = ask("call", call(&at, "my_answer", theirs.clone()));
         assert_eq!(got.json()["reply"], Value::Null, "{theirs}");
         let mut change = theirs;
@@ -443,11 +489,32 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
     }
     // Something in here is neither chosen nor taken along, and nobody learns
     // whether it is there.
-    for inside in [json!("node:top"), json!("/zebra-work"), json!("node:nothing-like-it")] {
-        let got = ask("call", call(&at, "fill_in", json!({ "values": { "Name": "x", "Calendar": inside } })));
+    for inside in [
+        json!("node:top"),
+        json!("/zebra-work"),
+        json!("node:nothing-like-it"),
+    ] {
+        let got = ask(
+            "call",
+            call(
+                &at,
+                "fill_in",
+                json!({ "values": { "Name": "x", "Calendar": inside } }),
+            ),
+        );
         assert_eq!(got.status, 400, "{got:?}");
-        let got = ask("call", call(&at, "fill_in", json!({ "values": { "Name": "x" }, "files": [inside] })));
-        assert!(got.status == 400 && got.text.contains("people with an account"), "{got:?}");
+        let got = ask(
+            "call",
+            call(
+                &at,
+                "fill_in",
+                json!({ "values": { "Name": "x" }, "files": [inside] }),
+            ),
+        );
+        assert!(
+            got.status == 400 && got.text.contains("people with an account"),
+            "{got:?}"
+        );
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 
@@ -456,7 +523,10 @@ fn a_stranger_fills_in_a_form_and_learns_nothing() {
     assert_eq!(all["items"].as_array().unwrap().len(), 2, "{all}");
     let said = sam.ok("history", json!({ "ref": at, "limit": 1 }));
     let who = &said["items"][0]["who"];
-    assert_eq!((&who["user"], &who["name"]), (&Value::Null, &json!("Somebody with a link")));
+    assert_eq!(
+        (&who["user"], &who["name"]),
+        (&Value::Null, &json!("Somebody with a link"))
+    );
     // Whoever made the form and the link hears of it all the same.
     let notices = sam.ok("notices", json!({}));
     let first = &notices["items"][0];
@@ -513,7 +583,10 @@ fn a_stranger_can_only_send_so_much() {
     let inside = sam.ok("list", json!({ "ref": answer }));
     assert_eq!(inside["items"][0]["name"], "evil.html", "{inside}");
     // A blob whose hash somebody knows is not one they have sent.
-    let secret = sam.ok("create", json!({ "in": "/", "name": "s.txt", "text": "okapi" }));
+    let secret = sam.ok(
+        "create",
+        json!({ "in": "/", "name": "s.txt", "text": "okapi" }),
+    );
     let hash = secret["entry"]["hash"].clone();
     let steal = json!({ "values": { "Name": "x", "Papers": [{ "blob": hash, "name": "s" }] }, "files": [hash] });
     let got = stranger(&sam, &link, "call", &call(&at, "fill_in", steal));
@@ -522,7 +595,10 @@ fn a_stranger_can_only_send_so_much() {
     let large = vec![0_u8; 25 * 1024 * 1024 + 1];
     assert_eq!(send_file(&sam, &link, &large).status, 413);
     let long = json!({ "values": { "Name": "x".repeat(3000) } });
-    assert_eq!(stranger(&sam, &link, "call", &call(&at, "fill_in", long)).status, 400);
+    assert_eq!(
+        stranger(&sam, &link, "call", &call(&at, "fill_in", long)).status,
+        400
+    );
     // One that is refused does not count, and too many are.
     let mut taken = 0;
     let slowed = (0..200).any(|n| {
@@ -533,5 +609,8 @@ fn a_stranger_can_only_send_so_much() {
     });
     assert!(slowed && (100..=120).contains(&taken), "{taken} were taken");
     // Everybody with an account goes on as before.
-    sam.ok("call", call(&at, "fill_in", json!({ "values": { "Name": "Sam" } })));
+    sam.ok(
+        "call",
+        call(&at, "fill_in", json!({ "values": { "Name": "Sam" } })),
+    );
 }

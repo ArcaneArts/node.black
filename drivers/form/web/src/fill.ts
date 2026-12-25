@@ -101,7 +101,9 @@ export async function send(client: Client, ref: string, all: readonly Question[]
   } catch (e) {
     if (e instanceof Problem && e.wrong.error === 'bad_input') {
       const { field, why } = e.wrong;
-      return all.some((one) => one.id === field) ? { [field]: why.slice(0, 1).toUpperCase() + why.slice(1) } : { '': `This was not sent: ${why}` };
+      // It names a question by its words, which is what a terminal shows.
+      const at = all.find((one) => one.label === field || one.id === field);
+      return at ? { [at.id]: why.slice(0, 1).toUpperCase() + why.slice(1) } : { '': `This was not sent: ${why}` };
     }
     return { '': e instanceof Error ? e.message : String(e) };
   }
