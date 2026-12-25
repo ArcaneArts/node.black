@@ -55,6 +55,8 @@ test('a no is a problem, and silence is something else', async (t) => {
   await fails((e) => e instanceof Problem && e.wrong.error === 'no_access' && e.message === 'This needs Write' && !e.prove);
   answer = (_, to) => json(to, 403, { error: 'refused', why: 'show that it is you', message: 'x', prove: true });
   await fails((e) => e instanceof Problem && e.prove);
+  answer = (_, to) => json(to, 403, { error: 'prove', message: 'x' });
+  await fails((e) => e instanceof Problem && e.prove && e.wrong.error === 'prove');
   answer = (_, to) => to.writeHead(500).end('<h1>oh no</h1>');
   await fails((e) => e instanceof Problem && e.wrong.error === 'broken');
   assert.deepEqual(heard, [], 'a no is an answer');
@@ -199,8 +201,9 @@ test('a server that is gone for a while is found again', async (t) => {
   await until('it tries', () => lines.length >= 4);
   assert.equal(wire.online.get(), false);
   up = true;
-  await until('it is back', () => wire.online.get());
-  assert.equal(lines.at(-1)?.readyState, 1, 'over the lasting connection, not by asking');
+  // It hears by an ordinary request that the server is back, a little earlier.
+  await until('it is back over the lasting connection, not by asking', () => lines.at(-1)?.readyState === 1);
+  assert.equal(wire.online.get(), true);
   stop();
 });
 

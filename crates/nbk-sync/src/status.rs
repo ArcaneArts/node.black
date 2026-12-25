@@ -1,5 +1,6 @@
 //! What people see of all this: in the tray, and in the apps on a phone.
 
+use crate::about::Out;
 use crate::db::one;
 use crate::device::{Device, Inner};
 use crate::nodes::{self, find};
@@ -18,6 +19,10 @@ pub struct Status {
     /// Whether the server said that nobody is signed in here. Then nothing is shown,
     /// nothing is lost, and all of it is back once the same person signs in.
     pub signed_out: bool,
+    /// Whether somebody cut this device off, or turned the account off. The copies of
+    /// what the server has are gone then. What was never sent is still here, and goes
+    /// out if the same person is let in again.
+    pub cut_off: bool,
     /// Whether somebody paused it.
     pub paused: bool,
     /// How many changes wait to go out.
@@ -195,8 +200,8 @@ impl Device {
             )
         };
         let folders = match out {
-            true => Vec::new(),
-            false => self.folders().map_err(Error::Server)?,
+            Out::No => self.folders().map_err(Error::Server)?,
+            _ => Vec::new(),
         };
         let status = self.it.db.read(|c| {
             let count = |sql: &str| -> Result<i64> {
@@ -221,7 +226,8 @@ impl Device {
             }
             Ok(Status {
                 online,
-                signed_out: out,
+                signed_out: out != Out::No,
+                cut_off: out == Out::Cut,
                 paused: about::paused(c)?,
                 waiting,
                 coming: count("SELECT count(*) FROM todo WHERE what IN ('fetch', 'records')")?
@@ -234,14 +240,14 @@ impl Device {
             })
         })?;
         Ok(match out {
+            Out::No => status,
             // How much there is may be known, and not what.
-            true => Status {
+            _ => Status {
                 moving: Vec::new(),
                 stuck: Vec::new(),
                 notes: Vec::new(),
                 ..status
             },
-            false => status,
         })
     }
 

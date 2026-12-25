@@ -123,6 +123,7 @@ impl Inner {
                 may_park,
                 parked: Vec::new(),
                 full: false,
+                only_here: None,
             };
             put.once(&plan)?;
             if put.full {
@@ -136,6 +137,53 @@ impl Inner {
             // left then waits in a circle, and one of them has to step out of it.
             may_park = !put.did;
         }
+    }
+
+    /// Takes everything out of a folder that the server has just as it is here, and
+    /// leaves the rest. Says how many files are still in it.
+    pub(crate) fn empty(&self, root: &Root) -> Result<usize> {
+        let (rows, only_here) = self
+            .db
+            .read(|c| Ok((rows(c, root.id)?, self.only_here(c)?)))?;
+        let rows = rows.into_iter().map(|row| (row.node.clone(), row));
+        let nothing = Plan {
+            wants: Vec::new(),
+            rows: rows.collect(),
+        };
+        let mut put = Put {
+            it: self,
+            root,
+            later: false,
+            did: false,
+            may_park: false,
+            parked: Vec::new(),
+            full: false,
+            only_here: Some(only_here),
+        };
+        put.once(&nothing)?;
+        self.count(&root.path)
+    }
+
+    /// How many files there are in a folder, without ours and those of the system.
+    fn count(&self, folder: &Path) -> Result<usize> {
+        let mut count = 0;
+        let mut left = vec![folder.to_owned()];
+        while let Some(folder) = left.pop() {
+            for (name, seen) in self
+                .disk
+                .list(&folder)
+                .map_err(|e| Error::io(&folder, &e))?
+            {
+                if name == OURS || is_junk(&name) {
+                    continue;
+                }
+                match seen.is {
+                    Shape::Folder => left.push(folder.join(name)),
+                    _ => count += 1,
+                }
+            }
+        }
+        Ok(count)
     }
 
     /// Looks at the disk again, after a while at the latest.
@@ -188,6 +236,9 @@ struct Put<'a> {
     /// What waits in our own folder until its place is free.
     parked: Vec<(Want, Row, PathBuf)>,
     full: bool,
+    /// Set if the whole folder goes, and then only what the server has. These are the
+    /// hashes of what it does not have yet.
+    only_here: Option<HashSet<String>>,
 }
 
 impl Put<'_> {
@@ -631,6 +682,9 @@ impl Put<'_> {
             self.did = true;
             return Ok(removed.is_ok());
         }
+        if !self.may_go(&row)? {
+            return Ok(false);
+        }
         let careless = broken!("removes a file without looking at it");
         if row.seen.is_none_or(|was| !was.untouched(&now)) && !careless {
             // Somebody wrote to it a moment ago.
@@ -653,6 +707,28 @@ impl Put<'_> {
             .map_err(|e| Error::io(&aside, &e))?;
         self.did = true;
         Ok(true)
+    }
+
+    /// Whether a file may go together with the whole folder: only if the server has it
+    /// just like that.
+    fn may_go(&self, row: &Row) -> Result<bool> {
+        let (Some(only_here), Some(hash)) = (&self.only_here, &row.hash) else {
+            return Ok(self.only_here.is_none());
+        };
+        if broken!("takes away what the server does not have") {
+            return Ok(true);
+        }
+        if only_here.contains(hash) {
+            return Ok(false);
+        }
+        self.it.db.read(|c| {
+            let node = nodes::find(c, &row.node)?.and_then(|node| node.told);
+            match node {
+                Some(told) => Ok(told.hash.as_ref() == Some(hash)),
+                // Not open to us any more. It was there the last time we saw it.
+                None => is_version(c, hash),
+            }
+        })
     }
 
     /// If the only copy of something is the file that is about to go, puts one
@@ -821,6 +897,12 @@ pub(crate) fn only_leftovers(listed: &[(std::ffi::OsString, super::Seen)]) -> bo
         stays_out(name) || !matches!(seen.is, Shape::File | Shape::Folder) || seen.away
     };
     real.peek().is_some() && real.all(useless)
+}
+
+/// Whether the server has or had some contents.
+pub(crate) fn is_version(conn: &Connection, hash: &str) -> Result<bool> {
+    let sql = "SELECT 1 FROM versions WHERE hash = ?1";
+    Ok(crate::db::one(conn, sql, &[&hash], |_| Ok(()))?.is_some())
 }
 
 /// Remembers which contents the server has or had, so that a file with them can

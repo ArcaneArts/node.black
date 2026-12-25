@@ -647,8 +647,7 @@ impl Inner {
         if nodes::is_held(conn, hash)? {
             return Ok(true);
         }
-        let sql = "SELECT 1 FROM versions WHERE hash = ?1";
-        Ok(crate::db::one(conn, sql, &[&hash], |_| Ok(()))?.is_some())
+        super::put::is_version(conn, hash)
     }
 
     /// A folder or file that was parked in our folder while others changed places.

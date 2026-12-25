@@ -228,13 +228,60 @@ async fn moving_a_folder_opens_nothing_limited_in_it() {
     let refused = stage.run(&sam, "move", steal).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
     assert_eq!(stage.level(&sam, "/work/legal").await, None);
-    // What has nothing limited in it can go anywhere.
-    let take = json!({ "ref": "/work/plan.txt", "to": "/users/sam" });
-    stage.ok(&sam, "move", take).await;
-    assert_eq!(
-        stage.level(&sam, "/users/sam/plan.txt").await.as_deref(),
-        Some("admin")
-    );
+}
+
+/// What somebody has comes from the folders above, and at home that is Admin. So
+/// with Write nobody carries something home, and with Admin they do.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_gets_more_by_moving() {
+    let stage = office().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "write").await;
+    let home = json!({ "ref": "/work/plan.txt", "to": "/users/sam" });
+    let refused = stage.run(&sam, "move", home.clone()).await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+    // Where they have the same, it can go.
+    stage.make("/", "team", "folder").await;
+    stage.share("/team", "sam", "write").await;
+    let there = json!({ "ref": "/work/plan.txt", "to": "/team" });
+    let moved = stage.ok(&sam, "move", there).await;
+    // Not where they have it for longer.
+    stage.make("/", "guests", "folder").await;
+    let end = stage.now() + 1000;
+    let soon = json!({ "ref": "/guests", "user": "sam", "level": "write", "until": end });
+    stage.ok(&stage.dana, "share", soon).await;
+    let guide = stage.make("/guests", "guide.txt", "text").await;
+    let keep = json!({ "ref": guide, "to": "/team" });
+    let refused = stage.run(&sam, "move", keep).await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+
+    let admin = json!({ "ref": moved["ref"], "user": "sam", "level": "admin" });
+    stage.ok(&stage.dana, "share", admin).await;
+    let home = json!({ "ref": moved["ref"], "to": "/users/sam" });
+    stage.ok(&sam, "move", home).await;
+}
+
+/// Somebody puts something of their own in the wrong folder. Taking that back
+/// gives them no more than they had.
+#[tokio::test(flavor = "multi_thread")]
+async fn ones_own_move_can_be_taken_back() {
+    let stage = office().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "write").await;
+    let new = json!({ "in": "/users/sam", "name": "mine.txt", "text": "x" });
+    stage.ok(&sam, "create", new).await;
+    let there = json!({ "ref": "/users/sam/mine.txt", "to": "/work" });
+    let moved = stage.ok(&sam, "move", there).await;
+    let home = json!({ "ref": moved["ref"], "to": "/users/sam" });
+    let refused = stage.run(&sam, "move", home).await;
+    assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
+    let last = json!({ "ref": moved["ref"], "limit": 1 });
+    let last = stage.ok(&sam, "history", last).await["items"][0].clone();
+    assert_eq!(last["what"], "place");
+    let undo = json!({ "changes": [last["change"]] });
+    let undone = stage.ok(&sam, "undo", undo).await;
+    assert_eq!(undone["changes"], json!([last["change"]]), "{undone}");
+    assert_eq!(stage.names(&sam, "/users/sam").await, ["mine.txt"]);
 }
 
 #[tokio::test(flavor = "multi_thread")]

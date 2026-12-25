@@ -120,7 +120,7 @@ fn follow(
         if let (FolderState::Asks { .. }, Some(decision)) = (&now.state, what.decide) {
             device.decide(folder, decision)?;
         }
-        if now.state == FolderState::Lost {
+        if matches!(now.state, FolderState::Lost | FolderState::PutAway { .. }) {
             return Err(Error::NoAccess {
                 needs: nbk_core::Level::Read,
             });

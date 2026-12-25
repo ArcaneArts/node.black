@@ -67,7 +67,17 @@ export default function Repository({ node, at }: KindScreen) {
 
 `useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
 
-In an app, `title` and `back` take the place of the path. `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
+In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: the text saves itself, meets what others typed, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
+
+```tsx
+export default function Note({ node }: KindScreen) {
+  return <TextPage node={node} what="page" />;
+}
+```
+
+`useVersions(node)` is that history by itself, for a page that shows something else.
+
+`panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
@@ -78,7 +88,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
 | `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
-| `useKinds()` | The icon, the name and the manifest of any node |
+| `useKinds()` | The icon, the name and the manifest of any node. `viewerOf(name)` is what a driver draws for a file with that name, from `files` in its `driver()`. |
 | `callAction(…)` | Runs an action from a manifest, and asks for its input first |
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |

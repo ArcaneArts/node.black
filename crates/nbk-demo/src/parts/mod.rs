@@ -6,10 +6,13 @@
 
 mod calendar;
 mod chat;
+mod comments;
 mod files;
+mod notices;
 pub mod people;
 mod places;
 mod repository;
+mod tables;
 mod texts;
 mod traces;
 
@@ -31,13 +34,16 @@ pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [Part; 5] = [
+    let parts: [Part; 8] = [
         ("file", files::write),
         ("channel", chat::write),
         ("calendar", calendar::write),
         ("repository", repository::write),
+        ("table", tables::write),
+        ("file", comments::write),
         // Last, because it is about what the others made.
         ("file", traces::write),
+        ("file", notices::write),
     ];
     for (kind, write) in parts {
         if script.has(kind) {

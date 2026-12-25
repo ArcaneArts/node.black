@@ -207,6 +207,7 @@ impl Inner {
             nbk_core::Error::Full { .. } => self.stuck(wait, e).map(|()| Sent::Done),
             nbk_core::Error::Unavailable { .. }
             | nbk_core::Error::SignedOut
+            | nbk_core::Error::CutOff
             | nbk_core::Error::Broken { .. } => Err(e.into()),
             // We may only read it, or it cannot be written. The original comes
             // back and ours goes beside it.
@@ -369,7 +370,10 @@ impl Inner {
     fn look_and_refuse(&self, wait: &Wait, id: &NodeId, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => {
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => {
                 return Err(e.into());
             }
             Server::Full { .. } => return self.stuck(wait, e).map(|()| Sent::Done),
@@ -386,7 +390,10 @@ impl Inner {
     fn give_up(&self, wait: &Wait, e: nbk_core::Error) -> Result<Sent> {
         use nbk_core::Error as Server;
         match e {
-            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => Err(e.into()),
+            Server::Unavailable { .. }
+            | Server::SignedOut
+            | Server::CutOff
+            | Server::Broken { .. } => Err(e.into()),
             e => self.stuck(wait, e).map(|()| Sent::Done),
         }
     }

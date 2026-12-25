@@ -42,24 +42,21 @@ impl Inner {
         share: Option<Share>,
     ) -> Result<Access> {
         let _alone = self.alone();
-        // Again, now that nobody else is changing it.
-        let (place, entry) = self.place(&at.place.id)?;
-        if me.level(&place) < Some(Level::Admin) {
-            let needs = Level::Admin;
-            return Err(Error::NoAccess { needs });
-        }
+        let (me, at) = &self.again(me, &at.place.id, Level::Admin)?;
+        at.in_use(me)?;
+        let (place, entry) = (&at.place, &at.entry);
         let stays = share.is_some_and(is_steady_admin);
         if !stays {
-            self.keeps_an_admin(&place, |other| other != user)?;
+            self.keeps_an_admin(place, |other| other != user)?;
         }
         let to = To::Share {
             user: user.to_string(),
             share: share.map(crate::stored::share),
         };
         let before = place.reach(user).here.level(me.now);
-        let tell = self.shared_notice(me, user, &entry, share, before)?;
+        let tell = self.shared_notice(me, user, entry, share, before)?;
         let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
-        self.edit_told(&place, by, entry.rev, to, tell)?;
+        self.edit_told(place, by, entry.rev, to, tell)?;
         self.live.told(told);
         // Whatever they had asked for, this is the answer.
         self.answered(&place.id, user)?;
@@ -83,9 +80,8 @@ impl Inner {
         let is_admin = |(user, share): (&NodeId, &Share)| {
             let person = everybody.all.get(user);
             // An avatar cannot let anybody in again, and neither can somebody
-            // who was turned off.
-            let can =
-                person.is_some_and(|p| !p.account.avatar && p.account.state != UserState::Off);
+            // who was turned off, or never came.
+            let can = person.is_some_and(|p| !p.account.avatar && p.account.state == UserState::On);
             can && is_steady_admin(*share)
         };
         let now = |(user, _): &(&NodeId, &Share)| stays(user);
@@ -100,17 +96,15 @@ impl Inner {
     pub fn limit(&self, me: &Me, by: &By, at: &Found, on: bool) -> Result<Access> {
         at.whole()?;
         let _alone = self.alone();
-        let (place, entry) = self.place(&at.place.id)?;
-        if me.level(&place) < Some(Level::Admin) {
-            let needs = Level::Admin;
-            return Err(Error::NoAccess { needs });
-        }
+        let (me, at) = &self.again(me, &at.place.id, Level::Admin)?;
+        at.in_use(me)?;
+        let place = &at.place;
         if place.above.is_none() || place.bag.user.is_some() {
             let why = format!("{} has its own list of people already", place.name);
             return Err(Error::refused(why));
         }
         if place.limited != on {
-            self.edit(&place, by, entry.rev, To::Limited(on))?;
+            self.edit(place, by, at.entry.rev, To::Limited(on))?;
         }
         self.access_now(me, &place.id)
     }
@@ -163,7 +157,7 @@ impl Inner {
         let person = everybody.all.get(user)?;
         let level = place.reach(user).here.level(me.now);
         let here = place.shares.get(user).copied();
-        let above = self.best_above(me, place, user);
+        let above = self.best_above(me, place, user, level.is_none());
         let connects = person.account.avatar.then(|| self.admins_of(me, user));
         let has = |level: Level, above| Has {
             user: person.name(),
@@ -185,8 +179,8 @@ impl Inner {
     }
 
     /// The best share somebody has from the folders above, before this node
-    /// limits it.
-    fn best_above(&self, me: &Me, place: &Place, user: &NodeId) -> Option<Above> {
+    /// limits it. With `own`, what they have in their own folder counts as one.
+    fn best_above(&self, me: &Me, place: &Place, user: &NodeId, own: bool) -> Option<Above> {
         if place.bag.user.is_some() {
             return None;
         }
@@ -194,7 +188,17 @@ impl Inner {
         let mut best: Option<(Share, &Place)> = None;
         let mut admins_only = false;
         for (steps, up) in above.up().enumerate() {
-            if let Some(share) = up.shares.get(user).copied() {
+            let account = up.bag.user.as_ref().filter(|_| own && up.id == *user);
+            let theirs = account.map(|account| Share {
+                level: if account.avatar {
+                    Level::Write
+                } else {
+                    Level::Admin
+                },
+                only_here: false,
+                until: None,
+            });
+            if let Some(share) = theirs.or(up.shares.get(user).copied()) {
                 let near = steps == 0 && !place.holds_nodes;
                 let counts = (!share.only_here || near)
                     && share.until.is_none_or(|end| me.now < end)
@@ -234,6 +238,6 @@ impl Inner {
 }
 
 /// Admin, with everything in it, and for good.
-fn is_steady_admin(share: Share) -> bool {
+pub(crate) fn is_steady_admin(share: Share) -> bool {
     share.level == Level::Admin && !share.only_here && share.until.is_none()
 }

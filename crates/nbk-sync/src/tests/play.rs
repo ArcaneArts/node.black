@@ -562,6 +562,10 @@ impl Play {
             actor.clock.running.fetch_add(20_000, Ordering::Relaxed);
             return Ok(());
         }
+        // Whoever starts over finds what it missed, just as when access changes.
+        if what == 96 && trouble.kills && trouble.access && self.dice.often(60) {
+            return self.cut_off_for_a_while(who);
+        }
         let mut world = crate::hold(&self.world);
         if what == 96 {
             world.restart();
@@ -605,6 +609,40 @@ impl Play {
     pub fn may_open(&self, who: usize, node: &NodeId) -> bool {
         let world = crate::hold(&self.world);
         world.level(&self.actors[who].user, node).is_some()
+    }
+
+    /// Somebody turns a device off and on again. It may end in the middle of
+    /// forgetting.
+    fn cut_off_for_a_while(&mut self, who: usize) -> Result<(), String> {
+        let actor = &mut self.actors[who];
+        let said = format!("{} is cut off for a while", actor.name);
+        actor.line.plug(true);
+        actor.line.cut_off(true);
+        actor.device().nudge();
+        if self.dice.often(50) {
+            faults::die_in(Some(self.dice.below(3) as u32));
+        }
+        actor.step()?;
+        faults::die_in(None);
+        actor.settle()?;
+        let device = actor.device();
+        let there = device.it.cache.list().map_err(|e| e.to_string())?;
+        let only_here = device.it.db.read(|c| device.it.only_here(c));
+        let only_here = only_here.map_err(|e| e.to_string())?;
+        if let Some(left) = there.iter().find(|hash| !only_here.contains(*hash)) {
+            return Err(format!("{said}, and {left} is still on its disk"));
+        }
+        actor.line.cut_off(false);
+        actor.settle()?;
+        if who < 2 {
+            match device.always(&id(TOP).into(), true) {
+                // Not open to them right now. It is looked at once it is.
+                Ok(()) | Err(Error::NoAccess { .. } | Error::NotFound { .. }) => {}
+                Err(e) => return Err(format!("{said}: {e}")),
+            }
+        }
+        self.tell(said);
+        Ok(())
     }
 
     /// Everybody has a connection again and all the time they need.

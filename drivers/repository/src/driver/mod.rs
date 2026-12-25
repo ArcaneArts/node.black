@@ -74,8 +74,16 @@ async fn wait<T: Send + 'static>(
 /// The repository of this node, used by whoever is calling.
 async fn open(cx: &Cx) -> Result<Repo> {
     let folder = cx.folder().await?;
-    let who = cx.caller.user.clone().unwrap_or_else(|| "nobody".into());
-    wait(move || Ok(Git::default().open(&folder)?.used_by(&who))).await
+    let who = cx.caller.user.clone();
+    wait(move || Ok(used_by(Git::default().open(&folder)?, who.as_deref()))).await
+}
+
+/// With whoever is calling noted next to every branch that moves.
+fn used_by(repo: Repo, who: Option<&str>) -> Repo {
+    match who {
+        Some(who) => repo.used_by(who),
+        None => repo,
+    }
 }
 
 /// The caller as Git knows people.
@@ -138,6 +146,15 @@ impl Driver for Repositories {
 
     async fn settle(&self, cx: &Cx) -> Result<Outcome> {
         self.left.wait(&cx.node.id).await;
+        // The program may have ended after it made the node, and before there
+        // was anything in it.
+        let folder = cx.folder().await?;
+        wait(move || {
+            let empty = std::fs::read_dir(&folder).is_ok_and(|mut all| all.next().is_none());
+            let made = empty.then(|| Git::default().make(&folder, "main"));
+            made.transpose()
+        })
+        .await?;
         let repo = open(cx).await?;
         let (repo, _) = wait(move || {
             // A lock older than this belongs to nobody. It is what is left when

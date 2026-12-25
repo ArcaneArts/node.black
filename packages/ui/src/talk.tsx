@@ -11,7 +11,7 @@ import { openMenu, useMenuOn } from './menu.tsx';
 import { pickSign } from './sign.tsx';
 import { SaidText } from './text.tsx';
 import type { Who } from './types.ts';
-import { useHeld } from './hold.ts';
+import { Before, useHeld } from './hold.ts';
 import { count } from './words.ts';
 
 export interface Remark {
@@ -185,11 +185,12 @@ export function Thread<M extends Message>({ label, messages, as = 'talk', acts =
   const letters = as === 'letters';
   const last = messages.at(-1)?.id;
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const { box, away, marked, goTo, goToEnd } = useHeld({ ids: useMemo(() => messages.map((one) => one.id), [messages]), on: !letters, start: at ?? undefined, newFrom, onOlder, onNewer, onEnd, onRead });
+  const { box, note, away, marked, goTo, goToEnd } = useHeld({ ids: useMemo(() => messages.map((one) => one.id), [messages]), on: !letters, start: at ?? undefined, newFrom, onOlder, onNewer, onEnd, onRead });
   useImperativeHandle(ref, () => ({ goTo, goToEnd }), [goTo, goToEnd]);
 
   return (
     <div ref={box} className="nb-thread" data-as={as} role="log" aria-label={label}>
+      <Before note={note} />
       {messages.map((one, i) => {
         const before = messages[i - 1];
         const day = !letters && (!before || midnight(before.at) !== midnight(one.at));

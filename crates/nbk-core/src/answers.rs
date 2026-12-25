@@ -560,6 +560,11 @@ answers! {
         pub values: Fields,
         /// What the values are, where that is known and not plain text.
         pub holds: BTreeMap<String, Holds>,
+        /// Who did it, if that is somebody else than who the whole change is by.
+        /// It happens when two people change what is in one folder at the same
+        /// moment.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub who: Option<Who>,
     }
 
     /// What came of taking changes back.
@@ -847,7 +852,9 @@ answers! {
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
-        /// Something changed. Ask again for whatever you show of it.
+        /// Something changed. Ask again for whatever you show of it. If you were
+        /// away, and it is gone or closed to you by now, it has no name: you may
+        /// never have known it.
         Changed {
             /// The change.
             it: Box<Happened>,

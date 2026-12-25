@@ -20,6 +20,7 @@ mod ids;
 mod live;
 mod nodes;
 mod notices;
+mod own;
 mod passage;
 mod past;
 mod people;
@@ -39,7 +40,7 @@ use drivers::Drivers;
 use nbk_core::{Error, Page, Result, Time};
 use nbk_driver::Driver;
 use nbk_store::Storage;
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock, Weak};
 use std::time::Duration;
 
 /// The IDs of the two nodes that are always there.
@@ -91,15 +92,18 @@ pub(crate) struct Inner {
     live: live::Live,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// What makes stand-ins for secrets impossible to guess, once it is needed.
+    salt: Mutex<Option<String>>,
     turns: acting::Turns,
     passages: talks::Passages,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
-    /// Held while access is taken away, so that two people cannot both be the
-    /// second to last Admin.
-    sharing: Mutex<()>,
+    /// Who has access. Whoever saves something shares this while they look whether
+    /// they may, and save. Whoever changes who has access holds it alone. So when
+    /// somebody is told that access was taken away, nothing comes after that.
+    sharing: RwLock<()>,
 }
 
 /// Takes a lock, even if a thread panicked while it had it. Nothing behind these

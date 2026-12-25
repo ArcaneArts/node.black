@@ -80,11 +80,27 @@ pub enum FolderState {
         /// Out of how many.
         of: usize,
     },
-    /// The node cannot be opened any more, or was thrown away. Nothing is kept in
-    /// step from here on. A folder that somebody had before is as it was. From one
-    /// that we put there, everything is gone that the server has, and what it does
-    /// not have is still in it.
+    /// The node cannot be opened any more, or was thrown away, or this device was cut
+    /// off. Nothing is kept in step from here on. A folder that somebody had before
+    /// is as it was. From one that we put there, everything is gone that the server
+    /// has, and what it does not have is still in it.
     Lost,
+    /// Somebody [put it away](Device::put_away). What was changed in it goes out
+    /// first, and then everything that the server has goes from here.
+    Leaving,
+    /// It was put away. Nothing is kept in step any more, and
+    /// [`Device::disconnect`] forgets it.
+    PutAway {
+        /// How many files are still in it, because the server does not have them.
+        kept: usize,
+    },
+}
+
+impl FolderState {
+    /// Whether nothing is kept in step any more.
+    fn is_over(&self) -> bool {
+        matches!(self, Self::Lost | Self::PutAway { .. })
+    }
 }
 
 /// Why a folder cannot be used. Nothing is changed on either side meanwhile, and
@@ -217,6 +233,8 @@ pub(crate) struct Root {
     pub made: bool,
     pub mark: String,
     pub state: FolderState,
+    /// Somebody wants it gone from this computer.
+    pub leaving: bool,
 }
 
 /// Something on the disk, as it was when we last looked or put it there.
@@ -242,7 +260,7 @@ pub(crate) struct Next {
     pub hash: Option<String>,
 }
 
-const ROOTS: &str = "SELECT id, node, path, made, mark, state FROM folders";
+const ROOTS: &str = "SELECT id, node, path, made, mark, state, leaving FROM folders";
 
 fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
     Ok(Root {
@@ -252,7 +270,19 @@ fn read_root(r: &rusqlite::Row<'_>) -> Result<Root> {
         made: r.get(3)?,
         mark: r.get(4)?,
         state: serde_json::from_str(&r.get::<_, String>(5)?)?,
+        leaving: r.get(6)?,
     })
+}
+
+/// Whether something in a node still has to go out, and can.
+fn has_unsent(conn: &Connection, node: &NodeId) -> Result<bool> {
+    let sql = "WITH RECURSIVE below (id) AS (
+                 SELECT ?1 UNION SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id
+                 WHERE NOT EXISTS (SELECT 1 FROM waiting
+                   WHERE waiting.node = nodes.id AND waiting.stuck IS NOT NULL))
+               SELECT 1 FROM below JOIN waiting ON waiting.node = below.id
+               WHERE waiting.stuck IS NULL LIMIT 1";
+    Ok(one(conn, sql, &[&node.as_str()], |_| Ok(()))?.is_some())
 }
 
 pub(crate) fn roots(conn: &Connection) -> Result<Vec<Root>> {
@@ -574,7 +604,7 @@ impl Inner {
             self.tended().remove(&folder);
             return Ok(());
         };
-        if matches!(root.state, FolderState::Lost) {
+        if root.state.is_over() {
             return Ok(());
         }
         let now = self.clock.running();
@@ -618,10 +648,17 @@ impl Inner {
             }
             look::Looked::Soon(after) => {
                 again(after);
-                true
+                !root.leaving
             }
             look::Looked::Done => {
                 again(self.settings.look_often);
+                if root.leaving && self.db.read(|c| has_unsent(c, &root.node))? {
+                    // It is looked at again as soon as something went out.
+                    return self.set_folder(&root, FolderState::Fine);
+                } else if root.leaving {
+                    let kept = self.empty(&root)?;
+                    return self.let_folder_go(&root, FolderState::PutAway { kept });
+                }
                 true
             }
         };
@@ -706,15 +743,40 @@ impl Inner {
         }
         if root.made {
             self.finish(root)?;
-            self.put_on_disk(root)?;
+            self.empty(root)?;
         }
-        self.note(|tx| {
+        self.let_folder_go(root, FolderState::Lost)?;
+        Ok(true)
+    }
+
+    /// Stops keeping a folder in step, and says why.
+    fn let_folder_go(&self, root: &Root, state: FolderState) -> Result<()> {
+        self.save(|tx| {
             run(tx, "DELETE FROM files WHERE folder = ?1", &[&root.id])?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&root.id])?;
-            set_state(tx, root.id, &FolderState::Lost)
+            set_state(tx, root.id, &state)
         })?;
         self.tell(crate::Heard::Folder(root.id));
-        Ok(true)
+        Ok(())
+    }
+
+    /// This device was cut off. What we put on the disk goes, as far as the server has
+    /// it. A folder that somebody had before is made of their own files, and stays.
+    pub fn leave_folders(&self) -> Result<()> {
+        for root in self.db.read(roots)? {
+            if root.state.is_over() {
+                continue;
+            }
+            if root.made && self.is_it(&root)?.is_ok() {
+                let done = self.finish(&root).and_then(|()| self.empty(&root));
+                // Whatever is wrong with that disk does not keep the rest here.
+                if let Err(e) = done {
+                    self.tell(crate::Heard::Trouble(e));
+                }
+            }
+            self.let_folder_go(&root, FolderState::Lost)?;
+        }
+        Ok(())
     }
 }
 
@@ -839,6 +901,34 @@ impl Device {
         Ok(())
     }
 
+    /// Takes a folder off this computer. What was changed in it goes out first, which
+    /// can take until there is a connection. Then every file goes that the server
+    /// has just as it is here, and the rest stays. Until then it is
+    /// [leaving](FolderState::Leaving), and after that [put
+    /// away](FolderState::PutAway).
+    pub fn put_away(&self, folder: i64) -> nbk_core::Result<()> {
+        self.it.may_show()?;
+        self.it.save(|tx| {
+            let Some(root) = root(tx, folder)? else {
+                return Err(nbk_core::Error::not_found("the folder").into());
+            };
+            run(
+                tx,
+                "UPDATE folders SET leaving = 1 WHERE id = ?1",
+                &[&folder],
+            )?;
+            // It is not always synced any more either.
+            if let Some(mut node) = find(tx, &root.node)? {
+                node.chosen = false;
+                node.store(tx)?;
+                nodes::settle(tx, &root.node)?;
+            }
+            Ok(())
+        })?;
+        self.look_now(folder);
+        Ok(())
+    }
+
     /// Stops keeping a folder in step. Both sides stay as they are.
     pub fn disconnect(&self, folder: i64) -> nbk_core::Result<()> {
         let it = &self.it;
@@ -859,6 +949,10 @@ impl Device {
             let _ = std::fs::remove_file(root.path.join(OURS).join("folder.json"));
             let _ = std::fs::remove_dir(root.path.join(OURS).join("new"));
             let _ = std::fs::remove_dir(root.path.join(OURS));
+            if root.made {
+                // Only works if there is nothing in it.
+                let _ = std::fs::remove_dir(&root.path);
+            }
         }
         Ok(())
     }
@@ -935,7 +1029,10 @@ impl Device {
                     node: root.node,
                     path: root.path,
                     made: root.made,
-                    state: root.state,
+                    state: match root.state {
+                        FolderState::Fine if root.leaving => FolderState::Leaving,
+                        state => state,
+                    },
                 });
             }
             Ok(out)

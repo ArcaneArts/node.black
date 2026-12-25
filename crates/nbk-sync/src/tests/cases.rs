@@ -41,8 +41,17 @@ impl Case {
         Self::with(|_| {})
     }
 
+    /// The same with a folder that the app put there.
+    fn made() -> Self {
+        Self::connected(|_| {}, Connect::Made)
+    }
+
     /// The same with something in the folder before it is connected.
     fn with(before: impl FnOnce(&Path)) -> Self {
+        Self::connected(before, Connect::Existing)
+    }
+
+    fn connected(before: impl FnOnce(&Path), how: Connect) -> Self {
         let mut play = Play::new(1);
         for actor in &mut play.actors {
             // Long enough for everything on the disk to be quiet and looked at.
@@ -54,7 +63,7 @@ impl Case {
         fs::create_dir(&root).unwrap();
         before(&root);
         let device = play.actors[SAM].device();
-        let number = device.connect(&id(TOP).into(), &root, Connect::Existing);
+        let number = device.connect(&id(TOP).into(), &root, how);
         let mut case = Self {
             play,
             disks,
@@ -971,6 +980,142 @@ fn a_broken_disk_deletes_nothing() {
     odd.settle();
     assert_eq!(odd.folder().state, FolderState::Fine);
     odd.case.both_are(&[("plan.md", Some("one"))]);
+}
+
+/// Somebody does not want a folder on this computer any more. What they changed goes
+/// out first, and only what the server has goes from the disk.
+#[test]
+fn putting_a_folder_away_takes_only_what_the_server_has() {
+    let mut case = Case::made();
+    fs::create_dir(case.at("docs")).unwrap();
+    case.write("docs/plan.md", "one");
+    case.write("notes.txt", "notes");
+    case.write("film.mp4.part", "half a film");
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    case.write("docs/plan.md", "two, on a train");
+    case.write("new.txt", "new");
+    let number = case.number;
+    case.device(SAM).put_away(number).unwrap();
+    for _ in 0..3 {
+        case.play.actors[SAM].settle().unwrap();
+    }
+    assert_eq!(case.folder().state, FolderState::Leaving);
+    assert_eq!(case.here().len(), 5, "it waits for a connection");
+    case.settle();
+    let all = tree(&[
+        ("docs", None),
+        ("docs/plan.md", Some("two, on a train")),
+        ("new.txt", Some("new")),
+        ("notes.txt", Some("notes")),
+    ]);
+    assert_eq!(case.there(), all);
+    assert_eq!(case.folder().state, FolderState::PutAway { kept: 1 });
+    assert_eq!(case.here(), tree(&[("film.mp4.part", Some("half a film"))]));
+    // Nothing that is done in there has a meaning any more.
+    case.write("later.txt", "later");
+    case.dana_writes("notes.txt", "more notes");
+    case.settle();
+    assert_eq!(case.there().len(), all.len());
+    assert_eq!(case.here().len(), 2);
+    for left in ["later.txt", "film.mp4.part"] {
+        fs::remove_file(case.at(left)).unwrap();
+    }
+    case.device(SAM).disconnect(number).unwrap();
+    assert!(!case.root.exists(), "an empty folder that we made goes too");
+}
+
+/// The server does not take a change. So the file stays when the folder goes.
+#[test]
+fn what_the_server_refused_stays_when_a_folder_is_put_away() {
+    let mut case = Case::new();
+    case.write("plan.md", "one");
+    case.settle();
+    crate::hold(&case.play.world).share(TOP, "sam", Some(Level::Read));
+    case.settle();
+    case.write("plan.md", "mine");
+    case.settle();
+    let number = case.number;
+    case.device(SAM).put_away(number).unwrap();
+    case.settle();
+    assert_eq!(case.folder().state, FolderState::PutAway { kept: 1 });
+    let mine = ("plan (from Sam's Mac).md", Some("mine"));
+    assert_eq!(case.here(), tree(&[mine]));
+    assert_eq!(case.there(), tree(&[("plan.md", Some("one"))]));
+}
+
+/// Somebody writes to a file in the very moment that the folder goes.
+#[test]
+fn a_file_that_changes_while_the_folder_goes_stays() {
+    let mut case = Case::made();
+    case.write("a.txt", "a");
+    case.write("b.txt", "b");
+    case.settle();
+    let number = case.number;
+    case.device(SAM).put_away(number).unwrap();
+    let late = case.at("b.txt");
+    super::faults::meanwhile(Some(Box::new(move || {
+        // From the first file that goes on.
+        if !late.with_file_name("a.txt").exists() && late.exists() {
+            fs::write(&late, "b, and more").unwrap();
+        }
+    })));
+    case.settle();
+    super::faults::meanwhile(None);
+    assert_eq!(case.folder().state, FolderState::PutAway { kept: 1 });
+    assert_eq!(case.here(), tree(&[("b.txt", Some("b, and more"))]));
+}
+
+/// Somebody cuts this computer off. What the app put there goes, and what was never
+/// sent stays. A folder somebody had before is their own.
+#[test]
+fn being_cut_off_leaves_your_own_files() {
+    for how in [Connect::Made, Connect::Existing] {
+        let mut case = Case::connected(|_| {}, how);
+        fs::create_dir(case.at("docs")).unwrap();
+        case.write("docs/plan.md", "one");
+        case.write("notes.txt", "notes");
+        case.settle();
+        case.play.actors[SAM].line.plug(false);
+        case.write("docs/plan.md", "two, on a train");
+        case.write("new.txt", "new");
+        case.play.actors[SAM].settle().unwrap();
+        // Nobody has looked at this one yet.
+        case.write("newer.txt", "newer");
+        case.play.actors[SAM].line.plug(true);
+        case.play.actors[SAM].line.cut_off(true);
+        for _ in 0..2 {
+            case.play.actors[SAM].settle().unwrap();
+        }
+        let mut left = tree(&[
+            ("docs", None),
+            ("docs/plan.md", Some("two, on a train")),
+            ("new.txt", Some("new")),
+            ("newer.txt", Some("newer")),
+        ]);
+        if how == Connect::Existing {
+            left.insert("notes.txt".into(), Some("notes".into()));
+        }
+        assert_eq!(case.here(), left, "{how:?}");
+        assert_eq!(case.there().len(), 3, "and nothing is deleted there");
+    }
+}
+
+/// Access is taken away from a folder that the app put there.
+#[test]
+fn a_folder_of_ours_goes_when_access_is_taken_away() {
+    let mut case = Case::made();
+    case.write("plan.md", "one");
+    case.write("notes.txt", "notes");
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    case.write("plan.md", "two, on a train");
+    case.play.actors[SAM].settle().unwrap();
+    crate::hold(&case.play.world).share(TOP, "sam", None);
+    case.settle();
+    assert_eq!(case.folder().state, FolderState::Lost);
+    assert_eq!(case.here(), tree(&[("plan.md", Some("two, on a train"))]));
+    assert_eq!(case.there().len(), 2);
 }
 
 /// Nobody is signed in any more. A real folder is made of ordinary files, so they
