@@ -371,6 +371,26 @@ async fn only_you_change_what_you_said() {
 }
 
 #[tokio::test]
+async fn says_when_somebody_wants_to_hear_nothing() {
+    let rig = channel().await;
+    let quiet = async |user| {
+        let all = Chat.stats(&rig.cx(user, Level::Read)).await.unwrap();
+        all.iter().any(|one| one.id == "quiet")
+    };
+    let hear = |input| rig.act_as("lee", Level::Read, "hear", None, input);
+    assert!(!quiet("lee").await);
+    hear(json!({ "notices": "nothing" })).await.unwrap();
+    assert!(quiet("lee").await);
+    assert!(!quiet("dana").await);
+    hear(json!({ "notices": "all", "quiet_until": rig.now() + MINUTE }))
+        .await
+        .unwrap();
+    assert!(quiet("lee").await);
+    rig.wake_until(rig.now() + 2 * MINUTE).await.unwrap();
+    assert!(!quiet("lee").await);
+}
+
+#[tokio::test]
 async fn an_admin_can_delete_and_the_thread_stays() {
     let rig = channel().await;
     let root = say(&rig, "dana", "Something rude").await;

@@ -2,18 +2,27 @@
 
 import { go, type KindScreen, NodeScreen, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
-import { type Acts, acts, Compose, type ComposeHandle, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
-import { ArrowUpToLine, Info, MessageSquare } from 'lucide-react';
+import { Act, type Acts, acts, Compose, type ComposeHandle, type Lead, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
+import { ArrowUpToLine, Info, MessageSquare, MessageSquareDot } from 'lucide-react';
 import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { About } from './about.tsx';
 import * as doing from './doing.ts';
 import { lineActs, type Line, plain, useLines, usePeople } from './lines.tsx';
 import type { Said } from './model.ts';
 import { outboxOf } from './outbox.ts';
-import { useBegin, useTalk, useWanted } from './talk.ts';
+import { useBegin, useNewThread, useTalk, useWanted } from './talk.ts';
 import { Closed, useThreadPage } from './thread.tsx';
 
-export default function Channel({ node, at }: KindScreen) {
+/** Where the page is shown in the Chat app: beside the list, or after it. */
+export interface Home {
+  /** Its own address there. */
+  to: string;
+  name: string;
+  lead: Lead;
+  back: { to: string; name: string };
+}
+
+export default function Channel({ node, at, home }: KindScreen & { home?: Home }) {
   const { query } = useRoute();
   const roomy = useWidth() === 'desktop';
   const id = at.kind === 'record' && at.type === 'message' ? at.id : undefined;
@@ -26,8 +35,8 @@ export default function Channel({ node, at }: KindScreen) {
   if (!alone && !been) setBeen(true);
   return (
     <>
-      {alone && <Alone key={thread} node={node} root={thread} at={id} />}
-      {been && <Activity mode={alone ? 'hidden' : 'visible'}><Room node={node} wanted={wanted} thread={alone ? undefined : thread} threadAt={id} /></Activity>}
+      {alone && <Alone key={thread} node={node} root={thread} at={id} home={home} />}
+      {been && <Activity mode={alone ? 'hidden' : 'visible'}><Room node={node} home={home} wanted={wanted} thread={alone ? undefined : thread} threadAt={id} /></Activity>}
     </>
   );
 }
@@ -36,11 +45,11 @@ export default function Channel({ node, at }: KindScreen) {
 const short = (name: string) => (name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name);
 
 /** A thread on a phone. */
-function Alone({ node, root, at }: { node: Entry; root: string; at: string | undefined }) {
+function Alone({ node, root, at, home }: { node: Entry; root: string; at: string | undefined; home: Home | undefined }) {
   const address = useAddress();
   const { talk, bar } = useThreadPage(node, root, at);
   return (
-    <Screen title="Thread" back={{ to: address(node), name: node.name }} strip={useOfflineStrip()} foot={bar}>
+    <Screen title="Thread" back={{ to: home?.to ?? address(node), name: home?.name ?? node.name }} strip={useOfflineStrip()} foot={bar}>
       {talk}
     </Screen>
   );
@@ -51,7 +60,7 @@ function Beside({ node, root, at }: { node: Entry; root: string; at: string | un
   return <>{talk}{bar}</>;
 }
 
-function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnType<typeof useWanted>; thread: string | undefined; threadAt: string | undefined }) {
+function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Home | undefined; wanted: ReturnType<typeof useWanted>; thread: string | undefined; threadAt: string | undefined }) {
   const client = useClient();
   const { me } = client;
   const { ref } = node;
@@ -118,7 +127,9 @@ function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnT
     return [of.new];
   }, [newFrom, begin, since, talk.to]);
 
-  const unread = status?.stats.find((one) => one.id === 'unread')?.count ?? 0;
+  const count = (what: string) => status?.stats.find((one) => one.id === what)?.count ?? 0;
+  const unread = count('unread');
+  const newThread = useNewThread(ref, count('threads') > 0);
   const mayWrite = node.level === 'write' || node.level === 'admin';
   const panel: Panel = thread
     ? { name: 'Thread', icon: MessageSquare, open: true, onOpen: (open) => { if (!open) go(withQuery(query, { thread: null })); }, children: <Beside key={thread} node={node} root={thread} at={threadAt} /> }
@@ -129,7 +140,7 @@ function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnT
     : (
       <Compose
         ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest }}
-        label={editing ? 'Edit' : direct ? 'Message' : `Message #${short(node.name)}`}
+        label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
           : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: plain(answering.text), onNotAbout: () => setAnswering(null) }) })}
         onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone); if (own && !editing) setEditing(own); }}
@@ -149,7 +160,10 @@ function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnT
     );
 
   return (
-    <NodeScreen node={node} acts={pageActs} panel={panel} foot={foot}>
+    <NodeScreen
+      node={node} acts={pageActs} panel={panel} foot={foot} {...(home && { title: home.name, lead: home.lead, back: home.back })}
+      tools={newThread && newThread !== thread && <Act quiet do={{ label: 'New in a thread', icon: MessageSquareDot, does: () => openThread(newThread) }} />}
+    >
       {talk.error instanceof Unreachable ? <NotHere name={node.name} />
         : talk.loading ? <Loading />
         : lines.length === 0 ? <Nothing title="No messages yet">{direct ? 'Only the people in it can read this.' : 'Whoever has access to this channel is in it.'}</Nothing>

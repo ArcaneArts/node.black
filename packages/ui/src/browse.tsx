@@ -4,7 +4,7 @@ import './browse.css';
 import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { showLine, useLines, useWidthOf } from './lines.ts';
-import { type Lead, LeadMark, Status, SyncMark } from './marks.tsx';
+import { Count, type Lead, LeadMark, Status, SyncMark } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
@@ -31,6 +31,9 @@ export interface Thing extends Lead {
   dim?: boolean | undefined;
   /** Not read yet. */
   fresh?: boolean | undefined;
+  /** How many are waiting in it, and whether they mean this person. */
+  count?: number | undefined;
+  loud?: boolean | undefined;
 }
 
 export interface Column<T> {
@@ -414,6 +417,7 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
               {two && <small>{thing.live ? <Status live={thing.live} /> : thing.note}</small>}
             </span>
           )}
+          {thing.count !== undefined && <Count of={thing.count} loud={thing.loud ?? false} />}
         </span>
         {kept.map((column) => <span key={column.id} role="gridcell" data-size={column.size}>{column.of(one)}</span>)}
         {hasSync && <span role="gridcell" className="nb-browse-sync">{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>}

@@ -55,6 +55,8 @@ export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
   act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  /** What is in a new node, from what its kind asks for. */
+  create?: (made: { kind: string; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[] };
   /** How a node is doing, for whoever asks, such as how much they have not
    * read. Without it a node says what its seed says. */
   status?: (cx: Acting) => Answer<'get_status'>;
@@ -519,7 +521,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
-    create: ({ in: into, id, name, kind, text, rename }, _, bytes) => {
+    create: ({ in: into, id, name, kind, text, rename, input }, _, bytes) => {
       const folder = need(into, 'write');
       if (id && nodes.has(id)) fail({ error: 'refused', why: 'something else has this ID' });
       if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
@@ -528,6 +530,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const ending = free.slice(free.lastIndexOf('.') + 1).toLowerCase();
       const node = add({ id: id ?? `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
       node.rev = 0;
+      apply(node, kinds.get(node.kind)?.driver.create?.({ kind: node.kind, input: input ?? {} }, acting(node)).changes ?? []);
       did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
       return { entry: entryOf(node), reply: null };
     },
