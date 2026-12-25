@@ -8,6 +8,7 @@ import { LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
+import type { Auth } from './sign-in/auth.ts';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
@@ -20,6 +21,9 @@ export interface AppProps {
   wire: Wire;
   /** The ID of whoever is signed in. */
   me: string;
+  /** For the ways to sign in, on somebody's own page. */
+  auth?: Auth;
+  onSignedOut?: (why?: string) => void;
   drivers: readonly DriverWeb[];
   /** The ID of an app, for a program that is only that one. */
   only?: string;
@@ -33,7 +37,7 @@ export interface AppProps {
   hour12?: boolean;
 }
 
-export function App({ wire, me, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
+export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, theme = 'system', titlebar = 'browser', now = Date.now, timeZone, hour12 }: AppProps) {
   const [here] = useState(() => device ?? browserTab());
   // The looks are small and wanted at the first press, so they come early.
   useEffect(() => {
@@ -47,10 +51,11 @@ export function App({ wire, me, drivers, only, keep, device, theme = 'system', t
       const [first] = skipped;
       if (first) say(first.why.why === 'changed_since' ? `${first.name} was changed by ${first.why.who.user?.name ?? 'someone else'} since, so it stays` : `${first.name} could not be put back`);
     },
+    onSignedOut: () => onSignedOut?.('You were signed out.'),
   }), [wire, me]);
   return (
     <ClientProvider client={client}>
-      <SetupProvider drivers={drivers} device={here} only={only}>
+      <SetupProvider drivers={drivers} device={here} only={only} auth={auth} signedOut={(why) => onSignedOut?.(why)}>
         <Hosted theme={theme} now={now} timeZone={timeZone} hour12={hour12} titlebar={titlebar} />
       </SetupProvider>
     </ClientProvider>

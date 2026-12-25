@@ -10,6 +10,7 @@ import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
 import { called, covers, flat, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
+import { SigningIn } from './signing-in.tsx';
 import { UndoLine } from './undo-line.tsx';
 import { isIdle, type Way, Ways } from './ways.tsx';
 
@@ -269,6 +270,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {usage && <Used limit={usage.quota} parts={parts}><Go quiet to={`${location.pathname}?files`}>Open folder</Go></Used>}
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
+      {page.self && <SigningIn />}
       {manages && (
         <Section title={`Managing ${user.name}`}>
           <ActRow>

@@ -142,3 +142,15 @@ export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | '
   );
 }
 
+/** A page before the app: signing in, or an invitation. Nothing else is on it. */
+export function Front({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+  return (
+    <main className="nb-front" data-scroll>
+      <div>
+        <h1>{title}</h1>
+        {note && <p>{note}</p>}
+        {children}
+      </div>
+    </main>
+  );
+}

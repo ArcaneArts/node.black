@@ -62,6 +62,8 @@ export interface ClientOptions {
   keep: Keep;
   /** A change was refused after the screen had shown it. */
   onProblem?: (problem: Error, change: { op: OpId; input: Record<string, unknown> }) => void;
+  /** Nobody is signed in any more: they signed out, or were cut off. */
+  onSignedOut?: () => void;
   /** Something was undone, perhaps not all of it. */
   onUndone?: (undone: Undone) => void;
   now?: () => number;
@@ -331,6 +333,7 @@ export class Client {
       this.drop(pending);
       void this.keep.remove(`change:${pending.at}:${pending.request}`);
       pending.reject(e);
+      if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
       if (!pending.quiet) this.options.onProblem?.(e, { op: pending.op, input: pending.input });
       return true;
     }
@@ -549,6 +552,7 @@ export class Client {
           held.old = held.base !== undefined;
           held.stale = true;
           // It is not theirs to see any more, or it is gone.
+          if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
           if (e instanceof Problem && ['not_found', 'no_access', 'signed_out'].includes(e.wrong.error)) {
             held.base = undefined;
             held.old = false;

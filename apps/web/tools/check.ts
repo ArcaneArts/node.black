@@ -355,4 +355,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...USER], await start((to) => to.slice(1)));
+await runChecks([...CHECKS, ...FILE, ...USER], await start((to) => to.slice(1), { mode: 'made-up' }));

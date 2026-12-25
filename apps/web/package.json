@@ -5,11 +5,12 @@
   "type": "module",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "dev": "vite --port 5182",
+    "dev": "vite --port 5182 --mode made-up",
     "types": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
-    "pictures": "vite build --logLevel warn && node tools/pictures.ts",
-    "check": "vite build --logLevel warn && node tools/check.ts"
+    "pictures": "vite build --logLevel warn --mode made-up && node tools/pictures.ts",
+    "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
+    "dev:server": "vite --port 5182"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
