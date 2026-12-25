@@ -2073,11 +2073,29 @@ dependencies = [
  "gix-ref",
  "gix-validate",
  "imara-diff",
+ "jiff 0.2.46",
+ "nbk-driver",
+ "nbk-driver-test",
  "rustix",
  "serde",
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tokio",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "nbk-search"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "rusqlite",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
  "unicode-normalization",
 ]
 
