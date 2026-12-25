@@ -78,19 +78,24 @@ pub struct Errand {
     /// they were, so nobody can say it was somebody else.
     #[serde(default)]
     pub with: Option<String>,
-    /// Blobs its input mentions, and where each of them is. They are read there
+    /// Files that go in its input, and where each of them is. They are read there
     /// first, with the same access as everything else.
     #[serde(default)]
     pub files: Vec<FileAt>,
 }
 
-/// A blob somewhere else, for [`Errand::files`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+/// A file somewhere else, for [`Errand::files`].
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
 pub struct FileAt {
-    /// The node or record that has it, as a ref.
+    /// Where it is, as a ref: a file, something a driver lists, such as what came
+    /// with a mail, or a record that mentions a blob.
     pub at: String,
-    /// The blob, by its ID.
-    pub blob: String,
+    /// The blob, by its ID, if `at` is something that mentions it.
+    #[serde(default)]
+    pub blob: Option<String>,
+    /// Where in the input the ID of its blob goes, as a JSON pointer: `/blob` or
+    /// `/input/files/0`. There has to be something there, such as null.
+    pub into: String,
 }
 
 /// What came of an [`Errand`]. An error from [`Cx::ask`](crate::Cx::ask) itself

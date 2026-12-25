@@ -22,7 +22,8 @@ use crate::runs::runner_of;
 use crate::{Inner, hold, ids, stored};
 use nbk_core::*;
 use nbk_driver::{
-    Behind, Done as Did, Errand, Fields, Happening, News, Ran, Record, Refused, Stand, Stopped,
+    Behind, Done as Did, Errand, Fields, FileAt, Happening, News, Ran, Record, Refused, Stand,
+    Stopped, Value,
 };
 use nbk_store::{By, Changed, Did as Store, Entry as Stored, Keep, Was};
 use serde::{Deserialize, Serialize};
@@ -443,7 +444,8 @@ impl Inner {
     }
 
     fn try_errand(&self, node: &NodeId, asker: Option<&Caller>, errand: Errand) -> Result<Ran> {
-        let op = Op::parse(&errand.op, errand.input.into())?;
+        let mut input = Value::Object(errand.input);
+        let mut op = Op::parse(&errand.op, input.clone())?;
         let looks = op.about().does == Does::Looks;
         if !MAY.contains(&op.about().id) || asker.is_some() && !looks {
             let why = format!("a node cannot do this for somebody: {}", errand.op);
@@ -483,7 +485,12 @@ impl Inner {
             Some(before) => before,
             None => {
                 for file in &errand.files {
-                    self.fetch_file(&me, &file.at, &file.blob, &work)?;
+                    let missing = || Error::bad_input(&file.into, "is not in the input");
+                    let into = input.pointer_mut(&file.into).ok_or_else(missing)?;
+                    *into = self.fetch_file(&me, file, &work)?.into();
+                }
+                if !errand.files.is_empty() {
+                    op = Op::parse(&errand.op, input)?;
                 }
                 let at = self.gate(&me, &op)?;
                 self.act(&me, &by, op, at, None, &work)?
@@ -501,13 +508,14 @@ impl Inner {
         })
     }
 
-    /// Reads a blob where it is, so that it can be used in something else. The
-    /// same as somebody who opens it and uploads it again.
-    fn fetch_file(&self, me: &Me, at: &str, blob: &str, work: &Work) -> Result<()> {
+    /// Reads a file where it is, so that it can be used in something else, and
+    /// gives the ID of its blob. The same as somebody who opens it and uploads it
+    /// again.
+    fn fetch_file(&self, me: &Me, file: &FileAt, work: &Work) -> Result<String> {
         let read = op::Read {
-            r#ref: at.parse()?,
+            r#ref: file.at.parse()?,
             rev: None,
-            blob: Some(blob.to_owned()),
+            blob: file.blob.clone(),
             r#as: None,
             from: None,
             to: None,
@@ -516,8 +524,7 @@ impl Inner {
         let missing = || Error::broken("reading nothing");
         let found = self.gate(me, &ask)?.ok_or_else(missing)?;
         let (_, bytes) = self.read(me, &found, &read, work)?;
-        self.upload(me, op::Upload { label: None }, Some(bytes))?;
-        Ok(())
+        Ok(self.upload(me, op::Upload { label: None }, Some(bytes))?.id)
     }
 
     /// What happened at the places a node was given, as far as whoever stands

@@ -14,7 +14,8 @@ impl Driver for Robots {
     fn manifest(&self) -> Manifest {
         let text = |id: &str| FieldDef::new(id, id, Holds::Text);
         let any = |id: &str| FieldDef::new(id, id, Holds::Any);
-        let places = FieldDef::new("places", "Places", Holds::Many(Box::new(Holds::Node)));
+        // Not as refs, or the core would look at them before the driver does.
+        let places = any("places");
         let rule = vec![text("op").required(), any("input")];
         let teach = [vec![text("id").required()], rule.clone()].concat();
         let robot = Kind {
@@ -115,7 +116,16 @@ impl Driver for Robots {
         for (n, it) in news.items.iter().enumerate() {
             for rule in &rules {
                 let id = format!("{}-{n}-{}", it.number, rule.id);
-                let errand = errand(rule.text("op"), &rule.fields["input"], &id, it.rounds);
+                let mut errand = errand(rule.text("op"), &rule.fields["input"], &id, it.rounds);
+                // Another part of the input says which file to take along.
+                if let Some(Value::String(at)) = errand.input.remove("take") {
+                    let into = "/blob".to_owned();
+                    errand.files = vec![FileAt {
+                        at,
+                        blob: None,
+                        into,
+                    }];
+                }
                 out = out.put(note(json!(it), cx.ask(errand).await?));
             }
             if rules.is_empty() {
@@ -521,11 +531,19 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     }
     let mut with = places.clone();
     with["avatar"] = json!("post");
-    let refused = it.act(&it.jo, "on", with.clone()).await;
-    assert!(refused.is_err());
+    // Kay runs the organization and can open all of the places. That is not enough.
+    let refused = it.act(&kay, "on", with.clone()).await;
+    let needs = Level::Admin;
+    assert_eq!(refused, Err(Error::NoAccess { needs }));
     it.stage.share("/users/post", "kay", "admin").await;
+    // An avatar can be Admin somewhere. This is still not.
+    it.stage.share(&it.bugs, "post", "admin").await;
+    let clear = json!({ "ref": it.bugs, "action": "clear" });
+    it.teach(&kay, "clear", &clear).await;
     it.act(&kay, "on", with.clone()).await.unwrap();
     it.mail().await;
+    assert_eq!(it.count(&it.bugs).await, 1);
+    assert_eq!(it.notes().await, ["", "no_access"]);
     let history = it
         .stage
         .ok(&it.stage.dana, "history", json!({ "ref": it.bugs }))
@@ -713,4 +731,30 @@ async fn nobody_comes_in_as_one_of_them() {
             .await
             .is_err()
     );
+}
+
+/// A file is taken along only from where it was let in, whatever its name is.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_takes_files_along_only_from_its_places() {
+    let it = Scene::new().await;
+    let inbox = it.stage.make("/", "inbox", "folder").await;
+    for (folder, name) in [("/shared", "open.txt"), ("/", "closed.txt")] {
+        let file = json!({ "in": folder, "name": name, "text": name });
+        it.stage.ok(&it.stage.dana, "create", file).await;
+    }
+    for (id, name, take) in [
+        ("a", "got.txt", "/shared/open.txt"),
+        ("b", "stolen.txt", "/closed.txt"),
+    ] {
+        let input = json!({ "in": inbox, "name": name, "blob": null, "take": take });
+        let rule = json!({ "id": id, "op": "create", "input": input });
+        it.act(&it.stage.dana, "teach", rule).await.unwrap();
+    }
+    let places = json!({ "places": [it.support, "/shared/open.txt", inbox] });
+    it.act(&it.stage.dana, "on", places).await.unwrap();
+    it.mail().await;
+    assert_eq!(it.stage.names(&it.stage.dana, "/inbox").await, ["got.txt"]);
+    let read = json!({ "ref": "/inbox/got.txt" });
+    let got = it.stage.ok(&it.stage.dana, "read", read).await;
+    assert_eq!(got["text"], "open.txt");
 }
