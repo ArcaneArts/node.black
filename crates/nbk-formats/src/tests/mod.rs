@@ -1,7 +1,10 @@
+mod archive;
 mod calendar;
 mod contact;
 mod html;
+mod kind;
 mod mail;
 mod mbox;
 mod mutate;
+mod office;
 mod text;
