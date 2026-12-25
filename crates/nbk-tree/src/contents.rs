@@ -73,11 +73,15 @@ impl Inner {
     /// here can read it already. Anything else has to be uploaded, or knowing a
     /// hash would be enough to get at it.
     fn older(&self, me: &Me, at: &Found, blob: &str) -> Result<Option<Held>> {
-        if at.part.is_some() || !self.has_blob(me, at, blob)? {
+        if at.part.is_some() || at.entry.bytes.is_none() {
             return Ok(None);
         }
-        let mut from = self.storage.read_blob(blob).map_err(|e| self.wrong(e))?;
-        self.keep_bytes("contents", &mut from).map(Some)
+        let mut all = self.versions_for(me, at)?.into_iter();
+        if !all.any(|version| version.blob.id == blob) {
+            return Ok(None);
+        }
+        self.keep_bytes("contents", &mut self.blob(blob, 0)?)
+            .map(Some)
     }
 
     fn keep_bytes(&self, label: &str, from: &mut Bytes) -> Result<Held> {
