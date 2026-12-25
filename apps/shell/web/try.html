@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Try the phone</title>
+    <style>
+      :root { color-scheme: light dark; font: 16px/1.4 system-ui; background: light-dark(#fbfbfa, #0e0e0f); color: light-dark(#161616, #ededec); }
+      body { margin: 0; height: 100dvh; display: grid; grid-template-rows: 1fr auto; }
+      main { overflow: auto; padding: calc(12px + env(safe-area-inset-top)) 16px 12px; }
+      form { padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); }
+      button, input { font: inherit; color: inherit; width: 100%; box-sizing: border-box; padding: 10px 12px; margin: 3px 0; border: 0; border-radius: 10px; background: light-dark(#eee, #1d1d1f); text-align: left; }
+      p { margin: 4px 0; overflow-wrap: anywhere; }
+    </style>
+  </head>
+  <body>
+    <main><div id="acts"></div><div id="said"></div></main>
+    <form onsubmit="return false"><input id="field" placeholder="Write here" /></form>
+    <script type="module" src="./try.ts"></script>
+  </body>
+</html>

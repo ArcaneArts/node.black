@@ -183,20 +183,27 @@ impl Inner {
         if let Some(before) = self.done_before(me, &by, &request.op)? {
             return Ok(before);
         }
-        // Only an AI is let off asking for access by itself.
         let op = me.ai.then(|| request.op.clone());
         let done = self.gate(me, &request.op);
         let done = done.and_then(|at| self.act(me, &by, request.op, at, bytes, work));
-        if let (Some(op), Err(Error::NoAccess { needs })) = (op, &done) {
+        if let (Some(op), Err(e)) = (op, &done) {
+            self.refused(me, &op, e);
+        }
+        done
+    }
+
+    /// Only an AI is let off asking for access by itself. Whoever can give it
+    /// hears that it ran into something.
+    fn refused(&self, me: &Me, op: &Op, e: &Error) {
+        if let (true, Error::NoAccess { needs }) = (me.ai, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
             let needs = match op.about().needs {
                 Needs::Level(level) => level.max(*needs),
                 _ => *needs,
             };
-            self.ran_into(me, &op, needs);
+            self.ran_into(me, op, needs);
         }
-        done
     }
 
     /// What every operation has to pass. It goes by the list of operations, so
@@ -319,7 +326,7 @@ impl Inner {
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
-            Op::Backlinks(_) => return not_yet("backlinks"),
+            Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})
@@ -397,7 +404,8 @@ impl Core for Tree {
         self.wait(move |tree, work| {
             let me = tree.me(&caller)?;
             let op = Op::from(read.clone());
-            let at = tree.gate(&me, &op)?;
+            let at = tree.gate(&me, &op);
+            let at = at.inspect_err(|e| tree.refused(&me, &op, e))?;
             let at = at.ok_or_else(|| Error::broken("reading nothing"))?;
             tree.read(&me, &at, &read, work)
         })
