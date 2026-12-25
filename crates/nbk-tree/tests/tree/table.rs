@@ -33,6 +33,7 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ("list", Read, json!({ "ref": folder })),
         ("find", Anybody, json!({})),
         ("search", Anybody, json!({ "text": "x" })),
+        ("suggest", Anybody, json!({ "text": "x" })),
         ("backlinks", Read, at.clone()),
         ("kinds", Anybody, json!({})),
         (

@@ -37,7 +37,7 @@ fn without_git_it_says_so_when_it_is_needed() {
         limit: 9,
         ..Default::default()
     });
-    let merge = repo.check_merge(one, one, How::Merge);
+    let merge = repo.check_merge(one, one, How::Merge, &[]);
     let fetch = repo.fetch(&Door::new(Style::Talk));
     for e in [log.err(), merge.err(), fetch.err(), nowhere.version().err()] {
         assert!(matches!(e, Some(Error::NoGit { .. })), "{e:?}");
@@ -76,7 +76,7 @@ fn an_old_git_is_only_a_problem_where_it_is_one() {
     let folder = lab.import("code", &work).folder().to_owned();
 
     let old = old_git(&lab, "2.30.1", "merge-tree").open(&folder).unwrap();
-    let e = old.check_merge(main, other, How::Merge).unwrap_err();
+    let e = old.check_merge(main, other, How::Merge, &[]).unwrap_err();
     assert!(
         matches!(&e, Error::OldGit { has, needs, .. } if has == "2.30.1" && needs == "2.38"),
         "{e}"
@@ -86,7 +86,7 @@ fn an_old_git_is_only_a_problem_where_it_is_one() {
 
     // New enough and still failing is another problem.
     let new = old_git(&lab, "2.99.0", "merge-tree").open(&folder).unwrap();
-    let e = new.check_merge(main, other, How::Merge).unwrap_err();
+    let e = new.check_merge(main, other, How::Merge, &[]).unwrap_err();
     assert!(
         matches!(&e, Error::Git { why, .. } if why.contains("what?")),
         "{e}"
@@ -94,7 +94,7 @@ fn an_old_git_is_only_a_problem_where_it_is_one() {
     // An old version that works anyway is not stopped by its number.
     let fine = old_git(&lab, "1.0", "nothing").open(&folder).unwrap();
     assert_eq!(
-        fine.check_merge(main, other, How::Merge).unwrap(),
+        fine.check_merge(main, other, How::Merge, &[]).unwrap(),
         Check::Clean
     );
 }

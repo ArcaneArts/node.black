@@ -576,14 +576,14 @@ impl Accounts for StandIn {
     async fn invited(&self, code: &str) -> Result<User> {
         let state = self.state();
         let user = state.invites.get(code);
-        let user = user.ok_or_else(|| Error::not_found("this invitation"))?;
+        let user = user.ok_or(Error::SignedOut)?;
         Ok(state.users[user].clone())
     }
 
     async fn accept(&self, code: &str) -> Result<User> {
         let mut state = self.state();
         let user = state.invites.remove(code);
-        let user = user.ok_or_else(|| Error::not_found("this invitation"))?;
+        let user = user.ok_or(Error::SignedOut)?;
         let user = state.users.get_mut(&user).expect("invited");
         user.state = UserState::On;
         Ok(user.clone())

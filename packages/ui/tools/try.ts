@@ -30,17 +30,23 @@ export async function menu(page: Page): Promise<string[]> {
   return all.map((one) => one.split('\n')[0] ?? '');
 }
 
-/** Puts a finger down, moves it, waits, and lifts it. */
-export async function touch(page: Page, x: number, y: number, { hold = 60, dx = 0, dy = 0, first = 0 } = {}) {
+/** Puts a finger down, moves it, and lifts it, all in one go: on a busy machine
+ * a tap that takes its time would count as a hold. `first` waits before it
+ * moves, and `hold` before it is lifted. */
+export async function touch(page: Page, x: number, y: number, { hold = 0, dx = 0, dy = 0, first = 0 } = {}) {
   const client = await page.context().newCDPSession(page);
-  await client.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  await page.waitForTimeout(first);
-  for (let i = 1; i <= 10 && (dx !== 0 || dy !== 0); i++) {
-    await client.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * i) / 10, y: y + (dy * i) / 10 }] });
-    await page.waitForTimeout(16);
-  }
-  await page.waitForTimeout(hold);
-  await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => client.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+  const sent: Promise<unknown>[] = [send('touchStart', { x, y })];
+  const wait = async (ms: number) => {
+    if (ms === 0) return;
+    await Promise.all(sent);
+    await page.waitForTimeout(ms);
+  };
+  await wait(first);
+  for (let i = 1; i <= 10 && (dx !== 0 || dy !== 0); i++) sent.push(send('touchMove', { x: x + (dx * i) / 10, y: y + (dy * i) / 10 }));
+  await wait(hold);
+  sent.push(send('touchEnd'));
+  await Promise.all(sent);
 }
 
 export async function boxOf(page: Page, selector: string) {

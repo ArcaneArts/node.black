@@ -426,8 +426,12 @@ export const CHECKS: Check[] = [
       await box.click();
       await page.keyboard.press('ArrowUp');
       await page.getByText('Up in an empty bar').waitFor();
+      const start = Date.now();
       await page.keyboard.type('a longer message', { delay: 20 });
-      same(await page.evaluate(() => (window as unknown as { channel: { typed: number } }).channel.typed), 1, 'times it said so');
+      const said = await page.evaluate(() => (window as unknown as { channel: { typed: number } }).channel.typed);
+      // At most every three seconds, and typing can take longer than that here.
+      const most = 1 + Math.floor((Date.now() - start) / 3000);
+      must(said >= 1 && said <= most, `it said so ${said} times, and ${most} at most were due`);
     },
   },
   {

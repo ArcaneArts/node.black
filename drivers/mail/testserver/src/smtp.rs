@@ -78,7 +78,8 @@ impl Session {
     }
 
     async fn run(&mut self) -> Result<()> {
-        self.say("220 test server").await?;
+        let name = self.shared.name.clone();
+        self.say(&format!("220 {name}")).await?;
         loop {
             let line = self.text().await?;
             let slow = self.shared.look().faults.slow;
@@ -90,7 +91,7 @@ impl Session {
                         true => "PLAIN LOGIN XOAUTH2",
                         false => "LOGIN",
                     };
-                    self.say("250-test server").await?;
+                    self.say(&format!("250-{name}")).await?;
                     self.say("250-SIZE 52428800").await?;
                     self.say("250-8BITMIME").await?;
                     self.say("250-STARTTLS").await?;
@@ -194,12 +195,12 @@ impl Session {
         );
         let to = std::mem::take(&mut self.recipients);
         let now = Timestamp::now();
+        let name = &self.shared.name;
         let hang_up = self.shared.change(|s| {
             let stamp = now.to_zoned_datetime(TimeZone::UTC);
             let stamp = stamp.strftime("%a, %d %b %Y %H:%M:%S %z");
             let mut arrived =
-                format!("Return-Path: <{from}>\r\nReceived: from test by test; {stamp}\r\n")
-                    .into_bytes();
+                format!("Return-Path: <{from}>\r\nReceived: by {name}; {stamp}\r\n").into_bytes();
             arrived.extend(&message);
             for one in &to {
                 let one = s.aliases.get(one).unwrap_or(one).clone();

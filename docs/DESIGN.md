@@ -178,7 +178,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 
 | Operations | Do |
 | --- | --- |
-| `get`, `describe`, `list`, `find`, `search`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. |
+| `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
@@ -614,6 +614,14 @@ Below the node, `main/src/lib.rs` is a file on a branch, and a commit's ID in pl
 
 An Admin can protect branches by a pattern such as `release/*`: commits cannot be taken out, the branch cannot be removed, or it changes only through a pull request. The rules hold for pushes and for every action, and can leave out certain people.
 
+**Pull requests** are records in the node.
+
+- They follow their branch. When somebody merges by hand and pushes the result, or a crash comes between moving the branch and writing it down, the pull request still ends up as merged.
+- A protected branch can ask for a number of approvals, for certain checks and for one way of merging. An approval by someone who may only read is shown and does not count. An approval is for one target branch, and a rule can make it end with the next commit.
+- Checks come from outside. A program reports `passed` or `failed` for a commit with the action `report_check`.
+- Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
+- Conflicts can be solved in the browser, while merging or on the branch itself.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
@@ -666,6 +674,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 ```
 
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
+- **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
@@ -707,13 +716,33 @@ Somebody who can open very little would still wait while a common word is gone t
 1. **Following.** Every search first reads the list of changes to its end. That tells it where nodes are and who can open them, and writes nothing. So access is never late.
 2. **Reading.** Texts come after that, in bites of a fifth of a second. How far it got is saved in the same step as what it read. New changes go before old texts, so what you just wrote is found while the index is still being made.
 
+The tree owns the index and keeps it up to date in the background, from [one file](../crates/nbk-tree/src/search.rs). A server turns that on with one line, and without it everything else works. The tree also has the last word: each result that is about to be shown is checked once more, by the same code that every other operation uses.
+
+A driver is asked for the text of a record as nobody, or for a personal one as its owner.
+
 Moving or sharing a folder touches nothing that is in it. A changed record is read alone. If a driver cannot read something, its name is still found, and it is asked again after the next start.
 
 The file is thrown away and made again if it is damaged, if it is from another version, or if the list of changes is not the one it knows, as after a backup was put back.
 
 ### By meaning, later
 
-The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again.
+*Not built. Off by default when it is.*
+
+The text of everything is kept in the index, cut the same way every time. So embeddings can be made from it without asking a driver again. They would sit in the same file under the same numbers, which means that access works for them as it does for words: checked before anything is counted.
+
+What could run on the same machine, with no internet and an open license, looked up in December 2026:
+
+| Model | License | Size | What it takes to run |
+| --- | --- | --- | --- |
+| [bekko-static-embedding-v1](https://huggingface.co/hotchpotch/bekko-static-embedding-v1), 40 languages | MIT | 52 MB with 256 numbers for each piece, and 5 MB for its words | A table. Look up each word, take the average. No library. |
+| [potion-multilingual-128M](https://huggingface.co/minishlab/potion-multilingual-128M), 101 languages | MIT | About 128 million numbers | The same |
+| [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | MIT | A real language model | A library to run it, and much more time for each text |
+
+By their authors' own tests, the first one is not far behind the third at finding texts (43.8 against 51.2 on one test, 50.0 against 50.9 on another), and well ahead of the second (32.2 and 37.9). Nobody else has confirmed that. In the same tests, plain word search was better in 21 of 37 comparisons. So it would add results to those from words, and never replace them.
+
+**What it would cost.** 256 bytes for each piece of text. The 200,000 messages and 20,000 files that the measurements below use come to about 300,000 pieces, so 77 MB. Comparing a question with all of them is one pass over that memory. That size needs no special index, and [sqlite-vec](https://github.com/asg017/sqlite-vec), which has one, still calls itself unfinished.
+
+The model would not come with the program. Whoever wants it puts the file in a folder.
 
 ## Ways to run it
 
@@ -724,6 +753,17 @@ The text of everything is kept in the index, cut the same way every time. So emb
 | Users | One | By invite, with a quota each |
 
 The right column is the first real target: one operator hosting for people they know.
+
+```text
+nbk serve                                              only for this computer
+nbk serve --listen 0.0.0.0:4747                        for everybody on the network
+nbk serve --address https://files.example.org          behind a proxy that does the encryption
+```
+
+- Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
+- The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
+- Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
@@ -739,7 +779,7 @@ crates/
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors. HTTP and signing in exist.
-  nbk-cli         The nbk program, including the server
+  nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/
@@ -753,7 +793,6 @@ apps/
   shell           What the desktop and phone apps share
   main            The app with everything, for desktop and phones
   ...             One folder per separate app
-drafts/           Throwaway screens. See UI.md.
 ```
 
 `nbk-core` and `nbk-tree` must never mention a specific kind of node. A test searches them for driver names.
@@ -762,7 +801,7 @@ drafts/           Throwaway screens. See UI.md.
 
 Each stage ends with a test we can fail.
 
-**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafts with made-up data](UI.md#how-screens-get-made).
+**Stage 0: the core and the first screens, side by side.** The central database, the tree, users, access, logs and storage use, running drivers through [the contract](DRIVERS.md), over CLI, HTTP and MCP. Sync is in from the start. [FOUNDATION.md](FOUNDATION.md) has the steps. The screens are [drafted with made-up data first](UI.md#how-screens-get-made).
 *Done when* an avatar can edit a file in a shared folder and gets "no access" next door, both example drivers pass every check on the real core, and the first screens are approved.
 
 **Stage 1: people and files.** Invites, upload, preview, sharing, trash, history, search, quotas, logs, volumes, backup and export.

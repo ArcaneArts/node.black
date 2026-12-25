@@ -466,16 +466,26 @@ export type Hidden = string;
 
 /** Something that was found by its text. */
 export type Hit = {
+  /**
+   * How many characters of its whole text come before that piece, counted
+   * the same way. Null if it has no text.
+   */
+  at: number | null;
   /** The node it is in, or is. */
   entry: Entry;
-  /** Where in that text the words are, as first and last character. */
+  /**
+   * Where in that text the words are: the first character of each, and
+   * the one after its last. Counted in units of UTF-16, as browsers do.
+   */
   marks: [number, number][];
   /** Where it is. */
   ref: Ref;
-  /** The text around what was found. */
+  /** The text around what was found, in one line. */
   text: string;
   /** What to show as its title. */
   title: string;
+  /** Where in the title the words are, counted as in `marks`. */
+  title_marks: [number, number][];
   /** When it happened or was written, if that means something. */
   when: number | null;
 };
@@ -1050,6 +1060,31 @@ export type StoredBlob = {
   id: string;
 };
 
+/** What to suggest names of. */
+export type Suggested = "all" | "nodes" | "folders" | "people";
+
+/** A name that fits what was typed. */
+export type Suggestion = {
+  /**
+   * The way to it, starting at the highest folder you can open. Empty for
+   * a person.
+   */
+  above: Crumb[];
+  /** Its kind. Empty for a person. */
+  kind: string;
+  /**
+   * Where in the name the letters are that were typed. The first of each,
+   * and the one after its last, in units of UTF-16.
+   */
+  marks: [number, number][];
+  /** Its name, or what people call them. */
+  name: string;
+  /** The node. For a person, their folder. */
+  ref: Ref;
+  /** Who it is, if it is a person or an avatar. */
+  user: UserName | null;
+};
+
 /** How copies on devices stay in step. */
 export type SyncWay = "file" | "records" | "own";
 
@@ -1327,21 +1362,34 @@ export interface Operations {
     };
     answer: EntryPage;
   };
-  /** Nodes and records by their text, best first. Finds only what you can open. */
+  /** Nodes and records by their names and their text, best first. Finds only what you can open. */
   search: {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
       /**
+       * How far your clock is ahead of UTC, in minutes, for days in the
+       * text.
+       */
+      ahead?: number | null | undefined;
+      /** Only what this user wrote, sent or made. */
+      by?: string | null | undefined;
+      /**
        * Only what happened or was written at this time or later, in
        * milliseconds since 1970.
        */
       from?: number | null | undefined;
+      /** Only what comes with something: `file`, `link`, `picture`. */
+      has?: string | null | undefined;
       /** Only in this kind of node. */
       kind?: string | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
-      /** The words to look for. */
+      /**
+       * The words to look for. Also `"these after one another"`, `-without`,
+       * `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
+       * `before:2026-12-01`, `after:2026-11` and `on:yesterday`.
+       */
       text: string;
       /**
        * Only what happened or was written before this time, in milliseconds
@@ -1352,6 +1400,25 @@ export interface Operations {
       under?: Target | null | undefined;
     };
     answer: HitPage;
+  };
+  /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
+  suggest: {
+    input: {
+      /** Only this kind of node. */
+      kind?: string | null | undefined;
+      /** How many at most. Left out, 8. */
+      limit?: number | null | undefined;
+      /**
+       * What was typed so far. Empty gives what you used last, and
+       * `projects/ap` what is in a folder with that name.
+       */
+      text: string;
+      /** Only what is somewhere below this. */
+      under?: Target | null | undefined;
+      /** What to suggest. Left out, everything. */
+      what?: Suggested | null | undefined;
+    };
+    answer: Suggestion[];
   };
   /** What points at a node: text that mentions it, records with a field that leads there, and links. Only what you can open. */
   backlinks: {
@@ -2140,6 +2207,7 @@ export const OPERATIONS = {
   list: { does: 'looks', body: 'none' },
   find: { does: 'looks', body: 'none' },
   search: { does: 'looks', body: 'none' },
+  suggest: { does: 'looks', body: 'none' },
   backlinks: { does: 'looks', body: 'none' },
   kinds: { does: 'looks', body: 'none' },
   create: { does: 'changes', body: 'bytes_in' },

@@ -5,7 +5,7 @@ import { nodeOf } from '@node-black/client';
 import { type Live, size, type Sort } from '@node-black/ui';
 
 /** What a node takes up, with everything in it if that is known. */
-export const bytesOf = (node: Entry): number | null => (node as Entry & { total?: number | null }).total ?? node.bytes;
+export const bytesOf = (node: Entry): number | null => node.total ?? node.bytes;
 
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
@@ -30,8 +30,8 @@ export function arriving(moving: readonly Moving[], folder: Entry, me: string): 
   return moving.flatMap((one) => {
     if (one.op !== 'create' || one.bytes === undefined || nodeOf(String(one.input.in)) !== nodeOf(folder.ref)) return [];
     const node: Entry = {
-      ref: `node:${one.request}`, name: String(one.input.name), kind: 'file', holds_nodes: false, level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes: one.bytes, hash: null, total: null, made: one.at, changed: one.at,
-      changed_by: { user: { id: me, name: '', avatar: false }, through: null, really: null }, limited: false, link: null, trashed: null, facts: {},
+      ref: `node:${one.request}`, name: String(one.input.name), kind: 'file', holds_nodes: false, level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes: one.bytes, hash: null, made: one.at, changed: one.at,
+      changed_by: { user: { id: me, name: '', avatar: false }, through: null, really: null }, limited: false, link: null, trashed: null, total: one.bytes, facts: {},
     };
     const live: Live = one.waiting ? { tone: 'attention', text: 'Waiting to send' } : { tone: 'moving', text: `Sending, ${size(Math.round(one.bytes * (one.progress ?? 0)))} of ${size(one.bytes)}`, progress: one.progress ?? 0 };
     return [{ node, live }];
