@@ -24,6 +24,7 @@ Open `launch/tasks`, and the view **Table**.
 | TAB-8 | Copy three rows with two columns out of Excel or Numbers. Click the name of the last task and paste. | The last task is written over, and two new rows are added. A line says so, and its Undo takes all of it back. |
 | TAB-9 | Click a cell under **Priority** and pull its corner two rows down. | All three have the same. |
 | TAB-10 | Click a name and press Space. Add a subtask, tick it off, and write a comment. | The row opens at the side. Everything is kept at once, without a Save button. |
+| TAB-31 | In the same row, press **Add** beside **Blocked by**, and choose another task. | It stands there with its name, and leads to it. In the other task it says **Blocks**. |
 | TAB-30 | Look at the bottom of the same row, under **History**. | What you just did, and before that what Mika did when the task was made. |
 
 ## The same tasks, seen in other ways
@@ -64,7 +65,7 @@ In the view **Table** again. The sign with the sliders, behind the last view, ha
 ## What does not work yet
 
 - On a phone, tasks in the calendar and on the timeline are not dragged.
-- The links and relations of a row are not changed in the row itself.
+- Links from a row to a file or a folder are shown, and not made on the screen.
 - A form asks for no files.
 
 More is in [what we know](../KNOWN.md), under Tables.

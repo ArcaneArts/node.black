@@ -567,6 +567,20 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: a row leads to others of the same table, from the grid and from the row', at: `${TASKS}?row=t3`, on: desktop,
+    async run(page) {
+      const fact = page.locator('.tb-fact', { hasText: 'Waits for' });
+      await fact.getByRole('button', { name: 'Add' }).click();
+      await page.getByRole('dialog').getByRole('searchbox').fill('crane');
+      await page.getByRole('list', { name: 'Rows' }).getByText(CRANE).click();
+      await fact.getByRole('link', { name: CRANE }).waitFor();
+      // In the same table only the ID is kept. The driver refuses anything else.
+      await has(page, 'Write the launch page', 'waits', ['t1']);
+      await fact.getByRole('button', { name: `Take out ${CRANE}` }).click();
+      await has(page, 'Write the launch page', 'waits', null);
+    },
+  },
+  {
     name: 'table: files are added to a row and taken out', at: `${TASKS}?row=t3`, on: desktop,
     async run(page) {
       const files = page.locator('.tb-files');
