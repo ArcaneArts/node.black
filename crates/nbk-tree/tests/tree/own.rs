@@ -5,7 +5,7 @@ use crate::stage::{Did, Stage};
 use nbk_core::{Caller, Core, Error, Level, Target};
 use nbk_driver::*;
 use std::time::Duration;
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// A box of files. What is in the folder is the truth, and each file has a
 /// record.
@@ -169,6 +169,7 @@ impl Driver for Boxes {
             "PUT" => {
                 let mut text = Vec::new();
                 body.from.read_to_end(&mut text).await.map_err(wrong)?;
+                cx.still(Level::Write).await?;
                 std::fs::write(path, text).map_err(wrong)?;
                 Body::of("thank you")
             }
@@ -376,6 +377,74 @@ async fn a_closed_node_and_none_at_all_get_the_same_answer() {
                 Some(Error::NoAccess { needs }),
                 "{at} {method}"
             );
+        }
+    }
+}
+
+/// Whoever sends something decides how long that takes. What an Admin took away
+/// meanwhile counts, in each way there is to do that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_slow_request_does_not_outlast_access() {
+    for how in [
+        "nothing",
+        "unshare",
+        "read",
+        "turned off",
+        "cut off",
+        "trash",
+    ] {
+        let stage = Stage::new().await;
+        let sam = stage.person("Sam").await;
+        let at = stage.make("/", "box", "box").await;
+        stage.share("/box", "sam", "write").await;
+        let (mut send, hear) = tokio::io::duplex(4);
+        let put = Ask {
+            method: "PUT".into(),
+            path: "late".into(),
+            query: String::new(),
+            headers: vec![],
+            body: Body {
+                bytes: None,
+                from: Box::new(hear),
+            },
+        };
+        let node = "/box".parse().unwrap();
+        let slowly = async {
+            send.write_all(b"half of it, ").await.unwrap();
+            let (who, id, input) = match how {
+                "nothing" => (&stage.dana, "get", json!({ "ref": "/box" })),
+                "unshare" => (
+                    &stage.dana,
+                    "unshare",
+                    json!({ "ref": "/box", "user": "sam" }),
+                ),
+                "read" => {
+                    let less = json!({ "ref": "/box", "user": "sam", "level": "read" });
+                    (&stage.dana, "share", less)
+                }
+                "turned off" => (
+                    &stage.dana,
+                    "turn_user",
+                    json!({ "user": "sam", "on": false }),
+                ),
+                "cut off" => {
+                    let off = json!({ "id": sam.connection, "on": false });
+                    (&sam, "set_connection", off)
+                }
+                _ => (&stage.dana, "trash", json!({ "ref": "/box" })),
+            };
+            stage.ok(who, id, input).await;
+            send.write_all(b"and the rest").await.unwrap();
+            drop(send);
+        };
+        let (answer, ()) = tokio::join!(stage.tree.answer(&sam, &node, put), slowly);
+        let folder = stage.path().join("folders");
+        let late = folder.join(at.trim_start_matches("node:")).join("late");
+        let goes = how == "nothing";
+        assert_eq!((answer.is_ok(), late.exists()), (goes, goes), "{how}");
+        if !goes {
+            let needs = Level::Write;
+            assert_eq!(answer.err(), Some(Error::NoAccess { needs }), "{how}");
         }
     }
 }

@@ -542,6 +542,9 @@ impl Host for Looks {
     async fn folder(&self, node: &str) -> Answered<PathBuf> {
         self.eyes.folder(node).await
     }
+    async fn still(&self, node: &str, needs: Level) -> Answered<()> {
+        self.eyes.still(node, needs).await
+    }
     async fn secret(&self, _: &str, _: &str) -> Answered<Option<String>> {
         not_here("a secret")
     }

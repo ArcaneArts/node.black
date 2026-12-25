@@ -12,6 +12,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 
 /// Where a call is happening and who is behind it. The only way a driver can
 /// reach anything, and it reaches one node.
+#[derive(Clone)]
 pub struct Cx {
     /// The node.
     pub node: Node,
@@ -153,6 +154,8 @@ pub trait Host: Send + Sync {
     async fn settings(&self, node: &str) -> Result<Value>;
     /// The folder of a node that syncs in its own way.
     async fn folder(&self, node: &str) -> Result<PathBuf>;
+    /// Whether the caller still has this level.
+    async fn still(&self, node: &str, needs: Level) -> Result<()>;
     /// A stand-in for a secret.
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
@@ -322,6 +325,16 @@ impl Cx {
     /// backs it up, and cannot undo what happens in it.
     pub async fn folder(&self) -> Result<PathBuf> {
         self.host.folder(&self.node.id).await
+    }
+    /// Looks again whether the caller may do this, and gives
+    /// [`Error::NoAccess`] if not. By now they may have less access, or none, or
+    /// the node may be in the trash.
+    ///
+    /// For [`answer`](crate::Driver::answer), where somebody decides how long
+    /// their request takes. Ask right before something changes. Everywhere else
+    /// the core looks again by itself before it saves.
+    pub async fn still(&self, needs: Level) -> Result<()> {
+        self.host.still(&self.node.id, needs).await
     }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that

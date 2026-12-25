@@ -8,7 +8,7 @@ use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
 use crate::talks::is_ours;
-use crate::{Inner, hold, ids, not_yet};
+use crate::{Inner, hold, ids, not_yet, stored};
 use nbk_core::{ConnectionKind, Hidden, Level, Result};
 use nbk_driver::{
     Answer, Ask, Blob, Body, Caller, Change, Cx, Error, Host, ID, Is, Moved, Node, Outcome, Person,
@@ -404,6 +404,23 @@ impl Host for Eyes {
         let id = self.node.parse().map_err(for_driver)?;
         let place = self.tree.place(&id).map_err(for_driver)?.0;
         Ok(place.bag.own.clone())
+    }
+
+    async fn still(&self, _node: &str, needs: Level) -> Answered<()> {
+        // A runner of the node itself has nobody who could lose anything.
+        let Some(caller) = &self.caller else {
+            return Ok(());
+        };
+        let id = stored::id(&self.node).map_err(for_driver)?;
+        let now = self.tree.me(caller);
+        let now = now.and_then(|me| self.tree.again(&me, &id, needs));
+        match now {
+            Ok((_, at)) if at.place.in_trash().is_none() => Ok(()),
+            Ok(_) | Err(nbk_core::Error::SignedOut | nbk_core::Error::CutOff) => {
+                Err(Error::NoAccess { needs })
+            }
+            Err(e) => Err(for_driver(e)),
+        }
     }
 
     async fn folder(&self, _node: &str) -> Answered<PathBuf> {
