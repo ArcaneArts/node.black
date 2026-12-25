@@ -14,7 +14,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
     let tree = Tree::open(Setup {
         storage: Arc::new(Store::open(folder).unwrap()),
         drivers: vec![
-            Arc::new(nbk_files::Files),
+            Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),

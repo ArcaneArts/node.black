@@ -225,6 +225,8 @@ impl House {
         let tending = tokio::spawn(async move { tended.tend().await });
         let served = nbk_server::serve(self.listener, door, end()).await;
         tending.abort();
+        // Whatever was still running is cut off by then.
+        let _ = tending.await;
         served.map_err(|e| e.to_string())
     }
 }
