@@ -172,9 +172,9 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Nodes and records by their names and their text, best first. Finds only
-    /// what you can open.
-    Search "search" (Looks, Needs::SignIn) -> Page<Hit> {
+    /// Nodes, records and comments by their names and their text, best first.
+    /// Finds only what you can open.
+    Search "search" (Looks, Needs::SignIn) -> Hits {
         /// The words to look for. Also `"these after one another"`, `-without`,
         /// `from:dana`, `has:file`, `is:done`, `in:projects`, `kind:folder`,
         /// `before:2026-12-01`, `after:2026-11` and `on:yesterday`.

@@ -144,7 +144,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
-- Comments are not found yet.
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree
@@ -153,7 +152,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.
-- What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
 - A runner in a node with a folder of its own keeps everybody else from changing it until it is done.

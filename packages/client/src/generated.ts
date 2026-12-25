@@ -471,14 +471,20 @@ export type Hit = {
    * the same way. Null if it has no text.
    */
   at: number | null;
+  /** Who wrote or sent it, or changed it last, if that is somebody here. */
+  by: UserName | null;
   /** The node it is in, or is. */
   entry: Entry;
+  /** Who it is from, if that is nobody here: a name, an address, or both. */
+  from: string | null;
   /**
    * Where in that text the words are: the first character of each, and
    * the one after its last. Counted in units of UTF-16, as browsers do.
    */
   marks: [number, number][];
-  /** Where it is. */
+  /** Which page, slide or sheet the words are on, if it has any. */
+  page: OnPage | null;
+  /** Where it is. For a comment, the conversation it is in. */
   ref: Ref;
   /** The text around what was found, in one line. */
   text: string;
@@ -490,12 +496,18 @@ export type Hit = {
   when: number | null;
 };
 
-/** One part of a long list. */
-export type HitPage = {
-  /** What is on this page. */
+/** What a search found. */
+export type Hits = {
+  /** Best first. */
   items: Hit[];
   /** Send this as `after` to get the next page. Null at the end. */
   next: string | null;
+  /**
+   * Whether something that you can open, in the place you asked about, was
+   * not read yet. Then nothing found does not mean that nothing is there.
+   * Ask again in a moment.
+   */
+  reading: boolean;
 };
 
 /** What a field can hold. */
@@ -766,6 +778,14 @@ export type Only = {
   is: Is;
   /** What to compare with. Not used by `Is::Missing` and `Is::There`. */
   value?: unknown | undefined;
+};
+
+/** A page, slide or sheet of something long. */
+export type OnPage = {
+  /** What it is called, such as `Page 4` or `Costs`. */
+  name: string;
+  /** Counted from 1. */
+  number: number;
 };
 
 /**
@@ -1425,7 +1445,7 @@ export interface Operations {
     };
     answer: EntryPage;
   };
-  /** Nodes and records by their names and their text, best first. Finds only what you can open. */
+  /** Nodes, records and comments by their names and their text, best first. Finds only what you can open. */
   search: {
     input: {
       /** Where the last page ended. */
@@ -1462,7 +1482,7 @@ export interface Operations {
       /** Only what is somewhere below this. */
       under?: Target | null | undefined;
     };
-    answer: HitPage;
+    answer: Hits;
   };
   /** Names that fit what was typed so far, best first, with what you used lately before the rest. For a link, a path, or choosing somebody. */
   suggest: {
