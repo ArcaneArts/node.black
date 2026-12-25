@@ -361,8 +361,8 @@ async fn run(
 }
 
 /// Where an avatar can begin that cannot open the top: what it was given. Nearly
-/// every one made for an AI is like that. Trying the top would only bother its Admins with a notice
-/// that means nothing.
+/// every one made for an AI is like that. Trying the top would only bother its Admins
+/// with a notice that means nothing.
 async fn places(door: &Door, caller: &Caller, me: &Me) -> Result<String> {
     let get = async |id: &NodeId| {
         let get = Get {
@@ -370,20 +370,13 @@ async fn places(door: &Door, caller: &Caller, me: &Me) -> Result<String> {
         };
         nbk_core::ask(&*door.core, caller, get).await.ok()
     };
-    let through = me.through.as_ref();
     let mut items = Vec::new();
-    if let Some(only) = through.and_then(|through| through.limits.only.as_ref()) {
-        for id in only {
-            items.extend(get(id).await);
-        }
-    } else {
-        items.extend(get(&me.user.id).await);
-        let shared = Shared {
-            after: None,
-            limit: Some(200),
-        };
-        items.extend(nbk_core::ask(&*door.core, caller, shared).await?.items);
-    }
+    items.extend(get(&me.user.id).await);
+    let shared = Shared {
+        after: None,
+        limit: Some(200),
+    };
+    items.extend(nbk_core::ask(&*door.core, caller, shared).await?.items);
     items.retain(|entry| entry.level.is_some());
     let list = Answer::List(Page { items, next: None });
     let top = me.top.r#ref.to_string();

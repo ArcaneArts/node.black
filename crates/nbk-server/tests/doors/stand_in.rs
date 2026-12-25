@@ -431,6 +431,10 @@ impl State {
                     Some(user) => self.user(&user)?.id,
                     None => caller.user.clone(),
                 };
+                if user != caller.user && self.ways.contains_key(&user) {
+                    let needs = Level::Admin;
+                    return Err(Error::NoAccess { needs });
+                }
                 let (connection, key) = self.connect(&user, new, &caller.user);
                 Answer::Connect(Connected { connection, key })
             }

@@ -93,7 +93,7 @@ async fn request(client: &Client<'_>, ask: &str) -> String {
 
 /// Says yes, and gives where the browser goes then.
 async fn yes(browser: &Client<'_>, id: &str) -> Url {
-    let answer = json!({"id": id, "yes": true, "level": "write"});
+    let answer = json!({"id": id, "yes": true});
     let got = browser.post("/auth/connect_answer", answer).await.ok();
     Url::parse(got.json()["go"].as_str().expect("an address")).expect("an address")
 }
@@ -109,16 +109,15 @@ async fn a_program_finds_its_own_way_in() {
     let server = Server::start().await;
     let here = server.origin();
     // It only knows the address, and is told where to go from there.
-    let got = server.stranger().post("/mcp/claude", json!({})).await;
+    let got = server.stranger().post("/mcp", json!({})).await;
     assert_eq!(got.status.as_u16(), 401);
     let how = got.header("www-authenticate");
-    let page = format!(
-        r#"Bearer resource_metadata="{here}/.well-known/oauth-protected-resource/mcp/claude""#
-    );
+    let page =
+        format!(r#"Bearer resource_metadata="{here}/.well-known/oauth-protected-resource/mcp""#);
     assert_eq!(how, page);
-    let about = "/.well-known/oauth-protected-resource/mcp/claude";
+    let about = "/.well-known/oauth-protected-resource/mcp";
     let about = server.stranger().get(about).await.ok().json();
-    assert_eq!(about["resource"], format!("{here}/mcp/claude"));
+    assert_eq!(about["resource"], format!("{here}/mcp"));
     assert_eq!(about["authorization_servers"], json!([here]));
     let about = "/.well-known/oauth-authorization-server";
     let about = server.stranger().get(about).await.ok().json();
@@ -136,7 +135,7 @@ async fn a_program_finds_its_own_way_in() {
         .await;
     assert_eq!(got.error(), "signed_out");
     let got = sam.post("/auth/connect_request", ask).await.ok().json();
-    let want = json!({"kind": "key", "app": "Claude", "avatar": null, "goes_to": "ai.example"});
+    let want = json!({"kind": "mcp", "app": "Claude", "goes_to": "ai.example"});
     assert_eq!(got, want);
 
     let go = yes(&sam, &id).await;
@@ -159,7 +158,7 @@ async fn a_program_finds_its_own_way_in() {
     // It is on the list of what is connected, and can be cut off there.
     let all = sam.post("/v1/connections", json!({})).await.ok().json();
     let all = all.as_array().expect("a list").iter();
-    let own: Vec<&Value> = all.filter(|one| one["kind"] == "ai").collect();
+    let own: Vec<&Value> = all.filter(|one| one["kind"] == "mcp").collect();
     assert_eq!((own.len(), &own[0]["name"]), (1, &json!("Claude")));
 
     // A code works once, and so does the question.
@@ -168,6 +167,51 @@ async fn a_program_finds_its_own_way_in() {
     let answer = json!({"id": id, "yes": true});
     let got = sam.post("/auth/connect_answer", answer).await;
     assert_eq!(got.error(), "refused");
+}
+
+/// Whoever says yes picks the avatar that the program becomes. It has to be one
+/// they look after, and a program cannot ask for less, or for another.
+#[tokio::test]
+async fn a_person_picks_the_avatar() {
+    let server = Server::start().await;
+    let program = Program::register(&server, &[BACK]).await;
+    let sam = sam(&server).await;
+    let id = request(&sam, &program.ask(&[])).await;
+    for (what, answer, error) in [
+        (
+            "Dana's",
+            json!({"id": id, "yes": true, "avatar": "dana"}),
+            "no_access",
+        ),
+        (
+            "nobody's",
+            json!({"id": id, "yes": true, "avatar": "nobody"}),
+            "not_found",
+        ),
+        (
+            "with a limit",
+            json!({"id": id, "yes": true, "level": "read"}),
+            "bad_input",
+        ),
+    ] {
+        let got = sam.post("/auth/connect_answer", answer).await;
+        assert_eq!(got.error(), error, "{what}");
+    }
+    // After a wrong pick they can pick again.
+    let answer = json!({"id": id, "yes": true, "avatar": "claude", "name": "The one at work"});
+    let got = sam.post("/auth/connect_answer", answer).await.ok().json();
+    let go = Url::parse(got["go"].as_str().expect("an address")).expect("an address");
+    let code = value(&go, "code").expect("a code");
+    let got = program.trade(&server, &code, &[]).await.ok().json();
+    let key = format!("Bearer {}", got["access_token"].as_str().expect("a key"));
+    let ai = server.stranger().with("authorization", &key);
+    let hello = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}});
+    let got = ai.post("/mcp", hello).await.ok().json();
+    let about = got["result"]["instructions"].to_string();
+    assert!(
+        about.contains("Claude") && !about.contains("Sam"),
+        "{about}"
+    );
 }
 
 #[tokio::test]
@@ -182,7 +226,7 @@ async fn no_is_an_answer() {
     assert_eq!(value(&go, "error").as_deref(), Some("access_denied"));
     assert_eq!(value(&go, "code"), None);
     let all = sam.post("/v1/connections", json!({})).await.ok().json();
-    assert!(!all.to_string().contains(r#""kind":"ai""#));
+    assert!(!all.to_string().contains(r#""kind":"mcp""#));
 }
 
 #[tokio::test]
@@ -274,6 +318,10 @@ async fn a_request_that_makes_no_sense_goes_nowhere() {
             vec![("resource", "https://evil.example/mcp")],
         ),
         (
+            "an address from before, for one avatar",
+            vec![("resource", "http://127.0.0.1/mcp/claude")],
+        ),
+        (
             "no way in for an AI",
             vec![("resource", "http://127.0.0.1/v1/list")],
         ),
@@ -357,7 +405,7 @@ async fn an_app_of_ours_signs_somebody_in() {
         let id = request(&sam, &ask(back)).await;
         let got = sam.post("/auth/connect_request", json!({"id": id})).await;
         let got = got.ok().json();
-        let want = json!({"kind": "device", "app": "Sam's phone", "avatar": null, "goes_to": null});
+        let want = json!({"kind": "device", "app": "Sam's phone", "goes_to": null});
         assert_eq!(got, want);
         let go = yes(&id).await;
         assert!(go.as_str().starts_with(&format!("{back}?code=")), "{go}");

@@ -171,9 +171,10 @@ async fn enter(door: &Door, parts: &Parts) -> Result<(Caller, Me), Refusal> {
     let caller = door.enter(parts, None).await.map_err(Fail::into_error)?;
     let me = nbk_core::ask(&*door.core, &caller, GetMe {}).await?;
     let kind = me.through.as_ref().map(|through| through.kind);
-    if !matches!(kind, Some(ConnectionKind::Mcp | ConnectionKind::Key)) {
-        let why =
-            "This key belongs to a browser or an app. Connect an AI on the page of your avatar.";
+    // An avatar has one way in over MCP. A key for a script would be another one, with
+    // limits that MCP does not have.
+    if kind != Some(ConnectionKind::Mcp) {
+        let why = "This key is for something else. Connect an AI on the page of your avatar.";
         return Err(Refusal::signed_out(why));
     }
     Ok((caller, me))

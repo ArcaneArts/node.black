@@ -496,45 +496,25 @@ pub async fn access_and_quota_hold() {
     assert_eq!(state(&stage, "/small/Slack/log").await.len(), 3_000);
 }
 
-pub async fn an_ai_has_imports_of_its_own() {
+pub async fn an_ai_brings_in_what_its_avatar_can() {
     let stage = Stage::new().await;
     let claude = stage.ai(&stage.dana).await;
     let file = stage
         .put(&stage.dana, "/shared", "export.zip", exports::slack())
         .await;
     let danas = stage.look(&stage.dana, &file).await;
-    assert_eq!(stage.ok(&claude, "imports", json!({})).await, json!([]));
+    // Both are Dana, so both know of everything that Dana brings in.
+    let all = stage.ok(&claude, "imports", json!({})).await;
+    assert_eq!(all[0]["id"], danas.id.as_str());
     let seen = stage.look(&claude, &file).await;
-    assert_ne!(seen.id, danas.id);
     let done = stage.bring(&claude, &seen.id, "/shared", json!({})).await;
     assert_eq!(done.state, ImportState::Done, "{:?}", done.why);
-    // Everybody sees that it was the AI.
     let talk = stage
         .records(&stage.dana, "/shared/Slack/general", "message", "n")
         .await;
-    assert!(
-        talk.iter()
-            .all(|m| m["ai"] == true && m["through"] == "Claude")
-    );
-    // Dana sees both, and the AI only its own.
-    assert_eq!(
-        stage
-            .ok(&stage.dana, "imports", json!({}))
-            .await
-            .as_array()
-            .unwrap()
-            .len(),
-        2
-    );
-    assert_eq!(
-        stage
-            .ok(&claude, "imports", json!({}))
-            .await
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    assert!(!talk.is_empty());
+    let all = stage.ok(&claude, "imports", json!({})).await;
+    assert_eq!(all, stage.ok(&stage.dana, "imports", json!({})).await);
 }
 
 pub async fn broken_files_say_so() {

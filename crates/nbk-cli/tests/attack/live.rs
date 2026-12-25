@@ -85,7 +85,7 @@ async fn a_line_does_not_make_somebody_else_of_you() {
     let (server, sam) = aside(start).await;
     let (eve, ai) = aside({
         let sam = sam.clone();
-        move || (person(&sam, "Eve"), sam.connect("ai", "write"))
+        move || (person(&sam, "Eve"), sam.connect("mcp", "admin"))
     })
     .await;
     for (who, name) in [(&eve, "Eve"), (&ai, "Sam's AI")] {

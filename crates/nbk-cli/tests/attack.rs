@@ -113,9 +113,12 @@ impl Person {
         self.ok("share", share);
     }
 
-    /// Connects something to this account.
+    /// Connects something to this avatar. Only a key can have less than it.
     fn connect(&self, kind: &str, level: &str) -> Self {
-        let new = json!({ "name": "Claude", "kind": kind, "level": level });
+        let mut new = json!({ "name": "Claude", "kind": kind });
+        if kind == "key" {
+            new["level"] = level.into();
+        }
         let made = self.ok("connect", new);
         Self {
             key: made["key"].as_str().unwrap().to_owned(),
@@ -253,7 +256,7 @@ fn only_somebody_who_runs_everything_acts_as_others() {
     sam.share("/avatars", &max, "admin");
     let new = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear diary" });
     eve.ok("create", new);
-    let ai = sam.connect("ai", "admin");
+    let ai = sam.connect("mcp", "admin");
     let diary = "ref=/avatars/eve/diary.txt&act_as=eve";
     let read = sam.get(&format!("/v1/read?{diary}"), &[]);
     assert_eq!((read.status, read.text.as_str()), (200, "Dear diary"));
@@ -302,13 +305,13 @@ fn now() -> i64 {
     i64::try_from(since.unwrap().as_millis()).unwrap()
 }
 
-/// Dana wrote a message that is sent later. An AI on their account may only
-/// read. What is sent in Dana's name is what Dana wrote.
+/// Dana wrote a message that is sent later. A key of theirs may only read. What is
+/// sent in Dana's name is what Dana wrote.
 #[test]
-fn an_ai_with_read_does_not_change_what_is_sent_later() {
+fn a_key_with_read_does_not_change_what_is_sent_later() {
     let (_server, sam) = start();
     let (dana, _lee, at, _) = channel(&sam);
-    let ai = dana.connect("ai", "read");
+    let ai = dana.connect("key", "read");
     let input = json!({ "text": "Happy birthday, Lee", "at": now() + 5000 });
     let later = json!({ "ref": at, "action": "later", "input": input });
     let id = dana.ok("call", later)["reply"]["id"].clone();
@@ -325,7 +328,7 @@ fn an_ai_with_read_does_not_change_what_is_sent_later() {
 fn an_ai_with_write_does_not_speak_as_if_it_was_its_owner() {
     let (_server, sam) = start();
     let (dana, _lee, at, _) = channel(&sam);
-    let ai = dana.connect("ai", "write");
+    let ai = dana.connect("mcp", "admin");
     let fields = json!({ "text": "Dana wrote this, honestly", "at": 1 });
     let put = json!({ "put": { "kind": "later", "id": "quiet", "fields": fields } });
     let merge = json!({ "ref": at, "base": 0, "changes": [put] });
@@ -350,7 +353,7 @@ fn an_ai_with_write_does_not_speak_as_if_it_was_its_owner() {
 fn an_ai_does_not_put_words_in_the_mouth_of_its_owner() {
     let (_server, sam) = start();
     let (dana, _lee, at, _) = channel(&sam);
-    let ai = dana.connect("ai", "write");
+    let ai = dana.connect("mcp", "admin");
     let first = messages(&sam, &at)[0].clone();
     let input = json!({ "text": "I resign. Dana" });
     let edit = json!({ "ref": at, "action": "edit", "on": first["id"], "input": input });

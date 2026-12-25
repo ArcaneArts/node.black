@@ -329,3 +329,59 @@ async fn an_ai_that_runs_everything_becomes_nobody_else() {
         assert_eq!(answer, Err(Error::Prove));
     }
 }
+
+/// Nothing Dana can ask for opens what is Sam's, or shows any of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn running_everything_opens_nobodys_folder() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let inbox = ground.make_as(&sam, "/avatars/sam", "inbox", "board").await;
+    let note = json!({ "ref": inbox, "action": "add", "input": { "title": "a love letter" } });
+    ground.ok(&sam, "call", note).await;
+    ground.make("/", "shared", "folder").await;
+    let dana = &ground.dana;
+    for at in ["/avatars/sam", "/avatars/sam/inbox", inbox.as_str()] {
+        for (id, more) in [
+            ("get", json!({})),
+            ("list", json!({})),
+            ("describe", json!({})),
+            ("get_access", json!({})),
+            ("query", json!({ "query": { "kind": "note" } })),
+            ("limit", json!({ "on": false })),
+            ("share", json!({ "user": "dana", "level": "read" })),
+            ("move", json!({ "to": "/shared" })),
+        ] {
+            let mut input = json!({ "ref": at });
+            input
+                .as_object_mut()
+                .unwrap()
+                .extend(more.as_object().unwrap().clone());
+            let answer = ground.run(dana, id, input).await;
+            let no = matches!(answer, Err(Error::NoAccess { .. }));
+            assert!(no, "{id} {at}: {answer:?}");
+        }
+    }
+    let link = json!({ "in": "/shared", "to": inbox });
+    assert_eq!(ground.run(dana, "link", link).await, Err(NO_READ));
+}
+
+/// The door makes these. It is here so that nobody forgets that it may.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_connection_of_somebody_who_is_off_does_nothing() {
+    let ground = Ground::new().await;
+    let sam = ground.person("Sam").await;
+    let off = json!({ "user": "sam", "on": false });
+    ground.ok(&ground.dana, "turn_avatar", off).await;
+    let made = ground.tree.admit(&sam.user, browser()).await;
+    if let Ok((_, key)) = made {
+        // Their key was real, so they may know that somebody did this (A84).
+        assert_eq!(ground.tree.enter(&key, None).await, Err(Error::CutOff));
+    }
+    assert_eq!(
+        ground
+            .tree
+            .run(&sam, nbk_core::Op::parse("me", json!({})).unwrap().into())
+            .await,
+        Err(Error::SignedOut)
+    );
+}

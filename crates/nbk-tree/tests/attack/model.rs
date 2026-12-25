@@ -179,9 +179,12 @@ impl Model {
     pub fn sees(&self, seat: &Seat, id: &str) -> bool {
         let above = self.nodes[id].parent.as_ref();
         let level = self.level(seat, id);
-        // What is in the trash is gone for whoever cannot put it back.
+        // What is in the trash is gone for whoever cannot put it back. If it went
+        // there with its folder, whoever can put that back still sees all the names.
+        let back = |id: &str| self.level(seat, id) >= Some(Level::Write);
+        let along = !self.nodes[id].trashed && above.is_some_and(|above| back(above));
         match self.in_trash(id) {
-            true => level >= Some(Level::Write),
+            true => back(id) || along,
             false => level.is_some() || above.is_some_and(|above| self.opens(seat, above)),
         }
     }
