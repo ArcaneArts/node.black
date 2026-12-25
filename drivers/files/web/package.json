@@ -16,6 +16,7 @@
     "@node-black/client": "workspace:*",
     "@node-black/editor": "workspace:*",
     "@node-black/ui": "workspace:*",
+    "@node-black/word": "workspace:*",
     "lucide-react": "catalog:",
     "pdfjs-dist": "6.5.438"
   },

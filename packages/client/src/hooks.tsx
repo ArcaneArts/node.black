@@ -121,18 +121,32 @@ export function useHere(ref: string | null, place: unknown = null): readonly Pre
   const client = useClient();
   const { data } = useAsk('here', ref === null ? null : { ref });
   const where = JSON.stringify(place);
+  const now = useRef(where);
+  const said = useRef('');
+  const again = useRef(() => {});
   useEffect(() => {
     if (ref === null) return;
     const stop = client.listen(ref);
-    const arrive = () => void client.wire.run('arrive', { ref, screen: SCREEN, place: JSON.parse(where) as unknown }).catch(() => {});
+    const arrive = () => {
+      said.current = now.current;
+      void client.wire.run('arrive', { ref, screen: SCREEN, place: JSON.parse(now.current) as unknown }).catch(() => {});
+    };
+    again.current = arrive;
     arrive();
     const timer = setInterval(() => document.visibilityState === 'visible' && arrive(), 45_000);
     return () => {
       clearInterval(timer);
       stop();
+      again.current = () => {};
       void client.wire.run('leave', { ref, screen: SCREEN }).catch(() => {});
     };
-  }, [client, ref, where]);
+  }, [client, ref]);
+  // Somewhere else on the same page. Nobody leaves for that: both would be on
+  // their way at once, and if leaving came in last, the others would not see them.
+  useEffect(() => {
+    now.current = where;
+    if (said.current !== where) again.current();
+  }, [where]);
   return useMemo(() => (data ?? []).filter((one) => one.screen !== SCREEN), [data]);
 }
 

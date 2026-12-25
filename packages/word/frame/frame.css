@@ -1,0 +1,4 @@
+html, body { margin: 0; height: 100%; background: transparent; }
+/* Sheets of paper in the middle of the table. Paper is white, also at night. */
+main.docx-editor { height: 100%; overflow: auto; background: transparent; --doc-page-bg-rendered: #fff; --doc-page-text: #000; }
+.docx-paginated-surface { width: max-content; margin: 0 auto; padding: 8px 12px 48px; box-sizing: content-box; }
