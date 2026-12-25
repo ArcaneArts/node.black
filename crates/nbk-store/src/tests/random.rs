@@ -19,7 +19,7 @@ use nbk_core::name_key;
 use nbk_driver::{Activity, Blob, Change, Fields, Level, Outcome, Value, Wake, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 
 const SEED: &str = "NBK_SEED";
@@ -227,6 +227,8 @@ struct Woken {
     user: Option<String>,
     at: i64,
     number: i64,
+    /// Whether a runner may have been started for it.
+    handed: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -645,15 +647,18 @@ impl Model {
         if let Some((wake, mine)) = along.wake {
             let user = mine.then(|| "a".to_owned());
             let same = |w: &Woken| w.node == node && w.user == user;
-            let sooner = |w: &Woken| same(w) && w.at > now && w.at <= wake;
+            // Not one that was handed out, because its runner may have looked.
+            let sooner = |w: &Woken| same(w) && !w.handed && w.at <= wake;
             if !self.wakes.iter().any(sooner) {
-                self.wakes.retain(|w| !(same(w) && w.at > now.max(wake)));
+                self.wakes
+                    .retain(|w| !(same(w) && !w.handed && w.at > wake));
                 self.wakes_ever += 1;
                 self.wakes.push(Woken {
                     node: node.to_owned(),
                     user,
                     at: wake,
                     number: self.wakes_ever,
+                    handed: false,
                 });
             }
         }
@@ -863,6 +868,11 @@ impl Model {
         Ok(())
     }
 
+    /// Somebody asked for everything that is due.
+    fn hand_out(&mut self) {
+        self.wakes.iter_mut().for_each(|w| w.handed = true);
+    }
+
     /// Everything that can be seen from outside, one thing per line.
     fn lines(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -1024,6 +1034,7 @@ fn found(store: &Store, folder: &Path) -> Model {
             user: due.user,
             at: due.at,
             number: due.number,
+            handed: true,
         });
     }
     for (i, it) in store.changes(0, all).unwrap().into_iter().enumerate() {
@@ -1606,10 +1617,27 @@ pub fn scenario(folder: &Path) {
         }
         op
     };
+    // Looking hands out what is due, so it matters later when that was.
+    let looks = folder.with_extension("looks");
+    let looked = std::fs::read_to_string(&looks).unwrap_or_default();
+    let looked: BTreeSet<usize> = looked.lines().map(|n| n.parse().unwrap()).collect();
+    let note_look = |n: usize| {
+        let mut to = std::fs::File::options();
+        let mut to = to.create(true).append(true).open(&looks).unwrap();
+        to.write_all(format!("{n}\n").as_bytes()).unwrap();
+    };
     for n in 0..done {
+        if looked.contains(&n) {
+            model.hand_out();
+        }
         tell(&mut model, n);
     }
-    let look = |store: &Option<Store>, model: &Model, when: &str| {
+    if looked.contains(&done) {
+        model.hand_out();
+    }
+    let look = |store: &Option<Store>, model: &mut Model, n: usize, when: &str| {
+        note_look(n);
+        model.hand_out();
         assert_eq!(recount(folder), Vec::<String>::new(), "{when}");
         let found = found(store.as_ref().unwrap(), folder).lines();
         if let Some(wrong) = difference(&found, &model.lines()) {
@@ -1621,6 +1649,7 @@ pub fn scenario(folder: &Path) {
         // Something was tried. It happened or it did not.
         let mut after = model.clone();
         let op = tell(&mut after, done);
+        note_look(done);
         let found = found(store.as_ref().unwrap(), folder).lines();
         let happened = difference(&found, &after.lines());
         let did_not = difference(&found, &model.lines());
@@ -1641,23 +1670,25 @@ pub fn scenario(folder: &Path) {
                     "step {done} was sent again, {op:?}: {answer:?}"
                 );
             }
+            note_look(done + 1);
             journal.confirmed(&json!(done));
             model = after;
             next += 1;
         }
+        model.hand_out();
     }
     if next == done && steps.len() == done || next > done {
-        look(&store, &model, &format!("before step {next}"));
+        look(&store, &mut model, next, &format!("before step {next}"));
     }
     for n in next..length {
         journal.trying(&json!(n));
         both(&mut store, folder, &mut model, seed, n);
         journal.confirmed(&json!(n));
         if n % 25 == 24 {
-            look(&store, &model, &format!("after step {n}"));
+            look(&store, &mut model, n + 1, &format!("after step {n}"));
         }
     }
-    look(&store, &model, "at the end");
+    look(&store, &mut model, length, "at the end");
     drop(store);
     assert_eq!(recount(folder), Vec::<String>::new(), "once it is closed");
 }

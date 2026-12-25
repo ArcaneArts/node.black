@@ -2,6 +2,7 @@
 //! some systems, so the ones that nobody is using make room for others.
 
 use super::NodeFile;
+use crate::db::IfMissing;
 use crate::disk::flush_folder;
 use crate::{Error, Result, hold};
 use std::collections::HashMap;
@@ -247,11 +248,21 @@ impl Drop for Lease<'_> {
 }
 
 impl Alone<'_> {
-    /// The file, opened if it is not open yet.
+    /// The file, opened if it is not open yet. It has to be there, with something
+    /// in it.
     pub fn open(&mut self) -> Result<&NodeFile> {
+        self.open_if(IfMissing::Fail)
+    }
+
+    /// The same for a file that may be only half made, by a program that died.
+    pub fn open_new(&mut self) -> Result<&NodeFile> {
+        self.open_if(IfMissing::Make)
+    }
+
+    fn open_if(&mut self, missing: IfMissing) -> Result<&NodeFile> {
         let file = match self.file.take() {
             Some(file) => file,
-            None => NodeFile::open(&self.files.path(&self.node), &self.node)?,
+            None => NodeFile::open(&self.files.path(&self.node), &self.node, missing)?,
         };
         Ok(self.file.insert(file))
     }
@@ -269,7 +280,7 @@ impl Alone<'_> {
         step!("make a node file");
         std::fs::File::create_new(&path).map_err(|e| Error::io(&path, &e))?;
         passed!("a node file is made");
-        if let Err(e) = self.open() {
+        if let Err(e) = self.open_new() {
             let _ = self.remove();
             return Err(e);
         }

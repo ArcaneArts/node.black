@@ -115,8 +115,10 @@ fn rows(file: &str, conn: &Connection, skip: &[&str], out: &mut Vec<String>) {
         }
         let sql = format!("SELECT name FROM pragma_table_info('{table}')");
         let mut columns = all(conn, &sql, |r| r.get::<_, String>(0));
-        // Older versions did not write this down.
-        columns.retain(|column| table != "changes" || column != "request");
+        // Older versions did not write the first down, and the second only says
+        // that somebody asked.
+        let skip = [("changes", "request"), ("wakes", "handed")];
+        columns.retain(|column| !skip.contains(&(&table, column)));
         let quoted: Vec<_> = columns.iter().map(|c| format!("quote({c})")).collect();
         let sql = format!("SELECT {} FROM {table}", quoted.join(" || ', ' || "));
         let mut found = all(conn, &sql, |r| r.get::<_, String>(0));

@@ -217,7 +217,7 @@ fn a_backup_from_the_moment_a_node_was_made_does_not_remove_its_file() {
     // What `begin` leaves before the node is there.
     let central = rusqlite::Connection::open(folder.path().join("org.db")).unwrap();
     central
-        .execute("INSERT INTO marks VALUES ('diary')", [])
+        .execute("INSERT INTO marks (node) VALUES ('diary')", [])
         .unwrap();
     drop(central);
     let org = back_up(folder.path());
