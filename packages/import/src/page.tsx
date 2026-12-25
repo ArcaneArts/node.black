@@ -84,7 +84,7 @@ function Ready({ node, it, going, strip }: { node: Entry; it: Import; going: Goi
   return (
     <NodeScreen node={node} room="reading" panel={null} strip={strip} main={<Act main do={{ label: 'Bring it in', icon: PackageOpen, not: () => cannot, does: () => void start() }} />}>
       <Headline><Mark>{it.service}</Mark> gave you {listed(it.holds)}.</Headline>
-      <Text quiet>Everything keeps the name it had there, and says that you brought it in. Nobody is told. You can take all of it back in one step.</Text>
+      <Text quiet>{it.service === 'Slack' ? 'Each message keeps its date and the name it had there, and says that you brought it in.' : 'It is made by you, and its history says so.'} Nobody is told. You can take all of it back in one step.</Text>
       {shut.length > 0 && others > 0 && (
         <Strip tone="attention" title="This file has closed conversations in it.">{others === 1 ? 'Somebody else' : `${others} other people`} can open it where it is now.</Strip>
       )}
