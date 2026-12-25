@@ -187,4 +187,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Large uploads go in one piece until the server takes parts.
+- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
+- A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
+- `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.
