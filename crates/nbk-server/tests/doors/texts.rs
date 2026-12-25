@@ -2,8 +2,9 @@
 
 use crate::client::{Client, Server};
 use crate::live::{Line, open_at};
-use nbk_core::ConnectionKind;
+use nbk_core::{ConnectionKind, Level};
 use serde_json::{Value, json};
+use std::time::Duration;
 
 const README: &str = "/v1/text?ref=/projects/README.md";
 
@@ -182,6 +183,66 @@ async fn what_somebody_may_counts_all_the_time() {
         .await
         .ok();
     assert_eq!(open.line.closed_at_last().await, 4403);
+}
+
+/// Access can end by the clock, and then nobody says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn access_that_ends_without_a_word_is_over_all_the_same() {
+    let server = Server::start().await;
+    let mut dana = join(&server, &person(&server, "dana"), "a").await;
+    let mut sam = join(&server, &person(&server, "sam"), "b").await;
+    server.core.quietly("projects", "dana", Some(Level::Read));
+    dana.types(9, 9, "late").await;
+    assert_eq!(dana.hears("access").await["can_write"], false);
+    sam.types(9, 9, "On time").await;
+    assert_eq!(dana.hears("updates").await["updates"][0]["by"], "u-sam");
+    assert_eq!(on_disk(&server).await, "# Launch\nOn time");
+
+    // And whoever may not even read any more hears nothing of what follows.
+    server.core.quietly("projects", "dana", None);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    sam.types(16, 16, ", in secret").await;
+    let end = loop {
+        match dana.line.next_or_end().await {
+            Ok(said) => assert!(!said.to_string().contains("secret"), "{said}"),
+            Err(code) => break code,
+        }
+    };
+    assert_eq!(end, 4404);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_cannot_open_a_text_does_not_get_it_saved() {
+    let server = Server::start().await;
+    let (sam, claude) = (person(&server, "sam"), server.program("claude"));
+    let mut line = open_at(&server, &sam, "/v1/text?ref=/legal/contract.md")
+        .await
+        .expect("let in");
+    line.say(json!({"client": "a"})).await;
+    let hello = line.next().await;
+    let of = hello["text"].as_str().expect("the text").len();
+    let mut sam = Editor {
+        line,
+        version: 0,
+        can_write: true,
+    };
+    sam.types(of, of, "a").await;
+    sam.hears("updates").await;
+    let at = ref_of(&server, "/legal/contract.md").await;
+    for at in ["/legal/contract.md", &at] {
+        for path in ["read", "history"] {
+            let got = claude.get(&format!("/v1/{path}?ref={at}")).await;
+            assert!(!got.status.is_success(), "{path} {at}");
+        }
+    }
+    assert!(server.core.late().is_empty(), "nothing was saved for that");
+}
+
+/// The ref of something, as somebody knows it who cannot open it any more.
+async fn ref_of(server: &Server, path: &str) -> String {
+    let sam = server.program("sam");
+    let got = sam.get(&format!("/v1/get?ref={path}")).await.ok().json();
+    got["ref"].as_str().expect("a ref").to_owned()
 }
 
 #[tokio::test]

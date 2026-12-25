@@ -20,11 +20,12 @@ use nbk_core::{
     Operation, Target, UserId, What,
 };
 use nbk_live::{File, Files, Join, Live, Pace, Save, Seat, Trouble, Who};
+use serde::Deserialize;
 use std::collections::HashMap;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, mpsc};
 use tokio::time::timeout;
@@ -36,6 +37,9 @@ const JOINING: Duration = Duration::from_secs(30);
 /// How many messages wait for a slow reader. Then they have to come again, and
 /// get what they missed in one piece.
 const WAITING: usize = 256;
+/// How long somebody may go on hearing what others type before we look again
+/// whether they still may. Access can end by the clock, and nobody says so then.
+const TRUSTED: Duration = Duration::from_millis(250);
 /// How many people are remembered for one text, to read it as one of them.
 const REMEMBERED: usize = 20;
 
@@ -230,37 +234,31 @@ impl Texts {
     }
 
     /// Saves what somebody is typing right now, before anybody else reads or
-    /// changes the file in another way.
+    /// changes the file in another way. Only for somebody who can open it: the
+    /// others must not decide when a version is made, or find out from how long
+    /// this takes that somebody is typing.
     pub(crate) async fn settle(&self, core: &dyn Core, caller: &Caller, op: &Op) {
         let about = matches!(
             op,
             Op::Read(_) | Op::Write(_) | Op::Call(_) | Op::History(_) | Op::Comment(_)
         );
-        let nobody = || {
-            let all = self.files.readers.lock();
-            all.unwrap_or_else(PoisonError::into_inner).is_empty()
-        };
-        let (Some(target), true) = (op.target(), about) else {
+        let (Some(target), true, true) = (op.target(), about, self.live.is_open(None)) else {
             return;
         };
-        if nobody() {
+        let at = match target {
+            Target::Ref(at) if !self.live.is_open(Some(at.node.as_str())) => return,
+            Target::Ref(at) => at.node.clone().into(),
+            Target::Path(_) => target.clone(),
+        };
+        // Whatever is wrong with it, the operation itself will say.
+        let Ok(entry) = nbk_core::ask(core, caller, Get { r#ref: at }).await else {
             return;
+        };
+        let node = entry.r#ref.node;
+        if self.live.is_open(Some(node.as_str())) {
+            let live = self.live.clone();
+            let _ = crate::wait(move || live.settle(node.as_str())).await;
         }
-        let node = match target {
-            Target::Ref(at) => at.node.clone(),
-            // Whatever is wrong with it, the operation itself will say.
-            Target::Path(_) => {
-                let get = Get {
-                    r#ref: target.clone(),
-                };
-                match nbk_core::ask(core, caller, get).await {
-                    Ok(entry) => entry.r#ref.node,
-                    Err(_) => return,
-                }
-            }
-        };
-        let live = self.live.clone();
-        let _ = crate::wait(move || live.settle(node.as_str())).await;
     }
 
     /// Saves everything. Nobody comes in after this.
@@ -338,6 +336,16 @@ fn may_write(entry: &Entry) -> bool {
     entry.level >= Some(Level::Write) && entry.trashed.is_none()
 }
 
+/// Whether a message is more than where a cursor is. What nobody understands
+/// counts as well.
+fn changes_something(text: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Kind {
+        r#type: String,
+    }
+    serde_json::from_str::<Kind>(text).map_or(true, |kind| kind.r#type != "at")
+}
+
 /// Somebody with a text open.
 struct Guest {
     node: NodeId,
@@ -407,23 +415,11 @@ impl Guest {
 
         let mut beat = beat();
         let mut heard = true;
+        let mut looked = Instant::now();
         loop {
             tokio::select! {
-                Some(text) = said.recv() => {
-                    send(socket, Message::Text(text.as_ref().into())).await?;
-                }
-                () = slow.notified() => return Some((1013, "too slow. Come again")),
-                message = socket.recv() => {
-                    heard = true;
-                    match message?.ok()? {
-                        Message::Text(text) if seat.ask(&text).is_err() => {
-                            return Some((NONSENSE, "nobody understands that"));
-                        }
-                        Message::Binary(_) => return Some((NONSENSE, "send text")),
-                        Message::Close(_) => return None,
-                        _ => {}
-                    }
-                }
+                // What happened to their access counts before anything else.
+                biased;
                 event = happens.recv() => match event {
                     Some(event) => {
                         if let Err(why) = self.happened(door, &seat, event).await {
@@ -435,11 +431,43 @@ impl Guest {
                         Ok(_) => (1001, "the server is ending"),
                     }),
                 },
+                () = slow.notified() => return Some((1013, "too slow. Come again")),
+                Some(text) = said.recv() => {
+                    if looked.elapsed() > TRUSTED {
+                        if let Err(why) = self.look_again(door, &seat).await {
+                            return Some(why);
+                        }
+                        looked = Instant::now();
+                    }
+                    send(socket, Message::Text(text.as_ref().into())).await?;
+                }
+                message = socket.recv() => {
+                    heard = true;
+                    match message?.ok()? {
+                        Message::Text(text) => {
+                            // Looked at each time, with nothing in between. A
+                            // change that was on its way while their access was
+                            // taken must not get in.
+                            if changes_something(&text) {
+                                if let Err(why) = self.look_again(door, &seat).await {
+                                    return Some(why);
+                                }
+                                looked = Instant::now();
+                            }
+                            if seat.ask(&text).is_err() {
+                                return Some((NONSENSE, "nobody understands that"));
+                            }
+                        }
+                        Message::Binary(_) => return Some((NONSENSE, "send text")),
+                        Message::Close(_) => return None,
+                        _ => {}
+                    }
+                }
                 _ = beat.tick() => {
                     if !std::mem::take(&mut heard) {
                         return Some((1001, "nobody seems to be there"));
                     }
-                    if let Err(why) = self.look(door).await {
+                    if let Err(why) = self.look_again(door, &seat).await {
                         return Some(why);
                     }
                     send(socket, Message::Ping(Default::default())).await?;
@@ -459,6 +487,13 @@ impl Guest {
         entry.map_err(|e| out_because(&e))
     }
 
+    /// The same, and tells the text whether they may still write.
+    async fn look_again(&self, door: &Door, seat: &Seat) -> Result<Entry, End> {
+        let entry = self.look(door).await?;
+        seat.allow(may_write(&entry));
+        Ok(entry)
+    }
+
     async fn happened(&self, door: &Door, seat: &Seat, event: Event) -> Result<(), End> {
         let behind = matches!(event, Event::Behind);
         let (rev, access) = match event {
@@ -475,8 +510,7 @@ impl Guest {
             door.texts.live.changed(self.node.as_str(), rev);
         }
         if access {
-            let entry = self.look(door).await?;
-            seat.allow(may_write(&entry));
+            let entry = self.look_again(door, seat).await?;
             // Something may have been missed. The text compares it with its own.
             if let Some(rev) = entry.rev.filter(|_| behind) {
                 door.texts.live.changed(self.node.as_str(), rev);

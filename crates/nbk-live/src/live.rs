@@ -203,6 +203,15 @@ impl Live {
         self.tell(node, false, Note::Changed(revision));
     }
 
+    /// Whether a text is open right now, or any at all.
+    pub fn is_open(&self, node: Option<&str>) -> bool {
+        let rooms = hold(&self.0.rooms);
+        match node {
+            Some(node) => rooms.open.contains_key(node),
+            None => !rooms.open.is_empty(),
+        }
+    }
+
     /// Saves a text now if somebody has it open, and waits for that. Call it
     /// before anybody else reads or writes the file, so that they see what is
     /// being typed.
