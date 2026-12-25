@@ -1,7 +1,7 @@
 // Getting in, and looking after the ways somebody gets in. These are not
 // operations, because whoever is at the door is nobody yet.
 
-import type { Connection, User } from './generated.ts';
+import type { Connection, Level, Ref, User } from './generated.ts';
 import { ask, type HttpOptions } from './http.ts';
 import { Problem } from './wire.ts';
 
@@ -13,6 +13,18 @@ export interface SignedIn {
 export interface Ways {
   password: boolean;
   passkeys: { id: string; name: string; made: number }[];
+}
+
+/** A program that sent somebody here, so that they let it in. */
+export interface Asking {
+  /** `device` is an app of ours. It signs in as them. */
+  kind: 'ai' | 'device';
+  /** What it calls itself. Anybody can write any name there. */
+  app: string;
+  /** The avatar it wants to be, by the name of its folder, and not the person. */
+  avatar: string | null;
+  /** Who gets the answer. Null for a program on this computer or phone. */
+  goes_to: string | null;
 }
 
 /** Everything fails the way a `Wire` does: with a `Problem` if the server said
@@ -63,6 +75,13 @@ export function signIn({ base = '', fetch: other }: Pick<HttpOptions, 'base' | '
     addPasskey: (name?: string) => makePasskey<{ id: string }>({ name }),
     /** Removes one. The last way in stays. */
     removePasskey: async (id: string) => void (await step('remove_passkey', { id })),
+    /** Which program wants in, by the `request` in the address of `/connect`. */
+    asking: (id: string) => step<Asking>('connect_request', { id }),
+    /** Lets it in. Go to the address in the answer then: the program waits there.
+     * An app of ours needs no limits, because it is the person. */
+    letIn: (id: string, limits: { name?: string; level?: Level; only?: readonly Ref[] | null } = {}) => step<{ go: string }>('connect_answer', { id, yes: true, ...limits }),
+    /** Does not. The program hears that too. */
+    turnAway: (id: string) => step<{ go: string }>('connect_answer', { id, yes: false }),
     /** Ends this session, on the server as well. */
     signOut: async () => void (await step('sign_out')),
   };

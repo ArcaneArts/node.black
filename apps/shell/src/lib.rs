@@ -23,9 +23,28 @@ struct App {
     /// Read while building.
     #[allow(dead_code)]
     takes: Vec<String>,
+    /// What touching and holding the icon offers. Read while building.
+    #[allow(dead_code)]
+    adds: Vec<serde_json::Value>,
     /// Reminders to the minute. Android's store allows this for calendars. Read while building.
     #[allow(dead_code)]
     exact: bool,
+}
+
+impl App {
+    /// Reads them. A mistake in there shows when somebody opens the app for the first time.
+    fn of(app: &tauri::AppHandle) -> Result<Self, String> {
+        match app.config().plugins.0.get("node-black") {
+            Some(words) => serde_json::from_value(words.clone()).map_err(|e| e.to_string()),
+            None => Ok(Self::default()),
+        }
+    }
+}
+
+/// Whether this is the app with everything in it, and not one for a single job.
+#[cfg(desktop)]
+fn is_main(app: &tauri::AppHandle) -> bool {
+    App::of(app).is_ok_and(|words| words.only.is_none())
 }
 
 /// What the page needs to know about the app it runs in.
@@ -50,10 +69,7 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
         .and_then(|db| db.query_row("select sqlite_version()", [], |row| row.get(0)))
         .map_err(|error| error.to_string())?;
     let config = app.config();
-    let words: App = match config.plugins.0.get("node-black") {
-        Some(words) => serde_json::from_value(words.clone()).map_err(|e| e.to_string())?,
-        None => App::default(),
-    };
+    let words = App::of(&app)?;
     let folder = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let about = About {
         name: config.product_name.clone().unwrap_or_default(),
