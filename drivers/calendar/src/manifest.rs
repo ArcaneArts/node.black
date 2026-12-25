@@ -327,6 +327,13 @@ fn actions() -> Vec<ActionDef> {
             text("me", "Address it was sent to"),
             text("sender", "Address it came from"),
         ]),
+        ActionDef::new("envelope", "Write it for an inbox")
+            .on("letter")
+            .now()
+            .input(vec![
+                text("address", "Address it goes out from").required(),
+                text("name", "Name it goes out from"),
+            ]),
         ActionDef::new("sent", "Mark as sent").on("letter"),
         ActionDef::new("subscribe", "Follow another calendar")
             .needs(Level::Admin)

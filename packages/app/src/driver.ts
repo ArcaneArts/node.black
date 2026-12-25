@@ -72,12 +72,23 @@ export interface AppScreen {
   open: string | undefined;
 }
 
+/** A file, with the text of the version that is open. */
+export interface FileBody {
+  node: Entry;
+  text: string;
+}
+
 export interface DriverWeb {
   /** The ID from the manifest. */
   id: string;
   /** By the ID of the kind. */
   kinds: Readonly<Record<string, KindWeb>>;
   apps?: readonly AppWeb[];
+  /** What it draws on the page of a file that is really one of its own, by
+   * ending: `{ 'ics ical ifb': () => import('./src/file.tsx') }`. The page keeps
+   * its versions and comments. People rename files, so say it kindly if the
+   * text turns out to be something else. */
+  files?: Readonly<Record<string, Lazy<FileBody>>>;
 }
 
 /** `export default driver({ id: 'calendar', … })` */

@@ -1,0 +1,233 @@
+// Uses the calendar the way a person would.
+
+import { type Check, desktop, must, phone, same, scrollFrames, touch } from '@node-black/ui/testing';
+import type { Locator, Page } from 'playwright';
+
+const WEEK = '/apps/calendar/week/2026-12-21';
+const event = (page: Page, name: string): Locator => page.locator(`.cal-event[data-uid][aria-label^="${name},"]`);
+/** What somebody who cannot see hears about each of them. */
+const heard = async (page: Page, name: string): Promise<string[]> => (await event(page, name).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))).sort();
+const middle = async (it: Locator) => {
+  const box = await it.boundingBox();
+  if (!box) throw new Error('It is not there');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
+};
+/** A place in the grid: a day of December and an hour. */
+const at = async (page: Page, day: number, hour: number) => {
+  const column = await page.locator(`.cal-column[aria-label="2026-12-${String(day).padStart(2, '0')}"]`).boundingBox();
+  if (!column) throw new Error(`The ${day}th is not in sight`);
+  return { x: column.x + column.width / 2, y: column.y + (column.height / 24) * hour };
+};
+const drag = async (page: Page, from: { x: number; y: number }, to: { x: number; y: number }) => {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+};
+const pick = (page: Page, name: string) => page.getByRole('menuitem', { name }).click();
+/** Waits until what is on screen is what it should be. */
+const until = async (page: Page, what: string, holds: () => Promise<boolean>) => {
+  for (let i = 0; i < 60; i += 1) {
+    if (await holds()) return;
+    await page.waitForTimeout(50);
+  }
+  throw new Error(what);
+};
+
+export const CALENDAR: Check[] = [
+  {
+    name: 'calendar: dragging moves an event, across days too, and undo puts it back', at: WEEK, on: desktop,
+    async run(page) {
+      const from = await middle(event(page, 'Launch call'));
+      const to = await at(page, 25, 11.25);
+      await drag(page, from, to);
+      await until(page, 'it did not move', async () => (await heard(page, 'Launch call'))[0]?.includes('Friday 25 December, 11:00 to 11:30') ?? false);
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await until(page, 'undo did not put it back', async () => (await heard(page, 'Launch call'))[0]?.includes('Thursday 24 December, 15:00 to 15:30') ?? false);
+    },
+  },
+  {
+    name: 'calendar: stretching an event, and Escape while holding it', at: WEEK, on: desktop,
+    async run(page) {
+      const { box } = await middle(event(page, 'Lunch with Dana'));
+      const edge = { x: box.x + box.width / 2, y: box.y + box.height - 3 };
+      await drag(page, edge, { x: edge.x, y: (await at(page, 24, 14.5)).y });
+      await until(page, 'it did not stretch', async () => (await heard(page, 'Lunch with Dana'))[0]?.includes('12:30 to 14:30') ?? false);
+      const held = await middle(event(page, 'Lunch with Dana'));
+      await page.mouse.move(held.x, held.y);
+      await page.mouse.down();
+      await page.mouse.move(held.x - 200, held.y + 60, { steps: 5 });
+      await page.keyboard.press('Escape');
+      await page.mouse.up();
+      must((await heard(page, 'Lunch with Dana'))[0]?.includes('Thursday 24 December, 12:30 to 14:30') ?? false, 'Escape let it go somewhere else');
+    },
+  },
+  {
+    name: 'calendar: a series asks how much of it moves', at: WEEK, on: desktop,
+    async run(page) {
+      const one = await middle(event(page, 'Standup').nth(3));
+      const to = { x: one.x, y: one.y + (await at(page, 24, 10)).y - (await at(page, 24, 9)).y };
+      await drag(page, one, to);
+      await pick(page, 'This and later');
+      await until(page, 'not the right ones moved', async () => {
+        const at = (await heard(page, 'Standup')).map((text) => text.split(', ').slice(1, 3).join(' '));
+        const early = ['Monday 21', 'Tuesday 22', 'Wednesday 23'].every((day) => at.includes(`${day} December 9:15 to 9:30`));
+        return early && ['Thursday 24', 'Friday 25'].every((day) => at.includes(`${day} December 10:15 to 10:30`));
+      });
+      await drag(page, await middle(event(page, 'Standup').first()), await at(page, 21, 16));
+      await page.keyboard.press('Escape');
+      same((await heard(page, 'Standup')).filter((text) => text.includes('Monday'))[0]?.includes('9:15'), true, 'choosing nothing');
+    },
+  },
+  {
+    name: 'calendar: a drag over nothing makes an event right there', at: WEEK, on: desktop,
+    async run(page) {
+      await drag(page, await at(page, 25, 11.05), await at(page, 25, 12.95));
+      await page.getByRole('textbox', { name: 'Title' }).fill('Write the speech');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await until(page, 'it is not there', async () => (await heard(page, 'Write the speech')).join().includes('Friday 25 December, 11:00 to 13:00'));
+      same((await heard(page, 'Write the speech')).length, 1, 'how often it is there');
+    },
+  },
+  {
+    name: 'calendar: the keyboard moves, opens and removes', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Alt+ArrowDown');
+      await until(page, 'Alt and down did nothing', async () => (await heard(page, 'Launch call'))[0]?.includes('15:15 to 15:45') ?? false);
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Alt+Shift+ArrowDown');
+      await until(page, 'it did not get longer', async () => (await heard(page, 'Launch call'))[0]?.includes('15:15 to 16:00') ?? false);
+      await event(page, 'Launch call').focus();
+      await page.keyboard.press('Enter');
+      await page.getByRole('heading', { name: 'Launch call' }).waitFor();
+      await page.getByRole('button', { name: 'Remove' }).click();
+      await until(page, 'it is still there', async () => (await heard(page, 'Launch call')).length === 0);
+    },
+  },
+  {
+    name: 'calendar: a sentence says what was understood', at: WEEK, on: desktop,
+    async run(page) {
+      await page.keyboard.press('q');
+      await page.getByRole('textbox', { name: 'What, when and where' }).fill('Lunch with Lee friday 12:30 at the pier');
+      await page.getByText('Fri 25 Dec 2026, 12:30 to 13:30 · The pier').waitFor();
+      same(await page.locator('.cal-quick mark').allInnerTexts(), ['friday', '12:30', 'at the pier'], 'marked words');
+      await page.keyboard.press('Enter');
+      await until(page, 'it was not added', async () => (await heard(page, 'Lunch with Lee')).length === 1);
+    },
+  },
+  {
+    name: 'calendar: the week goes on without an end, and the address follows', at: WEEK, on: desktop,
+    async run(page) {
+      const grid = page.locator('.cal-hours');
+      const day = (await grid.evaluate((el) => (el.clientWidth - 52) / 7));
+      await grid.evaluate((el, by) => el.scrollBy({ left: by }), day * 3 + 9);
+      await page.waitForURL('**/week/2026-12-24');
+      await page.keyboard.press('ArrowRight');
+      await page.waitForURL('**/week/2026-12-31');
+      await event(page, 'We open').waitFor({ state: 'detached' });
+      await page.keyboard.press('t');
+      await page.waitForURL('**/week/2026-12-21');
+    },
+  },
+  {
+    name: 'calendar: a month moves things by days and keeps their time', at: '/apps/calendar/month/2026-12-01', on: desktop,
+    async run(page) {
+      const from = await middle(event(page, 'Try it on the water'));
+      const { box } = await middle(page.locator('.cal-cell').first());
+      await drag(page, { x: from.box.x + 30, y: from.y }, { x: from.box.x + 30 + box.width * 2, y: from.y });
+      await until(page, 'it did not move', async () => (await heard(page, 'Try it on the water'))[0]?.includes('Wednesday 30 December, 9:00 to 12:00') ?? false);
+    },
+  },
+  {
+    name: 'calendar: a link to one event opens it on its day, and a series at its next time', at: `/apps/calendar?open=${encodeURIComponent('node:launch#event/open')}`, on: desktop,
+    async run(page) {
+      await page.getByRole('heading', { name: 'We open' }).waitFor();
+      await page.waitForURL(/week\/2027-01-11/);
+      // What a notice about a series points at.
+      await page.goto(new URL(`/apps/calendar?open=${encodeURIComponent('node:home#event/swim')}`, page.url()).href);
+      await page.getByRole('heading', { name: 'Swim' }).waitFor();
+      await page.getByText('Tue 29 Dec 2026, 7:00 to 7:45').waitFor();
+      await page.goto(new URL(`/apps/calendar?open=${encodeURIComponent('node:launch#event/nothing')}`, page.url()).href);
+      await page.getByText('That event is not there any more').waitFor();
+    },
+  },
+  {
+    name: 'calendar: the first one is made right here', at: '/apps/calendar?events=none', on: desktop,
+    async run(page) {
+      await page.getByText('No calendars yet').waitFor();
+      await page.getByRole('button', { name: 'New calendar' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('training');
+      await page.getByRole('button', { name: 'Make it' }).click();
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'training', exact: true }).waitFor();
+      await page.locator('.cal-column').first().waitFor();
+    },
+  },
+  {
+    name: 'calendar: inviting somebody, and taking them off again', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').click();
+      await page.getByRole('button', { name: 'Invite' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('combobox', { name: 'Others, by mail' }).fill('mika@example.org');
+      await page.keyboard.press('Enter');
+      await dialog.getByRole('button', { name: 'Invite', exact: true }).click();
+      const line = page.getByRole('list', { name: 'Guests' }).getByRole('listitem');
+      await line.getByText('mika@example.org').waitFor();
+      // They have no account, so it goes out from an inbox.
+      await page.getByText('1 invitation has not gone out yet.').waitFor();
+      await page.locator('.nb-strip').getByRole('button', { name: 'Send' }).click();
+      await dialog.getByText('Invitation: Launch call').waitFor();
+      await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+      await page.getByText('The invitation is on its way').waitFor();
+      await page.getByText('has not gone out yet').waitFor({ state: 'detached' });
+      await line.first().click({ button: 'right' });
+      await pick(page, 'Take off the list');
+      await line.getByText('mika@example.org').waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'calendar: hiding a calendar hides what is in it', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Check the engines').waitFor();
+      await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'boats', exact: true }).click();
+      await event(page, 'Check the engines').waitFor({ state: 'detached' });
+      await event(page, 'Launch call').waitFor();
+    },
+  },
+  {
+    name: 'calendar: a finger scrolls, and holds to move', at: '/apps/calendar/three/2026-12-23', on: phone,
+    async run(page) {
+      await event(page, 'Launch call').scrollIntoViewIfNeeded();
+      const from = await middle(event(page, 'Launch call'));
+      const far = (await at(page, 24, 1)).y - (await at(page, 24, 0)).y;
+      const before = await page.locator('.cal-hours').evaluate((el) => el.scrollTop);
+      await touch(page, from.x, from.y, { first: 420, dy: far, hold: 60 });
+      await until(page, 'it did not move', async () => (await heard(page, 'Launch call'))[0]?.includes('16:00 to 16:30') ?? false);
+      same(await page.locator('.cal-hours').evaluate((el) => el.scrollTop), before, 'the page moved with it');
+    },
+  },
+  {
+    name: 'calendar: on a phone, a day with its list, and the week above it', at: '/apps/calendar/day/2026-12-24', on: phone,
+    async run(page) {
+      await page.getByText('Lunch with Dana').waitFor();
+      await page.getByRole('button', { name: 'Saturday 26 December' }).tap();
+      await page.getByText('Night train').waitFor();
+      await page.getByRole('button', { name: 'Show the month' }).tap();
+      await page.getByRole('button', { name: 'Show one week' }).waitFor();
+    },
+  },
+  {
+    name: 'calendar: a year with 20,000 events draws only what is in sight', at: `${WEEK}?events=20000`, on: desktop, alone: true,
+    async run(page) {
+      await page.locator('.cal-event[aria-label^="Meeting"]').first().waitFor({ timeout: 30_000 });
+      const drawn = await page.locator('.cal-event').count();
+      must(drawn < 900, `${drawn} events are drawn, and only a week is in sight`);
+      const grid = await page.locator('.cal-hours').boundingBox();
+      if (grid) await page.mouse.move(grid.x + 300, grid.y + 300);
+      const { typical, slow } = await scrollFrames(page);
+      return `${drawn} drawn, ${typical} ms between frames, ${slow} ms for the slowest 1%`;
+    },
+  },
+];

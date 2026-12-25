@@ -118,6 +118,8 @@ fn party() -> Vec<(&'static str, Value)> {
     ]
 }
 
+const FAIR: &str = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Fair\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
 #[tokio::test]
 async fn keeps_the_contract() {
     // The file of an invitation is what a calendar takes in later. Where it is
@@ -165,6 +167,8 @@ async fn keeps_the_contract() {
             ("busy", week.clone()),
             ("find_time", with_more(week, json!({ "minutes": 30 }))),
             ("remove", Value::Null),
+            ("save_file", json!({ "name": "x", "text": FAIR })),
+            ("remove_file", json!({ "name": "x" })),
             (
                 "add",
                 json!({ "title": "Fair", "start": "2026-12-24", "end": "2026-12-26" }),
@@ -806,6 +810,27 @@ async fn an_invitation_there_and_back() {
         .map(|e| e["status"].as_str())
         .collect();
     assert_eq!(status, [Some("cancelled"), None]);
+}
+
+#[tokio::test]
+async fn everybody_has_colors_of_their_own() {
+    let rig = calendar().await;
+    let day = json!({ "from": "2026-12-24", "to": "2026-12-25" });
+    let mine = json!({ "color": "pink", "hidden": true });
+    rig.act_as("lee", Level::Read, "look_like", None, mine)
+        .await
+        .unwrap();
+    let look = async |user| {
+        rig.act_as(user, Level::Read, "look", None, day.clone())
+            .await
+            .unwrap()
+    };
+    let (lee, sam) = (look("lee").await, look("sam").await);
+    assert_eq!(
+        (lee["color"].as_str(), lee["hidden"].as_bool()),
+        (Some("pink"), Some(true))
+    );
+    assert!(sam["color"].is_null() && sam["hidden"].is_null() && sam["follows"].is_null());
 }
 
 #[tokio::test]

@@ -67,6 +67,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The block of a new event says "New event" until it is saved.
+- The week starts on Monday for everybody.
+- Things from other drivers show at most 500 for the days in sight.
+- Calendars in the list cannot be put in another order or in groups.
+- The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.

@@ -36,7 +36,7 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | Sync | What this device keeps, what is still moving, conflicts |
 | A repository | Files, branches, a pull request, unfinished work on another computer |
 | A document | The editor on a Markdown file and an RTF file, with different toolbars |
-| Calendar | A draft only, to check that an app and the tree feel like one product |
+| Calendar | An app that feels like one product with the tree. It is built, see [CALENDAR.md](CALENDAR.md#the-screens). |
 | The tray | What is moving, what is stuck, what needs a decision, pause |
 | Removing a person | Who gets their things, or decide later. Impersonating, with a bar that never lets you forget it. |
 

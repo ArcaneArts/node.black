@@ -1,0 +1,27 @@
+import { driver } from '@node-black/app';
+import { CalendarDays } from 'lucide-react';
+
+export default driver({
+  id: 'calendar',
+  kinds: {
+    calendar: {
+      icon: CalendarDays,
+      look: () => import('./src/look.tsx'),
+      adds: { label: 'Calendar', name: 'new calendar' },
+      now: ({ stats }) => {
+        const waiting = stats.find((one) => one.id === 'waiting')?.count ?? 0;
+        return waiting > 0 ? { tone: 'attention', text: `${waiting} to send` } : undefined;
+      },
+    },
+  },
+  // A file stays a file. Its page shows what is in it.
+  files: { 'ics ical ifb': () => import('./src/file.tsx') },
+  apps: [{
+    id: 'calendar',
+    name: 'Calendar',
+    icon: CalendarDays,
+    // Also what other drivers have with a date, such as rows of a table.
+    finds: { shape: 'events' },
+    screen: () => import('./src/app.tsx'),
+  }],
+});
