@@ -4,6 +4,7 @@ use super::{Hand, Yard, mix, prose, rare, word};
 use crate::{Error, Result};
 use jiff::Timestamp;
 use jiff::fmt::rfc2822;
+use jiff::tz::TimeZone;
 use nbk_core::Time;
 use nbk_driver::{Value, json};
 use std::io::Write as _;
@@ -20,6 +21,11 @@ const EVENTS: usize = 1_000;
 const BOATS: usize = 500;
 /// How many files there are in the repository.
 const SOURCES: usize = 5_000;
+
+const STATUS: [&str; 3] = ["To do", "Doing", "Done"];
+const PRIORITY: [&str; 4] = ["Urgent", "High", "Normal", "Low"];
+const PLACES: [&str; 4] = ["Workshop", "Office", "Harbor", "Away"];
+const TAGS: [&str; 5] = ["wood", "metal", "paint", "paper", "outside"];
 
 const MINUTE: Time = 60_000;
 const DAY: Time = 24 * 60 * MINUTE;
@@ -57,14 +63,12 @@ pub(super) async fn rows(yard: &Yard, count: usize) -> Result<String> {
     let tasks = json!({ "template": "tasks" });
     let table = dana.make_with(&yard.top, "many rows", "table", tasks);
     let table = table.await?;
-    let places = json!(["Workshop", "Office", "Harbor", "Away"]);
-    let tags = json!(["wood", "metal", "paint", "paper", "outside"]);
     for new in [
         json!({ "name": "Boat", "type": "relation", "to": boats }),
         json!({ "name": "Hours", "type": "number" }),
         json!({ "name": "Rate", "type": "money", "currency": "EUR" }),
-        json!({ "name": "Place", "type": "one_of", "options": places }),
-        json!({ "name": "Tags", "type": "several_of", "options": tags }),
+        json!({ "name": "Place", "type": "one_of", "options": PLACES }),
+        json!({ "name": "Tags", "type": "several_of", "options": TAGS }),
         json!({ "name": "Paid", "type": "checkbox" }),
         json!({ "name": "Customer", "type": "text" }),
         json!({ "name": "Email", "type": "email" }),
@@ -87,15 +91,15 @@ pub(super) async fn rows(yard: &Yard, count: usize) -> Result<String> {
     let one = |n: usize| {
         json!({
             "title": format!("{} {} {n}", word(n, 22), rare(n, 23)),
-            "status": ["To do", "Doing", "Done"][n % 3],
-            "priority": ["Urgent", "High", "Normal", "Low"][n / 3 % 4],
+            "status": (STATUS[n % 3]),
+            "priority": (PRIORITY[n / 3 % 4]),
             "due": day(mix(n, 24)),
             "who": if n.is_multiple_of(5) { json!([]) } else { json!([who[n % 3]]) },
             "boat": [boat(n)],
             "hours": n % 40,
             "rate": 20 + n % 60,
-            "place": ["Workshop", "Office", "Harbor", "Away"][mix(n, 25) % 4],
-            "tags": ["wood", "metal", "paint", "paper", "outside"][n % 4..n % 4 + 2],
+            "place": (PLACES[mix(n, 25) % 4]),
+            "tags": (TAGS[n % 4..n % 4 + 2]),
             "paid": n % 2 == 0,
             "customer": format!("{} {}", rare(n, 26), rare(n, 27)),
             "email": format!("{}@example.com", rare(n, 26)),
@@ -197,7 +201,7 @@ pub(super) async fn events(yard: &Yard, count: usize) -> Result<String> {
 /// A letter. Three make a conversation, and it is seldom the same who writes.
 fn letter(n: usize, count: usize, start: Time) -> Result<String> {
     let at = moment(start - (count - n) as i64 * 8 * MINUTE)?;
-    let sent = rfc2822::to_string(&at.to_zoned(jiff::tz::TimeZone::UTC)).map_err(wrong)?;
+    let sent = rfc2822::to_string(&at.to_zoned_datetime(TimeZone::UTC)).map_err(wrong)?;
     let (first, turn) = (n - n % 3, n % 3);
     let who = mix(first, 40) % 3_000 + turn;
     let mut head = format!(

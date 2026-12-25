@@ -20,6 +20,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
             Arc::new(nbk_calendar::Calendars::default()),
             Arc::new(nbk_table::Tables),
             Arc::new(nbk_repository::Repositories::default()),
+            Arc::new(nbk_mail::Mail::new(nbk_mail::Reader::Here)),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -402,28 +403,71 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_one_has_as_much_as_was_asked_for() {
     // Each is a little more than one step of it.
-    let large = ["nodes=230", "files=300", "rows=10050", "messages=1100"];
+    let large = [
+        "nodes=230",
+        "files=60",
+        "rows=60",
+        "messages=1100",
+        "events=1050",
+        "mail=7",
+        "commits=40",
+        "people=2",
+    ];
     let large = large.map(|part| part.parse().unwrap());
     let stage = Stage::with(Size::Tiny, &large).await;
     let dana = stage.enter("dana").await;
-    let count = async |at: &str| {
+    let list = async |who: &Caller, at: &str| {
         let list = json!({ "ref": at, "limit": 1000 });
-        stage.all(&dana, "list", list).await.len()
+        stage.all(who, "list", list).await
     };
-    assert_eq!(count("/large/one folder").await, 300);
-    assert_eq!(count("/large/many folders/shelf 000").await, 3);
-    assert_eq!(count("/large/many folders/shelf 000/box 00002").await, 30);
+    assert_eq!(list(&dana, "/large/one folder").await.len(), 60);
+    let mut folders = vec!["/large/many folders".to_owned()];
+    let mut nodes = 0;
+    while let Some(folder) = folders.pop() {
+        for one in list(&dana, &folder).await {
+            nodes += 1;
+            if one["kind"] == "folder" {
+                folders.push(one["ref"].as_str().unwrap().to_owned());
+            }
+        }
+    }
+    assert_eq!(nodes, 230);
     let records = async |at: &str, kind: &str| {
         let query = json!({ "kind": kind, "limit": 0 });
         let tally = json!({ "ref": at, "query": query });
         stage.ok(&dana, "tally", tally).await[0]["count"].clone()
     };
-    assert_eq!(records("/large/many rows", "row").await, 10_050);
+    assert_eq!(records("/large/many rows", "row").await, 60);
     assert_eq!(records("/large/a long talk", "message").await, 1_100);
-    // They were written by three people, and the last one is from just now.
+    assert_eq!(records("/large/many events", "event").await, 1_050);
+    assert_eq!(records("/large/much mail", "message").await, 7);
+    // Three letters make a conversation.
+    assert_eq!(records("/large/much mail", "thread").await, 3);
+
+    // What is worked out has values, and leads to the other table and back.
+    let look = |at: &str| json!({ "ref": at, "action": "look", "input": { "limit": 1 } });
+    let row = stage.ok(&dana, "call", look("/large/many rows")).await;
+    let row = &row["reply"]["rows"][0]["values"];
+    assert!(row["cost"].is_number() && row["boats"] == 1, "{row}");
+    let boat = stage.ok(&dana, "call", look("/large/boats")).await;
+    let boat = &boat["reply"]["rows"][0]["values"];
+    assert!(boat["how_many"].is_number(), "{boat}");
+    let commits = json!({ "from": ["main"], "limit": 100 });
+    let commits = json!({ "ref": "/large/much code", "action": "commits", "input": commits });
+    let commits = stage.ok(&dana, "call", commits).await["reply"]["commits"].clone();
+    assert_eq!(commits.as_array().map(Vec::len), Some(40), "{commits}");
+
+    // The last message is from just now.
     let last = json!({ "kind": "message", "limit": 1, "sort": [{ "field": "n", "down": true }] });
     let last = json!({ "ref": "/large/a long talk", "query": last });
     let last = stage.ok(&dana, "query", last).await["items"][0]["fields"].clone();
     assert_eq!(last["n"], 1_100);
     assert!(stage.clock.now() - last["at"].as_i64().unwrap() < 3_600_000);
+
+    // Vera has only what she was given, and that is not the folder around it.
+    let vera = stage.enter("vera").await;
+    let given = stage.all(&vera, "shared", json!({ "limit": 1000 })).await;
+    let named = |name: &str| given.iter().any(|one| one["name"] == name);
+    assert!(named("one folder") && named("much mail") && !named("large"));
+    assert!(given.len() > 50, "{}", given.len());
 }

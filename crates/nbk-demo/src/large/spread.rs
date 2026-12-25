@@ -8,7 +8,7 @@ use nbk_driver::json;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Folders at the top, one for each part of a large company.
-const AREAS: usize = 24;
+const AREAS: usize = 20;
 const DEEPEST: usize = 9;
 /// How many different texts there are. Two million blobs of their own would
 /// say nothing more about the tree, and nobody could carry them around.
