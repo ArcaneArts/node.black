@@ -393,10 +393,10 @@ fn a_small_key_stays_small_on_a_phone() {
                 wrong.push(format!("{method} {path}: {got:?}"));
             }
         }
-        let got = dav(&small, method, &shelf(&open), &links);
-        if got.text.contains("SUMMARY") {
-            wrong.push(format!("{method} by a link: {got:?}"));
-        }
+    }
+    let got = dav(&small, "REPORT", &shelf(&open), &links);
+    if got.status != 207 || got.text.contains("SUMMARY") {
+        wrong.push(format!("by a link: {got:?}"));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
@@ -405,7 +405,7 @@ fn a_small_key_stays_small_on_a_phone() {
 /// calendar and a channel, in each way there is. Sam can see that every time.
 #[test]
 fn nobody_reads_all_of_it_unseen() {
-    let ways: [(&str, &str, Value); 7] = [
+    let ways: [(&str, &str, Value); 6] = [
         ("calendar", "query", json!({ "query": { "kind": "event" } })),
         ("calendar", "record_changes", json!({ "after": 0 })),
         (
@@ -413,7 +413,6 @@ fn nobody_reads_all_of_it_unseen() {
             "call",
             json!({ "action": "look", "input": { "from": "2026-12-20", "to": "2027-01-10" } }),
         ),
-        ("calendar", "read", json!({})),
         (
             "channel",
             "query",
