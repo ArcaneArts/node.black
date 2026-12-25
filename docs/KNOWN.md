@@ -166,3 +166,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+
+## Sync
+
+- A folder you may not open shows the name it had when the folder around it was last looked at.
+- Fields that are worked out, such as formulas, show what they were when the record was last fetched.
+- Which records an action will change is not known without a connection, so it only shows once it was sent.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Large uploads go in one piece until the server takes parts.

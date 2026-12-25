@@ -2289,6 +2289,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-sync"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "nbk-table"
 version = "0.0.0"
 dependencies = [
