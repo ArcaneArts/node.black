@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- It begins in the menu bar, and joins the Dock when it opens its window. Otherwise it would
+       stand in the Dock each time it starts with the computer. -->
+  <key>LSUIElement</key>
+  <true/>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>
