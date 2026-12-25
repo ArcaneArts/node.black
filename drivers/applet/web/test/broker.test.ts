@@ -52,7 +52,7 @@ function stage({ pressed = true, places = PLACES, note }: { pressed?: boolean; p
     return told.findLast((one) => one.id === id);
   };
   const look = (place: unknown, what: unknown, input?: unknown) => ask({ t: 'look', place, what, input });
-  const act = (place: unknown, name: unknown, input?: unknown, on?: unknown) => ask({ t: 'act', place, action: name, input, on });
+  const act = (place: unknown, name: unknown, input?: unknown, on?: unknown) => ask({ t: 'act', place, action: name, input, on, pressed: true });
   /** What reached the server, apart from asking what a place is. */
   const reached = () => sent.filter((one) => one.op !== 'describe' && one.input.query?.kind !== 'field');
   return { broker, now, sent, told, ask, look, act, reached };
@@ -154,6 +154,12 @@ test('nothing changes until somebody presses something', async () => {
   for (let i = 0; i < 50; i += 1) await act('boats', 'add', { title: 'x' });
   assert.equal(reached().length - before, 20, 'one press is not fifty changes');
   assert.ok((await look('boats', 'rows'))?.ok, 'looking needs none');
+});
+
+test('a press on the page around the app is no press in it', async () => {
+  const { ask, reached } = stage({ pressed: true });
+  for (const pressed of [false, undefined, 'true', 1, null]) assert.match((await ask({ t: 'act', place: 'boats', action: 'add', input: { title: 'x' }, pressed }))?.error ?? '', /right after somebody pressed/, String(pressed));
+  assert.equal(reached().length, 0);
 });
 
 test('an app cannot keep the server busy', async () => {

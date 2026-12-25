@@ -26,6 +26,21 @@ export type FromFrame = Exclude<FromWorker, { t: 'tree' } | { t: 'pressed' } | {
 
 type Open = Extract<ToFrame, { t: 'open' }>;
 
+/** For how long somebody has just pressed something. Browsers say the same. */
+const PRESSED = 5000;
+let pressedAt = -Infinity;
+/** What an app may say in a second. One that draws at every key says ten or so. */
+const MOST_HEARD = 1000;
+for (const name of ['pointerdown', 'pointerup', 'click', 'keydown']) addEventListener(name, (e) => { if (e.isTrusted) pressedAt = performance.now(); }, true);
+
+// A dialog of an app takes the keys when it opens. Whoever is typing on the page
+// around it would go on typing in the app, and that would count as a press in it.
+// So nothing in here takes them, until somebody comes in here by themselves.
+const { focus } = HTMLElement.prototype;
+HTMLElement.prototype.focus = function here(options) {
+  if (document.hasFocus()) focus.call(this, options);
+};
+
 /** The worker's own text. The app begins on the line after the first. */
 function sourceOf(code: string): string {
   const before = `${__KIT__}\nkit.run(function ($h, ${NAMES.join(', ')}) { 'use strict';\n`;
@@ -54,7 +69,16 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
       waits.forEach((done) => done(undefined));
       waits.clear();
     };
+    let [second, heard] = [0, 0];
     worker.onmessage = ({ data }: MessageEvent<FromWorker>) => {
+      const now = Math.floor(performance.now() / 1000);
+      if (now !== second) [second, heard] = [now, 0];
+      heard += 1;
+      if (heard > MOST_HEARD) {
+        // The page around us would only be busy saying no, and stand still.
+        worker.terminate();
+        return broke('It says too much at once, so it was stopped.');
+      }
       switch (data.t) {
         case 'tree': setTree(data.tree); break;
         case 'pressed': {
@@ -66,7 +90,9 @@ function App({ open, theme, port }: { open: Open; theme: Theme; port: MessagePor
         }
         case 'say': say(String(data.text).slice(0, 300)); break;
         case 'broke': broke(String(data.why).slice(0, 1000)); break;
-        case 'look': case 'forget': case 'act': port.postMessage(data); break;
+        case 'look': case 'forget': port.postMessage(data); break;
+        // Whether somebody pressed something is for us to say, and not for the app.
+        case 'act': port.postMessage({ ...data, pressed: performance.now() - pressedAt < PRESSED }); break;
         default:
       }
     };

@@ -12,7 +12,9 @@ export interface BrokerOptions {
   client: Client;
   /** What the person agreed to, by the names the app has for it. */
   places: ReadonlyMap<string, Place>;
-  /** Whether the person has just pressed something in the app. */
+  /** Whether the person has just pressed something, as far as the page can tell. That
+   * can be something on the page itself. The frame says whether it was in there, and
+   * both have to say yes: somebody may have taken over the frame. */
   pressed: () => boolean;
   tell: (id: number, answer: { ok?: unknown; error?: string }) => void;
   /** Something was changed. */
@@ -129,10 +131,10 @@ export class Broker {
     look();
   }
 
-  async #act(id: number, { place: name, action, input, on }: Record<string, unknown>): Promise<void> {
+  async #act(id: number, { place: name, action, input, on, pressed }: Record<string, unknown>): Promise<void> {
     const place = this.#place(name);
     const now = (this.#it.now ?? Date.now)();
-    if (this.#it.pressed()) {
+    if (pressed === true && this.#it.pressed()) {
       // One press is one, however often it is looked at while it counts.
       if (now - this.#pressedAt > PRESS) this.#changes = 0;
       this.#pressedAt = now;

@@ -214,6 +214,15 @@ export default function App() {
     await page.waitForTimeout(600);
     check((await rows('/shared/Boats')).includes('pressed'), 'a press in the app did nothing');
   });
+  await step('an app that never stops asking does not stop the page', page, async () => {
+    await sam('write', { ref, text: app(BOATS, "useEffect(() => { for (let i = 0; i < 3_000_000; i += 1) act('boats', 'add', { title: 'x' }).catch(() => {}); }, []);") });
+    await page.waitForTimeout(1500);
+    const start = Date.now();
+    await page.getByRole('button', { name: 'Show how it is written' }).click();
+    await page.getByText('3_000_000').first().waitFor();
+    check(Date.now() - start < 5000, `the page took ${Date.now() - start} ms to answer a press`);
+    await page.getByRole('button', { name: 'Show the app' }).click();
+  });
   await step('a place that is not on the list stays closed', page, async () => {
     answers.length = 0;
     await sam('write', { ref, text: app(BOATS, "const a = useRows('prices'); const b = useRecords('/users/dana/Diary', 'row'); useEffect(() => setNote([a, b].map((one) => one.error ? 'refused' : one.loading ? 'waits' : 'WORKED').join(' ')), [a, b]);") });

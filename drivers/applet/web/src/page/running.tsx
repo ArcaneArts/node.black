@@ -34,7 +34,8 @@ export function Running({ node, app, places, me, users }: { node: Entry; app: Ap
     const broker = new Broker({
       client, places: now.current.places,
       // Whoever pressed something in the frame has just used it, and the frame has
-      // the focus. A press on this page, such as "Allow this", does not count.
+      // the focus. Right after a press on this page, such as "Allow this", that is no
+      // proof, so the frame has to say so as well.
       pressed: () => navigator.userActivation?.isActive === true && document.activeElement === box,
       tell: (id, answer) => line.postMessage({ t: 'answer', id, answer } satisfies ToFrame),
       onChanged: (place, undo) => say(`${now.current.node.name.replace(/\.applet$/i, '')} changed something in ${client.entry(place.ref)?.name ?? 'a place'}`, undo),
