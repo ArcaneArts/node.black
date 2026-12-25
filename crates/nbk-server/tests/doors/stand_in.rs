@@ -225,11 +225,8 @@ impl State {
     }
 
     fn user(&self, text: &str) -> Result<User> {
-        // By the name the core compares, as the real tree does, so two spellings
-        // of one handle are one account.
-        let key = name_key(text);
         let mut all = self.users.values();
-        let found = all.find(|user| name_key(&user.handle) == key || user.id.as_str() == text);
+        let found = all.find(|user| user.handle == text || user.id.as_str() == text);
         found.cloned().ok_or_else(|| Error::not_found(text))
     }
 
@@ -414,6 +411,9 @@ impl State {
                     level: self.level(caller, &id("top")),
                     users: id("users").into(),
                     unseen: 0,
+                    // What the door heard, to see that it passes it on.
+                    zone: caller.zone.clone().unwrap_or_else(|| "UTC".into()),
+                    zone_chosen: false,
                 })
             }
             Op::Connections(_) => {
@@ -499,13 +499,6 @@ impl StandIn {
             state: Arc::new(Mutex::new(state)),
             bells: broadcast::Sender::new(16),
         }
-    }
-
-    /// Somebody else, who never came.
-    pub fn person(&self, handle: &str, name: &str) {
-        let mut state = self.state();
-        let user = state.add_user(name, name, false);
-        state.users.get_mut(&user).expect("just made").handle = handle.into();
     }
 
     /// A key for a user, without signing in.
@@ -722,6 +715,7 @@ impl Accounts for StandIn {
             user,
             connection,
             really: None,
+            zone: None,
         };
         if let Some(other) = act_as {
             let ai = found.it.kind == ConnectionKind::Ai;
