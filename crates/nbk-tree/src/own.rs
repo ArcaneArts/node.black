@@ -11,6 +11,7 @@ use nbk_driver::{Answer, Ask, Outcome, Query, Stream, SyncWay, Undo};
 use nbk_store::{Base, By, Save, Secret, To};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::pin::Pin;
+use std::sync::OnceLock;
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 use tokio::io::{AsyncRead, ReadBuf};
@@ -30,12 +31,10 @@ pub(crate) type Typed = (String, Hidden);
 
 /// What it takes to answer one request.
 struct Asked {
-    tree: Tree,
     driver: std::sync::Arc<dyn nbk_driver::Driver>,
     cx: nbk_driver::Cx,
     ask: Ask,
-    /// Who asked and where, if something may have changed afterwards.
-    settle: Option<(NodeId, Caller)>,
+    settle: Settle,
 }
 
 impl Tree {
@@ -46,18 +45,11 @@ impl Tree {
             .wait(move |inner, _| inner.may_ask(tree, caller, &node, ask))
             .await?;
         let Asked {
-            tree,
             driver,
             cx,
             ask,
             settle,
         } = asked;
-        let settle = settle.map(|(node, caller)| Settle {
-            tree,
-            node,
-            caller,
-            started: false,
-        });
         // On its own, so that a panic is an error of this request, and so that it
         // comes to an end if whoever asked goes away. It may take as long as they
         // have a connection.
@@ -81,29 +73,23 @@ impl Tree {
 
 /// Settles a node after a request, once, and however the request ends. A driver
 /// that fails, or whose answer nobody reads, may have changed something all the
-/// same.
-struct Settle {
-    tree: Tree,
-    node: NodeId,
-    caller: Caller,
-    started: bool,
-}
+/// same. It has who asked and where, if they may change something.
+struct Settle(Option<(Tree, NodeId, Me)>);
 
 impl Settle {
     /// Settles now, on a thread that may wait.
     fn start(&mut self) -> Option<tokio::task::JoinHandle<()>> {
-        if std::mem::replace(&mut self.started, true) {
-            return None;
-        }
-        let (tree, node) = (self.tree.0.clone(), self.node.clone());
-        let caller = self.caller.clone();
+        let (tree, node, me) = self.0.take()?;
         let settle = move || {
+            let tree = &tree.0;
             // They pushed while they could. What came of it is theirs, even if
-            // they were turned off a moment later.
-            let me = tree.me(&caller).ok();
-            if let Err(e) = tree.settle(&node, me.as_ref()) {
-                (tree.trouble)(&format!("node {node} could not be settled: {e}"));
-            }
+            // they were turned off since.
+            let me = Me {
+                now: (tree.clock)(),
+                hidden: OnceLock::new(),
+                ..me
+            };
+            tree.mention(&node, tree.settle(&node, Some(&me)));
         };
         // Without a runtime the program is ending, and it settles at the start.
         let runtime = tokio::runtime::Handle::try_current().ok()?;
@@ -121,8 +107,7 @@ impl Drop for Settle {
 /// once the records are in line, so that whoever pushed something finds it there.
 struct Settling {
     from: Stream,
-    /// Until it was done.
-    settle: Option<Settle>,
+    settle: Settle,
     /// While it is being done.
     settled: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
 }
@@ -137,11 +122,10 @@ impl AsyncRead for Settling {
         if this.settled.is_none() {
             let (room, before) = (into.remaining(), into.filled().len());
             ready!(Pin::new(&mut this.from).poll_read(cx, into))?;
-            let over = room > 0 && into.filled().len() == before;
-            let Some(mut settle) = this.settle.take_if(|_| over) else {
+            if room == 0 || into.filled().len() > before {
                 return Poll::Ready(Ok(()));
-            };
-            let settling = settle.start();
+            }
+            let settling = this.settle.start();
             this.settled = Some(Box::pin(async move {
                 if let Some(settling) = settling {
                     let _ = tokio::time::timeout(LAST_WORD, settling).await;
@@ -193,11 +177,10 @@ impl Inner {
             by: me.by(None),
         });
         Ok(Asked {
-            tree,
             driver: known.driver.clone(),
             cx: self.cx(&me, &at)?,
             ask,
-            settle: (needs >= Level::Write).then(|| (at.place.id.clone(), caller)),
+            settle: Settle((needs >= Level::Write).then(|| (tree, at.place.id.clone(), me))),
         })
     }
 
@@ -300,11 +283,7 @@ impl Inner {
             for later in LATER {
                 tokio::time::sleep(later).await;
                 let (tree, node) = (tree.clone(), node.clone());
-                let settle = move || {
-                    if let Err(e) = tree.settle(&node, None) {
-                        (tree.trouble)(&format!("node {node} could not be settled: {e}"));
-                    }
-                };
+                let settle = move || tree.mention(&node, tree.settle(&node, None));
                 let _ = tokio::task::spawn_blocking(settle).await;
             }
         });
@@ -312,8 +291,15 @@ impl Inner {
 
     /// Settles where another error matters more.
     pub fn settle_quietly(&self, node: &NodeId, me: Option<&Me>) {
-        if let Err(e) = self.settle_now(node, me) {
-            (self.trouble)(&format!("node {node} could not be settled: {e}"));
+        self.mention(node, self.settle_now(node, me));
+    }
+
+    /// Tells whoever runs the server that settling went wrong, as nobody else is
+    /// there to hear it. A node that is gone needs no settling.
+    fn mention(&self, node: &NodeId, settled: Result<()>) {
+        match settled {
+            Ok(()) | Err(Error::NotFound { .. }) => {}
+            Err(e) => (self.trouble)(&format!("node {node} could not be settled: {e}")),
         }
     }
 
@@ -350,11 +336,12 @@ impl Inner {
             };
             after = Some((last.kind.clone(), last.id.clone()));
             for entry in &page {
-                // One that cannot be settled must not keep the others waiting.
-                let settled = stored::id(&entry.id).and_then(|id| self.settle(&id, None));
-                if let Err(e) = settled {
-                    (self.trouble)(&format!("node {} could not be settled: {e}", entry.id));
+                if *self.runs.stop.borrow() {
+                    return Ok(());
                 }
+                // One that cannot be settled must not keep the others waiting.
+                let id = stored::id(&entry.id)?;
+                self.mention(&id, self.settle(&id, None));
             }
         }
     }

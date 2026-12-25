@@ -79,7 +79,7 @@ impl Driver for Boxes {
                 std::fs::write(path, input("text")).map_err(wrong)?;
                 std::fs::remove_file(busy).map_err(wrong)?;
                 if input("text") == "halfway" {
-                    return Err(nbk_driver::Error::refused("on purpose"));
+                    return Err(nbk_driver::Error::bad_input("text", "on purpose"));
                 }
                 let new = file(input("name"), input("text"));
                 Ok(Outcome::default().say("put", &new).put(new))
@@ -174,7 +174,7 @@ impl Driver for Boxes {
             }
             "BREAK" => {
                 std::fs::write(path, "in pieces").map_err(wrong)?;
-                return Err(nbk_driver::Error::refused("on purpose"));
+                return Err(nbk_driver::Error::bad_input("text", "on purpose"));
             }
             _ => match std::fs::read(path) {
                 Ok(bytes) => Body::of(bytes),
@@ -340,7 +340,7 @@ async fn a_protocol_of_its_own_has_the_same_access() {
     until(&stage, &["README: hello", "a: by Sam", "b: left early"]).await;
     // Or something goes wrong in the middle.
     let broken = ask(&stage, &sam, "BREAK", "b", "").await;
-    assert_eq!(broken, Err(Error::refused("on purpose")));
+    assert_eq!(broken, Err(Error::bad_input("text", "on purpose")));
     until(&stage, &["README: hello", "a: by Sam", "b: in pieces"]).await;
 
     let off = json!({ "user": "sam", "on": false });
@@ -371,7 +371,11 @@ async fn a_closed_node_and_none_at_all_get_the_same_answer() {
             };
             let answer = stage.tree.answer(&lee, &at.parse().unwrap(), ask).await;
             let needs = Level::Read;
-            assert_eq!(answer.err(), Some(Error::NoAccess { needs }), "{at} {method}");
+            assert_eq!(
+                answer.err(),
+                Some(Error::NoAccess { needs }),
+                "{at} {method}"
+            );
         }
     }
 }
@@ -405,7 +409,7 @@ async fn a_folder_is_settled_after_an_action_that_failed() {
     let stage = Stage::new().await;
     stage.make("/", "box", "box").await;
     let failed = stage.run(&stage.dana, "call", put("a", "halfway")).await;
-    assert_eq!(failed, Err(Error::refused("on purpose")));
+    assert_eq!(failed, Err(Error::bad_input("text", "on purpose")));
     assert_eq!(titles(&stage).await, ["README: hello", "a: halfway"]);
     assert_eq!(stage.trouble.lock().unwrap().as_slice(), [""; 0]);
 }

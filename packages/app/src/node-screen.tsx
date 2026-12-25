@@ -21,10 +21,13 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
   const { moment } = useWords();
-  return (said) => said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
-    const value = said.values[name];
-    return said.holds[name] === 'time' && typeof value === 'number' ? moment(value) : value === undefined || value === null ? name : String(value);
-  });
+  return (said) => {
+    const words = said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
+      const value = said.values[name];
+      return said.holds[name] === 'time' && typeof value === 'number' ? moment(value) : value === undefined || value === null ? name : String(value);
+    });
+    return said.who ? `${said.who.user?.name ?? 'Somebody'} ${words}` : words;
+  };
 }
 
 /** What happened to a node lately, and everything in it. */

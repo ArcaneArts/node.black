@@ -41,7 +41,7 @@ pub(crate) struct Runs {
     /// Runners that failed, and when to try again.
     failed: Mutex<HashMap<Whose, Failed>>,
     /// Ends every run when the program ends.
-    stop: watch::Sender<bool>,
+    pub stop: watch::Sender<bool>,
 }
 
 #[derive(Clone, Copy)]

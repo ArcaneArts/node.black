@@ -1,6 +1,6 @@
 //! Looking at nodes, making them, and moving them around.
 
-use crate::acting::{From, weight};
+use crate::acting::{From, Working, weight};
 use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
@@ -312,8 +312,11 @@ impl Inner {
         work: &Work,
     ) -> Result<Made> {
         self.has_room(&folder.place, 1)?;
+        let id = ids::node()?;
+        // From before it is there, so that nobody finds its folder half full.
+        let _turn = self.turn_for(&stored::id(&id)?, self.patience);
         let made = self.storage.create(Create {
-            id: ids::node()?,
+            id,
             parent: Some(folder.place.id.to_string()),
             name: name.to_owned(),
             kind: known.stored.clone(),
@@ -337,7 +340,8 @@ impl Inner {
             request: None,
             ..by.clone()
         };
-        let filled = self.change(me, &quiet, &id, None, work, |now, eyes, cx| {
+        let making = Working::Making;
+        let filled = self.change_by(me, &quiet, &id, None, making, work, |now, eyes, cx| {
             let create = known.driver.create(cx, input.clone());
             let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
             let kind = self.kind_of(&now.place, &now.entry)?;

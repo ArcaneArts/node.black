@@ -39,12 +39,15 @@ pub(crate) enum From {
     Folder,
 }
 
-/// Whether whatever is worked out is expected to change something.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// What somebody is doing with a node that has a folder of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Working {
-    /// It is.
+    /// Making it. Whoever does has the turn already, and if it goes wrong there
+    /// will be no node.
+    Making,
+    /// Changing it, so it takes a turn.
     Changing,
-    /// It only looks, as far as anybody knows before.
+    /// Most likely only looking. Nobody waits for that.
     Looking,
 }
 
@@ -120,7 +123,7 @@ impl Inner {
         clippy::too_many_arguments,
         reason = "each is another thing to work with"
     )]
-    fn change_by(
+    pub fn change_by(
         &self,
         me: &Me,
         by: &By,
@@ -164,7 +167,8 @@ impl Inner {
             let eyes = self.eyes(me, &at)?;
             let cx = self.cx_with(me, &at, eyes.clone());
             let vetted = work_out(&at, &eyes, &cx);
-            if own && turn.is_none() && vetted.as_ref().is_ok_and(changes_something) {
+            let looking = working == Working::Looking && turn.is_none();
+            if own && looking && vetted.as_ref().is_ok_and(changes_something) {
                 // It did more than look, such as a review by somebody who may
                 // only read. Whoever works on the folder must not find the
                 // records changed under them.
@@ -191,7 +195,7 @@ impl Inner {
             // comes of this.
             let in_folder = own && eyes.was_at_folder();
             let trouble = |e: Error| {
-                if in_folder {
+                if in_folder && working != Working::Making {
                     self.after_trouble(me, node, &e);
                 }
                 e
@@ -521,8 +525,12 @@ impl Inner {
             if let Some(by) = &line.by
                 && from == From::Folder
             {
-                let missing = |_| Error::broken(format!("{by} is not the ID of a user"));
-                self.person(by).map_err(missing)?;
+                // Whoever it was may have left since. That must not keep the
+                // folder from being settled.
+                if !by.is_empty() && by.parse::<NodeId>().is_err() {
+                    let why = format!("{by} is not the ID of a user");
+                    return Err(Error::broken(why));
+                }
             } else if line.by.is_some() {
                 let why = "only something that was found out later can be by somebody else";
                 return Err(Error::broken(why));

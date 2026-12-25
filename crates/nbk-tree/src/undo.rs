@@ -463,6 +463,7 @@ impl Inner {
         match saved {
             Ok(saved) => Ok(Some(Ok(saved.change))),
             Err(Error::Conflict { .. }) if late => Ok(None),
+            Err(Error::NoAccess { .. }) => Ok(Some(Err(Skip::NoAccess))),
             Err(
                 Error::Conflict { .. }
                 | Error::BadInput { .. }
