@@ -340,7 +340,9 @@ impl Engine for Real {
     fn chosen(&self) -> Result<Vec<Chosen>, Error> {
         let all = self.0.device.chosen()?;
         // A single file that is always synced is kept by the engine, and opened in the app.
-        let folders = all.into_iter().filter(|one| one.holds_nodes);
+        let folders = all
+            .into_iter()
+            .filter(|one| one.holds_nodes || one.kind == nbk_checkout::KIND);
         let chosen = |one: Entry| Chosen {
             path: path_of(&one),
             node: one.r#ref.node,

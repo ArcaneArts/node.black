@@ -523,12 +523,14 @@ mod tests {
 
     #[tokio::test]
     async fn ours_are_told_from_others() {
-        let new = answers(|_| {
-            (
-                "200 OK",
-                r#"{"node_black":{"speaks":1},"name":"Tidewater"}"#,
-            )
+        // One that speaks as this app does, whatever that is by now.
+        let ours_now = json!({
+            "node_black": { "speaks": nbk_core::SPEAKS, "since": nbk_core::SINCE },
+            "name": "Tidewater",
         });
+        static NOW: OnceLock<String> = OnceLock::new();
+        NOW.get_or_init(|| ours_now.to_string());
+        let new = answers(|_| ("200 OK", NOW.get().map_or("", String::as_str)));
         let ours = |name: Option<&str>, fits| There::Ours {
             name: name.map(str::to_owned),
             fits,
@@ -547,7 +549,7 @@ mod tests {
                 r#"{"error":"not_found","what":"/auth/about"}"#,
             ),
         });
-        assert_eq!(old.about().await, ours(None, Equal));
+        assert_eq!(old.about().await, ours(None, nbk_core::fits(1, 1)));
         for body in ["<h1>It works!</h1>", "{}"] {
             let page: fn(&str) -> _ = match body {
                 "{}" => |_| ("200 OK", "{}"),

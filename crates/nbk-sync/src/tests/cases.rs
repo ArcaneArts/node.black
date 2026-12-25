@@ -1108,6 +1108,7 @@ struct Odd {
     grows: AtomicBool,
     broken: AtomicBool,
     opened: AtomicU64,
+    shared: AtomicU64,
 }
 
 impl Odd {
@@ -1155,6 +1156,11 @@ impl Disk for Odd {
         }
         self.may(to)?;
         ThisDisk.copy(from, to)
+    }
+    fn share(&self, from: &Path, to: &Path) -> io::Result<()> {
+        ThisDisk.share(from, to)?;
+        self.shared.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         ThisDisk.rename(from, to)
@@ -1281,6 +1287,30 @@ fn a_file_that_changes_while_it_is_read_is_not_sent() {
     odd.settle();
     assert_eq!(odd.case.there(), odd.case.here());
     assert_eq!(odd.case.there().len(), 1);
+}
+
+/// A film of 3 GB takes 3 GB, and not 6. Where a disk can share the bytes of two files,
+/// there is a copy that nobody can change. Elsewhere there is none of something large.
+#[test]
+fn a_large_file_does_not_take_its_room_twice() {
+    let odd = OddCase::new();
+    let film = "a film ".repeat(300_000);
+    odd.case.write("film.txt", &film);
+    odd.case.write("small.txt", "small");
+    odd.settle();
+    assert_eq!(odd.case.there(), odd.case.here());
+    let hash = crate::cache::hash_of(film.as_bytes());
+    let has_copy = odd.device.it.cache.has(&hash);
+    let shared = odd.disk.shared.load(Ordering::SeqCst);
+    assert_eq!(has_copy, shared > 0, "a copy that was not shared");
+    if cfg!(target_vendor = "apple") && std::env::var("NBK_PLAIN").is_err() {
+        assert!(shared > 0, "this disk can do it");
+    }
+    // It is whole, whatever happens to the one it was made from.
+    odd.case.write("film.txt", "cut");
+    odd.settle();
+    odd.case
+        .both_are(&[("film.txt", Some("cut")), ("small.txt", Some("small"))]);
 }
 
 /// The disk stops answering. That deletes nothing.

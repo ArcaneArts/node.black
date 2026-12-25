@@ -11,6 +11,7 @@ mod desk;
 mod driven;
 #[cfg(target_os = "macos")]
 mod finder;
+pub(crate) mod git;
 mod notices;
 mod tray;
 

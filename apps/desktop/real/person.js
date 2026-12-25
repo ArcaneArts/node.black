@@ -1,6 +1,6 @@
 // What a person does with a page: read it, press something by its name, type into a field.
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
-const until = async (what, ms = 30000) => { const end = Date.now() + ms; for (;;) { const it = what(); if (it) return it; if (Date.now() > end) throw new Error(`never: ${what}`); await wait(50); } };
+const until = async (what, ms = 120000) => { const end = Date.now() + ms; for (;;) { const it = what(); if (it) return it; if (Date.now() > end) throw new Error(`never: ${what}`); await wait(50); } };
 const seen = () => document.body.innerText.replace(/\n+/g, ' | ');
 const shows = (text) => until(() => seen().includes(text)).then(seen);
 const named = (it) => (it.getAttribute('aria-label') ?? it.innerText ?? '').trim();

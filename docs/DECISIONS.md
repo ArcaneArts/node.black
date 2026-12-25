@@ -303,6 +303,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
 | A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A164 | A checkout follows the server by itself only where nothing can get lost: the branch somebody is on moves forward if it is behind, has no commit of its own, and no file is changed. Everything else waits for them. |
+| A165 | What was not pushed goes to the unfinished work of its owner about a minute later, up to 200 MB, without a question. It is only for them, and what Git ignores stays on the computer. |
+| A166 | A checkout only leaves a computer if the server has everything in it. One file that Git ignores, one stash, or one commit that somebody threw away keeps all of it there. |
+| A167 | Deleting a checkout by hand is only about that computer. The repository stays, and the checkout comes back when somebody asks for it in the tray. |
+| A168 | Whoever signs out has not cut off their computer, although the server ends the key in the same way. The app stops its engine first and tells the server last. |
 
 ## Open questions
 

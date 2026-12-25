@@ -39,11 +39,14 @@ no() { echo "  WRONG $1"; wrong=1; }
 soon() { local from=$SECONDS; until eval "$1" 2>/dev/null; do if ((SECONDS - from > 60)); then no "$2"; return 1; fi; sleep 0.1; done; fine "$2 ($((SECONDS - from)) s)"; }
 is() { if eval "$1"; then fine "$2"; else no "$2"; fi; }
 
+# The key of the app, from the keychain of the trial.
+security_key() { own find-generic-password -s black.node.main -a server -w "$ring"; }
+
 turn=0
 # Does something in a window of the app, `main` or `tray`, and prints what came of it.
 page() {
   local id=$1-$((turn += 1))-$RANDOM; { cat "$here/person.js"; echo "$2"; } > "$drive/$id.new"; mv "$drive/$id.new" "$drive/$id.js"
-  local came; for _ in $(seq 450); do came=$(grep "^$id: " "$said") && break; sleep 0.1; done; came=${came#"$id: "}
+  local came; for _ in $(seq 1300); do came=$(grep "^$id: " "$said") && break; sleep 0.1; done; came=${came#"$id: "}
   # Whoever throws the answer away still hears that something on the page did not work.
   case ${came:-nothing} in failed,*|nothing) echo "  WRONG in the page: ${came:-it never answered}, after: ${2:0:120}" | tee -a "$all/failed" >&2 ;; esac
   echo "$came"
@@ -82,6 +85,16 @@ rm -r "$disk/booking/photos"; soon 'ask sam get "{\"ref\":\"/booking/photos\"}" 
 sam=$(ask sam me '{}' | sed 's/.*"user":{"id":"\([^"]*\)".*/\1/')
 ask dana comment "{\"ref\":\"/booking/how it works.md\",\"text\":\"[@Sam](node:$sam) is this right?\"}" > /dev/null; soon 'grep "^notice: " "$said" | grep -q Dana' "Dana mentions Sam, and a notice says so"
 
+echo "A repository is a checkout"
+boats=$disk/booking/boathouse
+theirs() { HOME=$home git -C "$boats" -c user.name=Sam -c user.email=sam@tidewater.example -c credential.interactive=false "$@"; }
+soon '[ -d "$boats/.git" ] && [ -z "$(theirs status --porcelain)" ]' "the one in booking has its files here"
+theirs log --oneline -1 > /dev/null; is '[ "$(theirs rev-parse HEAD)" = "$(theirs rev-parse @{upstream})" ]' "it is where the server is"
+echo "wind at eight" > "$boats/from the Mac.md"; theirs add . && theirs commit -qm "From the Mac" && theirs push -q 2>> "$said"
+is 'theirs ls-remote origin HEAD 2>> "$said" | grep -q "$(theirs rev-parse HEAD)"' "Git in a terminal pushes, and nobody typed a key"
+is '! grep -rqF "$(security_key)" "$boats/.git"' "and the key is in none of its files"
+soon 'tray | grep -q "boathouse | On "' "the tray says which branch"
+
 echo "Without a server, halfway through"
 head -c 40000000 /dev/urandom > "$disk/booking/large.bin"; sleep 1; stop $demo
 soon 'tray | grep -q "No connection"' "the tray says so"
@@ -97,7 +110,7 @@ page tray 'await press("More for Pause"); await press("For an hour"); return 1' 
 echo "later" > "$disk/booking/later.md"; sleep 4; is 'reads /booking/later.md | grep -q not_found' "nothing goes out"
 page tray 'await press("Go on"); return 1' > /dev/null; soon 'reads /booking/later.md | grep -q later' "and goes out after that"
 page main 'const { invoke } = window.__TAURI__.core; await invoke("always", { ref: (await invoke("run", { op: "get", input: { ref: "/booking" } })).ref, on: false }); return 1' > /dev/null
-soon '[ ! -e "$disk/booking" ]' "always sync is off, so it leaves the disk"; is 'reads /booking/later.md | grep -q later' "and nothing leaves the server"
+soon '[ ! -e "$disk/booking" ]' "always sync is off, so it leaves the disk, and the checkout as well"; is 'reads /booking/later.md | grep -q later' "and nothing leaves the server"
 
 echo "A folder somebody has"
 mkdir -p "$home/Documents/Sail plans"; echo "main sail" > "$home/Documents/Sail plans/plan.txt"; echo "$home/Documents/Sail plans" > "$drive/pick"

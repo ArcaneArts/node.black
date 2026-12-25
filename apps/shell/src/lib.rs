@@ -99,6 +99,10 @@ fn about(app: tauri::AppHandle) -> Result<About, String> {
 ///
 /// If the app cannot start at all, for example because the system has no web view.
 pub fn run(context: tauri::Context) {
+    #[cfg(desktop)]
+    if desktop::git::asked(&context.config().identifier) {
+        return;
+    }
     // An iPhone may start us only to work. Then there is never a window, and Tauri never begins.
     #[cfg(target_os = "ios")]
     {

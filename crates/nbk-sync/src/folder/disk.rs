@@ -25,6 +25,12 @@ pub trait Disk: Send + Sync {
     /// Copies a file to one that is not there yet, without using more room if the
     /// disk can do that.
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()>;
+    /// The same, and only if the two share their bytes until one of them changes, so
+    /// that it takes no time and no room. [`Unsupported`](io::ErrorKind::Unsupported) if
+    /// this disk cannot do that, or the two are on different ones.
+    fn share(&self, _from: &Path, _to: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
     /// Gives something another name. An error if there is something with that name
     /// already.
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
@@ -215,6 +221,17 @@ impl Disk for ThisDisk {
     fn copy(&self, from: &Path, to: &Path) -> io::Result<()> {
         // On a Mac this only notes that the two are the same until one changes.
         fs::copy(from, to).map(|_| ())
+    }
+
+    #[cfg(target_vendor = "apple")]
+    fn share(&self, from: &Path, to: &Path) -> io::Result<()> {
+        use rustix::fs::{CWD, CloneFlags, fclonefileat};
+        match fclonefileat(File::open(from)?, CWD, to, CloneFlags::empty()) {
+            Err(e) if cannot(e) || e == rustix::io::Errno::XDEV => {
+                Err(io::ErrorKind::Unsupported.into())
+            }
+            done => Ok(done?),
+        }
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {

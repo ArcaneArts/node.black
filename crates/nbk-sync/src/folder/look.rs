@@ -109,13 +109,18 @@ impl Inner {
         };
         let about = |e: std::io::Error| Error::io(path, &e);
         // A copy that shares its bytes with the original costs nothing.
-        let shares = crate::cache::copies_are_free();
-        let aside = shares || seen.bytes <= 1024 * 1024;
         let (mut from, at_first) = disk.open(path).map_err(about)?;
         if !at_first.untouched(seen) {
             return Err(busy());
         }
-        let done = if aside {
+        // Reading it is what takes long, and nobody can change it meanwhile.
+        let shared = match crate::cache::copies_are_free() {
+            true => self.cache.put_made(|to| disk.share(path, to))?,
+            false => None,
+        };
+        let done = if let Some((hash, bytes)) = shared {
+            (hash, bytes, true)
+        } else if seen.bytes <= 1024 * 1024 {
             let (hash, bytes) = self.cache.put(&mut from)?;
             (hash, bytes, true)
         } else {

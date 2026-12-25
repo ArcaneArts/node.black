@@ -103,6 +103,14 @@ pub(crate) fn from_disk(folder: &Path, key: Option<String>) -> Option<Server> {
     })
 }
 
+/// The server of the app with this identifier, who is signed in, and their key. Its things are in
+/// `folder`.
+#[cfg(desktop)]
+pub(crate) fn who_is_here(folder: &Path, app: &str) -> Option<(Url, String, String)> {
+    let place: Place = serde_json::from_slice(&fs::read(folder.join(PLACE)).ok()?).ok()?;
+    Some((place.address, place.user?, keys::key_of(app)?))
+}
+
 /// Picks up where the app was.
 pub(crate) fn begin(app: &AppHandle) {
     let read = || serde_json::from_slice(&fs::read(file(app).ok()?).ok()?).ok();

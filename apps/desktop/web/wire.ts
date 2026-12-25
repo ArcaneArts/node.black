@@ -37,6 +37,8 @@ export interface Folder {
   /** Made by this app. Otherwise somebody had it before. */
   made: boolean;
   says: string | null;
+  /** A repository that somebody took off this disk, although the folder around it is here. */
+  gone: boolean;
 }
 export interface Tray {
   glance: 'signed_out' | 'paused' | 'stuck' | 'offline' | 'moving' | 'in_step';

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// How often there is a step if nothing says that something happened.
-const OFTEN: Duration = Duration::from_secs(60);
+pub(crate) const OFTEN: Duration = Duration::from_secs(60);
 
 /// How many can be at it at once, so that somebody's files do not wait for a large
 /// clone.

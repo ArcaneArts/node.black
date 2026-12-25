@@ -188,6 +188,8 @@ pub struct FolderRow {
     pub made: bool,
     /// How it is doing, if there is something to say.
     pub says: Option<String>,
+    /// Whether somebody took a repository off this disk, although the folder around it is here.
+    pub gone: bool,
 }
 
 impl Tray {
@@ -329,7 +331,14 @@ fn folder_row(one: &Folder, home: Option<&Path>) -> FolderRow {
         FolderState::Asks { .. } => Some("Waits for you".into()),
         FolderState::Lost => Some("No access any more".into()),
         FolderState::Leaving => Some(format!("Leaves {}", say::HERE)),
+        FolderState::PutAway { kept: 0 } if one.inside.is_some() => {
+            Some(format!("Not on {}", say::HERE))
+        }
         FolderState::PutAway { kept } => Some(format!("{} stayed", say::count(*kept, "file"))),
+    };
+    let says = match &one.own {
+        Some(own) if one.state == FolderState::Fine => say::checkout(own),
+        _ => says,
     };
     FolderRow {
         id: one.id,
@@ -339,6 +348,7 @@ fn folder_row(one: &Folder, home: Option<&Path>) -> FolderRow {
         node: one.node.clone(),
         made: one.made,
         says,
+        gone: one.inside.is_some() && matches!(one.state, FolderState::PutAway { .. }),
     }
 }
 
@@ -415,6 +425,7 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
         button("Show the files", Does::Show { path })
     };
     let (why, does) = match &folder.state {
+        FolderState::Fine if folder.own.is_some() => return of_checkout(folder),
         FolderState::New | FolderState::Fine | FolderState::Leaving => return of_files(folder),
         // It is about to be forgotten.
         FolderState::PutAway { kept: 0 } => return vec![],
@@ -467,6 +478,16 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
             },
             vec![let_go(), files()],
         ),
+        FolderState::PutAway { .. } if folder.own.is_some() => (
+            format!(
+                "It is not synced any more. It stayed in {place}, because something in it was \
+                 never pushed."
+            ),
+            vec![
+                files(),
+                button("Leave it there", Does::LetGo { folder: id }),
+            ],
+        ),
         FolderState::PutAway { kept } => (
             format!(
                 "It is not synced any more. {} stayed in {place}, because the server does not have {}.",
@@ -492,6 +513,24 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
         ),
         does,
     }]
+}
+
+/// A repository says what is wrong by itself. Work that was not pushed is no problem.
+fn of_checkout(folder: &Folder) -> Vec<Need> {
+    let trouble = folder.own.as_ref().and_then(|own| own.trouble.as_deref());
+    let path = folder.path.clone();
+    let need = trouble.map(|trouble| Need {
+        id: format!("folder {}", folder.id),
+        name: folder.name.clone(),
+        why: say::sentence(trouble),
+        asks: true,
+        tells: true,
+        does: vec![
+            button("Show the files", Does::Show { path }),
+            button("Try again", Does::Again),
+        ],
+    });
+    need.into_iter().collect()
 }
 
 /// One line for each kind of problem. A hundred files with the same one are one line.

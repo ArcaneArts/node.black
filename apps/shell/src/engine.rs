@@ -81,6 +81,8 @@ pub(crate) fn open(
         notes: Some(folder.clone()),
     };
     let remote = Arc::new(Remote::new(server.address.clone(), key.clone(), how));
+    #[cfg(desktop)]
+    let device_name = name.clone();
     let settings = Settings {
         name,
         ..Settings::default()
@@ -94,6 +96,15 @@ pub(crate) fn open(
             done => break done.map_err(|e| e.to_string())?,
         }
     };
+    // A repository is a checkout, and Git's business.
+    #[cfg(desktop)]
+    device.look_after(Arc::new(nbk_checkout::Checkouts::new(nbk_checkout::How {
+        address: server.address.clone(),
+        user: user.to_owned(),
+        key: key.clone(),
+        device: device_name,
+        helper: crate::desktop::git::helper(all),
+    })));
     *lock(&OPEN) = Some(Open {
         folder,
         key,

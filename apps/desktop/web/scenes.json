@@ -80,7 +80,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -89,7 +90,18 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": "2 files left"
+        "says": "2 files left",
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "Coming, 42%",
+        "gone": false
       }
     ]
   },
@@ -130,7 +142,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -139,7 +152,28 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": null
+        "says": null,
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "1 commit, 3 changed files not pushed",
+        "gone": false
+      },
+      {
+        "id": 11,
+        "name": "tide tables",
+        "place": "~/node.black/api/tide tables",
+        "path": "/Users/sam/node.black/api/tide tables",
+        "node": "tide-tables",
+        "made": true,
+        "says": "Not on this Mac",
+        "gone": true
       }
     ]
   },
@@ -202,7 +236,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -211,7 +246,18 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": "2 files left"
+        "says": "2 files left",
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "Coming, 42%",
+        "gone": false
       }
     ]
   },
@@ -264,7 +310,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -273,7 +320,8 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": null
+        "says": null,
+        "gone": false
       }
     ]
   },
@@ -314,7 +362,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -323,7 +372,28 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": null
+        "says": null,
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "1 commit, 3 changed files not pushed",
+        "gone": false
+      },
+      {
+        "id": 11,
+        "name": "tide tables",
+        "place": "~/node.black/api/tide tables",
+        "path": "/Users/sam/node.black/api/tide tables",
+        "node": "tide-tables",
+        "made": true,
+        "says": "Not on this Mac",
+        "gone": true
       }
     ]
   },
@@ -459,7 +529,8 @@
         "path": "/Users/sam/node.black/api",
         "node": "api",
         "made": true,
-        "says": null
+        "says": null,
+        "gone": false
       },
       {
         "id": 13,
@@ -468,7 +539,8 @@
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
         "made": false,
-        "says": "Waits for you"
+        "says": "Waits for you",
+        "gone": false
       }
     ]
   }

@@ -923,12 +923,20 @@ Copying a `.git` folder between computers can corrupt it, and Git's own document
 - **"Always sync"** makes a normal checkout in an ordinary folder. Every Git tool and editor works.
 - **History** arrives by itself. New branches and commits are fetched in the background with Git's own transfer.
 - **Shared branches** change only when you push. Nothing half finished reaches other people.
-- **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there.
+- **Unfinished work** follows you. Edits you have not committed, and commits you have not pushed, are saved privately to the server as you go. Your other computer shows "3 changed files on the laptop, 10 minutes ago" with a button to continue there. *The saving is there. The button is not.*
 - **Ignored files stay put.** Build output and files such as `.env` never leave the computer.
 
-**Where a checkout is.** In a folder that is kept in step, a repository is a checkout in its place and under its name. If either changes, on the server or by hand on the disk, the other side follows. The device decides that, and when there is something to do: when the repository is different, when the connection is back, and about once a minute. It never looks into a checkout and removes nothing in it. That is Git's part.
+**Where a checkout is.** In a folder that is kept in step, a repository is a checkout in its place and under its name. If either changes, on the server or by hand on the disk, the other side follows. The device decides that, and when there is something to do: when the repository is different, when the connection is back, and about once a minute. It never looks into a checkout and removes nothing in it. That is Git's part, in [`nbk-checkout`](../crates/nbk-checkout/src/lib.rs), which runs the Git that is on the computer.
 
-Deleting a checkout is only about this computer. The repository stays for everybody, and the checkout stays away until somebody wants it here again. When a checkout has to go, because its folder is put away, access is taken or the device is cut off, only what the server has for certain goes.
+**What happens in one by itself:**
+
+| | When | And never |
+| --- | --- | --- |
+| The branch you are on moves to where the server has it | It is behind, has no commit of its own, no file is changed, and nothing is going on, such as a merge | When any of that is not so. Then you bring the two together, as always. |
+| What you did not push goes to the server, for you alone | There is a commit or a file that the server does not have | Your index, your branches and your files stay as they are. Of more than 200 MB, nothing is sent. |
+| Your own `git push` finds the key | You are in a checkout that this app made | The key is in no file. Git asks the app for it, and the app takes it from the keychain. |
+
+Deleting a checkout is only about this computer. The repository stays for everybody, and the checkout stays away until somebody wants it here again. When a checkout has to go, because its folder is put away, access is taken or the device is cut off, it only goes if the server has everything in it. One file that Git ignores, something that was put aside, or a commit that somebody threw away and may want back is enough to keep all of it.
 
 Unfinished work goes only between your own computers. That follows Git's rule that a working copy is not safe to share between people who do not fully trust each other.
 

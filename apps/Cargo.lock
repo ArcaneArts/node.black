@@ -2990,6 +2990,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-checkout"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "nbk-core",
+ "nbk-sync",
+ "rustix",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "nbk-code"
 version = "0.0.0"
 dependencies = [
@@ -3016,6 +3028,7 @@ dependencies = [
 name = "nbk-desktop"
 version = "0.0.0"
 dependencies = [
+ "nbk-checkout",
  "nbk-core",
  "nbk-driver",
  "nbk-files",
@@ -3183,6 +3196,7 @@ dependencies = [
  "jiff 0.2.46",
  "jni 0.21.1",
  "keyring",
+ "nbk-checkout",
  "nbk-core",
  "nbk-desktop",
  "nbk-remote",

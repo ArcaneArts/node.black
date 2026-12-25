@@ -19,6 +19,7 @@ nbk-shell-build = { path = "shell/build" }
 tauri-plugin-nbk-phone = { path = "shell/phone" }
 futures-util = { version = "0.3.33", default-features = false, features = ["sink"] }
 keyring = "4.2.0"
+nbk-checkout = { path = "../crates/nbk-checkout" }
 nbk-core = { path = "../crates/nbk-core" }
 nbk-remote = { path = "../crates/nbk-remote" }
 nbk-sync = { path = "../crates/nbk-sync" }

@@ -4,6 +4,7 @@
 use crate::engine::*;
 use crate::places::Chosen;
 use nbk_core::{Error, Level, NodeId, NoticeSettings};
+use serde_json::json;
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -67,6 +68,20 @@ fn folder(name: &str, path: &str, made: bool) -> Folder {
         state: FolderState::Fine,
         left: 0,
         problems: vec![],
+        own: None,
+        inside: None,
+    }
+}
+
+/// A repository in the first folder.
+fn checkout(name: &str, about: serde_json::Value) -> Folder {
+    Folder {
+        inside: Some(3),
+        own: Some(nbk_sync::OwnState {
+            about,
+            ..Default::default()
+        }),
+        ..folder(name, &format!("/Users/sam/node.black/api/{name}"), true)
     }
 }
 
@@ -95,7 +110,16 @@ fn scene(which: Scene) -> Status {
         ..Status::default()
     };
     match which {
-        Scene::InStep => {}
+        Scene::InStep => {
+            now.folders.push(checkout(
+                "boathouse",
+                json!({ "branch": "main", "commits": 1, "files": 3, "stashes": 0 }),
+            ));
+            now.folders.push(Folder {
+                state: FolderState::PutAway { kept: 0 },
+                ..checkout("tide tables", json!({}))
+            });
+        }
         Scene::Moving => {
             let moving = |number, name: &str, up, bytes, done| Moving {
                 id: number,
@@ -112,6 +136,8 @@ fn scene(which: Scene) -> Status {
                 moving(3, "tide tables 2027.pdf", false, 21_000_000, 17_500_000),
             ];
             now.folders[1].left = 2;
+            now.folders
+                .push(checkout("boathouse", json!({ "coming": 42 })));
         }
         Scene::Stuck => {
             now.folders[0].problems = ["notes: draft.md", "notes: final.md"]

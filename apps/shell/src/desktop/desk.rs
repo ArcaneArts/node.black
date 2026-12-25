@@ -250,7 +250,13 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
             // Not longer than this, because the clock on the wall goes on while a computer sleeps.
             (_, Some(_)) => Duration::from_secs(20),
             // The engine says that a folder is another one, and not that its last file is there.
-            _ if status.folders.iter().any(|one| one.left > 0) => Duration::from_secs(3),
+            _ if status
+                .folders
+                .iter()
+                .any(|one| one.own.is_none() && one.left > 0) =>
+            {
+                Duration::from_secs(3)
+            }
             _ => Duration::from_secs(600),
         };
         // With very many files, looking takes a moment. Then it is done less often, so that most of

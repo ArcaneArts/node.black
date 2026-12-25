@@ -61,6 +61,11 @@ pub struct Folder {
     pub left: usize,
     /// What cannot be kept in step in it, and why.
     pub problems: Vec<Problem>,
+    /// How it stands, if something else looks after it, such as Git.
+    pub own: Option<own::OwnState>,
+    /// The number of the folder that it came here with. Nobody chose it by itself then,
+    /// and it goes with that one.
+    pub inside: Option<i64>,
 }
 
 /// How a folder is doing.
@@ -731,7 +736,7 @@ impl Inner {
             one.rest = match one.own {
                 None => began + took * 4 + Duration::from_millis(300),
                 // It can have been at it for an hour, and that was no work for us.
-                Some(_) => began + took + Duration::from_secs(2),
+                Some(_) => began + took + (took * 10).clamp(Duration::from_secs(2), own::OFTEN),
             };
             if one.own.is_none() {
                 // One with very many files is looked at less often, so that this is
@@ -1239,6 +1244,13 @@ impl Device {
     /// Every folder on this computer that is kept in step.
     pub fn folders(&self) -> nbk_core::Result<Vec<Folder>> {
         self.it.may_show()?;
+        // What is said while somebody is at it is not written down yet.
+        let said: HashMap<i64, own::OwnState> = {
+            let tended = self.it.tended();
+            let said = tended.iter();
+            said.filter_map(|(id, one)| Some((*id, one.said.clone()?)))
+                .collect()
+        };
         let all = self.it.db.read(|c| {
             let mut out = Vec::new();
             for root in roots(c)? {
@@ -1248,6 +1260,11 @@ impl Device {
                     name: node.map(|node| node.name).unwrap_or_default(),
                     left: left(c, &root)?,
                     problems: problems(c, root.id, 1000)?,
+                    own: root.own.as_ref().map(|_| {
+                        let now = said.get(&root.id).or(root.said.as_ref());
+                        now.cloned().unwrap_or_default()
+                    }),
+                    inside: root.inside,
                     node: root.node,
                     path: root.path,
                     made: root.made,

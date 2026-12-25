@@ -347,7 +347,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
-- Unfinished work can be stored, listed and fetched, below the address of the repository. No device sends any yet.
+- A computer with a checkout sends unfinished work about once a minute. Nothing yet brings it into the checkout of another computer. `git fetch <address of the repository>/unfinished` does it by hand.
 - A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
 - Protecting a branch has a form in the menu and no page that lists what is protected. The command line, AIs and scripts can change it.
@@ -430,8 +430,13 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Only folders and files are in a real folder on your computer. Calendars, mail and tables are not there yet.
-- A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
+- Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
+- `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.
+- `nbk sync` leaves repositories out. The desktop app makes checkouts of them.
+- What browsers and editors write while they work never leaves the computer, and nobody says so: names that end in `.part`, `.partial`, `.download`, `.crdownload` or `.swp`, or begin with `~$`.
+- A link in a synced folder stays on its computer. An app for the Mac has some inside, and programs that may be started lose that on the way, so an `.app` does not start on another computer. A zip of it does.
+- A checkout asks the server about once a minute what is new, and at once when the repository is different. Submodules and what Git LFS holds are left to your own Git.
+- Two files in a repository that only differ in letter case are one on a Mac and on Windows. Git shows one of them as changed then.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
 - `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.

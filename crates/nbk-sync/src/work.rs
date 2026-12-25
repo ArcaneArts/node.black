@@ -431,7 +431,7 @@ impl Inner {
             cache::remove(&path)?;
             return Err(Error::Damaged { file: name.into() });
         }
-        cache::flush(&file, &path)?;
+        cache::write_out(&file, &path)?;
         drop(file);
         self.cache.keep(&path, hash)?;
         Ok(true)

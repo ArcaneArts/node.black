@@ -2,7 +2,7 @@
 
 Everything here is for a Mac. The app also starts on Windows and Linux, and nobody has gone through these steps there.
 
-A script did every step without a star, in the real app on a real server. It pressed the buttons itself and changed the files itself, and nobody looked at the windows meanwhile. **With a star, you are the first to do it.** Clicking, the menu of Finder and restarting need a person at a Mac.
+A script did every step without a star, on 25 December, in the real app on a real server ([`run.sh`](../../apps/desktop/real/run.sh)). It pressed the buttons itself and changed the files itself, and nobody looked at the windows meanwhile. **With a star, you are the first to do it.** Clicking, the menu of Finder and restarting need a person at a Mac.
 
 ## Get the app
 
@@ -22,8 +22,9 @@ Start the demo as [the guide](../QA.md) says, and leave it running. Its address 
 | DESK-1 | Open node.black | A window asks "Where is your node.black?". Three dots are in the menu bar. macOS may ask whether the app can send notices. Allow it. Until now a script has only read the notices. |
 | DESK-2 | Type `hello there` and continue. Then `127.0.0.1:9`. | "This is no address", and "Nobody answers at 127.0.0.1:9" |
 | DESK-3 | Type `127.0.0.1:4748` and continue | It says that this address is not protected. The button now says "Go on without protection". Press it. |
-| DESK-4 | Sign in as `sam`, with the password of the demo | "What should always be on this Mac?" Sam's own folder is chosen already. Below is how much room there is. |
+| DESK-4 | Type the code for `sam` that the terminal shows, such as `sam-s5pz42`. Or paste the whole link of the demo in DESK-3, and nothing more is asked. | "What should always be on this Mac?" Sam's own folder is chosen already. Below is how much room there is. "Done" waits until the list is there. |
 | DESK-5 | Also choose `booking`, and press Done | The app opens. In Finder, your home has a folder `node.black` with `sam` and `booking` in it, as ordinary files. |
+| DESK-31 * | Before DESK-4, stop the demo as soon as the question comes, and wait | "The server does not answer right now", with "Try again" and "Not now". After "Not now" it asks again the next time the app starts. |
 
 ## Both ways
 
@@ -37,6 +38,19 @@ Keep Finder with `~/node.black/booking` and the app with `booking` beside each o
 | DESK-9 | Rename it in the app | It has the new name in Finder |
 | DESK-10 | Throw it away in Finder | It is in the trash of the app, and can be put back there |
 | DESK-11 * | Click the dots in the menu bar | A small window: "Everything is in step", what changed last, and the folders with their places |
+
+## A repository
+
+`booking` has one, `boathouse`. Its files are in `~/node.black/booking/boathouse`, and it is a checkout like any other. You need Git, which `xcode-select --install` gets.
+
+| | Do this | And this happens |
+| --- | --- | --- |
+| DESK-32 | `cd ~/node.black/booking/boathouse && git status && git log -3` | You are on `main`, nothing is changed, and the last commits are those in the app |
+| DESK-33 | Make a file, `git add .`, `git commit -m "From the Mac"` and `git push` | It asks for no name and no password. The commit is in the app. |
+| DESK-34 | Change a file there and do not commit it. Wait a minute, and look at the small window. | Behind `boathouse` stands "1 changed file not pushed". It is no warning, and the icon stays as it is. |
+| DESK-35 | In the app, change another file of `boathouse` on `main`. Wait a minute. | Your change is still there, and the new commit is not in your files yet. After `git stash`, a minute later, it is. |
+| DESK-36 * | Move `boathouse` to the trash in Finder | The repository is still in the app, for everybody. The small window says "Not on this Mac", and "Bring it back" in its menu does that. |
+| DESK-37 | Leave a file uncommitted, and switch "Always sync" off for `booking` | The other files leave Finder. `boathouse` stays, and the small window says why. |
 
 ## Without a connection
 
@@ -79,7 +93,7 @@ Keep Finder with `~/node.black/booking` and the app with `booking` beside each o
 | --- | --- | --- |
 | DESK-27 | Sign out in the app. Change a file in `~/node.black/sam`. | The small window says "Signed out". The files stay, and nothing goes out. |
 | DESK-28 | Sign in as `jo` and press Done | Jo has a folder beside Sam's. Nothing of Sam goes to the server. |
-| DESK-29 | Sign out, and sign in as `sam` again | It is not asked again what to keep. The change from DESK-27 goes out. |
+| DESK-29 | Sign out, and sign in as `sam` again | It is not asked again what to keep. The change from DESK-27 goes out, and every folder of Sam goes on where it was. |
 | DESK-30 | Stop the demo. Make a new file in `~/node.black/sam`. Quit the app, start the demo, and in a browser, under what is connected to Sam's account, switch this Mac off. Open the app. | "This Mac was cut off". What the server has is gone from `~/node.black/sam`, and the new file is still there. Folders from DESK-19 stay as they are. |
 
 To remove everything: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app`, `~/node.black` and `~/Library/Application Support/black.node.main`. The key is in Keychain Access under `black.node.main`.
@@ -87,7 +101,9 @@ To remove everything: switch "Start with this computer" off, quit, and delete `/
 ## What does not work yet
 
 - Without a connection the app shows what it had loaded, and cannot open anything else. The folders on the disk work.
-- A calendar, a table, a chat or a repository has no file on the disk. Neither has a single file that is always synced, only folders.
+- A calendar, a table or a chat has no file on the disk. Neither has a single file that is always synced, only folders and repositories.
+- What somebody did not push on one Mac is on the server, and no button brings it into the checkout on another one.
+- An `.app` in a synced folder does not start on another Mac, because links and the right to be started stay behind. A zip of it does.
 - At the first start, sizes are only shown for folders you are Admin of.
 - A new version of the app is asked for its password by macOS when it wants the key, because builds have no signature of a known developer yet.
 

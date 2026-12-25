@@ -8,7 +8,7 @@ use nbk_core::{Error, NodeId, free_name, name_key};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-/// Something somebody chose to always sync, that is a folder.
+/// Something somebody chose to always sync, that is a folder or a repository.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Chosen {
     /// The node.
@@ -67,7 +67,10 @@ pub fn plan(
             _ => (!wanted).then_some(Step::Remove { folder }),
         }
     };
-    let made = folders.iter().filter(|folder| folder.made);
+    // What came with a folder around it goes with that one, and nobody chose it by itself.
+    let made = folders
+        .iter()
+        .filter(|folder| folder.made && folder.inside.is_none());
     let mut steps: Vec<Step> = made.filter_map(step).collect();
 
     // Also those that are about to go. Their files may still be there for a while.
@@ -207,6 +210,8 @@ mod tests {
             state: FolderState::Fine,
             left: 0,
             problems: vec![],
+            own: None,
+            inside: None,
         }
     }
     fn put(steps: &[Step]) -> Vec<(String, String)> {
@@ -428,6 +433,31 @@ mod tests {
         };
         let_go(&engine, 99).unwrap();
         assert_eq!(*engine.did.lock().unwrap(), ["let go 99", "always c false"]);
+    }
+
+    /// A repository in a folder that is kept. Nobody chose it, and it is not in the way of anything.
+    #[test]
+    fn a_checkout_in_a_folder_is_none_of_our_business() {
+        let checkout = |state| Folder {
+            inside: Some(314),
+            own: Some(Default::default()),
+            state,
+            ..folder("boats", "/home/sam/node.black/api/boats", true)
+        };
+        for state in [
+            FolderState::Fine,
+            // Somebody removed it from this computer. It stays away until they want it.
+            FolderState::PutAway { kept: 0 },
+        ] {
+            let all = vec![
+                folder("api", "/home/sam/node.black/api", true),
+                checkout(state),
+            ];
+            assert_eq!(
+                arranged(vec![chosen("api", "projects/api")], all).0,
+                [""; 0]
+            );
+        }
     }
 
     /// Otherwise the old one would keep its place for good, and nothing would ever come again.

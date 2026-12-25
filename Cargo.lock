@@ -2725,6 +2725,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-checkout"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "nbk-core",
+ "nbk-sync",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "url",
+]
+
+[[package]]
 name = "nbk-cli"
 version = "0.0.0"
 dependencies = [
@@ -2739,6 +2752,7 @@ dependencies = [
  "jiff 1.1.1",
  "nbk-calendar",
  "nbk-chat",
+ "nbk-checkout",
  "nbk-computer",
  "nbk-core",
  "nbk-demo",

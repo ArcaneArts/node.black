@@ -770,8 +770,14 @@ impl Put<'_> {
             return Ok(());
         }
         let _storing = self.it.storing.read();
-        let (mut from, _) = self.it.disk.open(path).map_err(|e| Error::io(path, &e))?;
-        let (found, bytes) = self.it.cache.put(&mut from)?;
+        let shared = self.it.cache.put_made(|to| self.it.disk.share(path, to))?;
+        let (found, bytes) = match shared {
+            Some(done) => done,
+            None => {
+                let (mut from, _) = self.it.disk.open(path).map_err(|e| Error::io(path, &e))?;
+                self.it.cache.put(&mut from)?
+            }
+        };
         if found != *hash || bytes != seen.bytes {
             let file = path.display().to_string();
             return Err(Error::Busy { file });

@@ -31,6 +31,33 @@ pub(crate) fn count(of: usize, one: &str) -> String {
     }
 }
 
+/// How a repository on this disk is doing.
+pub(crate) fn checkout(own: &nbk_sync::OwnState) -> Option<String> {
+    let about = |name: &str| own.about[name].as_u64();
+    if let Some(percent) = about("coming") {
+        return Some(format!("Coming, {percent}%"));
+    }
+    let some = |name, one: &str| {
+        let many = usize::try_from(about(name)?)
+            .ok()
+            .filter(|many| *many > 0)?;
+        Some(count(many, one))
+    };
+    let parts: Vec<String> = [
+        some("commits", "commit"),
+        some("files", "changed file"),
+        some("stashes", "stash").map(|text| text.replace("stashs", "stashes")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !parts.is_empty() {
+        return Some(format!("{} not pushed", parts.join(", ")));
+    }
+    let branch = own.about["branch"].as_str()?;
+    Some(format!("On {branch}"))
+}
+
 /// A name that fits. What is left out is in the middle, because the ending says what it is.
 pub(crate) fn short(name: &str) -> String {
     const START: usize = 40;
@@ -178,6 +205,31 @@ mod tests {
                 "More than a day left"
             ]
         );
+    }
+
+    #[test]
+    fn a_repository_says_what_was_not_pushed() {
+        let says = |about: serde_json::Value| {
+            checkout(&nbk_sync::OwnState {
+                about,
+                ..Default::default()
+            })
+        };
+        let of = |commits, files, stashes| {
+            let all = serde_json::json!({
+                "branch": "main", "commits": commits, "files": files, "stashes": stashes,
+            });
+            says(all).unwrap()
+        };
+        assert_eq!(of(0, 0, 0), "On main");
+        assert_eq!(of(1, 0, 0), "1 commit not pushed");
+        assert_eq!(of(2, 3, 0), "2 commits, 3 changed files not pushed");
+        assert_eq!(of(0, 0, 2), "2 stashes not pushed");
+        assert_eq!(
+            says(serde_json::json!({ "coming": 42 })).unwrap(),
+            "Coming, 42%"
+        );
+        assert_eq!(says(serde_json::Value::Null), None);
     }
 
     #[test]
