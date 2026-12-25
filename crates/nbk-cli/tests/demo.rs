@@ -1,0 +1,156 @@
+//! Starts `nbk demo` like somebody who wants to try it, and signs in with what
+//! it prints.
+
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
+
+fn command(folder: &Path, more: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
+    command.args(["demo", "--tiny", "--listen", "127.0.0.1:0", "--folder"]);
+    command.arg(folder).args(more).stdin(Stdio::null());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command
+}
+
+struct Demo {
+    child: Child,
+    said: Receiver<String>,
+    address: String,
+    password: String,
+    key: String,
+}
+
+impl Demo {
+    fn start(folder: &Path, more: &[&str]) -> Self {
+        let mut child = command(folder, more).spawn().expect("nbk starts");
+        let out = BufReader::new(child.stdout.take().expect("piped"));
+        let (to, said) = channel();
+        std::thread::spawn(move || {
+            for line in out.lines().map_while(Result::ok) {
+                let _ = to.send(line);
+            }
+        });
+        let mut demo = Self {
+            child,
+            said,
+            address: String::new(),
+            password: String::new(),
+            key: String::new(),
+        };
+        demo.address = demo.hear("Tidewater is at ");
+        demo.password = demo.hear("Everybody signs in with the same password: ");
+        demo.hear("  dana ");
+        demo.hear("The key of Claude");
+        demo.key = demo.hear("  ");
+        demo
+    }
+
+    /// The rest of the next line that starts like this.
+    fn hear(&mut self, start: &str) -> String {
+        loop {
+            // It is filled first, and this computer may be busy.
+            match self.said.recv_timeout(Duration::from_secs(300)) {
+                Ok(line) if line.starts_with(start) => return line[start.len()..].to_owned(),
+                Ok(_) => {}
+                Err(_) => {
+                    let _ = self.child.kill();
+                    let mut why = String::new();
+                    let err = self.child.stderr.take();
+                    err.map(|mut err| err.read_to_string(&mut why));
+                    panic!("it never said {start:?}. It said: {why}");
+                }
+            }
+        }
+    }
+
+    fn post(&self, path: &str, key: &str, body: &Value) -> (u16, Value) {
+        let agent = ureq::Agent::config_builder()
+            .http_status_as_error(false)
+            .timeout_global(Some(Duration::from_secs(60)))
+            .build()
+            .new_agent();
+        let mut ask = agent.post(format!("{}{path}", self.address));
+        if !key.is_empty() {
+            ask = ask.header("authorization", format!("Bearer {key}"));
+        }
+        let mut got = ask.send_json(body).expect("an answer");
+        let status = got.status().as_u16();
+        (status, got.body_mut().read_json().expect("JSON"))
+    }
+
+    #[track_caller]
+    fn ok(&self, path: &str, key: &str, body: Value) -> Value {
+        let (status, got) = self.post(path, key, &body);
+        assert_eq!(status, 200, "{path} {body}: {got}");
+        got
+    }
+
+    fn sign_in(&self, name: &str) -> String {
+        let with = json!({ "user": name, "password": self.password, "app": "A test" });
+        let got = self.ok("/auth/password", "", with);
+        got["key"].as_str().expect("a key").to_owned()
+    }
+}
+
+impl Drop for Demo {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn said(out: Output) -> String {
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    String::from_utf8(out.stderr).unwrap()
+}
+
+#[test]
+fn somebody_signs_in_and_what_they_do_is_kept_until_they_start_over() {
+    let above = tempfile::tempdir().unwrap();
+    let folder = above.path().join("demo");
+    let demo = Demo::start(&folder, &[]);
+    let mika = demo.sign_in("mika");
+    let me = demo.ok("/v1/me", &mika, json!({}));
+    assert_eq!(me["user"]["name"], "Mika");
+    let note = json!({ "in": "/launch", "name": "mine.md", "text": "Hello" });
+    demo.ok("/v1/create", &mika, note);
+    // The avatar is somebody else, with a folder that others cannot open.
+    let claude = demo.ok("/v1/me", &demo.key, json!({}));
+    assert_eq!(claude["user"]["avatar"], true);
+    let legal = json!({ "ref": "/legal" });
+    assert_eq!(demo.post("/v1/list", &demo.key, &legal).0, 403);
+
+    // It cannot be cleared while it runs.
+    let refused = said(command(&folder, &["--reset"]).output().unwrap());
+    assert!(refused.contains("is running"), "{refused}");
+    let key = demo.key.clone();
+    drop(demo);
+
+    let demo = Demo::start(&folder, &[]);
+    assert_eq!(demo.key, key, "it was made again");
+    let read = json!({ "ref": "/launch/mine.md" });
+    let kept = demo.ok("/v1/read", &demo.sign_in("dana"), read.clone());
+    assert_eq!(kept["text"], "Hello");
+    drop(demo);
+
+    let demo = Demo::start(&folder, &["--reset"]);
+    assert_ne!(demo.key, key, "it was not made again");
+    let (status, _) = demo.post("/v1/read", &demo.sign_in("dana"), &read);
+    assert_eq!(status, 404);
+}
+
+#[test]
+fn a_folder_with_something_else_in_it_is_not_touched() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("letter.txt"), "mine").unwrap();
+    for more in [&[][..], &["--reset"]] {
+        let refused = said(command(folder.path(), more).output().unwrap());
+        assert!(refused.contains("did not make"), "{refused}");
+        let inside = std::fs::read_dir(folder.path()).unwrap();
+        assert_eq!(inside.count(), 1);
+    }
+}

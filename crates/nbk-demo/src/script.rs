@@ -290,10 +290,6 @@ impl Script {
             clock.set(step.at);
             let what = step.what.name();
             let done = stage.play(&step.who, step.what).await;
-            if let Err(e) = &done {
-                println!("FAIL {} {what}: {e}", step.who);
-                continue;
-            } // TEMP
             let answer = done.map_err(|why| Error::Step {
                 who: step.who.clone(),
                 what: what.clone(),

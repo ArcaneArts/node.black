@@ -97,7 +97,7 @@ fn events() -> Vec<Event> {
             json!({ "guests": ["lee"], "place": "Breakwater", "status": "maybe" }),
         ),
         one(
-            (-2, 16),
+            (-2, 17),
             "dana",
             LAUNCHING,
             "Send the letter to the 212",
@@ -107,7 +107,7 @@ fn events() -> Vec<Event> {
         ),
         // Everybody.
         one(
-            (-60, 11),
+            (-59, 16),
             "dana",
             COMPANY,
             "Weekly",
@@ -300,6 +300,7 @@ pub fn write(s: &mut Script) {
     }
     if s.size == Size::Normal {
         s.share(s.at(-28, 9, 43), "sam", ROWS, "jo", Level::Write);
+        s.share(s.at(-59, 15, 0), "dana", COMPANY, "jo", Level::Write);
     }
     let zone = s.when.zone();
     for (n, event) in events().into_iter().enumerate() {
@@ -307,6 +308,10 @@ pub fn write(s: &mut Script) {
             continue;
         }
         let mut input = event.more;
+        // The tiny one does not have every file.
+        if s.size == Size::Tiny && !input["links"].is_null() {
+            continue;
+        }
         let day = format!("{{{{iso {}}}}}", event.day);
         input["title"] = event.title.into();
         match event.time {

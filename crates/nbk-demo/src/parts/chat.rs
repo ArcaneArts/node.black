@@ -183,6 +183,7 @@ pub fn write(s: &mut Script) {
     }
     let topic = channel("What is for lunch", "Tidewater", 2, false);
     s.make(s.at(-57, 11, 0), "ines", "/company/lunch", "channel", topic);
+    s.share(s.at(-57, 11, 1), "dana", "/company/lunch", "jo", Level::Write);
     talk(
         s,
         "lunch",
