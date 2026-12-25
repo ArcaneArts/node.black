@@ -8,4 +8,4 @@ export type { LiveNow, LiveOptions, Wire } from './live/live.ts';
 export type { Guest } from './live/say.ts';
 export type { Added, Found, Hosts } from './markdown/hosts.ts';
 export type { Quote, Talk, Talking } from './talks.ts';
-export { TextEditor, type TextEditorProps } from './react.tsx';
+export { PageChanges, type PageChangesProps, TextEditor, type TextEditorProps } from './react.tsx';

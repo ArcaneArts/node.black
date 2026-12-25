@@ -70,6 +70,10 @@ export function focusTable(view: EditorView, at: number, where: 'first' | 'last'
   return false;
 }
 
+/** The tables that are drawn now, by where they start in the file. */
+export const cellsAt = (view: EditorView): { table: number; cell: (row: number, column: number) => HTMLElement | null }[] =>
+  [...view.contentDOM.querySelectorAll<HTMLElement>('.ed-table')].flatMap((dom) => tables.get(dom) ?? []).map((table) => ({ table: table.from, cell: (row, column) => table.cell(row, column) }));
+
 /** Marks the cells with words that somebody commented on. */
 export const cellTalks = ViewPlugin.fromClass(class {
   private readonly view: EditorView;
@@ -142,7 +146,7 @@ class Table {
   }
 
   /** Where the table starts in the file. */
-  private get from(): number {
+  get from(): number {
     return this.view.posAtDOM(this.dom) + this.widget.lead;
   }
 
@@ -238,7 +242,7 @@ class Table {
     this.drawing = false;
   }
 
-  private cell(row: number, column: number): HTMLElement | null {
+  cell(row: number, column: number): HTMLElement | null {
     return this.table.rows[row]?.cells[column] ?? null;
   }
 

@@ -205,13 +205,14 @@ function start(view: EditorView, options: TalkingOptions): boolean {
 /** The button at a selection. It comes once somebody has finished selecting, and
  * goes with the next key. */
 export function offerQuote(options: TalkingOptions): Extension {
-  const shown = StateField.define<Tooltip | null>({
-    create: () => null,
+  /** Once it was pressed, it stays away until something else is selected. */
+  const shown = StateField.define<{ tip: Tooltip | null; done: boolean }>({
+    create: () => ({ tip: null, done: false }),
     update(old, tr) {
-      for (const effect of tr.effects) if (effect.is(offer)) return effect.value ? button(tr.state, options) : null;
-      return tr.docChanged || tr.selection ? null : old;
+      for (const effect of tr.effects) if (effect.is(offer)) return { tip: effect.value ? button(tr.state, options) : null, done: true };
+      return tr.docChanged || tr.selection ? { tip: null, done: false } : old;
     },
-    provide: (self) => showTooltip.from(self),
+    provide: (self) => showTooltip.from(self, ({ tip }) => tip),
   });
   const wait = ViewPlugin.fromClass(class {
     private readonly view: EditorView;
@@ -235,7 +236,7 @@ export function offerQuote(options: TalkingOptions): Extension {
       clearTimeout(this.timer);
       this.timer = setTimeout(() => {
         const { state } = this.view;
-        if (this.pressed || state.selection.main.empty || state.field(shown) || !options.now().onQuote || !state.sliceDoc(state.selection.main.from, state.selection.main.to).trim()) return;
+        if (this.pressed || state.selection.main.empty || state.field(shown).done || !options.now().onQuote || !state.sliceDoc(state.selection.main.from, state.selection.main.to).trim()) return;
         this.view.dispatch({ effects: offer.of(true) });
       }, 180);
     }
