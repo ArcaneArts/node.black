@@ -436,9 +436,9 @@ async fn what_was_looked_up_before_a_change_is_not_remembered() {
             let done = here.block_on(tree.run(&dana, limit.into()));
             done.unwrap_or_else(|e| panic!("{e}"));
         };
-        *stage.after_look.lock().unwrap() = Some(Box::new(hook));
+        stage.hooks.after_look.set(hook);
         stage.ok(&stage.dana, id, input).await;
-        assert!(stage.after_look.lock().unwrap().is_none());
+        assert!(stage.hooks.after_look.is_done());
         assert_eq!(stage.level(&sam, &plan).await, None, "after {id}");
         let open = json!({ "ref": "/work", "on": false });
         stage.ok(&stage.dana, "limit", open).await;

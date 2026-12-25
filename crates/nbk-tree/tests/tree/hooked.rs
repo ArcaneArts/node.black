@@ -1,5 +1,6 @@
-//! Real storage, with a moment in it where a test can do something: right after
-//! an edit is on disk, and before whoever made it hears of it.
+//! Real storage, with moments in it where a test can do something: right after
+//! an edit is on disk and before whoever made it hears of it, right before
+//! something is saved in a node, and right after a folder was looked into.
 
 use nbk_driver::{Blob, Moved, Query, Record, Tally, Time, Value};
 use nbk_store::*;
@@ -8,25 +9,41 @@ use std::io::Read;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-/// What to do after the next edit. Once.
-pub type AfterEdit = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+type Then = Box<dyn FnOnce() + Send>;
 
-pub struct Hooked {
-    pub store: Store,
-    pub after_edit: AfterEdit,
-    /// The same after something was looked up in a folder, before whoever asked
-    /// has it.
-    pub after_look: AfterEdit,
-}
+/// What to do at the next such moment. Once.
+#[derive(Clone, Default)]
+pub struct Hook(Arc<Mutex<Option<Then>>>);
 
-impl Hooked {
-    fn looked<T>(&self, found: T) -> T {
-        let then = self.after_look.lock().unwrap().take();
+impl Hook {
+    pub fn set(&self, then: impl FnOnce() + Send + 'static) {
+        *self.0.lock().unwrap() = Some(Box::new(then));
+    }
+
+    /// Whether the moment came.
+    pub fn is_done(&self) -> bool {
+        self.0.lock().unwrap().is_none()
+    }
+
+    fn now(&self) {
+        let then = self.0.lock().unwrap().take();
         if let Some(then) = then {
             then();
         }
-        found
     }
+}
+
+#[derive(Clone, Default)]
+pub struct Hooks {
+    pub after_edit: Hook,
+    pub before_save: Hook,
+    /// After something was looked up in a folder, before whoever asked has it.
+    pub after_look: Hook,
+}
+
+pub struct Hooked {
+    pub store: Store,
+    pub hooks: Hooks,
 }
 
 impl Storage for Hooked {
@@ -34,6 +51,7 @@ impl Storage for Hooked {
         self.store.create(create)
     }
     fn save(&self, save: Save) -> Result<Saved> {
+        self.hooks.before_save.now();
         self.store.save(save)
     }
     fn edit(&self, edit: Edit) -> Result<Saved> {
@@ -41,10 +59,7 @@ impl Storage for Hooked {
     }
     fn edit_all(&self, edits: Vec<Edit>) -> Result<Vec<Saved>> {
         let saved = self.store.edit_all(edits);
-        let then = self.after_edit.lock().unwrap().take();
-        if let Some(then) = then {
-            then();
-        }
+        self.hooks.after_edit.now();
         saved
     }
     fn delete(&self, delete: Delete) -> Result<Saved> {
@@ -56,6 +71,9 @@ impl Storage for Hooked {
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>> {
         self.store.read_blob(id)
     }
+    fn blob_size(&self, id: &str) -> Result<u64> {
+        self.store.blob_size(id)
+    }
     fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>> {
         self.store.read_blob_from(id, from)
     }
@@ -63,7 +81,9 @@ impl Storage for Hooked {
         self.store.entry(node)
     }
     fn children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
-        self.looked(self.store.children(node, after, limit))
+        let found = self.store.children(node, after, limit);
+        self.hooks.after_look.now();
+        found
     }
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
         self.store.all_children(node, after, limit)
@@ -78,7 +98,9 @@ impl Storage for Hooked {
         self.store.ids_in(node, kinds, after, limit)
     }
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
-        self.looked(self.store.child(node, name))
+        let found = self.store.child(node, name);
+        self.hooks.after_look.now();
+        found
     }
     fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
         self.store.trashed(before, limit)
