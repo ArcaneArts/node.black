@@ -1,0 +1,472 @@
+//! What Tidewater took along from the services it used before: a workspace of
+//! Slack and a board of Trello, as those give them out. Everybody in them is made
+//! up, and none of them has an account at Tidewater. One is called Dana as well,
+//! and is somebody else.
+//!
+//! The shape follows what the services say about their exports. No real export was
+//! ever looked at.
+
+use crate::make::zip::zip;
+use jiff::Timestamp;
+use jiff::civil::{DateTime, date};
+use jiff::tz::TimeZone;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+
+/// The name Slack gives such a file.
+pub const SLACK: &str = "Tidewater Slack export Mar 3 2025 - Mar 28 2025.zip";
+/// The name for the board.
+pub const TRELLO: &str = "Spring boat show (Trello).json";
+
+/// Packs files into a zip, for tests that need another export than ours. The
+/// names can have folders in them.
+pub fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
+    zip(files, date(2025, 3, 28))
+}
+
+const PEOPLE: [(&str, &str, &str); 5] = [
+    ("U0ROSA", "rosa", "Rosa Lindqvist"),
+    ("U0TOM", "tom", "Tom Beck"),
+    ("U0AMA", "ama", "Ama Mensah"),
+    ("U0DANA", "dana.h", "Dana Holt"),
+    ("U0PIET", "piet", "Piet de Boer"),
+];
+
+fn moment(at: &str) -> Timestamp {
+    let at: DateTime = at.parse().expect("a time in the demo");
+    let at = at.to_zoned(TimeZone::UTC).expect("a time that exists");
+    at.timestamp()
+}
+
+/// Slack's time stamp for a minute, such as `2025-03-04T09:12`. Two in the same
+/// minute differ in `n`.
+fn ts(at: &str, n: usize) -> String {
+    format!("{}.{:06}", moment(at).as_second(), 100 + n * 100)
+}
+
+/// One message: when, who and what, and whatever else there is about it.
+fn said(at: &str, who: &str, text: &str, more: Value) -> (String, Value) {
+    let user = PEOPLE.iter().find(|(id, ..)| *id == who);
+    let mut out = json!({ "type": "message", "text": text, "ts": ts(at, 0) });
+    if let Some((id, short, name)) = user {
+        out["user"] = (*id).into();
+        out["user_profile"] = json!({ "real_name": name, "display_name": "", "name": short });
+    }
+    if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+        out.extend(more);
+    }
+    (at[..10].to_owned(), out)
+}
+
+fn liked(name: &str, by: &[&str]) -> Value {
+    json!({ "name": name, "users": by, "count": by.len() })
+}
+
+/// What was said in each channel, by the name of its folder.
+fn talk() -> Vec<(&'static str, Vec<(String, Value)>)> {
+    let none = Value::Null;
+    let file = |name: &str| {
+        json!({
+            "id": "F0PLAN", "name": name, "title": name, "mimetype": "application/pdf",
+            "url_private": format!("https://files.example.org/{name}?t=xoxe-not-a-real-key"),
+            "permalink": format!("https://tidewater.example.org/files/{name}"),
+        })
+    };
+    let join = |at, who| {
+        let text = format!("<@{who}> has joined the channel");
+        said(at, who, &text, json!({ "subtype": "channel_join" }))
+    };
+    vec![
+        (
+            "general",
+            vec![
+                join("2025-03-03T08:00", "U0ROSA"),
+                join("2025-03-03T08:01", "U0TOM"),
+                said(
+                    "2025-03-03T08:30",
+                    "U0ROSA",
+                    "Good morning :wave: This is where we talk from now on. The boat show is on *28 March*.",
+                    json!({
+                        "reactions": [liked("wave", &["U0TOM", "U0AMA"]), liked("tidewater", &["U0PIET"])],
+                    }),
+                ),
+                said(
+                    "2025-03-03T08:41",
+                    "U0TOM",
+                    "<!channel> who brings the trailer?",
+                    json!({ "thread_ts": ts("2025-03-03T08:41", 0), "reply_count": 3 }),
+                ),
+                said(
+                    "2025-03-03T08:44",
+                    "U0AMA",
+                    "Me. If <@U0PIET> gives me the keys",
+                    json!({ "thread_ts": ts("2025-03-03T08:41", 0) }),
+                ),
+                said(
+                    "2025-03-03T09:20",
+                    "U0PIET",
+                    "They hang in the shed, second hook",
+                    json!({ "thread_ts": ts("2025-03-03T08:41", 0), "reactions": [liked("+1", &["U0AMA"])] }),
+                ),
+                said(
+                    "2025-03-04T07:15",
+                    "U0AMA",
+                    "Got them. Trailer is ready",
+                    json!({ "thread_ts": ts("2025-03-03T08:41", 0), "subtype": "thread_broadcast" }),
+                ),
+                said(
+                    "2025-03-05T10:02",
+                    "U0DANA",
+                    "The stand is 4 x 3 meters. Plan is here, details in <#C0SHOW|boat-show>",
+                    json!({ "files": [file("stand-plan.pdf")] }),
+                ),
+                said(
+                    "2025-03-06T16:30",
+                    "",
+                    "",
+                    json!({
+                        "subtype": "bot_message", "bot_id": "B0TIDE", "username": "Tide table",
+                        "attachments": [{ "title": "Low tide tomorrow", "title_link": "https://tides.example.org/today", "text": "06:12 and 18:40" }],
+                    }),
+                ),
+                said(
+                    "2025-03-10T11:00",
+                    "U0TOM",
+                    "Prices for the leaflet:\n• Plover, finished: 4,900\n• Plover, as a kit: 2,150\n&gt; and nothing about delivery, please",
+                    json!({
+                        "edited": { "user": "U0TOM", "ts": ts("2025-03-10T11:20", 0) },
+                    }),
+                ),
+            ],
+        ),
+        (
+            "boat-show",
+            vec![
+                said(
+                    "2025-03-05T10:05",
+                    "U0DANA",
+                    "What we need:\n1. table\n2. *two* boats\n3. the banner from last year",
+                    none.clone(),
+                ),
+                said(
+                    "2025-03-05T10:09",
+                    "U0ROSA",
+                    "The banner says 2024 ...",
+                    json!({ "thread_ts": ts("2025-03-05T10:09", 0), "reactions": [liked("joy", &["U0TOM", "U0AMA", "U0DANA"])] }),
+                ),
+                said(
+                    "2025-03-05T10:15",
+                    "U0TOM",
+                    "I can paint over it",
+                    json!({ "thread_ts": ts("2025-03-05T10:09", 0) }),
+                ),
+                said(
+                    "2025-03-12T13:40",
+                    "U0AMA",
+                    "Booking says:\n```\nhall 3, stand 41\ndoors open 09:00\n```\nso we have to be there at 7",
+                    none.clone(),
+                ),
+                said(
+                    "2025-03-19T09:00",
+                    "U0DANA",
+                    "Ticket link for friends: <https://show.example.org/tickets?code=BOAT|10 percent off>",
+                    json!({ "pinned_to": ["C0SHOW"] }),
+                ),
+                said(
+                    "2025-03-28T17:55",
+                    "U0ROSA",
+                    "*Eleven* orders. I need to sit down :tada:",
+                    json!({ "reactions": [liked("tada", &["U0TOM", "U0AMA", "U0DANA", "U0PIET"]), liked("boat", &["U0TOM"])] }),
+                ),
+            ],
+        ),
+        (
+            "wood",
+            vec![
+                said(
+                    "2025-03-07T07:50",
+                    "U0PIET",
+                    "Larch is here, 22 mm. _Not_ the one we ordered, but dry",
+                    none.clone(),
+                ),
+                said(
+                    "2025-03-07T08:10",
+                    "U0TOM",
+                    "ok. `22 mm` is fine for the floor",
+                    none.clone(),
+                ),
+            ],
+        ),
+        (
+            "money",
+            vec![
+                said(
+                    "2025-03-11T18:20",
+                    "U0ROSA",
+                    "Between us: we can pay the hall, and then there is 1,300 left",
+                    none.clone(),
+                ),
+                said(
+                    "2025-03-11T18:45",
+                    "U0DANA",
+                    "Then no new banner",
+                    none.clone(),
+                ),
+            ],
+        ),
+        (
+            "D0ROSATOM",
+            vec![said(
+                "2025-03-14T20:01",
+                "U0TOM",
+                "Are you all right? You looked tired today",
+                none,
+            )],
+        ),
+    ]
+}
+
+/// A workspace the way Slack gives it to an owner who may take everything: with a
+/// private channel and a conversation between two people.
+pub fn slack() -> Vec<u8> {
+    let user = |(id, short, name): &(&str, &str, &str)| {
+        json!({
+            "id": id, "name": short, "deleted": *id == "U0PIET", "real_name": name,
+            "profile": { "real_name": name, "display_name": name, "email": format!("{short}@example.org") },
+        })
+    };
+    let channel = |id: &str, name: &str, topic: &str, purpose: &str, archived: bool| {
+        json!({
+            "id": id, "name": name, "is_archived": archived, "is_general": name == "general",
+            "members": ["U0ROSA", "U0TOM", "U0AMA", "U0DANA"],
+            "topic": { "value": topic }, "purpose": { "value": purpose },
+        })
+    };
+    let mut files: Vec<(String, Value)> = vec![
+        (
+            "channels.json".into(),
+            json!([
+                channel("C0GEN", "general", "Everything for everybody", "", false),
+                channel(
+                    "C0SHOW",
+                    "boat-show",
+                    "28 March, hall 3",
+                    "Until the show is over",
+                    true
+                ),
+                channel("C0WOOD", "wood", "", "What we have and what we need", false),
+            ]),
+        ),
+        (
+            "groups.json".into(),
+            json!([channel("G0MONEY", "money", "", "Rosa and Dana only", false)]),
+        ),
+        (
+            "dms.json".into(),
+            json!([{ "id": "D0ROSATOM", "members": ["U0ROSA", "U0TOM"] }]),
+        ),
+        ("mpims.json".into(), json!([])),
+        (
+            "users.json".into(),
+            PEOPLE.iter().map(user).collect::<Value>(),
+        ),
+        ("integration_logs.json".into(), json!([])),
+    ];
+    for (folder, all) in talk() {
+        let mut days: BTreeMap<String, Vec<Value>> = BTreeMap::new();
+        for (day, message) in all {
+            days.entry(day).or_default().push(message);
+        }
+        for (day, all) in days {
+            files.push((format!("{folder}/{day}.json"), all.into()));
+        }
+    }
+    let files: Vec<(String, String)> = files
+        .into_iter()
+        .map(|(name, json)| (name, format!("{json:#}")))
+        .collect();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_bytes()))
+        .collect();
+    pack(&files)
+}
+
+/// A card on the board, with what most of them have.
+struct Card {
+    list: &'static str,
+    name: &'static str,
+    text: &'static str,
+    labels: &'static [&'static str],
+    who: &'static [&'static str],
+    due: Option<&'static str>,
+    more: Value,
+}
+
+/// Trello's IDs begin with the second something was made.
+fn id(at: &str, n: usize) -> String {
+    format!("{:08x}{:016x}", moment(at).as_second(), n)
+}
+
+/// A board the way Trello gives it to somebody on it.
+pub fn trello() -> Vec<u8> {
+    let card = |list, name, text, labels, who, due, more| Card {
+        list,
+        name,
+        text,
+        labels,
+        who,
+        due,
+        more,
+    };
+    let none = || json!({});
+    let cards = [
+        card(
+            "todo",
+            "Paint over the year on the banner",
+            "White first, or the 4 shines through.",
+            &["red"],
+            &["tom"],
+            Some("2025-03-21T16:00:00.000Z"),
+            none(),
+        ),
+        card(
+            "todo",
+            "Hotel for two nights",
+            "Rosa and Tom. *Not* the one from last year.",
+            &[],
+            &["rosa"],
+            Some("2025-03-10T12:00:00.000Z"),
+            json!({ "dueComplete": true }),
+        ),
+        card(
+            "doing",
+            "Leaflet",
+            "Text is done, see https://trello.com/c/sHow0004/4-prices for the numbers.\n\n- [printer](https://print.example.org)\n- 500 pieces",
+            &["green", "blue"],
+            &["dana", "ama"],
+            Some("2025-03-19T09:00:00.000Z"),
+            json!({
+                "attachments": [{ "id": "a1", "name": "leaflet-v3.pdf", "url": "https://trello.example.org/1/leaflet-v3.pdf", "isUpload": true }],
+                "customFieldItems": [{ "idCustomField": "f0cost", "value": { "number": "140" } }],
+            }),
+        ),
+        card(
+            "doing",
+            "Prices",
+            "Finished 4,900. Kit 2,150.",
+            &["blue"],
+            &["rosa"],
+            None,
+            json!({ "customFieldItems": [{ "idCustomField": "f0size", "idValue": "o0small", "value": null }] }),
+        ),
+        card(
+            "done",
+            "Trailer",
+            "Keys are on the second hook in the shed.",
+            &["green"],
+            &["ama"],
+            Some("2025-03-04T08:00:00.000Z"),
+            json!({ "dueComplete": true, "start": "2025-03-03T08:00:00.000Z" }),
+        ),
+        card(
+            "done",
+            "Book the stand",
+            "Hall 3, stand 41, 4 x 3 meters",
+            &[],
+            &["dana"],
+            None,
+            json!({ "customFieldItems": [{ "idCustomField": "f0cost", "value": { "number": "620" } }] }),
+        ),
+        card(
+            "done",
+            "Ask the choir",
+            "They cannot come.",
+            &[],
+            &[],
+            None,
+            json!({ "closed": true }),
+        ),
+        card(
+            "old",
+            "Show 2024",
+            "Everything about last year",
+            &[],
+            &["tom"],
+            None,
+            none(),
+        ),
+    ];
+    let made = |n: usize| id(&format!("2025-02-{:02}T09:00", n + 10), n);
+    let cards: Vec<Value> = cards
+        .iter()
+        .enumerate()
+        .map(|(n, card)| {
+            let mut out = json!({
+                "id": made(n), "idShort": n + 1, "shortLink": format!("sHow{:04}", n + 1),
+                "name": card.name, "desc": card.text, "idList": card.list, "pos": (n + 1) * 1000,
+                "closed": false, "idLabels": card.labels, "idMembers": card.who,
+                "due": card.due, "dueComplete": false, "start": null, "attachments": [],
+                "customFieldItems": [],
+            });
+            if let (Some(out), Value::Object(more)) = (out.as_object_mut(), card.more.clone()) {
+                out.extend(more);
+            }
+            out
+        })
+        .collect();
+    let member = |id: &str, name: &str| json!({ "id": id, "fullName": name, "username": id });
+    let list = |id: &str, name: &str, pos: u32, closed: bool| json!({ "id": id, "name": name, "pos": pos, "closed": closed });
+    let label = |color: &str, name: &str| json!({ "id": color, "name": name, "color": color });
+    let comment = |at: &str, n: usize, who: Value, text: &str| {
+        json!({
+            "id": id(&at[..16], 900 + n), "type": "commentCard", "date": at, "memberCreator": who,
+            "data": { "text": text, "card": { "id": made(n), "name": "" } },
+        })
+    };
+    let board = json!({
+        "id": id("2025-02-10T08:00", 7000), "name": "Spring boat show", "desc": "28 March 2025, hall 3",
+        "closed": false, "shortLink": "bOard001", "labelNames": { "green": "", "red": "Urgent" },
+        "lists": [list("todo", "To do", 1, false), list("doing", "Doing", 2, false), list("done", "Done", 3, false), list("old", "Last year", 4, true)],
+        "labels": [label("red", "Urgent"), label("green", ""), label("blue", "Print"), label("orange", "")],
+        "members": [member("rosa", "Rosa Lindqvist"), member("tom", "Tom Beck"), member("ama", "Ama Mensah"), member("dana", "Dana Holt")],
+        "customFields": [
+            { "id": "f0cost", "name": "Cost", "type": "number" },
+            { "id": "f0size", "name": "Size", "type": "list", "options": [{ "id": "o0small", "value": { "text": "Small" }, "color": "sky" }, { "id": "o0large", "value": { "text": "Large" }, "color": "red" }] },
+        ],
+        "cards": cards,
+        "checklists": [{
+            "id": "k1", "idCard": made(2), "name": "Before it goes to print", "pos": 1,
+            "checkItems": [
+                { "id": "i2", "name": "Second pair of eyes", "state": "incomplete", "pos": 2 },
+                { "id": "i1", "name": "Prices checked", "state": "complete", "pos": 1 },
+            ],
+        }],
+        // The newest comes first.
+        "actions": [
+            comment("2025-03-18T15:10:00.000Z", 2, member("ama", "Ama Mensah"), "Printer needs it by tomorrow noon."),
+            comment("2025-03-17T10:00:00.000Z", 2, member("dana", "Dana Holt"), "Is **2,150** with or without oars?"),
+            { "id": "x1", "type": "updateCard", "date": "2025-03-16T10:00:00.000Z", "data": { "card": { "id": made(4) } } },
+            comment("2025-03-05T09:30:00.000Z", 5, member("dana", "Dana Holt"), "Paid."),
+        ],
+    });
+    format!("{board:#}").into_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nbk_formats::export::{Service, service, slack, trello};
+    use std::io::Cursor;
+
+    #[test]
+    fn both_are_taken_for_what_they_are() {
+        let (space, board) = (super::slack(), super::trello());
+        assert_eq!(service(Cursor::new(&space)), Ok(Service::Slack));
+        assert_eq!(service(Cursor::new(&board)), Ok(Service::Trello));
+        let space = slack::read(Cursor::new(&space)).unwrap();
+        assert_eq!((space.channels.len(), space.people), (5, 5));
+        let board = trello::read(Cursor::new(&board)).unwrap();
+        assert_eq!((board.cards.len(), board.broken), (8, 0));
+    }
+}

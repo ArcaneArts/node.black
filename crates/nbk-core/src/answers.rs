@@ -342,6 +342,101 @@ answers! {
         pub stats: Vec<Stat>,
     }
 
+    /// A file from another service, and what becomes of it here.
+    struct Import {
+        /// Its ID.
+        pub id: String,
+        /// The file.
+        pub file: Crumb,
+        /// The service it is from, such as `Slack`. Empty while that is not known.
+        pub service: String,
+        /// How far it is.
+        pub state: ImportState,
+        /// Why it stopped or cannot be read, in words. Null if nothing is wrong.
+        pub why: Option<String>,
+        /// What it will be called here, or is.
+        pub name: String,
+        /// What is in the file, all together.
+        pub holds: Vec<ImportCount>,
+        /// What each thing in it becomes.
+        pub parts: Vec<ImportPart>,
+        /// What does not come along, and why.
+        pub left: Vec<ImportLeft>,
+        /// How much is done, out of `total`.
+        pub done: u64,
+        /// How much there is to do.
+        pub total: u64,
+        /// The folder it goes into, once that is chosen.
+        pub to: Option<Ref>,
+        /// What was made. Everything else is in one of these.
+        pub made: Vec<Crumb>,
+        /// When somebody last looked into it, started it or went on with it.
+        pub began: Time,
+        /// When all of it was done.
+        pub ended: Option<Time>,
+    }
+
+    /// How far an import is.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum ImportState {
+        /// The file is being read. Nothing is made yet.
+        Reading,
+        /// It is known what is in the file. `run_import` starts it.
+        Ready,
+        /// It is under way.
+        Running,
+        /// It stopped halfway. `run_import` goes on.
+        Stopped,
+        /// All of it is here.
+        Done,
+        /// The file cannot be read.
+        Failed,
+    }
+
+    /// How many there are of something, in words: 4,310 `messages`.
+    #[derive(Eq)]
+    struct ImportCount {
+        /// What.
+        pub what: String,
+        /// How many.
+        pub count: u64,
+    }
+
+    /// One thing in a file from another service.
+    struct ImportPart {
+        /// Its ID, to leave it out.
+        pub id: String,
+        /// Its name.
+        pub name: String,
+        /// The kind of node it becomes.
+        pub kind: String,
+        /// Whether it was closed to others there. Then it only comes along if
+        /// somebody asks for it, and never where others can read it.
+        pub closed: bool,
+        /// Whether it comes along, by what was chosen so far.
+        pub on: bool,
+        /// What is in it.
+        pub holds: Vec<ImportCount>,
+        /// How much of it is done, out of `total`.
+        pub done: u64,
+        /// How much there is to do.
+        pub total: u64,
+        /// What it became.
+        pub made: Option<Ref>,
+    }
+
+    /// Something that is left out.
+    #[derive(Eq)]
+    struct ImportLeft {
+        /// What, in words.
+        pub what: String,
+        /// How many of them, if somebody counted.
+        pub count: Option<u64>,
+        /// Why, or what happens with it instead.
+        pub why: String,
+    }
+
     /// Who can open a node, and why.
     struct Access {
         /// The node.

@@ -494,6 +494,51 @@ operations! {
         r#ref: Target,
     }
 
+    // Bringing things in from another service.
+
+    /// Looks into a file that another service gave somebody, such as Slack or
+    /// Trello, and says what is in it, what would be made of it and what would be
+    /// left out. Makes nothing yet. A large file is still being read when this
+    /// answers. Then ask `imports` how far it is.
+    ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
+        /// The file.
+        r#ref: Target,
+    }
+
+    /// The files from other services that you looked into or brought in, newest
+    /// first, with how far each one is and what was left out.
+    Imports "imports" (Looks, Needs::SignIn) -> Vec<Import> {
+        /// Only this one.
+        id: Option<String>,
+    }
+
+    /// Makes what `read_export` said, in a folder. Also goes on with one that was
+    /// stopped, and nothing is made twice. To take all of it back, put what is in
+    /// `made` in the trash.
+    RunImport "run_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import, from `read_export`.
+        id: String,
+        /// The folder to put it in. You need Write there. Not needed to go on.
+        to: Option<Target>,
+        /// What to call it there. Left out, the name in the answer to
+        /// `read_export`.
+        name: Option<String>,
+        /// The IDs of parts to leave out.
+        #[serde(default)]
+        without: Vec<String>,
+        /// Also bring in what was closed to others there, such as private
+        /// conversations. It goes into a closed folder in your own folder, never
+        /// where others can read it.
+        #[serde(default)]
+        closed: bool,
+    }
+
+    /// Stops an import. What was made so far stays, and `run_import` goes on.
+    StopImport "stop_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import.
+        id: String,
+    }
+
     // Who has access.
 
     /// Who can open a node, what they may do, and where that comes from.

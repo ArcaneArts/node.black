@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, office, pdf, photo,
-    table, text, vcf,
+    Result, Source, archive, doc, export, html, ics, kind, mail, markdown, mbox, media, office,
+    pdf, photo, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -107,6 +107,22 @@ questions! {
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
     }
+    /// See [`export::service`].
+    export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
+    /// See [`export::slack::read`].
+    slack() -> export::slack::Workspace { |file, _limits| export::slack::read(file.parts()) }
+    /// See [`export::slack::count`].
+    slack_count(days: Vec<usize>) -> export::slack::Count {
+        |file, _limits| export::slack::count(file.parts(), &days)
+    }
+    /// See [`export::slack::messages`].
+    slack_messages(days: Vec<usize>, from: export::slack::Place, most: usize, mark: String)
+        -> export::slack::Page
+    {
+        |file, _limits| export::slack::messages(file.parts(), &days, from, most, &mark)
+    }
+    /// See [`export::trello::read`].
+    trello() -> export::trello::Board { |file, _limits| export::trello::read(file.parts()) }
     /// See [`pdf::read`].
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`office::read`].
