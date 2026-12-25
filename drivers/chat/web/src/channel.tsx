@@ -1,0 +1,166 @@
+// The page of a channel, and of a conversation between a few people.
+
+import { go, type KindScreen, NodeScreen, useAddress, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
+import { type Entry, Unreachable, useAsk, useClient } from '@node-black/client';
+import { type Acts, acts, Compose, type ComposeHandle, Loading, Nothing, NotHere, type Panel, Screen, Thread, type ThreadHandle, useWidth } from '@node-black/ui';
+import { ArrowUpToLine, Info, MessageSquare } from 'lucide-react';
+import { Activity, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { About } from './about.tsx';
+import * as doing from './doing.ts';
+import { lineActs, type Line, plain, useLines, usePeople } from './lines.tsx';
+import type { Said } from './model.ts';
+import { outboxOf } from './outbox.ts';
+import { useBegin, useTalk, useWanted } from './talk.ts';
+import { Closed, useThreadPage } from './thread.tsx';
+
+export default function Channel({ node, at }: KindScreen) {
+  const { query } = useRoute();
+  const roomy = useWidth() === 'desktop';
+  const id = at.kind === 'record' && at.type === 'message' ? at.id : undefined;
+  const wanted = useWanted(node.ref, id);
+  const thread = query.get('thread') ?? wanted?.thread;
+  const alone = thread !== undefined && !roomy;
+  // The channel stays as it was behind a thread, so coming back is where
+  // somebody left.
+  return (
+    <>
+      {alone && <Alone key={thread} node={node} root={thread} at={id} />}
+      <Activity mode={alone ? 'hidden' : 'visible'}><Room node={node} wanted={wanted} thread={alone ? undefined : thread} threadAt={id} /></Activity>
+    </>
+  );
+}
+
+/** A name can have 200 characters, and the bar has one line. */
+const short = (name: string) => (name.length > 32 ? `${name.slice(0, 31).trimEnd()}…` : name);
+
+/** A thread on a phone. */
+function Alone({ node, root, at }: { node: Entry; root: string; at: string | undefined }) {
+  const address = useAddress();
+  const { talk, bar } = useThreadPage(node, root, at);
+  return (
+    <Screen title="Thread" back={{ to: address(node), name: node.name }} strip={useOfflineStrip()} foot={bar}>
+      {talk}
+    </Screen>
+  );
+}
+
+function Beside({ node, root, at }: { node: Entry; root: string; at: string | undefined }) {
+  const { talk, bar } = useThreadPage(node, root, at);
+  return <>{talk}{bar}</>;
+}
+
+function Room({ node, wanted, thread, threadAt }: { node: Entry; wanted: ReturnType<typeof useWanted>; thread: string | undefined; threadAt: string | undefined }) {
+  const client = useClient();
+  const { me } = client;
+  const { ref } = node;
+  const { query } = useRoute();
+  const direct = node.kind === 'direct';
+  const { begin, newFrom: first } = useBegin(ref, wanted);
+  const talk = useTalk(ref, begin);
+  const lines = useLines(ref, talk, false);
+  const { suggest } = usePeople(node);
+  const { typing, tell, wrote } = doing.useTyping(ref);
+  const reading = doing.useReading(ref);
+  const draft = doing.useDraft(ref);
+  const { data: status } = useAsk('get_status', { ref });
+  const handle = useRef<ThreadHandle>(null);
+  const bar = useRef<ComposeHandle>(null);
+  const [editing, setEditing] = useState<Said | null>(null);
+  const [answering, setAnswering] = useState<Said | null>(null);
+
+  // The line above what is new stays while somebody reads. It moves when they
+  // come back to a window that went on without them.
+  const [since, setSince] = useState<string | null>(null);
+  const newFrom = since ?? first;
+  const left = useRef<number | null>(null);
+  const { said, last } = talk;
+  useEffect(() => {
+    const leave = () => { left.current ??= last; };
+    const back = () => { left.current = null; };
+    addEventListener('blur', leave);
+    addEventListener('focus', back);
+    return () => { removeEventListener('blur', leave); removeEventListener('focus', back); };
+  }, [last]);
+  useEffect(() => {
+    const from = left.current;
+    const next = from === null ? undefined : said.find((one) => (one.line ?? 0) > from && one.from !== me);
+    if (next) setSince(next.id);
+  }, [said, me]);
+  const newest = said.at(-1);
+  useEffect(() => { if (newest) wrote(newest.from); }, [newest?.id, wrote]);
+
+  // Somebody came for another message while this was open already.
+  const came = useRef(wanted?.id);
+  useEffect(() => {
+    if (!wanted || came.current === wanted.id) return;
+    came.current = wanted.id;
+    talk.to(wanted.line);
+    handle.current?.goTo(wanted.id);
+  }, [wanted, talk.to]);
+
+  const openThread = useCallback((id: string) => go(withQuery(new URLSearchParams(location.search), { thread: id })), []);
+  const onReply = useCallback((one: Said) => {
+    // Between a few people an answer stays in line. In a channel it goes in a
+    // thread, so the rest can talk on.
+    if (!direct) return openThread(one.thread ?? one.id);
+    setEditing(null);
+    setAnswering(one);
+    requestAnimationFrame(() => bar.current?.focus());
+  }, [direct, openThread]);
+  const lineDoes = useMemo(() => lineActs(client, node, { onReply, onEdit: (one) => { setAnswering(null); setEditing(one); } }), [client, node, onReply]);
+  const reply = lineDoes.find((one) => one !== '-' && one.id === 'message.reply');
+  const pageActs = useMemo((): Acts<Entry> => {
+    const of = acts<Entry>()('channel', {
+      new: { label: 'Go to the first new message', icon: ArrowUpToLine, keys: 'U', fits: () => newFrom !== undefined, does: () => { if (newFrom) { if (begin !== 'end' && begin !== null && since === null) talk.to(begin); handle.current?.goTo(newFrom); } } },
+    });
+    return [of.new];
+  }, [newFrom, begin, since, talk.to]);
+
+  const unread = status?.stats.find((one) => one.id === 'unread')?.count ?? 0;
+  const mayWrite = node.level === 'write' || node.level === 'admin';
+  const panel: Panel = thread
+    ? { name: 'Thread', icon: MessageSquare, open: true, onOpen: (open) => { if (!open) go(withQuery(query, { thread: null })); }, children: <Beside key={thread} node={node} root={thread} at={threadAt} /> }
+    : { name: 'About', icon: Info, closed: true, children: <About node={node} /> };
+
+  const foot = node.level === 'read' ? <Compose label="" not={<Closed node={node} />} onSend={() => false} />
+    : !mayWrite || draft.start === null ? undefined
+    : (
+      <Compose
+        ref={bar} key={editing ? `edit-${editing.id}` : 'message'} suggest={{ '@': suggest }}
+        label={editing ? 'Edit' : direct ? 'Message' : `Message #${short(node.name)}`}
+        {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
+          : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: plain(answering.text), onNotAbout: () => setAnswering(null) }) })}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone); if (own && !editing) setEditing(own); }}
+        onSend={(text) => {
+          if (editing) {
+            if (text === '') return false;
+            if (text !== editing.text) doing.edit(client, ref, editing, text);
+            setEditing(null);
+            return undefined;
+          }
+          outboxOf(client).send(ref, text, answering ? { answers: answering.id } : {});
+          setAnswering(null);
+          handle.current?.goToEnd();
+          return undefined;
+        }}
+      />
+    );
+
+  return (
+    <NodeScreen node={node} acts={pageActs} panel={panel} foot={foot}>
+      {talk.error instanceof Unreachable ? <NotHere name={node.name} />
+        : talk.loading ? <Loading />
+        : lines.length === 0 ? <Nothing title="No messages yet">{direct ? 'Only the people in it can read this.' : 'Whoever has access to this channel is in it.'}</Nothing>
+        : (
+          <Thread
+            ref={handle} label={`Messages in ${node.name}`} messages={lines} acts={lineDoes} {...(reply && reply !== '-' && { quick: [reply] })}
+            newFrom={newFrom} at={wanted?.id} typing={typing} below={unread}
+            onOlder={talk.older} onNewer={talk.newer} onEnd={talk.toEnd}
+            onReplies={(line) => openThread(line.id)}
+            onRead={(id) => { const n = said.find((one) => one.id === id)?.line; if (n) reading(n); }}
+            onReact={(line: Line, sign) => { if (line.said && !line.said.gone) doing.react(client, ref, line.said, sign, !line.reactions?.some((one) => one.sign === sign && one.who.includes(me))); }}
+          />
+        )}
+    </NodeScreen>
+  );
+}

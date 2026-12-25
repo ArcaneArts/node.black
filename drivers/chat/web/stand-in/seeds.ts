@@ -1,0 +1,135 @@
+// Channels for the made-up organization. The people, the harbor and the launch
+// are the ones from `packages/client/src/stand-in/seed.ts`.
+
+import type { NodeRecord } from '@node-black/client';
+import { LONG, type Seed } from '@node-black/client/stand-in';
+
+const MINUTE = 60_000;
+const HOUR = 60;
+const DAY = 24 * HOUR;
+export const LARGE = 100_000;
+
+interface Line {
+  /** Minutes ago. */
+  ago: number;
+  who: string;
+  text: string;
+  id?: string;
+  signs?: Readonly<Record<string, readonly string[]>>;
+  replies?: readonly Line[];
+  edited?: true;
+  gone?: true;
+  /** Written by an AI on somebody's own account. */
+  through?: string;
+}
+const say = (ago: number, who: string, text: string, more: Omit<Line, 'ago' | 'who' | 'text'> = {}): Line => ({ ago, who, text, ...more });
+
+/** Numbers messages the way the driver does: in the order they were sent, with
+ * replies among the rest. */
+function talk(now: number, lines: readonly Line[]): NodeRecord[] {
+  const all = lines.flatMap((line, i) => [{ line, id: line.id ?? `m${i}`, root: undefined as string | undefined }, ...(line.replies ?? []).map((reply, j) => ({ line: reply, id: reply.id ?? `m${i}r${j}`, root: line.id ?? `m${i}` }))])
+    .sort((a, b) => b.line.ago - a.line.ago);
+  const out: NodeRecord[] = [];
+  const of = new Map<string, NodeRecord>();
+  for (const [i, { line, id, root }] of all.entries()) {
+    const n = i + 1;
+    const at = now - line.ago * MINUTE;
+    const mentions = [...line.text.matchAll(/\(node:([a-z0-9_-]+)\)/g)].filter((one) => line.text.slice(0, one.index).endsWith(']') && /\[@[^\]]*\]$/.test(line.text.slice(0, one.index))).map((one) => one[1] ?? '');
+    const calls = line.text.includes('@everyone') ? ['everyone'] : mentions;
+    const record: NodeRecord = {
+      kind: 'message', id, fields: {
+        from: line.who, at, n, text: line.gone ? '' : line.text, ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
+        ...(mentions.length > 0 && { mentions }), ...(calls.length > 0 && { calls }), ...(line.edited && { edited: at + 2 * MINUTE }), ...(line.gone && { gone: at + 9 * MINUTE, gone_by: line.who }), ...(line.through && { ai: true, through: line.through }),
+      },
+    };
+    out.push(record);
+    of.set(id, record);
+    const hangs = root === undefined ? undefined : of.get(root);
+    if (hangs) {
+      const { fields } = hangs;
+      Object.assign(fields, { replies: Number(fields.replies ?? 0) + 1, last_n: n, last_at: at, people: [...new Set([...((fields.people as string[] | undefined) ?? [String(fields.from)]), line.who, ...mentions])] });
+    }
+    let after = 0;
+    for (const [emoji, who] of Object.entries(line.signs ?? {})) for (const user of who) out.push({ kind: 'reaction', id: `${id}.${user}.${emoji.codePointAt(0)?.toString(16)}`, fields: { message: id, n, user, emoji, at: at + (after += 1) * MINUTE } });
+  }
+  return out;
+}
+
+const SAM = '[@Sam](node:sam)';
+const HARBOR: readonly Line[] = [
+  say(3 * DAY + 130, 'dana', 'The harbor office called. They want the two old pontoons gone before the ice comes.'),
+  say(3 * DAY + 128, 'dana', 'They pay for the crane if we find the hands.'),
+  say(3 * DAY + 121, 'lee', 'I can ask my brother. He has a trailer that takes both, if we unscrew the railings first.'),
+  say(3 * DAY + 95, 'sam', 'Railings are off by Thursday. I need a 17 mm spanner that is not rusted shut.', { signs: { '😅': ['dana', 'lee'] } }),
+  say(3 * DAY + 90, 'lee', 'Hook 7 in the old boathouse. Next to the good one that nobody may use.'),
+  say(2 * DAY + 260, 'claude', 'The forecast for Friday: wind from the west, 3 to 4, gusts up to 6 after 13:00. No ice before Monday.', { signs: { '🙏': ['lee'] } }),
+  say(2 * DAY + 240, 'dana', 'So in the morning or not at all.'),
+  say(2 * DAY + 60, 'sam', 'Six of eight railings done. Two of the bolts had to be cut, so we need new ones in spring:\n\n- 4 × M10, 80 mm, stainless\n- 4 washers to go with them', { edited: true }),
+  say(2 * DAY + 41, 'lee', 'Wrong channel, sorry.', { gone: true }),
+  say(1 * DAY + 20, 'lee', 'The crane is booked for Friday, but only until noon.', { id: 'crane' }),
+  say(1 * DAY + 19, 'lee', 'After that it goes to the fishing boats.'),
+  say(80, 'dana', 'Then we do the two heavy ones first.', {
+    id: 'heavy', signs: { '👍': ['sam', 'lee'], '💪': ['lee'] },
+    replies: [
+      say(71, 'lee', 'Which two? I would count the long one twice.'),
+      say(66, 'dana', 'The long one and the one with the shed on it. The shed comes off on Thursday evening.'),
+      say(64, 'sam', 'I can be there at five with a saw and a lamp.', { signs: { '🔦': ['dana'] } }),
+      say(41, 'lee', `Then I bring soup. ${SAM}, tell me if six people are enough or if I should ask around.`),
+    ],
+  }),
+  say(62, 'claude', 'I moved both to 8:00 in [launch](node:launch) and told the harbor office. They ask for one name to call on the day.'),
+  say(58, 'sam', 'Mine is fine. I am the one who is awake at that time.'),
+  say(33, 'lee', 'The order of things on Friday:\n\n1. `07:30` coffee, ropes, gloves\n2. `08:00` long pontoon\n3. `10:00` the one without its shed\n4. `11:30` everything off the jetty, also us'),
+  say(12, 'dana', `${SAM} can you bring the long ropes? The ones in the [boathouse](node:boathouse), not the blue ones.`, { id: 'ropes' }),
+  say(11, 'dana', 'The blue ones float, and I do not want to explain that to the crane driver again.', { signs: { '😂': ['lee', 'claude'] } }),
+  say(4, 'lee', 'He still talks about it.'),
+];
+const GENERAL: readonly Line[] = [
+  say(6 * DAY, 'dana', 'We open the booking service on 14 January. The [launch brief](node:brief) says what has to be true by then.', { signs: { '🎉': ['sam', 'lee', 'claude'] } }),
+  say(5 * DAY, 'lee', '@everyone the key to the new boathouse has its own hook now. Please let it live there.', { signs: { '🫡': ['sam', 'dana'] } }),
+  say(2 * DAY, 'sam', 'Closed between the years, open again on 2 January.'),
+  say(26, 'dana', 'I moved the launch call to 15:00 today.', { through: 'Claude' }),
+];
+const WORDS = ['The crane is booked for Friday, but only until noon.', 'After that it goes to the fishing boats.', 'Yes.', 'Then we do the two heavy ones first, and the small one waits until somebody has time to look at the ropes. They are older than they look, and nobody wrote down when they were bought.', 'I moved both to 8:00.', 'Who has the key?', 'It hangs on hook 7.'];
+
+/** Somebody read up to a message, by its ID. */
+const readTo = (records: readonly NodeRecord[], id: string): NodeRecord[] => {
+  const n = Number(records.find((one) => one.id === id)?.fields.n ?? 0);
+  return [{ kind: 'read', id: 'channel', fields: { n } }, { kind: 'read', id: 'threads', fields: { n } }];
+};
+
+export function seeds(now: number, large: boolean): readonly Seed[] {
+  const share = (level: 'read' | 'write') => ({ level, only_here: false, until: null });
+  const about = (topic: string, description?: string): NodeRecord => ({ kind: 'about', id: 'about', fields: { topic, ...(description && { description }) } });
+  const channel = (id: string, name: string, records: readonly NodeRecord[], more: Partial<Seed> = {}): Seed => ({ id, name, kind: 'channel', parent: 'crew', by: 'dana', at: now - 4 * MINUTE, records, ...more });
+  const harbor = talk(now, HARBOR);
+  const general = talk(now, GENERAL);
+  return [
+    { id: 'crew', name: 'crew', kind: 'folder', parent: 'projects', by: 'dana', at: now - 4 * MINUTE, shares: { lee: share('write'), claude: share('write') } },
+    channel('harbor', 'harbor', [about('Everything on the water', 'Boats, ropes, weather, and who has the key.'), ...harbor], { personal: { sam: readTo(harbor, 'm14'), dana: readTo(harbor, 'm17') } }),
+    channel('general', 'general', [about('For everyone'), ...general], { personal: { sam: readTo(general, 'm2') }, shares: {} }),
+    channel('weather', 'weather', [about('What the sky does')]),
+    // Lee may only read this one, and not even see what is in the next.
+    channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
+    channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { limited: true }),
+    channel('minutes-talk', LONG.replace(/\.pdf$/, ''), talk(now, [say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.')])),
+    ...(large ? [channel('log', 'log', logOf(now), { personal: { sam: [{ kind: 'read', id: 'channel', fields: { n: LARGE - 137 } }] } })] : []),
+  ];
+}
+
+/** 100,000 messages, always the same for the same number. One in eleven is a
+ * reply, so blocks are not all as full. */
+function logOf(now: number): NodeRecord[] {
+  const who = ['sam', 'lee', 'dana', 'claude'];
+  return Array.from({ length: LARGE }, (_, i): NodeRecord => {
+    const n = i + 1;
+    const root = n > 200 && n % 11 === 7 ? `l${n - 9}` : undefined;
+    return {
+      kind: 'message', id: `l${n}`, fields: {
+        from: who[(n * 7) % 5 % 4], at: now - (LARGE - n) * 6 * MINUTE, n, text: `${WORDS[(n * 5) % WORDS.length]} (${n})`,
+        ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
+        ...(n > 191 && (n + 9) % 11 === 7 && n + 9 <= LARGE && { replies: 1, last_n: n + 9, last_at: now - (LARGE - n - 9) * 6 * MINUTE, people: ['sam', 'lee'] }),
+      },
+    };
+  });
+}

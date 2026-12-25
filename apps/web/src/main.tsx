@@ -1,4 +1,5 @@
 import { App, madeUpDevice } from '@node-black/app';
+import { withChannels } from '@node-black/chat-web/stand-in';
 import { memoryKeep, nodeOf, refOf } from '@node-black/client';
 import { standIn, THEN, tidewater } from '@node-black/client/stand-in';
 import type { Sync } from '@node-black/ui';
@@ -7,10 +8,10 @@ import { createRoot } from 'react-dom/client';
 import { DRIVERS } from './drivers.ts';
 
 // There is no server yet, so this is a made-up organization in memory. The
-// address can ask for an awkward case: ?me=dana, ?plug=off, ?slow.
+// address can ask for an awkward case: ?me=dana, ?plug=off, ?slow, ?large.
 const asked = new URLSearchParams(location.search);
 const me = asked.get('me') ?? 'sam';
-const wire = standIn({ me, wait: asked.has('slow') ? 60_000 : 0 });
+const wire = standIn({ me, wait: asked.has('slow') ? 60_000 : 0, world: withChannels(THEN, asked.has('large')) });
 
 const world = tidewater(THEN);
 const HERE: Record<string, Sync> = {};

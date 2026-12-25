@@ -45,7 +45,7 @@ Channels and direct messages. Two kinds of node, `channel` and `direct`, which h
 
 A store uses one index for each question. These are the fast ones. A thread asked for by `thread` and sorted by `n` reads the whole channel.
 
-Reactions and votes are records of their own, by `message`, and each belongs to whoever made it. So two people who react at once never overwrite each other.
+Reactions and votes are records of their own, and each belongs to whoever made it. They have the `n` of their message, so a client asks for the messages from one number to another, and for the reactions to them, at the same time. So two people who react at once never overwrite each other.
 
 **Sending** takes an `id` that the client makes: 8 to 40 lowercase letters and digits. The message can be shown right away under that ID, and sending it again after a lost answer changes nothing.
 
