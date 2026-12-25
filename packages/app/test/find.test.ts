@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { partFor, partsOf, readTyped, writeTyped } = await load<typeof import('../src/find/typed.ts')>('/src/find/typed.ts');
-const { saidBy, wordsIn } = await load<typeof import('../src/find/lines.ts')>('/src/find/lines.ts');
+const { once, saidBy, wordsIn } = await load<typeof import('../src/find/lines.ts')>('/src/find/lines.ts');
 const { readRoute, toSearch } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 
 test('what is typed becomes the same choices that can be clicked', () => {
@@ -40,6 +40,11 @@ test('a result opens at the words that were found', () => {
   assert.deepEqual(Object.fromEntries(new URLSearchParams(wordsIn(hit))), { find: 'harbor master', near: '410', page: '3' });
   assert.equal(wordsIn({ ...hit, marks: [] }), '', 'found by its name');
   assert.equal(wordsIn({ ...hit, marks: [[0, 1]], at: 0, page: null }), 'find=%E2%80%A6');
+});
+
+test('two comments in one conversation are one result', () => {
+  const hits = ['node:a#_talk/t1', 'node:b', 'node:a#_talk/t1', 'node:a#_talk/t2'].map((ref, i) => ({ ref, title: String(i) })) as unknown as Hit[];
+  assert.deepEqual(once(hits).map((one) => one.title), ['0', '1', '3']);
 });
 
 test('a message is shown as what somebody said, and a mail by its subject', () => {

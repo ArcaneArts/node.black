@@ -5,7 +5,7 @@ import { CommandBar, type Hit, type Inside } from '@node-black/ui';
 import { FolderSearch, Search } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { toSearch, useRoute } from '../route.ts';
-import { ahead, useLines } from './lines.ts';
+import { ahead, once, useLines } from './lines.ts';
 
 /** Said when an answer may be missing something. */
 export const NOT_YET = 'Not everything has been read yet, so more may turn up.';
@@ -31,7 +31,7 @@ export function FindBar() {
   }, [client, suggested]);
   const inside = useCallback(async (text: string): Promise<Inside> => {
     const { items, reading } = await client.ask('search', { text, ahead: ahead(), limit: 10 });
-    return { hits: items.map(insideOf), says: reading ? NOT_YET : undefined };
+    return { hits: once(items).map(insideOf), says: reading ? NOT_YET : undefined };
   }, [client, insideOf]);
   const all = useMemo(() => (text: string): readonly Hit[] => [
     { id: 'all', name: `All results for "${text}"`, icon: Search, to: toSearch(text) },
