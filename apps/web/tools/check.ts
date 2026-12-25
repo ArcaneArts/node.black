@@ -14,6 +14,7 @@ import { NOTES } from './check-notes.ts';
 import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
+import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
@@ -607,4 +608,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...EMBED, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...FORM, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

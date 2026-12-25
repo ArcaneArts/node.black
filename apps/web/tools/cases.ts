@@ -27,6 +27,7 @@ const openBar = (text: string): Case['then'] => async (page) => {
 };
 
 const TABLE = '/at/projects/boathouse/launch%20tasks';
+const FORM = '/at/projects/boathouse/harbor%20day';
 const ready: Case['then'] & {} = async (page) => { await page.locator('.tb-row').first().waitFor(); };
 /** Begins to change a cell, by typing or with Enter. */
 const typeIn = (column: number, what: string): Case['then'] => async (page, phone) => {
@@ -221,6 +222,11 @@ export const CASES: readonly Case[] = [
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Person or AI' }).click();
   } },
+  { id: 'form', to: `${FORM}` },
+  { id: 'form-questions', to: `${FORM}?show=questions` },
+  { id: 'form-fill', to: `${FORM}?show=fill`, then: async (page) => { await page.getByText('Yes', { exact: true }).click(); } },
+  { id: 'form-answer', to: `${FORM}?on=answer/a1` },
+  { id: 'form-closed', to: '/at/projects/boathouse/lend%20a%20boat?show=fill' },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
   { id: 'table-filtered', to: `${TABLE}?view=open`, then: ready },

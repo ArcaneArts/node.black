@@ -36,7 +36,9 @@ test('a condition is set up and read back', () => {
   const fields = (values: Values) => condition('show', 'Only if', [coming, colors], values).map((one) => one.id);
   assert.deepEqual(fields({}), ['show_question']);
   assert.deepEqual(fields({ show_question: 'coming' }), ['show_question', 'show_value_coming']);
-  assert.deepEqual(fields({ show_question: 'colors', show_is: 'filled' }), ['show_question', 'show_is']);
+  assert.deepEqual(fields({ show_question: 'colors', show_is_colors: 'filled' }), ['show_question', 'show_is_colors']);
+  // The first test counts until somebody chooses another.
+  assert.deepEqual(ifFrom({ show_question: 'colors', show_value_colors: 'b' }, 'show', [colors]), { question: 'colors', is: 'has', value: 'b' });
   assert.ok(testsFor(ask('x', { type: 'files' })).every((one) => one.is === 'filled' || one.is === 'empty'));
 });
 

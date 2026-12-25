@@ -48,6 +48,9 @@ export interface Field {
    * later. A button beside the name lists them. `text` goes in where the cursor
    * is. */
   puts?: readonly { text: string; name: string; group?: string }[] | undefined;
+  /** What counts and is shown as chosen until somebody chooses something else. It is
+   * not among the values that `onSave` gets. */
+  usual?: Value | undefined;
   /** Shown only when this is true of what was filled in so far. */
   when?: ((values: Values) => boolean) | undefined;
 }
@@ -60,7 +63,7 @@ const texts = (value: Value | undefined): string[] => (Array.isArray(value) ? va
 
 /** The first thing wrong with a field, or nothing. */
 export function wrongWith(field: Field, value: Value | undefined): string | undefined {
-  if (field.required && isEmpty(value)) return `${field.name} is needed`;
+  if (field.required && isEmpty(value) && isEmpty(field.usual)) return `${field.name} is needed`;
   const wrong = typeof field.holds === 'object' && 'many' in field.holds && field.holds.many === 'address' ? texts(value).flatMap(readAddresses).find((one) => wrongAddress(one.address)) : undefined;
   if (wrong) return `${wrong.address} is not an address`;
   if (field.holds === 'number' && !isEmpty(value) && typeof value !== 'number') return 'This is not a number';
@@ -134,7 +137,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
     <form ref={box} className="nb-form" noValidate onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) void go(); }}>
       {step && <p className="nb-form-step"><b>{step.name}</b><span>{at + 1} of {steps?.length}</span></p>}
       <div className="nb-fields" key={at} data-step={step ? '' : undefined}>
-        {shown.map((one, i) => <FieldView key={one.id} field={one} value={values[one.id]} wrong={wrong[one.id]} first={i === 0} onSet={(to) => set(one.id, to)} />)}
+        {shown.map((one, i) => <FieldView key={one.id} field={one} value={values[one.id] ?? one.usual} wrong={wrong[one.id]} first={i === 0} onSet={(to) => set(one.id, to)} />)}
       </div>
       {children}
       {wrong[''] && <p className="nb-field-wrong" role="alert">{wrong['']}</p>}

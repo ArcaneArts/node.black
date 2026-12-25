@@ -61,6 +61,8 @@ export interface Filled {
   thanks: string;
   /** Only for somebody without an account. */
   key?: string;
+  /** What was sent, for going on with it. */
+  values: Answers;
 }
 
 /** Sends the files first, and then the answer. Gives what is wrong, by question.
@@ -95,7 +97,7 @@ export async function send(client: Client, ref: string, all: readonly Question[]
   }
   try {
     const { reply } = await client.do('call', { ref: ref as `node:${string}`, action: 'fill_in', input: { values: out, ...(files.length > 0 && { files: [...new Set(files)] }), ...(before && { answer: before.answer, ...(before.key && { key: before.key }) }) } }, { quiet: true }).done;
-    return reply as Filled;
+    return { ...(reply as Omit<Filled, 'values'>), values: out };
   } catch (e) {
     if (e instanceof Problem && e.wrong.error === 'bad_input') {
       const { field, why } = e.wrong;
