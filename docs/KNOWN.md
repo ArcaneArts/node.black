@@ -137,6 +137,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Formulas, `==marked==` words, `:emoji:` names and drawn diagrams are shown as they are written.
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
+- When an AI rewrites a passage while somebody types in it, both stay, and may need tidying. Nothing says so on the page.
+- Other people's cursors do not show inside a table cell. Their words do.
+- Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
+- Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
 
 ## Repositories

@@ -7,7 +7,8 @@ import { CASES } from '../bench/cases.ts';
 import { DESKTOP, few, PHONE, start } from './site.ts';
 
 const only = process.argv.slice(2).filter((one) => one !== '--');
-const cases = CASES.filter((one) => only.length === 0 || only.some((name) => one.id.startsWith(name)));
+// The one with others needs a server. tools/live.ts takes its picture.
+const cases = CASES.filter((one) => one.is !== 'live' && (only.length === 0 || only.some((name) => one.id.startsWith(name))));
 const jobs = cases.flatMap((one) => [DESKTOP, PHONE].flatMap((size) => (['light', 'dark'] as const).map((colorScheme) => ({ one, size, colorScheme }))));
 const folder = new URL('../pictures/', import.meta.url).pathname;
 await mkdir(folder, { recursive: true });
