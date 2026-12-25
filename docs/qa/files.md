@@ -43,9 +43,9 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | --- | --- | --- |
 | FILE-21 | Open `launch / launch days.ics` | Three events, one of them repeats |
 | FILE-22 | Press "Make a calendar from it" | A new calendar with them, in the Calendar app |
-| FILE-23 | Open `legal / the light on the jetty.eml` | A letter the way its sender made it, with a picture of the jetty. Below it is a line that one picture was left out, and a PDF |
+| FILE-23 | Open `legal / the light on the jetty.eml` | A letter the way its sender made it, with a picture of the jetty, and a PDF below it. A second picture, which would tell the sender that somebody looks, is not loaded |
 | FILE-24 | Press the PDF in that letter | It opens like any other. Back leads to the letter |
-| FILE-25 | Open `company / letters from the first year.mbox`, and press a letter | A list of three letters. Each opens like a letter of its own |
+| FILE-25 | Open `company / letters from the first year.mbox`, and press a letter | A list of three letters. Each opens like a letter of its own, with its subject at the top |
 | FILE-26 | Open `workshop / suppliers.vcf` | Three suppliers with mail, phone and notes |
 
 ## Text, code and the web

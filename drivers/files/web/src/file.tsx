@@ -196,9 +196,13 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : pages ? <Suspense fallback={<Loading />}><Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} /></Suspense>
     : nothing('');
 
+  // A letter in a mailbox has only a number for a name.
+  const subject = where && typeof node.facts.subject === 'string' ? node.facts.subject || 'No subject' : undefined;
+  const mailbox = where && { kind: 'path' as const, path: where.at.path.split('/').slice(0, -2).join('/') };
+  const box = mailbox?.path ? (mailbox.path.split('/').at(-1) ?? '') : (where?.holder.name ?? '');
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} room={reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(subject && where && mailbox && { title: subject, back: { to: address(where.holder, mailbox.path ? { at: mailbox } : {}), name: box } })} room={reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
