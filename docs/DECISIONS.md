@@ -160,7 +160,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A46 | An AI that reaches everything and then loses one folder gets a list of folders in its place. New folders are closed to it. |
 | A47 | A Markdown file stays the text people wrote. The editor hides the marks and shows the result, and never rewrites what nobody touched. |
 | A48 | Web packages live in one pnpm workspace, with each version named once in `pnpm-workspace.yaml`. |
-| A49 | GitHub runs the same checks as our own computers, on Linux and macOS. Nothing is blocked by them. |
+| A49 | GitHub runs the same checks as our own computers: Linux for every pull request, Linux and macOS for `main`. Nothing is blocked by them. |
 | A50 | A file from outside is read in a process of its own that can open nothing and reach nothing, with at most 10 seconds, 512 MB of memory and 64 MB of answer. |
 | A51 | A change is undone whole or not at all. It is skipped, and listed, if something it touched was changed since. Undo by an Admin may bring back what a driver's own rules would not let somebody else remove. |
 | A52 | What an AI does on your account counts as not you when it comes to notices, so you hear about it. |
@@ -190,6 +190,11 @@ The running memory of this project. If you are picking up the work, read this fi
 | A76 | A folder's activity, such as "Lee pushed 2 commits", is shown beside the talk from the log. It is never copied into the channel, where people could read about things they cannot open. |
 | A77 | Changing your password can sign out all other browsers and devices. Keys for scripts and AIs stay connected, and the page lists them with one button to cut them all off. |
 | A78 | A driver may say that a runner works beside actions, for things that take minutes, such as copying a repository to another host. What it changes is still saved like everything else. |
+| A79 | Moving something gives nobody more access. With Write you can move it to where you have as much or less, and not to where you would be its Admin. Taking back your own move always works. |
+| A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
+| A81 | Rules in a table never look into other tables, because everyone who can open this one can read what they write. |
+| A82 | In a table, the first date column is the one a calendar shows and the first person column is who a task is for, until somebody chooses others. |
+| A83 | Several people edit one text without Yjs or Loro. The server puts all changes in one order and keeps nothing beside the file, so an AI, a script or another program can rewrite it at any time. The price: two people without any server cannot work on one text together. |
 
 ## Open questions
 

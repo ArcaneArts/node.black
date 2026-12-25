@@ -2062,11 +2062,10 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "nbk-calendar",
  "nbk-chat",
  "nbk-core",
  "nbk-driver",
- "nbk-example-calendar",
- "nbk-example-note",
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
@@ -2152,6 +2151,7 @@ dependencies = [
 name = "nbk-formats"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "chardetng",
  "encoding_rs",
  "flate2",
@@ -2167,6 +2167,16 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "nbk-live"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -2289,6 +2299,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-sync"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "nbk-table"
 version = "0.0.0"
 dependencies = [
@@ -2308,6 +2332,7 @@ name = "nbk-tree"
 version = "0.0.0"
 dependencies = [
  "getrandom",
+ "imara-diff",
  "nbk-core",
  "nbk-driver",
  "nbk-example-calendar",

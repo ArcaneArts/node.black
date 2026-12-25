@@ -19,12 +19,16 @@ mod host;
 mod ids;
 mod live;
 mod nodes;
+mod notices;
+mod passage;
 mod past;
 mod people;
 mod place;
 mod records;
+mod runs;
 mod search;
 mod stored;
+mod talks;
 mod trash;
 mod tree;
 mod undo;
@@ -86,7 +90,9 @@ pub(crate) struct Inner {
     uploads: contents::Uploads,
     live: live::Live,
     defined: acting::Defined,
+    runs: runs::Runs,
     turns: acting::Turns,
+    passages: talks::Passages,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// This very tree, for calls to drivers, which outlive a borrow.

@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContextOptions, type BrowserType, chromium, type Page, webkit } from 'playwright';
+import { type Browser, type BrowserContext, type BrowserContextOptions, type BrowserType, chromium, type Page, webkit } from 'playwright';
 import { preview } from 'vite';
 
 export const BROWSERS: Record<string, BrowserType> = { chromium, webkit };
@@ -7,9 +7,14 @@ export const BROWSERS: Record<string, BrowserType> = { chromium, webkit };
 export const DESKTOP: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
 export const PHONE: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 
+const held = new WeakMap<Page, () => void>();
+/** Lets the late files of a check arrive. */
+export const arrive = (page: Page) => held.get(page)?.();
+
 export interface Site {
-  /** Opens a case of the workbench. Whatever goes wrong on it is written down. */
-  open: (browser: string, id: string, options: BrowserContextOptions, wrong: string[], slow?: RegExp) => Promise<Page>;
+  /** Opens a case of the workbench. Whatever goes wrong on it is written down.
+   * A context in place of options opens one more page in it. */
+  open: (browser: string, id: string, options: BrowserContextOptions | BrowserContext, wrong: string[], slow?: RegExp, before?: (page: Page) => Promise<void>) => Promise<Page>;
   close: () => Promise<void>;
 }
 
@@ -25,20 +30,24 @@ export async function start(names: readonly string[]): Promise<Site> {
     browsers.set(name, await type.launch());
   }));
   return {
-    async open(name, id, options, wrong, slow) {
+    async open(name, id, options, wrong, slow, before) {
       const browser = browsers.get(name);
       if (!browser) throw new Error(`${name} was not started`);
-      const context = await browser.newContext(options);
+      const context = 'newPage' in options ? options : await browser.newContext(options);
       const page = await context.newPage();
       page.on('console', (m) => ['error', 'warning'].includes(m.type()) && wrong.push(`console: ${m.text()}`));
       page.on('pageerror', (e) => wrong.push(e.message));
       page.on('request', (r) => {
         if (!r.url().startsWith(base) && !/^(?:data|blob):/.test(r.url())) wrong.push(`asked for ${r.url()}`);
       });
-      if (slow) await page.route(slow, async (route) => {
-        await new Promise((done) => setTimeout(done, 1500));
-        await route.continue();
-      });
+      await before?.(page);
+      if (slow) {
+        const come = new Promise<void>((done) => held.set(page, done));
+        await page.route(slow, async (route) => {
+          await come;
+          await route.continue();
+        });
+      }
       await page.goto(`${base}#/${id}`);
       await page.locator(slow ? 'textarea' : '.cm-content').first().waitFor();
       return page;
