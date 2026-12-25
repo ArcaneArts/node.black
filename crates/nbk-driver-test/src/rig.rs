@@ -1141,6 +1141,16 @@ impl Host for Eyes {
         }
     }
 
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>> {
+        let Some(blob) = hold(&self.of.state).contents.clone() else {
+            return Ok(None);
+        };
+        let mut body = self.blob(node, &blob.id).await?;
+        body.skip(from).await?;
+        body.bytes = Some(blob.bytes.saturating_sub(from));
+        Ok(Some((blob, body)))
+    }
+
     async fn put_blob(&self, _node: &str, label: &str, mut body: Body) -> Result<Blob> {
         let mut bytes = Vec::new();
         let read = tokio::io::copy(&mut body.from, &mut bytes).await;

@@ -557,6 +557,9 @@ impl Host for Looks {
     async fn contents(&self, node: &str) -> Answered<Option<Body>> {
         self.eyes.contents(node).await
     }
+    async fn contents_from(&self, node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        self.eyes.contents_from(node, from).await
+    }
     async fn put_blob(&self, _: &str, _: &str, _: Body) -> Answered<Blob> {
         not_here("saving bytes")
     }

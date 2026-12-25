@@ -1,6 +1,6 @@
 //! What stands below a file without being stored.
 
-use crate::{Files, kept, letters, room::Held};
+use crate::{Files, kept, letters, packs::name_in, room::Held};
 use nbk_driver::*;
 use nbk_formats::archive::Entry;
 use nbk_formats::kind::{Group, Kind};
@@ -51,6 +51,12 @@ impl Files {
             } else {
                 Err(Error::not_found(at))
             };
+        }
+        if at == INSIDE
+            && let Some(one) = self.only_one(cx).await?
+        {
+            let more = after.is_none_or(|after| one.path.as_str() > after) && limit > 0;
+            return Ok(Vec::from_iter(more.then_some(one)));
         }
         let way = self.way(cx, at).await?;
         let mut before = at[..at.len() - way.rest.len()].to_owned();
@@ -264,7 +270,32 @@ impl Files {
         if self.reader.kind(&file.bytes, name).await?.group != Group::Archive {
             return Err(Error::not_found(INSIDE));
         }
-        Ok(self.reader.archive(file.bytes.clone()).await?.entries)
+        let mut entries = self.reader.archive(file.bytes.clone()).await?.entries;
+        // One file that was packed by itself does not always say its name.
+        if file.bytes.starts_with(b"\x1f\x8b")
+            && let [one] = entries.as_mut_slice()
+            && one.path == "contents"
+        {
+            one.path = name_in(name).to_owned();
+        }
+        Ok(entries)
+    }
+
+    /// A file in another one, or what is packed in it if it is a `.gz`.
+    pub(crate) async fn within(&self, cx: &Cx, at: &str) -> Result<Vec<u8>> {
+        let mut way = self.way(cx, at).await?;
+        if !way.rest.is_empty() {
+            return Err(Error::not_found(at));
+        }
+        whole(way.file.all)?;
+        let file = std::mem::take(&mut way.file.bytes);
+        if !file.starts_with(b"\x1f\x8b") {
+            return Ok(file);
+        }
+        match self.reader.archive(file.clone()).await?.entries.as_slice() {
+            [one] if one.path == "contents" => Ok(self.reader.archive_one(file, 0).await?),
+            _ => Ok(file),
+        }
     }
 }
 

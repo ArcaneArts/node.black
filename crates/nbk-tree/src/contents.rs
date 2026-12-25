@@ -229,8 +229,18 @@ impl Inner {
                     _ => return Err(Error::unsupported(format!("reading a {}", known.kind.name))),
                 };
                 let cx = self.cx(me, at)?;
-                let read = known.driver.read(&cx, path);
-                let body = work.ask(self.patience, &known.kind.name, read)?;
+                let body = match from {
+                    0 => work.ask(
+                        self.patience,
+                        &known.kind.name,
+                        known.driver.read(&cx, path),
+                    )?,
+                    from => {
+                        started = true;
+                        let read = known.driver.read_from(&cx, path, from);
+                        work.ask(self.patience, &known.kind.name, read)?
+                    }
+                };
                 let name = path.rsplit('/').next().unwrap_or_default();
                 let mut contents = of(name.to_owned(), None);
                 contents.bytes = body.bytes;

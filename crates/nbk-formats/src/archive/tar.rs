@@ -9,7 +9,7 @@ const BLOCK: usize = 512;
 const NOTES: u64 = 1 << 20;
 
 /// Whether a file starts with a tar header. The sum in it settles that.
-pub(crate) fn is_header(start: &[u8]) -> bool {
+pub fn is_header(start: &[u8]) -> bool {
     let Some(head) = start.get(..BLOCK) else {
         return false;
     };

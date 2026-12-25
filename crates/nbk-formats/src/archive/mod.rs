@@ -4,6 +4,7 @@
 //! file says it will be is never believed.
 
 mod tar;
+pub use tar::is_header as looks_like_tar;
 pub(crate) use tar::is_header as is_tar;
 pub(crate) mod zip;
 

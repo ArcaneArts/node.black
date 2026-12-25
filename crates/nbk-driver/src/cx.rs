@@ -149,6 +149,8 @@ pub trait Host: Send + Sync {
     async fn save(&self, node: &str, outcome: Outcome) -> Result<()>;
     /// The node's contents, or `None` if it has none yet.
     async fn contents(&self, node: &str) -> Result<Option<Body>>;
+    /// The node's contents from a byte on, and which they are.
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>>;
     /// Saves bytes under a label that storage use is broken down by.
     async fn put_blob(&self, node: &str, label: &str, bytes: Body) -> Result<Blob>;
     /// Saved bytes.
@@ -300,6 +302,13 @@ impl Cx {
     /// The node's contents, to read bit by bit.
     pub async fn open_contents(&self) -> Result<Option<Body>> {
         self.host.contents(&self.node.id).await
+    }
+    /// The node's contents from a byte on, and which they are, for a driver that
+    /// needs only a part of something large. [`Blob::bytes`] is how long all of it
+    /// is, and [`Body::bytes`] how much follows. Damage is only noticed by whoever
+    /// reads it from the start to the end.
+    pub async fn contents_from(&self, from: u64) -> Result<Option<(Blob, Body)>> {
+        self.host.contents_from(&self.node.id, from).await
     }
     /// Saves bytes, to be named in a [`Change`](crate::Change) or a field.
     /// Bytes that end up in neither are cleaned up. The label is what people

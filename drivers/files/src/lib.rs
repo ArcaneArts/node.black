@@ -14,7 +14,8 @@
 //!
 //! A file in an archive, a letter or a mailbox has the same things below it.
 //!
-//! `table/0/100` is a hundred rows of the first sheet of a table, from row 100
+//! `log.json` and `log/…` are for reading and searching a log of any length, see
+//! `log.rs`. `table/0/100` is a hundred rows of the first sheet of a table, from row 100
 //! on, as JSON. `letter.json` is a letter with its page made safe, and
 //! `people.json` everybody in a file with contacts. They are for a screen and are
 //! not listed.
@@ -22,6 +23,8 @@
 mod below;
 mod kept;
 mod letters;
+mod log;
+mod packs;
 mod reader;
 mod room;
 
@@ -29,6 +32,7 @@ use kept::Kept;
 use nbk_driver::*;
 use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
+use packs::Packs;
 use reader::Reader;
 use room::{Held, Room};
 
@@ -38,6 +42,7 @@ pub struct Files {
     reader: Reader,
     room: Room,
     kept: Kept,
+    packs: Packs,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the
@@ -158,7 +163,16 @@ impl Driver for Files {
     }
 
     async fn read(&self, cx: &Cx, at: &str) -> Result<Body> {
-        self.read_below(cx, at).await
+        self.read_from(cx, at, 0).await
+    }
+
+    async fn read_from(&self, cx: &Cx, at: &str, from: u64) -> Result<Body> {
+        if let Some(body) = self.long(cx, at, from).await? {
+            return Ok(body);
+        }
+        let mut body = self.read_below(cx, at).await?;
+        body.skip(from).await?;
+        Ok(body)
     }
 }
 

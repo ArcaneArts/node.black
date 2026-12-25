@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, export, html, ics, kind, mail, markdown, mbox, media, notebook,
-    office, pdf, photo, rtf, table, text, vcf,
+    Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
+    notebook, office, packed, pdf, photo, rtf, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -110,6 +110,18 @@ questions! {
     /// See [`archive::one`].
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
+    }
+    /// See [`packed::walk`].
+    walk(from: packed::Place, last: bool, every: u64, most: u64) -> packed::Walked {
+        |file, limits| packed::walk(&file.bytes(limits.input)?, &from, last, every, most)
+    }
+    /// See [`packed::read`].
+    unpack(from: packed::Place, at: u64, most: usize) -> Bytes {
+        |file, limits| packed::read(&file.bytes(limits.input)?, &from, at, most).map(Bytes)
+    }
+    /// See [`packed::find`].
+    find_packed(from: packed::Place, last: bool, search: lines::Search) -> lines::Found {
+        |file, limits| packed::find(&file.bytes(limits.input)?, &from, last, &search)
     }
     /// See [`export::service`].
     export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
