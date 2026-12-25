@@ -1,7 +1,7 @@
 // Starting to talk: a message to somebody, and a new channel.
 
 import { pickFolder, useKinds } from '@node-black/app';
-import { type Client, type Entry, pathOf, Problem, refOf } from '@node-black/client';
+import { type Answer, type Client, type Entry, pathOf, Problem, refOf, refToRecord } from '@node-black/client';
 import { Act, ActRow, Dialog, Form, listed, PickPerson, show, Text } from '@node-black/ui';
 import { useState } from 'react';
 import { type Talk, withPeople } from './list.ts';
@@ -22,10 +22,34 @@ async function ownFolder(client: Client): Promise<string> {
   return entry.ref;
 }
 
-/** The conversation with exactly these people. It is only made if there is none. */
+/** The conversation with exactly these people, asked for right now. What is drawn
+ * may not know yet who is in one, such as right after it was started or while the
+ * app is still loading, and then there would be two. */
+async function find(client: Client, people: readonly string[]): Promise<string | undefined> {
+  const wanted = new Set([...people, client.me]);
+  let after: string | null = null;
+  do {
+    const page: Answer<'find'> = await client.ask('find', { kind: 'direct', after });
+    const found = await Promise.all(page.items.filter((one) => one.level !== null).map(async ({ ref }) => {
+      const about = await client.ask('get_record', { ref: refToRecord(ref, 'about', 'about') }).catch((e: unknown) => {
+        // Gone in the meantime. Anything else has to be known.
+        if (e instanceof Problem) return undefined;
+        throw e;
+      });
+      const those = about?.record.fields.people;
+      return Array.isArray(those) && new Set(those).size === wanted.size && those.every((one) => wanted.has(String(one))) ? ref : undefined;
+    }));
+    const had = found.find((one) => one !== undefined);
+    if (had) return had;
+    after = page.next;
+  } while (after !== null);
+  return undefined;
+}
+
+/** It is only made if there is none. */
 async function talkWith(client: Client, talks: readonly Talk[], people: readonly string[], nameOf: (id: string) => string): Promise<string> {
-  const had = withPeople(talks, people);
-  if (had) return had.node.ref;
+  const had = withPeople(talks, people)?.node.ref ?? (await find(client, people));
+  if (had) return had;
   const folder = await ownFolder(client);
   const { entry } = await client.do('create', { in: folder, name: people.map(nameOf).join(', ').slice(0, 80) || 'Notes', kind: 'direct', rename: true, input: { people } }).done;
   try {

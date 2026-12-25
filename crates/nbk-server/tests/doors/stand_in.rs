@@ -411,6 +411,9 @@ impl State {
                     level: self.level(caller, &id("top")),
                     users: id("users").into(),
                     unseen: 0,
+                    // What the door heard, to see that it passes it on.
+                    zone: caller.zone.clone().unwrap_or_else(|| "UTC".into()),
+                    zone_chosen: false,
                 })
             }
             Op::Connections(_) => {
@@ -712,6 +715,7 @@ impl Accounts for StandIn {
             user,
             connection,
             really: None,
+            zone: None,
         };
         if let Some(other) = act_as {
             let ai = found.it.kind == ConnectionKind::Ai;

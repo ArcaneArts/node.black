@@ -1730,7 +1730,12 @@ fn write_part(
             .optional()?
             .unwrap_or(0)
     };
-    let shared = format!("{} {} {tags}", tags::kind(kind), tags::of(num));
+    // What the core itself keeps in a node, such as a comment, is not of its kind.
+    let kind = match part.starts_with("#_") {
+        true => String::new(),
+        false => tags::kind(kind),
+    };
+    let shared = format!("{kind} {} {tags}", tags::of(num));
     let place = worker.free(conn, num, minute(text.time), texts.len() as i64)?;
     let item = Item {
         num,

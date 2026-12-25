@@ -80,6 +80,8 @@ export default function Note({ node }: KindScreen) {
 
 `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
+**Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
+
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
 ## Also here
@@ -96,6 +98,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
+| `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 
 ## Working with any list of tasks, calendar or address book
