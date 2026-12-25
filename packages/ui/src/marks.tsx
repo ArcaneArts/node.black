@@ -100,7 +100,7 @@ export function Status({ live, wraps = false }: {
     <span className="nb-status" data-tone={live.tone} data-wraps={wraps || undefined}>
       {live.tone === 'trouble' && <CircleAlert size={14} aria-hidden />}
       {live.tone === 'attention' && <Diamond size={12} aria-hidden />}
-      {live.tone === 'moving' && live.progress === undefined && <i className="nb-dot" aria-hidden />}
+      {live.tone === 'moving' && (live.progress === undefined ? <i className="nb-dot" aria-hidden /> : <SyncMark sync="online" progress={live.progress} />)}
       <span>{live.from ? `${live.from}: ${live.text}` : live.text}</span>
     </span>
   );

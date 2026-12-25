@@ -344,3 +344,21 @@ test('the action of a driver shows at once with a guess of its own', async (t) =
   await calm();
   assert.deepEqual(ids(), ['ev2', 'ev3']);
 });
+
+test('a notice that was seen counts at once, and the server agrees', async (t) => {
+  const wire = standIn();
+  const { client } = open(t, { wire });
+  const me = await look(t, client, 'me', {});
+  const notices = await look(t, client, 'notices', {});
+  const before = me.now().data?.unseen ?? 0;
+  const [first] = notices.now().data?.items ?? [];
+  assert.ok(before > 1 && first);
+  client.do('see_notices', { ids: [first.id] });
+  assert.equal(me.now().data?.unseen, before - 1);
+  await calm();
+  assert.equal(me.now().data?.unseen, before - 1);
+  client.do('see_notices', {});
+  await calm();
+  assert.equal((await wire.run('me', {})).unseen, 0);
+  assert.equal(me.now().data?.unseen, 0);
+});

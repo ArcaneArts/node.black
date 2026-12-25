@@ -75,6 +75,8 @@ pub trait Storage: Send + Sync {
     fn total(&self, node: &str) -> Result<Usage>;
     /// The list of changes, starting after a number.
     fn changes(&self, after: i64, limit: usize) -> Result<Vec<Changed>>;
+    /// The number of the last change there is, or 0.
+    fn last_change(&self) -> Result<i64>;
     /// One entry of that list.
     fn change(&self, number: i64) -> Result<Option<Changed>>;
     /// The answer that a request for this node got when it was first saved.

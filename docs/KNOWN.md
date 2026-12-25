@@ -34,7 +34,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
-- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- Pictures from outside are fetched again each time somebody looks. They are not kept.
+- Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
 - The screens were only tried with made-up mail, and only in Chromium.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
@@ -60,6 +61,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
+- Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
 
@@ -72,7 +76,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `understand` and `quick_add` know English only.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
+- Passkeys were written and only tried with a made-up server.
+- Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
