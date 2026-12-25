@@ -2,6 +2,7 @@
 // awkward: 50,000 pictures, 342 versions of one page, names of 200 characters.
 
 import type { FieldDef, Kind, Level, Share } from '../generated.ts';
+import { accounts } from './accounts.ts';
 import { art } from './art.ts';
 import { handbook } from './handbook.ts';
 import type { PlayedDriver, Seed, World } from './server.ts';
@@ -73,8 +74,8 @@ cargo run
 `;
 const BUDGET = '# Budget\n\nThe roof comes first. Everything else waits until we know what the roof costs.\n';
 
-const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false });
-const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, ...more });
+const field = (id: string, name: string, holds: FieldDef['holds'], required = false): FieldDef => ({ id, name, holds, required, indexed: false, worked_out: false });
+const kind = (id: string, name: string, more: Partial<Kind> = {}): Kind => ({ id, name, backing: 'owned', sync: 'file', extensions: [], records: [], actions: [], activity: [], runners: [], provides: [], notices: [], live: [], defined_by: null, holds_nodes: false, settings: [], tucked: false, copy_last: [], ...more });
 
 /** The kinds in the organization, and what one of them can do. Bring your own
  * for the driver you are building screens for. */
@@ -90,9 +91,9 @@ export const DRIVERS: readonly PlayedDriver[] = [
         sync: 'records', extensions: ['ics'],
         records: [{ id: 'event', personal: false, fields: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true), field('end', 'Ends', 'time')] }] as Kind['records'],
         actions: [
-          { id: 'add', name: 'Add an event', needs: 'write', on: null, below: false, can_wait: true, undo: 'automatic', input: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true)] },
-          { id: 'move', name: 'Move', needs: 'write', on: 'event', below: false, can_wait: true, undo: 'automatic', input: [field('start', 'Starts', 'time', true)] },
-          { id: 'remove', name: 'Remove', needs: 'write', on: 'event', below: false, can_wait: true, undo: 'automatic', input: [] },
+          { id: 'add', name: 'Add an event', needs: 'write', on: null, below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [field('title', 'Title', 'text', true), field('start', 'Starts', 'time', true)] },
+          { id: 'move', name: 'Move', needs: 'write', on: 'event', below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [field('start', 'Starts', 'time', true)] },
+          { id: 'remove', name: 'Remove', needs: 'write', on: 'event', below: false, can_wait: true, anyone: false, adds: null, undo: 'automatic', input: [] },
         ],
         provides: [{ shape: 'events', record: 'event', fields: { title: 'title', start: 'start', end: 'end' } }],
       })],
@@ -128,7 +129,7 @@ export function tidewater(now: number = THEN): World {
     nodes: [
       { id: 'root', name: 'Tidewater', kind: 'folder', parent: null, by: 'dana', at: ago(3, MINUTE), shares: { dana: share('admin'), sam: share('write'), lee: share('read') } },
       folder('users', 'users', 'root', 'dana', ago(9, DAY)),
-      user('sam', 'Sam', 4_300_000_000, 'sam', ago(1, HOUR), { quota: 50_000_000_000 }),
+      user('sam', 'Sam', 4_300_000_000, 'sam', ago(1, HOUR), { made: Date.UTC(2024, 2, 3), quota: 50_000_000_000 }),
       folder('journal', 'journal', 'sam', 'sam', ago(1, DAY)),
       file('december', 'december.md', 'journal', 'sam', ago(1, DAY), 9_000, { text: '# December\n\nCold enough that the ropes are stiff. Nobody went out.\n' }),
       folder('scans', 'scans', 'sam', 'sam', ago(1, HOUR)),
@@ -137,9 +138,9 @@ export function tidewater(now: number = THEN): World {
       folder('taxes', 'taxes', 'sam', 'sam', ago(40, DAY)),
       file('taxes-2025', 'taxes 2025.pdf', 'taxes', 'sam', ago(40, DAY), 311_000_000),
       file('tax-letter', 'letter from the tax office.pdf', 'taxes', 'sam', ago(44, DAY), 1_000_000),
-      user('dana', 'Dana', 41_200_000_000, 'dana', ago(4, MINUTE)),
-      user('lee', 'Lee', 9_700_000_000, 'lee', ago(12, MINUTE), { quota: 20_000_000_000 }),
-      user('claude', 'Claude', 212_000_000, 'dana', ago(3, DAY), { avatar: true, quota: 5_000_000_000, shares: { dana: share('admin'), lee: share('admin') } }),
+      user('dana', 'Dana', 41_200_000_000, 'dana', ago(4, MINUTE), { made: Date.UTC(2023, 8, 11) }),
+      user('lee', 'Lee', 9_700_000_000, 'lee', ago(12, MINUTE), { made: Date.UTC(2024, 4, 20), quota: 20_000_000_000 }),
+      user('claude', 'Claude', 212_000_000, 'dana', ago(3, DAY), { made: ago(60, DAY), avatar: true, quota: 5_000_000_000, shares: { dana: share('admin'), lee: share('admin') } }),
 
       folder('projects', 'projects', 'root', 'claude', ago(3, MINUTE), { shares: { sam: share('admin') } }),
       folder('api', 'api', 'projects', 'claude', ago(3, MINUTE), { shares: { lee: share('write'), claude: share('write', { until: now + 7 * DAY }) } }),
@@ -205,6 +206,7 @@ export function tidewater(now: number = THEN): World {
       { on: 'handbook', id: 'log', place: { quote: 'before leaving, not after' }, rev: 342, remarks: [{ who: 'dana', at: on(4, 25), text: 'Three people forgot this week. One of them was me.' }, { who: 'sam', at: on(4, 100), text: 'There is a pen on a string now.' }] },
       { on: 'lease', id: 'signed', rev: 2, remarks: [{ who: 'dana', at: ago(20, DAY), text: 'This is the signed one. The draft is one version back.' }] },
     ],
+    connections: accounts(now),
     here: [{ on: 'brief', who: 'claude', place: { typing: true } }, { on: 'api', who: 'dana' }],
   };
 }

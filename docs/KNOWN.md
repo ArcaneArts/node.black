@@ -8,6 +8,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
 - If a flush itself fails and the program then dies, the change that was refused can still turn up. Sending the same request again is safe.
+- Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
 
@@ -31,12 +32,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 
-## Drafts
-
-- Zooming a picture with a trackpad in Safari was written and never tried there.
-
 ## Components
 
+- Zooming a picture with a trackpad in Safari was written and never tried there.
 - Only tried in Chromium. Safari and Firefox have not been looked at.
 - `Thread` draws every message it is given. It was tried with 200 at a time out of 100,000.
 - On an iPhone, adding older messages while the page still glides may stop the glide. That was not tried on a real one.
@@ -59,7 +57,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - There is no server behind it yet. `apps/web` runs on made-up data in memory.
-- A user has no page of their own yet, only a look beside the list.
+- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
+- A folder on that map shows at most twelve folders in it, and three levels.
+- Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - Comments on words are only in the list. The page does not mark the words, and new ones cannot point at any.
 - An older version of a page does not show what it changed. Code does.
@@ -75,6 +75,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
+
+## Search
+
+- Of one text, 16 MB are indexed. What comes after that is not found.
+- Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
+- `before:` and `after:` read years, months and days. `last week` is looked for as text.
 
 ## The tree
 
@@ -104,6 +112,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+- A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
+- Notes in Git can be pushed and fetched, and nothing shows them.
 
 ## Server
 

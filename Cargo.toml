@@ -18,6 +18,7 @@ nbk-core = { path = "crates/nbk-core" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
+nbk-search = { path = "crates/nbk-search" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-tree = { path = "crates/nbk-tree" }
 async-trait = "0.1.92"
@@ -53,6 +54,8 @@ opt-level = 3
 [profile.dev.package.blake2]
 opt-level = 3
 [profile.dev.package.nbk-driver-test]
+opt-level = 1
+[profile.dev.package.nbk-search]
 opt-level = 1
 
 # It has checks for its own authors that stop on damaged mail. A release build
