@@ -46,6 +46,9 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result
     let known = old.is_some();
     let closed = entry.level.is_none();
     if closed && old.as_ref().is_some_and(|node| !node.is_closed()) {
+        // Nobody can say what is in it by now, so it does not go with a folder that we
+        // threw away.
+        clash::spare_closed(tx, here, &id)?;
         clash::let_go(tx, here, &id)?;
     }
     let trashed = entry.trashed.is_some();
@@ -80,6 +83,9 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result
     };
     // If we threw it away as well, it does not matter who was first.
     let by_us = from == From::Us || waits.iter().any(|w| matches!(w.what, What::Trash { .. }));
+    if let Some(hash) = &entry.hash {
+        crate::folder::put::note_version(tx, hash)?;
+    }
     if before.as_ref().is_none_or(|_| changed) {
         node.since = entry.rev.unwrap_or(0);
     }
@@ -163,6 +169,8 @@ pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
         let mut waits = false;
         for id in &ids {
             waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
+            // Somebody can still put something in it on the disk, and then it comes back.
+            waits |= crate::folder::is_on_disk(tx, id)?;
         }
         if waits {
             continue;

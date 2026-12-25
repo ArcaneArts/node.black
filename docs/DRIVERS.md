@@ -90,6 +90,8 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
+**A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
+
 **Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:
 
 - Whoever can open the node sees who is in a call and can join. Starting one needs the level in `needs`. At most six people, each with one screen, always as themselves.
