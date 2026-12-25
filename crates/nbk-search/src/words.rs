@@ -299,23 +299,47 @@ impl Words {
         out
     }
 
-    /// Everything else the text should be found by: what was written together, in
-    /// one piece, and other ways to write a word.
-    pub fn more(&self) -> Vec<String> {
-        let mut out: Vec<String> = self.others.iter().map(|(_, other)| other.clone()).collect();
+    /// Other ways to write some of the words.
+    pub fn others(&self) -> impl Iterator<Item = &str> {
+        self.others.iter().map(|(_, other)| other.as_str())
+    }
+
+    /// What was written together, in one piece, each with how many letters its
+    /// first part has.
+    pub fn joins(&self) -> Vec<(String, usize)> {
+        let mut out = Vec::new();
+        let digits = |at: usize| self.get(at).bytes().all(|b| b.is_ascii_digit());
+        // `IMG_004711` is looked for as `img 004711`. Nobody leaves out what is
+        // before a long number.
+        let number = |at: usize| digits(at) && self.get(at).len() > 2;
+        let mut join = |places: std::ops::Range<usize>| {
+            let first = self.get(places.start).chars().count();
+            out.push((self.joined(places), first));
+        };
         for unit in self.units() {
-            let numbers = |at: usize| self.get(at).bytes().all(|b| b.is_ascii_digit());
-            if unit.len() < 2 || self.all[unit.start].wide || unit.clone().all(numbers) {
+            if unit.len() < 2 || self.all[unit.start].wide || unit.clone().all(digits) {
                 continue;
             }
             for at in unit.start..unit.end - 1 {
-                out.push(self.joined(at..at + 2));
+                let beside = self.all[at].to == self.all[at + 1].from;
+                if beside || !(number(at) || number(at + 1)) {
+                    join(at..at + 2);
+                }
             }
-            if unit.len() > 2 {
-                out.push(self.joined(unit));
+            if unit.len() > 2 && !unit.clone().any(number) {
+                join(unit);
             }
         }
         out
+    }
+
+    /// Everything else the text is found by.
+    #[cfg(test)]
+    pub fn more(&self) -> Vec<String> {
+        let others = self.others().map(str::to_owned);
+        others
+            .chain(self.joins().into_iter().map(|(join, _)| join))
+            .collect()
     }
 }
 
@@ -388,6 +412,8 @@ mod tests {
             "html page i phone scan 2024 v2"
         );
         assert_eq!(more("scan2024"), "scan2024");
+        assert_eq!(more("IMG_004711.jpg"), "");
+        assert_eq!(more("plan-v-2.md"), "planv v2 2md planv2md");
         assert_eq!(more("e-mail node.black don't"), "email nodeblack dont");
         assert_eq!(more("2026-12-24"), "", "a date is not a word");
         assert_eq!(more("two words"), "");

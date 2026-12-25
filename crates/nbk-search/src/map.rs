@@ -148,15 +148,19 @@ impl Map {
         num
     }
 
+    /// Makes room for numbers up to this one.
+    pub fn make_room(&mut self, num: Num) {
+        let gone = Node {
+            flags: GONE,
+            ..Node::default()
+        };
+        let most = self.nodes.len().max(num as usize + 1);
+        self.nodes.resize(most, gone);
+    }
+
     pub fn set(&mut self, num: Num, mut node: Node, mark: Option<Mark>) {
         let at = num as usize;
-        if self.nodes.len() <= at {
-            let gone = Node {
-                flags: GONE,
-                ..Node::default()
-            };
-            self.nodes.resize(at + 1, gone);
-        }
+        self.make_room(num);
         if let Some(old) = self.marks.remove(&num) {
             for user in old.names() {
                 if let Some(places) = self.given.get_mut(user) {

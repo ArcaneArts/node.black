@@ -75,7 +75,7 @@ export function Tree({ node }: { node: Entry }) {
   }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'now', name: 'Right now', size: 'long', matters: 9, of: (one) => { const live = liveOf(one); return live && <Status live={live} />; } },
-    { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => (one.changed ? `${one.changed_by?.user?.name ?? 'Somebody'}, ${ago(one.changed)}` : '') },
+    { id: 'at', name: 'Changed', sorts: true, matters: 5, of: (one) => (one.changed ? `${one.changed_by?.user?.name ?? 'node.black'}, ${ago(one.changed)}` : '') },
     { id: 'bytes', name: 'Size', size: 'number', sorts: true, matters: 3, of: (one) => { const bytes = bytesOf(one); return one.level === null ? '' : bytes ? size(bytes) : one.holds_nodes ? 'Empty' : bytes === 0 ? size(0) : ''; } },
   ], [liveOf, ago]);
 

@@ -1,11 +1,12 @@
 // The app: who is signed in, the window, and which screen an address opens. The
 // main app and every app for one job are this, with other drivers in it.
 
-import { browserKeep, Client, ClientProvider, type Entry, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
+import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
 import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import type { Auth } from './sign-in/auth.ts';
@@ -70,7 +71,7 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
   const words = useMemo(() => writing({ ...textHosts(client), Card: NodeCard }), [client]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
-    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'Somebody', is: 'person' } };
+    return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
   return <Ui host={host} theme={theme}><Window titlebar={titlebar} /></Ui>;
 }
@@ -86,8 +87,9 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   const { data: usersFolder } = useNode(me ? me.users : null);
   const counts = useCounts();
 
-  const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: toPath(usersFolder ? `${pathOf(usersFolder)}/${me.user.handle}` : '/') };
-  const top: Place | undefined = me && { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves };
+  const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
+  // Somebody who has only what was shared with them has no top.
+  const top: Place | undefined = me && me.level !== null ? { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves } : undefined;
   const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: me?.unseen ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
@@ -98,7 +100,7 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
   const tabs = only ? [...appPlaces.filter((one) => one.id === `app-${only}`), notices, mine].filter((one) => one !== undefined) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && route.is === 'tree' && toPath(route.path).startsWith(mine.to) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
+  const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree';
 
   const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
     if (!text) return (await client.ask('activity', { limit: 30 })).items.flatMap((one, i, all): Hit[] => (all.findIndex((each) => each.ref === one.ref) === i ? [{ id: one.ref, name: one.name, to: toRef(one.ref), icon: undefined }] : []));
@@ -144,6 +146,10 @@ function Page() {
   const route = useRoute();
   const { apps } = useKinds();
   const { only } = useSetup();
+  const me = useMe();
+  const lost = route.is === 'tree' && route.path === '/' && !only && me?.level === null;
+  useEffect(() => { if (lost) replace(`${toRef(`node:${me.user.id}`)}?files`); }, [lost, me]);
+  if (lost) return <Loading />;
   if (route.is === 'tree') {
     // An app for one job begins with its job.
     if (only && route.path === '/') return <AppPage id={only} at="" open={undefined} />;
@@ -208,7 +214,10 @@ function At({ target, on }: { target: string; on: Part }) {
     last.current = { target: next.is === 'tree' ? next.path : next.is === 'node' ? next.ref : target, ref: node.ref };
     replace(to);
   }, [node, to, me]);
+  const isClosed = !node && error instanceof Problem && error.wrong.error === 'no_access';
+  const closed = useClosed(isClosed ? asked : null);
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
+  if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
   if (error) return <Lost what={target} />;
   return <Frame title={nameOf(target)}><Loading /></Frame>;

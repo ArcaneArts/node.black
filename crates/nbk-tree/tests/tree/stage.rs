@@ -1,5 +1,6 @@
 //! A small organization on real storage, and drivers to try things with.
 
+use crate::hooked::{AfterEdit, Hooked};
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Limits, Op};
 use nbk_driver::*;
 use nbk_store::Store;
@@ -17,6 +18,7 @@ pub struct Stage {
     pub dana: Caller,
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
+    pub after_edit: AfterEdit,
     folder: tempfile::TempDir,
 }
 
@@ -24,10 +26,14 @@ fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
+    after_edit: &AfterEdit,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
-        storage: Arc::new(Store::open(folder).unwrap()),
+        storage: Arc::new(Hooked {
+            store: Store::open(folder).unwrap(),
+            after_edit: after_edit.clone(),
+        }),
         drivers: vec![
             Arc::new(Basics),
             Arc::new(Lists),
@@ -61,7 +67,8 @@ impl Stage {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let tree = open(folder.path(), &clock, &trouble);
+        let after_edit = AfterEdit::default();
+        let tree = open(folder.path(), &clock, &trouble, &after_edit);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -70,6 +77,7 @@ impl Stage {
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         }
     }
@@ -81,15 +89,17 @@ impl Stage {
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble);
+        let tree = open(folder.path(), &clock, &trouble, &after_edit);
         Self {
             tree,
             dana,
             clock,
             trouble,
+            after_edit,
             folder,
         }
     }
@@ -489,16 +499,30 @@ impl Driver for Lists {
         Ok(Body::of(thing.text("title")))
     }
 
-    async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
-        let title = match item {
-            Item::Record(it) if it.kind == "thing" => it.text("title").to_owned(),
-            Item::Record(it) if it.kind == "mark" => {
-                format!("read up to {}", it.number("at").unwrap_or_default())
+    async fn scrape(&self, cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
+        let Item::Record(it) = item else {
+            return Ok(vec![]);
+        };
+        let mut text = String::new();
+        let title = match it.kind.as_str() {
+            "thing" => it.text("title").to_owned(),
+            "mark" => format!("read up to {}", it.number("at").unwrap_or_default()),
+            // Has the words of other records in it.
+            "vote" => {
+                let all = cx.all(Query::of("thing", 0)).await?;
+                let titles: Vec<_> = all.iter().map(|thing| thing.text("title")).collect();
+                format!("vote on {}", titles.join(" and "))
             }
             _ => return Ok(vec![]),
         };
+        if title == "nosy" {
+            // Tries to tell everybody how far each of them has read.
+            let marks = cx.everyones(&Query::of("mark", 9)).await;
+            text = format!("{:?}", marks.unwrap_or_default());
+        }
         Ok(vec![Piece {
             title,
+            text,
             ..Piece::default()
         }])
     }

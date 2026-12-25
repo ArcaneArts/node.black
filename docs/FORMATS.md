@@ -16,6 +16,8 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
 | `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
 | `.pdf` | Its text, put back into headings, paragraphs, lists and tables, page by page | |
+| Pictures | How large they are the way people see them, when, where and with which camera they were taken, and a small copy that is the right way up | |
+| Sound and video | How long, how large, how they are stored, title, artist, album, and the cover | |
 | `.csv`, `.tsv` | Any rows of a table. What stands between the cells, the encoding and whether there is a head are found out. | |
 | `.zip`, `.tar`, `.tar.gz`, `.gz` | A list, and one file from it, without unpacking the rest | |
 
@@ -38,7 +40,8 @@ The files driver offers other forms of a file as things below it. They are made 
 | Read | To get |
 | --- | --- |
 | `node:k29x/text.md` | Its text as Markdown. This is what an AI should read, whatever the file is. |
-| `node:k29x/about.json` | What it is, by its contents |
+| `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
+| `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
@@ -91,6 +94,8 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 | --- | --- |
 | `.doc`, `.xls`, `.ppt` | From before 2007. Each is a small file system with its own binary format. Good readers are entire office suites. |
 | `.pages`, `.numbers`, `.key` | Apple does not describe them, and they change. Most have a picture of the first page inside. |
+| Small copies of HEIC and AVIF | Unpacking them takes a large C library. iPhones take HEIC. We read their size and when they were taken, and Safari shows them. |
+| Pictures from a video | The same. A browser can show them. |
 | `.rar`, `.7z`, `.xz` | A large library or a restrictive license, for something few people send. |
 | Files with a password | We would have to ask for it and handle it. |
 

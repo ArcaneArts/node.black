@@ -35,6 +35,36 @@ pub(crate) fn user(id: &str) -> String {
     format!("u={id}")
 }
 
+/// The start of a word, for the ones that are too short to look up which words
+/// start with them.
+pub(crate) fn start(letters: &str) -> String {
+    format!("~{letters}")
+}
+
+/// The start of the first word of a title.
+pub(crate) fn first(letters: &str) -> String {
+    format!("^{letters}")
+}
+
+/// Several words that were written together, in one piece.
+pub(crate) fn join(words: &str) -> String {
+    format!("+{words}")
+}
+
+/// Whether this is a word of a text, and none of what is made in here.
+pub(crate) fn is_word(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(char::is_alphanumeric)
+}
+
+/// Up to this many letters, the start of a word is in the index itself.
+pub(crate) const SHORT: usize = 4;
+
+/// The first so many letters of a word, if it has that many.
+pub(crate) fn letters(word: &str, count: usize) -> Option<&str> {
+    let mut ends = word.char_indices().map(|(at, _)| at).chain([word.len()]);
+    ends.nth(count).map(|end| &word[..end])
+}
+
 /// The whole of a title in one piece, to find what is called exactly this.
 pub(crate) fn whole(title: &Words) -> String {
     format!("={}", title.joined(0..title.len()))
@@ -99,8 +129,11 @@ fn read(key: &str, value: &Value, out: &mut Vec<String>) {
                 return;
             }
             let words = Words::of(&text);
-            let more = words.more();
-            let all = words.iter().chain(more.iter().map(String::as_str));
+            let joins = words.joins();
+            let more = words
+                .others()
+                .chain(joins.iter().map(|(join, _)| join.as_str()));
+            let all = words.iter().chain(more);
             out.extend(all.take(MOST).map(|word| fact(key, word)));
             // The ID of a user, or of anything else, in one piece.
             let id = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c);

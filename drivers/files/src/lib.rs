@@ -6,22 +6,28 @@
 //! | Below a file | Is |
 //! | --- | --- |
 //! | `text.md` | Its text as Markdown, for an AI or for reading along |
-//! | `about.json` | What it is, by its contents |
+//! | `about.json` | What it is, by its contents, and what a picture or a song says about itself |
+//! | `small.jpg` | A small copy of a picture, the cover of a song, or the picture some documents bring |
 //! | `inside/…` | The files in an archive |
 
 mod below;
+mod kept;
 mod reader;
+mod room;
 
+use kept::Kept;
 use nbk_driver::*;
-use nbk_formats::kind::Group;
+use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
 use reader::Reader;
-use tokio::io::AsyncReadExt;
+use room::{Held, Room};
 
 /// Adds the `folder` and `file` kinds.
 #[derive(Debug, Clone, Default)]
 pub struct Files {
     reader: Reader,
+    room: Room,
+    kept: Kept,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the
@@ -61,27 +67,49 @@ impl Driver for Files {
             title: cx.node.name.clone(),
             ..Piece::default()
         };
-        let Some((start, all)) = open(cx, LARGEST).await? else {
+        // The beginning is enough for a plain text, however long the file is.
+        let mut held = self.room.read(cx, SEEN).await?;
+        if held.bytes.is_empty() {
             return Ok(vec![piece]);
-        };
-        let kind = self.reader.kind(&start, &cx.node.name).await?;
+        }
+        let mut kind = self.reader.kind(&held.bytes, &cx.node.name).await?;
+        if !held.all && !is_plain(&kind) {
+            // Give the room back first, or two of these could wait for each other.
+            drop(held);
+            held = self.room.read(cx, LARGEST).await?;
+            kind = self.reader.kind(&held.bytes, &cx.node.name).await?;
+        }
+        let Held {
+            bytes: start, all, ..
+        } = &mut held;
+        let (start, all) = (std::mem::take(start), *all);
         let word = serde_json::to_value(kind.group).unwrap_or_default();
         piece.facts.insert("type".into(), word);
-        let plain = matches!(
-            kind.group,
-            Group::Text | Group::Markdown | Group::Code | Group::Data | Group::Log | Group::Diff
-        );
-        let found = match all {
-            _ if plain => {
-                // The beginning is enough, however long the file is.
-                let end = start.len().min(SEEN as usize);
-                piece.text = nbk_formats::text::decode(&start[..end]).text;
-                return Ok(vec![piece]);
-            }
-            true => self.reader.found(start, &cx.node.name).await,
+        if is_plain(&kind) {
+            let end = start.len().min(SEEN as usize);
+            piece.text = nbk_formats::text::decode(&start[..end]).text;
+            return Ok(vec![piece]);
+        }
+        // What a picture or a song says about itself.
+        if all && kind.group == Group::Picture {
+            let said = self.reader.photo(start).await.unwrap_or_default();
+            piece.when = said.taken.as_deref().and_then(moment);
+            piece.text = said.camera.unwrap_or_default();
+            return Ok(vec![piece]);
+        }
+        if all && matches!(kind.group, Group::Sound | Group::Video) {
+            let said = self.reader.media(start).await.unwrap_or_default();
+            piece.when = said.taken.as_deref().and_then(moment);
+            let words = [said.title, said.artist, said.album, said.genre];
+            piece.text = words.into_iter().flatten().collect::<Vec<_>>().join("\n");
+            return Ok(vec![piece]);
+        }
+        if !all {
             // Too large to take apart. It can still be found by its name.
-            false => return Ok(vec![piece]),
-        };
+            return Ok(vec![piece]);
+        }
+        let found = self.reader.found(start, &cx.node.name).await;
+        drop(held);
         match found {
             Ok(found) => {
                 // The title inside is worth finding, and people know a file by
@@ -122,16 +150,18 @@ impl Driver for Files {
     }
 }
 
-/// The contents, up to `most` bytes, and whether that is all of them. `None` if
-/// there is nothing in it.
-async fn open(cx: &Cx, most: u64) -> Result<Option<(Vec<u8>, bool)>> {
-    let Some(body) = cx.open_contents().await? else {
-        return Ok(None);
-    };
-    let mut bytes = Vec::new();
-    let read = body.from.take(most + 1).read_to_end(&mut bytes).await;
-    read.map_err(|e| Error::broken(format!("reading a file: {e}")))?;
-    let all = bytes.len() as u64 <= most;
-    bytes.truncate(most as usize);
-    Ok((!bytes.is_empty()).then_some((bytes, all)))
+/// `2026-12-24T12:30:00`, with a `Z` if it is in UTC. A camera only knows its own
+/// clock, so without one it may be some hours off.
+fn moment(text: &str) -> Option<Time> {
+    let at: jiff::civil::DateTime = text.trim_end_matches('Z').parse().ok()?;
+    let at = jiff::tz::TimeZone::UTC.to_timestamp(at).ok()?;
+    Some(at.as_millisecond())
+}
+
+/// Text that is only text, where the beginning can be read by itself.
+fn is_plain(kind: &kind::Kind) -> bool {
+    matches!(
+        kind.group,
+        Group::Text | Group::Markdown | Group::Code | Group::Data | Group::Log | Group::Diff
+    )
 }

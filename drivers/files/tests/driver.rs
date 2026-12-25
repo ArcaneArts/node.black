@@ -184,3 +184,35 @@ async fn an_archive_can_be_looked_into() {
         (1, "inside/read me.txt")
     );
 }
+
+/// Red, 1000 by 500 pixels. Made by us.
+const RED: &[u8] = include_bytes!("red.png");
+
+#[tokio::test]
+async fn a_picture_has_a_small_copy_and_says_how_large_it_is() {
+    let rig = file(RED).await;
+    assert_eq!(names(&rig, "").await.unwrap(), ["about.json", "small.jpg"]);
+    let about: Value = serde_json::from_str(&read(&rig, "about.json").await.unwrap()).unwrap();
+    assert_eq!(
+        (&about["picture"]["width"], &about["picture"]["height"]),
+        (&json!(1000), &json!(500))
+    );
+    let cx = rig.cx("sam", Level::Read);
+    let mut small = Vec::new();
+    let mut body = Files::default().read(&cx, "small.jpg").await.unwrap();
+    body.from.read_to_end(&mut small).await.unwrap();
+    assert!(small.starts_with(b"\xff\xd8\xff"), "a JPEG");
+    let size = nbk_formats::photo::read(std::io::Cursor::new(&small)).unwrap();
+    assert_eq!((size.width, size.height), (640, 320));
+    // The second time it comes from the ones that were made, and is the same.
+    let files = Files::default();
+    for _ in 0..2 {
+        let mut again = Vec::new();
+        let mut body = files.read(&cx, "small.jpg").await.unwrap();
+        body.from.read_to_end(&mut again).await.unwrap();
+        assert_eq!(again, small);
+    }
+    // A text has none.
+    let text = file(b"hello").await;
+    assert!(read(&text, "small.jpg").await.is_err());
+}

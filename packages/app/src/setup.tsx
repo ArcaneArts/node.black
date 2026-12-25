@@ -1,13 +1,13 @@
 // What every screen may ask about the app it is in: the kinds there are, how
 // they look, and where things are.
 
-import { type Entry, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
+import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refInto, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import type { Lead, Live, Sync } from '@node-black/ui';
 import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
-import type { AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
+import type { AddressOf, AppWeb, DriverWeb, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
 
 interface Setup {
@@ -79,6 +79,7 @@ export function useKinds(): Kinds {
     const webs = new Map(drivers.flatMap((one) => Object.entries(one.kinds)));
     const apps = drivers.flatMap((one) => one.apps ?? []);
     const kind = (id: string) => kinds.get(id);
+    const addressOf = (node: Entry): AddressOf => ({ rev, below } = {}) => client.wire.address({ ref: below ? refInto(node.ref, below) : node.ref, rev });
     return {
       kind,
       apps,
@@ -91,11 +92,11 @@ export function useKinds(): Kinds {
       leadOf: (node) => {
         const web = webs.get(node.kind);
         if (node.level === null && !web?.open) return { icon: FolderLock };
-        const lead = web?.lead?.(node, ({ rev } = {}) => client.wire.address({ ref: node.ref, rev }));
+        const lead = web?.lead?.(node, addressOf(node));
         if (lead) return lead;
         return { icon: web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File) };
       },
-      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, () => client.wire.address({ ref: node.ref }))),
+      coverOf: (node) => (node.level === null ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;
@@ -116,20 +117,18 @@ const WHOLE: Part = { kind: 'node' };
 /** Where a node opens, or with `at` a part of it. Something below a folder that this person cannot see has
  * no path for them, so it is reached by its ref. */
 export function useAddress(): (node: Pick<Entry, 'ref' | 'above' | 'name' | 'kind'>, more?: { query?: string | undefined; at?: Part | undefined }) => string {
-  const me = useMe();
   const { appOf, web } = useKinds();
   const { only } = useSetup();
   return useMemo(() => (node, { query = '', at = WHOLE } = {}) => {
     // In an app for one job, what it is about opens in it and not by itself.
     const app = web(node.kind)?.screen && !only ? undefined : appOf(node.kind);
     if (app && (!only || app.id === only)) return `${toApp(app.id)}?open=${encodeURIComponent(at.kind === 'node' ? node.ref : refWith(node.ref, at))}`;
-    const whole = me?.level != null && (node.ref === me.top.ref || node.above[0]?.ref === me.top.ref);
-    if (!whole) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
-    const path = node.ref === me.top.ref ? '/' : pathOf(node);
+    if (!hasPath(node)) return `${toRef(at.kind === 'node' ? node.ref : refWith(node.ref, at))}${query && `?${query}`}`;
+    const path = pathOf(node);
     if (at.kind === 'path') return toPath(`${path}/${at.path}`, query);
     const on = at.kind === 'record' ? `on=${encodeURIComponent(at.type)}/${encodeURIComponent(at.id)}` : '';
     return toPath(path, [on, query].filter(Boolean).join('&'));
-  }, [me, appOf, web, only]);
+  }, [appOf, web, only]);
 }
 
 /** Where things are on this device, and what keeps them. */

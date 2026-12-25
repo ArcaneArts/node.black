@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, office, pdf, table, text,
-    vcf,
+    Result, Source, archive, doc, html, ics, kind, mail, markdown, mbox, media, office, pdf, photo,
+    table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -93,6 +93,13 @@ questions! {
     table(from: usize, most: usize) -> table::Rows {
         |file, limits| table::read(&file.bytes(limits.input)?, from, most)
     }
+
+    /// See [`photo::read`].
+    photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
+    /// See [`photo::thumbnail`].
+    thumbnail(side: u32) -> photo::Small { |file, _limits| photo::thumbnail(file.parts(), side) }
+    /// See [`media::read`].
+    media() -> media::Media { |file, _limits| media::read(file.parts()) }
 
     /// See [`archive::list`].
     archive() -> archive::Listing { |file, _limits| archive::list(file.parts()) }

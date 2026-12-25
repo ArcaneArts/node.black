@@ -32,7 +32,8 @@ export type Ask =
 export type Why = 'gone' | 'large' | 'stopped';
 
 export type Tell =
-  | { type: 'welcome'; session: string; version: number; revision: number; text: string | null; updates: Update[]; here: Guest[]; can_write: boolean; accepted: number }
+  /** `client` is what the server calls this editor, in updates and among guests. */
+  | { type: 'welcome'; client: string; session: string; version: number; revision: number; text: string | null; updates: Update[]; here: Guest[]; can_write: boolean; accepted: number }
   | { type: 'updates'; version: number; updates: Update[] }
   | { type: 'saved'; version: number; revision: number }
   | { type: 'here'; version: number; here: Guest[] }

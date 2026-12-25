@@ -203,7 +203,7 @@ export class Live {
       case 'welcome':
         this.tries = 0;
         this.answered();
-        page.dispatch(tell.text === null ? take(state, tell.updates) : restart(state, { ...tell, text: tell.text }));
+        page.dispatch(tell.text === null ? take({ ...state, knownAs: tell.client }, tell.updates) : restart({ ...state, knownAs: tell.client }, { ...tell, text: tell.text }));
         this.ready = true;
         this.savedTo = 0;
         this.tell({ how: 'live', canWrite: tell.can_write });
@@ -215,7 +215,7 @@ export class Live {
         // Something is missing in between, so start again from the text.
         if (tell.version !== state.version) return wire.close();
         page.dispatch(take(state, tell.updates));
-        if (tell.updates.some(({ client }) => client === state.client)) {
+        if (tell.updates.some(({ client }) => client === state.knownAs)) {
           this.unanswered = 0;
           this.answered();
         }
@@ -252,7 +252,7 @@ export class Live {
     const { page, state } = this;
     if (!page || !state) return;
     const place = (at: number) => state.mine.reduce((now, { change }) => change.mapPos(Math.min(now, change.length)), at);
-    const others = here.filter(({ client }) => client !== state.client).map((guest) => ({ ...guest, ranges: guest.ranges.map(([from, to]): Place => [place(from), place(to)]) }));
+    const others = here.filter(({ client }) => client !== state.knownAs).map((guest) => ({ ...guest, ranges: guest.ranges.map(([from, to]): Place => [place(from), place(to)]) }));
     page.dispatch({ effects: setGuests.of(others) });
     this.tell({ others });
   }

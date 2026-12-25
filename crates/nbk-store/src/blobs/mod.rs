@@ -179,6 +179,7 @@ impl Blobs {
                 if mentioned(hash)? {
                     continue;
                 }
+                passed!("a blob is mentioned nowhere");
                 let removed = self.holds.unless_held(hash, || -> Result<Option<u64>> {
                     if mentioned(hash)? {
                         return Ok(None);
