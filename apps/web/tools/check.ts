@@ -14,6 +14,7 @@ import { SEARCH } from './check-search.ts';
 import { SIGN_IN } from './check-sign-in.ts';
 import { TABLE } from './check-table.ts';
 import { USER } from './check-user.ts';
+import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const FOLDER = ['Open', 'Search inside', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -120,7 +121,7 @@ const CHECKS: Check[] = [
       await page.keyboard.type('oars');
       await page.keyboard.press('Enter');
       await page.locator(row('oars')).waitFor();
-      await page.locator('.nb-panel').getByText('Sam added oars').waitFor();
+      await page.locator('.nb-panel').getByText('Sam added it').waitFor();
       same(await page.locator('.nb-panel').getByText(/renamed/).count(), 0, 'renamed');
       same(await page.locator('[role=row][aria-selected=true] b').innerText(), 'oars', 'chosen row');
       const before = await page.locator('[role=row]').count();
@@ -512,7 +513,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
       same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
-      await page.getByText('wants access to boathouse, 10 times · 10:15').dblclick();
+      await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
@@ -569,4 +570,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...WAY_BACK, ...SEARCH, ...CALENDAR, ...FILE, ...MAIL, ...NOTES, ...CHAT, ...CODE_CHECKS, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

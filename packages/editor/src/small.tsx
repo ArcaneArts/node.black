@@ -110,6 +110,7 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     };
     // One editor for as long as the bar is there. It asks for the rest when it needs it.
   }, []);
+  useEffect(() => { editor.current?.call(label); }, [label, ready]);
 
   useEffect(() => editor.current?.call(label), [label, ready]);
 

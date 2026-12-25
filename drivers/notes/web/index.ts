@@ -16,6 +16,8 @@ export default driver({
       look: () => import('./src/look.tsx'),
       now: (status) => (open(status) > 0 ? { tone: 'quiet', text: `${open(status)} to do` } : undefined),
       adds: { label: 'Note', name: 'new note.md' },
+      // For programs. A person types in the page.
+      menu: [],
     },
   },
   apps: [{ id: 'notes', name: 'Notes', icon: NotebookPen, finds: { kind: 'note' }, screen: () => import('./src/app.tsx') }],

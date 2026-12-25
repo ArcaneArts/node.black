@@ -7,7 +7,7 @@ Everything that can be done to one kind of thing, once. Put it in its own file b
 - `label` is one or two words. It may depend on the thing.
 - `not` returns why it cannot be done now, such as `Needs Write`. It stays in sight, dimmed.
 - `fits` returns false where it makes no sense at all. It is left out.
-- `on` makes it a switch.
+- `on` makes it a switch. With `alone` it is one of a few, and has a check mark.
 - `command` is the same thing for the command line.
 
 A menu is a list of them in order, with `'-'` for a gap. What people use most comes first, and what removes something last.

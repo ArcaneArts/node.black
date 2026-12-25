@@ -147,6 +147,7 @@ export default function ChatApp({ at, open }: AppScreen) {
     <Split
       label="Conversations" title="Chat" tools={<ActMenu acts={[write, channel]} on={undefined} about="Chat" label="New" icon={Plus} />}
       list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
+      none={<Nothing title="Pick a conversation" icon={MessagesSquare} act={{ label: write.label as string, does: () => write.does() }}>Or write to somebody new.</Nothing>}
     >
       {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME, unasked: unasked === talk.id }} />
         : id ? (

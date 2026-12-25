@@ -28,7 +28,7 @@ export default driver({
 
 Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [`apps/web/src/drivers.ts`](../../apps/web/src/drivers.ts), and to `apps/web/package.json`.
 
-- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
+- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here. With more than a few, name those a person would look for in `menu`.
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
 - **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.

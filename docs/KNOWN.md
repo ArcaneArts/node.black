@@ -40,7 +40,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
-- The menu of a channel lists everything its driver can do, also what the page does by itself.
 
 ## Mail
 
@@ -68,6 +67,24 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
+
+## The look
+
+Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
+
+- An app for one job has no way to the trash on a phone. In the sidebar there is one.
+- The keyboard passes Search and every place in the sidebar, about twelve of them, before it reaches the page. There is no key that skips them.
+- Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
+- In a week with two events at the same time, their names are cut off in the middle of a letter.
+- Calendars with the same name are told apart with a comma, as in "calendar, company". It reads like a list.
+- A calendar opened at night begins at night. Everything that day is further down.
+- "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
+- A search shows the source of a drawing (`.svg`) as if it were text.
+- The search page says "Search" three times, one next to the other.
+- The page of an account begins with AIs, also for somebody who has none and came to change a password. That is at the bottom of the panel.
+- The folder of all people shows the short names, and everywhere else people have their real ones.
+- Dates are written with the weekday on a board and without it in a list.
+- Signing in does not say which organization it is for.
 
 ## Components
 
