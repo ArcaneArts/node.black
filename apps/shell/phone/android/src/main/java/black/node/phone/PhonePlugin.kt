@@ -2,6 +2,7 @@ package black.node.phone
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
@@ -32,6 +33,8 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 @InvokeArg class LookArgs { var dark: Boolean? = null }
+
+@InvokeArg class LeaveArgs { lateinit var link: String }
 
 @InvokeArg class ShareArgs {
   var text: String? = null
@@ -147,6 +150,19 @@ class PhonePlugin(first: Activity) : Plugin(first) {
   @Command fun remind(invoke: Invoke) {
     Reminders.set(activity, invoke.parseArgs(AllReminders::class.java).all)
     invoke.resolve()
+  }
+
+  /** Android has no number of ours on an icon. It counts the notices that wait. */
+  @Command fun badge(invoke: Invoke) = invoke.resolve()
+
+  /** Opens a link that another app of ours takes. */
+  @Command fun leave(invoke: Invoke) {
+    val link = Uri.parse(invoke.parseArgs(LeaveArgs::class.java).link)
+    val went = try {
+      activity.startActivity(Intent(Intent.ACTION_VIEW, link).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      true
+    } catch (e: ActivityNotFoundException) { false }
+    invoke.resolve(JSObject().apply { put("went", went) })
   }
 
   @Command fun reminders(invoke: Invoke) {

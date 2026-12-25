@@ -10,6 +10,7 @@ use nbk_driver::{Fields, Kind, Value, json};
 use nbk_store::{By, Entry as Stored, Keep, Line, Which};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Someone's choices about notices, by user.
 const CHOICES: &str = "notices";
@@ -31,9 +32,9 @@ struct Told {
 /// Someone's choices.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
-struct Choices {
-    hours: Option<QuietHours>,
-    until: Option<Time>,
+pub(crate) struct Choices {
+    pub hours: Vec<QuietHours>,
+    pub until: Option<Time>,
     nodes: BTreeMap<NodeId, Tell>,
 }
 
@@ -46,6 +47,21 @@ struct Wish {
     message: String,
     at: Time,
     times: u32,
+}
+
+/// The kind of node that something somebody was told is about, for an app that is
+/// about that kind. None is for the app with everything.
+///
+/// Who asks for access is about who gets in, whatever it is they want to open. And
+/// somebody who cannot open a node learns its kind only if its driver told them
+/// something, because then the words of the notice say it already.
+fn kind_told(me: &Me, what: NoticeKind, (place, entry): &(Arc<Place>, Stored)) -> Option<String> {
+    let tells = match what {
+        NoticeKind::Asked => false,
+        NoticeKind::Driver => true,
+        _ => me.sees(place),
+    };
+    tells.then(|| entry.kind.clone())
 }
 
 impl Told {
@@ -61,7 +77,7 @@ impl Told {
 }
 
 impl Inner {
-    fn choices(&self, user: &NodeId) -> Result<Choices> {
+    pub fn choices(&self, user: &NodeId) -> Result<Choices> {
         let kept = self.storage.kept(CHOICES, user.as_str());
         let kept = kept.map_err(|e| self.wrong(e))?;
         Ok(kept.map_or_else(Choices::default, |kept| {
@@ -194,6 +210,7 @@ impl Inner {
         // Only to know which of the values are times or people, also for somebody
         // who cannot open the node. The values themselves are theirs already.
         let kind = place.as_ref().map(|(_, entry)| entry.kind.clone());
+        let shown = place.as_ref().and_then(|it| kind_told(me, told.what, it));
         let open = place.filter(|(place, _)| me.sees(place));
         let mut values = told.values;
         if matches!(told.what, NoticeKind::Mentioned | NoticeKind::Commented) {
@@ -211,12 +228,14 @@ impl Inner {
             who: Some(self.who(&it.by)).filter(|who| who.user.is_some()),
             r#ref: about.parse().ok().or(Some(node.into())),
             name: open.map(|(place, entry)| self.called(me, &place, &entry)),
+            kind: shown,
             what: told.what,
             said: self.sentence(kind.as_deref().unwrap_or_default(), &line),
             file: it.blob,
             at: it.by.at,
             times: u32::try_from(it.times).unwrap_or(u32::MAX),
             seen: it.seen.is_some(),
+            quiet: self.is_quiet(&me.person, it.by.at),
         })
     }
 
@@ -226,14 +245,15 @@ impl Inner {
         let before = ask.after.as_deref().map(str::parse::<i64>);
         let mut before = before.transpose().map_err(wrong)?;
         let user = me.id().as_str();
+        let kinds = ask.kinds.as_deref();
         let mut items = Vec::new();
         loop {
-            let found = self.storage.notices(user, ask.unseen, before, limit);
+            let found = self.storage.notices(user, ask.unseen, kinds, before, limit);
             let found = found.map_err(|e| self.wrong(e))?;
             let full = found.len() == limit;
             for it in found {
                 before = Some(it.number);
-                if !self.is_for(me, &it)? {
+                if !self.is_for(me, &it, kinds)? {
                     continue;
                 }
                 items.push(self.notice(me, it)?);
@@ -249,16 +269,26 @@ impl Inner {
     }
 
     /// Whether what a user was told is for whoever asks. An AI that was given some
-    /// folders hears of those, and not of everything its owner is told.
-    fn is_for(&self, me: &Me, it: &nbk_store::Notice) -> Result<bool> {
-        if !me.is_small() {
+    /// folders hears of those, and not of everything its owner is told. An app that
+    /// is about some `kinds` hears of those.
+    fn is_for(&self, me: &Me, it: &nbk_store::Notice, kinds: Option<&[String]>) -> Result<bool> {
+        if !me.is_small() && kinds.is_none() {
             return Ok(true);
         }
-        match self.place(&stored::id(&it.node)?) {
-            Ok((place, _)) => Ok(me.sees(&place)),
-            Err(Error::NotFound { .. }) => Ok(false),
-            Err(e) => Err(e),
+        let place = match self.place(&stored::id(&it.node)?) {
+            Ok(place) => place,
+            Err(Error::NotFound { .. }) => return Ok(false),
+            Err(e) => return Err(e),
+        };
+        if me.is_small() && !me.sees(&place.0) {
+            return Ok(false);
         }
+        let Some(kinds) = kinds else {
+            return Ok(true);
+        };
+        let wrong = |e| Error::broken(format!("a notice cannot be read: {e}"));
+        let what = NoticeKind::deserialize(&it.value["what"]).map_err(wrong)?;
+        Ok(kind_told(me, what, &place).is_some_and(|kind| kinds.contains(&kind)))
     }
 
     /// How many notices somebody has not seen.
@@ -269,27 +299,29 @@ impl Inner {
         }
         let (mut count, mut before) = (0, None);
         loop {
-            let found = self.storage.notices(user, true, before, 500);
+            let found = self.storage.notices(user, true, None, before, 500);
             let found = found.map_err(|e| self.wrong(e))?;
             let Some(last) = found.last() else {
                 return Ok(count);
             };
             before = Some(last.number);
             for it in &found {
-                count += u64::from(self.is_for(me, it)?);
+                count += u64::from(self.is_for(me, it, None)?);
             }
         }
     }
 
     /// The notices somebody got after a number, oldest first.
     pub fn news(&self, me: &Me, after: i64) -> Result<(Vec<Notice>, i64)> {
-        let found = self.storage.notices(me.id().as_str(), false, None, 50);
+        let found = self
+            .storage
+            .notices(me.id().as_str(), false, None, None, 50);
         let mut found = found.map_err(|e| self.wrong(e))?;
         found.retain(|it| it.number > after);
         let last = found.first().map_or(after, |it| it.number);
         let mut out = Vec::new();
         for it in found.into_iter().rev() {
-            if self.is_for(me, &it)? {
+            if self.is_for(me, &it, None)? {
                 out.push(self.notice(me, it)?);
             }
         }
@@ -301,10 +333,12 @@ impl Inner {
         let missing = || Error::not_found(format!("notice {id}"));
         let number: i64 = id.parse().map_err(|_| missing())?;
         let before = Some(number.saturating_add(1));
-        let found = self.storage.notices(me.id().as_str(), false, before, 1);
+        let found = self
+            .storage
+            .notices(me.id().as_str(), false, None, before, 1);
         let found = found.map_err(|e| self.wrong(e))?.pop();
         let it = found.filter(|it| it.number == number).ok_or_else(missing)?;
-        if !self.is_for(me, &it)? {
+        if !self.is_for(me, &it, None)? {
             return Err(missing());
         }
         let no_file = || Error::refused("nothing came with this notice");
@@ -324,7 +358,12 @@ impl Inner {
         Ok(contents)
     }
 
-    pub fn see_notices(&self, me: &Me, ids: Option<Vec<String>>) -> Result<Done> {
+    pub fn see_notices(
+        &self,
+        me: &Me,
+        ids: Option<Vec<String>>,
+        kinds: Option<&[String]>,
+    ) -> Result<Done> {
         let which = match ids {
             None => Which::All,
             Some(ids) => {
@@ -334,6 +373,10 @@ impl Inner {
             }
         };
         me.may_change_own()?;
+        let which = match me.is_small() || kinds.is_some() {
+            true => self.for_some(me, which, kinds)?,
+            false => which,
+        };
         // Somebody who acts as them has seen it, and not they. Otherwise it would
         // hide that somebody did.
         if me.really.is_none() {
@@ -341,6 +384,31 @@ impl Inner {
             seen.map_err(|e| self.wrong(e))?;
         }
         Ok(Done {})
+    }
+
+    /// Those of some notices that whoever asks hears of. An AI with a few folders
+    /// must not hide the others from whoever it works for, and neither must an app
+    /// for one job hide what the other apps have to tell.
+    fn for_some(&self, me: &Me, which: Which, kinds: Option<&[String]>) -> Result<Which> {
+        let wanted = |number: &i64| match &which {
+            Which::These(all) => all.contains(number),
+            _ => true,
+        };
+        let (mut before, mut theirs) = (None, Vec::new());
+        loop {
+            let user = me.id().as_str();
+            let page = self.storage.notices(user, true, kinds, before, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(Which::These(theirs));
+            };
+            before = Some(last.number);
+            for it in page.iter().filter(|it| wanted(&it.number)) {
+                if self.is_for(me, it, kinds)? {
+                    theirs.push(it.number);
+                }
+            }
+        }
     }
 
     pub fn notice_settings(&self, me: &Me) -> Result<NoticeSettings> {
@@ -357,12 +425,13 @@ impl Inner {
         }
         Ok(NoticeSettings {
             hours: choices.hours,
+            zone: me.person.zone(),
             until: choices.until,
             nodes,
         })
     }
 
-    fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
+    pub fn choose(&self, me: &Me, choose: impl FnOnce(&mut Choices)) -> Result<NoticeSettings> {
         me.may_change_own()?;
         let mut choices = self.choices(me.id())?;
         choose(&mut choices);
@@ -391,23 +460,6 @@ impl Inner {
             value,
         }]);
         kept.map_err(|e| self.wrong(e))
-    }
-
-    pub fn set_quiet(&self, me: &Me, ask: op::SetQuiet) -> Result<NoticeSettings> {
-        let day = 24 * 60;
-        if ask
-            .hours
-            .is_some_and(|hours| hours.from >= day || hours.to >= day)
-        {
-            return Err(Error::bad_input(
-                "hours",
-                "are minutes after midnight, up to 1439",
-            ));
-        }
-        self.choose(me, |choices| {
-            choices.hours = ask.hours;
-            choices.until = ask.until;
-        })
     }
 
     pub fn silence(&self, me: &Me, at: &Found, tell: Option<Tell>) -> Result<NoticeSettings> {
@@ -490,22 +542,36 @@ impl Inner {
         if to.is_empty() {
             return Ok(());
         }
-        let values = json!({ "level": wish.level, "message": wish.message });
+        // Everybody's page of notices begins a line with who it was. For a program
+        // on their own account that would be themselves, so its name comes first.
+        let program = connection.map(|one| one.name.as_str());
+        let to_do = match wish.level {
+            Level::Read => "open",
+            Level::Write | Level::Admin => "change",
+        };
+        let text = match program {
+            Some(_) => format!("{{title}} would like to {to_do} this, on your account"),
+            None => format!("would like to {to_do} this"),
+        };
+        let mut values = json!({ "level": wish.level, "message": wish.message });
+        if let Some(program) = program {
+            values["title"] = program.into();
+        }
         let wrong = |e| Error::broken(format!("a wish cannot be written: {e}"));
         let value = serde_json::to_value(&wish).map_err(wrong)?;
         self.keep(ASKED, key, Some(&place.id), Some(value))?;
         let mut tells = Vec::new();
         for admin in &to {
-            let text = "would like to have {level} here";
-            let mut tell = self.core_tells(NoticeKind::Asked, admin, text, values.clone())?;
-            tell.group = Some(format!("asked {}", me.id()));
+            let mut tell = self.core_tells(NoticeKind::Asked, admin, &text, values.clone())?;
+            let who = connection.map_or(me.id().as_str(), |one| one.id.as_str());
+            tell.group = Some(format!("asked {who}"));
             tells.push(tell);
         }
         self.tell_now(&place.id, &me.by(None), tells)
     }
 
     /// Everybody who decides who can open a node: people, not AIs.
-    fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
+    pub fn admins(&self, place: &Place, now: Time) -> Vec<NodeId> {
         let everybody = self.everybody();
         let people = everybody.all.values().filter(|person| {
             !person.account.avatar
@@ -515,7 +581,8 @@ impl Inner {
         people.map(|person| person.id.clone()).collect()
     }
 
-    /// Who asked for access to a node.
+    /// Who asked for access to a node. Not the programs on somebody's account: what
+    /// those may do is for that person to say, on the page of their account.
     pub fn asked(&self, node: &NodeId) -> Result<Vec<Asked>> {
         let everybody = self.everybody();
         let kept = self.storage.kept_by(ASKED, Some(node.as_str()));
@@ -527,14 +594,11 @@ impl Inner {
             let Some(person) = everybody.all.get(&wish.user) else {
                 continue;
             };
-            let who = self.who(&By {
-                user: Some(wish.user.to_string()),
-                through: wish.connection,
-                ..By::default()
-            });
+            if wish.connection.is_some() {
+                continue;
+            }
             out.push(Asked {
                 user: person.name(),
-                through: who.through,
                 level: wish.level,
                 message: wish.message,
                 at: wish.at,

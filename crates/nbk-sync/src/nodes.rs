@@ -361,7 +361,7 @@ pub(crate) fn settle(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
 }
 
 /// Notes what has to be fetched for a node, so that what is kept is all there.
-fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
+pub(crate) fn want(tx: &Tx<'_>, node: &Node) -> Result<()> {
     let Some(told) = &node.told else {
         return Ok(());
     };

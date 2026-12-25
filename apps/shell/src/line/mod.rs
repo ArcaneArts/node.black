@@ -5,15 +5,19 @@ mod address;
 mod http;
 mod keys;
 pub(crate) mod live;
+pub(crate) mod together;
 
-use crate::handed;
+use crate::{handed, news};
 pub(crate) use http::client;
-use http::{Fail, Reply, Server};
+pub(crate) use http::{Fail, Reply, Server};
 #[cfg(debug_assertions)]
 pub(crate) use keys::try_secret;
 use reqwest::Client;
 use serde_json::{Map, Value, json};
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 use tauri::{
     AppHandle, Emitter, Manager, State, Url,
     http::{Request, Response, header},
@@ -70,6 +74,9 @@ impl Line {
     }
 }
 
+/// The file with the server in it.
+const PLACE: &str = "place.json";
+
 fn signed_out() -> Fail {
     Fail::Said(json!({"error": "signed_out"}))
 }
@@ -77,7 +84,18 @@ fn signed_out() -> Fail {
 fn file(app: &AppHandle) -> Reply<PathBuf> {
     let folder = app.path().app_data_dir().map_err(Fail::here)?;
     fs::create_dir_all(&folder).map_err(Fail::here)?;
-    Ok(folder.join("place.json"))
+    Ok(folder.join(PLACE))
+}
+
+/// The same server as in the app, for work in the background. There may be no app then.
+#[cfg_attr(desktop, allow(dead_code))]
+pub(crate) fn from_disk(folder: &Path, key: Option<String>) -> Option<Server> {
+    let place: Place = serde_json::from_slice(&fs::read(folder.join(PLACE)).ok()?).ok()?;
+    Some(Server {
+        http: client(),
+        address: place.address,
+        key: Some(key?),
+    })
 }
 
 /// Picks up where the app was.
@@ -87,6 +105,8 @@ pub(crate) fn begin(app: &AppHandle) {
     // A key that cannot be read is no key. Then somebody signs in again.
     let key = place.as_ref().and_then(|_| keys::key(app).ok()?);
     *app.state::<Line>().now.blocking_write() = Now { place, key };
+    // Also for whoever signed in before there was this.
+    together::leave(app);
 }
 
 /// Where that server is. Links to it are ours too.
@@ -124,6 +144,8 @@ pub(crate) struct Found {
     safe: bool,
     /// The code, if it was an invite link.
     invite: Option<String>,
+    /// The code, if it was a link that signs somebody in.
+    code: Option<String>,
 }
 
 /// Finds the server somebody typed the address of.
@@ -132,6 +154,10 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
     let typed = address::read(&text).ok_or_else(|| {
         Fail::Said(json!({"error": "bad_input", "field": "address", "why": "is not an address"}))
     })?;
+    #[cfg(target_os = "ios")]
+    if let Some(address) = typed.try_these.first() {
+        may_go_near(address).await?;
+    }
     let mut wrong = Fail::Unreachable("Nobody answers there".into());
     for address in typed.try_these {
         match line.stranger(address.clone()).about().await {
@@ -140,12 +166,35 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
                     safe: address.scheme() == "https",
                     place: Place { address, name },
                     invite: typed.invite,
+                    code: typed.code,
                 });
             }
             Err(e) => wrong = e,
         }
     }
     Err(wrong)
+}
+
+/// iOS only lets an app reach computers in the same network once somebody allowed it. This lets it ask,
+/// and says so if the answer was no. Whatever else is wrong, whoever connects next finds out.
+#[cfg(target_os = "ios")]
+async fn may_go_near(address: &tauri::Url) -> Reply<()> {
+    use tauri_plugin_nbk_phone::{Near, near};
+    if !address::near(address) {
+        return Ok(());
+    }
+    let host = address.host_str().unwrap_or_default();
+    let host = host.trim_matches(['[', ']']).to_owned();
+    let port = address.port_or_known_default().unwrap_or(443);
+    let found = tauri::async_runtime::spawn_blocking(move || near(&host, port)).await;
+    match found.map_err(Fail::here)? {
+        Near::Closed => Err(Fail::Said(json!({
+            "error": "refused",
+            "message": "iOS does not let this app into your network. Turn it on in Settings, \
+                        Privacy & Security, Local Network, and try again.",
+        }))),
+        Near::There | Near::Nobody => Ok(()),
+    }
 }
 
 /// This app belongs to that server from now on. With nothing, it belongs to none, and forgets the
@@ -156,6 +205,9 @@ pub(crate) async fn belong(app: AppHandle, line: State<'_, Line>, to: Option<Pla
     let mut now = line.now.write().await;
     if now.key.take().is_some() {
         keys::keep(&app, None).map_err(Fail::here)?;
+    }
+    if let Some(folder) = file.parent() {
+        news::forget(folder);
     }
     match &to {
         Some(place) => {
@@ -182,13 +234,20 @@ pub(crate) async fn auth(
         return Err(Fail::here("this is no step"));
     }
     let server = line.server().await?;
+    if step == "about" {
+        return server.about_all().await;
+    }
     if step == "sign_out" {
         // Without a connection the server hears nothing, and the key is gone from here all the same.
         let _ = server.auth(&step, &json!({})).await;
         forget(&app, &line).await?;
         return Ok(Value::Null);
     }
-    if ["password", "accept"].contains(&step.as_str()) {
+    // What ends in a sign-in. The server gives an app that says its name a key.
+    let asks = step == "ask" && with.get("prove") != Some(&Value::Bool(true));
+    let ends = ["authenticator", "code"].contains(&step.as_str())
+        || (step == "new_authenticator_answer" && with.contains_key("code"));
+    if asks || ends {
         with.insert("app".into(), here(&app).into());
     }
     let mut answer = server.auth(&step, &Value::Object(with)).await?;
@@ -196,14 +255,40 @@ pub(crate) async fn auth(
         keys::keep(&app, Some(&key)).map_err(Fail::here)?;
         line.now.write().await.key = Some(key);
         let _ = app.emit("signed-in", ());
+        together::leave(&app);
     }
     Ok(answer)
+}
+
+/// Opens the browser of this device, or an authenticator app on it. A passkey belongs to the address of
+/// a server, so it works there and not in here.
+#[tauri::command]
+pub(crate) async fn outside(app: AppHandle, line: State<'_, Line>, link: String) -> Reply<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let to = Url::parse(&link).map_err(Fail::here)?;
+    let ours = {
+        let now = line.now.read().await;
+        let place = now.place.as_ref();
+        place.is_some_and(|place| place.address.host() == to.host()) && to.path() == "/let-in"
+    };
+    // The page asks for this, so it cannot be anything.
+    if !ours && to.scheme() != "otpauth" {
+        return Err(Fail::here("this does not lead to the server"));
+    }
+    let done = app.opener().open_url(link, None::<&str>);
+    done.map_err(|e| Fail::here(format!("nothing here opens this: {e}")))
 }
 
 /// Nobody is signed in any more.
 async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
     let had = line.now.write().await.key.take();
     keys::keep(app, None).map_err(Fail::here)?;
+    if let Some(key) = &had {
+        together::over(key);
+    }
+    if let Some(folder) = file(app)?.parent() {
+        news::forget(folder);
+    }
     if had.is_some() {
         let _ = app.emit("signed-out", ());
     }

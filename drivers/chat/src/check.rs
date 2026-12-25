@@ -8,8 +8,12 @@
 //! else can be saved between choosing one and this. For an action the core then
 //! refuses to save and asks again, and an error from here would reach a person
 //! instead. The number that a device brings is looked at in `Sender::follow`.
+//!
+//! Undo asks here too, first as whoever takes something back and then as nobody.
+//! The first time only `NoAccess` stops it. So everything about whose something
+//! is answers with that, before anything about what is valid.
 
-use crate::act::{CONTENT, good_emoji, good_vote, picks, reaction_id, vote_id};
+use crate::act::{CONTENT, good_emoji, good_vote, is_over, picks, reaction_id, vote_id};
 use crate::bring;
 use crate::send::{attached_names, good_name, spot};
 use crate::text;
@@ -74,6 +78,13 @@ impl Asking<'_> {
         let needs = Level::Admin;
         Err(Error::NoAccess { needs })
     }
+    /// For what belongs to somebody else. Without Admin it is closed, whichever
+    /// way they try. An Admin can take back what others did, and undo does not ask
+    /// about that here. In any other way they cannot write as somebody else.
+    fn theirs<T>(&self, field: &str, why: &str) -> Result<T> {
+        self.admin()?;
+        wrong(field, why)
+    }
 }
 
 fn changed<'a>(old: &'a Record, new: &'a Record) -> BTreeSet<&'a str> {
@@ -93,71 +104,95 @@ pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
         admin: cx.caller.level >= Level::Admin,
         ai: (cx.caller.ai).then(|| cx.caller.through.as_deref().unwrap_or_default()),
     };
+    // Several things can be taken back in one step. One that is not valid must
+    // not hide another that is closed to them.
+    let mut invalid = None;
     for edit in edits {
-        let kind = edit.record().map_or("", |r| r.kind.as_str());
-        match (kind, &edit.before, &edit.after) {
-            ("message", before, Some(after)) => {
-                valid(after)?;
-                match before {
-                    Some(before) => change(&asking, before, after)?,
-                    None if asking.user.is_some() => new(cx, edits, &asking, after).await?,
-                    None => {}
-                }
+        match one(cx, edits, &asking, edit).await {
+            Err(e @ Error::NoAccess { .. }) => return Err(e),
+            Err(e) => {
+                invalid.get_or_insert(e);
             }
-            // Deleting leaves an empty message, so a thread keeps its place.
-            // Taking back that it was sent does remove it.
-            ("message", _, None) if asking.user.is_some() => {
-                return wrong("message", "is deleted by emptying it");
+            Ok(()) => {}
+        }
+    }
+    invalid.map_or(Ok(()), Err)
+}
+
+async fn one(cx: &Cx, edits: &[Edit], asking: &Asking<'_>, edit: &Edit) -> Result<()> {
+    let kind = edit.record().map_or("", |r| r.kind.as_str());
+    match (kind, &edit.before, &edit.after) {
+        ("message", before, Some(after)) => {
+            match before {
+                Some(before) => change(asking, before, after)?,
+                None if asking.user.is_some() => new(cx, edits, asking, after).await?,
+                None => {}
             }
-            ("reaction", before, Some(after)) => {
-                let emoji = after.text("emoji");
-                good_emoji(emoji)?;
-                let id = reaction_id(after.text("message"), after.text("user"), emoji);
-                if after.id != id {
-                    return wrong("reaction", "has the wrong ID");
-                }
-                if before.is_none() {
-                    let message = message(cx, edits, after.text("message")).await?;
-                    same_number(after, &message)?;
-                }
-                own(&asking, after)?;
-                by_ai(&asking, after)?;
+            valid(after)?;
+        }
+        // Deleting leaves an empty message, so a thread keeps its place.
+        // Taking back that it was sent does remove it.
+        ("message", Some(before), None) if asking.user.is_some() => {
+            let why = "is deleted by emptying it";
+            if !asking.is(before.text("from")) {
+                return asking.theirs("message", why);
             }
-            ("vote", _, Some(after)) => {
-                own(&asking, after)?;
-                by_ai(&asking, after)?;
-                if after.id != vote_id(after.text("message"), after.text("user")) {
-                    return wrong("vote", "has the wrong ID");
-                }
-                if asking.user.is_some() {
-                    let poll = message(cx, edits, after.text("message")).await?;
-                    same_number(after, &poll)?;
-                    good_vote(&poll, &picks(&after.fields), cx.now)?;
-                }
+            return wrong("message", why);
+        }
+        ("reaction", before, Some(after)) => {
+            own(asking, after)?;
+            let emoji = after.text("emoji");
+            good_emoji(emoji)?;
+            let id = reaction_id(after.text("message"), after.text("user"), emoji);
+            if after.id != id {
+                return wrong("reaction", "has the wrong ID");
             }
-            ("later", before, Some(after)) => later(&asking, before.as_ref(), after)?,
-            ("reaction" | "vote", Some(before), None) => {
-                if !asking.is(before.text("user")) {
+            if before.is_none() {
+                let message = message(cx, edits, after.text("message")).await?;
+                same_number(after, &message)?;
+            }
+            by_ai(asking, after)?;
+        }
+        ("vote", _, Some(after)) => {
+            own(asking, after)?;
+            by_ai(asking, after)?;
+            if after.id != vote_id(after.text("message"), after.text("user")) {
+                return wrong("vote", "has the wrong ID");
+            }
+            if asking.user.is_some() {
+                let poll = message(cx, edits, after.text("message")).await?;
+                same_number(after, &poll)?;
+                still_open(cx, asking, &poll)?;
+                good_vote(&poll, &picks(&after.fields), cx.now)?;
+            }
+        }
+        ("later", before, Some(after)) => later(asking, before.as_ref(), after)?,
+        ("reaction" | "vote", Some(before), None) => {
+            if !asking.is(before.text("user")) {
+                asking.admin()?;
+            }
+            if kind == "vote"
+                && let Ok(poll) = message(cx, edits, before.text("message")).await
+            {
+                still_open(cx, asking, &poll)?;
+            }
+        }
+        ("about", _, None) if asking.user.is_some() => {
+            return wrong("about", "cannot be removed");
+        }
+        ("about", before, Some(after)) => {
+            if after.id != "about" {
+                return wrong("about", "there can only be one");
+            }
+            // Without one, the channel is being made.
+            if let Some(before) = before {
+                let changed = changed(before, after);
+                if ADMINS.iter().any(|f| changed.contains(f)) {
                     asking.admin()?;
                 }
             }
-            ("about", _, None) if asking.user.is_some() => {
-                return wrong("about", "cannot be removed");
-            }
-            ("about", before, Some(after)) => {
-                if after.id != "about" {
-                    return wrong("about", "there can only be one");
-                }
-                // Without one, the channel is being made.
-                if let Some(before) = before {
-                    let changed = changed(before, after);
-                    if ADMINS.iter().any(|f| changed.contains(f)) {
-                        asking.admin()?;
-                    }
-                }
-            }
-            _ => {}
         }
+        _ => {}
     }
     Ok(())
 }
@@ -184,7 +219,16 @@ fn own(asking: &Asking<'_>, record: &Record) -> Result<()> {
     if asking.is(record.text("user")) {
         return Ok(());
     }
-    wrong("user", "must be you")
+    asking.theirs("user", "must be you")
+}
+
+/// What people answered stays once a poll is over, also when somebody takes back
+/// that they answered. The actions say it in better words before this.
+fn still_open(cx: &Cx, asking: &Asking<'_>, poll: &Record) -> Result<()> {
+    if is_over(poll, cx.now) {
+        return asking.admin();
+    }
+    Ok(())
 }
 
 /// A reaction or a vote of somebody that an AI made for them.
@@ -254,13 +298,17 @@ fn valid(message: &Record) -> Result<()> {
 
 fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     let changed = changed(before, after);
-    if let Some(field) = FIXED.iter().find(|f| changed.contains(*f)) {
-        return wrong(field, "cannot change");
-    }
     let (own, gone) = (
         asking.is(before.text("from")),
         after.fields.contains_key("gone"),
     );
+    let shared = |f: &&str| SHARED.contains(f);
+    if !own && !changed.iter().all(shared) {
+        asking.admin()?;
+    }
+    if let Some(field) = FIXED.iter().find(|f| changed.contains(*f)) {
+        return wrong(field, "cannot change");
+    }
     let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
     let reworded = changed.iter().any(|f| says(f) && !SIGNED.contains(f));
     // Who wrote it changes only when an AI puts it in other words. What an AI
@@ -270,10 +318,9 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     if let Some(field) = SIGNED.iter().find(|f| !may_sign && changed.contains(*f)) {
         return wrong(field, "cannot change");
     }
-    if asking.user.is_none() || changed.iter().all(|f| SHARED.contains(f)) {
+    if asking.user.is_none() || changed.iter().all(shared) {
         return Ok(());
     }
-    let shared = |f: &&str| SHARED.contains(f);
     if bring::is_brought(before) && !gone && !changed.iter().all(shared) {
         // Not even by whoever brought it, because it has somebody else's name.
         return wrong("message", "is from another service and stays as it was");
@@ -292,14 +339,14 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
     let closes = changed.iter().all(|f| ["closed", "until"].contains(f));
     let deletes = changed.contains("gone") && after.text("text").is_empty();
     if closes || deletes {
-        return asking.admin();
+        return Ok(());
     }
     wrong("message", "was written by somebody else")
 }
 
 async fn new(cx: &Cx, edits: &[Edit], asking: &Asking<'_>, after: &Record) -> Result<()> {
     if !asking.is(after.text("from")) {
-        return wrong("from", "must be you");
+        return asking.theirs("from", "must be you");
     }
     asking.signed(after)?;
     let brought = after.fields.get("brought");

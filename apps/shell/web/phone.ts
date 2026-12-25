@@ -61,6 +61,10 @@ export const phone = {
   tell: (one: Omit<Reminder, 'at'>) => ask<void>('tell', one),
   /** These are all the reminders from now on. */
   remind: (all: readonly Reminder[]) => ask<void>('remind', { all }),
+  /** The number on the icon. Nothing for 0. */
+  badge: (count: number) => ask<void>('badge', { count }),
+  /** Opens a link that belongs to another app, and says whether there is one. */
+  leave: (link: string) => ask<{ went: boolean }>('leave', { link }).then((it) => it.went),
   /** What is really waiting in the phone. */
   reminders: () => ask<{ waiting: { id: string; title: string; at: number }[]; all: number }>('reminders'),
   /** The share sheet. Says whether somebody went through with it, where the phone tells. */

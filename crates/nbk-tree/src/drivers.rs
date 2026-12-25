@@ -131,6 +131,13 @@ impl Drivers {
         found.map(|known| known.kind.id.clone()).collect()
     }
 
+    /// The kinds that have a shape by themselves, whatever people define.
+    pub fn with_shape(&self, shape: &str) -> Vec<String> {
+        let has = |known: &&Known| known.kind.provides.iter().any(|p| p.shape == shape);
+        let found = self.kinds.values().filter(has);
+        found.map(|known| known.kind.id.clone()).collect()
+    }
+
     /// The kinds that sync in this way.
     pub fn of_way(&self, way: SyncWay) -> Vec<String> {
         let found = self.kinds.values().filter(|known| known.kind.sync == way);
@@ -142,6 +149,27 @@ impl Drivers {
         let has = |known: &&Known| known.kind.runners.iter().any(|def| like(&def.when));
         let found = self.kinds.values().filter(has);
         found.map(|known| known.kind.id.clone()).collect()
+    }
+
+    /// Whether nodes of a kind do things in others.
+    pub fn acts(&self, kind: &str) -> bool {
+        let known = self.kinds.get(kind);
+        known.is_some_and(|known| !known.kind.acts_by.is_empty())
+    }
+
+    /// The kinds that do.
+    pub fn that_act(&self) -> Vec<String> {
+        let all = self.kinds.keys().filter(|kind| self.acts(kind));
+        all.cloned().collect()
+    }
+
+    /// The kinds that a program somewhere else stands for.
+    pub fn that_dial(&self) -> Vec<String> {
+        let dial = self
+            .kinds
+            .values()
+            .filter(|known| known.kind.dials.is_some());
+        dial.map(|known| known.kind.id.clone()).collect()
     }
 
     /// Whether other nodes can be in one of these.

@@ -5,7 +5,7 @@
 import type { Manifest, NodeRecord } from '@node-black/client';
 import type { Acting, PlayedDriver, Seed, World } from '@node-black/client/stand-in';
 import manifest from './manifest.json' with { type: 'json' };
-import { seeds } from './seeds.ts';
+import { besides, happened, seeds } from './seeds.ts';
 
 export { LARGE } from './seeds.ts';
 
@@ -152,7 +152,8 @@ const blobAt: PlayedDriver['blobAt'] = (path, { records }) => {
 export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, blobAt, create, status };
 
 /** The made-up organization, with channels in it. `large` adds one with 100,000
- * messages. */
-export const withChannels = (now: number, large = false) => (world: World): World => ({
-  ...world, drivers: [...world.drivers, chat], nodes: [...world.nodes, ...seeds(now, large) satisfies readonly Seed[]],
+ * messages, and `beside` a calendar and a file next to the channels of the crew. */
+export const withChannels = (now: number, { large = false, beside = false } = {}) => (world: World): World => ({
+  ...world, drivers: [...world.drivers, chat], nodes: [...world.nodes, ...seeds(now, large), ...(beside ? besides(now) : [])] satisfies readonly Seed[],
+  happened: [...(world.happened ?? []), ...(beside ? happened(now) : [])],
 });

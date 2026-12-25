@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -48,7 +48,11 @@ CREATE INDEX nodes_marked ON nodes (num) WHERE mark IS NOT NULL;
 CREATE INDEX nodes_by_parent ON nodes (parent) WHERE flags & 17 != 0;
 
 -- How far the inside of a node was read.
-CREATE TABLE marks (num INTEGER PRIMARY KEY, mark TEXT NOT NULL) STRICT;
+CREATE TABLE marks (
+  num   INTEGER PRIMARY KEY,
+  mark  TEXT NOT NULL,
+  names TEXT NOT NULL DEFAULT ''  -- what the names of what is listed below it were made from
+) STRICT;
 
 -- The text of everything that has any, a part of a long text in each row. This
 -- is also what embeddings can be made from without asking a driver again.

@@ -15,6 +15,7 @@ mod kill;
 mod kinds;
 mod logs;
 mod many;
+mod moment;
 mod more;
 mod older;
 #[cfg(target_os = "macos")]

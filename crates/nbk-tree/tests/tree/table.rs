@@ -67,6 +67,8 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Top,
             json!({ "servers": ["mail.home.arpa"] }),
         ),
+        ("get_backups", Top, json!({})),
+        ("backup_now", Top, json!({})),
         (
             "set_secret",
             Admin,
@@ -102,6 +104,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "ref": list, "action": "add", "input": { "title": "a" } }),
         ),
         (
+            "call_all",
+            Write,
+            json!({ "ref": list, "calls": [{ "action": "add", "input": { "title": "a" } }] }),
+        ),
+        (
             "merge",
             Write,
             json!({ "ref": list, "base": 0, "changes": [
@@ -121,6 +128,8 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ),
         ("unshare", Admin, json!({ "ref": list, "user": "lee" })),
         ("limit", Admin, json!({ "ref": list, "on": false })),
+        ("make_link", Admin, at.clone()),
+        ("end_link", Admin, json!({ "ref": list, "id": "none" })),
         ("ask_access", Anybody, at.clone()),
         (
             "refuse_access",
@@ -136,6 +145,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "name": format!("Nobody {n}") }),
         ),
         ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
             "turn_user",
@@ -165,6 +175,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("activity", Anybody, json!({})),
         ("opened", Admin, at.clone()),
         ("opened_by", Manager, json!({ "user": "lee" })),
+        ("opened_in", Manager, json!({ "user": "lee" })),
         ("get_usage", Admin, at.clone()),
         ("changes", Anybody, json!({})),
         ("comments", Read, at.clone()),
@@ -190,6 +201,8 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("get_notice_settings", Anybody, json!({})),
         ("set_quiet", Anybody, json!({})),
         ("silence", Read, json!({ "ref": list, "tell": "nothing" })),
+        ("get_choices", Anybody, json!({})),
+        ("set_choices", Anybody, json!({ "values": {} })),
         ("here", Read, at.clone()),
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),
@@ -207,6 +220,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Read,
             json!({ "ref": list, "screen": "1", "to": "2" }),
         ),
+        ("join_code", Write, at.clone()),
+        ("programs", Anybody, json!({})),
+        ("cut_off", Write, at.clone()),
+        ("uses", Write, at.clone()),
+        ("end_use", Write, json!({ "ref": list, "id": "1" })),
         ("watch", Anybody, json!({})),
     ]
 }

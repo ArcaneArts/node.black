@@ -42,8 +42,10 @@ fn no_kind_of_node_is_named() {
     for entry in std::fs::read_dir(root.join("drivers")).unwrap() {
         let folder = entry.unwrap().file_name().into_string().unwrap();
         let words = folder.split('-').map(str::to_owned);
-        // These two are the core's own as well.
-        names.extend(words.filter(|word| !matches!(word.as_str(), "example" | "users" | "files")));
+        // These are the core's own as well. Whoever is at the other end sits at a
+        // computer, and so does the server.
+        let ours = ["example", "users", "files", "computer"];
+        names.extend(words.filter(|word| !ours.contains(&word.as_str())));
     }
     let mut files = Vec::new();
     for ours in ["crates/nbk-core/src", "crates/nbk-tree/src"] {

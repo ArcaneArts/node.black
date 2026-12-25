@@ -11,11 +11,17 @@
 
 mod access;
 mod acting;
+mod ahead;
 mod bag;
 mod calls;
+mod choices;
 mod contents;
+mod dials;
 mod drivers;
+mod errands;
+mod faces;
 mod find;
+mod forms;
 mod host;
 mod ids;
 mod links;
@@ -33,14 +39,20 @@ mod records;
 mod removal;
 mod repeated;
 mod runs;
+mod safe;
 mod search;
+mod several;
 mod stored;
+mod strangers;
 mod talks;
 mod trash;
 mod tree;
 mod undo;
 mod zones;
 
+pub use dials::{Asker, Dialer, Passed};
+pub use safe::Safekeeping;
+pub use strangers::{News, Served};
 pub use tree::Tree;
 
 use drivers::Drivers;
@@ -102,14 +114,21 @@ pub(crate) struct Inner {
     started: Time,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// Which nodes wait for something to happen somewhere else.
+    listening: Mutex<errands::Listening>,
     /// The way to other servers, once somebody needs it.
     reach: OnceLock<nbk_reach::Reach>,
     /// What makes stand-ins for secrets impossible to guess, once it is needed.
     salt: Mutex<Option<String>>,
     turns: acting::Turns,
     passages: talks::Passages,
+    statuses: faces::Statuses,
+    /// One at a time looks which of two choices is the later one.
+    choosing: Mutex<()>,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
+    /// Who makes backups, if somebody does.
+    safe: OnceLock<Arc<dyn Safekeeping>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

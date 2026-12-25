@@ -13,6 +13,19 @@ const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? '
 /** The organization and people's accounts stay where they are. */
 const moves = (node: Entry): boolean => node.level !== null && node.ref !== TOP && node.kind !== 'user' && node.trashed === null;
 
+/** The same actions for rows that stand for a node: `actsOn(useNodeActs(), nodeOf)`. */
+export const actsOn = <T,>(all: Acts<Entry>, nodeOf: (one: T) => Entry): Acts<T> => all.map((one) => {
+  if (one === '-') return one;
+  const { label, command, fits, not, on, does, ...rest } = one;
+  return {
+    ...rest,
+    label: typeof label === 'string' ? label : (it: T) => label(nodeOf(it)),
+    command: typeof command === 'function' ? (it: T) => command(nodeOf(it)) : command,
+    fits: fits && ((it: T) => fits(nodeOf(it))), not: not && ((it: T) => not(nodeOf(it))), on: on && ((it: T) => on(nodeOf(it))),
+    does: (it: T) => does(nodeOf(it)),
+  };
+});
+
 /** `<ActMenu acts={useNodeActs()} on={node} … />` */
 export function useNodeActs(): Acts<Entry> {
   const client = useClient();
@@ -26,7 +39,7 @@ export function useNodeActs(): Acts<Entry> {
   const route = useRoute();
   return useMemo(() => {
     const all = acts<Entry>()('node', {
-      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
+      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on)) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
       settings: { label: 'Settings', icon: Settings2, fits: (on) => on.ref === TOP && on.level === 'admin', does: () => go('/settings') },
       search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk find … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },

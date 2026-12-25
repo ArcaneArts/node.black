@@ -264,17 +264,22 @@ export function Grid(props: GridProps) {
     if (given === undefined && chosen(active)) {
       const one = found[marked];
       // Nothing typed and nothing marked with the arrows changes nothing.
-      if (!one || (typing.text === '' && marked === 0)) return stop();
-      next = toggled(one);
+      if (typing.text.trim() === '' && (marked === 0 || !one)) return stop();
+      // Nothing in the list fits, or the list is not there yet for somebody who
+      // types fast. The driver reads names too, and says so if there is none.
+      next = one ? toggled(one) : several && picked.length > 0 ? [...picked, typing.text.trim()] : typing.text.trim();
     }
     if (given === undefined && typing.text === sayToEdit(active, row, names) && !chosen(active)) return stop();
     if (given === undefined && typedDay) next = typedDay.value;
     change([{ row: row.id, field: active, value: next }]);
     stop();
   };
+  /** Pressing one that is chosen already takes it out. Typing its name does not:
+   * whoever types a name wants it to be there. */
   const toggled = (found: Found): Value => {
     if (!several) return found.id || found.name;
     const next = found.id || found.name;
+    if (picked.includes(next) && typing && typing.text.trim() !== '') return [...picked];
     return picked.includes(next) ? picked.filter((id) => id !== next) : [...picked, next];
   };
   const pick = (one: Found) => {
@@ -360,7 +365,7 @@ export function Grid(props: GridProps) {
       const listed = active !== undefined && chosen(active);
       if (e.key === 'Escape') { done(); stop(); }
       else if (e.key === 'Enter' && (e.altKey || (e.shiftKey && active?.type === 'long_text'))) { done(); setTyping({ ...typing, text: `${typing.text}\n` }); }
-      else if (e.key === 'Enter' && listed && several && (typing.text !== '' || marked > 0)) { done(); const one = found[marked]; if (one) pick(one); }
+      else if (e.key === 'Enter' && listed && several && found[marked] && (typing.text !== '' || marked > 0)) { done(); pick(found[marked]!); }
       else if (e.key === 'Enter') { done(); keep(); go('enter'); }
       else if (e.key === 'Tab') { done(); keep(); go('tab'); }
       else if (listed && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { done(); setMarked((at) => Math.max(0, Math.min(Math.min(found.length, 60) - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))); }

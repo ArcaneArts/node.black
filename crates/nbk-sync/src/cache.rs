@@ -22,6 +22,17 @@ pub(crate) struct Cache {
     flushed: Mutex<HashSet<String>>,
 }
 
+/// Whether a copy of a file shares its bytes with the original until one of them
+/// changes, so that it takes no time and no room.
+pub(crate) fn copies_are_free() -> bool {
+    #[cfg(test)]
+    if crate::tests::faults::is_plain() || std::env::var("NBK_PLAIN").is_ok() {
+        // To try on a Mac what happens elsewhere.
+        return false;
+    }
+    cfg!(target_vendor = "apple")
+}
+
 /// The hash of some bytes, as text.
 pub(crate) fn hash_of(bytes: &[u8]) -> String {
     text(Sha256::digest(bytes).as_slice())
@@ -119,7 +130,7 @@ impl Cache {
     /// Stores what is in a file, and leaves the file alone. On a Mac or an iPhone the
     /// two share their bytes until one changes, so that takes no time and no room.
     pub fn put_file(&self, path: &Path, from: &mut File) -> Result<(String, u64)> {
-        if !cfg!(target_vendor = "apple") {
+        if !copies_are_free() {
             return self.put(from);
         }
         let number = self.next.fetch_add(1, Ordering::Relaxed);

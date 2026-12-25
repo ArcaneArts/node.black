@@ -1,12 +1,10 @@
 // What text may ask of the app, in a page as well as in a comment: things to
 // link to, pictures, and where a link goes.
 
-import { type Client, type Entry, hasPath, isRef, newId, partOf, pathOf, refWith, useClient, useNode } from '@node-black/client';
+import { type Client, type Entry, hasPath, isRef, newId, partOf, pathOf, refWith } from '@node-black/client';
 import type { Kind } from '@node-black/editor';
-import { Canvas, List, say } from '@node-black/ui';
-import { useState } from 'react';
+import { say } from '@node-black/ui';
 import { go, readRoute, toPath, toRef } from './route.ts';
-import { useKinds, useWay } from './setup.tsx';
 import { nameFor, titleOf } from './text/names.ts';
 
 export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'ours' | 'picture' | 'add'>;
@@ -123,28 +121,4 @@ async function nameIt(client: Client, to: string): Promise<{ address: string; na
   const said = ['title', 'subject', 'text', 'name'].map((field) => record.fields[field]).find((one) => typeof one === 'string' && one.trim() !== '');
   const words = typeof said === 'string' ? [...plainly(said)] : [];
   return { address: refWith(node.ref, part), name: words.length === 0 ? titleOf(node.name) : `${words.slice(0, 60).join('').trim()}${words.length > 60 ? '\u2026' : ''}` };
-}
-
-/** What every browser draws. A photo in HEIC stays a card. */
-const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
-
-/** A node inside a text. A picture is the picture, and anything else a card. */
-export function NodeCard({ address, words }: { address: string; words: string }) {
-  const { data } = useNode(isRef(address) ? address : null);
-  const client = useClient();
-  /** It could not be loaded, such as without a connection. */
-  const [lost, setLost] = useState(false);
-  const { leadOf, nameOf } = useKinds();
-  const way = useWay();
-  if (isRef(address) && PICTURE.test(data?.name ?? words) && !lost) {
-    return (
-      <Canvas reason="A picture in the middle of a text" label={words}>
-        <img
-          src={client.wire.address({ ref: address })} alt={words} draggable={false} data-embed-name="" style={{ display: 'block', maxWidth: '100%', maxHeight: 520, borderRadius: 'inherit' }}
-          onError={() => setLost(true)} onDoubleClick={() => go(way(address, data?.kind))}
-        />
-      </Canvas>
-    );
-  }
-  return <List label={words} rows={[{ id: address, name: data?.name ?? words, note: data ? nameOf(data) : undefined, to: way(address, data?.kind), ...(data && leadOf(data)) }]} />;
 }

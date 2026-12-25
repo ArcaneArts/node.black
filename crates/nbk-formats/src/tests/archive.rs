@@ -1,4 +1,4 @@
-use crate::archive::{list, one};
+use crate::archive::{Packing, TAIL, list, one, zip_end, zip_list};
 use crate::{Error, Limit};
 use flate2::write::{DeflateEncoder, GzEncoder};
 use flate2::{Compression, Crc};
@@ -207,4 +207,46 @@ fn a_tar_with_the_largest_number_there_is() {
         let _ = list(Cursor::new(&file));
         assert!(one(Cursor::new(&file), 0, 1000).is_err());
     }
+}
+
+#[test]
+fn a_zip_is_listed_from_its_end_alone() {
+    let long = vec![7; 300_000];
+    let mut file = zip(&[("a.txt", b"hello"), ("deep/b.bin", &long)]);
+    file.splice(..0, *b"MZ this runs");
+    let from = file.len().saturating_sub(TAIL as usize);
+    let end = zip_end(&file[from..], file.len() as u64).unwrap();
+    let list_at = end.at as usize;
+    let found = zip_list(&file[list_at..list_at + end.long as usize], &end).unwrap();
+    assert_eq!(found, list(Cursor::new(&file)).unwrap());
+    // Each file is where it says, behind a head of its own.
+    let kept = found.entries[1].kept.clone().unwrap();
+    assert_eq!(kept.packing, Packing::Deflate);
+    assert!(file[kept.at as usize..].starts_with(b"PK\x03\x04"));
+    assert_eq!(kept.sum, crc32fast::hash(&long));
+    // Whatever is cut off or wrong gives an error and nothing worse.
+    for end in 0..200 {
+        let _ = zip_end(&file[file.len() - end..], file.len() as u64);
+    }
+    assert!(zip_end(&file, 5).is_err());
+    // A tar says where its files are, also if it is packed.
+    for file in [tar(), gzip(&tar())] {
+        let found = list(Cursor::new(&file)).unwrap();
+        assert_eq!(found.packed, file.starts_with(b"\x1f\x8b"));
+        let kept = found.entries[1].kept.clone().unwrap();
+        let at = kept.at as usize;
+        assert_eq!(&tar()[at..at + kept.long as usize], b"hello");
+    }
+}
+
+#[test]
+fn a_path_that_never_ends_is_left_out() {
+    let deep = "a/".repeat(5000) + "b.txt";
+    let long = "x".repeat(60_000);
+    let file = zip(&[(&deep, b"1"), ("c/d.txt", b"2"), (&long, b"3")]);
+    let found = list(Cursor::new(&file)).unwrap();
+    assert_eq!((found.entries.len(), found.cut), (2, true));
+    assert_eq!(found.entries[0].path, "c/d.txt");
+    // A name that is only long is made shorter.
+    assert!(found.entries[1].path.len() < 300);
 }

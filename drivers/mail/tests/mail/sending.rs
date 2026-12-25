@@ -168,6 +168,15 @@ async fn mail_from_an_ai_waits() {
     assert_eq!(case.server.received().len(), 0);
     pass(&case, 60 * SECOND).await;
     assert_eq!(case.server.received().len(), 1);
+    // One that waits for hours does not go out in a minute.
+    let at = case.rig.now() + 5 * 3600 * SECOND;
+    let input = json!({ "to": [DANA], "subject": "Tomorrow", "text": "x", "at": at });
+    send(&cx, "send", None, input).await;
+    let told = case.rig.notices().pop().unwrap().1;
+    assert!(
+        told.ends_with("sends Tomorrow to dana later, unless you stop it"),
+        "{told}"
+    );
 }
 
 #[tokio::test]

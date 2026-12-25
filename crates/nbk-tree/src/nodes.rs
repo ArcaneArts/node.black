@@ -60,20 +60,25 @@ impl Inner {
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
         entry.above.reverse();
-        entry.rev = Some(stored.rev);
-        entry.inside = stored.inside;
+        // Whoever only has a link learns nobody's name, and not how often something
+        // changed.
+        let told = !me.is_link();
+        entry.rev = Some(stored.rev).filter(|_| told);
+        entry.inside = stored.inside.filter(|_| told);
         entry.bytes = stored.bytes;
-        if stored.bytes.is_some() {
-            let contents = self.storage.contents(&stored.id).ok();
-            entry.hash = contents.and_then(|seen| seen.it).map(|blob| blob.id);
-        }
+        entry.hash = stored.hash.clone();
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
-        entry.total = Some(stored.total.now).filter(|_| !hides);
+        // What is in the trash is gone for whoever cannot take it out again.
+        let gone = match level {
+            Some(Level::Read) => stored.in_trash,
+            _ => 0,
+        };
+        entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
-        entry.changed_by = Some(self.who(&stored.changed_by));
+        entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
@@ -288,13 +293,29 @@ impl Inner {
             return Ok(Page { items, next });
         }
         at.whole()?;
-        let found = self.storage.children(at.place.id.as_str(), after, limit);
-        let found = found.map_err(|e| self.wrong(e))?;
-        let full = found.len() == limit;
-        let next = found.last().filter(|_| full).map(|last| last.name.clone());
-        let entry = |stored: &Stored| Ok(self.entry(me, &*self.place_of(stored)?, stored));
-        let items = found.iter().map(entry).collect::<Result<_>>()?;
-        Ok(Page { items, next })
+        let mut after = ask.after.clone();
+        let mut items: Vec<Entry> = Vec::new();
+        loop {
+            let left = limit - items.len();
+            let found = self
+                .storage
+                .children(at.place.id.as_str(), after.as_deref(), left);
+            let found = found.map_err(|e| self.wrong(e))?;
+            let last = found.last().filter(|_| found.len() == left);
+            after = last.map(|last| last.name.clone());
+            for stored in &found {
+                let entry = self.entry(me, &*self.place_of(stored)?, stored);
+                // Others see that something is there and closed. Somebody who only
+                // has a link does not. A page with a gap in it would say so too, so
+                // it is filled up.
+                if entry.level.is_some() || !me.is_link() {
+                    items.push(entry);
+                }
+            }
+            if after.is_none() || items.len() == limit {
+                return Ok(Page { items, next: after });
+            }
+        }
     }
 
     /// An error unless nothing ever had this ID. What was deleted keeps its own,
@@ -663,7 +684,8 @@ impl Inner {
     /// What somebody has comes from the folders above. So a move could give them
     /// more than they were given, most of all by carrying something home. Nobody
     /// gets more by moving. An Admin has everything already, and can do it.
-    /// `back` is for whoever takes back their own move: they had this.
+    /// `back` is for whoever takes back their own move and has lost nothing since:
+    /// they had this.
     ///
     /// Admins from above can also open what is limited. So a folder that has
     /// something limited in it would open to the Admins of wherever it goes.

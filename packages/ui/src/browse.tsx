@@ -8,7 +8,7 @@ import { bare, Count, Faces, type Lead, LeadMark, Status, SyncMark, useBroken } 
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
-import { grows, growsPicture } from './travel.ts';
+import { useEntrance } from './travel.ts';
 import type { At, Live, Sync } from './types.ts';
 import { PHONE, useMedia, useWidth } from './width.ts';
 
@@ -156,6 +156,7 @@ export function Browse<T>(props: BrowseProps<T>) {
   const view = useLines(box, height, tops);
   const from = view.from * across;
   const shown = pictures && width === 0 ? [] : lines.slice(from, view.to * across);
+  useEntrance(box, shown.length > 0);
 
   const kept = two ? [] : fitting(columns, width, lines.some((one) => 'thing' in one && one.thing.sync !== undefined));
   const hasSync = lines.some((one) => 'thing' in one && one.thing.sync !== undefined);
@@ -419,10 +420,10 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
               <ChevronRight size={14} />
             </button>
           ) : <span className="nb-turn" />)}
-          <LeadMark lead={thing} size={phone ? 24 : two ? 24 : 18} picture={growsPicture(thing.id)} />
+          <LeadMark lead={thing} size={phone ? 24 : two ? 24 : 18} />
           {naming ? <Naming name={thing.name} {...naming} /> : (
             <span className="nb-browse-label">
-              <b style={grows(thing.id)} title={thing.name.length > 40 ? thing.name : undefined}>{thing.name}</b>
+              <b title={thing.name.length > 40 ? thing.name : undefined}>{thing.name}</b>
               {three && <small>{thing.start}</small>}
               {two && <small>{thing.live ? <Status live={thing.live} /> : thing.note}</small>}
             </span>
@@ -466,8 +467,8 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
       onClick={(e) => !ended() && onPress(e)}
       onDoubleClick={() => looks && onOpen(one)}
     >
-      <span className="nb-tile-cover" style={growsPicture(thing.id)}>{broken ? <LeadMark lead={bare(thing)} size={36} /> : typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} onError={onError} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
-      <span className="nb-tile-caption"><b style={grows(thing.id)}>{thing.name}</b>{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>
+      <span className="nb-tile-cover">{broken ? <LeadMark lead={bare(thing)} size={36} /> : typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} onError={onError} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
+      <span className="nb-tile-caption"><b>{thing.name}</b>{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>
       {has && <span className="nb-tile-more" onClick={(e) => e.stopPropagation()}><More about={thing.name} onPress={onMenu} /></span>}
     </div>
   );

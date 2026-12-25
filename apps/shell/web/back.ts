@@ -1,6 +1,6 @@
 // Going back, the way each phone does it.
 
-import { backStill } from '@node-black/app';
+import { backStill, isBehind } from '@node-black/app';
 
 const EDGE = 24;
 
@@ -35,7 +35,7 @@ export function swipeBack(): void {
   addEventListener('touchstart', (e) => {
     const [touch, more] = e.touches;
     // The first page has nothing behind it, and a menu or a dialog closes in its own way.
-    if (!touch || more || touch.clientX > EDGE || !navigationBehind() || document.querySelector('[role=dialog], [role=menu]')) return;
+    if (!touch || more || touch.clientX > EDGE || !isBehind() || document.querySelector('[role=dialog], [role=menu]')) return;
     from = touch.clientX;
     [x, speed, at] = [0, 0, e.timeStamp];
     page().style.transition = 'none';
@@ -62,10 +62,4 @@ export function swipeBack(): void {
     if (from >= 0) settle('');
     from = -1;
   });
-}
-
-/** Whether there is a page to go back to. `history.length` also counts what is ahead. */
-function navigationBehind(): boolean {
-  const { navigation } = window as { navigation?: { canGoBack: boolean } };
-  return navigation ? navigation.canGoBack : history.length > 1;
 }

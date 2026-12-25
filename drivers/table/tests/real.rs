@@ -8,6 +8,7 @@ use nbk_store::Store;
 use nbk_table::Tables;
 use nbk_tree::{Kinds, Setup, Tree};
 use std::path::Path;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -29,6 +30,8 @@ impl Driver for Basics {
     }
 }
 
+static NOW: AtomicI64 = AtomicI64::new(1_798_113_600_000);
+
 type Trouble = Arc<Mutex<Vec<String>>>;
 
 fn open(folder: &Path, trouble: &Trouble) -> Tree {
@@ -43,7 +46,9 @@ fn open(folder: &Path, trouble: &Trouble) -> Tree {
             user: named("person"),
             file: named("file"),
         },
-        clock: Arc::new(|| 1_798_113_600_000),
+        // It goes on, or "changed" would always be the same moment, and nobody
+        // would notice what that does.
+        clock: Arc::new(|| NOW.fetch_add(1000, Ordering::SeqCst)),
         patience: Duration::from_secs(120),
         trouble: Arc::new(move |text| trouble.lock().unwrap().push(text.into())),
     })
@@ -52,7 +57,10 @@ fn open(folder: &Path, trouble: &Trouble) -> Tree {
 
 /// Uses an invitation, and signs in.
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,
@@ -262,5 +270,57 @@ async fn on_the_real_tree() {
         trouble.lock().unwrap().is_empty(),
         "{:?}",
         trouble.lock().unwrap()
+    );
+}
+
+/// Command+Z three times, in one row. Every change also writes when the row was
+/// changed, and only the last one could be undone because of that.
+#[tokio::test(flavor = "multi_thread")]
+async fn three_cells_are_undone_one_after_the_other() {
+    let folder = tempfile::tempdir().unwrap();
+    let trouble = Trouble::default();
+    let tree = open(folder.path(), &trouble);
+    let code = tree.found("Tidewater", "Dana").await.unwrap().code;
+    let dana = enter(&tree, &code).await;
+    let stage = Stage { tree, trouble };
+    stage.ok(&dana, "add_user", json!({ "name": "Lee" })).await;
+    let code = stage.ok(&dana, "invite", json!({ "user": "lee" })).await["code"].clone();
+    let lee = enter(&stage.tree, code.as_str().unwrap()).await;
+    let tasks = stage.table(&dana, "Tasks", "tasks").await;
+    let share = json!({ "ref": tasks, "user": "lee", "level": "write" });
+    stage.ok(&dana, "share", share).await;
+
+    let input = json!({ "title": "Paint", "priority": "Low" });
+    let row = stage.act(&dana, &tasks, "add", "", input).await["reply"]["id"].clone();
+    let set = async |who: &Caller, values: Value| {
+        let cells = json!({ "cells": [{ "row": row, "set": values }] });
+        stage.act(who, &tasks, "change", "", cells).await["change"].clone()
+    };
+    let priority = set(&dana, json!({ "priority": "High" })).await;
+    let due = set(&dana, json!({ "due": "2026-12-28" })).await;
+    set(&lee, json!({ "title": "Paint the hull" })).await;
+    let status = set(&dana, json!({ "status": "Done" })).await;
+    for change in [status, due, priority] {
+        let undone = stage
+            .ok(&dana, "undo", json!({ "changes": [change] }))
+            .await;
+        assert_eq!(undone["skipped"], json!([]), "{undone:#}");
+    }
+    let now = stage.rows(&dana, &tasks).await.remove(0);
+    assert_eq!(
+        [
+            &now["title"],
+            &now["priority"],
+            &now["due"],
+            &now["status"],
+            &now["done"]
+        ],
+        [
+            &json!("Paint the hull"),
+            &json!("low"),
+            &Value::Null,
+            &json!("to_do"),
+            &json!(false)
+        ]
     );
 }

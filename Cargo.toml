@@ -13,22 +13,27 @@ publish = false
 [workspace.dependencies]
 nbk-core = { path = "crates/nbk-core" }
 nbk-demo = { path = "crates/nbk-demo" }
+nbk-dial = { path = "crates/nbk-dial" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
 nbk-import = { path = "crates/nbk-import" }
+nbk-link = { path = "crates/nbk-link" }
 nbk-live = { path = "crates/nbk-live" }
 nbk-reach = { path = "crates/nbk-reach" }
 nbk-remote = { path = "crates/nbk-remote" }
+nbk-safe = { path = "crates/nbk-safe" }
 nbk-search = { path = "crates/nbk-search" }
 nbk-server = { path = "crates/nbk-server" }
 nbk-store = { path = "crates/nbk-store" }
 nbk-sync = { path = "crates/nbk-sync" }
 nbk-tree = { path = "crates/nbk-tree" }
 nbk-tree-test = { path = "crates/nbk-tree-test" }
+nbk-worker = { path = "crates/nbk-worker" }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
 getrandom = "0.4.4"
+hkdf = "0.13.0"
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled", "cache"] }
 rustix = { version = "1.1.7", features = ["process"] }
 schemars = "1.2.3"
@@ -61,6 +66,9 @@ opt-level = 1
 [profile.dev.package.libsqlite3-sys]
 opt-level = 3
 [profile.dev.package.sha2]
+opt-level = 3
+# Goes through whole logs.
+[profile.dev.package.miniz_oxide]
 opt-level = 3
 [profile.dev.package.argon2]
 opt-level = 3

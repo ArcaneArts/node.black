@@ -1,6 +1,6 @@
 use crate::{
-    Answer, Ask, Blob, Body, Error, ID, Is, Level, Moved, Outcome, Query, Record, Result, Tally,
-    Time,
+    Answer, Ask, Behind, Blob, Body, Errand, Error, ID, Is, Level, Moved, News, Outcome, Query,
+    Ran, Record, Result, Tally, Time,
 };
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 
 /// Where a call is happening and who is behind it. The only way a driver can
@@ -53,6 +54,9 @@ pub struct Caller {
     pub ai: bool,
     /// Their level on this node.
     pub level: Level,
+    /// When they last showed who they are, if that was within the last hour. Use
+    /// [`Cx::proved`].
+    pub proved: Option<Time>,
 }
 
 impl Caller {
@@ -66,6 +70,7 @@ impl Caller {
             through: None,
             ai: false,
             level: Level::Write,
+            proved: None,
         }
     }
 }
@@ -81,6 +86,9 @@ pub struct Person {
     pub email: String,
     /// Whether it is an avatar, the account of an AI.
     pub ai: bool,
+    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// works for everybody and does something at an hour of their day.
+    pub zone: String,
 }
 
 /// Another server, for [`Cx::connect`].
@@ -104,6 +112,21 @@ pub enum Tls {
     Later,
     /// Never. Only for a server on the same computer or network.
     Never,
+    /// Never, also on the internet. Only for what everybody may read along and
+    /// does not work otherwise, such as asking a name server. No secret goes out
+    /// on it, and it says nothing about who is at the other end.
+    Open,
+}
+
+/// A record of a [`shape`](crate::shapes) in some node, for [`Cx::known`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Known {
+    /// The node it is in, by ID.
+    pub node: String,
+    /// Its own ID in there.
+    pub id: String,
+    /// Its values, by the names the shape has for them.
+    pub fields: crate::Fields,
 }
 
 /// A connection to another server.
@@ -137,6 +160,10 @@ pub trait Host: Send + Sync {
     ) -> Result<Vec<Tally>>;
     /// Another node of the same driver, for a caller who can open it.
     async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
+    /// Any operation that only looks, as the caller. See [`Cx::look`].
+    async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
+        Err(Error::unsupported("looking around in other nodes"))
+    }
     /// Users with this ID, or with this in their name or address.
     async fn people(&self, text: &str) -> Result<Vec<Person>>;
     /// Which records changed after a revision.
@@ -146,6 +173,8 @@ pub trait Host: Send + Sync {
     async fn save(&self, node: &str, outcome: Outcome) -> Result<()>;
     /// The node's contents, or `None` if it has none yet.
     async fn contents(&self, node: &str) -> Result<Option<Body>>;
+    /// The node's contents from a byte on, and which they are.
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>>;
     /// Saves bytes under a label that storage use is broken down by.
     async fn put_blob(&self, node: &str, label: &str, bytes: Body) -> Result<Blob>;
     /// Saved bytes.
@@ -160,9 +189,31 @@ pub trait Host: Send + Sync {
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
+    /// Asks the name servers of the world about a name.
+    async fn lookup(&self, node: &str, name: &str, kind: &str) -> Result<Vec<String>>;
+    /// Records of a shape with a value in a field, in any node.
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>>;
+    /// Signs bytes with a secret, as HMAC with SHA-256.
+    async fn mac(&self, node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>>;
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
+    /// Who the node acts for.
+    async fn behind(&self, _node: &str) -> Result<Option<Behind>> {
+        Ok(None)
+    }
+    /// What happened at the places the node was given.
+    async fn happened(&self, _node: &str, _after: Option<i64>, _limit: usize) -> Result<News> {
+        Err(Error::unsupported("hearing of other nodes"))
+    }
+    /// What a path or a ref in the input leads to.
+    async fn named(&self, _node: &str, text: &str) -> Result<String> {
+        Ok(text.to_owned())
+    }
+    /// Does something in another node.
+    async fn ask(&self, _node: &str, _errand: Errand) -> Result<Ran> {
+        Err(Error::unsupported("doing something in another node"))
+    }
     /// A new unique ID.
     fn new_id(&self) -> String;
 }
@@ -247,6 +298,17 @@ impl Cx {
         };
         Ok(Self::new(node, caller, self.now, host))
     }
+    /// Does an operation from the one list, such as `query` or `describe`, on any
+    /// node, as whoever is asking and with what they may open. Only what looks
+    /// works here, and `call` for an action that changes nothing. Takes and gives
+    /// what every door does.
+    ///
+    /// Only for an action that [`looks_around`](crate::ActionDef::looks_around),
+    /// which may not save anything. For a node of the same driver there is
+    /// [`other`](Cx::other).
+    pub async fn look(&self, operation: &str, input: Value) -> Result<Value> {
+        self.host.look(operation, input).await
+    }
     /// A user by ID.
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {
         let found = self.host.people(id).await?;
@@ -298,6 +360,13 @@ impl Cx {
     pub async fn open_contents(&self) -> Result<Option<Body>> {
         self.host.contents(&self.node.id).await
     }
+    /// The node's contents from a byte on, and which they are, for a driver that
+    /// needs only a part of something large. [`Blob::bytes`] is how long all of it
+    /// is, and [`Body::bytes`] how much follows. Damage is only noticed by whoever
+    /// reads it from the start to the end.
+    pub async fn contents_from(&self, from: u64) -> Result<Option<(Blob, Body)>> {
+        self.host.contents_from(&self.node.id, from).await
+    }
     /// Saves bytes, to be named in a [`Change`](crate::Change) or a field.
     /// Bytes that end up in neither are cleaned up. The label is what people
     /// see when they ask what is using the space, such as `attachments`.
@@ -336,6 +405,24 @@ impl Cx {
     pub async fn still(&self, needs: Level) -> Result<()> {
         self.host.still(&self.node.id, needs).await
     }
+    /// Makes sure that the person who is asking showed who they are within this
+    /// time, with a passkey or a code from their app, and gives [`Error::Prove`]
+    /// if not. For what somebody at an unlocked computer that is not theirs must
+    /// not get, such as a password in a vault. Ask in every call that gives it
+    /// out, and not only in the one that opens a screen.
+    ///
+    /// The core remembers it for an hour, so a longer time is the same as an
+    /// hour. It counts for the browser or the app they did it in and for no other.
+    /// An AI, a script and a runner never showed anything, and neither did
+    /// somebody who acts as someone else.
+    pub fn proved(&self, within: Duration) -> Result<()> {
+        let within = Time::try_from(within.as_millis()).unwrap_or(Time::MAX);
+        let ago = |at: Time| self.now.saturating_sub(at);
+        match self.caller.proved.map(ago) {
+            Some(ago) if (0..=within).contains(&ago) && !self.caller.ai => Ok(()),
+            _ => Err(Error::Prove),
+        }
+    }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that
     /// means nothing. Sent through [`connect`](Cx::connect) or
@@ -353,6 +440,38 @@ impl Cx {
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
     }
+    /// What the name servers of the world say about a name: `MX` of `example.org`,
+    /// each answer written the way a zone file has it, with names that end in a
+    /// dot. Empty if there is nothing, [`Error::Unavailable`] if nobody could be
+    /// asked, which is also what happens without the internet.
+    ///
+    /// Whoever runs the name servers sees what is asked, so ask only when somebody
+    /// wanted that.
+    pub async fn lookup(&self, name: &str, kind: &str) -> Result<Vec<String>> {
+        self.host.lookup(&self.node.id, name, kind).await
+    }
+    /// Records of a [`shape`](crate::shapes) with this value in one of its
+    /// fields, in any node of the organization that is not in the trash, this one
+    /// included. It is how kinds of different drivers meet, and how something is
+    /// found that there may be only one of, such as who looks after a domain.
+    ///
+    /// It does not ask who may open those nodes. So never show anybody more of it
+    /// than they have to know, and never where it is.
+    pub async fn known(
+        &self,
+        shape: &str,
+        field: &str,
+        value: impl Into<Value>,
+    ) -> Result<Vec<Known>> {
+        self.host.known(shape, field, &value.into()).await
+    }
+    /// Signs bytes with a secret somebody typed, by the name [`secret`](Cx::secret)
+    /// has for it: HMAC with SHA-256. If the secret is Base64, as such keys are,
+    /// what it stands for is the key. For protocols where both sides prove that
+    /// they know a key and neither says it.
+    pub async fn mac(&self, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        self.host.mac(&self.node.id, secret, bytes).await
+    }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the
     /// address, a header or the body. Only for addresses that somebody with Admin
@@ -365,6 +484,39 @@ impl Cx {
     /// after a redirect, and ends in an error after `most` bytes.
     pub async fn fetch_public(&self, ask: Ask, most: u64) -> Result<Answer> {
         self.host.fetch(&self.node.id, ask, Some(most)).await
+    }
+    /// Who this node acts for, if somebody stands behind it. Only for a kind that
+    /// [acts](crate::Kind::acts_by).
+    pub async fn behind(&self) -> Result<Option<Behind>> {
+        self.host.behind(&self.node.id).await
+    }
+    /// What happened at the places this node was given, as far as whoever stands
+    /// behind it may know. Only for a runner.
+    ///
+    /// Starts after a number, and without one at the moment somebody stood behind
+    /// it. Nothing from before that is ever in here. Keep [`News::last`] in the
+    /// [memo](Outcome::memo), saved with what comes of this. Then nothing is
+    /// missed and nothing is taken twice, wherever the program ends.
+    pub async fn happened(&self, after: Option<i64>, limit: usize) -> Result<News> {
+        self.host.happened(&self.node.id, after, limit).await
+    }
+    /// The ref of something that whoever uses this action named, by its path or by
+    /// a ref. The same as the core does by itself for a field that holds a
+    /// [`Node`](crate::Holds::Node), for one that is somewhere inside
+    /// [`Any`](crate::Holds::Any). An error if they cannot open it, or if it is not
+    /// in the input of this very call.
+    pub async fn named(&self, text: &str) -> Result<String> {
+        self.host.named(&self.node.id, text).await
+    }
+    /// Does one operation in another node.
+    ///
+    /// A runner does it for whoever stands behind this node. They are looked up
+    /// each time, and so is whether they still do.
+    ///
+    /// In an action that [`looks_around`](crate::ActionDef::looks_around) this can only
+    /// look, as the caller. Everywhere else it is refused.
+    pub async fn ask(&self, errand: Errand) -> Result<Ran> {
+        self.host.ask(&self.node.id, errand).await
     }
     /// A new unique ID for a record.
     pub fn new_id(&self) -> String {

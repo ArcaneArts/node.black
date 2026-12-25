@@ -20,15 +20,20 @@ const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk'
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
 const { SHOW } = process.env;
 let origin = '';
-let password = '';
+/** The links that the demo prints, by who they are for. */
+const links = new Map<string, string>();
 const folder = mkdtempSync(join(tmpdir(), 'nbk-word-'));
 const nbk = spawn(NBK, ['demo', '--listen', '127.0.0.1:0', '--folder', folder, '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
+// It goes on running, so a line that never comes would be waited for without an end.
+const late = setTimeout(() => { nbk.kill(); }, 180_000);
 for await (const line of createInterface(nbk.stdout)) {
   origin ||= /is at (http:\S+)/.exec(line)?.[1] ?? '';
-  password = /same password: (.+)$/.exec(line)?.[1] ?? password;
-  if (origin && password) break;
+  const [, link, who] = /(http:\S+\/in\/([a-z]+)-\S+)/.exec(line) ?? [];
+  if (link && who) links.set(who, link);
+  else if (links.size > 0) break;
 }
-if (!origin || !password) throw new Error('the demo did not start');
+clearTimeout(late);
+if (!origin || links.size === 0) throw new Error('the demo did not start');
 if (SHOW) mkdirSync(SHOW, { recursive: true });
 
 const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();
@@ -38,10 +43,9 @@ const wrong: string[] = [];
 async function as(who: string, size = { width: 1400, height: 950 }): Promise<Page> {
   const page = await (await browser.newContext({ viewport: size })).newPage();
   page.setDefaultTimeout(15_000);
-  await page.goto(origin);
-  await page.getByRole('textbox', { name: 'Name' }).fill(who);
-  await page.locator('input[type=password]').fill(password);
-  await page.keyboard.press('Enter');
+  const link = links.get(who);
+  if (!link) throw new Error(`the demo has no link for ${who}`);
+  await page.goto(link);
   await page.locator('.nb-shell').waitFor();
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${who}: ${m.text()}`));
   // WebKit says the second when somebody leaves while a page is still loading.
@@ -55,7 +59,7 @@ const put = (page: Page, name: string, bytes: Uint8Array) => page.evaluate(async
 }, [name, [...bytes]] as const);
 const get = async (page: Page, path: string) => Uint8Array.from(await page.evaluate(async (ref) => {
   const got = await fetch(`/v1/read?${new URLSearchParams({ ref })}`);
-  if (!got.ok) throw new Error(`${ref}: ${got.status}`);
+  if (!got.ok) throw new Error(`${ref}: ${got.status} ${await got.text()}`);
   return [...new Uint8Array(await got.arrayBuffer())];
 }, path));
 /** What our own reader finds in it, `nbk-formats`. */

@@ -1,5 +1,7 @@
 //! `nbk` as somebody uses it in a terminal, against a server that is `nbk` too.
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,6 +12,8 @@ struct Server {
     address: String,
     /// The key of Sam, who runs everything.
     sam: String,
+    /// The codes that Sam keeps.
+    codes: Value,
     folder: tempfile::TempDir,
 }
 
@@ -43,15 +47,12 @@ impl Server {
         let link = link.expect("a link for Sam").trim().to_owned();
         let (address, code) = link.split_once("/invite/").expect("just looked");
         std::thread::spawn(move || lines.for_each(drop));
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let mut got = ureq::post(format!("{address}/auth/accept"))
-            .send_json(accept)
-            .expect("let in");
-        let got: Value = got.body_mut().read_json().expect("JSON");
+        let got = common::let_in(address, code);
         Self {
             child,
             address: address.to_owned(),
             sam: got["key"].as_str().expect("a key").to_owned(),
+            codes: got["codes"].clone(),
             folder,
         }
     }
@@ -172,6 +173,74 @@ fn files_go_there_and_come_back() {
     assert!(gone.contains("restore"), "{gone}");
     let no = server.no(&["cat", "/projects/launch.md"]);
     assert!(no.contains("not found"), "{no}");
+}
+
+#[test]
+fn a_link_lets_anybody_look() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    let link = server.ok(&[
+        "link",
+        "/press",
+        "--name",
+        "Papers",
+        "--until",
+        "2099-01-08",
+    ]);
+    let link = link.trim();
+    assert!(
+        link.starts_with(&format!("{}/open/link_", server.address)),
+        "{link}"
+    );
+    let look = |link: &str| {
+        let agent = ureq::Agent::config_builder().http_status_as_error(false);
+        let ask = agent
+            .build()
+            .new_agent()
+            .get(format!("{link}/v1/get?ref=/"));
+        ask.call().expect("an answer").status().as_u16()
+    };
+    assert_eq!(look(link), 200);
+
+    let who = server.ok(&["share", "/press"]);
+    assert!(who.contains("Papers  a link by Sam"), "{who}");
+    assert!(who.contains("until 2099"), "{who}");
+    let line = who
+        .lines()
+        .find(|line| line.starts_with("Papers"))
+        .expect("a line");
+    let id = line.rsplit(' ').next().expect("an ID");
+    server.ok(&["link", "/press", "--end", id]);
+    assert_eq!(look(link), 404);
+}
+
+#[test]
+fn whoever_cannot_open_the_top_begins_with_what_they_have() {
+    let server = Server::start();
+    server.sign_in();
+    server.ok(&["mkdir", "/press"]);
+    server.ok(&["mkdir", "/legal"]);
+    let new = [
+        "op",
+        "connect",
+        "name=x",
+        "kind=key",
+        "level=read",
+        "only=/press",
+    ];
+    let made: Value = serde_json::from_str(&server.ok(&new)).expect("JSON");
+    let mut command = server.command(&["ls"]);
+    command.env("NBK_SERVER", &server.address);
+    command.env("NBK_KEY", made["key"].as_str().expect("a key"));
+    let out = command.output().expect("nbk runs");
+    let (said, beside) = (String::from_utf8(out.stdout), String::from_utf8(out.stderr));
+    let (said, beside) = (said.expect("text"), beside.expect("text"));
+    assert!(
+        said.starts_with("press/") && !said.contains("legal"),
+        "{said}"
+    );
+    assert!(beside.contains("cannot open the top"), "{beside}");
 }
 
 #[test]
@@ -301,4 +370,51 @@ fn somebody_signs_in_through_the_browser() {
     assert!(rest.contains("as Sam"), "{rest}");
     let me: Value = serde_json::from_str(&server.ok(&["op", "me"])).expect("JSON");
     assert_eq!(me["through"]["kind"], "device");
+}
+
+/// A computer without a browser. Sam scans the picture in the terminal with a phone
+/// and says yes there. Later the terminal has to know whether it is still Sam.
+#[test]
+fn a_phone_signs_the_terminal_in_and_shows_who_it_is() {
+    let server = Server::start();
+    let config = ureq::Agent::config_builder().http_status_as_error(false);
+    let agent = config.build().new_agent();
+    // Sam's phone, signed in a moment ago.
+    let phone = common::with_code(&server.address, &server.codes[0], "Sam's phone");
+    let phone = format!("Bearer {}", phone["key"].as_str().expect("a key"));
+    let post = |path: &str, key: &str, body: Value| -> Value {
+        let ask = agent.post(format!("{}{path}", server.address));
+        let mut got = ask.header("authorization", key).send_json(body);
+        let got = got.as_mut().expect("an answer");
+        got.body_mut().read_json().expect("JSON")
+    };
+    // Starts a command, says yes to what it asks for, and gives what it said.
+    let says_yes = |args: &[&str], name: &str, proof: bool| -> String {
+        let mut child = server.command(args).stdout(Stdio::piped()).spawn();
+        let child = child.as_mut().expect("nbk runs");
+        let mut said = BufReader::new(child.stdout.take().expect("piped"));
+        let mut link = String::new();
+        while !link.contains("/let-in?code=") {
+            link.clear();
+            assert!(said.read_line(&mut link).expect("a link") > 0, "it ended");
+        }
+        let (_, code) = link.trim().split_once("code=").expect("just looked");
+        let asked = post("/auth/asked", &phone, json!({ "code": code }));
+        assert!(asked["name"].as_str().unwrap().starts_with(name), "{asked}");
+        assert_eq!(asked["proof"], proof, "{asked}");
+        post("/auth/say", &phone, json!({ "code": code, "yes": true }));
+        let mut rest = String::new();
+        said.read_to_string(&mut rest).expect("text");
+        assert!(child.wait().expect("it ends").success(), "{rest}");
+        rest
+    };
+    let rest = says_yes(&["login", "--phone", &server.address], "nbk on ", false);
+    assert!(rest.contains("as Sam"), "{rest}");
+    let me: Value = serde_json::from_str(&server.ok(&["op", "me"])).expect("JSON");
+    assert_eq!(me["through"]["kind"], "device");
+
+    let rest = says_yes(&["prove", "--no-browser"], "nbk on ", true);
+    assert!(rest.contains("You showed that it is you"), "{rest}");
+    let wrong = server.no(&["prove", "--code", "000000"]);
+    assert!(wrong.contains("wrong"), "{wrong}");
 }

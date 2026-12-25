@@ -98,6 +98,7 @@ test('a search understands what the real one does', async () => {
   assert.deepEqual(await search('lease before:2026-01-01'), []);
   assert.deepEqual((await search('"harbor master" -pier')).map((one) => one.title), []);
   assert.ok((await search('"harbor master"')).some((one) => one.title === 'lease 2026.pdf'));
+  assert.ok((await search('readme')).some((one) => partOf(one.ref).kind === 'path'), 'a file in a repository');
   // What somebody had open last is offered first, and only to them.
   await wire.run('arrive', { ref: 'node:lease', screen: 's1' });
   assert.equal((await wire.run('suggest', { text: '' }))[0]?.name, 'lease 2026.pdf');

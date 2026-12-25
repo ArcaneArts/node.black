@@ -6,6 +6,7 @@ mod git;
 mod import;
 
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -26,7 +27,7 @@ struct Demo {
     child: Child,
     said: Receiver<String>,
     address: String,
-    password: String,
+    codes: BTreeMap<String, String>,
     key: String,
 }
 
@@ -44,12 +45,17 @@ impl Demo {
             child,
             said,
             address: String::new(),
-            password: String::new(),
+            codes: BTreeMap::new(),
             key: String::new(),
         };
         demo.address = demo.hear("Tidewater is at ");
-        demo.password = demo.hear("Everybody signs in with the same password: ");
-        demo.hear("  dana ");
+        for person in nbk_demo::PEOPLE {
+            let start = format!("  {}/in/", demo.address);
+            let line = demo.hear(&start);
+            let code = line.split(' ').next().expect("a code").to_owned();
+            assert!(code.starts_with(person.handle), "{line}");
+            demo.codes.insert(person.handle.into(), code);
+        }
         demo.hear("The key of Claude");
         demo.key = demo.hear("  ");
         demo
@@ -107,8 +113,8 @@ impl Demo {
     }
 
     fn sign_in(&self, name: &str) -> String {
-        let with = json!({ "user": name, "password": self.password, "app": "A test" });
-        let got = self.ok("/auth/password", "", with);
+        let with = json!({ "code": self.codes[name], "app": "A test" });
+        let got = self.ok("/auth/code", "", with);
         got["key"].as_str().expect("a key").to_owned()
     }
 }

@@ -94,7 +94,9 @@ impl Inner {
                 other => other?,
             };
             self.meet_everybody()?;
+            self.let_go(&user.id)?;
             self.live.accounts_changed();
+            self.live.people_changed();
             self.live.told(vec![to.id.to_string()]);
             if let Some(folder) = &folder {
                 self.take_what_came_late(&user.id, folder, &by)?;
@@ -334,6 +336,7 @@ impl Inner {
                 one.on = false;
             }
             account.secrets.clear();
+            account.way_in = WayIn::default();
             account.invited = None;
             account.email = None;
         }

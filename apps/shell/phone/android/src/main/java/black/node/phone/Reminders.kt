@@ -20,6 +20,8 @@ import org.json.JSONObject
   lateinit var title: String
   var body: String = ""
   var link: String = ""
+  /** On the list, without a sound. */
+  var quiet: Boolean = false
 }
 
 @InvokeArg class AllReminders { var all: List<Reminder> = emptyList() }
@@ -73,15 +75,16 @@ internal object Reminders {
   fun show(context: Context, one: Reminder) {
     val board = context.getSystemService(NotificationManager::class.java)
     val name = context.applicationInfo.loadLabel(context.packageManager)
-    board.createNotificationChannel(NotificationChannel(CHANNEL, name, NotificationManager.IMPORTANCE_HIGH))
+    val channel = if (one.quiet) "$CHANNEL.quiet" else CHANNEL
+    board.createNotificationChannel(if (one.quiet) NotificationChannel(channel, "$name, quiet hours", NotificationManager.IMPORTANCE_LOW) else NotificationChannel(channel, name, NotificationManager.IMPORTANCE_HIGH))
     val open = context.packageManager.getLaunchIntentForPackage(context.packageName)!!
     // The same as a link from outside, so there is one way in.
     if (one.link.isNotEmpty()) open.setAction(Intent.ACTION_VIEW).setData(Uri.parse("${context.packageName.substringAfterLast('.').let { "nbk-$it" }}:/${one.link}"))
     val tap = PendingIntent.getActivity(context, one.id.hashCode(), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    board.notify(one.id, 0, NotificationCompat.Builder(context, CHANNEL)
+    board.notify(one.id, 0, NotificationCompat.Builder(context, channel)
       .setSmallIcon(R.drawable.nbk_notice).setContentTitle(one.title).setContentText(one.body.ifEmpty { null })
       .setStyle(NotificationCompat.BigTextStyle().bigText(one.body)).setContentIntent(tap).setAutoCancel(true)
-      .setPriority(NotificationCompat.PRIORITY_HIGH).setWhen(if (one.at > 0) one.at else System.currentTimeMillis()).build())
+      .setPriority(if (one.quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH).setWhen(if (one.at > 0) one.at else System.currentTimeMillis()).build())
   }
 }
 

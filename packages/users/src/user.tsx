@@ -20,7 +20,7 @@ const OFFLINE = 'Needs a connection';
 
 export default function User({ node }: KindScreen) {
   const page = useAccount(node);
-  const { user, map, keeps, manages, avatar, online } = page;
+  const { user, map, keeps, manages, avatar, online, ais } = page;
   const { query } = useRoute();
   const folder = { label: 'Open folder', icon: ArrowRight, id: 'user.files', does: () => go(`${location.pathname}?files`) };
   const connect = () => show((close) => <ConnectHere page={page} onClose={close} />);
@@ -32,7 +32,8 @@ export default function User({ node }: KindScreen) {
   return (
     <NodeScreen
       node={node} people={false} {...(node.level !== null && { acts: [folder] })}
-      {...(keeps && { main: <Act main do={{ label: 'Connect an AI', icon: Plus, not: () => (online ? undefined : OFFLINE), does: connect }} /> })}
+      // With none yet, the page itself begins with it.
+      {...(keeps && (avatar || ais.length > 0) && { main: <Act main do={{ label: 'Connect an AI', icon: Plus, not: () => (online ? undefined : OFFLINE), does: connect }} /> })}
       panel={user && map && (keeps || manages || avatar) && !opens ? { name: 'Account', children: <Side page={page} home={node.ref} quota={node.level === 'admin'} /> } : null}
     >
       {body}
@@ -74,6 +75,7 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
   const { query } = useRoute();
   const { who, user, users, me, map, avatar, keeps, manages, online, now, ais, look, said, own, openedOf } = page;
   const connectionActs = useConnectionActs(page);
+  const [folders, setFolders] = useState(false);
   const ways: Way[] = avatar || !user ? [] : [...(keeps ? [] : [{ id: 'self', name: user.name, look: look(undefined) }]), ...ais.map((of) => ({ id: of.id, name: of.name, look: look(of), of }))];
   const chosen = ways.find((one) => one.id === query.get('through')) ?? ways[0];
   const one = chosen?.of;
@@ -111,9 +113,12 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
     return (
       <>
         <Headline>No AI can use your account.</Headline>
-        <Text quiet>Connect one and you choose which of these folders it may use. This page then shows what it can reach and everything it opens.</Text>
-        <ActRow><Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} /></ActRow>
-        <Reach map={map} label="Your folders" look={() => ({ level: null })} onPress={press} />
+        <Text quiet>When you connect an AI, you choose which folders it can use. You can review what it opens here.</Text>
+        <ActRow>
+          <Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} />
+          <Act plain do={{ label: folders ? 'Hide my folders' : 'Show my folders', does: () => setFolders(!folders) }} />
+        </ActRow>
+        {folders && <Section title="What you can open"><Reach map={map} label="Your folders" look={look(undefined)} onPress={press} /></Section>}
       </>
     );
   }
@@ -291,7 +296,8 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
     note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? (one.kind === 'browser' ? `signed in ${ago(one.made)}` : 'not used yet') : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
   });
   const parts = usage ? [
-    ...usage.inside.map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),
+    // A link takes up nothing, and `0 B` says nothing.
+    ...usage.inside.filter((one) => one.bytes > 0).map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),
     ...(usage.now > usage.inside.reduce((sum, one) => sum + one.bytes, 0) ? [{ id: 'files', name: 'Files', size: usage.now - usage.inside.reduce((sum, one) => sum + one.bytes, 0) }] : []),
     ...(usage.old > 0 ? [{ id: 'old', name: 'Old versions', size: usage.old, old: true }] : []), ...(usage.trash > 0 ? [{ id: 'trash', name: 'Trash', size: usage.trash, old: true }] : []),
   ] : [];
@@ -309,7 +315,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
       {usage && <Used limit={usage.quota} parts={parts}><Go quiet to={`${location.pathname}?files`}>Open folder</Go></Used>}
       {usage && usage.quota !== null && total > usage.quota * 0.9 && <Strip tone="attention" title={`${size(Math.max(0, usage.quota - total))} left.`}>New files stop coming in when it is full.</Strip>}
       {devices.length > 0 && <Section title="Devices"><List label="Devices" rows={devices.map(row)} acts={connectionActs} /></Section>}
-      {page.self && <SigningIn />}
+      {page.self && <SigningIn handle={user.handle} />}
       {page.self && <Zone />}
       {manages && (
         <Section title={`Managing ${user.name}`}>

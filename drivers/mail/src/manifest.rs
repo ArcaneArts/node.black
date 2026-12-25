@@ -496,8 +496,8 @@ fn lines() -> Vec<ActivityDef> {
             "snoozed_many",
             "put off {count} conversations until {until}",
         ),
-        ActivityDef::new("assigned", "gave {subject} to {who}"),
-        ActivityDef::new("assigned_many", "gave {count} conversations to {who}"),
+        ActivityDef::new("assigned", "gave {subject} to {assigned}"),
+        ActivityDef::new("assigned_many", "gave {count} conversations to {assigned}"),
         ActivityDef::new("unassigned", "gave {subject} to nobody"),
         ActivityDef::new("unassigned_many", "gave {count} conversations to nobody"),
         ActivityDef::new("folder_added", "added the folder {name}"),
@@ -571,6 +571,10 @@ pub(crate) fn manifest() -> Manifest {
                 NoticeDef::new(
                     "ai",
                     "{by} sends {subject} to {to} in a minute, unless you stop it",
+                ),
+                NoticeDef::new(
+                    "ai_later",
+                    "{by} sends {subject} to {to} later, unless you stop it",
                 ),
                 NoticeDef::new("failed", "{subject} did not go out: {problem}"),
                 NoticeDef::new("unknown", "It is not known whether {subject} went out"),

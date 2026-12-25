@@ -1,16 +1,21 @@
 # The QA guide
 
-Status: being put together. Each part is written by whoever built it, from steps they did themselves. It is finished when somebody has gone through all of it on a fresh copy.
+Status: all parts are written but the desktop app, each from steps that whoever wrote them did. The phone apps only have their start. Nobody has gone through all of it on a fresh copy. Search and backup were.
 
 Everything there is to try, by app. Each step has an ID, so a list of problems can say `CAL-12` and nothing more. A step says what to do, and then what should happen.
 
 ## Start
 
+From a fresh copy, with Rust, Node 24 and pnpm there:
+
 ```sh
-nbk demo --reset
+pnpm install && pnpm --filter @node-black/web build
+cargo run --release -p nbk-cli -- demo --reset
 ```
 
-It prints the address, who can sign in, and the password they all share. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
+Add `--lan` to try it on a phone as well. It says at which addresses the phone finds it. Building takes a few minutes the first time. After that the program is `target/release/nbk`, and the steps in here call it `nbk`.
+
+It prints the address, and a link for everybody in it. Open one to be that person. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
 
 ## The parts
 
@@ -25,6 +30,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
+| [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
@@ -32,6 +38,8 @@ They are in the order a new person would meet things. Each stands alone.
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
+| [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
 | [Backup and restore](qa/safe.md) | `SAFE-` | Copies, restoring, taking everything out, encryption |
 | [One day of work](qa/day.md) | `DAY-` | One story through all of it |
@@ -47,7 +55,9 @@ These were made without you. Each can still be changed, and the third column say
 | A5 | Commenting needs Write | A fourth level between Read and Write |
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
 | A60 | An avatar cannot share what it was given | Admin in its own folder, like a person |
-| A65 | A password needs 10 characters. A browser stays signed in for 90 days | Longer, shorter, or a second factor for everybody |
+| A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
+| A129 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
+| A130 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
 | A70 | Text has no "Edit" button. Who may change it types where they read, and it saves by itself | A mode for reading and one for writing |
 | A72 | Pictures from other servers wait until you ask for them, in mail and in documents | Load them from people you know |
 | A73 | A direct message lives in the folder of whoever started it | A place that belongs to nobody |
@@ -67,8 +77,9 @@ Nobody has tried any of this on:
 - a real mail account, or a mail server that is not ours
 - Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
 - a real passkey or security key. The browser played one
+- a real authenticator app, and a real camera on one of our pictures
 - a real microphone or camera
-- Windows and Linux on a desk. GitHub builds them, starts them and takes pictures
+- Windows and Linux on a desk. GitHub built them once and took pictures, and nothing builds them any more since our checks run on one machine of our own
 - Firefox, a screen reader, and text that runs from right to left
 - a computer that loses power. Killing the program at every step stood in for that
 - a team. The most at once were scripts that acted as people

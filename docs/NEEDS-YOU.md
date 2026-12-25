@@ -27,15 +27,41 @@ Things that stop at an account, a signature, money or a real address. Each says 
 - **With real devices.** Every test used made-up microphones and cameras. Two people have to talk once, best on a laptop and a phone, and listen for an echo.
 - **Ringing on a locked phone.** It needs push from Apple and Google, see below.
 
+## A domain of your own
+
+*Ready:* everything in [DOMAINS.md](DOMAINS.md), tried between two servers on one Mac. What it takes from you:
+
+1. **A server that everybody can reach**, with an address that stays the same, and with port 53 open for UDP and TCP. The cheapest rented one is enough. At home it only works with a fixed address.
+2. **Start it there** with `nbk serve --dns 0.0.0.0:53`. If something else has port 53, as `systemd-resolved` does on many Linux systems, use the public address in place of `0.0.0.0`.
+3. **Try it before anything depends on it.** Add the domain with the zone file from where it is now, and compare both: `dig @your-address example.org` and `dig example.org`.
+4. **If it is signed (DNSSEC), switch that off at the registrar** and wait a day. We do not sign yet, and everybody would refuse our answers.
+5. **Enter the name servers at the registrar.** The page of the domain has what goes where, and "Check now" says how far it is. Leave the old ones running for two days.
+6. **Better with two servers.** With one, the domain is gone whenever that one is. The page says how a second one fetches it.
+
+Begin with a domain that does not matter.
+
 ## Apps on real phones and other people's computers
 
 Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.
 
-- **Your iPhone.** Ask for the `ota` skill with `apps/main/gen/apple/nbk-main.xcodeproj`, after `node apps/shell/app.ts main iphone --device --release`. Not tried yet.
+- **Your iPhone.** Done on 25 December for six apps, without the share sheet. Again with the `ota` skill: `node apps/shell/app.ts main iphone --device --release --no-share`, and then the skill with the `.app` it names. The first build needs `rustup component add llvm-tools`, because of Xcode 27.
 - **An Android phone.** A signing key has to be made once and kept safe. Every update needs the same one.
 - **Sharing into an app, widgets and push on an iPhone.** One explicit profile per app, made once.
-- **Push.** An Apple key and a Firebase project. Without them, a phone hears about news when it is opened, or when the system lets the app look.
+- **Push**, so that a phone hears about news at once. See [below](#push).
 - **Links that open an app without asking.** A real domain with two small files on it. Until then a link to the server opens in the browser. On a computer, `nodeblack:` in front of it opens the app.
 - **Marks on the icons in Finder**, such as "on its way". That takes a Finder extension, which has to be allowed once in System Settings. One was tried, signed without an account, and Finder loaded it. "Sync with node.black" in the menu of a folder works without it.
 - **Macs and Windows computers of other people.** An Apple developer account to notarize, and a Windows certificate. Without them the system warns.
 - **Simulators.** Xcode 27.3 is installed here with an iOS 27.0 simulator. Installing the 27.3 one in Xcode's settings makes Tauri's own commands work too.
+
+## Push
+
+*Ready:* a phone asks the server what is new and shows it as its own notices. It does so when an app is opened, a moment after somebody leaves it, and when the system lets it: on Android at most every 15 minutes, on an iPhone a few times a day, and only if iOS likes. Reminders for events are different. The phone keeps those for two weeks ahead, and they come on the minute, also without a connection.
+
+What is missing is a message that arrives at once. Only Apple and Google can wake a phone for that. It would take:
+
+1. **Apple:** a key for push from your developer account, and the permission for push in the profile of each app.
+2. **Google:** a Firebase project with the seven Android apps in it, and its key.
+3. **A small relay of yours.** Both keys belong to whoever publishes the apps, and must not be handed to everybody who runs a server. So a server tells the relay "wake this phone", and the relay tells Apple or Google. What happened stays out of it: the phone wakes and asks its own server.
+4. *Left to build:* a phone leaves its address with the server, the server tells the relay, and on an iPhone a small extension asks for the words before the notice is shown.
+
+Whoever builds the apps under their own name needs no relay, because then the keys are theirs.

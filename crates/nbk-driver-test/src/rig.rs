@@ -37,6 +37,10 @@ struct Memory {
     /// Those who had access, and lost it.
     gone: Mutex<BTreeSet<String>>,
     here: Mutex<BTreeSet<String>>,
+    /// The time zones of people who are not in UTC.
+    zones: Mutex<BTreeMap<String, String>>,
+    /// When somebody last showed who they are.
+    proved: Mutex<BTreeMap<String, Time>>,
     /// By runner, and by the person it runs as.
     wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
     /// The revision that last touched each record, and whether it is gone.
@@ -51,8 +55,28 @@ struct Memory {
     folder: Mutex<Option<tempfile::TempDir>>,
     answers: Mutex<Vec<Answer>>,
     asked: Mutex<Vec<String>>,
+    /// What the name servers of the world say, by type and name.
+    world: Mutex<BTreeMap<String, Vec<String>>>,
+    /// Records of shapes in other nodes, with the shape.
+    elsewhere: Mutex<Vec<(String, Known)>>,
+    /// Who stands behind the node, and everything it went by then.
+    behind: Mutex<Option<(Behind, Vec<Record>)>>,
+    /// What happened somewhere else.
+    news: Mutex<Vec<Happening>>,
+    /// What the node did somewhere else, and what comes of the next ones.
+    errands: Mutex<Vec<Errand>>,
+    ran: Mutex<Vec<Ran>>,
+    acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
+    provides: std::sync::OnceLock<Vec<Provides>>,
     ids: AtomicU64,
+}
+
+impl Memory {
+    fn zone(&self, user: &str) -> String {
+        let zone = hold(&self.zones).get(user).cloned();
+        zone.unwrap_or_else(|| Caller::nobody().zone)
+    }
 }
 
 /// Another node of the same driver, and who can open it.
@@ -65,6 +89,22 @@ struct Eyes {
     user: String,
     /// Only for a runner: where to send what it wants to save on the way.
     saves: Option<UnboundedSender<Halfway>>,
+}
+
+impl Memory {
+    fn behind_now(&self) -> Option<Behind> {
+        let (mut behind, was) = hold(&self.behind).clone()?;
+        behind.stopped = (was != self.goes_by()).then_some(Stopped::Changed);
+        Some(behind)
+    }
+
+    /// Everything the node goes by, if it acts for somebody.
+    fn goes_by(&self) -> Vec<Record> {
+        let by = hold(&self.acts_by);
+        let state = hold(&self.state);
+        let all = state.records.values().filter(|r| by.contains(&r.kind));
+        all.cloned().collect()
+    }
 }
 
 /// What a run has seen: everything up to where it began, and what it saved
@@ -99,6 +139,8 @@ impl Rig {
         let host = Arc::new(Memory::default());
         let mine = kind.records.iter().filter(|r| r.personal);
         hold(&host.personal).extend(mine.map(|r| r.id.clone()));
+        let _ = host.provides.set(kind.provides.clone());
+        hold(&host.acts_by).extend(kind.acts_by.iter().cloned());
         let rig = Self {
             driver,
             kind,
@@ -124,8 +166,22 @@ impl Rig {
             name: user.into(),
             email: format!("{user}@example.com"),
             level,
+            zone: self.host.zone(user),
+            proved: hold(&self.host.proved).get(user).copied(),
             ..Caller::nobody()
         })
+    }
+
+    /// Somebody shows who they are now, with a passkey or a code. Until then they
+    /// have not, and what asks for [`Cx::proved`] says no.
+    pub fn proves(&self, user: &str) {
+        let now = *hold(&self.now);
+        hold(&self.host.proved).insert(user.into(), now);
+    }
+
+    /// Sets the time zone of somebody's account. It is UTC until then.
+    pub fn lives_in(&self, user: &str, zone: &str) {
+        hold(&self.host.zones).insert(user.into(), zone.into());
     }
 
     /// A context for any kind of caller, such as an AI on somebody's account.
@@ -198,7 +254,12 @@ impl Rig {
             (None, _) => {}
         }
         self.check_input(&def.input, &mut call.input)?;
-        self.driver.act(cx, &call).await
+        let outcome = self.driver.act(cx, &call).await?;
+        if outcome.stand.is_some() && !def.stands {
+            let why = format!("action {action} does not say that it lets the node act for you");
+            return Err(Error::broken(why));
+        }
+        Ok(outcome)
     }
 
     /// The driver never gets a secret, only something to use in its place.
@@ -267,6 +328,25 @@ impl Rig {
         self.driver.show(&cx, found).await
     }
 
+    /// What the name servers of the world say from now on: `MX example.org` is
+    /// `["10 mail.example.org."]`. Until something was set, nobody can be asked,
+    /// as without the internet.
+    pub fn world_says(&self, kind: &str, name: &str, answers: &[&str]) {
+        let answers = answers.iter().map(|a| (*a).to_owned()).collect();
+        hold(&self.host.world).insert(format!("{kind} {name}"), answers);
+    }
+
+    /// Puts a record of a shape in another node, for [`Cx::known`].
+    pub fn elsewhere(&self, shape: &str, node: &str, id: &str, fields: Value) -> Result<()> {
+        let known = Known {
+            node: node.into(),
+            id: id.into(),
+            fields: as_fields(fields)?,
+        };
+        hold(&self.host.elsewhere).push((shape.into(), known));
+        Ok(())
+    }
+
     /// Gives somebody access to the node, or takes it away. Notices for everyone
     /// go to the people who have it, and so do runs they asked for.
     ///
@@ -300,6 +380,13 @@ impl Rig {
     /// Lets a runner run once.
     pub async fn run(&self, runner: &str) -> Result<()> {
         hold(&self.host.wakes).remove(&(runner.to_owned(), None));
+        self.run_with(Caller::nobody(), runner).await
+    }
+
+    /// Lets a runner run once with something that only the core can tell it, such
+    /// as a [`DialNews`] or a [`CallOver`].
+    pub async fn tell(&self, runner: &str, it: Value) -> Result<()> {
+        hold(&self.host.state).memos.insert(runner.to_owned(), it);
         self.run_with(Caller::nobody(), runner).await
     }
 
@@ -507,6 +594,23 @@ impl Rig {
         }
         let old = self.replace(next);
         hold(&self.host.before).push(old);
+        if let Some(stand) = outcome.stand {
+            let user = cx.caller.user.clone().unwrap_or_default();
+            *hold(&self.host.behind) = match stand {
+                Stand::Down => None,
+                Stand::Behind { places, avatar, .. } => {
+                    let behind = Behind {
+                        user: avatar.unwrap_or_else(|| user.clone()),
+                        by: user,
+                        at: cx.now,
+                        places,
+                        closed: vec![],
+                        stopped: None,
+                    };
+                    Some((behind, self.host.goes_by()))
+                }
+            };
+        }
         hold(&self.host.activity).extend(lines);
         for wake in outcome.wakes {
             let mut wakes = hold(&self.host.wakes);
@@ -834,6 +938,29 @@ impl Rig {
         hold(&self.host.asked).clone()
     }
 
+    /// Something happened at a place the node was given. Its number is the next one.
+    pub fn happens(&self, mut it: Happening) {
+        let mut news = hold(&self.host.news);
+        it.number = news.len() as i64 + 1;
+        news.push(it);
+    }
+
+    /// What comes of the next thing the node does somewhere else. Without this, all
+    /// of them work and say nothing. Only `get` finds whatever it is asked for.
+    pub fn will_run(&self, ran: Ran) {
+        hold(&self.host.ran).push(ran);
+    }
+
+    /// Who stands behind the node, if anybody does.
+    pub fn behind(&self) -> Option<Behind> {
+        self.host.behind_now()
+    }
+
+    /// Everything the node did somewhere else, each once.
+    pub fn errands(&self) -> Vec<Errand> {
+        hold(&self.host.errands).clone()
+    }
+
     /// The activity list, as people would read it.
     pub fn activity(&self) -> Vec<String> {
         hold(&self.host.activity).clone()
@@ -1079,6 +1206,7 @@ impl Host for Eyes {
             name: id[..1].to_uppercase() + &id[1..],
             email: format!("{id}@example.com"),
             ai,
+            zone: self.of.zone(id),
         });
         Ok(found.collect())
     }
@@ -1123,6 +1251,16 @@ impl Host for Eyes {
             Some(blob) => self.blob(node, &blob.id).await.map(Some),
             None => Ok(None),
         }
+    }
+
+    async fn contents_from(&self, node: &str, from: u64) -> Result<Option<(Blob, Body)>> {
+        let Some(blob) = hold(&self.of.state).contents.clone() else {
+            return Ok(None);
+        };
+        let mut body = self.blob(node, &blob.id).await?;
+        body.skip(from).await?;
+        body.bytes = Some(blob.bytes.saturating_sub(from));
+        Ok(Some((blob, body)))
     }
 
     async fn put_blob(&self, _node: &str, label: &str, mut body: Body) -> Result<Blob> {
@@ -1186,6 +1324,64 @@ impl Host for Eyes {
             .map_err(|_| Error::Unavailable { what })
     }
 
+    async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Result<Vec<String>> {
+        let asked = format!("{kind} {}", name.trim_end_matches('.').to_lowercase());
+        hold(&self.of.asked).push(asked.clone());
+        let what = "the name servers of the internet".to_owned();
+        let world = hold(&self.of.world);
+        if world.is_empty() {
+            return Err(Error::Unavailable { what });
+        }
+        Ok(world.get(&asked).cloned().unwrap_or_default())
+    }
+
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Result<Vec<Known>> {
+        let fits =
+            |known: &&(String, Known)| known.0 == shape && known.1.fields.get(field) == Some(value);
+        let mut out: Vec<_> = hold(&self.of.elsewhere)
+            .iter()
+            .filter(fits)
+            .cloned()
+            .collect();
+        let state = hold(&self.of.state);
+        for provides in self.of.provides.get().into_iter().flatten() {
+            let Some(ours) = provides
+                .fields
+                .get(field)
+                .filter(|_| provides.shape == shape)
+            else {
+                continue;
+            };
+            let records = state.records.values();
+            let records = records.filter(|r| r.kind == provides.record);
+            for record in records.filter(|r| r.fields.get(ours) == Some(value)) {
+                let value = |(theirs, ours): (&String, &String)| {
+                    Some((theirs.clone(), record.fields.get(ours)?.clone()))
+                };
+                let known = Known {
+                    node: "node1".into(),
+                    id: record.id.clone(),
+                    fields: provides.fields.iter().filter_map(value).collect(),
+                };
+                out.push((shape.to_owned(), known));
+            }
+        }
+        Ok(out.into_iter().map(|(_, known)| known).collect())
+    }
+
+    async fn mac(&self, _node: &str, secret: &str, bytes: &[u8]) -> Result<Vec<u8>> {
+        use base64::Engine as _;
+        use hmac::{Hmac, KeyInit, Mac};
+        let real = hold(&self.of.secrets).get(secret).cloned();
+        let real = real.ok_or_else(|| Error::not_found(secret))?;
+        let key = base64::engine::general_purpose::STANDARD.decode(real.trim());
+        let key = key.unwrap_or_else(|_| real.into_bytes());
+        let mac = Hmac::<sha2::Sha256>::new_from_slice(&key);
+        let mut mac = mac.map_err(|e| Error::broken(e.to_string()))?;
+        mac.update(bytes);
+        Ok(mac.finalize().into_bytes().to_vec())
+    }
+
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {
         let how = if most.is_some() { " (public)" } else { "" };
         let mut line = format!("{} {}{how}", ask.method, ask.path);
@@ -1202,6 +1398,48 @@ impl Host for Eyes {
             return Err(Error::Unavailable { what: ask.path });
         }
         Ok(answers.remove(0))
+    }
+
+    async fn behind(&self, _node: &str) -> Result<Option<Behind>> {
+        Ok(self.of.behind_now())
+    }
+
+    async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Result<News> {
+        let all = hold(&self.of.news).clone();
+        let after = after.unwrap_or(0);
+        let mut items: Vec<_> = all.into_iter().filter(|it| it.number > after).collect();
+        let more = items.len() > limit;
+        items.truncate(limit);
+        Ok(News {
+            last: items.last().map_or(after, |last| last.number),
+            items,
+            more,
+            left_out: 0,
+        })
+    }
+
+    async fn ask(&self, _node: &str, errand: Errand) -> Result<Ran> {
+        let mut errands = hold(&self.of.errands);
+        if !errand.id.is_empty() && errands.iter().any(|it| it.id == errand.id) {
+            // It was done, and its answer got lost.
+            return Ok(Ran::default());
+        }
+        let mut ran = hold(&self.of.ran);
+        let answer = match ran.is_empty() {
+            false => ran.remove(0),
+            // Whatever it asks for is there, and whoever asks may change it.
+            true if errand.op == "get" => Ran {
+                answer: json!({
+                    "ref": errand.input.get("ref"),
+                    "name": "somewhere",
+                    "level": "write",
+                }),
+                ..Ran::default()
+            },
+            true => Ran::default(),
+        };
+        errands.push(errand);
+        Ok(answer)
     }
 
     fn new_id(&self) -> String {

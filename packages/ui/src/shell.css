@@ -35,9 +35,11 @@
     position: fixed; inset: auto 0 0; z-index: 20; display: grid; grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
     padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); isolation: isolate;
   }
-  .nb-tabbar::before { content: ''; position: absolute; inset: -18px 0 0; z-index: -1; background: linear-gradient(to top, var(--ground) 72%, transparent); pointer-events: none; }
-  /* What is written into has an edge of its own. */
-  .nb-shell:has(.nb-foot) .nb-tabbar::before { top: -6px; }
+  .nb-tabbar > .nb-feather[data-up] { top: -20px; }
+  /* At the end of a list, or below a composer, nothing runs under the tabs. */
+  .nb-shell:has(.nb-foot) .nb-tabbar > .nb-feather,
+  .nb-shell:not(:has(.nb-screen-main[data-under], .nb-split:not([data-open]) > .nb-split-side[data-under])) .nb-tabbar > .nb-feather { top: 0; background: var(--ground); }
+  .nb-tabbar > .nb-feather::after { background: linear-gradient(to top, color-mix(in srgb, var(--ground) 92%, transparent) calc(100% - 23px), transparent); }
   .nb-tabbar a { display: grid; justify-items: center; align-content: center; gap: 3px; min-width: 0; height: 50px; border-radius: 12px; font-size: 11px; color: var(--muted); transition: background 160ms var(--ease); }
   .nb-tabbar a > span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .nb-tabbar-icon { position: relative; display: grid; place-items: center; height: 24px; }
@@ -47,6 +49,7 @@
   .nb-tabbar a[aria-current] { color: var(--text); font-weight: 600; }
   .nb-tabbar a:active { background: var(--fill-2); }
   /* The keyboard is open, so there is no room to spare. */
-  .nb-shell:has(textarea:focus, [contenteditable='true']:focus, input:not([type='range'], [type='checkbox']):focus) :is(.nb-tabbar, .nb-during) { display: none; }
+  .nb-shell[data-keyboard] { max-height: var(--keyboard-top); }
+  .nb-shell[data-keyboard] :is(.nb-tabbar, .nb-during) { display: none; }
 }
 @media (hover: hover) and (max-width: 699px) { .nb-tabbar a:hover { background: var(--fill-1); } }

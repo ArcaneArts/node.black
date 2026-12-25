@@ -14,9 +14,10 @@ use crate::input;
 use crate::reply::{Fail, Reply, ok};
 use crate::uploads;
 use axum::extract::{Path, Request, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use nbk_core::{Answer, Body, Caller, Does, Error, Op, Operation};
+use nbk_core::{Answer, Body, Caller, Does, Error, Level, Op, Operation};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::sync::Arc;
@@ -73,12 +74,42 @@ pub(crate) async fn operation(
     request: Request,
 ) -> Reply {
     let (parts, body) = request.into_parts();
-    let op = Operation::find(&id).ok_or_else(|| Error::not_found(format!("operation {id}")))?;
+    answer(&door, None, &id, parts, body).await
+}
+
+/// The same for somebody who only has a link. The core does what a link may, and
+/// refuses the rest.
+pub(crate) async fn for_link(
+    door: &Arc<Door>,
+    caller: &Caller,
+    id: &str,
+    parts: Parts,
+    body: axum::body::Body,
+) -> Reply {
+    answer(door, Some(caller), id, parts, body).await
+}
+
+async fn answer(
+    door: &Arc<Door>,
+    link: Option<&Caller>,
+    id: &str,
+    parts: Parts,
+    body: axum::body::Body,
+) -> Reply {
+    let op = Operation::find(id).ok_or_else(|| Error::not_found(format!("operation {id}")))?;
     if let Some(refused) = wrong_method(op, &parts.method) {
         return Ok(refused);
     }
     // First of all, so that a stranger cannot make us read anything.
-    let mut caller = door.enter(&parts, None).await?;
+    let mut caller = match link {
+        // Nothing is ever taken in through a link, so nothing is read either.
+        Some(_) if op.body == Body::BytesIn => {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs }.into());
+        }
+        Some(link) => link.clone(),
+        None => door.enter(&parts, None).await?,
+    };
     let query = parts.uri.query().unwrap_or_default();
     let get = matches!(parts.method, Method::GET | Method::HEAD);
     let beside = op.body == Body::BytesIn
@@ -100,18 +131,21 @@ pub(crate) async fn operation(
     };
     let asked = Asked::new(op.id, input)?;
     if asked.act_as.is_some() {
+        if link.is_some() {
+            return Err(Error::bad_input("act_as", "does not go with a link").into());
+        }
         caller = door.enter(&parts, asked.act_as.as_deref()).await?;
     }
     match op.body {
-        Body::None => run(&door, &caller, asked).await,
+        Body::None => run(door, &caller, asked).await,
         // The contents are what an address is for. Anything else gets the answer
         // from the list, with the text in it if that is short.
-        Body::BytesOut if !get => run(&door, &caller, asked).await,
+        Body::BytesOut if !get => run(door, &caller, asked).await,
         Body::BytesOut => {
             let download = asked.download;
             match asked.request()?.op {
                 Op::Read(read) => {
-                    contents::send(&door, &caller, read, download, &parts.headers).await
+                    contents::send(door, &caller, read, download, &parts.headers).await
                 }
                 other => {
                     let id = other.about().id;
@@ -121,13 +155,13 @@ pub(crate) async fn operation(
         }
         Body::BytesIn => match body {
             Some(body) if uploads::wanted(&parts.headers) => {
-                uploads::begin(&door, &caller, asked, body, &parts.headers).await
+                uploads::begin(door, &caller, asked, body, &parts.headers).await
             }
             Some(body) => {
                 let held = body.hold(door.uploads.folder()).await?;
-                Ok(ok(&finish(&door, &caller, asked, held).await?))
+                Ok(ok(&finish(door, &caller, asked, held).await?))
             }
-            None => run(&door, &caller, asked).await,
+            None => run(door, &caller, asked).await,
         },
         Body::Events => Err(Error::unsupported(format!("{id} over plain HTTP")).into()),
     }

@@ -96,6 +96,39 @@ export function useDo(): <O extends OpId>(op: O, input: Input<O>, options?: DoOp
   return useCallback((op, input, options) => client.do(op, input, options), [client]);
 }
 
+export interface Choice<T> {
+  /** What was chosen, or what `read` makes of nothing. */
+  value: T;
+  /** Whether that is known. Only at the very first start on a device it takes a
+   * moment. */
+  known: boolean;
+  /** Chooses, on all of their devices. Null takes the choice back. Returns what
+   * undoes it. It waits if there is no connection. */
+  choose: (value: T | null) => () => void;
+}
+
+/** One thing somebody chose for themselves, such as how they like to open a
+ * format: `useChoice('open/json', (value) => (value === 'code' ? 'code' : 'form'))`.
+ * It goes with the account, and nobody else sees it. `read` gets `undefined`
+ * if nothing was chosen, and has to make sense of anything, because an older app
+ * or a script may have written it. */
+export function useChoice<T>(name: string, read: (value: unknown) => T): Choice<T> {
+  const client = useClient();
+  const { data, loading } = useAsk('get_choices', {});
+  const kept: unknown = data?.values[name];
+  // A new answer that says the same is no news for a screen.
+  const key = JSON.stringify(kept);
+  const reads = useRef(read);
+  reads.current = read;
+  const value = useMemo(() => reads.current(kept), [key]);
+  const choose = useCallback((next: T | null) => {
+    const before = client.state('get_choices', {}).data?.values[name] ?? null;
+    client.do('set_choices', { values: { [name]: next } });
+    return () => void client.do('set_choices', { values: { [name]: before } });
+  }, [client, name]);
+  return useMemo(() => ({ value, known: !loading, choose }), [value, loading, choose]);
+}
+
 export interface Going {
   online: boolean;
   /** When the server last said anything. */

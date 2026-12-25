@@ -54,6 +54,7 @@ impl Driver for Boxes {
                     text("fails"),
                 ]),
                 ActionDef::new("which", "Which secret"),
+                ActionDef::new("open_up", "Open it"),
                 ActionDef::new("peek", "Peek").needs(Level::Read),
                 ActionDef::new("hold", "Hold"),
             ],
@@ -133,6 +134,11 @@ impl Driver for Boxes {
                     tokio::time::sleep(Duration::from_millis(5)).await;
                 }
                 Ok(Outcome::default().reply(json!("held")))
+            }
+            // Only for somebody who showed who they are in the last minute.
+            "open_up" => {
+                cx.proved(Duration::from_secs(60))?;
+                Ok(Outcome::default().reply(json!("gold")))
             }
             "which" => Ok(Outcome::default().reply(json!(cx.secret("password").await?))),
             other => Err(nbk_driver::Error::unsupported(other)),

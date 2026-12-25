@@ -86,10 +86,17 @@ export function useUnder(scroller: RefObject<HTMLElement | null>, again: unknown
     outer.addEventListener('scroll', look, { passive: true });
     const size = new ResizeObserver(look);
     size.observe(outer);
-    for (const one of outer.children) size.observe(one);
+    const all = () => {
+      for (const one of outer.children) size.observe(one);
+    };
+    all();
+    // What is loading is taller than what comes in its place, or lower.
+    const others = new MutationObserver(all);
+    others.observe(outer, { childList: true });
     return () => {
       outer.removeEventListener('scroll', look);
       size.disconnect();
+      others.disconnect();
     };
   }, [scroller, again]);
 }

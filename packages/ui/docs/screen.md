@@ -8,7 +8,8 @@ One page. The bar at the top says where you are, and everything scrolls under it
 - `acts` and `on` are everything that can be done here. They become the three dots, the right-click menu of the page, keys, and lines in the command bar.
 - `main` is the one thing the page is for. On a phone it becomes a round button with only its icon, so give it one.
 - `tools` are up to three icons used all the time.
-- `panel` stands beside the page. Where there is no room it opens as a flyout. Use `narrow: 'gone'` for a look at something that opens anyway, and `narrow: 'foot'` for comments on a page with `History` at the bottom: on a phone their button stands next to it, which leaves more room for the name.
+- `panel` stands beside the page. Where there is no room it opens as a flyout. Use `narrow: 'gone'` for a look at something that opens anyway, and `narrow: 'menu'` where a line in the menu opens it, and `narrow: 'foot'` for comments on a page with `History` at the bottom: on a phone their button stands next to it, which leaves more room for the name.
+- `pull` and `aside` are for a finger on the first page of an app for one job: what pulling it down does, if that is more than looking again, and where going sideways leads, such as to the next day. Rows with a `swipe` keep theirs.
 - `foot` stays at the bottom: `Compose` or `History`. For the same inside a panel there is `WithFoot`.
 - `room="reading"` for text and forms, `room="full"` for `Split` and `Canvas`.
 
@@ -31,6 +32,10 @@ A list with what is chosen from it beside it: mail, notes, chat. On a phone it i
 
 With a `title` it is the other way round: it stands around the `Screen`. The list gets a bar of its own, with one or two `tools`, and what is chosen brings its own bar, `panel` and `foot`, such as a channel with a writing bar. Give that `Screen` a `title` and a `back` to the list. The arrow only shows where the list does not. A panel opens beside it only when there is room for all of it.
 
+`main` is what people come to the list to do, such as write a note. It stands after the `tools`, and floats at the bottom in an app for one job on a phone.
+
+`none` is what stands there while nothing is chosen: a `Nothing` with the first thing to do. An empty half of a window looks broken. If the app remembers what was open last, open that instead.
+
 ```tsx
 <Split label="Messages" list={<Text>The list</Text>}>
   {file.open ? <Text>The message</Text> : null}
@@ -38,7 +43,7 @@ With a `title` it is the other way round: it stands around the `Screen`. The lis
 ```
 
 ```tsx
-<Split label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />} list={<Text>The channels</Text>}>
+<Split label="Channels" title="Chat" none={<Nothing title="Pick a channel" act={{ label: 'New message', does: () => {} }}>Or write to somebody.</Nothing>} tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />} list={<Text>The channels</Text>}>
   <Screen title="harbor" back={{ to: '/apps/chat', name: 'Chat' }} foot={<Compose label="Message #harbor" onSend={() => {}} />}>
     <Text>The messages</Text>
   </Screen>

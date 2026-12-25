@@ -64,6 +64,7 @@ A bar for writing. In the `foot` of a `Screen`, or under a letter. `suggest` off
 
 - `start` is a draft from before, read when the bar appears. Keep it with `onText`. Give the bar another `key` for another conversation, or it goes on with the old text.
 - `onTyping` is called at most every three seconds, so it can be sent to others as it is.
+- `ref` has `swap`, which puts something in the place of words that are there, such as a link in the place of a path. `pathLinks` in `packages/app` does that while somebody writes.
 - `onLater` puts a clock beside Send. Ask when, and call `sent` once they said it.
 - `onUp` is the arrow up in an empty bar. To edit a message: another `key`, its text as `start`, and `about="Editing"`.
 

@@ -141,6 +141,9 @@ pub struct Save {
     /// How this can be taken back. Kept with the change, because the action that
     /// made it knows and nobody else does.
     pub undo: Undo,
+    /// The level somebody needed for it, if the action that made it says so. Then
+    /// taking it back needs the same.
+    pub needs: Option<Level>,
 }
 
 /// Changes a node's place in the tree, or something else about it that has
@@ -169,7 +172,8 @@ pub struct Edit {
 pub enum To {
     /// Its name, the node it is in, or both.
     Place {
-        /// The node it goes in.
+        /// The node it goes in. Empty for the top, which is in nothing and can only
+        /// get another name.
         parent: String,
         /// Its name there.
         name: String,
@@ -275,6 +279,13 @@ pub struct Entry {
     pub inside: Option<Rev>,
     /// The size of its contents, if it has any.
     pub bytes: Option<u64>,
+    /// The ID of the blob with its contents, if it has any.
+    pub hash: Option<String>,
+    /// Whether anybody was given access at this very node, at this revision. Hardly
+    /// any file has that, so a list does not have to ask for each.
+    pub shared: bool,
+    /// Whether it has settings, in the same way.
+    pub has_settings: bool,
     /// Whether it is limited to its own list of who has access.
     pub limited: bool,
     /// Where it leads, if it is a link.
@@ -290,6 +301,9 @@ pub struct Entry {
     pub changed_by: By,
     /// Bytes it uses together with everything below it.
     pub total: Usage,
+    /// How many of the bytes that are there now belong to something below it that
+    /// is in the trash.
+    pub in_trash: u64,
 }
 
 /// Something that was read, and the revision it was read at. Base a change on
@@ -325,6 +339,8 @@ pub struct Changed {
     pub only_for: Option<String>,
     /// How it can be taken back.
     pub undo: Undo,
+    /// The level somebody needed for it, if that is known.
+    pub needs: Option<Level>,
 }
 
 /// Bytes a node uses under one label.

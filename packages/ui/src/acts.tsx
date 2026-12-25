@@ -25,6 +25,10 @@ export interface Action<T = void> {
   not?: ((on: T) => string | undefined) | undefined;
   /** For something that is on or off. It is drawn as a switch. */
   on?: ((on: T) => boolean) | undefined;
+  /** Of the entries next to it only one is on at a time, such as the views of a
+   * calendar. It has a check mark then, because switches look as if several
+   * could be on. */
+  alone?: true | undefined;
   does: (on: T) => void;
 }
 
@@ -47,6 +51,7 @@ export interface Ready {
   command: string | undefined;
   not: string | undefined;
   on: boolean | undefined;
+  alone?: true | undefined;
   does: () => void;
 }
 
@@ -60,6 +65,7 @@ export function ready<T>(action: Action<T>, on: T): Ready | null {
     command: typeof action.command === 'function' ? action.command(on) : action.command,
     not: action.not?.(on),
     on: action.on?.(on),
+    alone: action.alone,
     does: () => action.does(on),
   };
 }
