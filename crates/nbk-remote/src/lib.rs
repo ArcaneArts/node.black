@@ -56,6 +56,14 @@ pub struct Remote {
     uploads: Uploads,
 }
 
+/// The time zone this computer is in, so that the server knows what "today" is
+/// here. Asked for every call, because people travel with it. It is looked up
+/// again after some minutes, not every time.
+fn zone_here() -> Option<String> {
+    let zone = jiff::tz::TimeZone::try_system().ok()?;
+    zone.iana_name().map(str::to_owned)
+}
+
 /// A client with the settings that suit us, for programs without one: only
 /// certificates that browsers trust, and keys that a quantum computer could not
 /// guess either.
@@ -125,7 +133,11 @@ impl Remote {
         let url = self.address.join(path).map_err(broken)?;
         // Takes whatever comes. If it named a format, the server would turn contents
         // into that one.
-        Ok(self.http.request(method, url).bearer_auth(&self.key))
+        let ask = self.http.request(method, url).bearer_auth(&self.key);
+        Ok(match zone_here() {
+            Some(zone) => ask.header("nbk-zone", zone),
+            None => ask,
+        })
     }
 
     /// Sends a request and reads its answer as JSON.
