@@ -80,6 +80,14 @@ Most drivers use none of these.
 
 **A runner that takes a while.** It can save on the way. So it can say "sending" before it sends, and after a crash it knows that it was interrupted. `changed` tells it which records moved since it last looked, also through an undo or a device that was offline, which is how it finds out what it still has to pass on.
 
+**A runner beside everything else.** In a node with a folder of its own, a runner that takes ten minutes would keep everybody from changing anything for ten minutes. `RunnerDef::new("copy", When::Changed).beside()` runs next to the turns. It may read the folder and must not change it, and the test checks that. Three things hold for it:
+
+- It never runs twice at once on one node, whoever asked for it.
+- What it returns or saves on the way is saved between two turns. If somebody changed one of those records since it began, it is refused and asked again, like every runner. It never undoes an action that finished in between.
+- It is cut off when the node is settled or goes to the trash, and those wait until it is gone. After settling it is asked again within seconds, and in the trash it rests. So it has to be fine with ending anywhere, which every runner has to be anyway.
+
+[`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
+
 **Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
 
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
@@ -115,6 +123,8 @@ These were asked for on every kind of node. Two of the three do not need the dri
 
 While it is asked for text, a driver can read this node: its records, its contents, blobs, its folder. It cannot see everybody's personal records, another node or a secret, and cannot reach another server, because whatever it returns is found by everybody who can open the node. If the text has words of other records in it, it is read again when a record of that type changes. So do not look at records of the item's own type: in a busy node, everything would be read again all the time.
 
+A form feed in the text starts a new page, slide or sheet, and the line after it is what that is called. Then a result can say "Page 4", and lead there.
+
 Facts are what people narrow a search with. Any name works, as in `status:done`. These mean the same everywhere, so use them where they fit:
 
 | Fact | Holds |
@@ -140,6 +150,7 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 - what belongs to one person is not told to everyone, and Read changes nothing else
 - everything it lists can be read, page by page too, and a path cannot climb out
 - settling twice changes nothing the second time
+- a runner beside everything else changes nothing in the folder
 
 The test is tested too. It is run against twenty drivers that are each broken in one way, and it has to catch them all.
 

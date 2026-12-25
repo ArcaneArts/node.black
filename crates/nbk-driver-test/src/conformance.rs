@@ -180,8 +180,18 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
     }
     for runner in &kind.runners {
         for _ in 0..2 {
+            let before = match runner.beside {
+                true => rig.in_folder().await.ok(),
+                false => None,
+            };
             if let Err(e) = rig.run(&runner.id).await {
                 out.push(format!("{me}: runner {} failed: {e}", runner.id));
+            }
+            if before.is_some() && rig.in_folder().await.ok() != before {
+                let id = &runner.id;
+                out.push(format!(
+                    "{me}: runner {id} changes the folder, and others work on it at the same time"
+                ));
             }
             rig.wait(60_000);
         }
