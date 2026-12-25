@@ -4,7 +4,7 @@
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
+import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
@@ -21,6 +21,9 @@ import type { Around } from './word-page.tsx';
 const WordPage = lazy(() => import('./word-page.tsx'));
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
+const Pages = lazy(() => import('./pages.tsx'));
+/** Phones and tablets show the first page of a PDF in a frame, or nothing. */
+const framesPdf = () => navigator.pdfViewerEnabled !== false && !matchMedia('(pointer: coarse)').matches;
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
@@ -158,13 +161,18 @@ function Media({ node, where, what, probing, tools, onWritten }: {
       It opens in whatever {device.name} uses for it.
     </Nothing>
   );
+  /** Its text, where we could show its pages. */
+  const [asText, setAsText] = useState(false);
   // On its pages where there is room for them. In an archive, on a phone, and if
   // it cannot be opened that way, its text.
-  const [asText, setAsText] = useState(false);
   const [around, setAround] = useState<Around>({});
   const word = isWord(node.name) && !where && node.rev !== null && width !== 'phone' && !asText;
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
   const Own = viewerOf(node.name);
+  const [framed] = useState(framesPdf);
+  /** We draw the pages ourselves, and their text can be read instead. */
+  const pages = what === 'pdf' && !(roomy && framed);
+  const reading = what === 'reading' || (pages && asText && !past);
   const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
   const body = Own ? (
       own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
@@ -179,22 +187,22 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     ))
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
-    : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
+    : what === 'web' || (what === 'pdf' && !pages) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
     : what === 'archive' && !past ? <Inside holder={where?.holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
     : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
     : word ? <Suspense fallback={<Loading />}><WordPage key={node.ref} node={node} can={can} past={past} onRefused={() => setAsText(true)} onAround={setAround} /></Suspense>
-    // Phones show the first page of a PDF, or nothing. Its text is better. The
-    // text is always that of the newest version.
-    : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} found={found} />
+    // The text is always that of the newest version.
+    : reading && !past ? <Reading node={node} not={nothing} found={found} />
+    : pages ? <Suspense fallback={<Loading />}><Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} /></Suspense>
     : nothing('');
 
   return (
     <NodeScreen
-      node={where?.holder ?? node} {...(where && { at: where.at })} {...(word && around)} room={word ? 'full' : what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
-      {...(tools ? { tools } : {})}
+      node={where?.holder ?? node} {...(where && { at: where.at })} {...(word && around)} room={word ? 'full' : reading ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
+      {...(tools ? { tools } : pages && !past ? { tools: <Act quiet do={asText ? { label: 'Show the pages', icon: BookOpen, does: () => setAsText(false) } : { label: 'Read it as text', icon: BookOpenText, does: () => setAsText(true) }} /> } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} {...(word && around.end !== undefined && { end: around.end })} />}
       panel={{

@@ -145,6 +145,8 @@ A PDF only says which letter goes where. Words, lines and tables are worked out 
 - Text without color is only taken for the words of a scan if there is a picture and hardly any other text. Otherwise it comes apart, as hidden text.
 - PDFs with a password are not read yet, and neither are those that open without one and only forbid printing.
 
+**On the screen** a browser on a desktop shows a PDF with its own viewer. Phones and tablets show the first page or nothing, so there we draw the pages with Mozilla's `pdf.js`, which is also in Firefox. It is only loaded when somebody opens a PDF there. Its text can be selected, links lead to the web and to other pages, and nothing in a PDF is run.
+
 Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and `mandoc`, we find 90 to 100% of the same words, and at least 99% of ours are in its text too. Part of the rest is what we leave out at the edges. A manual of 1.9 MB took 0.1 seconds.
 
 ## What we do not read, and why

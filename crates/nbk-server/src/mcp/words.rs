@@ -69,7 +69,10 @@ impl Times {
     pub(super) fn of(kind: &Kind) -> Self {
         let records = kind.records.iter().flat_map(|record| &record.fields);
         let inputs = kind.actions.iter().flat_map(|action| &action.input);
-        let all = records.chain(inputs).chain(&kind.settings);
+        let all = records
+            .chain(inputs)
+            .chain(&kind.settings)
+            .chain(&kind.input);
         let times = all.filter(|field| match &field.holds {
             Holds::Time => true,
             Holds::Many(one) => **one == Holds::Time,
@@ -409,8 +412,8 @@ fn kinds(all: &[Manifest]) -> Value {
         if !kind.extensions.is_empty() {
             out["files"] = kind.extensions.join(", ").into();
         }
-        if !kind.settings.is_empty() {
-            out["input"] = fields(&kind.settings, true);
+        if !kind.input.is_empty() {
+            out["input"] = fields(&kind.input, true);
         }
         out
     });

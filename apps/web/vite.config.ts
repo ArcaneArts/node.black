@@ -11,7 +11,10 @@ function offline(): Plugin {
     name: 'offline',
     apply: 'build',
     generateBundle(_, bundle) {
-      const files = [...Object.keys(bundle), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map') && !isWordFrame(one)).map((one) => `/${one}`).sort();
+      // Only for the pages of a PDF, on a phone. The browser keeps them once they
+      // were used, and nobody else has to load two megabytes.
+      const rare = /\.bcmap$|assets\/(pdf|pages|jbig2|openjpeg|qcms)[.\w-]*$/;
+      const files = [...Object.keys(bundle).filter((one) => !rare.test(one) && !isWordFrame(one)), ...readdirSync(new URL('./public/', import.meta.url))].filter((one) => !one.endsWith('.map')).map((one) => `/${one}`).sort();
       const version = createHash('sha256').update(files.join('\n')).digest('hex').slice(0, 12);
       this.emitFile({ type: 'asset', fileName: 'sw.js', source: worker(version, files.filter((one) => one !== '/index.html')) });
     },
