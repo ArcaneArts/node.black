@@ -247,7 +247,38 @@ async fn a_change_from_a_device_is_put_right_and_not_refused() {
     // What would do damage is refused.
     device(&one, "parent", two.clone().into()).await.unwrap();
     assert!(device(&two, "parent", one.clone().into()).await.is_err());
-    assert!(device(&two, "pos", "".into()).await.is_err());
+    assert!(device(&two, "pos", "0".into()).await.is_err());
+}
+
+#[tokio::test]
+async fn another_app_can_put_a_task_in() {
+    let table = Table::new("bugs").await;
+    table
+        .on("change_field", "severity", json!({ "default": "Minor" }))
+        .await;
+    let first = table.add(json!({ "title": "First" })).await;
+    // What mail knows about a task: the fields of the shape and nothing else.
+    let kind = table.rig.kind().unwrap();
+    let tasks = kind.provides.iter().find(|p| p.shape == "tasks").unwrap();
+    let put = async |id: &str, done: bool| {
+        let task = Record::new(&tasks.record, id)
+            .with(&tasks.fields["title"], "From a mail")
+            .with(&tasks.fields["done"], done);
+        table.rig.from_device(Change::Put(task)).await.unwrap();
+        table.row(id)
+    };
+    let row = put("mail1", false).await;
+    assert!(row.text("pos") > table.row(&first).text("pos"));
+    assert_eq!((row.text("status"), row.text("severity")), ("new", "minor"));
+    assert_eq!(
+        (row.number("number"), row.text("made_by")),
+        (Some(2), "sam")
+    );
+    assert_eq!(row.number("made_at"), Some(NOON));
+    let row = put("mail2", true).await;
+    assert_eq!((row.text("status"), row.yes("done")), ("fixed", true));
+    let all = ["First", "From a mail", "From a mail"];
+    assert_eq!(table.titles(Value::Null).await, all);
 }
 
 #[tokio::test]

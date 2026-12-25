@@ -120,6 +120,8 @@ pub enum Lie {
     EndlessLine,
     /// Parentheses in parentheses in parentheses.
     Nesting,
+    /// Empty lines, for as long as anybody listens.
+    EmptyLines,
 }
 
 /// The bytes of a message.
