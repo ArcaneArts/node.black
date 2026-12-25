@@ -12,7 +12,7 @@ import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
-import type { Sync } from '@node-black/ui';
+import { say, type Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
 
@@ -68,6 +68,11 @@ for (const one of ['api', 'sam']) device.keep?.(refOf(one), 'always');
 device.keep?.(refOf('interviews'), 'online');
 device.keep?.(refOf('contracts'), 'here');
 device.keep?.(refOf('insurance'), 'online');
+// A computer also has folders. The system would ask which one.
+if (innerWidth >= 700) {
+  device.bring = (into) => void wire.run('create', { in: into, name: 'tide pictures', kind: 'folder', rename: true }).then(() => say('tide pictures is syncing'));
+  device.files = { has: (ref) => ref === refOf('api'), show: () => say('Finder opens with it') };
+}
 
 if (asked.get('plug') === 'off') setTimeout(() => played.plug(false), 400);
 Object.assign(window, { wire: played });

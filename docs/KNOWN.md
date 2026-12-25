@@ -92,7 +92,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
 - Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
-- Small copies are made again each time somebody asks for one.
+- The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
 - A PDF from our server was only looked at in Chromium.
@@ -145,6 +145,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
 - Something that was just changed or renamed is not found until it was read again, which is usually a moment later. After a column or status of a very large table was renamed, that takes minutes for its rows.
+- SQLite counts its memory under one lock for the whole program. Many searches at the same moment may wait for each other there. The work for each stayed about the same with four at once, and how long people wait was not measured, because this computer was never quiet.
 - If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
@@ -155,13 +156,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, secrets, removing a user, protocols of a node's own, and connecting to other servers.
+- Not built yet, and says so: what points at a node, removing a user, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - A comment on a file in a repository does not follow the file when that gets another name.
 - What people say in comments is not found by the search yet.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
-- Undo in a node that syncs its own way, such as a repository, is not built yet.
+- What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
+- A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest.
 
@@ -227,4 +229,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Large uploads go in one piece until the server takes parts.
+- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
+- A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
+- `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.

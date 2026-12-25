@@ -12,7 +12,7 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Share', 'Always sync', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
+const FOLDER = ['Open', 'Share', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -37,7 +37,7 @@ const CHECKS: Check[] = [
     async run(page) {
       const box = await boxOf(page, row('contracts'));
       await touch(page, box.x + 120, box.y + 20, { hold: 700 });
-      same(await menu(page), FOLDER.map((one) => one.replace('Mac', 'phone')), 'hold');
+      same(await menu(page), FOLDER.filter((one) => one !== 'Sync a folder here').map((one) => one.replace('Mac', 'phone')), 'hold');
       must(page.url().endsWith('/projects/api'), 'holding opened the folder');
       // In one step: on a busy machine a slow tap would count as a hold.
       await page.touchscreen.tap(box.x + 120, box.y + 20);
@@ -132,6 +132,19 @@ const CHECKS: Check[] = [
       same((await marks()).slice(1, 4), ['Always synced', 'Always synced', 'Always synced'], 'after');
       await page.getByRole('button', { name: 'Undo' }).click();
       same((await marks())[1], before[1], 'after undo');
+    },
+  },
+  {
+    name: 'tree: a folder of this computer goes where it is asked for', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(row('contracts')).click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Sync a folder here' }).click();
+      await page.getByText('tide pictures is syncing').waitFor();
+      await page.locator(row('contracts')).getByRole('button', { name: 'Look inside' }).click();
+      await page.locator(row('tide pictures')).waitFor();
+      // A file has nothing in it.
+      await page.locator(row('README.md')).click({ button: 'right' });
+      must(!(await menu(page)).includes('Sync a folder here'), 'a file offers it');
     },
   },
   {
