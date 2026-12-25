@@ -166,7 +166,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
     >
       {talk.error instanceof Unreachable ? <NotHere name={node.name} />
         : talk.loading ? <Loading />
-        : lines.length === 0 ? <Nothing title="No messages yet">{direct ? 'Only the people in it can read this.' : 'Whoever has access to this channel is in it.'}</Nothing>
+        : lines.length === 0 && typing.length === 0 ? <Nothing title="No messages yet">{direct ? 'Only the people in it can read this.' : 'Whoever has access to this channel is in it.'}</Nothing>
         : (
           <Thread
             ref={handle} label={`Messages in ${node.name}`} messages={lines} acts={lineDoes} {...(reply && reply !== '-' && { quick: [reply] })}
