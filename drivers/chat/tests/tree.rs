@@ -274,6 +274,164 @@ async fn a_follower_reacts_and_does_not_write() {
     let forged = json!({ "from": stage.dana.user, "at": NOW, "n": 2, "line": 2, "text": "I quit" });
     let put = json!({ "put": { "kind": "message", "id": "forged00", "fields": forged } });
     let merge = json!({ "ref": at, "base": 0, "changes": [put] });
-    let refused = stage.run(&stage.lee, "merge", merge).await.unwrap_err();
-    assert!(refused.to_string().contains("must be you"), "{refused}");
+    let needs = Level::Admin;
+    let refused = stage.run(&stage.lee, "merge", merge).await;
+    assert_eq!(refused, Err(Error::NoAccess { needs }));
+}
+
+/// What somebody said, took back or answered is theirs. Undo is one more way to
+/// change it, and it is open to everybody with Write.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_undoes_what_somebody_else_said() {
+    let stage = Stage::new().await;
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    for user in ["sam", "lee"] {
+        stage.share(&stage.dana, &at, user, "write").await;
+    }
+    let (sam, lee, dana) = (&stage.sam, &stage.lee, &stage.dana);
+    let does = async |who, action, on: &Value, input| {
+        stage
+            .ok(who, "call", call(&at, action, on.clone(), input))
+            .await
+    };
+    let undo = async |who, changes: &[&Value]| {
+        let done = stage.ok(who, "undo", json!({ "changes": changes })).await;
+        done["changes"].as_array().unwrap().len()
+    };
+    let texts = async || -> Vec<String> {
+        let all = stage.all(dana, &at, "message").await.unwrap();
+        let text = |one: &Value| one["fields"]["text"].as_str().unwrap().to_owned();
+        all.iter().map(text).collect()
+    };
+    let none = Value::Null;
+
+    let sent = does(sam, "send", &none, json!({ "text": "Give me a raise" })).await;
+    let id = sent["reply"]["id"].clone();
+    let edited = does(sam, "edit", &id, json!({ "text": "Never mind" })).await;
+    assert_eq!(undo(lee, &[&edited["change"]]).await, 0);
+    assert_eq!(texts().await, ["Never mind"]);
+    let deleted = does(sam, "delete", &id, json!({})).await;
+    assert_eq!(undo(lee, &[&deleted["change"]]).await, 0);
+    assert_eq!(texts().await, [""]);
+
+    // Nor that it was sent, nor hidden behind something of their own.
+    let sent = does(sam, "send", &none, json!({ "text": "Soup at noon" })).await;
+    assert_eq!(undo(lee, &[&sent["change"]]).await, 0);
+    let own = does(lee, "send", &none, json!({ "text": "Me too" })).await;
+    let both = [&own["change"], &deleted["change"], &sent["change"]];
+    undo(lee, &both).await;
+    assert_eq!(texts().await[..2], ["", "Soup at noon"]);
+
+    // Whoever said it can, and so can an Admin.
+    let soup = sent["reply"]["id"].clone();
+    let edited = does(sam, "edit", &soup, json!({ "text": "Soup at one" })).await;
+    assert_eq!(undo(sam, &[&edited["change"]]).await, 1);
+    assert_eq!(texts().await[1], "Soup at noon");
+    assert_eq!(undo(dana, &[&deleted["change"]]).await, 1);
+    assert_eq!(texts().await[0], "Never mind");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_stays_once_the_poll_is_over() {
+    let stage = Stage::new().await;
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    stage.share(&stage.dana, &at, "sam", "write").await;
+    let poll = json!({ "question": "Fish or soup?", "options": ["Fish", "Soup"] });
+    let poll = call(&at, "poll", Value::Null, poll);
+    let poll = stage.ok(&stage.dana, "call", poll).await["reply"]["id"].clone();
+    let vote = |picks: Value| call(&at, "vote", poll.clone(), json!({ "picks": picks }));
+    let first = stage.ok(&stage.sam, "call", vote(json!([0]))).await;
+    let second = stage.ok(&stage.sam, "call", vote(json!([1]))).await;
+    let close = call(&at, "close", poll.clone(), json!({}));
+    stage.ok(&stage.dana, "call", close).await;
+    for made in [second, first] {
+        let undo = json!({ "changes": [made["change"]] });
+        let undone = stage.ok(&stage.sam, "undo", undo).await;
+        assert_eq!(undone["changes"], json!([]));
+    }
+    let votes = stage.all(&stage.dana, &at, "vote").await.unwrap();
+    assert_eq!(votes[0]["fields"]["picks"], json!([1]));
+}
+
+async fn in_call(stage: &Stage, who: &nbk_core::Caller, at: &str, op: &str) {
+    let screen = who.user.to_string();
+    let input = json!({ "ref": at, "screen": screen });
+    stage.ok(who, op, input).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_call_leaves_one_line_and_counts_as_read() {
+    let stage = Stage::new().await;
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    stage.share(&stage.dana, &at, "sam", "read").await;
+    stage
+        .ok(&stage.dana, "call", send(&at, "Shall we talk?"))
+        .await;
+    for who in [&stage.dana, &stage.sam] {
+        in_call(&stage, who, &at, "join_call").await;
+    }
+    for who in [&stage.dana, &stage.sam] {
+        in_call(&stage, who, &at, "leave_call").await;
+    }
+    stage.tend().await;
+    stage.tend().await;
+    let all = stage.all(&stage.sam, &at, "message").await.unwrap();
+    assert_eq!(all.len(), 2, "{all:?}");
+    let line = &all[1]["fields"];
+    assert_eq!((&line["n"], &line["line"]), (&json!(2), &json!(2)));
+    assert_eq!(line["from"], json!(stage.dana.user));
+    let people = line["call"]["people"].as_array().unwrap().iter();
+    let people: Vec<_> = people.map(|one| one["user"].clone()).collect();
+    assert_eq!(people, [json!(stage.dana.user), json!(stage.sam.user)]);
+    assert_eq!(stage.unread(&stage.sam, &at).await, 1);
+
+    // Nobody can say so themselves, or change what it says.
+    let made_up = json!({ "from": stage.dana.user, "at": NOW, "n": 3, "line": 3, "text": "", "call": { "started": 0 } });
+    let put = json!([{ "put": { "kind": "message", "id": "madeupcall", "fields": made_up } }]);
+    let rev = stage.ok(&stage.dana, "get", json!({ "ref": at })).await["inside"].clone();
+    let merge = json!({ "ref": at, "base": rev, "changes": put });
+    let merged = stage.run(&stage.dana, "merge", merge).await;
+    let after = stage.all(&stage.sam, &at, "message").await.unwrap();
+    assert_eq!(after.len(), 2, "{merged:?}");
+    let id = all[1]["id"].clone();
+    let edit = call(&at, "edit", id, json!({ "text": "We never spoke" }));
+    assert!(stage.run(&stage.dana, "call", edit).await.is_err());
+
+    // Somebody who waited alone in a channel leaves nothing.
+    in_call(&stage, &stage.dana, &at, "join_call").await;
+    in_call(&stage, &stage.dana, &at, "leave_call").await;
+    stage.tend().await;
+    assert_eq!(
+        stage.all(&stage.dana, &at, "message").await.unwrap().len(),
+        2
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_missed_a_call_is_told() {
+    let stage = Stage::new().await;
+    let people = json!({ "people": [stage.sam.user, stage.lee.user] });
+    let at = stage
+        .make(&stage.dana, "/users/dana", "direct", people)
+        .await;
+    for name in ["sam", "lee"] {
+        stage.share(&stage.dana, &at, name, "write").await;
+    }
+    for who in [&stage.dana, &stage.sam] {
+        in_call(&stage, who, &at, "join_call").await;
+    }
+    for who in [&stage.dana, &stage.sam] {
+        in_call(&stage, who, &at, "leave_call").await;
+    }
+    stage.tend().await;
+    let told = async |who| {
+        let all = stage.ok(who, "notices", json!({})).await;
+        let all = all["items"].as_array().unwrap().clone();
+        all.into_iter()
+            .filter(|one| one["said"]["id"] == "missed")
+            .count()
+    };
+    assert_eq!(told(&stage.lee).await, 1);
+    assert_eq!(told(&stage.sam).await, 0);
+    assert_eq!(told(&stage.dana).await, 0);
 }

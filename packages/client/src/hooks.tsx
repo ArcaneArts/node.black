@@ -96,6 +96,39 @@ export function useDo(): <O extends OpId>(op: O, input: Input<O>, options?: DoOp
   return useCallback((op, input, options) => client.do(op, input, options), [client]);
 }
 
+export interface Choice<T> {
+  /** What was chosen, or what `read` makes of nothing. */
+  value: T;
+  /** Whether that is known. Only at the very first start on a device it takes a
+   * moment. */
+  known: boolean;
+  /** Chooses, on all of their devices. Null takes the choice back. Returns what
+   * undoes it. It waits if there is no connection. */
+  choose: (value: T | null) => () => void;
+}
+
+/** One thing somebody chose for themselves, such as how they like to open a
+ * format: `useChoice('open/json', (value) => (value === 'code' ? 'code' : 'form'))`.
+ * It goes with the account, and nobody else sees it. `read` gets `undefined`
+ * if nothing was chosen, and has to make sense of anything, because an older app
+ * or a script may have written it. */
+export function useChoice<T>(name: string, read: (value: unknown) => T): Choice<T> {
+  const client = useClient();
+  const { data, loading } = useAsk('get_choices', {});
+  const kept: unknown = data?.values[name];
+  // A new answer that says the same is no news for a screen.
+  const key = JSON.stringify(kept);
+  const reads = useRef(read);
+  reads.current = read;
+  const value = useMemo(() => reads.current(kept), [key]);
+  const choose = useCallback((next: T | null) => {
+    const before = client.state('get_choices', {}).data?.values[name] ?? null;
+    client.do('set_choices', { values: { [name]: next } });
+    return () => void client.do('set_choices', { values: { [name]: before } });
+  }, [client, name]);
+  return useMemo(() => ({ value, known: !loading, choose }), [value, loading, choose]);
+}
+
 export interface Going {
   online: boolean;
   /** When the server last said anything. */
@@ -121,18 +154,32 @@ export function useHere(ref: string | null, place: unknown = null): readonly Pre
   const client = useClient();
   const { data } = useAsk('here', ref === null ? null : { ref });
   const where = JSON.stringify(place);
+  const now = useRef(where);
+  const said = useRef('');
+  const again = useRef(() => {});
   useEffect(() => {
     if (ref === null) return;
     const stop = client.listen(ref);
-    const arrive = () => void client.wire.run('arrive', { ref, screen: SCREEN, place: JSON.parse(where) as unknown }).catch(() => {});
+    const arrive = () => {
+      said.current = now.current;
+      void client.wire.run('arrive', { ref, screen: SCREEN, place: JSON.parse(now.current) as unknown }).catch(() => {});
+    };
+    again.current = arrive;
     arrive();
     const timer = setInterval(() => document.visibilityState === 'visible' && arrive(), 45_000);
     return () => {
       clearInterval(timer);
       stop();
+      again.current = () => {};
       void client.wire.run('leave', { ref, screen: SCREEN }).catch(() => {});
     };
-  }, [client, ref, where]);
+  }, [client, ref]);
+  // Somewhere else on the same page. Nobody leaves for that: both would be on
+  // their way at once, and if leaving came in last, the others would not see them.
+  useEffect(() => {
+    now.current = where;
+    if (said.current !== where) again.current();
+  }, [where]);
   return useMemo(() => (data ?? []).filter((one) => one.screen !== SCREEN), [data]);
 }
 

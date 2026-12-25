@@ -13,9 +13,11 @@
 //! - `check` holds for every change: nobody speaks for somebody else.
 //! - `wait` is what happens later.
 //! - `bring` adds what people wrote in another service.
+//! - `calls` is what is left of a call.
 
 mod act;
 mod bring;
+mod calls;
 mod check;
 mod files;
 mod manifest;
@@ -157,11 +159,12 @@ impl Driver for Chat {
         }
     }
 
-    async fn run(&self, cx: &Cx, runner: &str, _memo: Value) -> Result<Outcome> {
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {
         match (runner, &cx.caller.user) {
             ("later", Some(_)) => wait::send_due(cx).await,
             ("remind", Some(_)) => wait::remind_due(cx).await,
             ("polls", None) => wait::close_due(cx).await,
+            (calls::RUNNER, None) => calls::over(cx, memo).await,
             ("later" | "remind" | "polls", _) => Ok(Outcome::default()),
             _ => Err(Error::unsupported(format!("runner {runner}"))),
         }

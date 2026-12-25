@@ -2,13 +2,15 @@
 // dialog. For something with columns, or with thousands in it, use `Browse`.
 
 import { ChevronDown } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import './list.css';
+import { useEntrance } from './travel.ts';
 import { type Acts, More, readyAll } from './acts.tsx';
-import { useHost, useLink } from './host.tsx';
+import { useLink, useWho } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
-import type { At, Live, Tint } from './types.ts';
+import { type OnPlace, useOrder } from './order.tsx';
+import type { At, Live, Tint, Who } from './types.ts';
 
 /** One line of a short list. */
 export interface Row extends Lead {
@@ -30,7 +32,7 @@ export interface Row extends Lead {
 
 /** A handful of things under each other, each with a name and at most one more
  * line. Rows can open, unfold, or have a menu. */
-export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, unfold, few = 10 }: {
+export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, few = 10, onPlace }: {
   /** What is in it, for someone who cannot see it. */
   label: string;
   rows: readonly R[];
@@ -42,12 +44,17 @@ export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, un
   unfold?: (row: R) => ReactNode;
   /** More than this, and the rest waits behind a button. */
   few?: number;
+  /** People put them in order. Each has a grip then, and all of them are shown. */
+  onPlace?: OnPlace<R> | undefined;
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
-  const shown = all || rows.length <= few + 2 ? rows : rows.slice(0, few);
+  const box = useRef<HTMLDivElement>(null);
+  useEntrance(box, given.length > 0);
+  const { rows, styleOf, grip, said } = useOrder(given, box, onPlace);
+  const shown = all || onPlace || rows.length <= few + 2 ? rows : rows.slice(0, few);
   return (
-    <div className="nb-list" role="list" aria-label={label}>
+    <div ref={box} className="nb-list" role="list" aria-label={label}>
       {shown.map((row) => (
         <RowView
           key={row.id}
@@ -56,22 +63,28 @@ export function List<R extends Row>({ label, rows, acts = [], onOpen, chosen, un
           chosen={chosen === row.id}
           onPress={unfold ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
           open={unfold ? open === row.id : undefined}
+          grip={grip(row)}
+          style={styleOf(row.id)}
         >
           {unfold && open === row.id ? unfold(row) : null}
         </RowView>
       ))}
       {shown.length < rows.length && <button type="button" className="nb-list-all" onClick={() => setAll(true)}><ChevronDown size={16} aria-hidden />Show all {rows.length.toLocaleString('en')}</button>}
+      {said}
     </div>
   );
 }
 
-function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: {
+function RowView<R extends Row>({ row, acts, chosen, onPress, open, grip, style, children }: {
   row: R;
   acts: Acts<R>;
   chosen: boolean;
   onPress?: (() => void) | undefined;
   /** Undefined for a row that does not unfold. */
   open: boolean | undefined;
+  /** What it is moved by, if it can be. */
+  grip: ReactNode;
+  style: CSSProperties | undefined;
   children: ReactNode;
 }) {
   const link = useLink();
@@ -92,13 +105,14 @@ function RowView<R extends Row>({ row, acts, chosen, onPress, open, children }: 
     </>
   );
   return (
-    <div role="listitem" className="nb-row" data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
+    <div role="listitem" className="nb-row" data-row={row.id} style={style} data-held={(style?.zIndex !== undefined) || undefined} data-open={open || undefined} data-menu={menu || undefined} data-chosen={chosen || undefined} data-gone={row.gone || undefined} data-dim={row.dim || undefined} data-presses={onPress || row.to ? '' : undefined} {...on}>
       <div className="nb-row-line">
-        {row.to ? <a className="nb-row-main" {...link(row.to, row.id)}>{inner}</a>
+        {row.to ? <a className="nb-row-main" {...link(row.to)}>{inner}</a>
           : onPress ? <button type="button" className="nb-row-main" aria-expanded={open} aria-current={chosen || undefined} onClick={() => !ended() && onPress()}>{inner}</button>
           : <div className="nb-row-main">{inner}</div>}
         {row.end !== undefined && <span className="nb-row-end">{row.end}</span>}
         {open !== undefined && <ChevronDown className="nb-row-turn" size={15} aria-hidden />}
+        {grip}
         {has && <More about={row.name} onPress={openRowMenu} />}
       </div>
       {children && <div className="nb-row-more">{children}</div>}
@@ -119,7 +133,8 @@ export function Facts({ facts }: { facts: readonly { name: string; value: ReactN
 /** One thing someone did. */
 export interface Did {
   id: string;
-  who: string;
+  /** The ID of a user, or a name for somebody without an account. */
+  who: Who;
   /** The AI or script that did it on their account, by its name. */
   through?: string | undefined;
   /** After their name: `changed the title`. */
@@ -127,6 +142,10 @@ export interface Did {
   at: number;
   /** Still going on, so it has no time. */
   now?: boolean | undefined;
+  /** Which thing it was, where the words do not say. */
+  about?: string | undefined;
+  /** Where that thing opens. */
+  to?: string | undefined;
 }
 
 /** What happened lately, newest first. */
@@ -139,7 +158,8 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
   /** For lines that lead somewhere, such as to an older version. */
   onPress?: (one: D) => void;
 }) {
-  const { person } = useHost();
+  const person = useWho();
+  const link = useLink();
   const [all, setAll] = useState(false);
   if (happened.length === 0) return null;
   return (
@@ -149,13 +169,13 @@ export function Feed<D extends Did>({ happened, title = 'Lately', most = 4, chos
         const inner = (
           <>
             <FaceAt who={one.who} px={20} here={one.now ?? false} />
-            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}</span>
+            <span>{person(one.who).name}{one.through && <small>, through {one.through},</small>} {one.did}{one.about && <small data-about>{one.about}</small>}</span>
             {!one.now && <Ago at={one.at} />}
           </>
         );
         return onPress && !one.now
           ? <button key={one.id} type="button" data-chosen={chosen === one.id || undefined} onClick={() => onPress(one)}>{inner}</button>
-          : <p key={one.id}>{inner}</p>;
+          : one.to ? <a key={one.id} {...link(one.to)}>{inner}</a> : <p key={one.id}>{inner}</p>;
       })}
       {happened.length > most && !all && <button type="button" className="nb-feed-all" onClick={() => setAll(true)}>Show all {happened.length.toLocaleString('en')}</button>}
     </section>

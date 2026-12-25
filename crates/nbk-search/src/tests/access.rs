@@ -112,7 +112,7 @@ impl Game {
         let new = format!("n{}", self.made);
         let parent = self.chance.pick(&self.folders).clone();
         let name = self.text(3);
-        match self.chance.below(14) {
+        match self.chance.below(15) {
             0..=2 => {
                 self.world.node(&new, Some(&parent), &name, "folder");
                 self.folders.push(new);
@@ -163,6 +163,19 @@ impl Game {
                 if self.chance.one_in(4) {
                     self.world.take(&node, "#heading/h", None);
                 }
+            }
+            // What a driver lists: some stay, some go and some are new.
+            13 => {
+                let node = self.any();
+                let mut paths = Vec::new();
+                for _ in 0..self.chance.below(5) {
+                    let name = self.text(1).replace(' ', "-");
+                    paths.push(format!("main/{}/{name}.md", self.chance.pick(&WORDS)));
+                }
+                paths.sort();
+                paths.dedup();
+                let all: Vec<&str> = paths.iter().map(String::as_str).collect();
+                self.world.list(&node, &all);
             }
             12 if !self.leaves.is_empty() => {
                 let node = self.chance.pick(&self.leaves).clone();
@@ -255,6 +268,10 @@ impl Game {
             text,
             under: self.chance.one_in(6).then(|| id(&self.any())),
             kind: self.chance.one_in(10).then(|| "file".into()),
+            kinds: self
+                .chance
+                .one_in(10)
+                .then(|| vec!["file".into(), "folder".into()]),
             by: self
                 .chance
                 .one_in(10)
@@ -405,6 +422,11 @@ fn while_the_index_is_behind_nothing_hidden_or_old_is_shown() {
 fn is_true(state: &super::world::State, user: &str, one: &crate::Found) {
     let node = &state.nodes[&one.r#ref.node];
     let part = one.r#ref.part.as_ref();
+    if let Some(nbk_core::Part::Path(path)) = part {
+        assert!(node.listed.contains(path), "{path} is gone");
+        assert!(path.ends_with(&one.title), "{path} is {:?}", one.title);
+        return;
+    }
     let (title, text) = match part.map(|part| crate::feed::rest(&one.r#ref.node, part)) {
         None => {
             let text = node.contents.as_ref().map(|piece| piece.text.clone());
@@ -468,6 +490,13 @@ impl crate::Source for Yes<'_> {
         thing: Option<&crate::Moved>,
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
+    }
+    fn names(
+        &self,
+        node: &nbk_core::NodeId,
+        stamp: &str,
+    ) -> nbk_core::Result<Option<crate::Names>> {
+        self.0.names(node, stamp)
     }
     fn still(
         &self,

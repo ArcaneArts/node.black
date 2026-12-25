@@ -9,6 +9,8 @@ export interface WritingHandle {
   clear: () => void;
   /** Puts this in at the cursor. */
   put: (text: string) => void;
+  /** Puts something else in the place of words that are there. */
+  swap: (words: string, by: string) => void;
 }
 
 export interface WritingProps {
@@ -18,6 +20,8 @@ export interface WritingProps {
   start: string;
   /** `breaks`: Enter makes a new line, and Command and Enter sends. */
   enter: 'sends' | 'breaks';
+  /** Writing begins above the text that is there, such as a signature. */
+  above?: boolean | undefined;
   suggest?: Readonly<Record<string, (typed: string) => readonly Offered[]>>;
   /** Markdown, after every change. */
   onText: (text: string) => void;

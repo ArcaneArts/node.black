@@ -21,10 +21,11 @@ export function useMedia(query: string): boolean {
 
 export type Width = 'phone' | 'tablet' | 'desktop';
 
-/** How the window is laid out right now. */
-export function useWidth(): Width {
+/** How the window is laid out right now. `more` is what a screen needs on top of
+ * the usual, such as for a bar with many buttons. */
+export function useWidth(more = 0): Width {
   const phone = useMedia(PHONE);
-  const roomy = useMedia(`(min-width: ${ROOMY + useContext(Taken)}px)`);
+  const roomy = useMedia(`(min-width: ${ROOMY + useContext(Taken) + more}px)`);
   return phone ? 'phone' : roomy ? 'desktop' : 'tablet';
 }
 

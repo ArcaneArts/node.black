@@ -1,10 +1,13 @@
 //! Starts `nbk demo` like somebody who wants to try it, and signs in with what
 //! it prints.
 
+mod automations;
 mod day;
 mod git;
+mod import;
 
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Child, Command, Output, Stdio};
@@ -12,8 +15,15 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 fn command(folder: &Path, more: &[&str]) -> Command {
+    let mut command = whole(folder, more);
+    command.arg("--tiny");
+    command
+}
+
+/// All of Tidewater. Only this one has mail.
+fn whole(folder: &Path, more: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
-    command.args(["demo", "--tiny", "--listen", "127.0.0.1:0", "--folder"]);
+    command.args(["demo", "--listen", "127.0.0.1:0", "--folder"]);
     command.arg(folder).args(more).stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     // A test is a place where running as root is nobody's mistake.
@@ -25,13 +35,17 @@ struct Demo {
     child: Child,
     said: Receiver<String>,
     address: String,
-    password: String,
+    codes: BTreeMap<String, String>,
     key: String,
 }
 
 impl Demo {
     fn start(folder: &Path, more: &[&str]) -> Self {
-        let mut child = command(folder, more).spawn().expect("nbk starts");
+        Self::of(command(folder, more))
+    }
+
+    fn of(mut command: Command) -> Self {
+        let mut child = command.spawn().expect("nbk starts");
         let out = BufReader::new(child.stdout.take().expect("piped"));
         let (to, said) = channel();
         std::thread::spawn(move || {
@@ -43,12 +57,17 @@ impl Demo {
             child,
             said,
             address: String::new(),
-            password: String::new(),
+            codes: BTreeMap::new(),
             key: String::new(),
         };
         demo.address = demo.hear("Tidewater is at ");
-        demo.password = demo.hear("Everybody signs in with the same password: ");
-        demo.hear("  dana ");
+        for person in nbk_demo::PEOPLE {
+            let start = format!("  {}/in/", demo.address);
+            let line = demo.hear(&start);
+            let code = line.split(' ').next().expect("a code").to_owned();
+            assert!(code.starts_with(person.handle), "{line}");
+            demo.codes.insert(person.handle.into(), code);
+        }
         demo.hear("The key of Claude");
         demo.key = demo.hear("  ");
         demo
@@ -106,8 +125,8 @@ impl Demo {
     }
 
     fn sign_in(&self, name: &str) -> String {
-        let with = json!({ "user": name, "password": self.password, "app": "A test" });
-        let got = self.ok("/auth/password", "", with);
+        let with = json!({ "code": self.codes[name], "app": "A test" });
+        let got = self.ok("/auth/code", "", with);
         got["key"].as_str().expect("a key").to_owned()
     }
 }

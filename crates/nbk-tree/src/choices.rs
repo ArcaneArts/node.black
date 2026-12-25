@@ -1,0 +1,140 @@
+//! What somebody chose for themselves, such as their colors. It goes with the
+//! account and not with a device, and only they ever see it.
+//!
+//! Every name is kept by itself, with the moment it was chosen. So two devices
+//! that were both away can each bring what they have, and for the same name the
+//! later choice stays.
+
+use crate::faces::speaks_for_them;
+use crate::live::Bell;
+use crate::people::Me;
+use crate::{Inner, hold};
+use nbk_core::*;
+use nbk_driver::{Fields, Value};
+use nbk_store::Keep;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// How storage calls them.
+const CHOICE: &str = "choice";
+/// The most choices somebody can have.
+const MOST: usize = 500;
+/// The longest name, in bytes.
+const LONGEST_NAME: usize = 100;
+/// The largest value, in bytes of JSON.
+const LARGEST: usize = 4096;
+/// How long it is remembered that a choice was taken back. A device that was away
+/// for longer than this brings it back.
+const REMEMBERED: Time = 90 * 24 * 60 * 60 * 1000;
+
+/// One of them, the way storage keeps it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct Chosen {
+    /// Null if it was taken back.
+    value: Value,
+    at: Time,
+}
+
+fn check(name: &str, value: &Value) -> Result<()> {
+    let fits = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_./".contains(c);
+    if name.is_empty() || name.len() > LONGEST_NAME || !name.chars().all(fits) {
+        let why = "need names of lowercase letters, digits and -_./, of at most 100";
+        return Err(Error::bad_input("values", why));
+    }
+    if value.to_string().len() > LARGEST {
+        let why = format!("have more than {LARGEST} bytes for {name}");
+        return Err(Error::bad_input("values", why));
+    }
+    Ok(())
+}
+
+impl Inner {
+    pub fn get_choices(&self, me: &Me) -> Result<Choices> {
+        // They can name things outside of the folders that a small AI was given.
+        if me.is_small() {
+            let needs = Level::Read;
+            return Err(Error::NoAccess { needs });
+        }
+        Ok(said(self.chosen(me.id())?))
+    }
+
+    pub fn set_choices(&self, me: &Me, ask: op::SetChoices) -> Result<Choices> {
+        speaks_for_them(me)?;
+        for (name, value) in &ask.values {
+            check(name, value)?;
+        }
+        let one_at_a_time = hold(&self.choosing);
+        let mut all = self.chosen(me.id())?;
+        let mut keep = Vec::new();
+        for (name, value) in ask.values {
+            let before = all.get(&name);
+            let at = match ask.ago {
+                // Right now is always the latest, whatever the clock said before.
+                None => before.map_or(me.now, |before| before.at.max(me.now)),
+                Some(ago) => me.now.saturating_sub_unsigned(ago).max(0),
+            };
+            if before.is_some_and(|before| at < before.at) {
+                continue;
+            }
+            let chosen = Chosen { value, at };
+            keep.push(self.as_kept(me, &name, Some(&chosen))?);
+            all.insert(name, chosen);
+        }
+        if keep.is_empty() {
+            return Ok(said(all));
+        }
+        if all.values().filter(|one| !one.value.is_null()).count() > MOST {
+            return Err(Error::bad_input("values", "are too many"));
+        }
+        for name in forgotten(&all, me.now) {
+            keep.push(self.as_kept(me, &name, None)?);
+            all.remove(&name);
+        }
+        self.storage.keep(keep).map_err(|e| self.wrong(e))?;
+        drop(one_at_a_time);
+        self.live.ring(Bell::Chose(me.id().clone()));
+        Ok(said(all))
+    }
+
+    fn chosen(&self, user: &NodeId) -> Result<BTreeMap<String, Chosen>> {
+        let kept = self.storage.kept_by(CHOICE, Some(user.as_str()));
+        let kept = kept.map_err(|e| self.wrong(e))?.into_iter();
+        let read = kept.filter_map(|kept| {
+            let (_, name) = kept.key.split_once('/')?;
+            Some((name.to_owned(), serde_json::from_value(kept.value).ok()?))
+        });
+        Ok(read.collect())
+    }
+
+    fn as_kept(&self, me: &Me, name: &str, chosen: Option<&Chosen>) -> Result<Keep> {
+        let wrong = |e| Error::broken(format!("a choice cannot be written: {e}"));
+        Ok(Keep {
+            kind: CHOICE.into(),
+            key: format!("{}/{name}", me.id()),
+            owner: Some(me.id().to_string()),
+            value: chosen
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(wrong)?,
+        })
+    }
+}
+
+/// What they see of it.
+fn said(all: BTreeMap<String, Chosen>) -> Choices {
+    let all = all.into_iter().filter(|(_, one)| !one.value.is_null());
+    let values: Fields = all.map(|(name, one)| (name, one.value)).collect();
+    Choices { values }
+}
+
+/// Those that were taken back so long ago that nobody has to know any more, and
+/// the oldest if there are very many.
+fn forgotten(all: &BTreeMap<String, Chosen>, now: Time) -> Vec<String> {
+    let gone = all.iter().filter(|(_, one)| one.value.is_null());
+    let mut gone: Vec<_> = gone.map(|(name, one)| (one.at, name)).collect();
+    gone.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+    let too_many = |i: usize, at: Time| i >= MOST || now - at > REMEMBERED;
+    let gone = gone.into_iter().enumerate();
+    let gone = gone.filter(|(i, (at, _))| too_many(*i, *at));
+    gone.map(|(_, (_, name))| name.clone()).collect()
+}

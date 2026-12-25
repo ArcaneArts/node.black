@@ -91,9 +91,47 @@ export const MAIL: Check[] = [
       await page.getByRole('button', { name: 'Reply', exact: true }).last().click();
       const field = paper(page).getByRole('textbox', { name: 'Subject' });
       await paper(page).getByRole('heading', { name: `Re: ${FRIDAY}` }).waitFor();
+      const body = paper(page).getByRole('textbox', { name: 'Message' });
+      await until(page, 'reply did not focus the message', () => body.evaluate((el) => document.activeElement === el));
+      await paper(page).getByRole('button', { name: 'Show original message' }).click();
+      await paper(page).getByRole('button', { name: 'Hide original message' }).click();
       same(await field.count(), 0, 'fields for the subject');
       await paper(page).getByRole('button', { name: 'Subject' }).click();
       same([await field.inputValue(), await field.evaluate((el) => el === document.activeElement)], [`Re: ${FRIDAY}`, true], 'the field');
+    },
+  },
+  ...[desktop, phone].map((on): Check => ({
+    name: `mail: ?new begins a letter, once, on a ${on === phone ? 'phone' : 'desktop'}`, at: '/apps/mail?new', on,
+    async run(page) {
+      await paper(page).waitFor();
+      must(!page.url().includes('new'), `it stays in the address: ${page.url()}`);
+      // With the signature, which is asked for at the same time.
+      const text = paper(page).getByRole('textbox', { name: 'Message' });
+      await until(page, 'there is no signature in it', async () => (await text.innerText()).includes('sam@sams.example'));
+      must(await text.evaluate((el) => el === document.activeElement), 'the message did not get focus');
+      await page.keyboard.type('Hi!');
+      must((await text.innerText()).startsWith('Hi!'), 'typing did not start before the signature');
+      await paper(page).getByRole('button', { name: 'Close' }).click();
+      await paper(page).waitFor({ state: 'detached' });
+      await page.reload();
+      await row(page, FRIDAY).waitFor();
+      must(await paper(page).count() === 0, 'it began another one after loading the page again');
+    },
+  })),
+  {
+    name: 'mail: a new letter comes from your own address, unless you choose another', at: '/apps/mail', on: desktop,
+    async run(page) {
+      const drafts = async (inbox: string) => ((await run(page, 'query', { ref: `node:${inbox}`, query: { kind: 'draft', limit: 100 } })) as { items: Rec[] }).items.filter((one) => one.fields.subject === 'Ropes');
+      await row(page, FRIDAY).getByText(/^support: /).waitFor();
+      await page.getByRole('button', { name: 'Write' }).first().click();
+      const from = paper(page).getByRole('button', { name: /^From/ });
+      await from.getByText('sam@sams.example').waitFor();
+      await paper(page).getByRole('textbox', { name: 'Subject' }).fill('Ropes');
+      await until(page, 'it is not kept in the own inbox', async () => (await drafts('sams-mail')).length === 1);
+      await from.click();
+      await page.getByRole('option').getByText('support@tidewater.example').click();
+      await until(page, 'it did not move to the other inbox', async () => (await drafts('support')).length === 1 && (await drafts('sams-mail')).length === 0);
+      same(await paper(page).getByRole('textbox', { name: 'Subject' }).inputValue(), 'Ropes', 'subject');
     },
   },
   {
@@ -146,6 +184,40 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: a conversation is given to somebody who can open it, and back to nobody', at: '/apps/mail', on: desktop,
+    async run(page) {
+      const ask = async () => {
+        await row(page, 'Crane on Friday').click({ button: 'right' });
+        await page.getByRole('menuitem', { name: /^Assign/ }).click();
+        return page.getByRole('dialog', { name: 'Who answers this?' });
+      };
+      const who = async () => (await kept(page, 'thread')).find((one) => one.id === 't3')?.fields.assigned ?? null;
+      // The list is there at once, and says who could not answer.
+      const first = await ask();
+      await first.getByText('Cannot open this inbox').first().waitFor();
+      must(await first.getByRole('button', { name: 'Nobody' }).count() === 0, 'it is nobody\'s already');
+      await first.getByRole('option').getByText('Lee', { exact: true }).click();
+      await row(page, 'Crane on Friday').getByText('for Lee').waitFor();
+      same(await who(), 'lee', 'who answers');
+      await (await ask()).getByRole('button', { name: 'Nobody' }).click();
+      await until(page, 'it still belongs to somebody', async () => (await who()) === null);
+    },
+  },
+  {
+    name: 'mail: colleagues talk below a conversation, and nothing of it is sent', at: '/apps/mail/inbox/support/t1', on: desktop,
+    async run(page) {
+      const sent = (await kept(page, 'outgoing')).length;
+      await page.locator('.nb-compose [contenteditable=true]').click();
+      await page.keyboard.type('Are ten people too many?');
+      await page.keyboard.press('Enter');
+      const talk = page.locator('.nb-talk', { hasText: 'Are ten people too many?' });
+      await talk.waitFor();
+      // This conversation has several messages, and it is about one of them.
+      same(await talk.count(), 1, 'times it is there');
+      same((await kept(page, 'outgoing')).length, sent, 'mail on its way');
+    },
+  },
+  {
     name: 'mail: what came with a message opens', at: '/apps/mail/inbox/support/t8', on: desktop,
     async run(page) {
       await title(page, 'Winter storage, the list');
@@ -167,11 +239,12 @@ export const MAIL: Check[] = [
     async run(page) {
       const inboxes = async () => ((await run(page, 'find', { kind: 'inbox' })) as { items: { name: string }[] }).items.map((one) => one.name);
       const before = await inboxes();
-      const ask = page.getByRole('dialog', { name: 'Connect an inbox' });
+      const ask = page.getByRole('dialog', { name: 'New inbox' });
       const field = (name: string) => ask.getByLabel(name, { exact: true });
-      const connect = () => ask.getByRole('button', { name: 'Connect', exact: true }).click();
+      const connect = () => ask.getByRole('button', { name: 'Make the inbox' }).click();
       const begin = async () => {
-        await page.getByRole('button', { name: 'Connect another inbox' }).click();
+        await page.getByRole('button', { name: 'Make another inbox' }).click();
+        await ask.getByText('One I have elsewhere').click();
         await field('Address').fill('sam@nowhere.example');
         await field('Password').fill('wrong');
         await connect();
@@ -192,6 +265,42 @@ export const MAIL: Check[] = [
       await ask.waitFor({ state: 'detached' });
       same((await inboxes()).filter((one) => !before.includes(one)), ['sam@nowhere.example'], 'the new inbox, once');
       await page.getByRole('heading', { name: 'sam@nowhere.example' }).waitFor();
+    },
+  },
+  {
+    name: 'mail: a new inbox gets an address on a domain here, and asks for nothing else', at: '/apps/mail/settings', on: phone,
+    async run(page) {
+      const inboxes = async () => ((await run(page, 'find', { kind: 'inbox' })) as { items: { name: string; ref: string }[] }).items;
+      const before = (await inboxes()).length;
+      const ask = page.getByRole('dialog', { name: 'New inbox' });
+      const make = () => ask.getByRole('button', { name: 'Make the inbox' }).click();
+      await page.getByRole('button', { name: 'Make another inbox' }).click();
+      // The first choice, so nobody has to choose it. No password, no servers.
+      await ask.getByLabel('Address', { exact: true }).fill('support');
+      same(await ask.getByLabel('Password').count(), 0, 'fields for a password');
+      await make();
+      await ask.getByText('taken: support@tidewater.example').waitFor();
+      await ask.getByLabel('Address', { exact: true }).fill('Harbor.Crew@tidewater.example');
+      await make();
+      await ask.waitFor({ state: 'detached' });
+      await page.getByText('harbor.crew@tidewater.example is here', { exact: false }).first().waitFor();
+      const after = await inboxes();
+      const made = after.find((one) => one.name === 'harbor.crew@tidewater.example');
+      same(after.length, before + 1, 'inboxes, one more');
+      const { items } = (await run(page, 'query', { ref: 'node:domain', query: { kind: 'address', limit: 50 } })) as { items: { fields: Record<string, unknown> }[] };
+      same(items.find((one) => one.fields.address === 'harbor.crew@tidewater.example')?.fields.to, made?.ref, 'where the address leads');
+    },
+  },
+  {
+    name: 'mail: an inbox of our own says why a letter is spam, and who still has to get one', at: '/apps/mail/spam/own-mail/v2?own', on: desktop,
+    async run(page) {
+      await page.getByText('It is not from harbor-bank.example, whatever it says. That is why it is among the spam.').waitFor();
+      await page.goto(page.url().replace('/spam/own-mail/v2', '/inbox/own-mail/v1'));
+      await page.getByText('It reached the others. pat@olsen.example does not have it yet', { exact: false }).first().waitFor();
+      await page.goto(page.url().replace(/\/inbox\/.*$/, '/settings?own&open=node:own-mail'));
+      await page.getByText('are on a domain that is kept here', { exact: false }).waitFor();
+      await page.getByRole('list', { name: 'Sender addresses' }).getByText('boats@tidewater.example').first().click({ button: 'right' });
+      must(await page.getByRole('menuitem', { name: 'Remove' }).getAttribute('aria-disabled') === 'true', 'an address of a domain can be removed here');
     },
   },
   {
@@ -248,6 +357,17 @@ export const MAIL: Check[] = [
       await row(page, 'Two bookings, one boat').waitFor();
       await page.getByRole('button', { name: 'Any is' }).click();
       await row(page, 'Thank you!').waitFor();
+      // The same words and choices as in the search over everything.
+      await find.fill('');
+      await find.pressSequentially('from:mika ');
+      await page.getByRole('button', { name: 'From mika' }).waitFor();
+      same(await find.inputValue(), '', 'field');
+      await row(page, 'Two bookings, one boat').waitFor();
+      await gone(page, FRIDAY);
+      await find.fill('"second booking"');
+      await gone(page, 'Thank you!');
+      await row(page, 'Two bookings, one boat').waitFor();
+      await page.getByRole('button', { name: 'Any from' }).click();
       await find.fill('nothing has this');
       await page.getByText('Nothing found').waitFor();
       await find.fill('');

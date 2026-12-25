@@ -42,7 +42,7 @@ mod room;
 mod say;
 
 pub use change::{Change, Wrong, length};
-pub use live::{File, Files, Live, Pace, Reply, Save, Seat, Trouble};
+pub use live::{File, Files, Live, Nonsense, Pace, Reply, Save, Seat, Trouble};
 pub use say::{Ask, Guest, Join, Tell, Update, Who, Why};
 
 #[cfg(test)]

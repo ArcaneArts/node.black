@@ -289,6 +289,53 @@ fn every_reader_survives_damaged_files() {
             });
         });
         all.spawn(|| {
+            let words: [&[u8]; 5] = [
+                b"\xff\xd8\xff",
+                b"\xff\xff\xff\xff",
+                b"\0\0\0\0",
+                b"ispe",
+                b"iloc",
+            ];
+            let flat = include_bytes!("../../tests/two.heic").to_vec();
+            let turned = include_bytes!("../../tests/turned.heic").to_vec();
+            let good = [
+                flat,
+                turned,
+                super::photo::raw(6),
+                super::photo::photoshop(),
+            ];
+            let good: Vec<&[u8]> = good.iter().map(Vec::as_slice).collect();
+            mutate("preview", &good, &words, |file| {
+                let _ = crate::photo::read(std::io::Cursor::new(file));
+                let _ = crate::photo::preview(std::io::Cursor::new(file), 64);
+            });
+        });
+        all.spawn(|| {
+            let text = b"2026-12-25 INFO tide 1\n2026-12-25 INFO tide 22\n".repeat(40);
+            let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            std::io::Write::write_all(&mut packed, &text).unwrap();
+            let packed = packed.finish().unwrap();
+            let words: [&[u8]; 3] = [b"\x1f\x8b\x08", b"\0\0\xff\xff", b"\xff\xff\xff\xff"];
+            let search = crate::lines::Search {
+                words: "tide 22".into(),
+                exact: false,
+                from: 3,
+                to: 900,
+                most: 5,
+                text: 9,
+            };
+            mutate("packed", &[&packed], &words, |file| {
+                use crate::packed::{Place, find, read, walk};
+                let _ = find(file, &Place::gzip(), true, &search);
+                if let Ok(walked) = walk(file, &Place::gzip(), true, 100, u64::MAX) {
+                    for place in walked.places {
+                        let rest = &file[place.packed as usize..];
+                        let _ = read(rest, &place, place.at, 1 << 20);
+                    }
+                }
+            });
+        });
+        all.spawn(|| {
             let (zip, tar) = (
                 super::archive::zip(&[("a/b.txt", b"hello"), ("c", b"")]),
                 super::archive::tar(),
@@ -302,6 +349,9 @@ fn every_reader_survives_damaged_files() {
                 b"77777777777",
             ];
             mutate("archive", &[&zip, &tar], &words, |file| {
+                if let Ok(end) = crate::archive::zip_end(file, file.len() as u64) {
+                    let _ = crate::archive::zip_list(file, &end);
+                }
                 if let Ok(found) = crate::archive::list(std::io::Cursor::new(file)) {
                     for entry in found.entries.iter().take(5) {
                         let _ =

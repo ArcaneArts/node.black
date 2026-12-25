@@ -9,7 +9,6 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-argon2 = { version = "0.6.0", features = ["password-hash"] }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "http2", "tokio", "ws"] }
 base64 = "0.23.1"
 brotli = "9"
@@ -17,6 +16,7 @@ bytes = "1"
 flate2 = "1"
 futures-util = { version = "0.3", default-features = false }
 getrandom.workspace = true
+hmac = "0.13.0"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
@@ -24,19 +24,24 @@ jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-link.workspace = true
 nbk-live.workspace = true
 percent-encoding = "2"
+qrcodegen = "1.8.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["http2", "rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
-russh = { version = "0.66.2", default-features = false, features = ["cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "ring"] }
+# 0.66.2 and 0.67.1 are younger than two weeks. What 0.67.1 closes for a server is
+# closed in `ssh.rs` as well.
+russh = { version = "=0.66.1", default-features = false, features = ["aws-lc-rs", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa"] }
 serde.workspace = true
 serde_json.workspace = true
+sha1 = "0.11.0"
 sha2.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "net", "rt-multi-thread", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tower-http = { version = "0.6", features = ["compression-br", "compression-gzip"] }
-unicode-normalization.workspace = true
+turn-server-proto = { version = "0.8.0", default-features = false, features = ["std"] }
 url = "2"
 uuid = "1"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui"] }
@@ -48,6 +53,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 p256 = "0.14.0"
 tokio = { workspace = true, features = ["macros", "signal"] }
 tokio-tungstenite = "0.29.0"
+turn-client-proto = { version = "0.8.0", default-features = false, features = ["std"] }
 
 [lints]
 workspace = true

@@ -21,9 +21,12 @@ mod actions;
 mod door;
 mod kind;
 mod look;
+mod mirroring;
 mod pulls;
+mod releases;
 mod reviewing;
 mod tips;
+mod unfinished;
 
 use crate::git::{self, Git, Id, Person, Repo, RepoPath};
 use nbk_driver::*;
@@ -110,7 +113,8 @@ fn below(repo: &Repo, at: &str) -> git::Result<(String, Id, RepoPath)> {
             _ => repo.branch(name)?,
         };
         if let Some(id) = id {
-            let path = rest.parse().map_err(|_| nothing())?;
+            let path = rest.trim_start_matches('/').parse();
+            let path = path.map_err(|_| nothing())?;
             return Ok((name.to_owned(), id, path));
         }
     }
@@ -181,6 +185,16 @@ impl Driver for Repositories {
         look::read(repo, at).await
     }
 
+    async fn past(
+        &self,
+        cx: &Cx,
+        at: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Past>> {
+        look::past(open(cx).await?, at.into(), after.map(Into::into), limit).await
+    }
+
     fn answers(&self, ask: &Ask) -> Option<Level> {
         door::answers(ask)
     }
@@ -190,14 +204,19 @@ impl Driver for Repositories {
     }
 
     async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> Result<Outcome> {
-        if runner != kind::TIDY {
-            return Err(Error::unsupported(format!("runner {runner}")));
+        match runner {
+            kind::TIDY => actions::tidy(cx, memo).await,
+            kind::MIRROR => mirroring::run(cx).await,
+            _ => Err(Error::unsupported(format!("runner {runner}"))),
         }
-        actions::tidy(cx, memo).await
     }
 
     async fn scrape(&self, cx: &Cx, item: &Item) -> Result<Vec<Piece>> {
         look::scrape(cx, item).await
+    }
+
+    async fn names(&self, cx: &Cx) -> Result<Vec<String>> {
+        look::names(cx).await
     }
 
     async fn stats(&self, cx: &Cx) -> Result<Vec<Stat>> {
@@ -230,7 +249,10 @@ impl Driver for Repositories {
         let repo = open(cx).await?;
         let git = wait(move || Ok(repo.git().version())).await?;
         Ok(match git {
-            Ok(_) => Health::Fine,
+            Ok(_) => match mirroring::trouble(cx).await? {
+                None => Health::Fine,
+                Some(why) => Health::Stuck { why, fix: None },
+            },
             Err(e) => Health::Stuck {
                 why: e.to_string(),
                 fix: None,

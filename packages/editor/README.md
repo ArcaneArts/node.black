@@ -1,6 +1,6 @@
 # The text editor
 
-One editor for Markdown pages, code and plain text. Screens put it inside a `Canvas`.
+One editor for Markdown pages, rich text, code and plain text. Screens put it inside a `Canvas`.
 
 ```tsx
 import { EditorBar, TextEditor, type Editor } from '@node-black/editor';
@@ -25,6 +25,7 @@ const [editor, setEditor] = useState<Editor | null>(null);
 | `kind` | For |
 | --- | --- |
 | `page` | Markdown, shown as the finished page |
+| `rich` | Rich text, `.rtf` |
 | `code` | Any other text with a language. Needs the file's `name`. |
 | `plain` | Text without line numbers that wraps |
 
@@ -46,6 +47,20 @@ const { Writing, Said } = writing({ find, open, picture, Card });
 - What is sent is Markdown. A new line is one new line. A mention is `[@Dana](node:dana)`. `mentionsIn(text)` and `linksIn(text)` find who and what a message points at.
 - `Said` shows text without an editor. It runs no HTML, and loads no picture unless `picture` says where from, because loading one tells its server who is reading.
 - It is on nearly every screen, so it is 39 KB packed. The other 146 KB arrive when there is a place to write in. Until then a plain field takes the text, and what was typed, the cursor and the focus move over.
+
+## Rich text
+
+`show={{ kind: 'rich', open }}` is for `.rtf`. The page holds what somebody sees, and beside it the editor keeps the file. `file` has one letter for each byte.
+
+| File in `src/rich` | Holds |
+| --- | --- |
+| `read.ts` | What somebody sees, and where each letter is in the file |
+| `edit.ts` | A change to the page, as the smallest change to the file |
+| `rich.ts` | The page, its keys, and undo |
+
+After every change the file is read again and has to say what the page says. If it does not, the change is not let in. Undo puts the file back as it was, not only its words.
+
+The tests make 4,000 edits at random and look after each one whether every other letter still looks the same. `tools/rich-files.ts` does that with real files from any folder, and asks the Mac's own reader whether it sees the same.
 
 ## Several people at once
 
@@ -86,7 +101,7 @@ It works in pages, code and plain text. In a table, the whole cell is marked.
 
 ## Out of the editor
 
-`toPaper(text, { title, picture, link })` gives a page as one HTML file, with its pictures in it and nothing that runs. `printPaper(paper, title)` opens the print window of the browser with it, which can also save a PDF.
+`toPaper(text, { title, picture, embed, link })` gives a page as one HTML file, with its pictures in it and nothing that runs. `embed(address, words)` gives HTML for a node that is shown in the page, such as the rows of a table. It is cleaned here: scripts, styles that load something and pictures from elsewhere are taken out. Without it the node is a link with its name. `printPaper(paper, title)` opens the print window of the browser with it, which can also save a PDF.
 
 ## What a page asks of the program around it
 
@@ -96,11 +111,16 @@ The editor knows nothing about nodes or servers. Each of these is optional, and 
 | --- | --- |
 | `find(query, want)` | Things to link to, after `[[` or `@`. One with `make` does not exist yet, and is made when somebody picks it. |
 | `open(to)` | Somebody followed a link |
+| `ours(address)` | What a pasted or dropped address leads to, if it is one of this program. It becomes a link with a name. |
 | `picture(address)` | Where to load a picture from, or null to show its words |
 | `add(file)` | Keeps a pasted or dropped file and returns its address |
 | `Card` | Draws a node inside the page |
 
 Links to nodes are ordinary Markdown, so other programs can read them: `[Launch brief](node:k29x)` is a link, `[@Dana](node:dana)` a mention and `![Harbor calendar](node:c4l)` a card. `[[Name]]` from other programs is shown as a link and opens by name.
+
+`![[` offers things to show in the page, and so does "Show something here" after `/`. A link that stands alone has "Show it here" when the cursor is in it.
+
+What somebody presses inside a card stays in the card. To choose the whole card, as Backspace needs it, they press its edge, or anything in it with `data-embed-name`. The editor remembers how high each card was and holds that room for up to three seconds, so the page does not jump when it comes back into sight.
 
 ## Why CodeMirror
 

@@ -3,9 +3,10 @@
 
 import type { Entry, Input } from '@node-black/client';
 import { refToRecord, useAskAll, useClient, useList } from '@node-black/client';
-import { useKinds } from '@node-black/app';
+import { shapeOf } from '@node-black/app';
 import { type Tint, TINTS } from '@node-black/ui';
 import { useMemo } from 'react';
+import { useAway } from './away.ts';
 import { addMonths, DAY, type DayNumber, monthOf, toDate, type ZoneClock } from './days.ts';
 import { colored, named, place, type Placed, row, type Seen } from './events.ts';
 
@@ -35,10 +36,11 @@ export const lookInput = (ref: string, month: DayNumber, zone: string): Input<'c
 /** Every calendar, and everything in it between two days. Months that were seen
  * once are there at once the next time, also without a connection. */
 export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { events: readonly Placed[]; calendars: readonly Listed[]; loading: boolean; old: boolean; error: Error | undefined } {
-  const { kind } = useKinds();
   const { me } = useClient();
   const { items, loading: finding, old, error } = useList('find', { shape: 'events' });
-  const nodes = useMemo(() => named(items, me), [items, me]);
+  // Most lists of tasks are both, and some are only this.
+  const { items: tasks } = useList('find', { shape: 'tasks' });
+  const nodes = useMemo(() => named([...items, ...tasks.filter((one) => !items.some((each) => each.ref === one.ref))], me), [items, tasks, me]);
   const months = useMemo(() => {
     const all: DayNumber[] = [];
     for (let month = monthOf(from); month <= to; month = addMonths(month, 1)) all.push(month);
@@ -49,29 +51,37 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { ev
 
   const asked = useMemo(() => ours.flatMap((node) => months.map((month) => lookInput(node.ref, month, zone.name))), [ours, months, zone]);
   const answers = useAskAll('call', asked);
-  const queries = useMemo(() => others.flatMap((node) => {
-    const gives = kind(node.kind)?.provides.filter((one) => one.shape === 'events' || one.shape === 'tasks') ?? [];
-    return gives.map((one) => {
-      const field = one.fields.start ?? one.fields.due ?? '';
-      const holds = kind(node.kind)?.records.find((r) => r.id === one.record)?.fields.find((f) => f.id === field)?.holds;
+  // People make the columns of a table, so each one is asked which of them is the
+  // date.
+  const said = useAskAll('describe', useMemo(() => others.map(({ ref }) => ({ ref })), [others]));
+  const queries = useMemo(() => others.flatMap((node, i) => {
+    const shapes = ['events', 'tasks'].flatMap((name) => shapeOf(said[i]?.data?.kind, name) ?? []);
+    const [first, second] = shapes;
+    // A row that is both is there once, and knows whether it is done.
+    const gives = first && second?.record === first.record ? [{ ...first, fields: { ...first.fields, ...second.fields } }] : shapes;
+    return gives.flatMap((one) => {
+      const [field, holds] = one.fields.start ? [one.fields.start, first?.holds('start')] : [one.fields.due, one.holds('due')];
+      // A list of tasks does not have to have dates.
+      if (!field) return [];
       const edge = (day: DayNumber) => (holds === 'date' ? toDate(day) : zone.toMoment(day * DAY));
       const only = [{ field, is: 'at_least' as const, value: edge(from) }, { field, is: 'below' as const, value: edge(to + 1) }];
       return { node, one, input: { ref: node.ref, query: { kind: one.record, only, limit: 500 } } };
     });
-  }), [others, kind, from, to, zone]);
+  }), [others, said, from, to, zone]);
   const rows = useAskAll('query', useMemo(() => queries.map((one) => one.input), [queries]));
 
+  const away = useAway();
   const calendars = useMemo(() => {
     const colors = colored(nodes, TINTS);
     return nodes.map((node): Listed => {
       const at = ours.findIndex((one) => one.ref === node.ref);
       const reply = at === -1 ? undefined : answers[at * months.length]?.data?.reply as LookReply | undefined;
       return {
-        node, tint: reply?.color ?? colors.get(node.ref) ?? 'blue', hidden: reply?.hidden ?? false,
+        node, tint: reply?.color ?? colors.get(node.ref) ?? 'blue', hidden: at === -1 ? away.has(node.ref) : reply?.hidden ?? false,
         writes: at !== -1 && node.level !== 'read' && !reply?.follows, other: at === -1,
       };
     });
-  }, [nodes, ours, answers, months.length]);
+  }, [nodes, ours, answers, months.length, away]);
 
   const events = useMemo(() => {
     const all = new Map<string, Placed>();

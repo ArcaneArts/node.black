@@ -2,7 +2,7 @@
 
 Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [ELSEWHERE.md](ELSEWHERE.md) for folders on another server, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -100,6 +100,12 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 **What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
 
+**What everybody sees of everybody:** the name, a picture, a status and whether they want quiet right now. A status is a few words and an emoji, and can end by itself. Earlier ones are not kept. Of an avatar everybody sees who can connect AIs to it, because it sees what is shared with it.
+
+**Quiet hours** are days and times by the clock where somebody lives, or simply "until eight". A notice still arrives and is listed, and says that it should make no sound. Others see that you are quiet now, and never the hours.
+
+**What somebody chose for themselves**, such as their colors or how they like to open a format, is a set of small values by name. It goes with the account, so every device has it, and nobody else sees it: it is in no history, no list of changes and no log. An AI or a script with everything the account has can read and change it, like the person. One that was given some folders cannot, because a choice can name things outside of them. Each name is a choice of its own. A device that had no connection says how long ago each was made, so for the same name the later one stays, whoever arrives first. `get_choices` and `set_choices` are the operations, and `useChoice` is the hook for a screen. Quiet hours, the time zone and the name are not among them: the server itself goes by those, or others see them.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -165,6 +171,7 @@ The first drivers are Rust modules inside the program. Later ones can run outsid
 So "what did Claude open today", "what is using the space" and "is anything broken" are each one screen, and they already cover kinds of node that do not exist yet.
 
 - Repeated opens of the same thing by the same user within a few minutes are one line in the access log.
+- Whoever reads many things in a node at once, such as a week of a calendar or a whole conversation, opened that node. So an AI or a key that copies all of it leaves a line as well. What is only your own is in no log.
 - A folder's Admins can read its logs. Everyone can read their own.
 - Storage use counts a file's full size, even when the disk keeps identical files only once. Old versions and trash count too, and are shown as their own line.
 
@@ -190,12 +197,14 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | --- | --- |
 | `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
-| `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
+| `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `call_all`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, `call` uses an action, and `call_all` several in one step: all or none. |
+| `read_export`, `imports`, `run_import`, `stop_import` | Bring in what another service gave somebody. [IMPORT.md](IMPORT.md) says what comes over. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
-| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
-| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
+| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told. `kinds` asks for the notices about some kinds of node, and marks only those as seen |
+| `get_choices`, `set_choices` | What somebody chose for themselves, on all of their devices |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 
@@ -206,7 +215,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - Writes accept a request ID, so a retry cannot create two of something.
 - Slow actions return a task you can watch and cancel. *Not built yet.*
 - There is one error list across all doors.
-- The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
+- The same node can be read in several forms, with `as` in `read`. `md` gives Markdown, if [its driver has that](DRIVERS.md#what-some-kinds-need). `Accept` over HTTP and `--as` in the CLI are the same thing. *Those two are not built yet.*
 
 MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
@@ -263,14 +272,18 @@ https://files.example.org/dav/                                   all calendars, 
 
 A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
 
-- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. The real password never works here.
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. Nothing a person signs in with works here.
 - **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
-- **Guessing gets slow,** the same way as with passwords, and counted apart from them. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
+- **Guessing gets slow,** and is counted apart from signing in. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
 - **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
 - **What a driver answers is never a page of ours.** It comes from the same address as the app. So it cannot be HTML, a script or a style sheet, set a cookie, or lead to another host.
 - **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### Where nobody signs in
+
+A name server answers the whole world, so there is no account whose access could count. Such a door is made with [`strangers.rs`](../crates/nbk-tree/src/strangers.rs). It gets every node with a record of one shape, and from those only the types of record it asks for by name, never a personal one and never a secret. It can have a runner look for news, and changes nothing itself. The first is [the name server](DOMAINS.md#the-name-server), which `nbk serve --dns` opens.
 
 ### On the command line
 
@@ -282,6 +295,8 @@ nbk ls /projects
 nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
+nbk link /press --until friday         # a link for anybody
+nbk import "Slack export.zip" /projects  # what another service gave you
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
 nbk op                                 # every operation there is
@@ -353,7 +368,7 @@ Search results are filtered by access before they are counted. A count is a leak
 
 [`nbk-tree`](../crates/nbk-tree/src/tree.rs) does the operations. Every one passes the same gate first, which goes by the list of operations and the level each one needs. So an operation that is added to the list is checked from the start. A test tries all of them as people with every level, and fails if one has no row in its table.
 
-- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since.
+- **Moving gives nobody more.** What you have comes from the folders above, and in your own folder that is Admin. So with Write you can move something to where you have as much or less, and not carry it home. An Admin of it can. The same goes for putting something back somewhere else, and for undo. Taking back your own move always works, as long as nothing in it was closed to you since, and nothing was taken from you on the way up.
 - **Moving something limited**, or a folder with something limited in it, needs Admin of that. Admins from above can open what is limited, so it would open to other people.
 - **Deleting for good** needs Admin of everything inside, not only of the folder.
 - **What is closed says one thing:** no access, this needs Read. Not what else it would have taken, and not that it is in the trash.
@@ -367,6 +382,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Inviting** somebody who never came takes managing users, and Admin of whatever they were given already. Whoever has the link can come in as them. Turning somebody off ends their invitation.
 - **Watching** is checked for each thing that happens, at that moment. If something moves where you cannot follow, you hear that it is gone, and not its new name. If you were away, you hear it without a name, because it may have gone before your time.
 - **Moving does not bring the past along.** The history, the activity list and older versions start for you where it came from a folder you can open.
+- **What was taken out of a record stays out.** A message, an event or a row as it was is only for whoever wrote it that way and for whoever changed it from that. Nobody else gets it, also no Admin. An Admin can take the change back, and then everybody sees that. The versions of a file are for everybody who can open it.
 - **A size** that counts something closed to you is left out. What a folder takes up counts only what you can open all of.
 - **What was remembered** about a folder is forgotten before whoever changed access hears that it is done.
 
@@ -377,7 +393,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
 - **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
-- Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
+- Undo needs what the change itself needed. That is kept with the change, so a driver cannot forget it. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
 
@@ -386,7 +402,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
 - **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
 - **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
-- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit. The notice names the program and leads to the page of your account, and no other Admin sees it.
 
 ### What points at something
 
@@ -405,6 +421,23 @@ Search results are filtered by access before they are counted. A count is a leak
 - In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
+### Nodes that act for somebody
+
+An automation adds a row in one place because a mail arrived in another. It has no access of its own. Somebody turns it on, and from then on it acts for them. The code is [`errands.rs`](../crates/nbk-tree/src/errands.rs), and it knows nothing about steps or conditions.
+
+- **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their account is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an account, or deletes for good.
+- **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
+- **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. That goes by the revision, so changing it back does not help. And a run that began before it was turned on again does nothing more, because it may have read what was there in between. Then it has what that person has. So changing an automation gives nobody what its owner has.
+- **Set off by hand,** it also does no more than each of those who had a hand in that, also with what it leaves for later. Whoever acted as one of them counts too. Nobody gets an answer that was for somebody else who pressed.
+- **It follows only links that it was given.** Whoever may only read something can still put a link to it where an automation works.
+- **The trash ends it.** Whoever takes it out again does not turn it on.
+- **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node. Taking back that somebody turned it on turns it off, for good: whoever wants it on says so again. If one person turns it on and another turns it off or takes that back in the same moment, the later of the two counts.
+- **An avatar** can be chosen in place of oneself, by its Admins and for as long as they are. That is for an automation that should outlive its owner.
+- Nobody can turn one on while they act as somebody else, and one cannot turn on another.
+- History says "Dana, through Mail to bugs". Whoever sees that it did something sees its name, like that of an AI on an account. What it does was not Dana, so Dana is told.
+- **Circles.** Every change says how many of these are behind it, also one that waited, and nothing starts from its own changes. The core stops after 16. A driver should stop much sooner and say so.
+- What happened before somebody turned it on is none of its business, and neither is what is personal, or what was in a folder they could not open back then.
+
 ### Comments
 
 People can write about any node, a record in it, words in a text, or something a driver lists, such as a line of a file in a repository. Whoever can open a node can read what is said about it. Writing needs Write.
@@ -416,6 +449,21 @@ People can write about any node, a record in it, words in a text, or something a
 - Everybody who said something in a conversation hears of more, and whoever made the file or the record hears of a new one. Many answers are one notice.
 - Only the writer changes what they said. An Admin can remove it. Undo follows the same rule, and does not remove a conversation in which others have answered.
 
+### A link for anybody
+
+An Admin can make a link to one file or folder. Whoever has it looks and downloads in a browser, without an account. It can have an end. There is no password on it: the key in the address is long and random, and node.black has no passwords anywhere.
+
+- **A link shows what is there now.** Earlier versions stay closed, because what somebody took out may be the reason why.
+- **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Its name gets the same answer as one that never was, a list is filled up so that a gap says nothing, and there is no number that counts changes. Neither are names of people told: a stranger learns nobody's name, not what is above, and not whose server this is.
+- **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told. Its page is `/open/link_…`, and something in it is `/open/link_…/at/plan.md`. A driver says with `opened` in its `web/index.ts` how a kind looks there.
+- **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
+- **It lives on the account of whoever made it**, as a connection like an AI or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
+- **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it. Somebody who is Admin of one thing in a folder also sees a link to the whole folder, and not what that folder is called. So a link without a name of its own is only "A link".
+- With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is asked about anything in there, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
+- **A driver can open single actions to strangers,** as a form does for filling it in. That counts only if the link leads to that very node. The driver is asked by nobody, and such an action can reply, and add one type of record. It takes no user, no node and no file from here. In the history it is "Somebody with a link". How much one address can send in an hour is limited.
+- **Only a person makes one.** An AI cannot, and neither can an avatar that is Admin there: a text that it reads could talk it into opening the folder to everybody.
+- Such a key opens nothing but `/open/link_…`. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
+
 ### When a driver does something wrong
 
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
@@ -424,15 +472,16 @@ If two people change the same node at once, the second one is worked out again f
 
 ### Signing in
 
-With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
+There are no passwords. Somebody comes in with a passkey, with the code of an authenticator app, with one of the codes they kept, or because they say yes on a phone they are signed in on. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
 
-- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 1, "since": 1 }, "ways": ["password", "passkey"] }`. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
-- An invitation is a link that works once. The new person sets a password or a passkey with it.
-- A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
-- Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
+- **The first start.** The terminal prints a link and a code. Whoever has it names the organization and themselves, and right after that adds a passkey or an authenticator app. Until then every start prints a new code, and nobody gets further than the first page without it.
+- **Passkeys** are enough by themselves, and nobody types a name. An account has as many as somebody has browsers and devices, and each opens one account only. A passkey remembers the ID of a way in and not of an account. It belongs to the name of the server and needs `https`, so there are none at an address made of numbers. On `localhost` they work.
+- **An authenticator app** shows six digits that are new every half a minute. An account has one. It works everywhere, also where passkeys do. The clock of the phone may be half a minute off. A code works once, also after a restart.
+- **Codes to keep.** Ten, shown once, right after somebody came for the first time. Each lets them in once. They are kept as hashes.
+- **An invitation** is a link that works once. For somebody who was here before, only an Admin of the whole organization can make one.
+- **Whoever runs the server** can let anybody back in with `nbk serve --let-in dana`. They can read everything on it anyway. If nobody who is Admin of everything can sign in, `nbk serve` prints such a link by itself.
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
-- Our own apps and `nbk` never see a password. They open the browser at `/auth/app`, somebody says yes there, and the app gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. The answer only goes to one of our apps or to a program on the same computer.
-- Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
+- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 
 **An SSH key is a connection too.** You add the public half to your account with `add_ssh_key`. It gets a name, a level and folders like a key for a script, and can be cut off the same way. So a build server can have a key that only reads one repository. A key is on one account, because it says who somebody is. The name before the `@` does not matter.
 
@@ -441,9 +490,21 @@ With a password or a passkey. Whoever is in becomes a **connection**: a browser,
 - Something you cannot open and something that is not there give the same answer.
 - The server makes its own key the first time and shows the fingerprint at every start.
 
-**Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
+**The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
-A wrong name, a wrong password and an account that is turned off all get the same answer after the same time.
+- The picture only has the code in it, and whoever sees it can do no more than say yes or no for their own account. The browser that asked has a secret that nobody else has, and only with that does a yes become a sign-in. So a stolen picture opens nothing.
+- It lasts five minutes, the first answer counts, and it works once.
+- Yes needs somebody who showed who they are in the last ten minutes. If that phone is cut off before the browser hears the answer, nobody is let in.
+- An app uses the same way to get to a passkey. It opens the browser of the device with that code, and goes on when somebody has said yes there.
+- `nbk login` opens the browser at `/auth/app` instead, somebody says yes there, and `nbk` gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. `nbk login --phone` shows the picture in the terminal, for a computer without a browser.
+
+**Showing that it is still you.** Changing how you sign in, letting a program in and saying yes to a device need a passkey or a code from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account. A driver can ask for the same with a time of its own, up to an hour: [`cx.proved`](DRIVERS.md#what-some-kinds-need).
+
+**The last way in stays.** Nobody can remove the last passkey or app from their own account, because codes run out. And the last Admin of the organization who can sign in can neither be removed nor lose that.
+
+**Guessing leads nowhere, and nobody can be locked out by it.** Three of a million codes count at any moment. After ten wrong ones, one code is not enough any more: it takes two in a row, this one and the next, which nobody guesses. The count is on the account and on disk, so many computers together get those ten tries, and a restart does not give them new ones. The owner types a second code, or uses a browser they signed in with before, which has a count of its own. A right code starts the count again. Beside that, tries get slow for each network, half a minute at most.
+
+A wrong name, a wrong code and an account that is turned off all get the same answer after the same time.
 
 ### Two ways to connect an AI
 
@@ -469,7 +530,7 @@ Scripts work both ways too. A program that cannot open a browser uses a key made
 **How an AI program gets its key.** It is told the address and nothing else. The server answers that it needs a key and where to get one, and the program opens your browser. This is OAuth 2.1, as the MCP standard asks for it.
 
 - The page says what wants in and where the answer goes. Anybody can call their program "Claude". Nobody can make up `claude.ai`, so that is what the page shows, or that it is a program on your own computer.
-- Yes needs a password or passkey from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
+- Yes needs a passkey or a code from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
 - What it gets is a connection like any other, on the list of your account.
 - A program says who it is with a page of its own on the web. The server fetches that page only once you are signed in, only over HTTPS, and never from an address inside your network. Older programs register here first. The server keeps nothing for that: what they said is their ID.
 
@@ -596,6 +657,8 @@ Reading checks the hash on the way, and a damaged blob gives an error at the end
 
 **Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
 
+**Contents that are somewhere else.** A file in a [folder on another server](ELSEWHERE.md) has contents, and they are not here. Its version says so. It counts for nothing in the totals, cleaning up does not keep anything for it, and a backup does not miss it. If nobody has read those bytes, nobody knows their hash, and the version has a mark in its place, which no real blob can have. Where the bytes of a version are can change without the node getting a new revision, because for whoever looks at it nothing did.
+
 ### Putting back an older copy
 
 A backup of everything at once needs nothing special. These are for when one file was damaged and only that one is put back. Everything around it is newer then, and the store must neither lose what is there nor get stuck.
@@ -611,6 +674,31 @@ A backup of everything at once needs nothing special. These are for when one fil
 To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes, notices and wakes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
+
+### Backup and restore
+
+`nbk backup add <folder>` makes a copy of everything every hour from then on, while the server runs and people work. The folder can be on another disk or a mounted share. `nbk restore <folder>` makes the organization again on an empty machine, to any state the backup keeps.
+
+**One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
+
+Databases are read page by page through SQLite and never as files. Some pages are only in the log, and [closing a file drops the locks](https://www.sqlite.org/howtocorrupt.html#_posix_advisory_locks_canceled_by_a_separate_thread_doing_close_) this program has on it.
+
+**Only what is new.** Everything is cut into pieces: 16 KB of a database, a whole blob, or 1 MB of a longer one. A piece is named by what is in it, so it is there once however many states have it. Many pieces go into one file of about 8 MB. A state lists its pieces and is written last. If the program dies before that, there are pieces nobody needs, and the next backup uses them.
+
+**Which states stay.** The last one of each of the last 24 hours, 31 days and 13 months that have one. It counts hours that have a state and not how long ago they were, so a clock that was wrong once removes nothing.
+
+**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one that [secrets](#folders-and-secrets) are sealed with, in the file `key`. It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
+
+| If this happens | Then |
+| --- | --- |
+| The program dies or the disk is pulled out while a backup is made | Every state from before is as good as it was |
+| It dies while restoring | What is there cannot be opened, and has to be removed before the next try |
+| A part of the backup is damaged | What was in it is copied again with the next backup, as far as the organization still has it. `nbk backup check --all` reads every byte to find that. |
+| It is damaged, and the organization is gone | Everything else is restored. A damaged database comes from the nearest state that has it whole. It says what is lost, by name. |
+| A calendar is damaged in the organization | The backup keeps the good one from before, and everybody who runs the organization gets a notice |
+| The backup does not work for an hour | They get one notice, and no other until it has worked again |
+
+**After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, an automation that was turned off since is on again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
 
 ### Folders and secrets
 
@@ -640,6 +728,12 @@ It goes out only once the connection is encrypted, or if it stays in a private n
 
 **Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
 
+One kind of connection believes everybody: `Tls::Open`, for mail to the server of a stranger. Few of those can prove who they are, and it would go out in the open otherwise. No secret goes out on it, encrypted or not.
+
+### Doors without an account
+
+A name server and a mail server answer people who have no account. They get into the tree through [`strangers.rs`](../crates/nbk-tree/src/strangers.rs) and [`post.rs`](../crates/nbk-tree/src/post.rs) and nowhere else. There they can read the types of record they ask for by name, ask whose an address is, and leave something for a node whose kind takes that. The driver of that node decides what becomes of it, as nobody. Nothing else can be read or changed from there, and a quota counts for them too.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
@@ -653,6 +747,9 @@ Killing a program does not imitate losing power, because the operating system st
 | Everything storage can do gives what a model of it in memory gives, however often the program dies | Proven with random stories, each of which can be told again by its number. A few run with every check. Thousands were told on Linux before this was merged. |
 | The tests would notice other flaws too | Somebody who did not write the store put in 18 new ones. The tests from before missed 12. Eleven of those are caught now. The last one, a key for secrets that is not flushed, is still noticed by none. |
 | A thousand saves at once, with no file left to open, lose nothing that was confirmed | Proven with a limit of 256 |
+| What comes back from a backup is what was there | Proven by reading everything on both sides: every node, record, version, history, secret, notice and file, compared by hash. Also for a backup made while four writers were at work and nodes came and went, and with the real program killed in the middle of either. |
+| A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
+| A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
@@ -681,11 +778,11 @@ A volume is where bytes live: a disk, or a bucket on any S3-compatible service o
 
 In plain layout, an edit made directly on the disk is a real edit. The server takes the disk as correct, records the change as made by "filesystem", keeps the previous version and syncs the new one everywhere else.
 
-`nbk export` turns any folder, or the whole organization, into the plain layout at any time. It is how we prove nobody is locked in, so it runs in CI.
+`nbk export <path> <folder>` turns any folder, or everything somebody can open, into the plain layout at any time. An event becomes an `.ics`, a mail an `.eml`, a repository a bare one, and whatever has no format of its own is in a JSON file with every field. It asks the server as the person who runs it, so nobody gets out what they cannot open. `export.json` says what each file was, and its real name if a disk could not hold that. It is how we prove nobody is locked in, so it runs in CI.
 
 ### Encryption
 
-*Not built yet.*
+*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted.*
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
@@ -799,9 +896,21 @@ This is [`folder`](../crates/nbk-sync/src/folder/mod.rs) in `nbk-sync`. What was
 
 A name that this system does not allow, such as `aux.txt` on Windows, gets one that looks alike and keeps its own everywhere else. If something that is not kept in step has the place a file should have, the file goes beside it.
 
+**One folder in another.** Your own folder can be always synced and stand in `~/node.black`, and `Documents/Photos` can be synced as well and be in your own folder in the tree. Then it stays in Documents, and is left out of the other one, so nothing is on this computer twice. Once it is not synced by itself any more, it is in the other one like everything else.
+
 **A folder can go again.** Putting it away sends what was changed first, and then takes every file from the disk that the server has just as it is there. The rest stays, and people hear how many. The same happens to a folder that the app made when access is taken away or the device is cut off. A folder that somebody had before is made of their own files, and stays as it is.
 
 **What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.
+
+**Without an app,** `nbk` does it from a terminal, on a server at home or a computer without a screen:
+
+```text
+nbk sync ~/Work /work          both ways, until Ctrl-C
+nbk sync ~/Work /work --once   until both sides are the same
+nbk sync ~/Work /work --forget not any more, and both sides stay as they are
+```
+
+It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
 
 ### In a browser and on a phone
 
@@ -909,6 +1018,12 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 - Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
 - Conflicts can be solved in the browser, while merging or on the branch itself.
 
+**Releases** are a tag with a page and files to download. The tag of a release stays where it is. The text can start from the titles of what was merged since the last one.
+
+**A copy at another host.** An Admin gives an address, a name and a password, and every change to branches and tags is sent there. What somebody else did over there is never overwritten. The Admins are told once, and the rest still goes. The copy is only for branches and tags, not for pull requests.
+
+**Unfinished work** lives in a small repository of its own for each person, beside the shared one, where their devices put it. It can use the shared commits, so only what is new takes up room. It is apart because Git gives any commit to whoever knows its ID. Nobody else gets it, whatever their level.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
@@ -931,6 +1046,8 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
+- **One message cannot be hours of work.** An editor waits for the answer to what it sent, and at most a thousand of its messages wait. If moving a change over what others did would take too long, the editor starts again from the text and sends all it has as one change.
+
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
 **Notes** are Markdown files, and [`drivers/notes`](../drivers/notes/src/lib.rs) makes every new one a note. The Notes app shows all that somebody can open, wherever they are in the tree, with the latest first.
@@ -941,7 +1058,7 @@ The tests kill the server before and after every step it takes on its disk, and 
 - **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
 - **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
 
-Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
+**Rich text** keeps the file of the program that made it. The editor knows for each letter on the page where it is in the file, and changes only that place. What it does not know, such as the styles of Word, stays in the file.
 
 [Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
 
@@ -980,10 +1097,12 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
 - **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
+- **A time or a folder alone**, such as `on:today` or `in:legal`, is everything in it. Without a word, what is closest to now comes first.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
 - **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
 - **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those, and `kind:` leaves them out.
+- **Files that are not stored one by one**, such as those of a repository, are found by their names. Their driver names them all when something moved, and only what is new or gone is written.
 - **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.
@@ -1098,12 +1217,14 @@ nbk serve                                              only for this computer
 nbk serve --listen 0.0.0.0:4747                        for everybody on the network
 nbk serve --address https://files.example.org          behind a proxy that does the encryption
 nbk serve --listen-ssh 0.0.0.0:22                      SSH somewhere else than on port 4722, or --no-ssh
+nbk serve --dns 0.0.0.0:53                             also as the name server of the domains in it
 ```
 
 - Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
 - The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
 - Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
-- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_LISTEN_SSH`, `NBK_ADDRESS`.
+- `--resolver` asks one name server in place of the one the computer uses, such as one at home.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_LISTEN_SSH`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
@@ -1117,13 +1238,15 @@ crates/
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
+  nbk-safe        Backups, and restoring from one. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
   nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
+  nbk-import      Brings in exports of other services, with the operations above. Exists.
   nbk-server      Doors. HTTP and signing in exist.
-  nbk-cli         The nbk program. `nbk serve` exists.
+  nbk-cli         The nbk program. `nbk serve` and `nbk sync` exist.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/

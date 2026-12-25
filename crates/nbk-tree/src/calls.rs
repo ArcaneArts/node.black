@@ -17,7 +17,7 @@ use crate::{Inner, Tree, hold, ids};
 use nbk_core::*;
 use nbk_driver::{CallDef, CallOver, CallPerson};
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 /// How many can be in one. Everybody sends to everybody else, so each one more
 /// is more work for all of them.
@@ -43,6 +43,10 @@ const TRIES: u32 = 8;
 #[derive(Default)]
 pub(crate) struct Calls {
     going: Mutex<HashMap<NodeId, Going>>,
+    /// What everybody was told last about each. It is here a second time because
+    /// passing a call on looks at it for every packet, and must not wait for
+    /// somebody who holds the other one.
+    told: RwLock<HashMap<NodeId, CallNow>>,
     /// Calls that are over, and that their driver has not heard of yet.
     over: Mutex<Vec<Over>>,
 }
@@ -141,7 +145,27 @@ fn as_themselves(me: &Me) -> Result<()> {
     me.may_change_own()
 }
 
+/// How much of an ID proves that the call is one of ours.
+const PROOF: usize = 16;
+
 impl Inner {
+    /// The ID of a call says where it was, who started it and when, in a way that
+    /// only this server can write. It is all that is left of a call after a
+    /// restart.
+    fn call_id(&self, plain: &str, node: &NodeId, started: Time, by: &UserId) -> Result<String> {
+        let proof = self.sign(&format!("call/{plain}/{node}/{started}/{by}"))?;
+        Ok(format!("{plain}{}", &proof[..PROOF]))
+    }
+
+    /// Whether there was a call like this before the server was started again.
+    fn was_a_call(&self, id: &str, node: &NodeId, started: Time, by: &UserId) -> Result<bool> {
+        let plain = id.len().checked_sub(PROOF).and_then(|len| id.get(..len));
+        match plain {
+            Some(plain) => Ok(self.call_id(plain, node, started, by)? == id),
+            None => Ok(false),
+        }
+    }
+
     fn calls_at(&self, at: &Found) -> Result<&CallDef> {
         at.whole()?;
         let kind = &self.drivers.get(&at.entry.kind)?.kind;
@@ -149,9 +173,26 @@ impl Inner {
         kind.calls.as_ref().ok_or_else(none)
     }
 
-    /// Tells everybody who can open the node.
+    /// Tells everybody who can open the node. Every change of who is in a call goes
+    /// through here, while [`Calls::going`] is held.
     fn ring_call(&self, node: &NodeId, call: Option<CallNow>) {
+        let mut told = self.calls.told.write();
+        let told = told.as_mut().map_err(|broken| broken.get_mut());
+        let told = told.unwrap_or_else(|told| told);
+        match &call {
+            Some(call) => told.insert(node.clone(), call.clone()),
+            None => told.remove(node),
+        };
         self.live.ring(Bell::Call(node.clone(), Arc::new(call)));
+    }
+
+    /// See [`Accounts::is_in_call`].
+    pub fn is_in_call(&self, seat: &Seat) -> bool {
+        let told = self.calls.told.read();
+        let told = told.unwrap_or_else(PoisonError::into_inner);
+        told.get(&seat.node).is_some_and(|call| {
+            call.id == seat.call && call.who.iter().any(|one| one.screen == seat.screen)
+        })
     }
 
     /// Every call somebody can join.
@@ -181,32 +222,37 @@ impl Inner {
         let node = &at.place.id;
         let (now, mine) = (me.now, me.id());
         let gone = || Error::not_found("that call");
+        // What a new one would be, before anybody has to wait for this.
+        let (id, started, by) = match (&ask.id, ask.since, &ask.by) {
+            (None, ..) => {
+                let id = self.call_id(&ids::record(now)?, node, now, mine)?;
+                (Some(id), now, mine)
+            }
+            // The server was started again in the middle of it. Whoever says so has
+            // to know a call that really was there.
+            (Some(id), Some(since), Some(by))
+                if now - self.started < GOES_ON
+                    && now - since < LONGEST
+                    && self.was_a_call(id, node, since, by)? =>
+            {
+                (Some(id.clone()), since, by)
+            }
+            _ => (None, now, mine),
+        };
         let mut all = hold(&self.calls.going);
         let mut news = false;
         if !all.contains_key(node) {
-            let from_before = now - self.started < GOES_ON;
-            let (id, started) = match (&ask.id, ask.since) {
-                // The server was started again in the middle of it.
-                (Some(id), Some(since)) if from_before => {
-                    let fine = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-                    if id.is_empty() || id.len() > 64 || !id.chars().all(fine) {
-                        return Err(Error::bad_input("id", "is not the ID of a call"));
-                    }
-                    (id.clone(), since.clamp(now - LONGEST, now))
-                }
-                (Some(_), _) => return Err(gone()),
-                (None, _) if at.level < Some(def.needs) => {
-                    let needs = def.needs;
-                    return Err(Error::NoAccess { needs });
-                }
-                (None, _) => (ids::record(now)?, now),
-            };
+            let id = id.ok_or_else(gone)?;
+            if ask.id.is_none() && at.level < Some(def.needs) {
+                let needs = def.needs;
+                return Err(Error::NoAccess { needs });
+            }
             let call = Going {
                 rings: (def.rings && ask.id.is_none()).then_some(now + RINGS),
                 id,
                 turn: now,
                 started,
-                by: mine.clone(),
+                by: by.clone(),
                 guests: vec![],
                 were: vec![],
                 away: BTreeSet::new(),
@@ -217,6 +263,12 @@ impl Inner {
         let call = all.get_mut(node).ok_or_else(gone)?;
         if ask.id.as_ref().is_some_and(|id| *id != call.id) {
             return Err(gone());
+        }
+        // Others tell a screen where they can be reached, by its name. So nobody
+        // may have the name of somebody else's.
+        let taken = |one: &Guest| one.it.screen == ask.screen && one.it.user.id != *mine;
+        if call.guests.iter().any(taken) {
+            return Err(Error::Taken { name: ask.screen });
         }
         let known = call.guests.iter().position(|one| one.it.user.id == *mine);
         let same = known.filter(|i| {

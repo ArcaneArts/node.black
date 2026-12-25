@@ -1,6 +1,6 @@
-import { GitBranch, Laptop, NotebookText, Smartphone } from 'lucide-react';
+import { ChevronRight, FileText, GitBranch, Laptop, MessageCircle, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Ago, Beside, Board, Browse, Checklist, Count, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
+import { Ago, Beside, Board, Browse, Checklist, Count, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Heading, History, Keep, Largest, List, Look, People, Section, type Sort, Status, Summary, SyncMark, Tabs, Tag, TINTS, Trend, Used, Act, ActRow, Go, Picture, Steps, Headline, Mark, Prose, Text, Strong, Code, Copy, Canvas, useWords, size } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -63,9 +63,11 @@ export const LISTS: Specimen[] = [
   { of: 'Browse', state: 'as pictures', wide: true, draw: () => <Tree as="pictures" /> },
   { of: 'Board', state: 'three lanes', wide: true, draw: () => <Lanes /> },
   { of: 'List', state: 'with a menu, a link and something gone', draw: () => <List label="Devices" acts={[{ id: 'device.out', label: 'Sign out', does: () => {} }]} rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }, { id: 'phone', name: 'Phone', note: '35 min ago, keeps 1.1 GB', icon: Smartphone, to: '/' }, { id: 'old', name: 'Old laptop', note: 'Signed out', icon: Laptop, gone: true }]} /> },
+  { of: 'List', state: 'in an order people choose', draw: () => <List label="Questions" onPlace={() => {}} acts={[{ id: 'one.remove', label: 'Remove', does: () => {} }]} rows={[{ id: 'a', name: 'Name', aside: 'Has to be answered', note: 'Text' }, { id: 'b', name: 'Do you come?', note: 'Yes or no' }, { id: 'c', name: 'What do you eat?', note: 'Fish, Soup' }]} /> },
   { of: 'List', state: 'rows that unfold', draw: () => <List label="People" rows={[{ id: 'dana', name: 'Dana', face: 'dana', end: 'Admin' }, { id: 'claude', name: 'Claude', face: 'claude', note: 'Ends in 7 days', end: 'Write' }]} unfold={(one) => <Text quiet>What {one.name} can do here.</Text>} /> },
   { of: 'Checklist', state: 'some done', draw: () => <Ticks /> },
   { of: 'Facts', state: 'names and values', draw: () => <Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Owner', value: <People who={['dana']} /> }, { name: 'Due', value: 'Mon 28 Dec' }, { name: 'Commit', value: <Code>4cc534b</Code> }]} /> },
+  { of: 'Feed', state: 'of a folder, with what it was', draw: () => <Feed happened={[{ id: '1', who: 'lee', did: 'changed prices.csv', at: ago(4), to: '/at/prices' }, { id: '2', who: 'dana', did: 'commented', about: 'launch brief.md', at: ago(26), to: '/at/brief' }, { id: '3', who: 'claude', did: 'opened pull request 4, Say in the evening letter when the tide is low', about: 'a repository with a name that is far too long for the panel beside a list', at: ago(3, HOURS), to: '/at/code' }]} /> },
   { of: 'Feed', state: 'with someone here now', draw: () => <Feed happened={[{ id: '1', who: 'claude', did: 'is editing this', at: NOW, now: true }, { id: '2', who: 'dana', did: 'moved Launch call to 15:00', at: ago(26) }, { id: '3', who: 'lee', did: 'pushed 2 commits to code', at: ago(2, HOURS) }, { id: '4', who: 'sam', did: 'commented on "Who it is for"', at: ago(5, HOURS) }, { id: '5', who: 'dana', did: 'changed the title', at: ago(20, HOURS) }]} chosen="3" onPress={() => {}} /> },
 ];
 
@@ -111,6 +113,10 @@ export const MARKS: Specimen[] = [
   { of: 'Go', state: 'in a line, and at the end of a section', draw: () => <ActRow><Go to="/">Dana</Go><Go quiet to="/">See all</Go></ActRow> },
   { of: 'Beside', state: 'two parts', wide: true, draw: () => <Beside><Section title="Devices"><Text quiet>Three keep a copy.</Text></Section><Section title="Signing in"><Text quiet>With a passkey.</Text></Section></Beside> },
   { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp/claude" /> },
+  { of: 'Embed', state: 'part of a file, with something to do', wide: true, draw: () => <Embed name="lease.pdf" note="page 3 of 12" to="/lease.pdf" lead={{ icon: FileText }} end={<Act quiet do={{ label: 'Next page', icon: ChevronRight, does: () => {} }} />}><Prose text={'The boathouse is let until the end of March.\n\n- Rent on the first\n- Heating is on us'} /></Embed> },
+  { of: 'Embed', state: 'only a name, and what is going on', wide: true, draw: () => <Embed name="talk" to="/talk" lead={{ icon: MessageCircle }} live={{ tone: 'quiet', text: '4 new' }} /> },
+  { of: 'EmbedPicture', state: 'nothing around it', wide: true, draw: () => <EmbedPicture src={HARBOR} name="harbor at dusk.png" to="/harbor" instead={<Text>harbor at dusk.png</Text>} /> },
+  { of: 'EmbedEmpty', state: 'waiting, closed, offline, broken', wide: true, draw: () => <>{(['waiting', 'closed', 'away', 'broken'] as const).map((why) => <EmbedEmpty key={why} why={why} />)}</> },
   { of: 'Canvas', state: 'an empty frame', draw: () => <Canvas reason="Shows the frame in the workbench" label="A drawing"><Art seed={3} /></Canvas> },
 ];
 

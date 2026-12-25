@@ -10,7 +10,7 @@ const KEY: &str =
 const PRINT: &str = "SHA256:5HBK/Vnm8tVVMBYyI7L5mn/VfTbdmm8oBkXKkdy3nbI";
 
 async fn add(ground: &Ground, who: &Caller) -> Result<Value> {
-    let key = json!({ "public_key": KEY, "kind": "key", "level": "write" });
+    let key = json!({ "public_key": KEY, "level": "write" });
     ground.run(who, "add_ssh_key", key).await
 }
 

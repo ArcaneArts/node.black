@@ -7,8 +7,10 @@
 //!
 //! `ATTACK_SEED` repeats a run, and `ATTACK_STEPS` makes it longer.
 
+mod bringing;
 mod doing;
 mod looking;
+mod opening;
 
 use crate::ground::{Ground, browser};
 use crate::model::{Id, Model, Node, Seat, Share, What, refs_in, words_in};
@@ -210,8 +212,12 @@ struct World {
     last: Option<Id>,
     /// How often each thing about a node was changed.
     turns: BTreeMap<(Id, String), u64>,
+    /// Links that show something to anybody.
+    openings: Vec<opening::Opening>,
     log: Vec<String>,
     wrong: Vec<String>,
+    /// Files from other services, from the first time somebody has one.
+    bringing: Option<bringing::Bringing>,
 }
 
 /// What one seat knows and hears.
@@ -239,8 +245,10 @@ struct Ear {
 
 impl Ear {
     /// Adds what a seat may know now to what it ever knew.
-    fn learn(&mut self, model: &Model, seat: &Seat) {
+    fn learn(&mut self, model: &Model, seat: &Seat, openings: &[opening::Opening]) {
         self.known.extend(model.words(seat));
+        let told = openings.iter().filter(|one| one.is_told_to(model, seat));
+        self.known.extend(told.flat_map(|one| words_in(&one.name)));
         for (id, node) in &model.nodes {
             if model.is_user(id) || *id == model.top || node.name == "users" {
                 self.refs.insert(id.clone());
@@ -363,8 +371,10 @@ impl World {
             last: None,
             turns: BTreeMap::new(),
             pulse,
+            openings: vec![],
             log: vec![],
             wrong: vec![],
+            bringing: None,
             ground: ground.clone(),
         };
         world.ears.resize_with(3, Ear::default);
@@ -575,7 +585,7 @@ impl World {
                 ear.gone = true;
                 continue;
             }
-            ear.learn(model, seat);
+            ear.learn(model, seat, &self.openings);
             let mine = only_for.as_ref().is_none_or(|user| *user == seat.user);
             let mut near = false;
             for id in model.nodes.keys() {
@@ -626,7 +636,7 @@ impl World {
             ear.due.clear();
             ear.news = false;
             if !ear.gone {
-                ear.learn(model, seat);
+                ear.learn(model, seat, &self.openings);
             }
         }
     }
@@ -744,12 +754,14 @@ async fn nobody_is_told_more_than_the_rules_say() {
     let mut world = World::new(seed).await;
     for step in 1..=steps {
         world.step().await;
+        world.try_links(step % 20 == 0).await;
         if step % 3 == 0 {
             world.hear().await;
         }
         if step % 5 == 0 {
             world.walk().await;
             world.pry().await;
+            world.bring().await;
         }
         if step % 20 == 0 {
             world.compare_all().await;

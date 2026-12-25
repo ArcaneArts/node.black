@@ -86,7 +86,8 @@ fn open(
 }
 
 async fn come_in(tree: &Tree, code: &str) -> Result<Caller> {
-    let user = tree.accept(code).await?;
+    let way = nbk_core::WayIn::with_codes(vec!["kept".into()]);
+    let user = tree.accept(code, way).await?;
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,

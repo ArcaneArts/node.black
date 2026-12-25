@@ -4,8 +4,9 @@
 use crate::Target;
 use crate::op::{Answer, Ask, Read, Watch, Write};
 use crate::{Connection, ConnectionKind, Contents, Entry, Error, Event, Limits, Request, Result};
-use crate::{Time, User, UserId};
+use crate::{NodeId, Time, User, UserId, WayIn};
 use nbk_driver::{Value, async_trait};
+use std::time::Duration;
 
 /// Who is calling, as a door found out. A door makes one with
 /// [`Accounts::enter`] and never by hand.
@@ -22,6 +23,10 @@ pub struct Caller {
     /// said so. A door passes on what it hears. One that nobody knows does not
     /// count, and is no error.
     pub zone: Option<String>,
+    /// How long ago they showed through this connection who they are, as far as
+    /// the door remembers. `None` for an AI and for a script, and for somebody who
+    /// acts as someone else. See [`nbk_driver::Cx::proved`].
+    pub proved: Option<Duration>,
 }
 
 /// Bytes on their way in or out. Reading them may wait, for the disk or for
@@ -97,11 +102,15 @@ pub async fn ask<A: Ask + Send>(core: &dyn Core, caller: &Caller, ask: A) -> Res
     })
 }
 
+/// Changes how somebody signs in. It is done in one step, with nobody else in
+/// between, and nothing is kept if it is an error.
+pub type ChangeWayIn = Box<dyn FnOnce(&mut WayIn) -> Result<()> + Send>;
+
 /// What a door needs to let people in. These are not operations, because
 /// whoever is at the door is nobody yet.
 ///
-/// Passwords, passkeys and codes from an app are checked by the door. What it
-/// has to remember about them goes in [`set_secret`](Accounts::set_secret).
+/// There are no passwords. Passkeys and codes are checked by the door, and what
+/// it needs for that is the [`WayIn`] of an account. No operation ever shows it.
 /// Everything that is signed in is a [`Connection`] with a key.
 #[async_trait]
 pub trait Accounts: Send + Sync {
@@ -122,26 +131,69 @@ pub trait Accounts: Send + Sync {
     /// again.
     async fn enter_by_ssh_key(&self, fingerprint: &str, proven: bool) -> Result<Caller>;
 
+    /// Finds out what the key of a link opens. [`enter`](Accounts::enter) refuses
+    /// such a key, because anybody can have it. Whatever is wrong with a link, it is
+    /// [`Error::SignedOut`].
+    async fn open_link(&self, key: &str) -> Result<Caller>;
+
     /// Finds an account by the name of its folder or by its ID, for signing in.
     async fn account(&self, handle: &str) -> Result<User>;
+
+    /// Whether nobody has signed in here yet. Whoever has the code from the
+    /// terminal makes the organization then.
+    async fn is_new(&self) -> bool;
 
     /// Whose invitation a code is for. It stays valid.
     async fn invited(&self, code: &str) -> Result<User>;
 
-    /// Uses an invitation up, once its owner has set a way to sign in. They are
-    /// a user from here on.
-    async fn accept(&self, code: &str) -> Result<User>;
+    /// Names the organization and its first person, as long as
+    /// [nobody has signed in](Accounts::is_new). The code is the one from the
+    /// terminal, and stays valid.
+    async fn begin(&self, code: &str, organization: &str, person: &str) -> Result<User>;
+
+    /// Uses an invitation up, and gives its owner the way to sign in that they
+    /// chose. Both happen or neither does. If they never signed in before,
+    /// `change` begins with nothing.
+    async fn accept(&self, code: &str, change: ChangeWayIn) -> Result<User>;
 
     /// Makes a connection for a user the door has just checked, and gives its
     /// key.
     async fn admit(&self, user: &UserId, new: Admit) -> Result<(Connection, String)>;
 
-    /// Something the door keeps about a user, such as the hash of a password.
-    /// No operation ever shows it. Null if there is nothing.
+    /// How somebody signs in. Empty if they cannot.
+    async fn way_in(&self, user: &UserId) -> Result<WayIn>;
+
+    /// Changes it. An error if the last Admin of the organization could not sign
+    /// in any more, or if one of the passkeys opens another account.
+    async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()>;
+
+    /// Whose way in has this [ID](WayIn::id).
+    async fn with_way_in(&self, id: &str) -> Result<User>;
+
+    /// Who kept a code for a bad day, by its [hash](WayIn::codes).
+    async fn with_code(&self, hash: &str) -> Result<User>;
+
+    /// Something the door keeps about a user, such as the browsers they used
+    /// before. No operation ever shows it. Null if there is nothing.
     async fn secret(&self, user: &UserId, name: &str) -> Result<Value>;
 
     /// Keeps something about a user, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
+
+    /// Whether a screen is in a call at this moment. Whoever passes a call on asks
+    /// this before every packet. So it is quick, and never waits for the disk.
+    fn is_in_call(&self, seat: &Seat) -> bool;
+}
+
+/// The place of one screen in one call.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Seat {
+    /// Where the call is.
+    pub node: NodeId,
+    /// The ID of the call.
+    pub call: String,
+    /// The screen, as it called itself when it joined.
+    pub screen: String,
 }
 
 /// A connection to make for someone who was let in.

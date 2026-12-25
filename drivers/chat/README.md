@@ -73,6 +73,12 @@ They are in `check`, so they also hold for a change a device made by itself. Wha
 - An AI's message says that it is one, also on a person's account. The same holds for a message it puts aside for later, a reaction and a vote. If it changes what the person wrote, that message says so from then on, whoever changes it next.
 - After 6 messages in a row from AIs, at least two of them, the next one has to wait 10 minutes, then 20, and so on. A person who says something ends that. One AI by itself never waits.
 
+## Calls
+
+Both kinds have [calls](../../docs/CALLS.md). The core does everything about them, and this driver only says who may start one, that a conversation rings and a channel does not, and what stays.
+
+What stays is a message with `call` and no text, from whoever started it: when it started and ended, and who was in it for how long. Only the runner `called` writes one, and nobody can start that but the core. It does not count as unread. In a conversation between a few people, everybody who was not in it gets the notice `missed`.
+
 ## The screens
 
 They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the app.
@@ -84,6 +90,7 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 | `src/outbox.ts` | Messages on their way out, and their files before them |
 | `src/carried.tsx` | What hangs on a message: pictures, files, and a live card for each thing it leads to |
 | `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
+| `src/commands.ts`, `src/folder.tsx` | What a line after a slash means, and what happens in the folder. The first draws nothing. |
 | `src/polls.tsx` | Asking everybody something, and what they said |
 | `src/list.ts` | The list of the Chat app: what stands where, and which one is next. Draws nothing, asks nothing. |
 | `src/app.tsx`, `src/begin.tsx` | The Chat app, and how a talk or a channel begins |
@@ -97,6 +104,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 - **The app is a list and the same page of a channel.** New things come first: what was said to somebody alone, then mentions, then the rest. After that people, then each folder with its channels. The one that is open keeps its place while somebody reads.
 - **A file that somebody brings to a channel becomes a file in its folder**, and the message has its ref. Without Write in that folder, and between a few people, it stays with the message. Either way the message is on screen at once, and goes when its files have arrived.
 - **A link to something here gets a card** that says what is going on with it right now. Whoever cannot open it sees only the words.
+- **A line after a slash** uses an action of something beside the channel: `/season quick_add Lift the boats friday 9:00`. Words in quotes and `name: value` fill the fields, and what is left goes to the next one that is needed. If something is missing, its form opens with what was written. The chat driver never hears of it.
+- **What happens in the folder** stands between the messages as quiet lines, if an Admin turned that on in About. It comes from the log of the core, so everybody sees only what they can open.
 - **What goes out later** stands at the end of the talk, under its day, and only its writer sees it. It can go now, at another time, or not at all.
 - **The app begins with the conversation that was open last**, or the most urgent one. It counts as read only once somebody does something in it.
 - **`Messages` in somebody's own folder** has the conversations they started. It is limited to its own list, so sharing the own folder does not share them.

@@ -65,6 +65,19 @@ pub(crate) fn name_on_disk(name: &str, system: System) -> String {
     out
 }
 
+/// A name that every system takes, also for a folder that goes to another
+/// computer. Something that looks alike is in the place of what one of them
+/// forbids. It can still be too long, or `.` or empty.
+pub fn name_anywhere(name: &str) -> String {
+    let seen = |c: char| match c {
+        '/' => '／',
+        c if c.is_control() => ' ',
+        c => c,
+    };
+    let name: String = name.chars().map(seen).collect();
+    name_on_disk(&name, System::Windows)
+}
+
 /// The name a node gets for something on a disk, or why it cannot have one.
 pub(crate) fn name_for_node(name: &OsStr) -> Result<String, String> {
     let Some(name) = name.to_str() else {

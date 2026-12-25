@@ -189,10 +189,12 @@ mod tests {
         let want = [
             "arrive.place",
             "call.input",
+            "call_all.calls",
             "comment.place",
             "create.input",
             "merge.changes",
             "query.query",
+            "set_choices.values",
             "set_quiet.hours",
             "set_settings.own",
             "signal.values",

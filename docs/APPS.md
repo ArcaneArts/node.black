@@ -96,7 +96,7 @@ apps/
     src/            The Rust, without Tauri. Builds and tests in seconds.
     web/            The window of the tray
   main/             The app with everything
-  chat/             One job, as an app of its own. The others follow.
+  chat/ and others  One job each, as an app of its own
   web/              The same page for a browser
 ```
 
@@ -168,12 +168,29 @@ An app is a folder with three files, one of them a picture:
    }
    ```
 
-   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute.
+   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute. An app with [calls](CALLS.md) says `"calls": true`: only then may it ask for the microphone and the camera, and sound goes on in the background on an iPhone.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
 3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one spot in the color of the app. The spot means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in.
 
 Then add `"notes"` to `members` in `apps/Cargo.toml`, and to `apps` in `.github/workflows/apps.yml`. There is no page, Rust, Swift or Kotlin to write. An identifier can never change once people have the app.
+
+## One job on a phone
+
+An app with `only` has no bar of tabs. Its list is the app, and [`Shell`](../packages/ui/docs/app.md#shell) puts the rest around that:
+
+| Where | What |
+| --- | --- |
+| Top right | Search, the bell with its count, and the account. The account also has the trash and "What you hear about" |
+| Bottom right | What people add: a message, an event, a mail, a note |
+| Pulling the list | Looks again. In Mail it asks the mail servers |
+| Swiping a row | Chat: read, or quiet. Mail: what somebody chose. Notes: the trash. In Calendar it is the next day or the one before |
+| Holding a row | Everything that can be done to it |
+
+- **The bell is about the app alone**, and so is the number on the icon. The core knows which notice belongs to which kind of node (`kinds` in `notices` and `see_notices`), so marking them in one app leaves the others.
+- **Search finds what belongs to the app.** "Look everywhere" is a choice. On a phone, what that finds of another kind opens in the app for it, or else in the main app, or else right there. Nothing asks first which apps there are: iOS and Android say no when nobody takes the link.
+- **The first page has nothing behind it.** The arrow and the swipe from the edge lead to it from anywhere, also after a notice started the app.
+- **On a computer** these apps have their sidebar.
 
 ## The line to the server
 
@@ -182,7 +199,7 @@ An app belongs to one server. The first screen asks for its address, or takes an
 - **The page never talks to the server and never sees the key.** It asks Rust, in `src/line`. For the page it is the same line as in a browser, with another `fetch` and another socket under it. The key is in the keychain of the iPhone or computer, or encrypted with a key that Android's hardware holds.
 - **Live changes** come over one lasting connection, which Rust opens and passes on.
 - **An app where nobody is signed in begins at the address**, with the last one filled in. So a wrong one is never for good.
-- **Passwords go through Rust to the server** and are not kept. Passkeys belong to a web address, so an app cannot use them itself. That needs the sign-in in the system's browser, which the server does not have yet.
+- **Signing in.** The code of an authenticator app or one that somebody kept is typed into the app. Rust passes it on and keeps the key that comes back. Passkeys belong to a web address, so an app cannot use them itself. For those it asks the server for a code, opens the browser of the device at `/let-in?code=…`, and waits. Somebody signs in there and says yes, and the app goes on when they come back to it. Rust only opens that page of our own server, and an authenticator app.
 - **Large files go in parts of 8 MB.** A break costs one part.
 - **Pictures and films** come from `nbk://localhost/read?ref=…`, which Rust answers in pieces.
 - **Later the sync engine answers in the same place.** For the page nothing changes.
@@ -199,9 +216,16 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Haptics | Tauri's `haptics` | The same | |
 | Dark mode, and the clock's color | By themselves | Our plugin colors the clock | Plugin |
 | Notices, now and later | Our plugin | Our plugin | Plugin |
+| Being allowed to show them | The page of the notices offers it, once | The same | The page |
+| The number on the icon | Our plugin, for an app with one job | The phone counts by itself | Plugin |
+| Going to another app of ours | A link, `nbk-chat:https://…` | The same | Plugin |
 | Sharing out and in | Our plugin and a small extension | Our plugin | Plugin |
 | A link into the right app and place | `nbk-main:/…`. iOS asks "Open in node.black?" first. | The same, without a question | `src/links.rs` |
 | Taking and choosing pictures | An ordinary file field gives the system's menu | The same | The page |
+| Calendar | Every calendar in one | Calendar files | New event |
+| Notes | Every note you can open | Text and pictures | New note |
+| Mail | Your inboxes | Anything | New mail |
+| Code | Repositories, changes and issues | Not offered | Nothing |
 
 ### The phone plugin
 
@@ -321,7 +345,11 @@ How long the grace time lasts could not be measured. The Mac was so busy that an
 
 What follows for sync: it has to survive being stopped at any point, do the newest and smallest things first, and never rely on running. People should see how old a view is.
 
-**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. That needs the owner's accounts, and a server that is allowed to talk to them. Without it, apps catch up when they are opened or when the system lets them. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
+**What is new on the server** becomes a notice of the phone whenever the app is let work. The app for one job tells about its own things, and the main app about the rest, and about those too if the other app is not on the phone. So nothing is told twice. The server says for each notice which kind of node it is about, so this needs no second question. More than three at once become a single one. During quiet hours it goes on the list without a sound.
+
+**Reminders for events** are kept by the phone, for 14 days and 60 of them at most, because an iPhone takes 64. They need no connection. When the server says the same thing a moment later, the phone does not repeat it.
+
+**Push and widgets.** A phone only hears about a new message at once through Apple's or Google's push service. [What that takes](NEEDS-YOU.md#push) starts with the owner's accounts. Widgets need nothing from the owner on a simulator. They are written in Swift and Kotlin and read a small file the app leaves for them.
 
 ## Real phones
 
@@ -335,12 +363,14 @@ What follows for sync: it has to survive being stopped at any point, do the newe
 | Macs of other people | Sign and notarize with an Apple developer account. Without it macOS warns. |
 | Windows | Buy a certificate, or live with a warning |
 
-`ota` takes an Xcode project and calls `xcodebuild`. Tauri's own project cannot be built that way, because it asks a running `tauri` command for its settings. Ours can, and GitHub built it for a real phone without signing. `ota` itself was not run:
+Six apps went to real phones this way on 25 December. `--no-share` leaves out the share sheet, which is the one thing that needs a profile per app:
 
 ```sh
-node apps/shell/app.ts main iphone --device --release   # makes the project
-<ota>/scripts/deploy-ota.sh apps/main/gen/apple/nbk-main.xcodeproj --name "node.black"
+node apps/shell/app.ts main iphone --device --release --no-share   # prints the .app it made
+<ota>/scripts/deploy-ota.sh <that .app> --name "node.black" --slug nodeblack-main
 ```
+
+For one sign-in in all of them, add `--entitlements` with a file that has `keychain-access-groups` with `<team>.black.node.shared` in it. That needs no step on Apple's site.
 
 It chooses its own identifier for the app, so links and shared folders that depend on ours have to follow it.
 

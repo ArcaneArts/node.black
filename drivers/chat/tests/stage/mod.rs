@@ -43,7 +43,10 @@ pub struct Stage {
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,
@@ -130,6 +133,11 @@ impl Stage {
         let query = json!({ "kind": kind, "limit": 1000, "sort": sort });
         let found = self.run(who, "query", json!({ "ref": at, "query": query }));
         Ok(found.await?["items"].as_array().unwrap().clone())
+    }
+
+    /// Does what happens with nobody asking.
+    pub async fn tend(&self) {
+        self.tree.tend_once().await.unwrap();
     }
 
     pub async fn unread(&self, who: &Caller, at: &str) -> u64 {

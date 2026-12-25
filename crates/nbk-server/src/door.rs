@@ -1,25 +1,31 @@
 //! What every request passes first: who is calling?
 
+use crate::authenticator::Adding;
+use crate::beside::Beside;
 use crate::connect::Connecting;
 use crate::cookies;
+use crate::crowd::Crowd;
 use crate::crowd::Seat;
-use crate::guard::Guard;
+use crate::guard::{Guard, fill};
 use crate::origin;
 use crate::passkeys::Passkeys;
-use crate::password::Passwords;
+use crate::programs::Programs;
 use crate::protocols::Keys;
+use crate::relay::Relay;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
+use crate::strangers::Strangers;
 use crate::texts::Texts;
 use crate::uploads::Uploads;
 use crate::web::Web;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
+use nbk_core::OverSsh;
 use nbk_core::op::Read;
-use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Request};
+use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Op, Request};
 use std::io;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use url::Url;
 
 /// What whoever runs the server can choose.
@@ -36,10 +42,19 @@ pub struct Settings {
     pub texts: PathBuf,
     /// The web app.
     pub web: Web,
+    /// Passes calls on, if somebody wants that.
+    pub relay: Option<Relay>,
     /// How many can be connected at once. Each takes up an open file, and the
     /// store needs some too, so this has to be well below what the system
     /// allows. Left out, there is no end.
     pub connections: Option<usize>,
+    /// How Git gets in over SSH, for people to read. Whoever opens that door as well
+    /// says it here.
+    pub ssh: Option<OverSsh>,
+    /// Whether everybody here is made up. Then the codes that the terminal printed
+    /// work as often as somebody likes, and nobody has to show who they are again.
+    /// Only `nbk demo` sets this.
+    pub demo: bool,
 }
 
 /// Everything the doors share.
@@ -50,11 +65,16 @@ pub struct Door {
     pub(crate) uploads: Uploads,
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
+    pub(crate) strangers: Strangers,
+    /// Everybody who is connected, whichever way they came.
+    pub(crate) crowd: Arc<Crowd>,
     pub(crate) keys: Keys,
-    pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
+    pub(crate) adding: Adding,
+    pub(crate) beside: Beside,
     pub(crate) proofs: Proofs,
     pub(crate) connecting: Connecting,
+    pub(crate) programs: OnceLock<Arc<dyn Programs>>,
     /// Held while the ways somebody signs in are read, changed and written.
     pub(crate) changing: tokio::sync::Mutex<()>,
 }
@@ -88,15 +108,25 @@ impl Door {
             core,
             accounts,
             uploads: Uploads::open(settings.uploads.clone())?,
+            crowd: Crowd::new(settings.connections),
             settings,
             guard: Guard::default(),
+            strangers: Strangers::default(),
             keys: Keys::default(),
-            passwords: Passwords::default(),
             passkeys: Passkeys::default(),
+            adding: Adding::default(),
+            beside: Beside::default(),
             proofs: Proofs::default(),
             connecting: Connecting::default(),
+            programs: OnceLock::new(),
             changing: tokio::sync::Mutex::default(),
         }))
+    }
+
+    /// Lets in programs that dial in and stand for a node. Without this, there is
+    /// nobody for them to talk to. The first time counts.
+    pub fn with_programs(&self, programs: Arc<dyn Programs>) {
+        let _ = self.programs.set(programs);
     }
 
     pub(crate) fn address(&self) -> Option<&Url> {
@@ -128,12 +158,27 @@ impl Door {
     /// Finds out whose key it is. A connection with one that works belongs here,
     /// and does not have to make room for anybody.
     async fn let_in(&self, parts: &Parts, key: &str, act_as: Option<&str>) -> Reply<Caller> {
-        let mut caller = self.accounts.enter(key, act_as).await?;
+        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
+        let caller = self.caller(key, act_as, zone.and_then(short)).await?;
         if let Some(seat) = parts.extensions.get::<Seat>() {
             seat.belongs();
         }
-        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
-        caller.zone = zone.and_then(short);
+        Ok(caller)
+    }
+
+    /// Whoever has this key, with everything we know about them.
+    pub(crate) async fn caller(
+        &self,
+        key: &str,
+        act_as: Option<&str>,
+        zone: Option<String>,
+    ) -> Result<Caller, Error> {
+        let mut caller = self.accounts.enter(key, act_as).await?;
+        let through = caller.connection.as_deref();
+        let proved = through.and_then(|through| self.proofs.ago(through));
+        // Whoever acts as somebody else is not them.
+        caller.proved = proved.filter(|_| caller.really.is_none());
+        caller.zone = zone;
         Ok(caller)
     }
 
@@ -171,8 +216,23 @@ impl Door {
     /// Does an operation to the end, even if the caller hangs up.
     pub(crate) async fn run(&self, caller: &Caller, request: Request) -> Result<Answer, Error> {
         self.texts.settle(&*self.core, caller, &request.op).await;
+        let screen = match (&self.settings.relay, &request.op) {
+            (Some(relay), Op::JoinCall(join)) => Some((relay, join.screen.clone())),
+            _ => None,
+        };
         let (core, caller) = (self.core.clone(), caller.clone());
-        crate::see_through(async move { core.run(&caller, request).await }).await?
+        let done = crate::see_through(async move { core.run(&caller, request).await });
+        let mut answer = done.await??;
+        // Only the core knows who is in a call, and only a door how to pass it on.
+        if let (Some((relay, screen)), Answer::JoinCall(joined)) = (screen, &mut answer) {
+            joined.relay = Some(relay.told(&joined.call, &screen));
+        }
+        // Where people trust what they read, so they can compare it with what `ssh`
+        // shows them the first time.
+        if let Answer::GetMe(me) = &mut answer {
+            me.ssh.clone_from(&self.settings.ssh);
+        }
+        Ok(answer)
     }
 
     /// The same for one that takes contents.
@@ -202,8 +262,7 @@ impl Door {
 /// 128 bits nobody can guess, as 32 letters and digits.
 pub(crate) fn random_id() -> Result<String, Error> {
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| Error::broken(format!("the system gave no random numbers: {e}")))?;
+    fill(&mut bytes)?;
     Ok(hex(&bytes))
 }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Only } from '@node-black/client';
-import { BLOCK, blockOf, blockQuery, blocksIn, inShort, kept, linkedIn, MOST, newer, older, readSaid, readSigns, shows, startAt, type Stretch } from '../src/model.ts';
+import { aboutCall, BLOCK, blockOf, blockQuery, blocksIn, inShort, kept, linkedIn, MOST, newer, older, readSaid, readSigns, shows, startAt, type Stretch } from '../src/model.ts';
 
 const LAST = 100_000;
 
@@ -79,4 +79,20 @@ test('files of a message, also when somebody wrote nonsense', () => {
   assert.deepEqual(said.attached.map((one) => [one.blob, one.name, one.width]), [['b1', 'plan.png', 4], ['b2', 'A file', undefined]]);
   assert.equal(said.pinnedBy, 'lee');
   assert.deepEqual([inShort({ ...said, text: '**Yes**' }), inShort({ ...said, files: [], attached: said.attached.slice(0, 1) }), inShort(said)], ['Yes', 'plan.png', '3 files']);
+});
+
+test('a call that is over says who was there, and for how long', () => {
+  const names: Readonly<Record<string, string>> = { mika: 'Mika', dana: 'Dana', jo: 'Jo' };
+  const say = (minutes: number, ...people: string[]) => {
+    const { call } = readSaid({ kind: 'message', id: 'c1', fields: { from: 'mika', n: 1, line: 1, at: 0, text: '', call: { started: 1000, ended: 1000 + minutes * 60_000, people: people.map((user) => ({ user, time: 1 })) } } });
+    assert.ok(call);
+    return aboutCall(call, 'mika', (id) => names[id] ?? 'somebody');
+  };
+  assert.equal(say(0.2, 'mika', 'dana'), 'called, less than a minute, with Dana');
+  assert.equal(say(12, 'mika', 'dana', 'jo'), 'called, 12 min, with Dana and Jo');
+  assert.equal(say(125, 'mika', 'dana'), 'called, 2 h 5 min, with Dana');
+  assert.equal(say(1, 'mika'), 'called, and nobody answered');
+  assert.equal(readSaid({ kind: 'message', id: 'm1', fields: { from: 'mika', text: 'hello' } }).call, undefined);
+  // Whatever stands there, the page goes on.
+  assert.deepEqual(readSaid({ kind: 'message', id: 'm2', fields: { call: { people: ['x', null, {}] } } }).call, { time: 0, people: [] });
 });

@@ -895,8 +895,11 @@ fn first_version(files: &Files) -> Files {
         &folder.path().join("org.db"),
         "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
          DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
+         ALTER TABLE changes DROP COLUMN needs;
+         ALTER TABLE contents DROP COLUMN away;
          DROP INDEX changes_of_place; DROP INDEX nodes_by_parent;
          ALTER TABLE nodes DROP COLUMN total_now; ALTER TABLE nodes DROP COLUMN total_old;
+         ALTER TABLE nodes DROP COLUMN total_trash;
          ALTER TABLE requests DROP COLUMN others;
          DROP INDEX changes_by_user; DROP INDEX changes_by_request;
          ALTER TABLE changes DROP COLUMN only_for; ALTER TABLE changes DROP COLUMN request;

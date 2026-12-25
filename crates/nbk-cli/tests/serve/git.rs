@@ -7,43 +7,43 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
 /// Somebody's computer: a folder for their keys and their work.
-struct Computer {
+pub struct Computer {
     folder: tempfile::TempDir,
     /// Where the server listens, such as `ssh://git@localhost:4748`.
-    server: String,
+    pub server: String,
 }
 
-fn said(output: &Output) -> String {
+pub fn said(output: &Output) -> String {
     let both = [&output.stdout[..], &output.stderr[..]].concat();
     String::from_utf8_lossy(&both).into_owned()
 }
 
 #[track_caller]
-fn fine(output: Output) -> String {
+pub fn fine(output: Output) -> String {
     assert!(output.status.success(), "{}", said(&output));
     said(&output)
 }
 
 #[track_caller]
-fn refused(output: Output, why: &str) {
+pub fn refused(output: Output, why: &str) {
     let said = said(&output);
     assert!(!output.status.success() && said.contains(why), "{said}");
 }
 
 impl Computer {
-    fn new(server: &mut Server) -> Self {
+    pub fn new(server: &mut Server) -> Self {
         Self {
             folder: tempfile::tempdir().unwrap(),
             server: where_ssh_is(server),
         }
     }
 
-    fn at(&self, name: &str) -> PathBuf {
+    pub fn at(&self, name: &str) -> PathBuf {
         self.folder.path().join(name)
     }
 
     /// Makes a key, and gives the public half.
-    fn key(&self, name: &str, args: &[&str]) -> String {
+    pub fn key(&self, name: &str, args: &[&str]) -> String {
         let mut make = Command::new("ssh-keygen");
         make.args(["-q", "-N", "", "-C", "Sam at home"]).args(args);
         fine(make.arg("-f").arg(self.at(name)).output().unwrap());
@@ -52,7 +52,7 @@ impl Computer {
 
     /// Nothing from this computer's own settings, keys or agent. The name stays
     /// the same when the server comes back on another port.
-    fn options(&self, key: &str) -> Vec<String> {
+    pub fn options(&self, key: &str) -> Vec<String> {
         let known = self.at("known_hosts").display().to_string();
         let mut all = vec!["-F".into(), "/dev/null".into()];
         all.extend(["-i".into(), self.at(key).display().to_string()]);
@@ -71,7 +71,7 @@ impl Computer {
     }
 
     /// `ssh`, with options and then a command.
-    fn ssh_with(&self, key: &str, options: &[&str], command: &[&str]) -> Output {
+    pub fn ssh_with(&self, key: &str, options: &[&str], command: &[&str]) -> Output {
         let mut ssh = Command::new("ssh");
         ssh.args(self.options(key)).args(options);
         ssh.arg(&self.server).args(command);
@@ -88,7 +88,7 @@ impl Computer {
         }
     }
 
-    fn git(&self, key: &str, at: &Path, args: &[&str]) -> Output {
+    pub fn git(&self, key: &str, at: &Path, args: &[&str]) -> Output {
         let ssh = format!("ssh {}", self.options(key).join(" "));
         let mut git = Command::new("git");
         for (name, _) in std::env::vars_os() {
@@ -107,7 +107,7 @@ impl Computer {
         git.output().unwrap()
     }
 
-    fn clone(&self, key: &str, path: &str, name: &str) -> Output {
+    pub fn clone(&self, key: &str, path: &str, name: &str) -> Output {
         let from = format!("{}{path}", self.server);
         self.git(key, self.folder.path(), &["clone", "-q", &from, name])
     }
@@ -123,8 +123,8 @@ impl Computer {
     }
 }
 
-fn serving(folder: &Path) -> Server {
-    Server::with(folder, &["--listen-ssh", "127.0.0.1:0"])
+pub fn serving(folder: &Path) -> Server {
+    Server::start_with(folder, &["--listen-ssh", "127.0.0.1:0"])
 }
 
 fn where_ssh_is(server: &mut Server) -> String {
@@ -132,20 +132,20 @@ fn where_ssh_is(server: &mut Server) -> String {
     server.hear(start)[start.len()..].to_owned()
 }
 
-fn add(server: &Server, key: &str, public: &str, more: Value) -> Value {
-    let mut ask = json!({ "public_key": public, "kind": "key", "level": "admin" });
+pub fn add(server: &Server, key: &str, public: &str, more: Value) -> Value {
+    let mut ask = json!({ "public_key": public, "level": "admin" });
     let more = more.as_object().unwrap().clone();
     ask.as_object_mut().unwrap().extend(more);
     server.ok("/v1/add_ssh_key", key, ask)
 }
 
-fn make(server: &Server, key: &str, name: &str) {
+pub fn make(server: &Server, key: &str, name: &str) {
     let input = json!({ "readme": true });
     let new = json!({ "in": "/", "name": name, "kind": "repository", "input": input });
     server.ok("/v1/create", key, new);
 }
 
-fn main_of(server: &Server, key: &str) -> String {
+pub fn main_of(server: &Server, key: &str) -> String {
     let query = json!({ "ref": "/code", "query": { "kind": "tip", "limit": 9 } });
     let tips = server.ok("/v1/query", key, query);
     tips["items"][0]["fields"]["commit"]
@@ -200,7 +200,7 @@ fn cloning_and_pushing_with_every_kind_of_key() {
     assert_eq!(who["through"]["name"], "Sam at home");
     // One that is old, and one that is no secret from anybody.
     let public = mine.key("short", &["-t", "rsa", "-b", "1024"]);
-    let ask = json!({ "public_key": public, "kind": "key", "level": "read" });
+    let ask = json!({ "public_key": public, "level": "read" });
     assert_eq!(server.post("/v1/add_ssh_key", &sam, &ask).0, 400);
     let fingerprint = add(
         &server,
@@ -225,7 +225,7 @@ fn a_key_has_limits_and_can_be_cut_off() {
     let public = mine.key("key", &["-t", "ed25519"]);
     let limits = json!({ "level": "read", "only": ["/code"], "name": "The build" });
     let added = add(&server, &sam, &public, limits);
-    let twice = json!({ "public_key": public, "kind": "key", "level": "read" });
+    let twice = json!({ "public_key": public, "level": "read" });
     assert_eq!(server.post("/v1/add_ssh_key", &sam, &twice).0, 400);
 
     fine(mine.clone("key", "/code", "code"));
@@ -351,7 +351,7 @@ fn it_goes_on_without_ssh_if_the_port_is_taken() {
     // Whether this works or not, somebody has it.
     let _taken = std::net::TcpListener::bind("127.0.0.1:4722");
     let folder = tempfile::tempdir().unwrap();
-    let mut server = Server::with(folder.path(), &[]);
+    let mut server = Server::start_with(folder.path(), &[]);
     server.let_sam_in();
     let mut err = server.child.stderr.take().unwrap();
     let _ = server.child.kill();

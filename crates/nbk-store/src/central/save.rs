@@ -9,9 +9,9 @@ use super::read::node_mentions;
 use super::tell::{blobs_are_known, nobody_is_forgotten, tell, wake};
 use super::total::keep_up;
 use crate::note::Wakes;
-use crate::types::{Base, By, Line, Rev, Save, Saved, Usage};
+use crate::types::{Base, By, Lies, Line, Rev, Save, Saved, Settled, Usage};
 use crate::{Error, Hash, Held, Result};
-use nbk_driver::{Blob, Change, Kind, Outcome, Undo, Value, json};
+use nbk_driver::{Blob, Change, Kind, Level, Outcome, Undo, Value, json};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeMap;
 
@@ -40,8 +40,11 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
     })?;
     if let Some(ran) = ran(&save) {
         // First, so the runner can ask for itself again.
-        let (ran, asked) = (Some(ran), vec![]);
-        wake(conn, &save.node, &save.by, &Wakes { ran, asked })?;
+        let ran = Wakes {
+            ran: Some(ran),
+            ..Wakes::default()
+        };
+        wake(conn, &save.node, &save.by, &ran)?;
     }
     let reply = save.outcome.reply.clone();
     let change = outcome(
@@ -54,6 +57,7 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
             runner: save.runner.as_deref(),
             blobs: &save.blobs,
             undo: save.undo.clone(),
+            needs: save.needs,
         },
         save.outcome,
     )?;
@@ -77,6 +81,7 @@ pub(super) struct Doing<'a> {
     pub runner: Option<&'a str>,
     pub blobs: &'a [Held],
     pub undo: Undo,
+    pub needs: Option<Level>,
 }
 
 /// Saves an outcome in the given revision. Returns the number of the change if
@@ -103,8 +108,12 @@ pub(super) fn outcome(conn: &Connection, it: Doing<'_>, outcome: Outcome) -> Res
         set_memo(conn, node, runner, &outcome.memo)?;
     }
     if !outcome.wakes.is_empty() {
-        let (ran, asked) = (None, outcome.wakes);
-        wake(conn, node, by, &Wakes { ran, asked })?;
+        let asked = Wakes {
+            ran: None,
+            asked: outcome.wakes,
+            way: by.way.clone(),
+        };
+        wake(conn, node, by, &asked)?;
     }
     let lines = outcome.activity.into_iter();
     let lines = lines.map(|said| Line::from_driver(kind, said));
@@ -126,6 +135,7 @@ struct Version {
     hash: Hash,
     label: String,
     bytes: u64,
+    away: i64,
 }
 
 fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option<i64>> {
@@ -143,52 +153,67 @@ fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option
     }
     // Known to this node, or stored just now. Never just a name that somebody
     // made up, or cleaning up could take it, or it could be another node's.
-    let sql = "SELECT rev, blob, label, bytes FROM contents WHERE blob = ?1 AND node = ?2
-               ORDER BY rev LIMIT 1";
+    // If its bytes are here for one version, they are for all.
+    let sql = "SELECT rev, blob, label, bytes, away FROM contents WHERE blob = ?1 AND node = ?2
+               ORDER BY away, rev LIMIT 1";
     let mut find = conn.prepare_cached(sql)?;
     let known = find.query_row(params![hash, node], version).optional()?;
     let had = known.is_some();
-    let new = match known {
-        Some(known) => Version {
-            rev: after,
-            ..known
-        },
-        None => {
-            let held = held(blobs, hash)?;
-            Version {
-                rev: after,
-                hash,
-                label: held.label().to_owned(),
-                bytes: held.blob().bytes,
-            }
-        }
+    let from_held = |held: &Held| Version {
+        rev: after,
+        hash,
+        label: held.label().to_owned(),
+        bytes: held.blob().bytes,
+        away: written(held.lies()),
     };
-    let sql = "INSERT INTO contents VALUES (?1, ?2, ?3, ?4, ?5)";
+    let new = match known {
+        // What was only elsewhere may come with its bytes this time.
+        Some(known) => match held(blobs, hash) {
+            Ok(held) if known.away != HERE && held.lies() == Lies::Here => from_held(held),
+            _ => Version {
+                rev: after,
+                ..known
+            },
+        },
+        None => from_held(held(blobs, hash)?),
+    };
+    let sql = "INSERT INTO contents (node, rev, blob, label, bytes, away)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
     conn.prepare_cached(sql)?.execute(params![
         node,
         new.rev,
         new.hash,
         new.label,
-        new.bytes as i64
+        new.bytes as i64,
+        new.away
     ])?;
     let sql = "UPDATE nodes SET rev = ?2, contents = ?2 WHERE id = ?1";
     conn.prepare_cached(sql)?.execute(params![node, after])?;
     changed_by(conn, node, by)?;
 
-    let mut usage: BTreeMap<String, Usage> = usage_here(conn, node)?;
-    let mut was = Value::Null;
-    if let Some(old) = old {
-        let count = usage.entry(old.label).or_default();
-        count.now -= old.bytes;
-        count.old += old.bytes;
-        was = json!({ "contents": old.rev });
+    let was = match &old {
+        Some(old) => json!({ "contents": old.rev }),
+        None => Value::Null,
+    };
+    // Some of it may be somewhere else, and takes up nothing here.
+    if new.away != HERE && old.is_none() {
+        // The first there is, so there is nothing to count.
+    } else if new.away != HERE || some_is_away(conn, node)? {
+        count_again(conn, node)?;
+    } else {
+        let mut usage: BTreeMap<String, Usage> = usage_here(conn, node)?;
+        if let Some(old) = old {
+            let count = usage.entry(old.label).or_default();
+            count.now -= old.bytes;
+            count.old += old.bytes;
+        }
+        let count = usage.entry(new.label).or_default();
+        count.now += new.bytes;
+        if had {
+            count.old -= new.bytes;
+        }
+        keep_up(conn, node, || set_usage(conn, node, Counted::Here, &usage))?;
     }
-    let count = usage.entry(new.label).or_default();
-    count.now += new.bytes;
-    if had {
-        count.old -= new.bytes;
-    }
-    keep_up(conn, node, || set_usage(conn, node, Counted::Here, &usage))?;
     if before == after {
         return Ok(None);
     }
@@ -200,12 +225,95 @@ fn set_contents(conn: &Connection, it: &Doing<'_>, blob: &Blob) -> Result<Option
         was: &was,
         only_for: None,
         undo: it.undo.clone(),
+        needs: it.needs,
     };
     list(conn, &happened).map(Some)
 }
 
+/// In the column `away`: the bytes are in this store.
+const HERE: i64 = 0;
+
+/// How the column `away` says where the bytes of a version are.
+fn written(lies: Lies) -> i64 {
+    match lies {
+        Lies::Here => HERE,
+        Lies::There => 1,
+        Lies::Unread => 2,
+    }
+}
+
+/// The other way round.
+pub(super) fn read_lies(away: i64) -> Lies {
+    match away {
+        HERE => Lies::Here,
+        1 => Lies::There,
+        _ => Lies::Unread,
+    }
+}
+
+fn some_is_away(conn: &Connection, node: &str) -> Result<bool> {
+    let sql = "SELECT 1 FROM contents WHERE node = ?1 AND away <> 0";
+    Ok(conn.prepare_cached(sql)?.exists([node])?)
+}
+
+/// Counts what the contents of a node use here from the start: what is there now,
+/// and what only older versions still have. Each blob counts once.
+fn count_again(conn: &Connection, node: &str) -> Result<()> {
+    let sql = "SELECT label, bytes, max(rev) = (SELECT max(rev) FROM contents WHERE node = ?1)
+               FROM contents WHERE node = ?1 AND away = 0 GROUP BY blob";
+    let mut find = conn.prepare_cached(sql)?;
+    let found = find.query_map([node], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get(2)?))
+    })?;
+    let mut usage: BTreeMap<String, Usage> = BTreeMap::new();
+    for one in found {
+        let (label, bytes, is_now) = one?;
+        let count = usage.entry(label).or_default();
+        match is_now {
+            true => count.now += bytes as u64,
+            false => count.old += bytes as u64,
+        }
+    }
+    keep_up(conn, node, || set_usage(conn, node, Counted::Here, &usage))
+}
+
+/// Notes where the bytes of one version are by now. Nothing about the node is
+/// different for anybody, so this is no change and makes no new revision.
+pub(crate) fn settle(conn: &Connection, node: &str, rev: Rev, to: &Settled) -> Result<()> {
+    row(conn, node)?;
+    let sql = "SELECT rev, blob, label, bytes, away FROM contents WHERE node = ?1 AND rev = ?2";
+    let mut find = conn.prepare_cached(sql)?;
+    let found = find.query_row(params![node, rev], version).optional()?;
+    let missing = || Error::not_found(format!("version {rev} of node {node}"));
+    let is = found.ok_or_else(missing)?;
+    // Every version with the same bytes, because they are in one place.
+    match to {
+        Settled::There => {
+            let sql = "UPDATE contents SET away = 1 WHERE node = ?1 AND blob = ?2 AND away = 0";
+            conn.prepare_cached(sql)?.execute(params![node, is.hash])?;
+        }
+        Settled::Here(held) => {
+            let (new, bytes) = (held.hash(), held.blob().bytes);
+            if held.lies() != Lies::Here || is.away != written(Lies::Unread) && new != is.hash {
+                let why = format!("version {rev} of node {node} has other contents");
+                return Err(Error::refused(why));
+            }
+            let sql = "UPDATE contents SET away = 0, blob = ?3, bytes = ?4, label = ?5
+                       WHERE node = ?1 AND blob = ?2";
+            conn.prepare_cached(sql)?.execute(params![
+                node,
+                is.hash,
+                new,
+                bytes as i64,
+                held.label()
+            ])?;
+        }
+    }
+    count_again(conn, node)
+}
+
 fn current(conn: &Connection, node: &str) -> Result<Option<Version>> {
-    let sql = "SELECT rev, blob, label, bytes FROM contents WHERE node = ?1
+    let sql = "SELECT rev, blob, label, bytes, away FROM contents WHERE node = ?1
                ORDER BY rev DESC LIMIT 1";
     let mut find = conn.prepare_cached(sql)?;
     Ok(find.query_row([node], version).optional()?)
@@ -217,6 +325,7 @@ fn version(r: &rusqlite::Row<'_>) -> rusqlite::Result<Version> {
         hash: r.get(1)?,
         label: r.get(2)?,
         bytes: r.get::<_, i64>(3)? as u64,
+        away: r.get(4)?,
     })
 }
 

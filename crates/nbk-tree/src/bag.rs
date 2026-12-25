@@ -1,10 +1,12 @@
 //! What the core keeps about a node, inside the settings that storage keeps for
 //! it.
 
-use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState};
+use nbk_core::{
+    ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState, WayIn,
+};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Everything about one node that is not in a field of its own.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -55,6 +57,9 @@ pub(crate) struct Account {
     pub invited: Option<(String, Time)>,
     #[serde(default)]
     pub connections: Vec<Conn>,
+    /// How a person signs in to it. Never shown.
+    #[serde(default)]
+    pub way_in: WayIn,
     /// What doors remember about them. Never shown.
     #[serde(default)]
     pub secrets: BTreeMap<String, Value>,
@@ -75,6 +80,10 @@ pub(crate) struct Conn {
     #[serde(default)]
     pub until: Option<Time>,
     pub on: bool,
+    /// For a link: which folders with a list of their own it was in when it was
+    /// made. It ends if there is another one by now.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub within: BTreeSet<NodeId>,
 }
 
 impl Bag {

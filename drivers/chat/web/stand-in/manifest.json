@@ -309,6 +309,14 @@
               "worked_out": false
             },
             {
+              "id": "call",
+              "name": "Call",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "replies",
               "name": "Replies",
               "holds": "number",
@@ -1393,6 +1401,10 @@
         {
           "id": "people",
           "text": "changed whose conversation this is"
+        },
+        {
+          "id": "called",
+          "text": "a call ended"
         }
       ],
       "runners": [
@@ -1408,6 +1420,11 @@
         {
           "id": "polls",
           "when": "asked"
+        },
+        {
+          "id": "called",
+          "when": "asked",
+          "whole": true
         }
       ],
       "provides": [
@@ -1466,6 +1483,11 @@
           "id": "poll_over",
           "text": "Your poll is over: {text}",
           "reaches": false
+        },
+        {
+          "id": "missed",
+          "text": "{from} called you",
+          "reaches": false
         }
       ],
       "live": [
@@ -1478,7 +1500,12 @@
       "holds_nodes": false,
       "settings": [],
       "tucked": false,
-      "copy_last": []
+      "copy_last": [],
+      "calls": {
+        "needs": "write",
+        "rings": false,
+        "over": "called"
+      }
     },
     {
       "id": "direct",
@@ -1781,6 +1808,14 @@
               "id": "pinned_by",
               "name": "Pinned by",
               "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "call",
+              "name": "Call",
+              "holds": "any",
               "required": false,
               "indexed": false,
               "worked_out": false
@@ -2848,6 +2883,10 @@
         {
           "id": "people",
           "text": "changed whose conversation this is"
+        },
+        {
+          "id": "called",
+          "text": "a call ended"
         }
       ],
       "runners": [
@@ -2863,6 +2902,11 @@
         {
           "id": "polls",
           "when": "asked"
+        },
+        {
+          "id": "called",
+          "when": "asked",
+          "whole": true
         }
       ],
       "provides": [
@@ -2921,6 +2965,11 @@
           "id": "poll_over",
           "text": "Your poll is over: {text}",
           "reaches": false
+        },
+        {
+          "id": "missed",
+          "text": "{from} called you",
+          "reaches": false
         }
       ],
       "live": [
@@ -2933,7 +2982,12 @@
       "holds_nodes": false,
       "settings": [],
       "tucked": true,
-      "copy_last": []
+      "copy_last": [],
+      "calls": {
+        "needs": "write",
+        "rings": true,
+        "over": "called"
+      }
     }
   ]
 }

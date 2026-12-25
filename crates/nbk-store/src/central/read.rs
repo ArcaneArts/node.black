@@ -1,6 +1,7 @@
 //! Questions to the central database.
 
 use super::common::{choice, read_json};
+use super::save::read_lies;
 use super::total::keep_up;
 use crate::types::{Account, By, Changed, Entry, Rev, Seen, Share, Usage, Version};
 use crate::{Error, Hash, Result};
@@ -12,7 +13,10 @@ use std::collections::BTreeMap;
 const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file, bytes,
                             made_at, changed_at, limited, link, trashed,
                             changed_user, changed_through, changed_really,
-                            total_now, total_old
+                            total_now, total_old, total_trash, blob,
+                            EXISTS (SELECT 1 FROM access WHERE access.node = nodes.id),
+                            EXISTS (SELECT 1 FROM settings WHERE settings.node = nodes.id),
+                            coalesce(away, 0)
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
@@ -28,6 +32,10 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         rev: r.get(4)?,
         inside: own_file.then(|| r.get(5)).transpose()?,
         bytes: bytes.map(|b| b as u64),
+        hash: r.get::<_, Option<Hash>>(19)?.map(|hash| hash.to_string()),
+        lies: read_lies(r.get(22)?),
+        shared: r.get(20)?,
+        has_settings: r.get(21)?,
         limited: r.get(10)?,
         link: r.get(11)?,
         trashed: r.get(12)?,
@@ -39,11 +47,13 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
             really: r.get(15)?,
             at: changed,
             request: None,
+            way: None,
         },
         total: Usage {
             now: r.get::<_, i64>(16)? as u64,
             old: r.get::<_, i64>(17)? as u64,
         },
+        in_trash: r.get::<_, i64>(18)? as u64,
     })
 }
 
@@ -238,13 +248,14 @@ pub(crate) fn accounts(conn: &Connection) -> Result<BTreeMap<String, Account>> {
 fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<Vec<Changed>> {
     let sql = format!(
         "SELECT number, node, user, through, at, what, rev_before, rev_after, was, really, only_for,
-                undo
+                undo, needs, request
          FROM changes {sql}"
     );
     let mut find = conn.prepare_cached(&sql)?;
     let mut found = find.query(values)?;
     let mut out = Vec::new();
     while let Some(r) = found.next()? {
+        let needs: Option<String> = r.get(12)?;
         out.push(Changed {
             number: r.get(0)?,
             node: r.get(1)?,
@@ -253,7 +264,8 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
                 through: r.get(3)?,
                 really: r.get(9)?,
                 at: r.get(4)?,
-                request: None,
+                request: r.get(13)?,
+                way: None,
             },
             what: r.get(5)?,
             before: r.get(6)?,
@@ -261,6 +273,7 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
             was: read_json(&r.get::<_, String>(8)?)?,
             only_for: r.get(10)?,
             undo: choice(&r.get::<_, String>(11)?)?,
+            needs: needs.map(|word| choice(&word)).transpose()?,
         });
     }
     Ok(out)
@@ -269,6 +282,36 @@ fn list(conn: &Connection, sql: &str, values: impl rusqlite::Params) -> Result<V
 pub(crate) fn changes(conn: &Connection, after: i64, limit: usize) -> Result<Vec<Changed>> {
     let sql = "WHERE number > ?1 ORDER BY number LIMIT ?2";
     list(conn, sql, [after, most(limit)])
+}
+
+/// What a blob belongs to, for people: the names from the top down, and when it
+/// was that. Not for whoever may not see all of them.
+pub(crate) fn who_has(conn: &Connection, blob: Hash) -> Result<Vec<String>> {
+    let sql = "SELECT DISTINCT node FROM contents WHERE blob = ?1
+               UNION SELECT node FROM attached WHERE blob = ?1
+               UNION SELECT node FROM notices WHERE blob = ?1";
+    let mut find = conn.prepare(sql)?;
+    let nodes = find.query_map([blob], |r| r.get::<_, String>(0))?;
+    let nodes = nodes.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut up = conn.prepare("SELECT name, parent FROM nodes WHERE id = ?1")?;
+    let mut out = Vec::new();
+    for node in nodes {
+        let mut path: Vec<String> = Vec::new();
+        let mut at = Some(node.clone());
+        while let Some(id) = at.take() {
+            let found = up.query_row([&id], |r| Ok((r.get(0)?, r.get(1)?)));
+            if let Some((name, parent)) = found.optional()? {
+                path.push(name);
+                at = parent;
+            }
+        }
+        path.reverse();
+        out.push(match path.is_empty() {
+            true => format!("something in {node}, which was deleted"),
+            false => path.join("/"),
+        });
+    }
+    Ok(out)
 }
 
 pub(crate) fn last_change(conn: &Connection) -> Result<i64> {
@@ -320,6 +363,7 @@ fn blob(r: &Row<'_>) -> rusqlite::Result<Version> {
             id: hash.to_string(),
             bytes: r.get::<_, i64>(2)? as u64,
         },
+        lies: read_lies(r.get(3)?),
     })
 }
 
@@ -330,7 +374,8 @@ pub(crate) fn contents(conn: &Connection, node: &str) -> Result<Seen<Option<Blob
         .query_row([node], |r| r.get(0))
         .optional()?;
     let rev = rev.ok_or_else(|| Error::not_found(format!("node {node}")))?;
-    let sql = "SELECT rev, blob, bytes FROM contents WHERE node = ?1 ORDER BY rev DESC LIMIT 1";
+    let sql = "SELECT rev, blob, bytes, away FROM contents WHERE node = ?1
+               ORDER BY rev DESC LIMIT 1";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_row([node], blob).optional()?;
     let it = found.map(|version| version.blob);
@@ -338,7 +383,7 @@ pub(crate) fn contents(conn: &Connection, node: &str) -> Result<Seen<Option<Blob
 }
 
 pub(crate) fn versions(conn: &Connection, node: &str) -> Result<Vec<Version>> {
-    let sql = "SELECT rev, blob, bytes FROM contents WHERE node = ?1 ORDER BY rev DESC";
+    let sql = "SELECT rev, blob, bytes, away FROM contents WHERE node = ?1 ORDER BY rev DESC";
     let mut find = conn.prepare_cached(sql)?;
     let found = find.query_map([node], blob)?;
     Ok(found.collect::<rusqlite::Result<_>>()?)

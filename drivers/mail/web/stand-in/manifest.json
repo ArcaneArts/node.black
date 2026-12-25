@@ -194,6 +194,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "own",
+              "name": "Of a domain that is kept here",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -498,11 +506,51 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "came_to",
+              "name": "Came to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "doubt",
+              "name": "Why it is among the spam",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "taught",
+              "name": "What was learned from it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
           "of": null,
           "file": "eml"
+        },
+        {
+          "id": "lesson",
+          "fields": [
+            {
+              "id": "junk",
+              "name": "Is junk",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
         },
         {
           "id": "thread",
@@ -1015,6 +1063,58 @@
               "name": "The message",
               "holds": "blob",
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "left",
+              "name": "Still to get it",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "refused",
+              "name": "Did not get it",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "trying",
+              "name": "Being told",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "some",
+              "name": "Reached somebody",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "First tried",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "late",
+              "name": "Takes long",
+              "holds": "bool",
+              "required": false,
               "indexed": false,
               "worked_out": false
             }
@@ -3117,11 +3217,11 @@
         },
         {
           "id": "assigned",
-          "text": "gave {subject} to {who}"
+          "text": "gave {subject} to {assigned}"
         },
         {
           "id": "assigned_many",
-          "text": "gave {count} conversations to {who}"
+          "text": "gave {count} conversations to {assigned}"
         },
         {
           "id": "unassigned",
@@ -3228,6 +3328,20 @@
         {
           "id": "return",
           "when": "asked"
+        },
+        {
+          "id": "arrive",
+          "when": "arrives"
+        },
+        {
+          "id": "learn",
+          "when": "asked"
+        },
+        {
+          "id": "own",
+          "when": {
+            "every": 60
+          }
         }
       ],
       "provides": [
@@ -3272,6 +3386,16 @@
           "reaches": false
         },
         {
+          "id": "ai_later",
+          "text": "{by} sends {subject} to {to} later, unless you stop it",
+          "reaches": false
+        },
+        {
+          "id": "held",
+          "text": "{by} wrote {subject} to {to}. It waits until somebody sends it",
+          "reaches": false
+        },
+        {
           "id": "failed",
           "text": "{subject} did not go out: {problem}",
           "reaches": false
@@ -3279,6 +3403,16 @@
         {
           "id": "unknown",
           "text": "It is not known whether {subject} went out",
+          "reaches": false
+        },
+        {
+          "id": "late",
+          "text": "{subject} is still on its way to {to}",
+          "reaches": false
+        },
+        {
+          "id": "partly",
+          "text": "{subject} did not reach everybody: {problem}",
           "reaches": false
         },
         {

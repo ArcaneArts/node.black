@@ -2,6 +2,8 @@
 //! others are doing meanwhile.
 #![cfg(unix)]
 
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::net::TcpStream;
@@ -72,9 +74,7 @@ impl Server {
 #[test]
 fn strangers_who_say_nothing_do_not_stop_the_work() {
     let server = start(160);
-    let accept = json!({ "code": server.code, "password": "a long sentence", "app": "A test" });
-    let (status, sam) = server.post("/auth/accept", "", &accept).unwrap();
-    assert_eq!(status, 200, "{sam}");
+    let sam = common::let_in(&server.address, &server.code);
     let key = sam["key"].as_str().unwrap();
 
     let at = server.address.rsplit('/').next().unwrap();

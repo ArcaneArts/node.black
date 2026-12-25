@@ -71,6 +71,15 @@ pub struct Kind {
     /// does may have no records of its own.
     #[serde(default)]
     pub holds_nodes: bool,
+    /// Whether what is in one of these is a folder on another server. Its files and
+    /// folders are ordinary nodes, and the core keeps them in step with what the
+    /// driver finds over there, see [`Elsewhere`](crate::Elsewhere). Only for a
+    /// kind that [`holds_nodes`](Kind::holds_nodes).
+    ///
+    /// Making one takes its [`settings`](Kind::settings), and only an Admin of the
+    /// node sees them later.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub elsewhere: bool,
     /// What an Admin of the node can set, checked and drawn like the input of an
     /// action. Read with [`Cx::settings`](crate::Cx::settings).
     #[serde(default)]
@@ -86,11 +95,23 @@ pub struct Kind {
     /// node during the copy.
     #[serde(default)]
     pub copy_last: Vec<String>,
+    /// For a kind that does things in other nodes, such as an automation: the
+    /// types of record that say what it does. It only does so for somebody who
+    /// [stands behind](crate::Outcome::stand) it, and only as long as these
+    /// records are exactly what they were at that moment.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub acts_by: Vec<String>,
     /// Whether people can call each other here, with sound and pictures. The core
     /// keeps track of who is in a call, and the driver hears of it once it is
     /// over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<CallDef>,
+    /// Whether a node of this kind is a program somewhere else, such as one on
+    /// another computer, that dials in and stays connected. The core lets it in
+    /// with a code, knows it by its key from then on, and passes streams between
+    /// it and whoever has Write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dials: Option<DialDef>,
 }
 
 /// Decides what deleting a node means.
@@ -151,7 +172,9 @@ pub struct RecordDef {
     /// The field with the user that each of these is about, for what everyone
     /// sees and only that user says: whether they come, a vote, a reaction, a
     /// review. That user may add, change and remove it with no more than Read,
-    /// as long as the field names them before and after.
+    /// as long as the field names them before and after. It has to be filled in,
+    /// unless this is what an action [adds by link](ActionDef::by_link): what came
+    /// from somebody without an account is of nobody.
     #[serde(default)]
     pub of: Option<String>,
     /// The ending of the file that stands for one of these on disk, such as
@@ -182,6 +205,13 @@ pub struct FieldDef {
     /// it.
     #[serde(default)]
     pub worked_out: bool,
+    /// Whether the driver sets it by itself with every change, such as when a
+    /// record was last changed. It only keeps count, so undoing an older change
+    /// does not stop because it was set again since, and does not put it back.
+    /// Never for something people set, because undo would write over it without
+    /// a word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_count: bool,
 }
 
 /// What a field can hold.
@@ -240,8 +270,20 @@ pub struct ActionDef {
     pub anyone: bool,
     /// The one type of record that an action for [`anyone`](ActionDef::anyone)
     /// may add. It cannot change or remove anything.
+    ///
+    /// For an action [by link](ActionDef::by_link), somebody without an account may
+    /// also change one. The core does not know which of them are theirs. The driver
+    /// has to, such as from a secret it gave them.
     #[serde(default)]
     pub adds: Option<String>,
+    /// Whether somebody without an account may use it, who has a link that leads
+    /// straight to this node, such as to fill in a form. The caller is a
+    /// [stranger](crate::Caller::is_stranger) then. It takes no user, node or
+    /// secret from them, and it may only reply, or do what
+    /// [`adds`](ActionDef::adds) says. Nothing it replies may be news to anybody
+    /// who has the link.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_link: bool,
     /// The type of record it works on, or `None` for the node itself.
     #[serde(default)]
     pub on: Option<String>,
@@ -256,6 +298,15 @@ pub struct ActionDef {
     /// Whether it may wait until a device is online again.
     #[serde(default)]
     pub can_wait: bool,
+    /// Whether whoever uses it may let the node act for them from then on, see
+    /// [`Outcome::stand`](crate::Outcome::stand). People are told first.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stands: bool,
+    /// Whether it looks around in other nodes as whoever uses it, with
+    /// [`Cx::look`](crate::Cx::look). Then it may only reply. What somebody can
+    /// open must not end up in a node that others can open.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub looks_around: bool,
 }
 
 /// Whether an action can be taken back.
@@ -348,9 +399,19 @@ pub enum When {
     Changed,
     /// Only when an outcome asked for it with a [`Wake`](crate::Wake).
     Asked,
+    /// Soon after something happened in one of the places the node was given, see
+    /// [`Stand`](crate::Stand). [`Cx::happened`](crate::Cx::happened) says what.
+    /// Also once when the program starts, for what it may have missed.
+    Elsewhere,
     /// All the time. It is started again whenever it ends, after a pause that
     /// grows with every error in a row. For waiting on a connection.
     Always,
+    /// Whenever something comes in for this node at a door of the server where
+    /// nobody signs in, such as a mail. In place of its memo it gets an
+    /// [`Arrival`](crate::Arrival). Whoever brought it hears that it is here once
+    /// this is saved, and brings it again after an error. So the same thing may
+    /// come twice.
+    Arrives,
 }
 
 /// Something a node can tell people.
@@ -389,9 +450,41 @@ pub struct CallDef {
     #[serde(default)]
     pub rings: bool,
     /// The runner that runs once when a call is over, as nobody. In place of its
-    /// memo it gets a [`CallOver`], and nobody else can give it one. It is one
-    /// that runs when [`Asked`](When::Asked).
+    /// memo it gets a [`CallOver`] to [read](CallOver::read), and nobody else can
+    /// give it one. It is one that runs when [`Asked`](When::Asked).
     pub over: String,
+}
+
+/// A node that is a program somewhere else. See [`Kind::dials`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DialDef {
+    /// The runner that hears what the program says about itself. In place of its memo it gets a [`DialNews`], and nobody else
+    /// can give it one. It is one that runs when [`Asked`](When::Asked).
+    pub news: String,
+}
+
+/// What the runner in [`DialDef::news`] hears. Who uses the program for what is not
+/// in here: the core keeps that itself, for whoever has Write.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "news", rename_all = "snake_case")]
+pub enum DialNews {
+    /// A program joined, in place of the one that was there before.
+    Joined {
+        /// Who made the code it came with.
+        by: String,
+        /// Something short to know its key by.
+        key: String,
+        /// When.
+        at: Time,
+    },
+    /// It was cut off, and has to join again.
+    CutOff,
+    /// What the program says about itself. Whoever wrote the program can say
+    /// anything here. Texts in it are short and in one line.
+    About {
+        /// All of it, in words that only this driver knows.
+        it: Fields,
+    },
 }
 
 /// A call that is over, for the runner in [`CallDef::over`]. Only people the core
@@ -408,6 +501,13 @@ pub struct CallOver {
     pub ended: Time,
     /// Who was in it, in the order they came.
     pub people: Vec<CallPerson>,
+}
+
+impl CallOver {
+    /// Reads what a runner was handed. Nothing if it ran for another reason.
+    pub fn read(memo: Value) -> Option<Self> {
+        serde_json::from_value(memo).ok()
+    }
 }
 
 /// Somebody who was in a call.
@@ -518,6 +618,11 @@ impl ActionDef {
         self.adds = Some(record.into());
         self
     }
+    /// Somebody who has a link to the node and no account may use it.
+    pub fn by_link(mut self) -> Self {
+        self.by_link = true;
+        self
+    }
     /// Reaches outside, so it cannot be taken back and cannot wait.
     pub fn outside(mut self) -> Self {
         self.undo = Undo::Never;
@@ -528,6 +633,18 @@ impl ActionDef {
     pub fn undone_by_driver(mut self) -> Self {
         self.undo = Undo::Driver;
         self.can_wait = false;
+        self
+    }
+    /// Whoever uses it may let the node act for them. That cannot wait, because
+    /// they mean what is there now.
+    pub fn stands(mut self) -> Self {
+        self.stands = true;
+        self.can_wait = false;
+        self
+    }
+    /// Looks around in other nodes as whoever uses it, and only replies.
+    pub fn looks_around(mut self) -> Self {
+        self.looks_around = true;
         self
     }
     /// Has to happen while the device is connected.
@@ -571,11 +688,30 @@ impl FieldDef {
             required: false,
             indexed: false,
             worked_out: false,
+            keeps_count: false,
         }
     }
     /// Is worked out and not stored.
     pub fn worked_out(mut self) -> Self {
         self.worked_out = true;
+        self
+    }
+
+    /// The driver sets it by itself with every change, and undo looks past it.
+    ///
+    /// ```
+    /// use nbk_driver::{FieldDef, Holds, RecordDef};
+    ///
+    /// // Whoever changes three things in a task can take all three back, one
+    /// // after the other, although each of them set `changed_at` again.
+    /// let task = RecordDef::new("task", vec![
+    ///     FieldDef::new("title", "Title", Holds::Text).required(),
+    ///     FieldDef::new("changed_at", "Changed", Holds::Time).keeps_count(),
+    /// ]);
+    /// assert!(task.fields[1].keeps_count);
+    /// ```
+    pub fn keeps_count(mut self) -> Self {
+        self.keeps_count = true;
         self
     }
     /// Must be there.
@@ -753,6 +889,12 @@ impl Kind {
             self.runners.iter().map(|r| &r.id),
             out,
         );
+        if self.elsewhere && !(self.holds_nodes && self.input.is_empty()) {
+            out.push(format!(
+                "{me}: a folder on another server has to hold nodes, and takes its settings \
+                 and no other input"
+            ));
+        }
         for runner in self.runners.iter().filter(|r| r.beside) {
             if self.sync != SyncWay::Own {
                 let id = &runner.id;
@@ -779,6 +921,14 @@ impl Kind {
                 ));
             }
         }
+        if let Some(DialDef { news }) = &self.dials {
+            let asked = |r: &RunnerDef| r.id == *news && r.when == When::Asked;
+            if !self.runners.iter().any(asked) {
+                out.push(format!(
+                    "{me}: a program tells its news to {news}, which has to be a runner that is asked"
+                ));
+            }
+        }
         if let Some(by) = &self.defined_by {
             match self.record(by) {
                 None => out.push(format!(
@@ -791,8 +941,29 @@ impl Kind {
             }
         }
         for r in &self.records {
+            for field in r.fields.iter().filter(|f| f.keeps_count) {
+                let id = &field.id;
+                if field.worked_out {
+                    out.push(format!(
+                        "{me}: {}.{id} is worked out, so there is nothing to keep count in",
+                        r.id
+                    ));
+                }
+                // Whoever sets it by hand could lose that to an undo of
+                // somebody else, and nobody would hear of it.
+                let asks = |a: &&ActionDef| a.input.iter().any(|f| f.id == *id);
+                if let Some(action) = self.actions.iter().find(asks) {
+                    out.push(format!(
+                        "{me}: {}.{id} keeps count, and action {} takes it from people",
+                        r.id, action.id
+                    ));
+                }
+            }
             if let Some(of) = &r.of {
-                let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
+                let mut open = self.actions.iter().filter(|a| a.by_link);
+                let by_link = open.any(|a| a.adds.as_ref() == Some(&r.id));
+                let user =
+                    |f: &FieldDef| f.id == *of && f.holds == Holds::User && (f.required || by_link);
                 if !r.fields.iter().any(user) {
                     out.push(format!(
                         "{me}: {} is of {of}, which has to be a required field with a user",
@@ -835,7 +1006,7 @@ impl Kind {
         }
         for a in &self.actions {
             match &a.adds {
-                Some(_) if !a.anyone => out.push(format!(
+                Some(_) if !a.anyone && !a.by_link => out.push(format!(
                     "{me}: action {} says what it adds for anyone, and is not for anyone",
                     a.id
                 )),
@@ -844,6 +1015,59 @@ impl Kind {
                     a.id
                 )),
                 _ => {}
+            }
+        }
+        for a in self.actions.iter().filter(|a| a.by_link) {
+            if a.looks_around || a.stands {
+                out.push(format!(
+                    "{me}: action {} is for whoever has a link, and nobody is there to look \
+                     around or to act for",
+                    a.id
+                ));
+            }
+            if a.needs != Level::Read || a.on.is_some() || a.below || a.undo != Undo::Automatic {
+                out.push(format!(
+                    "{me}: action {} is for whoever has a link, so it needs Read, works on the \
+                     node itself and does nothing outside",
+                    a.id
+                ));
+            }
+        }
+        for by in &self.acts_by {
+            match self.record(by) {
+                None => out.push(format!("{me}: acts by {by}, which is not a record here")),
+                Some(r) if r.personal => {
+                    out.push(format!("{me}: acts by {by}, which only one person sees"));
+                }
+                Some(_) => {}
+            }
+        }
+        for a in self.actions.iter().filter(|a| a.stands) {
+            if a.needs < Level::Write {
+                out.push(format!(
+                    "{me}: action {} decides for whom it acts, and whoever only reads can use it",
+                    a.id
+                ));
+            }
+            if a.looks_around {
+                out.push(format!(
+                    "{me}: action {} looks around, so it cannot let it act for somebody",
+                    a.id
+                ));
+            }
+        }
+        if self.acts_by.is_empty() {
+            for a in self.actions.iter().filter(|a| a.stands) {
+                out.push(format!(
+                    "{me}: action {} lets it act for somebody, and nothing says what it does",
+                    a.id
+                ));
+            }
+            for r in self.runners.iter().filter(|r| r.when == When::Elsewhere) {
+                out.push(format!(
+                    "{me}: runner {} waits for other places, and it is never given any",
+                    r.id
+                ));
             }
         }
         let own = self.sync == SyncWay::Own;

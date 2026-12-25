@@ -1,0 +1,764 @@
+{
+  "id": "form",
+  "version": "0.0.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "form",
+      "name": "Form",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "input": [
+        {
+          "id": "intro",
+          "name": "What stands above it",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "thanks",
+          "name": "Said once it is sent",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "closed",
+          "name": "Takes no answers",
+          "holds": "bool",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        },
+        {
+          "id": "closed_text",
+          "name": "Said while it is closed",
+          "holds": "text",
+          "required": false,
+          "indexed": false,
+          "worked_out": false
+        }
+      ],
+      "records": [
+        {
+          "id": "about",
+          "fields": [
+            {
+              "id": "intro",
+              "name": "What stands above it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Said once it is sent",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "Takes no answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed_text",
+              "name": "Said while it is closed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "Made by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "question",
+          "fields": [
+            {
+              "id": "label",
+              "name": "Question",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "date",
+                  "time",
+                  "yes_no",
+                  "one_of",
+                  "several_of",
+                  "files",
+                  "node"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "help",
+              "name": "Help under it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "must",
+              "name": "Has to be answered",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "kind",
+              "name": "Kind to choose",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "Only asked if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "need",
+              "name": "Has to be answered if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "answer",
+          "fields": [
+            {
+              "id": "at",
+              "name": "Number",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "sent",
+              "name": "Sent",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "Changed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "By",
+              "holds": "user",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "label",
+              "name": "Begins with",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "asked",
+              "name": "What was asked",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "values",
+              "name": "Answers",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "nodes",
+              "name": "Chosen",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Key",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "by",
+          "file": null
+        },
+        {
+          "id": "bell",
+          "fields": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "add_question",
+          "name": "Add question",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "label",
+              "name": "Question",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "date",
+                  "time",
+                  "yes_no",
+                  "one_of",
+                  "several_of",
+                  "files",
+                  "node"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "help",
+              "name": "Help under it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "must",
+              "name": "Has to be answered",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "kind",
+              "name": "Kind to choose",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "Only asked if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "need",
+              "name": "Has to be answered if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "After",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_question",
+          "name": "Change question",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "question",
+          "below": false,
+          "input": [
+            {
+              "id": "label",
+              "name": "Question",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "date",
+                  "time",
+                  "yes_no",
+                  "one_of",
+                  "several_of",
+                  "files",
+                  "node"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "help",
+              "name": "Help under it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "must",
+              "name": "Has to be answered",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "kind",
+              "name": "Kind to choose",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "Only asked if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "need",
+              "name": "Has to be answered if",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "move_question",
+          "name": "Move question",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "question",
+          "below": false,
+          "input": [
+            {
+              "id": "after",
+              "name": "After",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_question",
+          "name": "Remove question",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "question",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_form",
+          "name": "Change the form",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "intro",
+              "name": "What stands above it",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Said once it is sent",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "Takes no answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed_text",
+              "name": "Said while it is closed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "show_form",
+          "name": "What it asks",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "by_link": true,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "fill_in",
+          "name": "Fill in",
+          "needs": "read",
+          "anyone": false,
+          "adds": "answer",
+          "by_link": true,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "values",
+              "name": "Answers",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Its key",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "my_answer",
+          "name": "What I sent",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "by_link": true,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "answer",
+              "name": "Answer",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Its key",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_answer",
+          "name": "Delete answer",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "answer",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "tell_me",
+          "name": "Tell me about answers",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        }
+      ],
+      "activity": [
+        {
+          "id": "added_question",
+          "text": "added the question {label}"
+        },
+        {
+          "id": "changed_question",
+          "text": "changed the question {label}"
+        },
+        {
+          "id": "moved_question",
+          "text": "moved the question {label}"
+        },
+        {
+          "id": "removed_question",
+          "text": "removed the question {label}"
+        },
+        {
+          "id": "changed_form",
+          "text": "changed the form"
+        },
+        {
+          "id": "closed",
+          "text": "closed the form"
+        },
+        {
+          "id": "opened",
+          "text": "opened the form"
+        },
+        {
+          "id": "answered",
+          "text": "filled it in"
+        },
+        {
+          "id": "changed_answer",
+          "text": "changed what they had sent"
+        },
+        {
+          "id": "removed_answer",
+          "text": "deleted {label}"
+        }
+      ],
+      "runners": [],
+      "provides": [],
+      "notices": [
+        {
+          "id": "answered",
+          "text": "{form} has a new answer",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

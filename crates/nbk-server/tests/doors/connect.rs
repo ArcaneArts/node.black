@@ -78,8 +78,7 @@ impl Program {
 /// Sam in a browser, signed in a moment ago.
 async fn sam(server: &Server) -> Client<'_> {
     let mut browser = server.browser();
-    let accept = json!({"code": "invite-sam", "password": "a long sentence"});
-    let got = browser.post("/auth/accept", accept).await.ok();
+    let (got, _) = crate::client::come_in(&browser, "invite-sam", None).await;
     browser.take_cookies(&got);
     browser
 }

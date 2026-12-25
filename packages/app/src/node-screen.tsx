@@ -4,24 +4,34 @@
 import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
-import { go, useRoute, withQuery } from './route.ts';
-import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
+import { go, toRef, useRoute, withQuery } from './route.ts';
+import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
  * on after it. */
 export function usePath(node: Entry, at?: Part): readonly PathPart[] {
   const address = useAddress();
-  return useMemo(() => [...node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) })), { id: node.ref, name: node.name, to: address(node) },
-    ...(at?.kind === 'path' ? at.path.split('/').map((name, i, all) => { const path = all.slice(0, i + 1).join('/'); return { id: refInto(node.ref, path), name, to: address(node, { at: { kind: 'path', path } }) }; }) : [])], [node, address, at?.kind === 'path' ? at.path : '']);
+  const { web } = useKinds();
+  const path = at?.kind === 'path' ? at.path : '';
+  return useMemo(() => {
+    const above = node.above.map((one) => ({ id: one.ref, name: one.name, to: address({ ...one, above: node.above.slice(0, node.above.indexOf(one)), kind: 'folder' }) }));
+    const names = path === '' ? [] : path.split('/');
+    const below = names.map((name, i) => {
+      const part = names.slice(0, i + 1).join('/');
+      return { id: refInto(node.ref, part), name, to: address(node, { at: { kind: 'path', path: part } }) };
+    });
+    const unsaid = web(node.kind)?.unsaid;
+    return [...above, { id: node.ref, name: node.name, to: address(node) }, ...below.filter((_, i) => !unsaid?.(names, i))];
+  }, [node, address, web, path]);
 }
 
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
-  const { moment } = useWords();
+  const { moment, day, fromDate } = useWords();
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   return useCallback((said) => {
@@ -29,11 +39,20 @@ export function useSaid(): (said: Said) => string {
       const value = said.values[name];
       if (value === undefined || value === null) return name;
       if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
+      if (said.holds[name] === 'date' && typeof value === 'string') { const at = fromDate(value); return at === null ? value : day(at); }
       if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
       return String(value);
     });
-    return said.who ? `${said.who.user?.name ?? 'Somebody'} ${words}` : words;
-  }, [moment, users]);
+    return said.who ? `${said.who.user?.name ?? said.who.name ?? 'Somebody'} ${words}` : words;
+  }, [moment, day, fromDate, users]);
+}
+
+/** In a folder, "changed it" does not say what. The name takes the place of the
+ * "it", or stands below where there is none. */
+export function naming(all: readonly Said[], name: string): { text: readonly Said[]; about: string | undefined } {
+  const at = all.findIndex((one) => /\bit\b/.test(one.text));
+  if (at < 0) return { text: all, about: all.some((one) => Object.values(one.values).includes(name)) ? undefined : name };
+  return { text: all.map((one, i) => (i === at ? { ...one, text: one.text.replace(/\bit\b/, '{its_name}'), values: { ...one.values, its_name: name } } : one)), about: undefined };
 }
 
 /** Whoever has a node has everything its driver lists in it. */
@@ -49,8 +68,13 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
   const happened = useMemo((): Did[] => [
     ...here.map((one) => ({ id: one.screen, who: one.user.id, did: 'is here', at: one.since, now: true })),
-    ...items.map((one, i) => ({ id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? '', through: one.who.through?.name, did: one.said.map(said).join(', '), at: one.at })),
-  ], [items, here]);
+    ...items.map((one, i): Did => {
+      const its = { id: `${one.change ?? 'said'}-${one.at}-${i}`, who: one.who.user?.id ?? (one.who.name ? { name: one.who.name } : ''), through: one.who.through?.name, at: one.at };
+      if (one.ref === node.ref) return { ...its, did: one.said.map(said).join(', ') };
+      const { text, about } = naming(one.said, one.name);
+      return { ...its, did: text.map(said).join(', '), about, to: toRef(one.ref) };
+    }),
+  ], [items, here, said, node.ref]);
   return <Feed happened={happened} {...(most !== undefined && { most })} />;
 }
 
@@ -150,7 +174,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
+export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, place = null, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -173,6 +197,8 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   room?: 'normal' | 'reading' | 'full';
   /** Says to others that this person is looking at it. */
   here?: boolean;
+  /** Where in it they are, or what they do there, for the others. */
+  place?: unknown;
   /** The faces of everyone who has access. */
   people?: boolean;
   children: ReactNode;
@@ -181,12 +207,12 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const path = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf, web } = useKinds();
+  const { nameOf, web, offersOf } = useKinds();
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
   const { data: access } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
-  const others = useHere(here && node.level !== null ? node.ref : null);
+  const others = useHere(here && node.level !== null ? node.ref : null, place);
   const talks = useTalks(node.ref);
   const address = useAddress();
   const up = path.at(-2);
@@ -199,13 +225,18 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
     name: 'Comments', icon: MessageSquare, count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
     children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   });
+  // Only on the page of the file itself, and not on the one it leads to.
+  const offers = !node.trashed && (at === undefined || at.kind === 'node') && offersOf(node).filter((one) => !query.has(one.id)).map((one) => {
+    const Offer = load(one.strip);
+    return <Suspense key={one.id} fallback={null}><Offer node={node} /></Suspense>;
+  });
   return (
     <Screen
       path={path} suggest={suggest} {...(title !== undefined && { title })} {...(lead && { lead })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

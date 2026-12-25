@@ -1,14 +1,15 @@
 // The Chat app: every channel and conversation somebody can open, wherever it
 // is, with what is new first.
 
-import { type AppScreen, go, replace, toApp, useAddress, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
-import { type Action, Act, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
+import { type AppScreen, go, replace, toApp, useAddress, useCalls, useKinds, useMe, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
+import { type Action, Act, ActMenu, type Acts, acts, Browse, Dialog, Form, type Lead, Loading, Nothing, NotHere, say, Screen, show, Split, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { type Entry, nodeOf, type Part, partOf, refOf, refToRecord, useAskAll, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { ArrowDown, ArrowUp, BellOff, CheckCheck, ChevronsDown, ChevronsUp, Folder, Lock, MessagesSquare, Pencil, Plus, Rows3, UsersRound } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { askChannel, askWhom } from './begin.tsx';
+import { askChannel, askWhere, askWhom } from './begin.tsx';
 import Channel from './channel.tsx';
 import * as doing from './doing.ts';
+import { giveTo, taken } from './given.ts';
 import { inFull, isNew, type Listed, listOf, moved, NEW, nextTo, rankOf, sectionsOf, type Talk, talkOf } from './list.ts';
 import { inShort, LAST, readSaid } from './model.ts';
 
@@ -36,6 +37,10 @@ function useTalks() {
   return { talks, nameOf, users, loading: talks.length === 0 && (channels.loading || directs.loading), error: talks.length === 0 ? (channels.error ?? directs.error) : undefined };
 }
 
+/** In an app of its own: read what is new with one move, or hear nothing more of
+ * it. */
+const SWIPE = { right: 'talk.read', left: 'talk.quiet' };
+
 const KEY = 'chat.last';
 /** The one this browser had open last. */
 const last = {
@@ -50,6 +55,7 @@ export default function ChatApp({ at, open }: AppScreen) {
   const offline = useOfflineStrip();
   const { ago } = useWords();
   const { leadOf } = useKinds();
+  const { only } = useSetup();
   const top = useMe()?.top.ref;
   const { talks, nameOf, users, loading, error } = useTalks();
   const [id, message] = at.split('/').filter(Boolean);
@@ -105,29 +111,33 @@ export default function ChatApp({ at, open }: AppScreen) {
   }, [client, talks, users, nameOf, talk, top, show1]);
   useOffer(offers, undefined, 'Chat');
   const [write, channel] = offers as [Action, Action];
+  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // `?new` is what a phone offers when somebody holds the icon of the app.
   const { query } = useRoute();
   const begins = query.has('new') && !loading;
   useEffect(() => {
     if (!begins) return;
     replace(withQuery(new URLSearchParams(location.search), { new: null }));
-    write.does();
+    const given = taken();
+    if (given) askWhere({ talks, lead, onOther: () => askWhom({ client, talks, people: users.map((one) => one.id), nameOf, onOpen: (ref) => { giveTo(ref, given); show1(ref); } }), onPick: (ref) => { giveTo(ref, given); show1(ref); } });
+    else write.does();
   }, [begins]);
 
-  const lead = useCallback((one: Talk): Lead => (one.direct ? (one.people.length > 1 ? { icon: UsersRound } : { face: one.people[0] ?? me }) : one.node.limited ? { icon: Lock } : leadOf(one.node)), [leadOf, me]);
   // The last words, where there is a line for them.
   const narrow = width === 'phone';
   const heard = useMemo(() => (narrow ? list.filter(({ talk: one, under }) => one.direct || under === NEW).slice(0, 30).map(({ talk: one }) => one.node.ref) : []), [narrow, list]);
   const lasts = useAskAll('query', heard.map((ref) => ({ ref, query: LAST })));
+  const calls = useCalls();
   const draw = useCallback(({ talk: one, under }: Listed): Thing => {
+    const inCall = calls.get(one.node.ref);
     const [record] = lasts[heard.indexOf(one.node.ref)]?.data?.items ?? [];
     const said = record && readSaid(record);
     const words = said && (said.gone ? 'Deleted a message' : inShort(said));
     return {
-      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
+      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), ...(inCall && { who: [...new Set(inCall)], live: { tone: 'someone', text: `In a call: ${[...new Set(inCall)].map(nameOf).join(', ')}` } as const }), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
       note: said ? `${said.brought ? `${said.brought.name}: ` : said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
-  }, [lead, lasts, heard, me, nameOf, ago]);
+  }, [lead, lasts, heard, me, nameOf, ago, calls]);
   const rows = useRowActs(talks);
 
   if (loading) return <Screen title="Chat" strip={offline}><Loading /></Screen>;
@@ -142,8 +152,9 @@ export default function ChatApp({ at, open }: AppScreen) {
   const part: Part = message ? { kind: 'record', type: 'message', id: message } : { kind: 'node' };
   return (
     <Split
-      label="Conversations" title="Chat" tools={<><Act quiet do={channel} on={undefined} /><Act quiet do={write} on={undefined} /></>}
-      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
+      label="Conversations" title="Chat" main={<ActMenu acts={[write, channel]} on={undefined} about="Chat" label="New" icon={Plus} />}
+      list={<>{!id && offline}<Browse<Listed> label="Conversations" things={list} draw={draw} group={({ under }) => under} acts={rows} {...(only && { swipe: SWIPE })} chosen={talk?.node.ref ?? null} onOpen={({ talk: one }) => { setUnasked(undefined); if (one.id !== id) show1(one.node.ref); }} /></>}
+      none={<Nothing title="Pick a conversation" icon={MessagesSquare} act={{ label: write.label as string, does: () => write.does() }}>Or write to somebody new.</Nothing>}
     >
       {talk ? <Channel key={talk.id} node={talk.node} at={part} home={{ to: toTalk(talk.node.ref), name: talk.full, lead: lead(talk), back: HOME, unasked: unasked === talk.id }} />
         : id ? (

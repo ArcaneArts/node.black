@@ -36,6 +36,9 @@ pub struct Ask {
     pub under: Option<NodeId>,
     /// Only in this kind of node.
     pub kind: Option<String>,
+    /// Only in one of these kinds, with what people say about them. A comment is
+    /// of no kind itself, so [`Ask::kind`] leaves it out.
+    pub kinds: Option<Vec<String>>,
     /// Only what this user wrote, sent or made.
     pub by: Option<UserId>,
     /// Only what comes with something: `file`, `link`, `picture`, or any other
@@ -314,6 +317,31 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(Expr::Any(any));
     }
 
+    /// Narrows it down to nodes of these kinds, what is in them, and the comments
+    /// on both. Comments are not marked with a kind, so the map says where one is.
+    fn only_in(&mut self, kinds: &[String]) {
+        let all = self.sight.map().kinds.all();
+        let all: HashSet<u16> = all
+            .filter(|(_, id)| kinds.iter().any(|kind| id == kind))
+            .map(|(number, _)| number)
+            .collect();
+        let mut any: Vec<Expr> = all.iter().map(|&n| Expr::Word(tags::kind(n))).collect();
+        any.push(Expr::Word(tags::has("comment")));
+        self.always.push(Expr::Any(any));
+        self.sight.only_in(all);
+    }
+
+    /// Asks for everything there is. SQLite only looks for words, and these are on
+    /// each of them.
+    fn anything(&mut self) {
+        let all = self.sight.map().kinds.all();
+        let mut any: Vec<Expr> = all
+            .map(|(number, _)| Expr::Word(tags::kind(number)))
+            .collect();
+        any.push(Expr::Word(tags::has("comment")));
+        self.always.push(Expr::Any(any));
+    }
+
     /// Makes the folders in which anything can be found a part of every question,
     /// if those are few.
     pub fn only_few(&mut self) -> Result<()> {
@@ -363,7 +391,11 @@ impl<'a, 'c> Look<'a, 'c> {
             return Ok(nothing);
         }
         if typed.terms.is_empty() && self.always.is_empty() {
-            return Ok(nothing);
+            // Only a time or a place is everything in it. Nothing at all is not.
+            if self.from.is_none() && self.to.is_none() && typed.places.is_empty() {
+                return Ok(nothing);
+            }
+            self.anything();
         }
         self.only_few()?;
         let whom = Whom {
@@ -421,6 +453,9 @@ impl<'a, 'c> Look<'a, 'c> {
         }
         if let Some(kind) = &ask.kind {
             self.only_kinds(|id| id == kind);
+        }
+        if let Some(kinds) = &ask.kinds {
+            self.only_in(kinds);
         }
         if !typed.kinds.is_empty() {
             let kinds = std::mem::take(&mut typed.kinds);
@@ -601,6 +636,11 @@ impl<'a, 'c> Look<'a, 'c> {
         };
         let owner = owner.as_ref().map_or("", NodeId::as_str);
         let thing = feed::thing(&id, &part, owner)?;
+        // Of everything that is listed there is one stamp for all of it.
+        let stamp = match part.starts_with('/') {
+            true => feed::names_stamp(self.conn, num)?,
+            false => stamp,
+        };
         Ok(self.source.still(&id, Some(&thing), &stamp)?)
     }
 
@@ -1079,7 +1119,12 @@ impl<'a, 'c> Look<'a, 'c> {
                 true => 0.0,
                 false => self.uses.score(doc.num, ""),
             };
-            let score = score(terms, &doc, whom, used, beside);
+            // With only facts, a time or a place, what is closest to now comes
+            // first, and not what somebody opens most.
+            let score = match terms.is_empty() {
+                true => -((whom.now - doc.time).abs() as f64),
+                false => score(terms, &doc, whom, used, beside),
+            };
             let key = (doc.num, doc.part.clone());
             let new = Scored { doc, score };
             match best.get(&key) {

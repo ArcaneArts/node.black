@@ -5,10 +5,20 @@
 //! protocol and the path of a node, such as `git-upload-pack '/team/code'`.
 //! Which protocols there are is up to the drivers. There is no shell, there are
 //! no files, and nothing is forwarded.
+//!
+//! It is one more door to the same rooms. Who may open what, and what somebody
+//! hears who may not, is the same as over HTTP, in [`protocols`](crate::protocols).
+//! Whoever is connected counts in the same crowd.
+//!
+//! Whoever has not signed in can make a server compute, because both sides agree on
+//! a key first. So this door has threads of its own, and strangers may only send
+//! what it takes to sign in.
 
+use crate::crowd::{Seat, Seated};
 use crate::door::Door;
 use crate::guard::{Network, Who};
-use nbk_core::{Caller, Error, Level, Result, Target};
+use crate::protocols::{ask_git, node_at, nothing};
+use nbk_core::{Caller, Error, OverSsh, Result, Target};
 use nbk_driver::{Ask, Body};
 use russh::keys::ssh_key::LineEnding;
 use russh::keys::{Algorithm, HashAlg, PrivateKey, PublicKey};
@@ -17,16 +27,19 @@ use russh::server::{
 };
 use russh::{
     Channel, ChannelId, ChannelOpenFailure, ChannelWriteHalf, Disconnect, MethodKind, MethodSet,
-    Preferred, Pty, SshId, compression,
+    Preferred, Pty, SshId, compression, kex, mac,
 };
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::io::{self, Write};
 use std::path::Path;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::task::{Context, Poll, ready};
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncWriteExt, DuplexStream, copy};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt, DuplexStream, ReadBuf, copy};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
@@ -39,6 +52,12 @@ const ENDING: Duration = Duration::from_secs(10);
 /// One more is sent away.
 const STRANGERS: usize = 200;
 const FROM_ONE: usize = 10;
+/// How much somebody may send before they are in. Twenty long keys with a signature
+/// each are less than half of it. The library agrees on new keys as often as a
+/// stranger likes, which this ends as well.
+const EARLY: usize = 64 * 1024;
+/// How many threads this door has.
+const THREADS: usize = 2;
 /// How many keys somebody may try. People have a handful, and there is nothing
 /// to guess.
 const KEYS: usize = 20;
@@ -48,6 +67,8 @@ const AT_ONCE: usize = 16;
 /// not answer. Git can be silent for long while it works.
 const STILL_THERE: Duration = Duration::from_secs(30);
 const SILENT: usize = 4;
+/// How long somebody may stay who runs nothing.
+const IDLE: Duration = Duration::from_secs(10 * 60);
 /// How much is under way from the client to the driver.
 const PART: usize = 64 * 1024;
 
@@ -84,7 +105,27 @@ impl HostKey {
     pub fn fingerprint(&self) -> String {
         self.0.fingerprint(HashAlg::Sha256).to_string()
     }
+
+    /// What people are told about this door, at this port.
+    pub fn told(&self, port: u16) -> OverSsh {
+        OverSsh {
+            port,
+            fingerprint: self.fingerprint(),
+            key: self.0.public_key().to_openssh().unwrap_or_default(),
+        }
+    }
 }
+
+/// Named one by one. What the library takes by itself depends on what other parts
+/// of the program ask of it, and some of that is old or slow.
+const AGREEING: &[kex::Name] = &[
+    kex::MLKEM768X25519_SHA256,
+    kex::CURVE25519,
+    kex::CURVE25519_PRE_RFC_8731,
+    kex::EXTENSION_SUPPORT_AS_SERVER,
+    kex::EXTENSION_OPENSSH_STRICT_KEX_AS_SERVER,
+];
+const CHECKING: &[mac::Name] = &[mac::HMAC_SHA512_ETM, mac::HMAC_SHA256_ETM];
 
 fn config(key: HostKey) -> Config {
     // RSA only with a hash that is still good.
@@ -108,6 +149,8 @@ fn config(key: HostKey) -> Config {
         nodelay: true,
         keys: vec![key.0],
         preferred: Preferred {
+            kex: Cow::Borrowed(AGREEING),
+            mac: Cow::Borrowed(CHECKING),
             key: keys.collect(),
             // Git compresses by itself.
             compression: Cow::Borrowed(&[compression::NONE]),
@@ -125,6 +168,16 @@ pub async fn ssh(
     key: HostKey,
     end: impl Future<Output = ()>,
 ) {
+    let own = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(THREADS)
+        .thread_name("ssh")
+        .enable_all()
+        .build();
+    let own = match own {
+        Ok(own) => own,
+        // Everything else goes on.
+        Err(e) => return eprintln!("nbk: there is no SSH, because it has no threads: {e}"),
+    };
     let config = Arc::new(config(key));
     let strangers = Arc::new(Strangers::default());
     let (ending, ended) = watch::channel(false);
@@ -146,19 +199,73 @@ pub async fn ssh(
         let Some(place) = strangers.let_in(from) else {
             continue;
         };
-        visits.spawn(visit(
-            stream,
-            door.clone(),
-            config.clone(),
-            place,
-            ended.clone(),
-        ));
+        // Full, and everybody in it belongs here.
+        let (Some(seat), Ok(stream)) = (door.crowd.enter(), stream.into_std()) else {
+            continue;
+        };
+        let (door, config, ended) = (door.clone(), config.clone(), ended.clone());
+        let visit = async move {
+            // From here on the other threads look after it.
+            if let Ok(stream) = TcpStream::from_std(stream) {
+                tokio::select! {
+                    () = visit(stream, door, config, place, seat.clone(), ended) => {}
+                    () = seat.has_to_leave() => {}
+                }
+            }
+        };
+        visits.spawn_on(visit, own.handle());
     }
     drop(listener);
     ending.send_replace(true);
     let all = async { while visits.join_next().await.is_some() {} };
     // Whoever is not done by then is cut off, as `visits` is dropped.
     let _ = tokio::time::timeout(ENDING, all).await;
+    drop(visits);
+    own.shutdown_background();
+}
+
+/// A connection of somebody who may not send much until they are in.
+struct Early {
+    stream: Seated,
+    left: usize,
+    known: Arc<AtomicBool>,
+}
+
+impl AsyncRead for Early {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        into: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        let strange = !self.known.load(Ordering::Acquire);
+        if strange && self.left == 0 {
+            return Poll::Ready(Err(io::Error::other("too much before signing in")));
+        }
+        let before = into.filled().len();
+        ready!(Pin::new(&mut self.stream).poll_read(cx, into))?;
+        if strange {
+            self.left = self.left.saturating_sub(into.filled().len() - before);
+        }
+        Poll::Ready(Ok(()))
+    }
+}
+
+impl AsyncWrite for Early {
+    fn poll_write(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        bytes: &[u8],
+    ) -> Poll<io::Result<usize>> {
+        Pin::new(&mut self.stream).poll_write(cx, bytes)
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_flush(cx)
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
 }
 
 /// Those who are signing in, by the network they come from. Nobody can take
@@ -205,15 +312,24 @@ async fn visit(
     door: Arc<Door>,
     config: Arc<Config>,
     place: Place,
+    seat: Seat,
     mut ending: watch::Receiver<bool>,
 ) {
     let turns = Arc::new(Semaphore::new(AT_ONCE));
     let (known, mut is_known) = watch::channel(false);
+    let early = Arc::new(AtomicBool::new(false));
+    let stream = Early {
+        stream: Seated::new(stream, seat.clone()),
+        left: EARLY,
+        known: early.clone(),
+    };
     let guest = Guest {
         door,
         from: place.1,
         wrong: false,
         known,
+        early,
+        seat,
         turns: turns.clone(),
         who: None,
         protocol: None,
@@ -238,12 +354,26 @@ async fn visit(
             // Once nothing is running anymore.
             let _ = turns.acquire_many(AT_ONCE as u32).await;
         } => {}
+        () = idle(&turns) => {}
     }
-    let bye = "the server is ending".into();
+    let bye = "nothing is running, or the server is ending".into();
     let _ = handle
         .disconnect(Disconnect::ByApplication, bye, "en".into())
         .await;
     let _ = session.await;
+}
+
+/// Waits until nothing has been running for too long.
+async fn idle(turns: &Semaphore) {
+    const LOOKS: u32 = 20;
+    let mut quiet = 0;
+    while quiet < LOOKS {
+        tokio::time::sleep(IDLE / LOOKS).await;
+        quiet = match turns.available_permits() {
+            AT_ONCE => quiet + 1,
+            _ => 0,
+        };
+    }
 }
 
 /// Whoever is at the other end.
@@ -256,6 +386,8 @@ struct Guest {
     /// Once they have shown that a key is theirs.
     who: Option<Caller>,
     known: watch::Sender<bool>,
+    early: Arc<AtomicBool>,
+    seat: Seat,
     /// Which version of Git's protocol they want to speak.
     protocol: Option<String>,
     /// Channels where nothing runs yet.
@@ -306,6 +438,8 @@ impl Handler for Guest {
             self.door.guard.was_right(&[Who::From(self.from)]);
         }
         self.who = Some(who);
+        self.early.store(true, Ordering::Release);
+        self.seat.belongs();
         self.known.send_replace(true);
         Ok(Auth::Accept)
     }
@@ -476,7 +610,7 @@ async fn answer(
         return Err("this key works. There is no shell here, only repositories.".into());
     };
     let (name, path) = parse(&command).ok_or("there is no such command here")?;
-    let at = place(&path).ok_or_else(|| format!("{path} is not the path of anything"))?;
+    let at = place(&path).ok_or_else(|| explain(&nothing(), &path))?;
     let ask = Ask {
         method: "SSH".into(),
         path: name,
@@ -487,7 +621,7 @@ async fn answer(
             from: Box::new(from),
         },
     };
-    let answer = door.core.answer(who, &at, ask).await;
+    let answer = ask_git(door, who, &at, ask).await;
     let mut answer = answer.map_err(|e| explain(&e, &path))?;
     let mut to = say.make_writer();
     let sent = copy(&mut answer.body.from, &mut to).await;
@@ -499,7 +633,7 @@ async fn answer(
 /// there and something they cannot open sound the same.
 fn explain(e: &Error, path: &str) -> String {
     match e {
-        Error::NotFound { .. } | Error::NoAccess { needs: Level::Read } => {
+        Error::NotFound { .. } => {
             format!("there is no repository at {path}, or you cannot open it")
         }
         Error::NoAccess { .. } => format!("you can read {path}, but not change it"),
@@ -540,22 +674,7 @@ fn parse(command: &str) -> Option<(String, String)> {
 /// `git@example.org:team/code`. People are used to writing `.git` at the end.
 fn place(path: &str) -> Option<Target> {
     let path = path.trim_matches('/');
-    target(path.strip_suffix(".git").unwrap_or(path))
-}
-
-/// Where a path leads: `/team/code`, or a permanent one such as `/node:k29x`.
-/// Either may go on below the node.
-fn target(path: &str) -> Option<Target> {
-    let path = path.trim_start_matches('/');
-    if let Some(id) = path.strip_prefix("node:") {
-        let (id, below) = id.split_once('/').unwrap_or((id, ""));
-        let id: nbk_core::NodeId = id.parse().ok()?;
-        return Some(Target::Ref(match below {
-            "" => id.into(),
-            below => nbk_core::Ref::path(id, below),
-        }));
-    }
-    format!("/{path}").parse().ok()
+    node_at(path.strip_suffix(".git").unwrap_or(path))
 }
 
 #[cfg(test)]

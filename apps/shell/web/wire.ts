@@ -26,7 +26,7 @@ const SERVER = 'http://server';
 /** Asks Rust as if it were the server. */
 export const through: typeof fetch = async (address, init) => {
   const [, door, name] = new URL(String(address), SERVER).pathname.split('/');
-  const input = JSON.parse(String(init?.body)) as Record<string, unknown>;
+  const input = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
   try {
     return Response.json(await (door === 'auth' ? invoke('auth', { step: name, with: input }) : invoke('run', { op: name, input })));
   } catch (e) {

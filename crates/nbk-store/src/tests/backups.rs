@@ -288,7 +288,10 @@ fn an_old_mark_only_removes_what_was_deleted() {
          ALTER TABLE wakes DROP COLUMN through;
          CREATE INDEX wakes_by_runner ON wakes (node, runner, user, number);
          DROP TABLE about; ALTER TABLE wakes DROP COLUMN handed;
-         ALTER TABLE marks DROP COLUMN gone; PRAGMA user_version = 7;
+         ALTER TABLE marks DROP COLUMN gone; ALTER TABLE nodes DROP COLUMN total_trash;
+         ALTER TABLE changes DROP COLUMN needs;
+         ALTER TABLE contents DROP COLUMN away;
+         PRAGMA user_version = 7;
          INSERT OR IGNORE INTO marks VALUES ('gone'), ('kept');",
     );
     let store = Store::open(folder.path()).unwrap();

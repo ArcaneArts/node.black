@@ -61,7 +61,7 @@ export function newEntry({ in: into, id, name, kind, text }: Input<'create'>, kn
   const bytes = text === undefined || text === null ? null : new TextEncoder().encode(text).length;
   return {
     ref: `node:${id}`, name, kind: kind ?? 'file', above: [...folder.above, { ref: folder.ref, name: folder.name }], level: folder.level, holds_nodes: kind === 'folder', bytes, total: bytes,
-    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null,
+    made: known.now(), changed: known.now(), changed_by: who, facts: {}, hash: null, inside: null, limited: false, link: null, rev: 0, trashed: null, away: null,
   };
 }
 
@@ -84,7 +84,7 @@ export function born<O extends OpId>(sent: Input<'create'>, op: O, input: Input<
 
 /** What we can tell without asking, for the operations of the core itself. For
  * an action of a driver, the screen brings its own guess. */
-export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known): Guess | undefined {
+export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known, request: string): Guess | undefined {
   const all = { op: change, input: sent } as { [O in OpId]: { op: O; input: Input<O> } }[OpId];
   const at = (target: string) => nodeOf(known.ref(target));
   /** For a guess that looks at one or two operations and leaves the rest. */
@@ -181,12 +181,15 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
     }
     case 'comment': {
       const { ref, text, thread, place } = all.input;
-      const remark = { id: 'new', who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
+      // Several comments may be waiting offline. Each needs a stable key
+      // while the server's thread and remark IDs are still unknown.
+      const id = `pending-${request}`;
+      const remark = { id, who: { user: { id: known.me, name: known.entry(known.me)?.name ?? '', avatar: false }, through: null, really: null }, at: known.now(), edited: null, text, cannot_open: [], reactions: [] };
       return only((op, input, answer) => {
         if (op !== 'comments' || at(String(input.ref)) !== at(ref)) return answer;
         const page = answer as Page<Thread>;
         if (thread) return { ...page, items: page.items.map((one) => (one.id === thread ? { ...one, remarks: [...one.remarks, remark] } : one)) };
-        const fresh: Thread = { id: 'new', ref: known.ref(ref) as Thread['ref'], place: place ?? null, passage: null, rev: null, remarks: [remark], resolved: null };
+        const fresh: Thread = { id, ref: known.ref(ref) as Thread['ref'], place: place ?? null, passage: null, rev: null, remarks: [remark], resolved: null };
         return { ...page, items: [...page.items, fresh] };
       });
     }
@@ -196,9 +199,23 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       return only((op, input, answer) => (op === 'comments' && !input.resolved ? { ...(answer as Page<Thread>), items: (answer as Page<Thread>).items.filter((one) => one.id !== thread) } : answer));
     }
     case 'see_notices': {
-      const { ids } = all.input;
-      const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
-      return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' ? { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, (answer as Answer<'me'>).unseen - ids.length) : 0 } : answer));
+      const { ids, kinds } = all.input;
+      const seen = (one: Notice) => ((!ids || ids.includes(one.id)) && (!kinds || kinds.includes(one.kind ?? '')) ? { ...one, seen: true } : one);
+      return only((op, _, answer) => {
+        if (op === 'notices') return { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) };
+        if (op !== 'me') return answer;
+        // How many there are of some kinds, only the server knows.
+        const { unseen } = answer as Answer<'me'>;
+        return { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, unseen - ids.length) : kinds ? unseen : 0 };
+      });
+    }
+    case 'set_choices': {
+      const { values } = all.input;
+      return only((op, _, answer) => {
+        if (op !== 'get_choices') return answer;
+        const now = { ...(answer as Answer<'get_choices'>).values, ...values };
+        return { values: Object.fromEntries(Object.entries(now).filter(([, value]) => value !== null)) };
+      });
     }
     default:
       return undefined;

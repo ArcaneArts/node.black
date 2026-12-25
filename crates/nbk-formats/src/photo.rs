@@ -3,10 +3,11 @@
 
 use crate::archive::zip::Zip;
 use crate::source::ReadSeek;
-use crate::{Error, Limit, Result, media};
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, metadata::Orientation};
+use crate::{Error, Result, draw, media};
+use image::codecs::{jpeg::JpegEncoder, png::PngEncoder};
+use image::{DynamicImage, ImageEncoder};
 use serde::{Deserialize, Serialize};
-use std::io::{BufReader, Cursor, Seek};
+use std::io::{BufReader, Seek};
 
 /// What a picture says about itself.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -49,16 +50,24 @@ pub struct Thumbnail {
     pub height: u32,
 }
 
-/// The longest side of a picture that is unpacked.
-const LONGEST: u32 = 30_000;
-/// How much memory unpacking one may take.
-const MEMORY: u64 = 400 << 20;
-
 /// Reads what a picture says about itself, without unpacking it.
 pub fn read(file: impl ReadSeek) -> Result<Photo> {
     let mut file = BufReader::new(file);
     file.rewind()?;
-    let size = imagesize::reader_size(&mut file).map_err(|_| Error::not_that("a picture"))?;
+    let size = match draw::size(&mut file)? {
+        Some(size) => size,
+        None => {
+            file.rewind()?;
+            let size = imagesize::reader_size(&mut file).ok();
+            // A Windows bitmap may be stored from the top down, and says so with a
+            // height below zero.
+            let side = |n: usize| (n as u32).cast_signed().unsigned_abs();
+            match size {
+                Some(size) => (side(size.width), side(size.height)),
+                None => draw::measure(&mut file)?,
+            }
+        }
+    };
     file.rewind()?;
     let notes = exif::Reader::new()
         .continue_on_error(true)
@@ -81,10 +90,7 @@ pub fn read(file: impl ReadSeek) -> Result<Photo> {
             .value
             .get_uint(0)
     });
-    // A Windows bitmap may be stored from the top down, and says so with a
-    // height below zero.
-    let side = |n: usize| (n as u32).cast_signed().unsigned_abs();
-    let (mut width, mut height) = (side(size.width), side(size.height));
+    let (mut width, mut height) = size;
     if matches!(orientation, Some(5..=8)) {
         std::mem::swap(&mut width, &mut height);
     }
@@ -136,22 +142,41 @@ fn moment(text: &str) -> Option<String> {
 
 /// A small copy that fits in a square with sides of this many pixels. Also of a
 /// song with a cover, and of a document that has a picture of itself inside.
-pub fn thumbnail(mut file: impl ReadSeek, side: u32) -> Result<Small> {
+pub fn thumbnail(file: impl ReadSeek, side: u32) -> Result<Small> {
+    let side = side.clamp(16, 2048);
+    let drawn = draw::draw(&to_look_at(file)?)?;
+    let picture = fit(drawn.picture, side);
+    saved(&picture, drawn.colors, false)
+}
+
+/// A copy that every browser can show, for a device that cannot show the picture
+/// itself. It is as large as the picture, unless a side has more than `side`
+/// pixels. One with few of them stays exactly as it is, for whoever looks at each.
+pub fn preview(file: impl ReadSeek, side: u32) -> Result<Small> {
+    let drawn = draw::draw(&to_look_at(file)?)?;
+    let picture = fit(drawn.picture, side.clamp(16, 8192));
+    let few = u64::from(picture.width()) * u64::from(picture.height()) <= FEW;
+    saved(&picture, drawn.colors, few)
+}
+
+/// A picture with fewer pixels than this is a drawing or a texture more often than
+/// a photo, and takes little room without losing anything.
+const FEW: u64 = 512 * 512;
+
+/// The picture in a file, or the file itself if it is one.
+fn to_look_at(mut file: impl ReadSeek) -> Result<Vec<u8>> {
     let none = || Error::unsupported("a small picture of this file");
-    let mut start = [0; 12];
+    let mut all = Vec::new();
     file.rewind()?;
-    let read = file.read(&mut start)?;
-    file.rewind()?;
-    let inside = match &start[..read] {
-        [b'P', b'K', 3, 4, ..] => own_picture(file).ok_or_else(none)?,
-        start if image::guess_format(start).is_ok() => {
-            let mut all = Vec::new();
-            file.read_to_end(&mut all)?;
-            all
-        }
-        _ => media::cover(file)?.ok_or_else(none)?,
-    };
-    shrink(&inside, side.clamp(16, 2048))
+    file.read_to_end(&mut all)?;
+    if all.starts_with(b"PK\x03\x04") {
+        return own_picture(file).ok_or_else(none);
+    }
+    if draw::can_draw(&all) {
+        return Ok(all);
+    }
+    drop(all);
+    media::cover(file)?.ok_or_else(none)
 }
 
 /// Where programs put a picture of a document inside of it.
@@ -170,46 +195,39 @@ fn own_picture(file: impl ReadSeek) -> Option<Vec<u8>> {
     zip.read(found, 30 << 20).ok()
 }
 
-fn shrink(picture: &[u8], side: u32) -> Result<Small> {
-    let broken = |e: image::ImageError| match e {
-        image::ImageError::Limits(_) => Error::too_much(Limit::Memory),
-        image::ImageError::Unsupported(_) => Error::unsupported("a small picture of this kind"),
-        other => Error::damaged(other.to_string()),
+/// A picture that is small already stays as it is.
+fn fit(picture: DynamicImage, side: u32) -> DynamicImage {
+    match picture.width().max(picture.height()) > side {
+        true => picture.thumbnail(side, side),
+        false => picture,
+    }
+}
+
+/// As a JPEG, or as a PNG if one can see through it or nothing may get lost.
+fn saved(picture: &DynamicImage, colors: Option<Vec<u8>>, exactly: bool) -> Result<Small> {
+    let clear = picture.color().has_alpha() && picture.to_rgba8().pixels().any(|p| p.0[3] < 255);
+    let mut bytes = Vec::new();
+    // Colors that cannot be kept are no reason to have no picture.
+    let media = if clear || exactly {
+        let mut encoder = PngEncoder::new(&mut bytes);
+        let _ = colors.map(|colors| encoder.set_icc_profile(colors));
+        let written = match clear {
+            true => DynamicImage::from(picture.to_rgba8()).write_with_encoder(encoder),
+            false => DynamicImage::from(picture.to_rgb8()).write_with_encoder(encoder),
+        };
+        written.map_err(draw::wrong)?;
+        "image/png"
+    } else {
+        let mut encoder = JpegEncoder::new_with_quality(&mut bytes, 85);
+        let _ = colors.map(|colors| encoder.set_icc_profile(colors));
+        let written = DynamicImage::from(picture.to_rgb8()).write_with_encoder(encoder);
+        written.map_err(draw::wrong)?;
+        "image/jpeg"
     };
-    let mut reader = ImageReader::new(Cursor::new(picture)).with_guessed_format()?;
-    let mut limits = image::Limits::default();
-    (limits.max_image_width, limits.max_image_height) = (Some(LONGEST), Some(LONGEST));
-    limits.max_alloc = Some(MEMORY);
-    reader.limits(limits);
-    let mut decoder = reader.into_decoder().map_err(broken)?;
-    let turned = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let whole = DynamicImage::from_decoder(decoder).map_err(broken)?;
-    // A picture that is small already stays as it is.
-    let mut small = match whole.width().max(whole.height()) > side {
-        true => whole.thumbnail(side, side),
-        false => whole,
-    };
-    small.apply_orientation(turned);
-    let clear = small.color().has_alpha() && small.to_rgba8().pixels().any(|p| p.0[3] < 255);
-    let (small, format, media) = match clear {
-        true => (
-            DynamicImage::from(small.to_rgba8()),
-            ImageFormat::Png,
-            "image/png",
-        ),
-        false => (
-            DynamicImage::from(small.to_rgb8()),
-            ImageFormat::Jpeg,
-            "image/jpeg",
-        ),
-    };
-    let mut out = Cursor::new(Vec::new());
-    small.write_to(&mut out, format).map_err(broken)?;
     let about = Thumbnail {
         media: media.into(),
-        width: small.width(),
-        height: small.height(),
+        width: picture.width(),
+        height: picture.height(),
     };
-    let bytes = out.into_inner();
     Ok(Small { about, bytes })
 }

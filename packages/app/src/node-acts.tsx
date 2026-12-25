@@ -1,8 +1,8 @@
 // What can be done to every node, whatever its kind, because the core does it.
 
 import { type Entry, targetOf, TOP, useClient } from '@node-black/client';
-import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Share, Trash2, UserRoundPlus } from 'lucide-react';
+import { type Action, type Acts, acts, quoted, rename, say } from '@node-black/ui';
+import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
@@ -13,12 +13,25 @@ const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? '
 /** The organization and people's accounts stay where they are. */
 const moves = (node: Entry): boolean => node.level !== null && node.ref !== TOP && node.kind !== 'user' && node.trashed === null;
 
+/** The same actions for rows that stand for a node: `actsOn(useNodeActs(), nodeOf)`. */
+export const actsOn = <T,>(all: Acts<Entry>, nodeOf: (one: T) => Entry): Acts<T> => all.map((one) => {
+  if (one === '-') return one;
+  const { label, command, fits, not, on, does, ...rest } = one;
+  return {
+    ...rest,
+    label: typeof label === 'string' ? label : (it: T) => label(nodeOf(it)),
+    command: typeof command === 'function' ? (it: T) => command(nodeOf(it)) : command,
+    fits: fits && ((it: T) => fits(nodeOf(it))), not: not && ((it: T) => not(nodeOf(it))), on: on && ((it: T) => on(nodeOf(it))),
+    does: (it: T) => does(nodeOf(it)),
+  };
+});
+
 /** `<ActMenu acts={useNodeActs()} on={node} … />` */
 export function useNodeActs(): Acts<Entry> {
   const client = useClient();
   const device = useDevice();
   const address = useAddress();
-  const { leadOf } = useKinds();
+  const { leadOf, offersOf } = useKinds();
   const { drivers } = useSetup();
   const links = useLinks();
   const calls = useCallActs();
@@ -26,11 +39,12 @@ export function useNodeActs(): Acts<Entry> {
   const route = useRoute();
   return useMemo(() => {
     const all = acts<Entry>()('node', {
-      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk open ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
+      open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on)) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
-      search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk search … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
+      settings: { label: 'Settings', icon: Settings2, fits: (on) => on.ref === TOP && on.level === 'admin', does: () => go('/settings') },
+      search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk find … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
       ask: {
-        label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk ask ${quoted(targetOf(on))}`,
+        label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk op ask_access ref=${quoted(targetOf(on))}`,
         does: (on) => {
           client.do('ask_access', { ref: on.ref });
           say(`Asked. Whoever decides gets one notice about ${on.name}.`);
@@ -38,7 +52,6 @@ export function useNodeActs(): Acts<Entry> {
       },
       always: {
         label: 'Always sync', icon: RefreshCw, fits: (on) => device.keep !== undefined && on.level !== null, on: (on) => device.of(on.ref) === 'always',
-        command: (on) => `nbk sync ${quoted(targetOf(on))} ${device.of(on.ref) === 'always' ? '--as-used' : '--always'}`,
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
@@ -54,7 +67,7 @@ export function useNodeActs(): Acts<Entry> {
         does: (on) => device.files?.show(on.ref),
       },
       clear: {
-        label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online', command: (on) => `nbk sync ${quoted(targetOf(on))} --online`,
+        label: `Remove from ${device.name}`, icon: CloudOff, fits: (on) => device.keep !== undefined && on.level !== null && device.of(on.ref) !== 'online',
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, 'online');
@@ -62,25 +75,25 @@ export function useNodeActs(): Acts<Entry> {
         },
       },
       download: {
-        label: 'Download', icon: Download, fits: (on) => on.level !== null && on.bytes !== null, command: (on) => `nbk read ${quoted(targetOf(on))}`,
+        label: 'Download', icon: Download, fits: (on) => on.level !== null && on.bytes !== null, command: (on) => `nbk get ${quoted(targetOf(on))}`,
         does: (on) => download(client.wire.address({ ref: on.ref }, { download: true }), on.name),
       },
       copy: {
-        label: 'Copy link', icon: Link2, command: (on) => `nbk link ${quoted(targetOf(on))}`,
+        label: 'Copy link', icon: Link2,
         does: (on) => {
           links.copy(toRef(on.ref), 'Link copied. It keeps working if this is moved or renamed.');
         },
       },
       send: { label: 'Send link', icon: Share, fits: () => links.send !== undefined, does: (on) => links.send?.(toRef(on.ref), on.name) },
       rename: {
-        label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(targetOf(on))} …`,
+        label: 'Rename', icon: Pencil, keys: 'F2', fits: moves, not: mayWrite, command: (on) => `nbk mv ${quoted(targetOf(on))} …`,
         does: (on) => rename(on.ref, (name) => {
           const it = client.do('move', { ref: on.ref, name });
           it.done.then(() => say(`Renamed to ${name}`, it.undo), () => {});
         }),
       },
       move: {
-        label: 'Move', icon: FolderInput, fits: moves, not: mayWrite, command: (on) => `nbk move ${quoted(targetOf(on))} …`,
+        label: 'Move', icon: FolderInput, fits: moves, not: mayWrite, command: (on) => `nbk mv ${quoted(targetOf(on))} …`,
         does: (on) => pickFolder({
           client, node: on, lead: leadOf(on), leadOf, top: me?.top.ref,
           onPick: (to) => {
@@ -90,7 +103,7 @@ export function useNodeActs(): Acts<Entry> {
         }),
       },
       trash: {
-        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk delete ${quoted(targetOf(on))}`,
+        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
         does: (on) => {
           const it = client.do('trash', { ref: on.ref });
           // Whoever is looking at it goes back to where it was.
@@ -103,8 +116,11 @@ export function useNodeActs(): Acts<Entry> {
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
-    return [all.open, all.search, all.share, all.ask, '-', all.always, all.bring, all.files, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
-  }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
+    const offers = drivers.flatMap((one) => one.offers ?? []).map((one): Action<Entry> => ({
+      id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
+    }));
+    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
+  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route]);
 }
 
 /** Has the browser keep a file. */

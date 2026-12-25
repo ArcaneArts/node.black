@@ -3,6 +3,7 @@ name: Web
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - packages/**
       - apps/**
@@ -31,9 +32,15 @@ env:
 jobs:
   web:
     name: Web
-    # Like `LINUX_RUNNER` in check.yml. Apart from it, because Safari's engine needs
-    # packages that only an administrator of the machine can install.
-    runs-on: ${{ vars.LINUX_RUNNER_WEB != '' && !github.event.pull_request.head.repo.fork && fromJSON(vars.LINUX_RUNNER_WEB) || 'ubuntu-latest' }}
+    # Never for a pull request from a fork: this repository is public, and the
+    # machine is the owner's. A draft waits until it is marked as ready.
+    if: ${{ !github.event.pull_request.head.repo.fork && !github.event.pull_request.draft }}
+    # Our machine has room for a few of these at a time: 21 at once left it without
+    # memory. The others wait here in line, and do not take a place on it.
+    concurrency:
+      group: builder-web
+      queue: max
+    runs-on: [self-hosted, linux, x64, dans-builder]
     timeout-minutes: 30
     steps:
       # Our own machine keeps what it built for the next job. Whatever else a job
@@ -52,11 +59,13 @@ jobs:
       - run: pnpm test
       # Screens are made of components. This also lists every canvas.
       - run: pnpm lint
-      - run: pnpm exec playwright install $WITH_DEPS chromium webkit
+      - run: pnpm exec playwright install $WITH_DEPS chromium
+      # Phones and Macs use WebKit, which does not start on our machine: it needs
+      # packages of the system. Whoever changes the editor runs it on a Mac, with
+      # `pnpm --dir packages/editor check webkit` and `pnpm --dir packages/editor live`.
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
-      # Phones and Macs use this engine, and the editor leans on it the most. It
-      # runs even if a check above failed, so that one failure does not hide another.
-      - if: ${{ !cancelled() }}
-        run: pnpm --dir packages/editor check webkit
       # Several people in one text, with the real server.
-      - run: pnpm --dir packages/editor live
+      - run: pnpm --dir packages/editor live storm chromium
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"

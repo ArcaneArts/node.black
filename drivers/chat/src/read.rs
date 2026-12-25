@@ -38,7 +38,9 @@ async fn count(cx: &Cx, query: Query, user: &str) -> Result<(u64, u64)> {
     let new = query
         .only("from", Is::Not, user)
         .only("brought", Is::Missing, ())
-        .only("gone", Is::Missing, ());
+        .only("gone", Is::Missing, ())
+        // Whoever was in it knows, and whoever missed it is told.
+        .only("call", Is::Missing, ());
     let (mut all, mut calls) = (0, 0);
     for some in cx.tally(&new, Some("calls"), &[]).await? {
         all += some.count;

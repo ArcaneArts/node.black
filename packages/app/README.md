@@ -28,11 +28,36 @@ export default driver({
 
 Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [`apps/web/src/drivers.ts`](../../apps/web/src/drivers.ts), and to `apps/web/package.json`.
 
-- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
+- **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here. With more than a few, name those a person would look for in `menu`.
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
 - **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
+- **`opened` is what a stranger sees** who comes with a link that anybody can open. It gets the node and nothing around it, because nobody is signed in there: no tree, no people, no menu. Without it, the page says that it cannot be shown through a link. A folder opens by itself. [Files](../../drivers/files/web/src/opened.tsx) has one.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
+- **An app can take what is shared from outside.** `takes` gets the text and the files when somebody picks it, right before it opens at `?new`. It keeps them until its screen asks. [Chat](../../drivers/chat/web/src/given.ts) asks which conversation they go to.
+
+**A file can have an offer beside its page**, such as "Bring it in" for what another service gave somebody. `offers` in the `driver()` says for which names, what stands at the top of the file, and the page behind it. [`packages/import`](../import/index.ts) is the one there is.
+
+## A node in the middle of a text
+
+`![Tasks](node:k29x)` in a note shows the node itself, alive. A driver says how with `embed`, a component that gets `node`, `path` and `part`. Without it there is a card with its name.
+
+```tsx
+import { type KindEmbed, useOfNode } from '@node-black/app';
+import { useRecords } from '@node-black/client';
+import { Embed, List } from '@node-black/ui';
+
+export default function TasksEmbed({ node }: KindEmbed) {
+  const { records } = useRecords(node.ref, { kind: 'task', limit: 8 });
+  return <Embed {...useOfNode(node)}><List label={node.name} rows={records.map((one) => ({ id: one.id, name: String(one.fields.title) }))} /></Embed>;
+}
+```
+
+- **Access is looked after.** The app asks for the node as whoever reads the text. Without access, or if it is gone, there is one calm sentence that says neither what it is nor which of the two. When access ends, it leaves the page.
+- **`part` is what stands after the `#`**, such as `{ type: 'view', id: 'board' }` for `node:k29x#view/board`. People type it too, so it can be anything.
+- **It ends.** A text in itself is a card, and so is whatever is more than two deep.
+- **It costs nothing out of sight.** Only what is near the screen is asked for.
+- `EmbedText` and `EmbedCode` draw Markdown and lines of code.
 
 ## A screen for a node
 
@@ -82,6 +107,8 @@ export default function Note({ node }: KindScreen) {
 
 **Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
 
+A path that somebody writes, such as `/clients/ferry`, becomes a link when it leads to something they can open. `pathLinks(client, swap)` does that for any place to write: `look` with the text while they write, and `finish` right before it is sent.
+
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
 ## A page of its own
@@ -102,8 +129,15 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
+| `CallButton`, `CallStrip`, `useCalls()` | For a page whose kind has `calls`: starting and joining one, who is in it, and all that go on. The bar that stays and the page of a call are in the app already. |
 | `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
+
+## Searching inside
+
+Every folder, and everything that is made of records, has "Search inside" in its menu. It opens the page of a search, only for what is in there, so a driver has nothing to do. `toSearch('', node.ref)` is its address, for a button.
+
+A page with its own list, such as mail, can take the same words and choices. `readTyped` takes `boats from:dana` apart, `writeTyped` puts it together for `search`, and `useChoices` gives the filters for `Find`.
 
 ## Working with any list of tasks, calendar or address book
 
@@ -134,13 +168,13 @@ The same `App` with `only`, and the drivers it needs:
 <App wire={wire} me={me} drivers={[calendar, users]} only="calendar" />
 ```
 
-It begins with that app instead of the tree. What the app finds opens in it, also from a link or a notice. Everything else still opens by its address. `/?only=notes` tries one on the made-up organization.
+It begins with that app instead of the tree. Its bell, its search and its trash are about the kinds that the driver of the app brings, and on a phone it has no tabs. An app whose list has a field for searching says `seeks: true`, and offers `useEverywhere()` below what it found. What the app finds opens in it, also from a link or a notice. Everything else still opens by its address. `/?only=notes` tries one on the made-up organization.
 
-An app for a phone or a computer says three more things. `origin` is the address of its server, for links that somebody copies or sends. `share` opens the sheet of the phone, and with it every menu has "Send link". `device` says what is kept there. Where the app moves the page under a finger to go back, it calls `backStill()` in the end, so nothing moves a second time.
+An app for a phone or a computer says three more things. `origin` is the address of its server, for links that somebody copies or sends. `share` opens the sheet of the phone, and with it every menu has "Send link". `leads` opens an address in another app and says whether that worked, `tells` asks whether the phone may show notices, and `onWaiting` hears the number for the icon. `device` says what is kept there. Where the app moves the page under a finger to go back, it calls `backStill()` in the end, so nothing moves a second time.
 
 ## Signing in
 
-`Start` is `App` with what comes before it: signing in with a password or a passkey, and accepting an invitation at `/invite/<code>`. It takes an `auth`, which is `signIn()` from `@node-black/client` for a server. `proven(auth, does)` does something that needs a password or a passkey from the last ten minutes, and asks for it if need be.
+`Start` is `App` with what comes before it: signing in, making the organization on a new server, accepting an invitation at `/invite/<code>`, and the links of a demo at `/in/<code>`. It takes an `auth`, which is `signIn()` from `@node-black/client` for a server. `proven(auth, does)` does something that the server only does for somebody who showed a moment ago who they are, and asks for a passkey or a code if need be. Use it for a driver's action that calls `cx.proved` too.
 
 ## Trying it
 
@@ -156,4 +190,4 @@ pnpm --dir apps/web check:server       # uses the app on a new server of its own
 
 `check:server` needs `cargo build -p nbk-cli` first. The build without `--mode made-up` has nothing made up in it. It is the one that goes into the program.
 
-In the made-up organization the address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the password is `harbor`), `/invite/welcome`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.
+In the made-up organization the address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the code of the app is `123456`, and `harbor` is one that somebody kept), `?out&number` where passkeys do not work, `?new` for a server nobody has been to, `?made-up` for a demo, `/invite/welcome`, `/let-in?code=K7QF-93MD`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.

@@ -1,6 +1,7 @@
 // The one menu. Right-click, touch and hold, the menu key and the three dots
 // all open it, with the same entries in the same order.
 
+import { Check } from 'lucide-react';
 import { DropdownMenu } from 'radix-ui';
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react';
 import './menu.css';
@@ -75,7 +76,7 @@ export function MenuHost() {
             <div className="nb-menu-about">{now?.about}</div>
             {choices.map((one, i) => {
               if (one === '-') return <DropdownMenu.Separator key={`gap${i}`} className="nb-menu-gap" />;
-              const { id, label, icon: Shape, does, keys, on, not } = one;
+              const { id, label, icon: Shape, does, keys, on, alone, not } = one;
               const inner = (
                 <>
                   {Shape ? <Shape size={16} strokeWidth={1.7} aria-hidden /> : <i aria-hidden />}
@@ -86,13 +87,13 @@ export function MenuHost() {
               return on === undefined ? (
                 <DropdownMenu.Item key={id} disabled={not !== undefined} onSelect={() => { chosen.current = does; }} onFocus={() => setOver(id)}>{inner}</DropdownMenu.Item>
               ) : (
-                <DropdownMenu.CheckboxItem key={id} checked={on} disabled={not !== undefined} onSelect={does} onFocus={() => setOver(id)}>
+                <DropdownMenu.CheckboxItem key={id} {...(alone && { role: 'menuitemradio' })} checked={on} disabled={not !== undefined} onSelect={does} onFocus={() => setOver(id)}>
                   {inner}
-                  <span className="nb-switch" data-on={on} aria-hidden />
+                  {alone ? <span className="nb-menu-picked" aria-hidden>{on && <Check size={16} />}</span> : <span className="nb-switch" data-on={on} aria-hidden />}
                 </DropdownMenu.CheckboxItem>
               );
             })}
-            {speaks && <div className="nb-menu-command" aria-hidden>{command}</div>}
+            {speaks && <div className="nb-menu-command" data-about={!command || undefined} aria-hidden>{command ?? now?.about}</div>}
           </DropdownMenu.Content>
         </>
       </DropdownMenu.Portal>

@@ -512,6 +512,14 @@ pub(crate) fn as_error(trouble: Trouble) -> Error {
 pub(crate) async fn notice(cx: &Cx, memo: Value) -> Result<Outcome> {
     let mut rev = memo.as_i64().unwrap_or_default();
     let mut out = Outcome::default();
+    // Without a server there is nobody to pass anything on to. If one comes later,
+    // everything is looked at then.
+    if cx.find(ACCOUNT, ACCOUNT).await?.is_none() {
+        return Ok(Outcome {
+            memo,
+            ..Outcome::default()
+        });
+    }
     let known = cx.all(Query::of("folder", 0)).await?;
     let gmail = account(cx).await?.is_some_and(|a| a.yes("gmail"));
     let labels = known.iter().filter(|f| f.yes("label"));

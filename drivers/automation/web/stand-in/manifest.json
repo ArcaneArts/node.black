@@ -1,0 +1,854 @@
+{
+  "id": "automation",
+  "version": "0.0.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "automation",
+      "name": "Automation",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "input": [],
+      "records": [
+        {
+          "id": "start",
+          "fields": [
+            {
+              "id": "when",
+              "name": "Starts",
+              "holds": {
+                "one_of": [
+                  "hand",
+                  "happens",
+                  "time"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Where it happens",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "What happens",
+              "holds": {
+                "one_of": [
+                  "made",
+                  "wrote",
+                  "moved",
+                  "shared",
+                  "trashed",
+                  "restored",
+                  "added",
+                  "changed",
+                  "removed"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "kind",
+              "name": "Only to this kind of node",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "record",
+              "name": "Only to this type of record",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "field",
+              "name": "Only if this field changes",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Only if it changes to this",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only if: a list of { what, is, value }, such as { \"what\": \"{start.subject}\", \"is\": \"has\", \"value\": \"boat\" }, or { any: [...] }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "first",
+              "name": "The first time",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "every",
+              "name": "How often: { n, unit, days }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "places",
+              "name": "Places",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": true
+            },
+            {
+              "id": "behind",
+              "name": "Who it acts for",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": true
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "step",
+          "fields": [
+            {
+              "id": "pos",
+              "name": "Place among the steps",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "inside",
+              "name": "The step it is in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "does",
+              "name": "Does",
+              "holds": {
+                "one_of": [
+                  "call",
+                  "create",
+                  "write",
+                  "move",
+                  "trash",
+                  "restore",
+                  "link",
+                  "comment",
+                  "find",
+                  "tell",
+                  "wait",
+                  "only_if",
+                  "for_each"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Where",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Where to",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "action",
+              "name": "Action",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "The record to use it on",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "input",
+              "name": "What the action asks for",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "kind",
+              "name": "Kind",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "record",
+              "name": "Type of record",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Only if: a list of { what, is, value }, such as { \"what\": \"{start.subject}\", \"is\": \"has\", \"value\": \"boat\" }, or { any: [...] }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "over",
+              "name": "For each of these",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "Whom to tell",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "How many",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "unit",
+              "name": "Unit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Until",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "title",
+          "fields": [
+            {
+              "id": "text",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run",
+          "fields": [
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "done",
+                  "nothing",
+                  "failed",
+                  "stopped"
+                ]
+              },
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Started",
+              "holds": "time",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Goes on",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "ended",
+              "name": "Ended",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "because",
+              "name": "Because of",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "number",
+              "name": "The change that started it",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "press",
+              "name": "Who pressed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "of",
+              "name": "The version it goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "rounds",
+              "name": "How many others are behind it",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "The automation before it",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "log",
+              "name": "What each step did",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changes",
+              "name": "Changes",
+              "holds": {
+                "many": "number"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "error",
+              "name": "What went wrong",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "step",
+              "name": "Where it went wrong",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "field",
+              "name": "The value that was wrong",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "tries",
+              "name": "Tries",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "press",
+          "fields": [
+            {
+              "id": "by",
+              "name": "By",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "What",
+              "holds": {
+                "one_of": [
+                  "run",
+                  "again",
+                  "stop"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "item",
+              "name": "With",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "run",
+              "name": "The run",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "switch",
+          "fields": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Since",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "save",
+          "name": "Save",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "start",
+              "name": "What starts it: { when: \"happens\", at, what, record, only }, { when: \"time\", first, every } or { when: \"hand\" }",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "steps",
+              "name": "What it does, in order. Each has a does: call { at, action, on, input }, create { at, name, text or file }, move { at, to }, comment { at, text }, tell { who, text }, wait { n, unit }, only_if { only }, for_each { over, steps }, find { at, record, only }. {start.x} and {s1.ref} are values",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "Turn it on, to act for you",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "avatar",
+              "name": "Act as this avatar, in place of you",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false,
+          "stands": true
+        },
+        {
+          "id": "turn_on",
+          "name": "Turn on",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "avatar",
+              "name": "Act as this avatar, in place of you",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false,
+          "stands": true
+        },
+        {
+          "id": "turn_off",
+          "name": "Turn off",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false,
+          "stands": true
+        },
+        {
+          "id": "show",
+          "name": "Show what it does",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "try",
+          "name": "Try",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "item",
+              "name": "Something that could start it",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "start",
+              "name": "What starts it, if that is not saved yet",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "steps",
+              "name": "What it does, if that is not saved yet",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false,
+          "looks_around": true
+        },
+        {
+          "id": "run",
+          "name": "Run now",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "item",
+              "name": "What to run it with",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "again",
+          "name": "Run again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "stop",
+          "name": "Stop",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        }
+      ],
+      "activity": [
+        {
+          "id": "saved",
+          "text": "changed what it does"
+        },
+        {
+          "id": "on",
+          "text": "turned it on"
+        },
+        {
+          "id": "off",
+          "text": "turned it off"
+        },
+        {
+          "id": "pressed",
+          "text": "started it by hand"
+        },
+        {
+          "id": "stopping",
+          "text": "stopped a run"
+        },
+        {
+          "id": "ran",
+          "text": "ran"
+        },
+        {
+          "id": "tidied",
+          "text": "forgot old runs"
+        }
+      ],
+      "runners": [
+        {
+          "id": "hear",
+          "when": "elsewhere"
+        },
+        {
+          "id": "clock",
+          "when": "asked"
+        },
+        {
+          "id": "work",
+          "when": "asked"
+        },
+        {
+          "id": "look",
+          "when": {
+            "every": 300
+          }
+        }
+      ],
+      "provides": [],
+      "notices": [
+        {
+          "id": "failed",
+          "text": "Did not work. {step}: {why}",
+          "reaches": true
+        },
+        {
+          "id": "failed_here",
+          "text": "Did not work. {step} went wrong",
+          "reaches": false
+        },
+        {
+          "id": "circles",
+          "text": "Stopped, because it goes round in circles with others",
+          "reaches": true
+        },
+        {
+          "id": "too_many",
+          "text": "Too much happened at once. Some of it was left out",
+          "reaches": true
+        },
+        {
+          "id": "changed",
+          "text": "Does nothing since it was changed. Somebody has to turn it on again",
+          "reaches": true
+        },
+        {
+          "id": "gone",
+          "text": "Does nothing any more, because whoever turned it on has no access here",
+          "reaches": true
+        },
+        {
+          "id": "closed",
+          "text": "Cannot reach one of its places any more, because whoever turned it on lost access there",
+          "reaches": true
+        },
+        {
+          "id": "told",
+          "text": "{text}",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": [],
+      "acts_by": [
+        "start",
+        "step"
+      ]
+    }
+  ]
+}

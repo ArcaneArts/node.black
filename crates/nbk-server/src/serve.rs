@@ -1,12 +1,14 @@
 //! Taking connections, and which address leads where.
 
 use crate::contents::WORTH_IT;
-use crate::crowd::{Crowd, Seated};
+use crate::crowd::Seated;
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{connect, kinds, live, mcp, operations, protocols, sign_in, texts, uploads};
+use crate::{
+    connect, kinds, left, live, mcp, open, operations, programs, protocols, sign_in, texts, uploads,
+};
 use axum::extract::{Request, State};
-use axum::http::{Extensions, HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, HeaderValue, header};
 use axum::response::Response;
 use axum::routing::{any, get, post};
 use axum::{Extension, Router};
@@ -14,7 +16,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
-use nbk_core::Error;
+use nbk_core::{Error, Seat};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -73,8 +75,11 @@ fn routes(door: Arc<Door>) -> Router {
     Router::new()
         .route("/v1/live", any(live::live))
         .route("/v1/text", any(texts::text))
+        .route("/v1/program", any(programs::open))
+        .route("/dial", any(programs::came))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
+        .route("/open/{key}/v1/{operation}", any(open::operation))
         .route("/auth/authorize", get(connect::authorize))
         .route("/auth/register", post(connect::register))
         .route("/auth/token", post(connect::token))
@@ -103,6 +108,7 @@ fn routes(door: Arc<Door>) -> Router {
         .route("/.well-known/caldav", any(protocols::well_known))
         .fallback(other)
         .layer(CompressionLayer::new().compress_when(WorthIt))
+        .layer(axum::middleware::from_fn(left::take))
         .with_state(door)
 }
 
@@ -122,10 +128,15 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     {
         return Err(Error::not_found(path).into());
     }
-    door.settings
-        .web
-        .send(request.method(), request.uri(), request.headers())
-        .await
+    let web = &door.settings.web;
+    let page = web.send(request.method(), request.uri(), request.headers());
+    let mut page = page.await?;
+    if path.starts_with("/open/") {
+        // Whoever has the link may look, and no search engine is to spread it.
+        let not = HeaderValue::from_static("noindex");
+        page.headers_mut().insert("x-robots-tag", not);
+    }
+    Ok(page)
 }
 
 /// Answers whoever connects, until `end` is done. Then it finishes what it is
@@ -134,6 +145,17 @@ pub async fn serve(
     listener: TcpListener,
     door: Arc<Door>,
     end: impl Future<Output = ()> + Send,
+) -> io::Result<()> {
+    serve_and_tell(listener, door, end, |_| {}).await
+}
+
+/// The same, and says from where each connection comes. `came` must be quick, because
+/// everybody waits for it.
+pub async fn serve_and_tell(
+    listener: TcpListener,
+    door: Arc<Door>,
+    end: impl Future<Output = ()> + Send,
+    mut came: impl FnMut(IpAddr) + Send,
 ) -> io::Result<()> {
     let app = routes(door.clone());
     let mut http = Builder::new(TokioExecutor::new());
@@ -147,8 +169,17 @@ pub async fn serve(
         .keep_alive_timeout(Duration::from_secs(20))
         .max_concurrent_streams(200)
         .max_header_list_size(64 << 10);
+    // If somebody else has the port, that is worth ending for: whoever turned it on
+    // would wonder why calls do not work.
+    let _relay = match &door.settings.relay {
+        Some(relay) => {
+            let accounts = door.accounts.clone();
+            let present = move |seat: &Seat| accounts.is_in_call(seat);
+            Some(relay.open(Arc::new(present)).await?)
+        }
+        None => None,
+    };
     let ending = GracefulShutdown::new();
-    let crowd = Crowd::new(door.settings.connections);
     let mut tidy = tokio::time::interval(TIDY);
     let mut end = std::pin::pin!(end);
     loop {
@@ -171,9 +202,10 @@ pub async fn serve(
             },
         };
         // Full, and everybody in it belongs here.
-        let Some(seat) = crowd.enter() else {
+        let Some(seat) = door.crowd.enter() else {
             continue;
         };
+        came(peer.ip());
         // Small answers should not wait for more to come.
         let _ = stream.set_nodelay(true);
         let app = app.clone().layer(Extension(Peer(peer)));

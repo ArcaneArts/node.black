@@ -2,6 +2,7 @@ use crate::Rig;
 use nbk_driver::*;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use tokio::io::AsyncReadExt;
 
 /// A short life of one node: how to make it, then actions to use on it. An
 /// action that works on a record gets the newest record of that type.
@@ -15,6 +16,15 @@ pub struct Sample {
     /// action that works on something the driver lists gets its path from
     /// `"at"` in the input, which is taken out again.
     pub steps: Vec<(&'static str, Value)>,
+}
+
+/// Whether a value has something under this name, however deep.
+fn names(value: &Value, name: &str) -> bool {
+    match value {
+        Value::Object(all) => all.iter().any(|(key, v)| key == name || names(v, name)),
+        Value::Array(all) => all.iter().any(|v| names(v, name)),
+        _ => false,
+    }
 }
 
 /// Everything wrong with a driver, in words. Empty means it passes.
@@ -34,6 +44,22 @@ pub async fn problems(driver: Arc<dyn Driver>, samples: Vec<Sample>) -> Vec<Stri
         let mine: Vec<_> = samples.iter().filter(|s| s.kind == kind.id).collect();
         if mine.is_empty() {
             out.push(format!("{}: has no sample", kind.id));
+        }
+        // An action can also take anything, and set a field with it that is meant
+        // to only keep count. Its definition does not say so, but its sample does.
+        let counts = kind.records.iter().flat_map(|r| {
+            let fields = r.fields.iter().filter(|f| f.keeps_count);
+            fields.map(|f| (r.id.as_str(), f.id.as_str()))
+        });
+        for (record, field) in counts {
+            let gives = |(_, input): &&&(&str, Value)| names(input, field);
+            let steps: Vec<_> = mine.iter().flat_map(|s| s.steps.iter()).collect();
+            if let Some((action, _)) = steps.iter().find(gives) {
+                out.push(format!(
+                    "{}: {record}.{field} keeps count, and action {action} takes it from people",
+                    kind.id
+                ));
+            }
         }
         let tried: BTreeSet<_> = mine
             .iter()
@@ -125,6 +151,14 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
             rig.reset(before.clone());
         }
+        if def.by_link {
+            if let Err(e) = rig.act_by_link(action, again.clone()).await {
+                out.push(format!(
+                    "{me}: action {action} fails for somebody with a link: {e}"
+                ));
+            }
+            rig.reset(before.clone());
+        }
         if seen_by_others && outcome.activity.is_empty() {
             out.push(format!(
                 "{me}: action {action} changes something and does not say so"
@@ -180,7 +214,9 @@ async fn live(driver: Arc<dyn Driver>, kind: &Kind, sample: Sample) -> Vec<Strin
             }
         }
     }
-    for runner in &kind.runners {
+    // One for what arrives has nothing to do by itself.
+    let by_itself = |runner: &&RunnerDef| runner.when != When::Arrives;
+    for runner in kind.runners.iter().filter(by_itself) {
         for _ in 0..2 {
             let before = match runner.beside {
                 true => rig.in_folder().await.ok(),
@@ -297,9 +333,26 @@ fn is_personal(kind: &Kind, change: &Change) -> bool {
     kind.record(of).is_some_and(|r| r.personal)
 }
 
+/// Something the driver lists from a byte on, and how long it says all of it is.
+async fn read(
+    driver: &dyn Driver,
+    cx: &Cx,
+    path: &str,
+    from: u64,
+) -> Result<(Vec<u8>, Option<u64>)> {
+    let mut body = match from {
+        0 => driver.read(cx, path).await?,
+        from => driver.read_from(cx, path, from).await?,
+    };
+    let mut bytes = Vec::new();
+    let read = body.from.read_to_end(&mut bytes).await;
+    read.map_err(|e| Error::broken(e.to_string()))?;
+    Ok((bytes, body.bytes))
+}
+
 /// Walks through what the driver lists: every folder can be listed, every file
-/// can be read, page by page gives the same as all at once, and a path that
-/// tries to get out finds nothing.
+/// can be read, also from the middle, page by page gives the same as all at
+/// once, and a path that tries to get out finds nothing.
 async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
     let driver = rig.driver();
     let mut folders = vec![String::new()];
@@ -337,14 +390,32 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
             }
             match thing.what {
                 What::Folder if seen < 100 => folders.push(thing.path),
-                What::File if seen < 100 => {
-                    if let Err(e) = driver.read(cx, &thing.path).await {
-                        out.push(format!("{me}: could not read {:?}: {e}", thing.path));
+                What::File if seen < 100 => match read(&**driver, cx, &thing.path, 0).await {
+                    Err(e) => out.push(format!("{me}: could not read {:?}: {e}", thing.path)),
+                    Ok((all, long)) => {
+                        let from = all.len() / 2;
+                        let part = read(&**driver, cx, &thing.path, from as u64).await;
+                        if part != Ok((all[from..].to_vec(), long)) {
+                            out.push(format!(
+                                "{me}: {:?} is different when read from the middle",
+                                thing.path
+                            ));
+                        }
                     }
-                }
+                },
                 _ => {}
             }
         }
+    }
+    match driver.names(cx).await {
+        Ok(names) => {
+            for path in names.iter().take(20) {
+                if let Err(e) = driver.read(cx, path).await {
+                    out.push(format!("{me}: named {path:?}, which cannot be read: {e}"));
+                }
+            }
+        }
+        Err(e) => out.push(format!("{me}: could not name what it lists: {e}")),
     }
     for path in ["..", "../..", "a/../../b", "/etc/passwd", "no such thing"] {
         if driver.read(cx, path).await.is_ok() {

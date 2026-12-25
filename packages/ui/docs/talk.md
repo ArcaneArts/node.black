@@ -64,6 +64,7 @@ A bar for writing. In the `foot` of a `Screen`, or under a letter. `suggest` off
 
 - `start` is a draft from before, read when the bar appears. Keep it with `onText`. Give the bar another `key` for another conversation, or it goes on with the old text.
 - `onTyping` is called at most every three seconds, so it can be sent to others as it is.
+- `ref` has `swap`, which puts something in the place of words that are there, such as a link in the place of a path. `pathLinks` in `packages/app` does that while somebody writes.
 - `onLater` puts a clock beside Send. Ask when, and call `sent` once they said it.
 - `onUp` is the arrow up in an empty bar. To edit a message: another `key`, its text as `start`, and `about="Editing"`.
 
@@ -96,6 +97,47 @@ return (
     more={[{ id: 'letter.drop', label: 'Throw away', icon: Trash2, does: () => {} }]}
   />
 );
+```
+
+## CallBar
+
+The call somebody is in, while they look at other pages. Goes in the `during` of the `Shell`, once. The app draws it, so a screen never does.
+
+- `acts` begin with the microphone. On a phone there is only room for that one and for leaving, and pressing the bar opens the rest.
+- `speaking` on a caller draws the ring around their face. `live` says what is wrong with them.
+- `live` on the bar takes the place of the time, for what matters more right now.
+
+```tsx
+<CallBar
+  name="harbor" to="/call" started={0}
+  callers={[{ id: 's1', who: 'sam', you: true }, { id: 's2', who: 'dana', speaking: true }]}
+  acts={[{ id: 'call.sound', label: 'Turn off the microphone', icon: Mic, does: () => {} }]}
+  leave={{ label: 'Leave the call', does: () => {} }}
+/>
+```
+
+## CallStage
+
+Everybody in a call, as tiles that fill the page and never scroll. `camera` and `screen` are streams from the browser. A shared screen is large by itself, and pressing any tile makes that one large. It plays no sound, so the call goes on when the page is closed.
+
+```tsx
+<Screen title="harbor" room="full"><CallStage callers={[{ id: 's2', who: 'dana', silent: true }]} /></Screen>
+```
+
+## CallControls
+
+The buttons of a call, large, for the `foot` of the page with the `CallStage`.
+
+```tsx
+<CallControls acts={[{ id: 'call.sound', label: 'Turn off the microphone', icon: Mic, does: () => {} }]} leave={{ label: 'Leave the call', does: () => {} }} />
+```
+
+## Ringing
+
+Somebody calls. It stands above every page until it is answered or declined. The app draws it, and only for conversations between a few people. While it is there, the title of the page says it too. `note` is what answering does besides.
+
+```tsx
+<Ringing who="dana" note="Answering leaves the call in harbor" onAnswer={() => {}} onDecline={() => {}} />
 ```
 
 ## pickSign

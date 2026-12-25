@@ -8,7 +8,7 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time};
+use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time, UserId};
 use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -184,6 +184,9 @@ operations! {
         under: Option<Target>,
         /// Only in this kind of node.
         kind: Option<String>,
+        /// Only in these kinds of node, with the comments there. `kind` leaves
+        /// comments out.
+        kinds: Option<Vec<String>>,
         /// Only what this user wrote, sent or made.
         by: Option<String>,
         /// Only what comes with something: `file`, `link`, `picture`.
@@ -215,6 +218,8 @@ operations! {
         under: Option<Target>,
         /// Only this kind of node.
         kind: Option<String>,
+        /// Only one of these kinds of node.
+        kinds: Option<Vec<String>>,
         /// How many at most. Left out, 8.
         limit: Option<usize>,
     }
@@ -301,6 +306,8 @@ operations! {
     ListTrash "list_trash" (Looks, Needs::SignIn) -> Page<Entry> {
         /// Only what was somewhere below this.
         under: Option<Target>,
+        /// Only these kinds.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -356,6 +363,13 @@ operations! {
         servers: Vec<String>,
     }
 
+    /// How the backups of this organization are doing. Where they go is decided on
+    /// the computer that runs the server, with `nbk backup add`.
+    GetBackups "get_backups" (Looks, Needs::Top) -> Backups {}
+
+    /// Makes a backup now, in the background. `get_backups` says when it is done.
+    BackupNow "backup_now" (Changes, Needs::Top) -> Done {}
+
     /// Keeps a password or key that a node uses for another server. Nobody can
     /// read it again, and neither can the node's driver.
     SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
@@ -379,7 +393,9 @@ operations! {
         /// A blob that the record or node mentions, such as an attachment, in
         /// place of the thing itself. The hash alone gives nothing.
         blob: Option<String>,
-        /// The format to have it in, if its driver offers others.
+        /// Another format to have it in, by the ending of a file. `md` is text with
+        /// headings and lists, whatever the file is, and the best one to read for
+        /// an AI. An error says so if there is none.
         r#as: Option<String>,
         /// The first byte to send.
         from: Option<u64>,
@@ -395,7 +411,8 @@ operations! {
         r#ref: Target,
         /// The new contents, if they are short text.
         text: Option<String>,
-        /// The new contents, if they were uploaded before.
+        /// The new contents, if they were uploaded before or are an older version
+        /// of this.
         blob: Option<String>,
         /// Refuse if the contents changed after this revision. Without it, the
         /// last one to write wins.
@@ -478,6 +495,20 @@ operations! {
         /// What the action asks for.
         #[serde(default)]
         input: Fields,
+        /// Refuse if anything in the node changed after this revision. An action
+        /// that lets the node act for you needs it, so that you turn on what you
+        /// have seen. There it is only about what the node goes by.
+        base: Option<Rev>,
+    }
+
+    /// Uses several actions of a node in one step: all of them, or none. It is one
+    /// change in history, and one to take back. Each action finds what the ones
+    /// before it did. For scripts, imports and AIs.
+    CallAll "call_all" (Changes, Needs::Action, of r#ref) -> CalledAll {
+        /// The node.
+        r#ref: Target,
+        /// What to do, in this order. At most 1000.
+        calls: Vec<OneCall>,
         /// Refuse if anything in the node changed after this revision.
         base: Option<Rev>,
     }
@@ -505,6 +536,51 @@ operations! {
     GetStatus "get_status" (Looks, Needs::Level(Level::Read), of r#ref) -> Status {
         /// The node.
         r#ref: Target,
+    }
+
+    // Bringing things in from another service.
+
+    /// Looks into a file that another service gave somebody, such as Slack or
+    /// Trello, and says what is in it, what would be made of it and what would be
+    /// left out. Makes nothing yet. A large file is still being read when this
+    /// answers. Then ask `imports` how far it is.
+    ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
+        /// The file.
+        r#ref: Target,
+    }
+
+    /// The files from other services that you looked into or brought in, newest
+    /// first, with how far each one is and what was left out.
+    Imports "imports" (Looks, Needs::SignIn) -> Vec<Import> {
+        /// Only this one.
+        id: Option<String>,
+    }
+
+    /// Makes what `read_export` said, in a folder. Also goes on with one that was
+    /// stopped, and nothing is made twice. To take all of it back, put what is in
+    /// `made` in the trash.
+    RunImport "run_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import, from `read_export`.
+        id: String,
+        /// The folder to put it in. You need Write there. Not needed to go on.
+        to: Option<Target>,
+        /// What to call it there. Left out, the name in the answer to
+        /// `read_export`.
+        name: Option<String>,
+        /// The IDs of parts to leave out.
+        #[serde(default)]
+        without: Vec<String>,
+        /// Also bring in what was closed to others there, such as private
+        /// conversations. It goes into a closed folder in your own folder, never
+        /// where others can read it.
+        #[serde(default)]
+        closed: bool,
+    }
+
+    /// Stops an import. What was made so far stays, and `run_import` goes on.
+    StopImport "stop_import" (Changes, Needs::SignIn) -> Import {
+        /// The ID of the import.
+        id: String,
     }
 
     // Who has access.
@@ -546,6 +622,28 @@ operations! {
         r#ref: Target,
         /// Whether it is limited.
         on: bool,
+    }
+
+    /// Makes a link that shows a node, and what is in it, to anybody who has the
+    /// link. They need no account, and can look and download. A folder in it with a
+    /// list of its own stays closed. The answer has the secret part of the link,
+    /// once: `/open/` and the key.
+    MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {
+        /// The node.
+        r#ref: Target,
+        /// A name to recognize it by. Admins of anything in the node read it. Left
+        /// out, "A link".
+        name: Option<String>,
+        /// When it ends by itself, in milliseconds since 1970. Left out, never.
+        until: Option<Time>,
+    }
+
+    /// Ends a link, whoever made it. Which ones there are is in `get_access`.
+    EndLink "end_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
+        /// The node it leads to.
+        r#ref: Target,
+        /// The ID of the link.
+        id: String,
     }
 
     /// Asks the Admins of something for access to it. However often this is
@@ -615,12 +713,26 @@ operations! {
         name: Option<String>,
         /// The name of their folder.
         handle: Option<String>,
-        /// A picture, as an uploaded blob.
+        /// A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+        /// takes it away. Everybody here can read it, as the `blob` of the user.
         picture: Option<String>,
         /// The time zone for what happens while they are away, such as
         /// `Europe/Berlin`. An empty text lets it follow the device they used
         /// last, as it does until one is chosen. An AI or a script cannot set it.
         zone: Option<String>,
+    }
+
+    /// Says what you are up to, for everybody here to see: a few words, an emoji,
+    /// or both. With nothing, it is gone.
+    SetStatus "set_status" (Changes, Needs::SignIn) -> User {
+        /// A few words, such as `On a boat`.
+        #[serde(default)]
+        text: String,
+        /// One emoji.
+        #[serde(default)]
+        emoji: String,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
     }
 
     /// Makes a link that lets a person in for the first time, or back in if they
@@ -681,7 +793,7 @@ operations! {
     }
 
     /// Adds an SSH key to an account, with what it may use. Whoever has the
-    /// private half of it gets in over SSH. From then on it is one of the
+    /// private half of it can use Git over SSH. From then on it is one of the
     /// connections. An AI cannot do this.
     AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
         /// Whose account it uses. Left out, yours.
@@ -691,10 +803,8 @@ operations! {
         name: Option<String>,
         /// The public half: the one line in `id_ed25519.pub`.
         public_key: String,
-        /// What uses it: `key`, or `ai`.
-        kind: ConnectionKind,
-        /// The most it may do. An AI on a person's account gets Write at most.
-        level: Level,
+        /// The most it may do. Left out, Write.
+        level: Option<Level>,
         /// The folders it may use, with everything in them. Left out,
         /// everything the account can reach.
         only: Option<Vec<Target>>,
@@ -801,6 +911,17 @@ operations! {
         limit: Option<usize>,
     }
 
+    /// In which folders a user or one of their connections opened things, and how
+    /// often. Each folder counts with everything in it, most used first.
+    OpenedIn "opened_in" (Looks, Needs::Account) -> Vec<crate::answers::OpenedIn> {
+        /// The user. Left out, you.
+        user: Option<String>,
+        /// Only through this connection.
+        through: Option<String>,
+        /// Only since this moment, in milliseconds since 1970.
+        since: Option<Time>,
+    }
+
     /// What a node takes up, by label and by what is in it.
     GetUsage "get_usage" (Looks, Needs::Level(Level::Admin), of r#ref) -> Usage {
         /// The node.
@@ -895,6 +1016,9 @@ operations! {
         /// Only the ones you have not seen.
         #[serde(default)]
         unseen: bool,
+        /// Only those with one of these as their `kind`, for an app that is about
+        /// one thing.
+        kinds: Option<Vec<String>>,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -905,6 +1029,9 @@ operations! {
     SeeNotices "see_notices" (Changes, Needs::SignIn) -> Done {
         /// Which ones. Left out, all of them.
         ids: Option<Vec<String>>,
+        /// Only those with one of these as their `kind`. All others stay as they
+        /// are.
+        kinds: Option<Vec<String>>,
     }
 
     /// The file that came with a notice, as text. You may read it even if you
@@ -917,10 +1044,12 @@ operations! {
     /// What you are told about: your quiet hours, and the nodes you silenced.
     GetNoticeSettings "get_notice_settings" (Looks, Needs::SignIn) -> NoticeSettings {}
 
-    /// Sets when your devices stay quiet. Notices still arrive, without a sound.
+    /// Sets when your devices stay quiet. Notices still arrive, and say that they
+    /// should make no sound. Others see that you are quiet now, and not when you
+    /// will be. This sets both, so send the one that is to stay as well.
     SetQuiet "set_quiet" (Changes, Needs::SignIn) -> NoticeSettings {
-        /// The same hours every day, or null for none.
-        hours: Option<QuietHours>,
+        /// Every week at these times, in your time zone, or null for none.
+        hours: Option<Vec<QuietHours>>,
         /// Quiet from now until this time, in milliseconds since 1970.
         until: Option<Time>,
     }
@@ -931,6 +1060,21 @@ operations! {
         r#ref: Target,
         /// What still gets through. Null goes back to what applies above.
         tell: Option<Tell>,
+    }
+
+    /// What you chose for yourself, by name, the same on every device you use.
+    /// Nobody else can see it.
+    GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
+
+    /// Chooses something for yourself. Every name is a choice of its own, and the
+    /// ones you leave out stay as they are.
+    SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
+        /// The new values, by name. Null takes a choice back. A name is made of
+        /// lowercase letters, digits and `-_./`, such as `open/json`.
+        values: Fields,
+        /// How long ago you chose this, in milliseconds, if it had to wait for a
+        /// connection. What was chosen after that on another device stays.
+        ago: Option<u64>,
     }
 
     // Right now.
@@ -988,9 +1132,11 @@ operations! {
         screen: String,
         /// The call you are in already. Left out, whichever goes on there now.
         id: Option<String>,
-        /// When the call you are in started, in milliseconds since 1970. With it a
-        /// call goes on after the server was started again.
+        /// When the call you are in started, in milliseconds since 1970. With this
+        /// and `by` a call goes on after the server was started again.
         since: Option<Time>,
+        /// Who started the call you are in, by ID.
+        by: Option<UserId>,
         /// Whether others can hear you.
         #[serde(default)]
         sound: bool,
@@ -1024,6 +1170,52 @@ operations! {
         /// What it says.
         #[serde(default)]
         values: Fields,
+    }
+
+    // Programs somewhere else.
+
+    /// Makes a code that lets a program join and stand for a node, such as the one
+    /// on a computer: `nbk worker join <address> <code>`. It works once and for
+    /// fifteen minutes. If another program stood for the node, that one is out as
+    /// soon as the new one is in.
+    JoinCode "join_code" (Changes, Needs::Level(Level::Write), of r#ref) -> CodeToJoin {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// The programs that stand for nodes you can open, and whether each is there
+    /// right now. Where you have Write, also who is using it for what.
+    Programs "programs" (Looks, Needs::SignIn) -> Vec<Program> {
+        /// Only this one.
+        r#ref: Option<Target>,
+    }
+
+    /// Forgets the program that stands for a node, and hangs up on it. It has to
+    /// join again with a new code.
+    CutOff "cut_off" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+    }
+
+    /// Who used the program of a node and for what, newest first. Also what goes on
+    /// right now. This is for whoever may use it, and not for everybody who sees
+    /// that it is there.
+    Uses "uses" (Looks, Needs::Level(Level::Write), of r#ref) -> Page<UseOf> {
+        /// The node.
+        r#ref: Target,
+        /// Where the last page ended.
+        after: Option<String>,
+        /// How many at most.
+        limit: Option<usize>,
+    }
+
+    /// Ends something that somebody is doing with a program, such as a terminal
+    /// that is still open. Whoever does it can always end it themselves.
+    EndUse "end_use" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// Which use, from `programs`.
+        id: String,
     }
 
     /// Tells you when something changes, as it happens.

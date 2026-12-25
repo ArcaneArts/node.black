@@ -1,18 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { cardOf } from '../src/contact.ts';
 import { linksOf } from '../src/pdf-links.ts';
 import { placeOf } from '../src/places.ts';
 import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } from '../src/sheet.ts';
-import { smallOf, whatIs, writtenAs } from '../src/what.ts';
+import { aboutOf, codecOf } from '../src/plays.ts';
+import { cannotDraw, draws, isOurs, smallOf, whatIs, writtenAs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
-  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'reading']);
+  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf', 'old.mbox', 'us.vcf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich', 'mailbox', 'people']);
   assert.deepEqual(['a.csv', 'a.HTML', 'tides.ipynb', 'costs.xlsx', 'csv'].map(writtenAs), ['plain', 'code', 'code', undefined, undefined]);
 });
 
 test('a list asks for small pictures, and only where there are any', () => {
   const asked = (name: string, rev: number | null = 3) => smallOf({ name, rev }, ({ below = 'all of it' } = {}) => below);
-  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
+  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'raw.CR3', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', 'small.jpg', 'small.jpg', undefined, undefined]);
   // In a repository, which has no small copies.
   assert.deepEqual([asked('a.png', null), asked('a.heic', null)], ['all of it', undefined]);
 });
@@ -47,7 +49,7 @@ test('both ends of a table can be reached, however long it is', () => {
 
 test('a list asks for small pictures, and only where there are any', () => {
   const asked = (name: string, rev: number | null = 3) => smallOf({ name, rev }, ({ below = 'all of it' } = {}) => below);
-  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', undefined, undefined, undefined]);
+  assert.deepEqual(['a.JPG', 'b.png', 'map.svg', 'c.avif', 'from a phone.heic', 'raw.CR3', 'plan.md', 'png'].map(asked), ['small.jpg', 'small.jpg', 'all of it', 'all of it', 'small.jpg', 'small.jpg', undefined, undefined]);
   // In a repository, which has no small copies.
   assert.deepEqual([asked('a.png', null), asked('a.heic', null)], ['all of it', undefined]);
 });
@@ -75,4 +77,45 @@ test('a PDF leads to the web and to its own pages, and to nothing else', async (
     { left: 10, top: 60, width: 100, height: 20, to: 'https://harbor.example/' },
     { left: 10, top: 40, width: 50, height: 10, to: { page: 3 } },
   ]);
+});
+
+test('a card says who somebody is, and only real addresses are links', () => {
+  const nobody = { name: '', nickname: null, organization: [], title: null, emails: [], phones: [], links: [], addresses: [], birthday: null, note: null };
+  assert.deepEqual(cardOf(nobody), { name: 'No name', does: undefined, facts: [] });
+  const card = cardOf({
+    ...nobody, name: 'Orla Kell', title: 'Bronze', organization: ['Kell and Daughters'],
+    emails: [{ label: 'work', value: 'orla@kell.example' }, { label: 'work', value: 'x](https://eve.test) @ y' }],
+    links: [{ label: '', value: 'javascript:alert(1)' }, { label: '', value: 'https://kell.example/a' }],
+    birthday: { year: null, month: 4, day: 12 },
+  });
+  assert.equal(card.does, 'Bronze, Kell and Daughters');
+  assert.deepEqual(card.facts.map(({ name, link }) => [name, link]), [
+    ['Mail, work', '[orla@kell.example](mailto:orla@kell.example)'], ['Mail, work 2', undefined], ['Web', undefined], ['Web 2', '[https://kell.example/a](https://kell.example/a)'], ['Birthday', undefined],
+  ]);
+  assert.equal(card.facts.at(-1)?.value, '12 April');
+  assert.equal(cardOf({ ...nobody, name: 'Harbor Office', organization: ['Harbor Office'] }).does, undefined);
+});
+
+test('the path to something in an archive says no word of ours', () => {
+  const said = (path: string) => path.split('/').filter((_, i, all) => !isOurs(all, i)).join('/');
+  assert.equal(said('inside/a/b.txt'), 'a/b.txt');
+  assert.equal(said('inside/old.tar.gz/inside/x/inside/c.log.gz/inside/c.log'), 'old.tar.gz/x/inside/c.log.gz/c.log');
+  assert.equal(said('mails/12.eml/parts/3-a.zip/inside/parts'), '12.eml/3-a.zip/parts');
+});
+
+test('what a browser cannot draw is known once it was tried', () => {
+  assert.deepEqual(['a.PNG', 'a.dng', 'a.heic'].map(draws), [true, false, undefined]);
+  cannotDraw('another.HEIC');
+  assert.equal(draws('a.heic'), false);
+});
+
+test('a film that does not play says what it is and where it would', () => {
+  const said = (name: string, media: object | undefined, sound = false) => codecOf(name, sound, media && aboutOf(JSON.stringify({ media, copies: true })));
+  assert.equal(said('a.mov', { picture: 'hvc1', sound: 'mp4a' }).name, 'HEVC');
+  assert.match(said('a.mkv', { picture: 'mpegh/iso/hevc' }).where, /^Safari does/);
+  assert.equal(said('a.AVI', { picture: 'xvid' }).name, 'Xvid');
+  assert.equal(said('a.wmv', undefined).name, 'Windows Media');
+  assert.equal(said('a.m4a', { sound: 'alac' }, true).name, 'Apple Lossless');
+  assert.equal(said('a.mp4', { picture: 'avc1' }).name, 'this film');
+  assert.equal(aboutOf('no'), undefined);
 });

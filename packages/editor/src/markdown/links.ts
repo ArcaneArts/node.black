@@ -3,9 +3,10 @@
 
 import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, keymap, showTooltip, type Tooltip } from '@codemirror/view';
-import { linkAt } from './blocks.ts';
+import { linkAlone, linkAt } from './blocks.ts';
 import { COMMANDS, link } from './commands.ts';
 import { hosts } from './hosts.ts';
+import { exact } from './settle.ts';
 
 const ask = StateEffect.define<boolean>();
 
@@ -40,6 +41,12 @@ function bubble(state: EditorState): Tooltip | null {
         open.classList.add('ed-bubble-open');
         open.title = address;
         dom.append(open);
+        // A link that stands alone can be the thing itself.
+        const alone = !view.state.readOnly && address.startsWith('node:') && view.state.facet(hosts).card ? linkAlone(view.state) : null;
+        if (alone !== null) dom.append(button('Show it here', () => {
+          view.dispatch({ changes: { from: alone, insert: '!' }, annotations: exact.of(true), userEvent: 'input.format', scrollIntoView: true });
+          view.focus();
+        }));
         if (!view.state.readOnly) dom.append(button('Change', () => view.dispatch({ effects: ask.of(true) })), button('Remove', () => {
           view.dispatch(COMMANDS.unlink(view.state) ?? {});
           view.focus();

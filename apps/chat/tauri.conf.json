@@ -12,6 +12,7 @@
       "takes": [
         "*/*"
       ],
+      "calls": true,
       "adds": [
         {
           "name": "New message",

@@ -81,6 +81,9 @@ pub async fn edit(cx: &Cx, message: &Record, to: &str) -> Result<Outcome> {
         return Err(Error::bad_input("message", why));
     }
     may(cx, message, false)?;
+    if message.fields.contains_key("call") {
+        return Err(Error::unsupported("other words for a call"));
+    }
     let to = send::with_names(cx, text::clean("text", to)?).await?;
     if to == message.text("text") {
         return Ok(Outcome::default());
@@ -246,13 +249,17 @@ pub fn vote_id(poll: &str, user: &str) -> String {
     format!("{poll}.{user}")
 }
 
+pub fn is_over(poll: &Record, now: Time) -> bool {
+    poll.fields.contains_key("closed") || poll.number("until").is_some_and(|t| t <= now)
+}
+
 /// Whether a vote fits its poll.
 pub fn good_vote(poll: &Record, picks: &[i64], now: Time) -> Result<()> {
     let options = poll.texts("options").len() as i64;
     if options == 0 {
         return Err(Error::bad_input("message", "is not a poll"));
     }
-    if poll.fields.contains_key("closed") || poll.number("until").is_some_and(|t| t <= now) {
+    if is_over(poll, now) {
         return Err(Error::bad_input("message", "is a poll that is over"));
     }
     if picks.len() > 1 && !poll.yes("many") {
