@@ -4,10 +4,11 @@
 import { EmbedCode, EmbedText, type KindEmbed, NodeCard, readLines, sayLines, useOfNode } from '@node-black/app';
 import { type Entry, partOf, refInto, useAsk, useClient, useNode } from '@node-black/client';
 import { Canvas, Embed, EmbedEmpty, EmbedPicture, Loading, Text } from '@node-black/ui';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
 import { Player } from './player.tsx';
+import { codecOf } from './plays.ts';
 import { draws, isPacked, whatIs, writtenAs } from './what.ts';
 
 /** pdf.js is large, and only for this. */
@@ -39,8 +40,7 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
     case 'video':
       return (
         <Embed {...of}>
-          {/* From a moment in, or Safari shows nothing until somebody presses play. */}
-          <Canvas reason="The browser plays these itself" label={node.name}><video src={`${src}#t=0.01`} controls playsInline preload="metadata" style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} /></Canvas>
+          <Film src={src} name={node.name} />
         </Embed>
       );
     case 'pdf':
@@ -83,5 +83,16 @@ function Latest({ node, of }: { node: Entry; of: ReturnType<typeof useOfNode> })
     <Embed {...of} note="its last lines">
       {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : text === undefined ? <Loading as="page" /> : <EmbedCode name={node.name} text={text} lines={null} />}
     </Embed>
+  );
+}
+
+function Film({ src, name }: { src: string; name: string }) {
+  const [unplayed, setUnplayed] = useState(false);
+  if (unplayed) return <Text quiet>This browser does not play {codecOf(name, false, undefined).name}. Its own page says what does.</Text>;
+  return (
+    <Canvas reason="The browser plays these itself" label={name}>
+      {/* From a moment in, or Safari shows nothing until somebody presses play. */}
+      <video src={`${src}#t=0.01`} controls playsInline preload="metadata" onError={() => setUnplayed(true)} style={{ display: 'block', width: '100%', maxHeight: 420, borderRadius: 10 }} />
+    </Canvas>
   );
 }
