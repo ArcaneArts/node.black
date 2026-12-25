@@ -1,14 +1,21 @@
 //! What changed between two commits.
 
+use super::objects::Objects;
 use super::run::Pieces;
 use super::{EntryKind, Error, Id, Repo, RepoPath, Result};
 use gix_object::bstr::ByteSlice;
+use gix_object::tree::Entry;
 use imara_diff::{Algorithm, Diff, InternedInput, TokenSource};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// With more files than this, a rename is only noticed if the file stayed
 /// exactly the same.
 const RENAMES: usize = 1000;
+/// More files than this are not compared, merged or put in an archive. The
+/// largest projects have some hundred thousand. Ten folders in ten folders in
+/// ten folders can claim any number, and take up a few hundred bytes.
+const FILES: usize = 500_000;
 /// Git looks at this much to decide whether a file is text.
 const FIRST: usize = 8000;
 
@@ -224,6 +231,82 @@ pub(super) fn is_binary(text: &[u8]) -> bool {
     text[..text.len().min(FIRST)].contains(&0)
 }
 
+/// The same folder on both sides, or on one of them.
+type Both = (Option<Id>, Option<Id>);
+
+/// A folder that is being counted.
+struct Counting {
+    both: Both,
+    /// What differs directly in it, and in the folders that were counted.
+    count: usize,
+    /// The folders that are left.
+    left: Vec<Both>,
+}
+
+impl Objects {
+    /// Counts what differs between two folders, and is an error if that is too
+    /// much. Git finds all of it before it says a word, and holds it in memory
+    /// until then.
+    pub fn few_enough(&self, from: Id, to: Id) -> Result<()> {
+        let many = || {
+            let why = format!("is about more than {FILES} files, which is too many");
+            Err(Error::bad("this", why))
+        };
+        // Each pair is read once, however many places it is in.
+        let mut known: HashMap<Both, usize> = HashMap::new();
+        let mut read = 0;
+        // A list and not a function that calls itself, since folders can be in
+        // each other as deep as somebody likes.
+        let mut open = vec![self.differing((Some(from), Some(to)), &mut read)?];
+        while let Some(now) = open.last_mut() {
+            if now.count > FILES || read > FILES {
+                return many();
+            }
+            let Some(next) = now.left.pop() else {
+                known.insert(now.both, now.count);
+                let count = now.count;
+                open.pop();
+                if let Some(above) = open.last_mut() {
+                    above.count += count;
+                }
+                continue;
+            };
+            match known.get(&next) {
+                Some(count) => now.count += count,
+                None => open.push(self.differing(next, &mut read)?),
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads one folder on both sides. `read` counts how much that was, because
+    /// long lists are work also if hardly anything differs.
+    fn differing(&self, both: Both, read: &mut usize) -> Result<Counting> {
+        let list = |id: Option<Id>| id.map_or(Ok(Vec::new()), |id| self.entries(id));
+        let (old, new) = (list(both.0)?, list(both.1)?);
+        *read += 1 + (old.len() + new.len()) / 100;
+        let folder = |entry: &Entry| entry.mode.is_tree().then_some(Id(entry.oid));
+        let (mut count, mut left) = (0, Vec::new());
+        let mut differs = |old: Option<&Entry>, new: Option<&Entry>| {
+            count += 1;
+            let inside = (old.and_then(folder), new.and_then(folder));
+            if inside != (None, None) {
+                left.push(inside);
+            }
+        };
+        let named = |entry: Entry| (entry.filename.clone(), entry);
+        let mut old: HashMap<_, _> = old.into_iter().map(named).collect();
+        for entry in &new {
+            match old.remove(&entry.filename) {
+                Some(same) if same.oid == entry.oid && same.mode == entry.mode => {}
+                before => differs(before.as_ref(), Some(entry)),
+            }
+        }
+        old.values().for_each(|entry| differs(Some(entry), None));
+        Ok(Counting { both, count, left })
+    }
+}
+
 impl Repo {
     /// The files that differ between two commits. `from` is `None` for the
     /// first commit, where everything is new. To see what a branch did since it
@@ -242,6 +325,7 @@ impl Repo {
     pub(super) fn compare(&self, from: Id, to: Id) -> Result<Vec<FileChange>> {
         let objects = self.objects();
         let (from, to) = (objects.top(from)?, objects.top(to)?);
+        objects.few_enough(from, to)?;
         let run = self
             .run("diff-tree")
             .args(["-r", "-z", "--raw", "--no-abbrev", "-M"]);
