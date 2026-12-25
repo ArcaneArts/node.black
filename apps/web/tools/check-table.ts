@@ -80,6 +80,38 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: typing what is chosen already keeps it, and pressing it takes it out', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await pick(page, CRANE, 'tags');
+      await page.keyboard.type('har');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('boa');
+      await page.keyboard.press('Enter');
+      await has(page, CRANE, 'tags', ['harbor', 'boats']);
+      await page.getByRole('option', { name: 'Harbor' }).click();
+      await has(page, CRANE, 'tags', ['boats']);
+      await page.keyboard.press('Enter');
+      same(await page.locator('.tb-found').count(), 0, 'lists after a second Enter');
+    },
+  },
+  {
+    name: 'table: what fits nothing in the list is never dropped without a word', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await pick(page, HULL, 'owner');
+      await page.keyboard.type('nobody we know');
+      await page.keyboard.press('Enter');
+      await page.getByText(/nobody here is called nobody we know/).waitFor();
+      await has(page, HULL, 'owner', 'lee');
+      await pick(page, HULL, 'status');
+      await page.keyboard.type('sleeping');
+      await page.keyboard.press('Enter');
+      await page.getByText(/sleeping is not one of/).waitFor();
+      await has(page, HULL, 'status', 'doing');
+    },
+  },
+  {
     name: 'table: done is crossed off at once, and Command+Z and Shift bring both back', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);
