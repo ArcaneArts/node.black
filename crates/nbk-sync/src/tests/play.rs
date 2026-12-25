@@ -87,7 +87,7 @@ impl Actor {
                 part: 64,
                 ..Settings::default()
             };
-            Device::open_with(
+            Device::open_on(
                 &self.folder,
                 self.line.clone(),
                 Arc::new(crate::ThisDisk),

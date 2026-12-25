@@ -183,11 +183,21 @@ impl Device {
     /// shown or sent.
     pub fn open(folder: &Path, server: Arc<dyn Server>, settings: Settings) -> Result<Self> {
         let clock = Arc::new(ThisClock(std::time::Instant::now()));
-        Self::open_with(folder, server, Arc::new(ThisDisk), settings, clock)
+        Self::open_with(folder, server, settings, clock)
     }
 
-    /// The same with another disk and other clocks.
+    /// The same with other clocks.
     pub fn open_with(
+        folder: &Path,
+        server: Arc<dyn Server>,
+        settings: Settings,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
+        Self::open_on(folder, server, Arc::new(ThisDisk), settings, clock)
+    }
+
+    /// The same, with another disk for the real folders.
+    pub fn open_on(
         folder: &Path,
         server: Arc<dyn Server>,
         disk: Arc<dyn Disk>,

@@ -953,7 +953,7 @@ impl OddCase {
         let state = tempfile::tempdir().unwrap();
         let disk = Arc::new(Odd::default());
         let clock = Arc::new(super::play::TestClock::default());
-        let device = Device::open_with(
+        let device = Device::open_on(
             state.path(),
             Line::new(&case.play.world, "sam"),
             disk.clone(),
