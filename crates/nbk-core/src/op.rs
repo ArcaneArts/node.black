@@ -8,7 +8,7 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time};
+use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time, UserId};
 use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -374,10 +374,10 @@ operations! {
     Read "read" (Looks, Needs::Level(Level::Read), of r#ref, with BytesOut) -> Contents {
         /// What to read.
         r#ref: Target,
-        /// An earlier revision.
+        /// An earlier revision: of the node, or of the records in it.
         rev: Option<Rev>,
         /// A blob that the record or node mentions, such as an attachment, in
-        /// place of the thing itself.
+        /// place of the thing itself. The hash alone gives nothing.
         blob: Option<String>,
         /// The format to have it in, if its driver offers others.
         r#as: Option<String>,
@@ -966,12 +966,11 @@ operations! {
         screen: String,
         /// The call you are in already. Left out, whichever goes on there now.
         id: Option<String>,
-        /// When the call you are in started, in milliseconds since 1970. With it a
-        /// call goes on after the server was started again.
+        /// When the call you are in started, in milliseconds since 1970. With this
+        /// and `by` a call goes on after the server was started again.
         since: Option<Time>,
-        /// Whether you started it. Only heard together with `since`.
-        #[serde(default)]
-        began: bool,
+        /// Who started the call you are in, by ID.
+        by: Option<UserId>,
         /// Whether others can hear you.
         #[serde(default)]
         sound: bool,

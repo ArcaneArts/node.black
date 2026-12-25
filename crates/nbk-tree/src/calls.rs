@@ -55,8 +55,6 @@ struct Going {
     turn: i64,
     by: NodeId,
     started: Time,
-    /// Whether it began before the server was started again.
-    from_before: bool,
     rings: Option<Time>,
     guests: Vec<Guest>,
     /// Everybody who was in it, in the order they came, and for how long. Not
@@ -143,7 +141,27 @@ fn as_themselves(me: &Me) -> Result<()> {
     me.may_change_own()
 }
 
+/// How much of an ID proves that the call is one of ours.
+const PROOF: usize = 16;
+
 impl Inner {
+    /// The ID of a call says where it was, who started it and when, in a way that
+    /// only this server can write. It is all that is left of a call after a
+    /// restart.
+    fn call_id(&self, plain: &str, node: &NodeId, started: Time, by: &UserId) -> Result<String> {
+        let proof = self.sign(&format!("call/{plain}/{node}/{started}/{by}"))?;
+        Ok(format!("{plain}{}", &proof[..PROOF]))
+    }
+
+    /// Whether there was a call like this before the server was started again.
+    fn was_a_call(&self, id: &str, node: &NodeId, started: Time, by: &UserId) -> Result<bool> {
+        let plain = id.len().checked_sub(PROOF).and_then(|len| id.get(..len));
+        match plain {
+            Some(plain) => Ok(self.call_id(plain, node, started, by)? == id),
+            None => Ok(false),
+        }
+    }
+
     fn calls_at(&self, at: &Found) -> Result<&CallDef> {
         at.whole()?;
         let kind = &self.drivers.get(&at.entry.kind)?.kind;
@@ -183,33 +201,37 @@ impl Inner {
         let node = &at.place.id;
         let (now, mine) = (me.now, me.id());
         let gone = || Error::not_found("that call");
+        // What a new one would be, before anybody has to wait for this.
+        let (id, started, by) = match (&ask.id, ask.since, &ask.by) {
+            (None, ..) => {
+                let id = self.call_id(&ids::record(now)?, node, now, mine)?;
+                (Some(id), now, mine)
+            }
+            // The server was started again in the middle of it. Whoever says so has
+            // to know a call that really was there.
+            (Some(id), Some(since), Some(by))
+                if now - self.started < GOES_ON
+                    && now - since < LONGEST
+                    && self.was_a_call(id, node, since, by)? =>
+            {
+                (Some(id.clone()), since, by)
+            }
+            _ => (None, now, mine),
+        };
         let mut all = hold(&self.calls.going);
         let mut news = false;
         if !all.contains_key(node) {
-            let from_before = now - self.started < GOES_ON;
-            let (id, started) = match (&ask.id, ask.since) {
-                // The server was started again in the middle of it.
-                (Some(id), Some(since)) if from_before => {
-                    let fine = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-                    if id.is_empty() || id.len() > 64 || !id.chars().all(fine) {
-                        return Err(Error::bad_input("id", "is not the ID of a call"));
-                    }
-                    (id.clone(), since.clamp(now - LONGEST, now))
-                }
-                (Some(_), _) => return Err(gone()),
-                (None, _) if at.level < Some(def.needs) => {
-                    let needs = def.needs;
-                    return Err(Error::NoAccess { needs });
-                }
-                (None, _) => (ids::record(now)?, now),
-            };
+            let id = id.ok_or_else(gone)?;
+            if ask.id.is_none() && at.level < Some(def.needs) {
+                let needs = def.needs;
+                return Err(Error::NoAccess { needs });
+            }
             let call = Going {
                 rings: (def.rings && ask.id.is_none()).then_some(now + RINGS),
                 id,
                 turn: now,
                 started,
-                from_before: ask.id.is_some(),
-                by: mine.clone(),
+                by: by.clone(),
                 guests: vec![],
                 were: vec![],
                 away: BTreeSet::new(),
@@ -218,13 +240,14 @@ impl Inner {
             news = true;
         }
         let call = all.get_mut(node).ok_or_else(gone)?;
-        // After a restart it was taken for the one who came back first. Everybody
-        // says this only about themselves.
-        if call.from_before && ask.began && ask.id.as_ref() == Some(&call.id) {
-            call.by = mine.clone();
-        }
         if ask.id.as_ref().is_some_and(|id| *id != call.id) {
             return Err(gone());
+        }
+        // Others tell a screen where they can be reached, by its name. So nobody
+        // may have the name of somebody else's.
+        let taken = |one: &Guest| one.it.screen == ask.screen && one.it.user.id != *mine;
+        if call.guests.iter().any(taken) {
+            return Err(Error::Taken { name: ask.screen });
         }
         let known = call.guests.iter().position(|one| one.it.user.id == *mine);
         let same = known.filter(|i| {

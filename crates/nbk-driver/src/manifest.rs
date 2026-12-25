@@ -35,6 +35,12 @@ pub struct Kind {
     /// one of these from it.
     #[serde(default)]
     pub extensions: Vec<String>,
+    /// What making one takes, checked and drawn like the input of an action. An
+    /// uploaded file is a [`Holds::Blob`]. Without any of these, whatever
+    /// somebody sends goes to [`Driver::create`](crate::Driver::create) as it is,
+    /// and no upload is kept for it.
+    #[serde(default)]
+    pub input: Vec<FieldDef>,
     /// The records kept inside. Only for [`SyncWay::Records`].
     #[serde(default)]
     pub records: Vec<RecordDef>,
@@ -383,8 +389,8 @@ pub struct CallDef {
     #[serde(default)]
     pub rings: bool,
     /// The runner that runs once when a call is over, as nobody. In place of its
-    /// memo it gets a [`CallOver`] to [read](CallOver::read), and nobody else can give it one. It is one
-    /// that runs when [`Asked`](When::Asked).
+    /// memo it gets a [`CallOver`] to [read](CallOver::read), and nobody else can
+    /// give it one. It is one that runs when [`Asked`](When::Asked).
     pub over: String,
 }
 
@@ -813,6 +819,11 @@ impl Kind {
                 out,
             );
         }
+        unique(
+            &format!("{me} input"),
+            self.input.iter().map(|f| &f.id),
+            out,
+        );
         for a in &self.actions {
             unique(
                 &format!("{me} {} input", a.id),

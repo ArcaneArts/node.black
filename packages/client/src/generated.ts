@@ -116,7 +116,7 @@ export type CallDef = {
   needs: Level;
   /**
    * The runner that runs once when a call is over, as nobody. In place of its
-   * memo it gets a `CallOver` to `read`, and nobody else can give it one. It is one
+   * memo it gets a `CallOver`, and nobody else can give it one. It is one
    * that runs when `Asked`.
    */
   over: string;
@@ -645,6 +645,13 @@ export type Kind = {
   holds_nodes: boolean;
   /** Unique across all drivers, such as `calendar`. */
   id: string;
+  /**
+   * What making one takes, checked and drawn like the input of an action. An
+   * uploaded file is a `Holds::Blob`. Without any of these, whatever
+   * somebody sends goes to `Driver::create` as it is,
+   * and no upload is kept for it.
+   */
+  input: FieldDef[];
   /** Messages between people who have the node open that nobody saves. */
   live: LiveDef[];
   /** What people call one of these. */
@@ -1863,14 +1870,14 @@ export interface Operations {
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in
-       * place of the thing itself.
+       * place of the thing itself. The hash alone gives nothing.
        */
       blob?: string | null | undefined;
       /** The first byte to send. */
       from?: number | null | undefined;
       /** What to read. */
       ref: Target;
-      /** An earlier revision. */
+      /** An earlier revision: of the node, or of the records in it. */
       rev?: number | null | undefined;
       /** The byte to stop before. */
       to?: number | null | undefined;
@@ -2514,8 +2521,8 @@ export interface Operations {
   /** Joins the call at a node, or starts one. Sound and pictures go from browser to browser, and this is how they learn of each other. Say it again every few seconds with the `id` of the call, or you are out of it. */
   join_call: {
     input: {
-      /** Whether you started it. Only heard together with `since`. */
-      began?: boolean | undefined;
+      /** Who started the call you are in, by ID. */
+      by?: NodeId | null | undefined;
       /** Whether others can see you. */
       camera?: boolean | undefined;
       /** The call you are in already. Left out, whichever goes on there now. */
@@ -2530,8 +2537,8 @@ export interface Operations {
       /** Whether others can see your screen. */
       sharing?: boolean | undefined;
       /**
-       * When the call you are in started, in milliseconds since 1970. With it a
-       * call goes on after the server was started again.
+       * When the call you are in started, in milliseconds since 1970. With this
+       * and `by` a call goes on after the server was started again.
        */
       since?: number | null | undefined;
       /** Whether others can hear you. */

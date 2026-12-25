@@ -97,7 +97,7 @@
   /* With this many buttons the name has no room left. Who has access is also in the menu. */
   .nb-bar-does:has(> .nb-act:nth-of-type(5)) > .nb-who { display: none; }
   .nb-foot { padding: 0 14px calc(68px + var(--during, 0px) + env(safe-area-inset-bottom)); }
-  .nb-screen:has(textarea:focus) .nb-foot { padding-bottom: 10px; }
+  .nb-screen:has(textarea:focus, [contenteditable='true']:focus) .nb-foot { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
   .nb-split { grid-template-columns: minmax(0, 1fr); }
   .nb-split-list { padding: 0 18px 96px; }
   .nb-split[data-whole] .nb-split-list { padding: 0 18px 96px; }

@@ -37,12 +37,20 @@ jobs:
         # GitHub has few Macs, and we write this on Macs. So pull requests run on
         # Linux, and `main` runs on both.
         os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+    # `LINUX_RUNNER` is a variable of the repository, such as
+    # ["self-hosted","linux","x64","dans-builder"]. Without it, and for a pull request
+    # from a fork, GitHub's own machines do it.
+    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.LINUX_RUNNER != '' && !github.event.pull_request.head.repo.fork && fromJSON(vars.LINUX_RUNNER) || matrix.os }}
     timeout-minutes: 60
     steps:
+      # Our own machine keeps what it built for the next job. Whatever else a job
+      # left behind goes.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          clean: ${{ runner.environment == 'github-hosted' }}
+      - uses: ./.github/ready
+      - if: runner.environment == 'github-hosted'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -64,7 +72,7 @@ jobs:
       - if: runner.os == 'Linux'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - if: runner.os == 'Linux'
-        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install $WITH_DEPS chromium
       - if: runner.os == 'Linux'
         run: pnpm --dir apps/web check:server
       # Three people in one call, who really hear and see each other.
