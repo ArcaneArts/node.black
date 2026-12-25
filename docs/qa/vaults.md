@@ -1,0 +1,77 @@
+# Vaults
+
+Start with `nbk demo --reset`. It has two: `Team` in `launch`, with sign-ins and a note, and `Booking service` in `booking`, with variables only. The demo never asks twice who somebody is (A162), so where it says "show who you are", press "It is me". To see the real question, use a server of your own at `http://localhost:4747`: passkeys belong to a name, and `127.0.0.1` is none.
+
+VAULT-1 to VAULT-17 were done on 25 December by [a script that moves a browser](../../apps/web/tools/check-vault.ts), in the engines of Chrome and Safari, on made-up data. VAULT-20 to VAULT-28 are what [another one](../../apps/web/tools/check-server-vault.ts) does on a real server with four people. VAULT-30 and VAULT-31 were tried in a simulator of an iPhone with iOS 27, and not on Android. [VAULT.md](../VAULT.md) says how it works.
+
+## Every day
+
+As **Mika**.
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-1 | Open `launch`, then `Team` | "Team is locked", and nothing of what is in it. Neither the list before it nor its menu says more. |
+| VAULT-2 | Open it, and close the question without answering | It stays locked |
+| VAULT-3 | Open it and show who you are. Look for `boat` | One sign-in, found by its name. A word from a password finds nothing. |
+| VAULT-4 | Open `Names and Sons`. Press the eye at the code | Six digits, and a ring that counts down. A new code comes by itself. |
+| VAULT-5 | Press the password and paste somewhere. Paste again after a minute | The password, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute. |
+| VAULT-6 | Show the password and go to another tab, and back | It is covered again |
+| VAULT-7 | Leave it open for five minutes, which is what this one allows | It locks by itself. A form that you had open is covered too, and what you typed is still there after you showed who you are. |
+| VAULT-8 | Add a sign-in. Press "Make one" beside the password | Twenty letters, digits and signs, and you see them |
+| VAULT-9 | Change its password, then press "1 earlier version" and show the old one. Press "Bring back" | It is what it was, and there is one more earlier version |
+| VAULT-10 | Remove it, and press Undo | It is back |
+| VAULT-11 | Press "Who looked" in the menu | Every time something was shown or copied, by whom, and which entry |
+
+## Variables
+
+As **Sam**.
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-12 | Open `booking`, then `Booking service` | It opens without asking. Four names, and dots for the values |
+| VAULT-13 | Pick two and press "Copy 2", then "Export 2" | Two lines of a `.env` in the clipboard, and a file with the same |
+| VAULT-14 | In a terminal, signed in with `nbk login`: `nbk do "/booking/Booking service" export --as env` | All of them as a `.env` |
+| VAULT-15 | Add a sign-in to it | It wants to know who you are before it saves. From then on the vault asks each time, also after you removed the sign-in or took it back. |
+
+## From another password manager
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-16 | Export a CSV from Chrome, 1Password, Bitwarden, Firefox or Apple Passwords, best of a test account. In a vault: Add, "From another program" | It says whose file it is, how many of what are in it, and what it leaves out, before anything is added |
+| VAULT-17 | Export everything as JSON of Bitwarden, and bring that into an empty vault | The same entries, with passkeys and hidden fields |
+
+## Encrypted end to end
+
+On a server of your own, at `localhost` or over HTTPS, with three people.
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-20 | Add, Vault, "Encrypted end to end". Use your passkey if it asks | A dialog offers a file that opens the vault. Saving it is up to you. |
+| VAULT-21 | Put a password with an odd word in it. Stop the server and look for that word in its folder: `grep -r oddword ~/your-folder` | Nothing |
+| VAULT-22 | Share the vault with somebody. They open it | "Somebody has to let you in", with a code |
+| VAULT-23 | Open it yourself. Press "Let in" at the top | The same code. After you pressed "Let them in", it opens for them. |
+| VAULT-24 | Take their access away, and change a password | Its history says that you changed its key. They get nothing any more. |
+| VAULT-25 | Clear the data of this site in your browser, but stay signed in. Open the vault with your passkey | It opens. The passkey brought the key along. |
+| VAULT-26 | Sign in with another browser, with a code that you kept. Open the vault, and press "Get it from another device" | Both browsers show the same code. Once you say so in the first, the second one opens it. |
+| VAULT-27 | As somebody with Read who was not let in: "Open it with its file" | It opens |
+| VAULT-28 | Connect an AI to your account and let it open any vault that asks | It hears that a person has to show who they are |
+
+## On a phone
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-30 | In the app, open a vault and go to the list of open apps | The app is blank there, with a lock. Coming back, it is as it was. |
+| VAULT-31 | Copy a password in the app and wait a minute | It is gone from the clipboard, also if you closed the app, on an iPhone |
+
+## What does not work yet
+
+- No browser or phone signs in anywhere with a passkey from a vault, and none fills in a password from one. [NEEDS-YOU.md](../NEEDS-YOU.md#passkeys-from-a-vault) says what that takes.
+- A vault needs a connection. Nothing of it is on the device.
+- The `nbk` command cannot read a vault that is encrypted end to end.
+
+More is in [KNOWN.md](../KNOWN.md#vaults).
+
+## Never tested
+
+- A real iPhone or Android phone, a real fingerprint, and a passkey on a security key. The browser played one.
+- Files that a real 1Password, Bitwarden or Apple Passwords wrote. The ones in the tests are written after their formats.

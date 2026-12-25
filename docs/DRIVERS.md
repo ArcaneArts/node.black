@@ -109,6 +109,14 @@ Most drivers use none of these.
 - An AI, a script with a key and a runner never can, and neither can somebody who acts as someone else. Say so in the text of the action.
 - In the kit, nobody has shown anything until `rig.proves("sam")`, and `rig.wait(…)` lets it get old. [`tests/more.rs`](../crates/nbk-driver-test/tests/more.rs) has an example.
 
+**Something that must not lie around.** Proof only guards your actions. A record is also there for every query, for the search, in history, in an export and on every device that syncs. Three things together keep something in:
+
+- `RecordDef::closed()` gives a type of record to your driver and to nobody else. No operation of the core reaches one, and asking for one that is there and for one that is not has the same answer. Undo still works. It cannot be personal, a file on disk, or part of a shape, and every action of the kind has to be `now()`: one that waits for a connection does so on the disk of a device, with what somebody typed.
+- `cx.seal("entry/e1", bytes)` encrypts with the key of the server, for a field of a record, and `cx.unseal` opens it. It only opens with the same words in the same node. The key is not in a backup.
+- `Outcome::opened("copied", Some(&record))` says what somebody got to see, with a line from your activity list that has no place for a value. It is in the log of who opened what, on disk before the answer leaves. The answer is kept nowhere, not even for the same request again, so such an action changes nothing and is sent by itself.
+
+An action that adds something closed answers with its ID, or nobody could name it: `id`, or `ids` for several. The kit uses that too. [`drivers/vault`](../drivers/vault/src/lib.rs) is made this way, and [`closed.rs`](../crates/nbk-tree/tests/tree/closed.rs) tries every door of the core.
+
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
 
 **Calls.** A kind with `calls` lets people talk to each other at its nodes, with sound and pictures. The core does all of it, and the driver only hears that a call is over, in a runner of its own, with who was there and how long. A client cannot run that one, so nobody can make up a call. The rules are the same on every kind:

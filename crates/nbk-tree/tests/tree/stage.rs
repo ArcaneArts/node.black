@@ -38,6 +38,7 @@ fn open(
             Arc::new(Basics),
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
+            Arc::new(crate::closed::Safes),
             Arc::new(crate::beside::Copied),
             Arc::new(crate::errands::Robots),
             Arc::new(crate::around::Around),

@@ -196,10 +196,14 @@ impl Inner {
                 continue;
             }
             let nothing = |vetted: &Vetted| !changes_something(vetted);
-            if working == Working::Looking
-                && base.is_none()
-                && vetted.as_ref().is_ok_and(nothing)
-                && eyes.typed().is_empty()
+            // What shows something hidden never gets to storage, whatever came with
+            // it. The answer would be kept there with its request.
+            let shows = vetted.as_ref().is_ok_and(|v| !v.outcome.opened.is_empty());
+            if shows
+                || working == Working::Looking
+                    && base.is_none()
+                    && vetted.as_ref().is_ok_and(nothing)
+                    && eyes.typed().is_empty()
             {
                 // Nothing to keep, so the disk has nothing to do.
                 let of_a_file = self.drivers.get(&at.entry.kind)?.kind.sync == SyncWay::File;
@@ -356,6 +360,7 @@ impl Inner {
             false => Working::Changing,
         };
         let mut standing = None;
+        let mut opened = Vec::new();
         let saved = self.change_by(me, by, node, base, working, work, |me, now, eyes, cx| {
             standing = None;
             let kind = self.kind_of(&now.place, &now.entry)?;
@@ -368,8 +373,17 @@ impl Inner {
             };
             let mut vetted = self.one_call(me, now, known, &kind, one, (cx, eyes), work)?;
             standing = vetted.stand.take();
+            opened.clone_from(&vetted.outcome.opened);
             Ok(vetted)
         })?;
+        if !opened.is_empty() {
+            self.was_shown(me, at, &opened)?;
+            return Ok(Called {
+                change: None,
+                reply: saved.reply,
+                rev: saved.rev,
+            });
+        }
         // After it. If the program ends in between, nobody stands behind the new
         // version, and it does nothing.
         if let Some(standing) = standing {
@@ -466,6 +480,11 @@ impl Inner {
         }
         let mut vetted = self.vet(cx, eyes, known, kind, outcome, From::Driver, work)?;
         let keeps = changes_something(&vetted) || eyes.typed().len() > typed;
+        if !vetted.outcome.opened.is_empty() && (keeps || stand.is_some()) {
+            // The answer would be kept with the request that changed something.
+            let why = format!("{} shows something hidden, and may only reply", def.id);
+            return Err(Error::broken(why));
+        }
         if def.looks_around && (keeps || stand.is_some()) {
             let why = format!("{} looks around, and may only reply", def.id);
             return Err(Error::broken(why));
@@ -702,6 +721,14 @@ impl Inner {
                 None => return Err(missing("line", &line.id)),
             }
         }
+        for opened in &outcome.opened {
+            let def = kind.activity.iter().find(|def| def.id == opened.id);
+            // The log has no place for a value, so nothing hidden gets in there.
+            let plain = |def: &nbk_driver::ActivityDef| !def.text.contains('{');
+            if !def.is_some_and(plain) {
+                return Err(missing("line without a value", &opened.id));
+            }
+        }
         let notices = std::mem::take(&mut outcome.notices);
         for notice in &notices {
             let def = kind.notices.iter().find(|def| def.id == notice.id);
@@ -763,6 +790,9 @@ impl Inner {
             let mut shared = false;
             let mut left_out = Vec::new();
             for change in ask.changes.clone() {
+                if let Some(of) = kind_of(&change) {
+                    self.only_open(&kind, of)?;
+                }
                 shared |= !kind_of(&change).is_some_and(|of| eyes.is_personal(of));
                 self.hold_blobs(me, now, &kind, &change, eyes)?;
                 let kept = met.kept.len();

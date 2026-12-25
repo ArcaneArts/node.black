@@ -20,3 +20,12 @@ catalog:
 # pdf.js draws with this in Node. We only use it in browsers.
 ignoredOptionalDependencies:
   - "@napi-rs/canvas"
+
+# Below age, which encrypts vaults end to end. It takes whatever is newest, and
+# nothing here is to be younger than two weeks. Look at what changed before
+# raising one.
+overrides:
+  '@noble/ciphers': 2.4.0
+  '@noble/curves': 2.4.0
+  '@noble/hashes': 2.4.0
+  '@scure/base': 2.5.0

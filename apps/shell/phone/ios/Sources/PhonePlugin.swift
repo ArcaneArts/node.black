@@ -13,6 +13,11 @@ struct ShareArgs: Decodable {
 
 struct BadgeArgs: Decodable { let count: Int }
 struct LeaveArgs: Decodable { let link: String }
+struct CoverArgs: Decodable { let on: Bool }
+struct CopySecretArgs: Decodable {
+  let text: String
+  let seconds: Double
+}
 
 /// The phone, for the pages and for Rust. Reminders and background work have files of their own.
 class PhonePlugin: Plugin {
@@ -21,6 +26,9 @@ class PhonePlugin: Plugin {
   // Match the sheet (--panel) even when the app overrides the system theme.
   private let behindKeys = UIView()
   private static weak var one: PhonePlugin?
+  /// Something is open that must not be in the picture that iOS takes for the app switcher.
+  private var covers = false
+  private var cover: UIView?
 
   override init() {
     super.init()
@@ -36,6 +44,7 @@ class PhonePlugin: Plugin {
     center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
     center.addObserver(self, selector: #selector(keyboard(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
     center.addObserver(self, selector: #selector(back), name: UIApplication.didBecomeActiveNotification, object: nil)
+    center.addObserver(self, selector: #selector(leaves), name: UIApplication.willResignActiveNotification, object: nil)
   }
 
   /// The page ends where the keyboard begins, and moves together with it. So whatever a screen has
@@ -180,7 +189,45 @@ class PhonePlugin: Plugin {
     invoke.resolve(value.map { ["value": $0] } ?? [:])
   }
 
+  // What must not be seen or lie around.
+
+  /// Until this is off again, the app is blank whenever somebody looks at it from outside. The page
+  /// covers itself as well, but iOS does not wait for it.
+  @objc public func cover(_ invoke: Invoke) throws {
+    let on = try invoke.parseArgs(CoverArgs.self).on
+    DispatchQueue.main.async {
+      self.covers = on
+      invoke.resolve()
+    }
+  }
+
+  @objc private func leaves() {
+    guard covers, cover == nil, let window = manager.viewController?.view.window else { return }
+    let blank = UIView(frame: window.bounds)
+    blank.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    blank.backgroundColor = .systemBackground
+    let lock = UIImageView(image: UIImage(systemName: "lock"))
+    lock.tintColor = .secondaryLabel
+    lock.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 34, weight: .light)
+    lock.sizeToFit()
+    lock.center = blank.center
+    lock.autoresizingMask = [.flexibleTopMargin, .flexibleBottomMargin, .flexibleLeftMargin, .flexibleRightMargin]
+    blank.addSubview(lock)
+    window.addSubview(blank)
+    cover = blank
+  }
+
+  /// Copies something that is gone from the clipboard after so long, and that other devices of the
+  /// same person never get.
+  @objc public func copySecret(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(CopySecretArgs.self)
+    UIPasteboard.general.setItems([["public.utf8-plain-text": args.text]], options: [.expirationDate: Date().addingTimeInterval(args.seconds), .localOnly: true])
+    invoke.resolve()
+  }
+
   @objc private func back() {
+    cover?.removeFromSuperview()
+    cover = nil
     if Inbox.waits() { trigger("arrived", data: [:]) }
   }
 }

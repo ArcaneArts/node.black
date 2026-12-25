@@ -39,6 +39,17 @@ Begin with a domain that does not matter, and leave your old address running bes
 
 Begin with a domain that does not matter.
 
+## Passkeys from a vault
+
+*Ready:* a vault keeps passkeys, brings them in from Bitwarden with everything in them, and gives them out again. Nothing can sign in with one yet, because a site asks the browser or the phone, and those only ask programs they know. The same way would fill in passwords. What each takes:
+
+1. **Chrome, Edge and Firefox:** an extension. Chrome lets one answer for passkeys with its `webAuthenticationProxy`, which is made for remote desktops, or it takes the place of `navigator.credentials` in the page, as Bitwarden's does. *From you:* an account for the Chrome Web Store, which costs $5 once, and one for Firefox. Edge takes the one of Chrome.
+2. **iPhone and Mac:** an extension of our app of the kind "credential provider", for passkeys from iOS 17 and macOS 14 on. *From you:* the Apple developer account, with the permission "AutoFill Credential Provider" for the app and for the extension. Everybody then switches it on once in the settings of their device.
+3. **Android 14 and later:** a credential provider service in our app. It needs nothing from Google and nothing from you. Everybody switches it on once in the settings of their phone. For a passkey in a browser we have to know which browsers may speak for a site. Google publishes the list that its own password manager uses, and we could ship that one.
+4. *Left to build, for all of them:* signing with the key of a passkey, asking who somebody is each time, and counting up. An encrypted vault also has to open in there, with the key of that device.
+
+It is best begun with Chrome, where everything can be tried without anybody's permission.
+
 ## Apps on real phones and other people's computers
 
 Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.

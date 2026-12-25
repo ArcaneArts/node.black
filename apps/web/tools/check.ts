@@ -10,6 +10,7 @@ import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { DOMAIN } from './check-domain.ts';
 import { EMBED } from './check-embed.ts';
+import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
@@ -21,6 +22,7 @@ import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
 import { USER } from './check-user.ts';
+import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
@@ -621,6 +623,7 @@ const ALL = [
   SEARCH,
   CALENDAR,
   FILE,
+  ENV,
   LOG,
   SETTINGS,
   EMBED,
@@ -632,6 +635,7 @@ const ALL = [
   FORM,
   DOMAIN,
   AUTOMATION,
+  VAULT,
   USER,
   SIGN_IN,
 ];

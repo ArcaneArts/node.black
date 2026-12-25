@@ -32,6 +32,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
 | [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
+| [Vaults](qa/vaults.md) | `VAULT-` | Passwords, codes, variables, encrypted vaults, other password managers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |

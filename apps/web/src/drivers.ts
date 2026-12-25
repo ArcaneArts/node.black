@@ -14,5 +14,6 @@ import repository from '@node-black/repository-web';
 import notes from '@node-black/notes-web';
 import table from '@node-black/table-web';
 import users from '@node-black/users';
+import vault from '@node-black/vault-web';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, form, repository, domain, automation, applet, bringing];
+export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, form, repository, domain, automation, applet, vault, bringing];

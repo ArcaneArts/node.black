@@ -53,6 +53,8 @@ struct Memory {
     /// Other nodes of the same driver, and who can open them.
     others: Mutex<BTreeMap<String, Other>>,
     opened: Mutex<Vec<String>>,
+    /// Who was shown what, as `sam copied something #entry/e1`.
+    shown: Mutex<Vec<String>>,
     secrets: Mutex<BTreeMap<String, String>>,
     folder: Mutex<Option<tempfile::TempDir>>,
     answers: Mutex<Vec<Answer>>,
@@ -122,6 +124,9 @@ struct Seen {
 
 /// Something a runner saves before it is done, and where to say how that went.
 type Halfway = (Outcome, oneshot::Sender<Result<()>>);
+
+/// In front of everything that was sealed in the kit.
+pub(crate) const SEALED: &str = "sealed:";
 
 /// What a secret looks like to a driver.
 pub(crate) fn stand_in(name: &str) -> String {
@@ -228,8 +233,24 @@ impl Rig {
         let cx = self.cx(user, level);
         let outcome = self.try_act(&cx, action, on, input).await?;
         let reply = outcome.reply.clone();
+        if !outcome.opened.is_empty() {
+            let mut shown = hold(&self.host.shown);
+            for one in &outcome.opened {
+                let line = self.kind.activity.iter().find(|def| def.id == one.id);
+                let text = line.map_or("", |def| &def.text);
+                let about = one.about.as_deref().unwrap_or_default();
+                shown.push(format!("{user} {text} {about}").trim_end().to_owned());
+            }
+            return Ok(reply);
+        }
         self.save_as(&cx, None, outcome).await?;
         Ok(reply)
+    }
+
+    /// Everything somebody was shown that is hidden otherwise, as it is in the log
+    /// of who opened what: `sam copied something #entry/e1`.
+    pub fn was_shown(&self) -> Vec<String> {
+        hold(&self.host.shown).clone()
     }
 
     /// Everything up to saving. `on` is the ID of a record, or a path.
@@ -265,6 +286,21 @@ impl Rig {
         let outcome = self.driver.act(cx, &call).await?;
         if outcome.stand.is_some() && !def.stands {
             let why = format!("action {action} does not say that it lets the node act for you");
+            return Err(Error::broken(why));
+        }
+        for one in &outcome.opened {
+            let plain = |def: &&ActivityDef| def.id == one.id && !def.text.contains('{');
+            if !kind.activity.iter().any(|def| plain(&def)) {
+                let why = format!("there is no line without a value called {}", one.id);
+                return Err(Error::broken(why));
+            }
+        }
+        let keeps = !outcome.changes.is_empty()
+            || !outcome.activity.is_empty()
+            || !outcome.notices.is_empty()
+            || !outcome.wakes.is_empty();
+        if !outcome.opened.is_empty() && keeps {
+            let why = format!("action {action} shows something hidden, and may only reply");
             return Err(Error::broken(why));
         }
         Ok(outcome)
@@ -1524,6 +1560,23 @@ impl Host for Eyes {
         }
         let state = hold(&self.of.state);
         Ok(state.memos.get(runner).cloned().unwrap_or_default())
+    }
+
+    // Not encrypted, but as picky as the real one about where it opens. The same
+    // thing gives the same text here, because the kit asks everything twice.
+    async fn seal(&self, node: &str, about: &str, bytes: &[u8]) -> Result<String> {
+        let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(format!("{SEALED}{node}/{about}/{hex}"))
+    }
+
+    async fn unseal(&self, node: &str, about: &str, sealed: &str) -> Result<Vec<u8>> {
+        let wrong = || Error::broken("something here cannot be opened");
+        let hex = sealed.strip_prefix(&format!("{SEALED}{node}/{about}/"));
+        let hex = hex.ok_or_else(wrong)?.as_bytes();
+        let byte = |two: &[u8]| u8::from_str_radix(std::str::from_utf8(two).ok()?, 16).ok();
+        hex.chunks(2)
+            .map(|two| byte(two).ok_or_else(wrong))
+            .collect()
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Result<Answer> {

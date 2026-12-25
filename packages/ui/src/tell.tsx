@@ -4,7 +4,7 @@
 import { CircleAlert, Diamond, KeyRound, type LucideIcon, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import './tell.css';
-import { Act, type Action, isTyping, type Once, pressed } from './acts.tsx';
+import { Act, type Action, ActRow, isTyping, type Once, pressed } from './acts.tsx';
 import { useHost, useWords } from './host.tsx';
 import { Faces, SyncMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -60,11 +60,13 @@ export function NoticeHost() {
 
 /** Takes the place of the contents: a short sentence, why, and the one thing
  * to do about it. */
-export function Nothing({ title, children, act, icon: Shape }: {
+export function Nothing({ title, children, act, others = [], icon: Shape }: {
   title: string;
   /** What to do, or why it is empty. One or two sentences. */
   children?: ReactNode;
   act?: Once | undefined;
+  /** Other ways, for whoever cannot do that. Two or three at most. */
+  others?: readonly Once[];
   icon?: LucideIcon;
 }) {
   return (
@@ -72,7 +74,7 @@ export function Nothing({ title, children, act, icon: Shape }: {
       {Shape && <Shape size={44} strokeWidth={1.4} aria-hidden />}
       <p className="nb-nothing-title">{title}</p>
       {children && <p>{children}</p>}
-      {act && <Act do={act} main />}
+      {others.length > 0 ? <ActRow>{act && <Act do={act} main />}{others.map((one, i) => <Act key={i} do={one} />)}</ActRow> : act && <Act do={act} main />}
     </div>
   );
 }

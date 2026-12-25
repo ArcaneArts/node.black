@@ -55,3 +55,27 @@ pub(crate) fn kept_by(conn: &Connection, kind: &str, owner: Option<&str>) -> Res
     }
     Ok(out)
 }
+
+/// How it is written down that records have something sealed in them.
+const SEALED: (&str, &str) = ("sealed", "records");
+
+/// Whether anything was ever sealed with the key. Then a missing one is a loss,
+/// and a new one must not hide that.
+pub(crate) fn has_sealed(conn: &Connection) -> Result<bool> {
+    let secrets = conn.prepare("SELECT 1 FROM secrets")?.exists([])?;
+    Ok(secrets || has_sealed_records(conn)?)
+}
+
+pub(crate) fn has_sealed_records(conn: &Connection) -> Result<bool> {
+    Ok(kept(conn, SEALED.0, SEALED.1)?.is_some())
+}
+
+pub(crate) fn note_sealed(conn: &Connection) -> Result<()> {
+    let note = Keep {
+        kind: SEALED.0.into(),
+        key: SEALED.1.into(),
+        owner: None,
+        value: Some(true.into()),
+    };
+    keep(conn, &[note])
+}

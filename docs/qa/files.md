@@ -108,6 +108,10 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-48 | Open a file in the archive and press the arrow down at the top | That file is downloaded, and not the archive |
 | FILE-49 | Pack a film of some hundred MB: `zip film.zip film.mp4`. Put it in a folder, open it, open the film and drag its bar to the end | It starts within a second or two, and goes on from where you let go |
 | FILE-50 | `zip -r all.zip` a folder that has a `.zip` or a `.log.gz` in it. Open them in there | An archive in an archive opens the same way, and a log is at its end |
+| FILE-51 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
+| FILE-52 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
+| FILE-53 | Change `HOST` to `two words`, then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
+| FILE-54 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
 | FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |

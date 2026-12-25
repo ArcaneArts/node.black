@@ -81,7 +81,7 @@ impl Inner {
         let mut rev = at.entry.inside.unwrap_or(0).max(ask.after);
         let mut all = Vec::new();
         let mut more = false;
-        for def in &kind.records {
+        for def in kind.records.iter().filter(|def| !def.closed) {
             let (of, node) = (&def.id, &at.entry.id);
             let changed = self.storage.changed(node, of, ask.after, limit);
             let changed = changed.map_err(|e| self.wrong(e))?.it;
@@ -137,7 +137,19 @@ impl Inner {
             let why = format!("a {} has no records called {record:?}", kind.name);
             return Err(Error::bad_input("kind", why));
         }
+        self.only_open(&kind, record)?;
         Ok(kind)
+    }
+
+    /// An error for a type of record that only the driver reads.
+    pub fn only_open(&self, kind: &Kind, record: &str) -> Result<()> {
+        match kind.record(record).is_some_and(|def| def.closed) {
+            true => Err(Error::unsupported(format!(
+                "reading or changing what is in a {} from outside. It has actions for that",
+                kind.name
+            ))),
+            false => Ok(()),
+        }
     }
 
     /// A field that is not there would only ever be missing, and whoever asked

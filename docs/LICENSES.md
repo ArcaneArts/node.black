@@ -88,6 +88,8 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [fflate](https://github.com/101arrowz/fflate) | MIT | The zip that a Word file is |
 | [CodeMirror](https://codemirror.net), with its parsers ([Lezer](https://lezer.codemirror.net)) and languages | MIT | The text editor, and the colors in code |
 | [Lucide](https://lucide.dev) | ISC | Icons |
+| [age-encryption](https://github.com/FiloSottile/typage), by the author of age | BSD-3-Clause | Giving somebody the key of a vault that is encrypted end to end, in the browser |
+| [noble](https://paulmillr.com/noble/): `ciphers`, `curves`, `hashes` and `post-quantum`, with [scure-base](https://github.com/paulmillr/scure-base) | MIT | Encrypting the entries of such a vault. age is built on them too. |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
 | [React](https://react.dev) | MIT | Screens |
 | [pdfjs-dist](https://github.com/mozilla/pdf.js) | Apache-2.0. Inside it OpenJPEG (BSD-2), JBIG2 of PDFium (BSD-3), qcms (MIT) and Adobe's tables of letters (BSD-3) | The pages of a PDF on phones |

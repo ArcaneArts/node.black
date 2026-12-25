@@ -14,7 +14,7 @@ export { useWidth, type Width } from './width.ts';
 // A screen
 export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs, WithFoot } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
-export { copyText } from './copy.ts';
+export { beDiscreet, copySecret, copyText, type Discreet } from './copy.ts';
 export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
 
 // Show
@@ -24,6 +24,7 @@ export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
 export { Heading, Keep, Look, type LookAt, Summary } from './look.tsx';
 export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
+export { type Cover, Covered, useUnseen } from './covered.tsx';
 export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 

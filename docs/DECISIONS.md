@@ -312,6 +312,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A167 | In YAML, `yes`, `no`, `on` and `off` without quotes are a switch, because many programs read them that way. The word that was there decides whether the new one is `no`, `Off` or `FALSE`. A text that anybody could read as something else is always put in quotes. |
 | A168 | Whoever takes something out of a list also takes out the comment behind it on the same line. Comments above it stay. |
 | A169 | `.json`, `.jsonc` and `.json5` are one format for the choice between values and code, as `.yml` and `.yaml` are. Of the files without a fixed way to write them only `.ini` opens as values, not `.cfg` and `.conf`. |
+| A170 | An AI, a script and an automation can use a vault that does not ask, with the access they have, and nothing in one that does: not opening, and not adding either. S52 says that MCP can do what the avatar can, but a vault asks for the person and not for the avatar. Whoever wants an AI to read variables makes a vault that does not ask. |
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
 | A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
 | A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
@@ -345,6 +346,16 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A201 | When the check of the sender's domain cannot be carried out — a temporary or permanent DNS error, such as the one a malformed `From` (a trailing dot, a space) causes — a letter that is otherwise unproven goes to spam, the same as one that failed the check. |
 | A202 | What changes one value in a file with settings is written once, in Rust, and runs in the server and in the browser, there as WebAssembly. Two versions of it would disagree one day about what is safe. The price: building the web app needs `rustup target add wasm32-unknown-unknown`. |
 | A203 | After every such change the file is read again and compared before anything is written. If any other value would be another one, nothing happens, and the page leads to the code. |
+| A204 | A file is taken for one with variables if it is called `.env`, `.env.` and anything without a known ending, or `something.env`. `.envrc` is a program and stays code. |
+| A205 | A vault that is encrypted end to end always asks who somebody is. The server cannot see whether there are only variables in it. |
+| A206 | A vault that asks goes on asking. No action stops it, and taking back the step that started it does not either. |
+| A207 | Reading needs proof as well as Read, and so does every change, because whoever changes the address or the password of an entry can lead others astray. |
+| A208 | Everybody has one key for all encrypted vaults, not one for each device. A new device gets it from a passkey, or from another device after comparing two codes. Whoever loses it everywhere gets a new one, and has to be let in again. |
+| A209 | Access to an encrypted vault is given in two steps: sharing, and then "Let in" by somebody with Write who can open it. Nothing does the second by itself, because a server could name anybody. |
+| A210 | A new key for an encrypted vault is made when somebody saves something after a person lost access, and not at the moment they lose it. What was there before is not encrypted anew, because they could read it anyway. |
+| A211 | What the server keeps of an ordinary vault is sealed with the key that passwords for other services are sealed with. So the same piece of paper that opens a backup also brings vaults back. |
+| A212 | The log of who opened what says which entry was shown, copied or exported, by its ID, and its Admins see it with names while the vault is open. The activity that everybody reads says only that something was changed. |
+| A213 | An encrypted vault can be made without saving its file. The offer comes once, and is in its menu later. |
 
 ## Open questions
 

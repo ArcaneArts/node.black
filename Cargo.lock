@@ -3025,6 +3025,7 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "nbk-vault",
  "nbk-worker",
  "rcgen",
  "rmcp",
@@ -3092,6 +3093,7 @@ dependencies = [
  "nbk-table",
  "nbk-tree",
  "nbk-users",
+ "nbk-vault",
  "serde",
  "serde_json",
  "tempfile",
@@ -3623,6 +3625,21 @@ name = "nbk-users"
 version = "0.0.0"
 dependencies = [
  "nbk-driver",
+]
+
+[[package]]
+name = "nbk-vault"
+version = "0.0.0"
+dependencies = [
+ "hmac",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-tree-test",
+ "serde",
+ "serde_json",
+ "sha1 0.11.0",
+ "sha2",
+ "tokio",
 ]
 
 [[package]]

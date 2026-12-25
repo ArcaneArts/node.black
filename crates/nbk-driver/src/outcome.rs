@@ -31,6 +31,15 @@ pub struct Outcome {
     /// Whom to tell.
     #[serde(default)]
     pub notices: Vec<Notice>,
+    /// What whoever uses this action gets to see, for the log of who opened what.
+    ///
+    /// Everything somebody reads through an action is in there as one line that
+    /// says "opened it". For what is hidden, that is not enough. The line is on
+    /// disk before the answer leaves the server, and the answer is kept nowhere.
+    /// So an outcome with one of these changes nothing, and the action has to be
+    /// sent by itself.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened: Vec<Opened>,
     /// When to run a runner again.
     #[serde(default)]
     pub wakes: Vec<Wake>,
@@ -77,6 +86,18 @@ pub struct Activity {
     /// [`Driver::settle`]: crate::Driver::settle
     #[serde(default)]
     pub by: Option<String>,
+}
+
+/// Something that was opened, see [`Outcome::opened`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Opened {
+    /// What they did with it: a line for the activity list from the manifest,
+    /// such as `copied something`. It has no place for a value.
+    pub id: String,
+    /// What it was, the rest of a ref after the node: `#entry/e1`. Without it, the
+    /// node as a whole. Whoever may read the log sees this, so it must not say
+    /// more than an ID.
+    pub about: Option<String>,
 }
 
 /// Tells somebody that something happened. The core shows it, keeps it until it
@@ -175,6 +196,14 @@ impl Outcome {
     /// Adds a line to the activity list, with values from a record.
     pub fn say(mut self, id: &str, about: &Record) -> Self {
         self.activity.push(Activity::new(id, about.fields.clone()));
+        self
+    }
+    /// Says what whoever uses this gets to see, see [`Outcome::opened`].
+    pub fn opened(mut self, id: &str, about: Option<&Record>) -> Self {
+        self.opened.push(Opened {
+            id: id.into(),
+            about: about.map(|r| format!("#{}/{}", r.kind, r.id)),
+        });
         self
     }
     /// Tells somebody, with values from a record.

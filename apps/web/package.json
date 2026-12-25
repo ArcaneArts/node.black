@@ -15,6 +15,7 @@
     "check:automation": "vite build --logLevel warn && node tools/check-automation-demo.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
     "check:applet": "vite build --logLevel warn && node tools/check-applet.ts",
+    "check:server-vault": "vite build --logLevel warn && node tools/check-server-vault.ts",
     "check:word": "vite build --logLevel warn && node tools/check-word.ts"
   },
   "dependencies": {
@@ -35,6 +36,7 @@
     "@node-black/table-web": "workspace:*",
     "@node-black/ui": "workspace:*",
     "@node-black/users": "workspace:*",
+    "@node-black/vault-web": "workspace:*",
     "@node-black/word": "workspace:*",
     "lucide-react": "catalog:",
     "react": "catalog:",

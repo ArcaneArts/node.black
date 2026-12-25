@@ -29,6 +29,7 @@ nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
+nbk-vault = { path = "../../drivers/vault" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-form = { path = "../../drivers/form" }

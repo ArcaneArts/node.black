@@ -7,7 +7,7 @@
 
 import { formatOf } from '@node-black/settings';
 
-export type What = 'picture' | 'page' | 'rich' | 'code' | 'plain' | 'log' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'mailbox' | 'people' | 'reading' | 'other';
+export type What = 'picture' | 'page' | 'rich' | 'code' | 'plain' | 'log' | 'env' | 'video' | 'sound' | 'pdf' | 'web' | 'grid' | 'font' | 'archive' | 'mailbox' | 'people' | 'reading' | 'other';
 
 const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   picture: 'png apng jpg jpeg jfif gif webp avif svg bmp ico heic heif tif tiff psd psb tga qoi dds ppm pgm pbm pnm pam dng cr2 cr3 nef nrw arw srf sr2 orf rw2 raf pef srw 3fr erf kdc mrw iiq rwl',
@@ -15,7 +15,9 @@ const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   rich: 'rtf',
   plain: 'txt text srt vtt',
   log: 'log',
-  code: 'rs ts tsx js jsx mjs cjs py go rb php java kt swift c h cpp hpp cc cs m mm lua sql sh bash zsh fish ps1 toml json jsonc yaml yml xml css scss less vue svelte dart zig nim ex exs erl hs ml clj scala r jl pl tf proto graphql gradle ini cfg conf env diff patch lock nix properties tex',
+  code: 'rs ts tsx js jsx mjs cjs py go rb php java kt swift c h cpp hpp cc cs m mm lua sql sh bash zsh fish ps1 toml json jsonc yaml yml xml css scss less vue svelte dart zig nim ex exs erl hs ml clj scala r jl pl tf proto graphql gradle ini cfg conf diff patch lock nix properties tex',
+  // Shown as names with hidden values. `ENV` below has the rest of the names.
+  env: 'env',
   web: 'html htm xhtml',
   video: 'mp4 mov webm m4v mkv ogv 3gp avi wmv asf flv mpg mpeg m2ts mts vob mxf',
   sound: 'mp3 wav m4a aac flac ogg oga opus weba aif aiff caf wma amr ac3 ape wv mka',
@@ -30,11 +32,13 @@ const ENDINGS: Readonly<Record<Exclude<What, 'other'>, string>> = {
   archive: 'zip tar tgz gz',
 };
 const BY_ENDING = new Map(Object.entries(ENDINGS).flatMap(([what, all]) => all.split(' ').map((ending) => [ending, what as What] as const)));
-const NAMES: Readonly<Record<string, What>> = { dockerfile: 'code', makefile: 'code', license: 'plain', copying: 'plain', authors: 'plain', codeowners: 'plain', '.gitignore': 'code', '.gitattributes': 'code', '.editorconfig': 'code', '.dockerignore': 'code', '.env': 'code' };
+const NAMES: Readonly<Record<string, What>> = { dockerfile: 'code', makefile: 'code', license: 'plain', copying: 'plain', authors: 'plain', codeowners: 'plain', '.gitignore': 'code', '.gitattributes': 'code', '.editorconfig': 'code', '.dockerignore': 'code' };
 
 /** Logs that were put aside have a number or a day behind their name, and some
  * programs have a name of their own for them. */
 const LOG = /\.log(?:[.-]\d[\w.-]*)?$|^syslog(?:[.-]\d+)*$|(?:^|[\w-])_log(?:[.-]\d+)*$|^(?:nohup|catalina)\.out$/i;
+/** Files of variables for one place: `.env.local`, `.env.production.local`. */
+const ENV = /^\.env(?:\.[\w-]+)*$/i;
 /** Packed by themselves, such as `app.log.3.gz`. */
 const PACKED = /\.gz$/i;
 export const isPacked = (name: string): boolean => PACKED.test(name);
@@ -42,7 +46,7 @@ export const isPacked = (name: string): boolean => PACKED.test(name);
 export function whatIs(name: string): What {
   if (LOG.test(name.replace(PACKED, ''))) return 'log';
   const dot = name.lastIndexOf('.');
-  return NAMES[name.toLowerCase()] ?? (dot > 0 ? BY_ENDING.get(name.slice(dot + 1).toLowerCase()) : undefined) ?? 'other';
+  return NAMES[name.toLowerCase()] ?? (dot > 0 ? BY_ENDING.get(name.slice(dot + 1).toLowerCase()) : undefined) ?? (ENV.test(name) ? 'env' : 'other');
 }
 /** Word files that can be changed here. The older `.doc` cannot be, and one with
  * programs in it is only read. */
@@ -51,7 +55,7 @@ export const isWord = (name: string): boolean => /\.docx$/i.test(name);
  * that. */
 export function writtenAs(name: string): 'code' | 'plain' | undefined {
   const what = whatIs(name);
-  if (what === 'web' || /\.ipynb$/i.test(name)) return 'code';
+  if (what === 'web' || what === 'env' || /\.ipynb$/i.test(name)) return 'code';
   if (what === 'log' && !isPacked(name)) return 'plain';
   return /\.(?:csv|tsv|tab|vcf|vcard)$/i.test(name) ? 'plain' : undefined;
 }

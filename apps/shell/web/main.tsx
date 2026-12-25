@@ -1,7 +1,7 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
 import { type AppProps, go, replace, Start } from '@node-black/app';
-import { openCommandBar, say } from '@node-black/ui';
+import { beDiscreet, openCommandBar, say } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { StrictMode, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -48,6 +48,9 @@ void afterSignIn(wire);
  * number on the icon. */
 function onPhone(here: About, origin: string): Pick<AppProps, 'leads' | 'tells' | 'onWaiting'> {
   if (!isPhone(here)) return {};
+  // Passwords are gone from the clipboard after a minute, and an open vault is in no
+  // picture of the screen.
+  beDiscreet({ copy: phone.copySecret, cover: (on) => void phone.cover(on).catch(() => {}) });
   return {
     tells: { may: phone.mayTell, ask: phone.askToTell },
     ...(here.only && {

@@ -105,6 +105,26 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A run that waits is stopped when the automation is changed, also by a change that has nothing to do with it.
 - Whoever sees that it did something sees its name, also if they cannot open it.
 
+## Vaults
+
+- Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
+- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices.
+- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
+- What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
+- Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
+- Undo in a vault needs no proof. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
+- A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
+- A key for encrypted vaults is made in the first browser that opens one. If two do at the same moment, one of them has to get it from the other.
+- An encrypted vault opens the names of all its entries at once. On the Mac this was built on, 1,000 took 0.3 seconds, 5,000 took 0.6 and 10,000 took 1.3, measured outside a browser. A phone was not measured.
+- The `nbk` command gets what the server has. For an encrypted vault that is encrypted. The file that opens one is in the format of [age](https://age-encryption.org), but nothing outside of our screens puts the two together yet.
+- A site's icon is not shown, because asking for it would tell the site.
+- Without HTTPS, and not on the same computer, there are no encrypted vaults, and no passkeys either.
+- In a browser on a phone, the picture for the list of open apps may be taken before the page has covered itself. The apps cover themselves.
+- On Android, the clipboard forgets a password after a minute only while the app is still running. That part and the covering were built for Android and never run there. On the iPhone both were tried in a simulator.
+- Nothing warns of a password that is weak, used twice or in a leak.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
@@ -172,6 +192,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## File formats
 
+- There is no standard for `.env` files. A value with quotes of both sorts, or with `$` and `'`, is written with backslashes inside double quotes. Shells, Python, Ruby, Go and Docker Compose read that. The `dotenv` package for JavaScript leaves some of those backslashes in.
+- A `.env` file is found by the search with its values in it, and stays on the devices that keep it, because it is an ordinary text file. What must not be found belongs in a vault.
+- A browser may refuse to empty the clipboard while nobody is in the page. Then it happens with the next press there, and not at all if the page was closed before. Something that was copied in another program since may be emptied with it.
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
 - What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
