@@ -5,6 +5,7 @@ import { load } from './load.ts';
 
 const { partFor, partsOf, readTyped, writeTyped } = await load<typeof import('../src/find/typed.ts')>('/src/find/typed.ts');
 const { once, saidBy, wordsIn } = await load<typeof import('../src/find/lines.ts')>('/src/find/lines.ts');
+const { placeOf } = await load<typeof import('../src/find/place.ts')>('/src/find/place.ts');
 const { readRoute, toSearch } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 
 test('what is typed becomes the same choices that can be clicked', () => {
@@ -40,6 +41,15 @@ test('a result opens at the words that were found', () => {
   assert.deepEqual(Object.fromEntries(new URLSearchParams(wordsIn(hit))), { find: 'harbor master', near: '410', page: '3' });
   assert.equal(wordsIn({ ...hit, marks: [] }), '', 'found by its name');
   assert.equal(wordsIn({ ...hit, marks: [[0, 1]], at: 0, page: null }), 'find=%E2%80%A6');
+});
+
+test('the words are found again where they were, also across the end of a line', () => {
+  const text = 'The harbor master. The harbor\nmaster (again). The harbor.';
+  const at = (words: string, near: number) => { const place = placeOf(text, words, near); return place && [place.from, text.slice(place.from, place.to)]; };
+  assert.deepEqual(at('harbor master', 0), [4, 'harbor master']);
+  assert.deepEqual(at('harbor master', 40), [23, 'harbor\nmaster']);
+  assert.deepEqual(at('harbor', 1000), [text.lastIndexOf('harbor'), 'harbor']);
+  assert.deepEqual([at('(again)', 0)?.[1], at('lighthouse', 0), at('  ', 0)], ['(again)', null, null]);
 });
 
 test('two comments in one conversation are one result', () => {
