@@ -228,6 +228,7 @@ pub(crate) fn manifest() -> Manifest {
                 line("removed", "removed something"),
                 line("rules", "changed how it asks"),
                 line("knocked", "asked to be let in"),
+                line("unlocked", "opened it with its file"),
                 line("let_in", "let somebody in"),
                 line("turned", "changed its key"),
                 line("file", "made a file that opens it"),

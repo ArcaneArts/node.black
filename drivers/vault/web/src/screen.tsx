@@ -100,7 +100,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
   return (
     <NodeScreen
       node={node} at={at} acts={acts} room={split ? 'full' : 'normal'}
-      {...(split && phone && (one || group.length > 0) && { title: one?.seen.title ?? chosen?.slice(8) ?? '', back: { to: address(node), name: node.name } })}
+      {...(split && phone && (one || group.length > 0) && { title: one ? node.name : chosen?.slice(8) ?? '', back: { to: address(node), name: node.name } })}
       main={isOpen && !(phone && chosen) ? <ActMenu main label="Add" icon={Plus} about="Add" acts={adds} on={node} /> : undefined}
       tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lock() }} /> : undefined}
       strip={isOpen && state.sealed ? <Asks session={session} sealed={state.sealed} can={can} /> : undefined}

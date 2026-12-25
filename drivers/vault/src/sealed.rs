@@ -144,7 +144,8 @@ impl Vault<'_> {
         if !opened && there.as_ref().is_some_and(same) {
             return Ok(Outcome::default());
         }
-        let mut out = Outcome::default().say("knocked", &next).put(next);
+        let line = if opened { "unlocked" } else { "knocked" };
+        let mut out = Outcome::default().say(line, &next).put(next);
         if !opened {
             let values = json!({ "who": user, "vault": self.cx.node.name });
             let values = values.as_object().cloned().unwrap_or_default();
