@@ -81,7 +81,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
-- There is no lasting connection to the server yet. What others do, and who is here, shows after a few seconds. That somebody is typing does not show at all.
 - Passkeys were tried with a device that the browser plays, and with no real one.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
@@ -169,7 +168,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
-- The web app hears of a change within five seconds, because it asks. Who is there and who is typing it does not hear at all, until there is a lasting connection.
+- The web app hears of a change within five seconds, because it asks. It learns with that who is there. Who is typing it does not hear at all, until there is a lasting connection.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
 
