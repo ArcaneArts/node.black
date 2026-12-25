@@ -1,0 +1,27 @@
+[package]
+name = "nbk-tables"
+description = "Every table in one app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "../shell/app/build.rs"
+
+[lib]
+path = "../shell/app/lib.rs"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[[bin]]
+name = "nbk-tables"
+path = "../shell/app/main.rs"
+
+[dependencies]
+nbk-shell.workspace = true
+# Named by the code Tauri generates.
+serde_json.workspace = true
+tauri.workspace = true
+
+[build-dependencies]
+nbk-shell-build.workspace = true

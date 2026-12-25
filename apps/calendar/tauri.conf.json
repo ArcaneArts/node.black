@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Calendar",
+  "identifier": "black.node.calendar",
+  "version": "0.0.1",
+  "build": {
+    "frontendDist": "../shell/dist"
+  },
+  "plugins": {
+    "node-black": {
+      "only": "calendar",
+      "takes": [
+        "text/calendar"
+      ],
+      "exact": true,
+      "adds": [
+        {
+          "name": "New event",
+          "link": "/apps/calendar?new"
+        }
+      ]
+    }
+  }
+}

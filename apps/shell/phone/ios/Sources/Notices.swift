@@ -63,13 +63,9 @@ class Notices: NSObject, UNUserNotificationCenterDelegate {
     done([.banner, .list, .sound])
   }
 
-  // A tap opens the link the way any other link of ours opens.
   func userNotificationCenter(_: UNUserNotificationCenter, didReceive answer: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
     let link = answer.notification.request.content.userInfo["link"] as? String ?? ""
-    let types = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]]
-    if !link.isEmpty, let scheme = (types?.first?["CFBundleURLSchemes"] as? [String])?.first, let url = URL(string: "\(scheme):/\(link)") {
-      UIApplication.shared.open(url)
-    }
+    if !link.isEmpty { PhonePlugin.come(to: link) }
     done()
   }
 }

@@ -23,6 +23,9 @@ struct App {
     /// Read while building.
     #[allow(dead_code)]
     takes: Vec<String>,
+    /// What touching and holding the icon offers. Read while building.
+    #[allow(dead_code)]
+    adds: Vec<serde_json::Value>,
     /// Reminders to the minute. Android's store allows this for calendars. Read while building.
     #[allow(dead_code)]
     exact: bool,
