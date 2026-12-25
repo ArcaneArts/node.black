@@ -3,10 +3,11 @@
 
 import { NodeComments } from '@node-black/app';
 import { type Entry, refToRecord, useAsk, useRecords } from '@node-black/client';
-import { Canvas, Checklist, Loading, Nothing, PickOne, PickPerson, PickTime, Section, SomeOf, Switch, useWords } from '@node-black/ui';
-import { useMemo, useState } from 'react';
+import { Canvas, Checklist, count, Loading, Nothing, PickOne, PickPerson, PickTime, say as tell, Section, size, SomeOf, Switch, useWords } from '@node-black/ui';
+import { Paperclip, X } from 'lucide-react';
+import { useMemo, useRef, useState } from 'react';
 import { CellView } from './cell.tsx';
-import { setCells, type Table } from './change.ts';
+import { type OneFile, setCells, setFiles, type Table } from './change.ts';
 import { type Field, type Looked, type Row, typed, type Value } from './model.ts';
 import type { People } from './people.ts';
 import { QuickAdd } from './quick-add.tsx';
@@ -54,7 +55,7 @@ export function RowView({ node, id, table, fields, names: known, people, steps, 
       <Canvas reason="The name and the fields of a row, changed where they stand" label={String(row.values.title ?? 'Row')}>
         <div className="tb-one">
           {title && <LineField key={`${id} title`} field={title} about={about} large />}
-          {fields.filter((one) => one.id !== 'title').map((field) => (
+          {fields.filter((one) => one.id !== 'title' && !(empty(row.values[one.id]) && fixed(one))).map((field) => (
             // A switch says its own name.
             <div key={`${id} ${field.id}`} className="tb-fact" data-whole={field.type === 'checkbox' || undefined}>
               {field.type !== 'checkbox' && <span title={field.note || undefined}>{field.name}</span>}
@@ -74,12 +75,17 @@ export function RowView({ node, id, table, fields, names: known, people, steps, 
   );
 }
 
+const empty = (value: Value): boolean => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+/** What cannot be changed here. While it is empty too, it only takes up room. */
+const fixed = (field: Field): boolean => !typed(field) || ['relation', 'link'].includes(field.type);
+
 function Editor({ field, about }: { field: Field; about: About }) {
   const { table, row, names, people, steps, may } = about;
   const words = useWords();
   const value = row.values[field.id];
   const keep = (next: Value) => { steps.do(() => setCells(table, [{ row: row.id, field, value: next }])); };
-  if (!typed(field) || ['relation', 'link', 'files'].includes(field.type)) return <CellView field={field} row={row} names={names} />;
+  if (field.type === 'files') return <FilesField field={field} about={about} />;
+  if (fixed(field)) return <CellView field={field} row={row} names={names} />;
   const not = may ? {} : { not: 'Needs Write' };
   switch (field.type) {
     case 'status': case 'one_of':
@@ -103,6 +109,41 @@ function Editor({ field, about }: { field: Field; about: About }) {
     }
     default: return <LineField field={field} about={about} />;
   }
+}
+
+// inside a canvas: files in a row, to open, to add and to take out
+function FilesField({ field, about: { table, row, steps, may } }: { field: Field; about: About }) {
+  const [going, setGoing] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  const known = (row.values[`${field.id}__about`] ?? {}) as Record<string, Omit<OneFile, 'blob'>>;
+  const now = listOf(row.values[field.id]).map((blob) => ({ blob, ...known[blob] }));
+  const set = (files: readonly OneFile[]) => { steps.do(() => setFiles(table, row.id, field, files)); };
+  const add = async (files: readonly File[]) => {
+    setGoing(files.length);
+    try {
+      const made = await Promise.all(files.map(async (file) => ({ blob: (await table.client.wire.run('upload', {}, { bytes: file })).id, name: file.name, type: file.type, bytes: file.size })));
+      set([...now, ...made]);
+    } catch (e) {
+      tell(`${files.length === 1 ? files[0]!.name : `${files.length} files`} could not be added: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setGoing(0);
+    }
+  };
+  return (
+    <div className="tb-files" onDragOver={(e) => { if (may && e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={(e) => { if (!may || e.dataTransfer.files.length === 0) return; e.preventDefault(); e.stopPropagation(); void add([...e.dataTransfer.files]); }}>
+      {now.map((one) => (
+        <span key={one.blob}>
+          <a href={table.client.wire.address({ ref: refToRecord(table.ref, 'row', row.id), blob: one.blob })} target="_blank" rel="noreferrer">{one.name ?? 'File'}</a>
+          {one.bytes !== undefined && <small>{size(one.bytes)}</small>}
+          {may && <button type="button" aria-label={`Take out ${one.name ?? 'the file'}`} onClick={() => set(now.filter((each) => each.blob !== one.blob))}><X size={13} aria-hidden /></button>}
+        </span>
+      ))}
+      {may && (
+        <button type="button" disabled={going > 0} onClick={() => input.current?.click()}><Paperclip size={13} aria-hidden />{going > 0 ? `Adding ${count(going, 'file')}` : 'Add files'}</button>
+      )}
+      <input ref={input} type="file" multiple hidden aria-label={`Add to ${field.name}`} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ''; if (files.length > 0) void add(files); }} />
+    </div>
+  );
 }
 
 // inside a canvas: a text or a number that is changed where it stands
