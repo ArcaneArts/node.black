@@ -2474,6 +2474,7 @@ dependencies = [
  "nbk-formats",
  "nbk-store",
  "nbk-tree",
+ "nbk-tree-test",
  "roxmltree",
  "serde_json",
  "tempfile",
@@ -2490,6 +2491,7 @@ dependencies = [
  "nbk-driver-test",
  "nbk-store",
  "nbk-tree",
+ "nbk-tree-test",
  "pulldown-cmark",
  "serde_json",
  "tempfile",
@@ -2515,6 +2517,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
+ "nbk-mail-testserver",
  "nbk-notes",
  "nbk-remote",
  "nbk-repository",
@@ -2607,6 +2610,7 @@ dependencies = [
  "jiff 0.2.46",
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-tree-test",
  "tokio",
 ]
 
@@ -2616,6 +2620,7 @@ version = "0.0.0"
 dependencies = [
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-tree-test",
  "tokio",
 ]
 
@@ -2627,6 +2632,7 @@ dependencies = [
  "nbk-driver",
  "nbk-driver-test",
  "nbk-formats",
+ "nbk-tree-test",
  "serde_json",
  "sha2",
  "tokio",
@@ -2679,6 +2685,7 @@ dependencies = [
  "nbk-formats",
  "nbk-mail-testserver",
  "nbk-store",
+ "nbk-tree-test",
  "pulldown-cmark",
  "serde",
  "serde_json",
@@ -2706,6 +2713,7 @@ version = "0.0.0"
 dependencies = [
  "nbk-driver",
  "nbk-driver-test",
+ "nbk-tree-test",
  "pulldown-cmark",
  "serde_json",
  "tokio",
@@ -2885,6 +2893,7 @@ dependencies = [
  "nbk-driver-test",
  "nbk-store",
  "nbk-tree",
+ "nbk-tree-test",
  "serde_json",
  "tempfile",
  "tokio",
@@ -2908,6 +2917,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-tree-test"
+version = "0.0.0"
+dependencies = [
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-search",
+ "nbk-store",
+ "nbk-tree",
+ "serde_json",
  "tempfile",
  "tokio",
 ]

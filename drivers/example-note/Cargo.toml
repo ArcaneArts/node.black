@@ -14,7 +14,8 @@ nbk-driver.workspace = true
 
 [dev-dependencies]
 nbk-driver-test.workspace = true
-tokio.workspace = true
+nbk-tree-test.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true

@@ -5,21 +5,28 @@ use nbk_driver_test::{Rig, Sample, problems};
 use nbk_example_note::Notes;
 use std::sync::Arc;
 
-#[tokio::test]
-async fn keeps_the_contract() {
+fn sample() -> Sample {
     let steps = vec![
         ("append", json!({ "line": "Buy milk" })),
         ("append", json!({ "line": "Call Lee" })),
     ];
-    let sample = Sample {
+    Sample {
         kind: "example_note",
         create: Value::Null,
         steps,
-    };
-    assert_eq!(
-        problems(Arc::new(Notes), vec![sample]).await,
-        Vec::<String>::new()
-    );
+    }
+}
+
+#[tokio::test]
+async fn keeps_the_contract() {
+    let found = problems(Arc::new(Notes), vec![sample()]).await;
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lives_on_the_real_core() {
+    let found = nbk_tree_test::problems(Arc::new(Notes), vec![sample()]).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test]
