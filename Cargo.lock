@@ -2564,6 +2564,7 @@ dependencies = [
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
+ "nbk-notes",
  "nbk-repository",
  "nbk-store",
  "nbk-table",

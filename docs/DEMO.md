@@ -26,7 +26,7 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
 
-Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
+Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, notes that lead to each other, Sam's journal and two templates, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
 
