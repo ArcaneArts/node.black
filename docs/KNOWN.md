@@ -62,6 +62,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
