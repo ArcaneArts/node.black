@@ -3,8 +3,9 @@
 
 import { EmbedCode, EmbedText, type KindEmbed, NodeCard, readLines, sayLines, useOfNode } from '@node-black/app';
 import { type Entry, partOf, refInto, useAsk, useClient, useNode } from '@node-black/client';
-import { Canvas, Embed, EmbedEmpty, EmbedPicture, Loading, Text } from '@node-black/ui';
+import { Canvas, Code, Embed, EmbedEmpty, EmbedPicture, Loading, Text } from '@node-black/ui';
 import { lazy, Suspense } from 'react';
+import { variablesIn } from './env.ts';
 import { Contents } from './folder-embed.tsx';
 import { PeopleIn } from './people.tsx';
 import { Player } from './player.tsx';
@@ -51,6 +52,8 @@ function File({ node, holder, part }: { node: Entry; holder?: Entry; part: KindE
       return <Lines node={node} of={of} part={part} />;
     case 'log':
       return part?.type === 'lines' ? <Lines node={node} of={of} part={part} /> : isPacked(node.name) ? <Embed {...of} /> : <Latest node={node} of={of} />;
+    case 'env':
+      return <Names node={node} of={of} />;
     case 'people':
       return <Embed {...of}><PeopleIn node={node} not={(why) => <Text quiet>{why}</Text>} /></Embed>;
     case 'archive':
@@ -70,6 +73,17 @@ function Lines({ node, of, part }: { node: Entry; of: ReturnType<typeof useOfNod
   return (
     <Embed {...of} note={sayLines(lines)}>
       {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : !data ? <Loading as="page" /> : <EmbedCode name={node.name} text={data.text} lines={lines} />}
+    </Embed>
+  );
+}
+
+/** The names of the variables in it, and no values. Whoever wants one goes there. */
+function Names({ node, of }: { node: Entry; of: ReturnType<typeof useOfNode> }) {
+  const { data, error } = useAsk('read', { ref: node.ref });
+  const names = data?.text ? [...new Set(variablesIn(data.text).map((one) => one.name))] : [];
+  return (
+    <Embed {...of}>
+      {error || data?.text === null ? <Text quiet>It cannot be shown here.</Text> : !data ? <Loading /> : names.length === 0 ? <Text quiet>No variables yet.</Text> : names.map((name) => <Text key={name}><Code>{name}</Code></Text>)}
     </Embed>
   );
 }

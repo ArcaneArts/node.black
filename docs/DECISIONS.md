@@ -303,6 +303,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A161 | Saying yes to a device beside you needs a passkey or a code from the last ten minutes. A phone that lies around unlocked would otherwise sign in whoever finds it, for good. |
 | A162 | The codes of the demo work as often as somebody likes, and it never asks twice whether it is still you. A server that is no demo has neither. |
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
+| A169 | A file is taken for one with variables if it is called `.env`, `.env.` and anything without a known ending, or `something.env`. `.envrc` is a program and stays code. |
 
 ## Open questions
 

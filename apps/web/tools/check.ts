@@ -10,6 +10,7 @@ import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { DOMAIN } from './check-domain.ts';
 import { EMBED } from './check-embed.ts';
+import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
@@ -618,6 +619,7 @@ const ALL = [
   SEARCH,
   CALENDAR,
   FILE,
+  ENV,
   LOG,
   EMBED,
   MAIL,

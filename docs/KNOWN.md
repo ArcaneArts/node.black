@@ -151,6 +151,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## File formats
 
+- There is no standard for `.env` files. A value with quotes of both sorts, or with `$` and `'`, is written with backslashes inside double quotes. Shells, Python, Ruby, Go and Docker Compose read that. The `dotenv` package for JavaScript leaves some of those backslashes in.
+- A `.env` file is found by the search with its values in it, and stays on the devices that keep it, because it is an ordinary text file. What must not be found belongs in a vault.
+- A browser may refuse to empty the clipboard while nobody is in the page. Then it happens with the next press there, and not at all if the page was closed before. Something that was copied in another program since may be emptied with it.
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
 - What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.

@@ -5,6 +5,7 @@
 import type { FileVersion } from '@node-black/app';
 import type { Entry } from '@node-black/client';
 import { type ComponentType, lazy, type ReactNode } from 'react';
+import { EnvPage } from './env-page.tsx';
 import { Inside } from './inside.tsx';
 import { Mailbox } from './mailbox.tsx';
 import { PeopleIn } from './people.tsx';
@@ -32,6 +33,7 @@ export interface Viewer {
 
 export const VIEWERS: Readonly<Partial<Record<What, Viewer>>> = {
   log: { Show: lazy(() => import('./log/log-page.tsx')), past: true, full: true },
+  env: { Show: EnvPage, past: true },
   archive: { Show: ({ node, holder, not }) => <Inside holder={holder} folder={`${node.ref}/inside`} not={not} /> },
   mailbox: { Show: Mailbox },
   people: { Show: PeopleIn },

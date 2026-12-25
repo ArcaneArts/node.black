@@ -94,6 +94,26 @@ What is known about a thing, as names and values. For reading. To change them us
 <Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Due', value: 'Mon 28 Dec' }]} />
 ```
 
+## Covered
+
+Names with values that nobody should read over a shoulder: a password, a key, the variables of a program. A press on a row copies its value, and the eye shows it for half a minute. It covers itself when the page goes out of sight, and what was copied leaves the clipboard after a minute.
+
+- `value` is shown as it is, such as the name somebody signs in with. `get` is for what is hidden. It is asked each time, so it can ask first who somebody is, and gives null if they changed their mind.
+- `until` and `every` are for a code that changes by itself, and draw how long it still works.
+- `names` where people look for the name, as with variables.
+- `chosen` and `onChoose` put a box in front of each row.
+
+```tsx
+<Covered
+  label="Sign-in"
+  rows={[
+    { id: 'user', name: 'User name', value: 'sam@example.org' },
+    { id: 'password', name: 'Password', get: async (why) => (why === 'copied' ? 'copied' : 'shown') },
+    { id: 'code', name: 'Code', value: '123456', until: Date.now() + 12_000, every: 30_000 },
+  ]}
+/>
+```
+
 ## Summary
 
 One thing, for the `panel` beside a list. Every kind has the same parts in the same order. Give `look` whatever shows it best.

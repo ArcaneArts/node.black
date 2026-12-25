@@ -63,6 +63,12 @@ export const CASES: readonly Case[] = [
   { id: 'tree-many', to: '/at/photos/archive?as=rows' },
   { id: 'tree-many-grid', to: '/at/photos/archive' },
   { id: 'tree-as-claude', to: '/shared?me=claude' },
+  { id: 'file-env', to: '/at/projects/api', then: async (page, phone) => {
+    const text = '# Where the boats are\nexport HOST="harbor.example.org" # north\nPORT=4747\nDATABASE_URL=postgres://harbor:tide@db.example.org/boats\nPORT=5000\nEMPTY=\nA_VERY_LONG_NAME_THAT_SOMEBODY_GAVE_TO_A_VARIABLE_FOR_NO_GOOD_REASON=1\n';
+    await page.evaluate((said) => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('create', { in: 'node:api', name: '.env', text: said }), text);
+    if (phone) await page.locator(row('.env')).tap(); else await page.locator(row('.env')).dblclick();
+    await page.getByRole('button', { name: 'Show HOST' }).click();
+  } },
   { id: 'code-files', to: '/at/projects/api/code' },
   { id: 'code-folder', to: '/at/projects/api/code/tide/real-water/src' },
   { id: 'code-file', to: '/at/projects/api/code/main/src/harbor/mod.rs?line=8-15' },
