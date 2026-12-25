@@ -154,7 +154,9 @@ test('everybody who watches shares one connection, and hears once of a break', a
   const all: string[] = [];
   const one: string[] = [];
   const stopAll = wire.watch({ on: [] }, (event) => all.push(event.type));
+  t.after(stopAll);
   const stopOne = wire.watch({ on: ['node:k29x'] }, (event) => one.push(event.type));
+  t.after(stopOne);
   const [first] = lines as [Played];
   first.open();
   assert.deepEqual(first.sent.map(({ id, op, act_as }) => [id, op, act_as]), [[1, 'watch', 'dana'], [2, 'watch', 'dana']]);
@@ -195,6 +197,7 @@ test('a server that is gone for a while is found again', async (t) => {
   };
   const wire = httpWire({ base, socket });
   const stop = wire.watch({ on: [] }, () => {});
+  t.after(stop);
   // Longer than it takes to give up on the connection itself.
   await until('it tries', () => lines.length >= 4);
   assert.equal(wire.online.get(), false);
@@ -221,6 +224,7 @@ test('where no lasting connection gets through, it asks', async (t) => {
   };
   const heard: string[] = [];
   const stop = httpWire({ base, socket: refused, every: 20 }).watch({ on: [], after: null }, (event) => heard.push(event.type));
+  t.after(stop);
   /** Until it has asked a few times more, so whatever happened before is heard. */
   const looked = async () => {
     const times = () => asked.filter((one) => one.path === '/v1/changes').length;
