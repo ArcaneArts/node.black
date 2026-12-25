@@ -6,14 +6,12 @@ A script did every step without a star, in the real app on a real server. It pre
 
 ## Get the app
 
-GitHub builds it for a Mac with Apple silicon whenever something in it changes:
+Build it, which takes a few minutes on a Mac that has nothing else to do:
 
 ```sh
-gh run download --name mac --dir /tmp/nbk-app $(gh run list --workflow Apps --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
-open $(find /tmp/nbk-app -name '*.dmg')
+pnpm install && node apps/shell/app.ts main desktop --release --bundles app
+cp -R apps/target/release/bundle/macos/node.black.app /Applications/
 ```
-
-Drag node.black into Applications. Or build it: `pnpm install && node apps/shell/app.ts main desktop --release --bundles app`. It is then in `apps/target/release/bundle/macos`.
 
 Start the demo as [the guide](../QA.md) says, and leave it running. Its address is `127.0.0.1:4748` here.
 
