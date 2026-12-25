@@ -2,8 +2,10 @@ import { type Browser, type BrowserContextOptions, type BrowserType, chromium, t
 import { preview } from 'vite';
 
 export const BROWSERS: Record<string, BrowserType> = { chromium, webkit };
-export const DESKTOP: BrowserContextOptions = { viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
-export const PHONE: BrowserContextOptions = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
+// Without motion: what is checked is what the editor does, and a moving, blurred
+// menu takes seconds to draw on a machine without a graphics card.
+export const DESKTOP: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 };
+export const PHONE: BrowserContextOptions = { reducedMotion: 'reduce', viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true };
 
 export interface Site {
   /** Opens a case of the workbench. Whatever goes wrong on it is written down. */

@@ -1,5 +1,8 @@
 // How a file is indented, found out from the file itself.
 
+import { indentService, language, syntaxTree } from '@codemirror/language';
+import { countColumn, type Extension } from '@codemirror/state';
+
 export interface Indent {
   /** What one step is: a tab or some spaces. */
   unit: string;
@@ -33,3 +36,21 @@ export function indentOf(text: string, fallback: Indent = { unit: '  ', tab: 4 }
   const [best] = [...steps].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
   return best ? { unit: ' '.repeat(best[0]), tab: fallback.tab } : fallback;
 }
+
+/** A language says how deep a line is. It takes a moment to load and to read the
+ * file, and some have none. Until then an open bracket at the end of a line makes
+ * the next one deeper, and a closing one ends that. */
+export const byBrackets: Extension = indentService.of(({ state, unit }, at) => {
+  if (state.facet(language) && syntaxTree(state).length >= at) return undefined;
+  let line = state.doc.lineAt(at);
+  const after = line.text.slice(at - line.from);
+  // What it follows: the first half of this line when it is being broken.
+  let before = line.text.slice(0, at - line.from);
+  while (!before.trim() && line.number > 1) {
+    line = state.doc.line(line.number - 1);
+    before = line.text;
+  }
+  const deep = countColumn(/^\s*/.exec(before)?.[0] ?? '', state.tabSize);
+  if (/[([{]\s*$/.test(before)) return deep + (/^\s*[)\]}]/.test(after) && at === state.doc.lineAt(at).from ? 0 : unit);
+  return Math.max(0, deep - (/^\s*[)\]}]/.test(after) ? unit : 0));
+});
