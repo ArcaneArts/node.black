@@ -396,6 +396,20 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'sharing: editing on a phone stays in one sheet and Back keeps the filter', at: '/at/projects/api?share=node:api', on: phone,
+    async run(page) {
+      const find = dialog(page).getByRole('searchbox');
+      await find.fill('Le');
+      await dialog(page).getByText('Lee', { exact: true }).click();
+      same(await dialog(page).count(), 1, 'sheets');
+      await find.waitFor({ state: 'hidden' });
+      await dialog(page).getByRole('radio', { name: /Write/ }).waitFor();
+      await dialog(page).getByRole('button', { name: 'Back', exact: true }).click();
+      same(await find.inputValue(), 'Le', 'filter');
+      await dialog(page).getByText('Lee', { exact: true }).waitFor();
+    },
+  },
+  {
     name: 'sharing: on a phone it closes with a swipe', at: '/at/projects/api?share=node:api', on: phone,
     async run(page) {
       await dialog(page).waitFor();

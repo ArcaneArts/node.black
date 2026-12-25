@@ -1,6 +1,6 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useRef } from 'react';
+import { Fragment, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
 import './dialog.css';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
@@ -58,7 +58,7 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
             <Base.Title title={title.length > 40 ? title : undefined}>{title}</Base.Title>
             <Base.Close className="nb-act" data-kind="icon" aria-label="Close"><X size={16} /></Base.Close>
           </header>
-          <Body>{children}</Body>
+          <Body nested={!!onBack}>{children}</Body>
           {foot && <footer><div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>{foot}</footer>}
         </Base.Content>
       </Base.Portal>
@@ -66,10 +66,17 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
   );
 }
 
-function Body({ children }: { children: ReactNode }) {
+function Body({ children, nested }: { children: ReactNode; nested: boolean }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const left = useRef(0);
   useUnder(scroll, children);
-  return <div className="nb-dialog-body" ref={scroll} data-scroll>{children}</div>;
+  useLayoutEffect(() => {
+    const body = scroll.current;
+    if (!body) return;
+    body.scrollTop = nested ? 0 : left.current;
+    if (nested) body.parentElement?.querySelector<HTMLButtonElement>('header button')?.focus({ preventScroll: true });
+  }, [nested]);
+  return <div className="nb-dialog-body" ref={scroll} data-scroll onScroll={(e) => { if (!nested) left.current = e.currentTarget.scrollTop; }}>{children}</div>;
 }
 
 const open = held<{ id: number; draw: (close: () => void) => ReactNode }[]>([]);
