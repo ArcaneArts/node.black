@@ -4,7 +4,7 @@ use super::world::*;
 use crate::source::Opened;
 use crate::{Ask, Index, Suggest};
 use nbk_core::{Level, Share};
-use nbk_driver::{Piece, json};
+use nbk_driver::{Fields, Piece, json};
 
 /// A few things that Dana can open, and Sam not.
 fn office() -> World {
@@ -822,4 +822,90 @@ fn facts_with_numbers_and_flags() {
     for no in ["status:done", "stars:4", "who:dana", "is:done"] {
         assert!(!find(no), "{no}");
     }
+}
+
+#[test]
+fn a_result_says_who_it_is_from_and_which_page_it_is_on() {
+    let world = office();
+    // Longer than one section, so that the pages have to be counted across two.
+    let filler = "Nothing to see on this line of the lease.\n".repeat(60);
+    let pages = (1..=30).map(|nr| format!("\x0cPage {nr}\n{filler}Clause number c{nr}x.\n"));
+    let text = format!("Lease of the pier\n{}", pages.collect::<String>());
+    assert!(text.len() > 2 * crate::sections::LONGEST);
+    world.write("plan", "Harbor plan.md", &text);
+    let mut facts = Fields::new();
+    facts.insert(
+        "from".into(),
+        json!(["Mia Lund <mia@crane.example>", "sam"]),
+    );
+    let letter = Piece {
+        title: "An offer".into(),
+        text: "The crane is yours".into(),
+        facts,
+        ..Piece::default()
+    };
+    world.put("talk", "#message/m2", None, letter);
+    let (_folder, index) = empty();
+    world.index(&index);
+    let first = |text: &str| {
+        let ask = Ask {
+            text: text.into(),
+            limit: 5,
+            ..Ask::default()
+        };
+        world.page(&index, "dana", &ask).items.remove(0)
+    };
+    for nr in [1, 13, 29, 30] {
+        let found = first(&format!("c{nr}x"));
+        assert_eq!(found.page, Some((nr, format!("Page {nr}"))));
+        // The text it shows is the one at that place in the whole of it.
+        let whole: Vec<u16> = text.encode_utf16().collect();
+        let at = found.at.unwrap() as usize;
+        let near = &whole[at..whole.len().min(at + 200)];
+        assert!(String::from_utf16_lossy(near).contains(&format!("c{nr}x")));
+    }
+    assert_eq!(first("lease pier").page, None, "before the first page");
+    assert_eq!(first("harbor plan").page, None, "only its name");
+    // It is called something else, and still has its pages.
+    world.edit("plan", |node| node.spot.name = "Lease".into());
+    world.index(&index);
+    assert_eq!(first("c29x").page, Some((29, "Page 29".into())));
+    assert_eq!(first("invoice").author, "sam");
+    assert_eq!(first("offer").author, "Mia Lund <mia@crane.example>");
+}
+
+#[test]
+fn it_says_when_something_was_not_read_yet() {
+    let world = office();
+    world.node("shed", Some("top"), "shed", "folder");
+    let (_folder, index) = empty();
+    let reading = |user: &str, under: Option<&str>| {
+        let ask = Ask {
+            text: "lighthouse".into(),
+            under: under.map(id),
+            limit: 5,
+            ..Ask::default()
+        };
+        world.page(&index, user, &ask).reading
+    };
+    assert!(reading("dana", None) && reading("sam", None), "a new index");
+    world.index(&index);
+    assert!(!reading("dana", None));
+    world.write("plan", "Harbor plan.md", "The lighthouse");
+    assert!(reading("dana", None));
+    assert!(reading("dana", Some("projects")));
+    assert!(reading("dana", Some("plan")));
+    assert!(!reading("dana", Some("shed")), "nothing is new in there");
+    assert!(!reading("sam", None), "nobody told them about it");
+    world.share("projects", "sam", Some(share(Level::Read)));
+    assert!(reading("sam", None));
+    world.index(&index);
+    assert!(!reading("dana", None) && !reading("sam", None));
+    // Also while it is only in the file.
+    world.node("new", Some("projects"), "new", "folder");
+    world.write("plan", "Harbor plan.md", "Another lighthouse");
+    let _ = reading("dana", None);
+    drop(index.work(&world));
+    world.index(&index);
+    assert!(!reading("dana", None));
 }

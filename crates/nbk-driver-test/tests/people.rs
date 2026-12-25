@@ -36,10 +36,7 @@ impl Driver for Wall {
                     NoticeDef::new("wrote", "{by} wrote {text}"),
                     NoticeDef::new("called", "{by} called {text}"),
                 ],
-                runners: vec![RunnerDef {
-                    id: "later".into(),
-                    when: When::Asked,
-                }],
+                runners: vec![RunnerDef::new("later", When::Asked)],
                 ..Kind::records("wall", "Wall")
             }],
         }

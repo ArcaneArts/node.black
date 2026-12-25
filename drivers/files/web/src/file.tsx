@@ -2,44 +2,92 @@
 // version there was.
 
 import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, TextPage, useAddress, useDevice, useKinds, useRoute, useVersions, versionAt, WhoHas } from '@node-black/app';
-import { type Entry, type Thread, useAsk, useClient, useGoing, useInside, useList } from '@node-black/client';
-import { Act, type ComposeHandle, History, Loading, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useList, useNode } from '@node-black/client';
+import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
+import { BookOpenText, Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
+import { Font } from './font.tsx';
+import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
+import { Inside } from './inside.tsx';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
-import { Reading } from './reading.tsx';
-import { isText, type What, whatIs } from './what.ts';
+import { Reading, whyNot } from './reading.tsx';
+import { isText, type What, whatIs, writtenAs } from './what.ts';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
-export default function File({ node }: KindScreen) {
-  const { nameOf } = useKinds();
+/** Where something in an archive is. */
+interface Where {
+  /** The archive, as it is stored. */
+  holder: Entry;
+  at: Part & { kind: 'path' };
+}
+
+/** A file, or something in an archive, which opens the same way. */
+export default function FileScreen({ node, at }: KindScreen) {
+  return at.kind === 'path' ? <Within holder={node} at={at} /> : <File node={node} />;
+}
+
+function Within({ holder, at }: Where) {
+  const ref = refInto(holder.ref, at.path);
+  const { data, error } = useNode(ref);
+  if (data && !data.holds_nodes) return <File key={ref} node={data} where={{ holder, at }} />;
+  return (
+    <NodeScreen node={holder} at={at} panel={null}>
+      {data ? <Inside holder={holder} folder={ref} not={(why) => <Nothing title={why} />} /> : error ? <NotHere name={at.path.split('/').at(-1) ?? at.path} /> : <Loading />}
+    </NodeScreen>
+  );
+}
+
+function File({ node, where }: { node: Entry; where?: Where }) {
+  const { nameOf, viewerOf } = useKinds();
+  const address = useAddress();
   const named = whatIs(node.name);
+  /** Another driver knows it better, such as the calendar an `.ics`. */
+  const drawn = viewerOf(node.name) !== undefined;
   // A name that says nothing: the server knows if it is text.
-  const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
+  const probe = useAsk('read', named === 'other' && !drawn && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
   const [written, setWritten] = useState(false);
-  // A web page can be looked at, and it can be changed like any other text.
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named === 'web' && written ? 'code' : named;
-  const tools = named === 'web' && <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
-  if (isText(what)) return <TextPage key={node.ref} node={node} what={what} called={WHAT[named] ?? nameOf(node)} {...(tools && { tools })} />;
-  return <Media node={node} what={what} probing={named === 'other' && probe.loading} tools={tools} />;
+  // A web page or a CSV can be looked at, and it can be changed like any other
+  // text.
+  const text = writtenAs(node.name) ?? (drawn ? 'plain' : undefined);
+  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : text && written ? text : named;
+  const back = named === 'grid' ? { label: 'Show the table', icon: Table } : { label: named === 'web' ? 'Show the page' : 'Show it to read', icon: named === 'web' ? Globe : BookOpenText };
+  const tools = text && <Act quiet do={written ? { ...back, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} />;
+  if (isText(what)) {
+    const up = where?.at.path.split('/').slice(0, -1);
+    return (
+      <TextPage
+        key={node.ref} node={node} what={what} called={WHAT[named] ?? nameOf(node)} {...(tools && { tools })}
+        {...(where && up && { title: node.name, back: { to: address(where.holder, { at: { kind: 'path', path: up.join('/') } }), name: up.at(-1) ?? '' } })}
+      />
+    );
+  }
+  return <Media node={node} where={where} what={what} probing={named === 'other' && probe.loading} tools={tools} {...(text && { onWritten: () => setWritten(true) })} />;
 }
 
 /** Everything that is not text: pictures, video, sound, and what only other
  * programs open. */
-function Media({ node, what, probing, tools }: { node: Entry; what: What; probing: boolean; tools: ReactNode }) {
+function Media({ node, where, what, probing, tools, onWritten }: {
+  node: Entry;
+  where: Where | undefined;
+  what: What;
+  probing: boolean;
+  tools: ReactNode;
+  /** Shows it as text, if it is one. */
+  onWritten?: () => void;
+}) {
   const client = useClient();
   const address = useAddress();
   const { day } = useWords();
   const { online } = useGoing();
   const device = useDevice();
   const roomy = useWidth() === 'desktop';
-  const { nameOf } = useKinds();
+  const { nameOf, viewerOf } = useKinds();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
   const { versions, index, past, loading: looking, show: showVersion, bringBack } = useVersions(node);
@@ -80,7 +128,7 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
   });
 
   // Pictures can be gone through without leaving.
-  const folder = node.above.at(-1)?.ref ?? null;
+  const folder = where ? node.ref.slice(0, node.ref.lastIndexOf('/')) : (node.above.at(-1)?.ref ?? null);
   const beside = useInside(what === 'picture' ? folder : null);
   const pictures = useMemo(() => beside.items.filter((one) => one.level !== null && whatIs(one.name) === 'picture' && !one.holds_nodes), [beside.items]);
   const spot = pictures.findIndex((one) => one.ref === node.ref);
@@ -96,7 +144,7 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
     const next = pictures[spot + by];
     if (!next || !folder) return;
     chooseIn(folder, next.ref);
-    replace(address(next));
+    replace(where ? address(where.holder, { at: partOf(next.ref) }) : address(next));
   };
 
   const nothing = (why: string) => (
@@ -105,7 +153,13 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
     </Nothing>
   );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
-  const body = what === 'picture' ? (looking ? <Loading /> : (
+  const Own = viewerOf(node.name);
+  const own = useAsk('read', Own ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
+  const body = Own ? (
+      own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
+        : <Suspense fallback={<Loading />}><Own node={node} text={own.data.text} /></Suspense>
+    )
+    : what === 'picture' ? (looking ? <Loading /> : (
       <Picture
         src={src} name={node.name} grow={node.ref} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
         placing={placing} draft={place && 'x' in place ? place : null} onPlace={write}
@@ -115,6 +169,11 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    : what === 'archive' && !past ? <Inside holder={where?.holder ?? node} folder={`${node.ref}/inside`} not={nothing} />
+    : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
+    // The rows are always those of the newest version.
+    : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
+    : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.
     : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} />
@@ -122,7 +181,7 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
 
   return (
     <NodeScreen
-      node={node} room={what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
+      node={where?.holder ?? node} {...(where && { at: where.at })} room={what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(tools ? { tools } : {})}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
       foot={versions.length > 0 && <History versions={versions} at={index} onAt={show} onBring={bringBack} not={can ? undefined : 'Needs Write'} offline={!online} />}
@@ -147,4 +206,10 @@ function Media({ node, what, probing, tools }: { node: Entry; what: What; probin
       {body}
     </NodeScreen>
   );
+}
+
+/** An empty CSV has no rows, and somebody may want to write the first. */
+function Instead({ does }: { does: () => void }) {
+  useEffect(does, []);
+  return <Loading />;
 }
