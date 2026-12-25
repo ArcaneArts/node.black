@@ -970,6 +970,39 @@ export type Remark = {
   who: Who;
 };
 
+/** What removing a user did, or would do. */
+export type Removal = {
+  /**
+   * Where they were Admin, and the other person is now. Not at the top and
+   * not in the folders of other people.
+   */
+  admin_of: Crumb[];
+  /** The avatars that lost an AI that way. */
+  avatars: UserName[];
+  /** What all of it takes up. */
+  bytes: number;
+  /** How many more of those there are that you cannot open. */
+  closed: number;
+  /**
+   * How many browsers, devices, keys and AIs were cut off. Also the AIs
+   * they had connected to avatars, because they still have those keys.
+   */
+  connections: number;
+  /**
+   * The folder with their things. Null if there were none, and in a
+   * preview.
+   */
+  folder: Entry | null;
+  /** How many things had been shared with them. All of that has ended. */
+  shares: number;
+  /** How many things are straight in it. */
+  things: number;
+  /** Who has their things now. */
+  to: UserName;
+  /** Who was removed. */
+  user: UserName;
+};
+
 /** A value that gave way to a later one. */
 export type Replaced = {
   /** Who had set it. */
@@ -1349,7 +1382,7 @@ export type UserPage = {
 };
 
 /** Whether someone can use their account. */
-export type UserState = "new" | "on" | "off";
+export type UserState = "new" | "on" | "off" | "gone";
 
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
@@ -1930,6 +1963,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Also those who were removed, for the names in history. */
+      gone?: boolean | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only names with this in them. */
@@ -1986,15 +2021,17 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. */
+  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. Their connections, their keys and everything shared with them end at once. History keeps their name. `undo` brings them back. */
   remove_user: {
     input: {
+      /** Only say what would happen. */
+      preview?: boolean | undefined;
       /** Who gets what they have. */
       to: string;
       /** Who to remove. */
       user: string;
     };
-    answer: Entry;
+    answer: Removal;
   };
   /** The AIs, scripts, devices and browsers that act as a user. */
   connections: {
