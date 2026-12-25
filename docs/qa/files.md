@@ -53,8 +53,24 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | ID | Do | What should happen |
 | --- | --- | --- |
 | FILE-27 | Open `booking / opening hours.yaml`, `settings.toml`, `sample bookings.json` and `wind at the harbor.xml` | Code in color, with line numbers. Click in one and type: it is saved by itself |
-| FILE-28 | Open `booking / errors.log` and `workshop / from 6 to 7.diff` | A log with long lines folded, and a change with red and green lines |
+| FILE-28 | Open `workshop / from 6 to 7.diff` | A change with red and green lines |
 | FILE-29 | Open `launch / announcement.html`, then press `<>` | The page as its author made it, then how it is written |
+
+## Logs
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| FILE-36 | Open `booking / errors.log` | It is at its end. Errors have a red mark and warnings a yellow one. The arrow at the top right is on, which means that it follows the end |
+| FILE-37 | In a terminal, with the address and the key of Claude that `nbk demo` printed: `(curl -s -H "Authorization: Bearer KEY" "ADDRESS/v1/read?ref=/booking/errors.log"; date -u +"%FT%TZ ERROR something new") > /tmp/errors.log`, then `curl -H "Authorization: Bearer KEY" --data-binary @/tmp/errors.log "ADDRESS/v1/write?ref=/booking/errors.log"` | The new line shows up by itself at the end |
+| FILE-38 | Scroll up a little, and do FILE-37 again | Nothing moves. The arrow is off now. "To the end" leads to the new line, and the arrow follows again |
+| FILE-39 | Press a line | At the bottom: when it was written, on your own clock if the line names its time zone, and how long after the line before |
+| FILE-40 | Press a number such as `×12` in front of a line | All of these lines, which differ only in the time. Pressing it again makes them one |
+| FILE-41 | Press Command F or Control F, write a word, and press Enter a few times | How many lines have it, and it goes from one to the next, also into lines that were folded |
+| FILE-42 | Press the button that wraps lines, and reload | Long lines wrap or go on to the right, and it stays that way on this device |
+| FILE-43 | Press the clock, choose a time and "Go there" | The first line from then on, marked |
+| FILE-44 | Pack a log with `gzip -k some.log`, put `some.log.gz` in a folder and open it | The same view, at the end of the log |
+| FILE-45 | `echo new > /tmp/errors.log`, and send it as in FILE-37 while the log is open at its end | "The file was replaced, and this is the new one" |
+| FILE-46 | Do FILE-36 and FILE-41 on a phone | Long lines wrap, and scrolling up quickly shows no gaps for longer than a moment |
 
 ## Archives, fonts and the rest
 

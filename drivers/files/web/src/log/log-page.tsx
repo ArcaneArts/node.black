@@ -67,7 +67,7 @@ export default function LogPage({ node, past, not }: Viewing) {
   }, [log, words, exact]);
   const wrap = () => setWraps((was) => { keep(!was); return !was; });
   const field = () => box.current?.querySelector<HTMLInputElement>('input[type=search]');
-  const step = (by: 1 | -1) => (looking && looking.words === words && looking.exact === exact ? log.step(by) : log.search(words, exact));
+  const step = (by: 1 | -1) => (looking && looking.words === words && looking.exact === exact && !looking.failed ? log.step(by) : log.search(words, exact));
   useEffect(() => {
     const press = (e: globalThis.KeyboardEvent) => {
       const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
@@ -147,9 +147,10 @@ export default function LogPage({ node, past, not }: Viewing) {
 // inside a canvas: how many lines were found
 function Sum({ log: { looking } }: { log: Log }) {
   if (!looking) return null;
-  const { hits, at, done, many } = looking;
+  const { hits, at, done, many, failed } = looking;
   const found = many ? `more than ${hits.length.toLocaleString('en')} lines` : count(hits.length, 'line');
   const where = at === null || hits.length === 0 ? found : `${(at + 1).toLocaleString('en')} of ${found}`;
+  if (failed) return <span role="status">{hits.length > 0 ? `${found} so far. The rest could not be searched` : 'It could not be searched'}</span>;
   return <span role="status" data-looking={done < 1 || undefined}>{done < 1 ? `${hits.length > 0 ? `${where}, still ` : ''}looking, ${Math.floor(done * 100)}%` : hits.length === 0 ? 'Nothing found' : where}</span>;
 }
 
@@ -269,7 +270,7 @@ function Line({ row: { line, level, fold, after }, chosen, find, hit, onChoose, 
   );
 }
 
-/** A line with its time, its level and the words that were found marked. */
+// inside a canvas: a line with its time, its level and the words that were found
 function partsOf({ text, when, said }: Row['line'], find: RegExp | null): ReactNode {
   const marks: { from: number; to: number; as: 'when' | 'said' | 'found' }[] = [];
   if (when) marks.push({ from: when.from, to: when.to, as: 'when' });

@@ -270,6 +270,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
+| A128 | A log is only read in its viewer. "Show how it is written" opens it as text, to change it. Whether long lines wrap is remembered on the device. |
+| A129 | In a log two lines count as the same if only the time differs, and only where that time stands at the start of a line, in the brackets of a web server, or under a name such as `time`. A time anywhere else is part of what the line says. |
+| A130 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
 
 ## Open questions
 

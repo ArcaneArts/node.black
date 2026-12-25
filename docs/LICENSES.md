@@ -31,6 +31,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | BSD-2-Clause | When, where and with what a photo was taken |
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
+| [memchr](https://github.com/BurntSushi/memchr), [regex](https://github.com/rust-lang/regex) | MIT or Unlicense, MIT or Apache-2.0 | Finding words in logs |
+| [miniz_oxide](https://github.com/Frommi/miniz_oxide), [crc32fast](https://github.com/srijs/rust-crc32fast) | MIT, Zlib or Apache-2.0, MIT or Apache-2.0 | Reading a part of what is packed |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |

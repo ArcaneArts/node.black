@@ -26,6 +26,8 @@ export interface Looking {
   done: number;
   /** There are more, and nobody counts them. */
   many: boolean;
+  /** Something went wrong on the way, so some may be missing. */
+  failed: boolean;
 }
 
 /** What happened to the file while it was open. */
@@ -192,7 +194,7 @@ export class Log {
     this.chosen = null;
     this.sight.put([], 0, 0);
     this.lookedTo = 0;
-    if (this.looking) this.looking = { ...this.looking, hits: [], at: null, done: 0, many: false };
+    if (this.looking) this.looking = { ...this.looking, hits: [], at: null, done: 0, many: false, failed: false };
     this.follows = true;
     const { signal } = this.stop;
     void this.trying(signal, async () => {
@@ -449,7 +451,7 @@ export class Log {
     this.stopLooking.abort();
     this.stopLooking = new AbortController();
     this.lookedTo = 0;
-    this.looking = words === '' ? null : { words, exact, hits: [], at: null, done: 0, many: false };
+    this.looking = words === '' ? null : { words, exact, hits: [], at: null, done: 0, many: false, failed: false };
     this.tell();
     if (this.looking) void this.look();
   }
@@ -470,7 +472,7 @@ export class Log {
       if (!this.looking || signal.aborted) return;
       const chosen = this.looking.at === null ? undefined : this.looking.hits[this.looking.at];
       const all = hits.length === 0 ? old : [...old, ...hits].sort((a, b) => a - b);
-      this.looking = { ...this.looking, hits: all, at: chosen === undefined ? null : all.indexOf(chosen), done: Math.min(1, looked), many };
+      this.looking = { ...this.looking, hits: all, at: chosen === undefined ? null : all.indexOf(chosen), done: Math.min(1, looked), many, failed: false };
       if (this.looking.at === null && all.length > 0) this.nearest();
       else this.tell();
     };
@@ -494,7 +496,7 @@ export class Log {
     } catch (e) {
       if (signal.aborted) return;
       this.lookedTo = from;
-      this.wrong = e;
+      if (this.looking) this.looking = { ...this.looking, failed: true };
       this.tell();
       if (e instanceof Error && e.name === 'Unreachable') setTimeout(() => !signal.aborted && void this.look(), 3000);
     }

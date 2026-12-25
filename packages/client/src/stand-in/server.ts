@@ -308,7 +308,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (part.kind === 'path') into = part.path;
     }
     // A driver that is played with `read` says itself what it has.
-    const reads = node !== undefined && kinds.get(node.kind)?.driver.read !== undefined;
+    const reads = node !== undefined && (kinds.get(node.kind)?.driver.read !== undefined || (node.kind === 'file' && /^log(?:\.json$|\/)/.test(into)));
     if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };

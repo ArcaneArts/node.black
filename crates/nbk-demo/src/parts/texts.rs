@@ -552,8 +552,25 @@ fn booking(s: &mut Script) {
         content!("booking/sample bookings.json"),
     );
     let day = s.when.work(-1);
+    // A night in which the weather station did not answer for a while.
+    let night: String = (0..240)
+        .map(|n| match (n / 60, n % 60, n * 7919 % 97) {
+            (hour @ 2, minute, _) => format!(
+                "{day} 0{hour}:{minute:02}:20 WARN  weather: no answer from the station at the breakwater, trying again\n"
+            ),
+            (3, 0, _) => format!(
+                "{day} 03:00:20 ERROR weather: gave up on the station at the breakwater\n\
+                 thread 'weather' panicked at src/weather.rs:88:14:\n   \
+                 0: booking::weather::ask\n             at ./src/weather.rs:88:14\n   \
+                 1: booking::jobs::run\n             at ./src/jobs.rs:41:9\n"
+            ),
+            (hour, minute, took) => format!(
+                "{day} 0{hour}:{minute:02}:07 INFO  booking: GET /slots answered in {took} ms\n"
+            ),
+        })
+        .collect();
     let log = format!(
-        "{day} 00:12:41 INFO  letters: 0 to send\n\
+        "{night}{day} 05:12:41 INFO  letters: 0 to send\n\
          {day} 06:58:03 WARN  weather: station breakwater answered after 31.2 s\n\
          {day} 07:00:00 INFO  weather: force 3, the day is on\n\
          {day} 08:14:26 ERROR booking: connection lost while reading the name slot=trial-04 hull=7\n\
