@@ -155,6 +155,11 @@ impl Demo {
             let filled = fill(tree, &self.clock, self.mark.size, password).await?;
             self.mark.filled = Some(filled);
             self.write()?;
+            // So that the first search finds everything. If the index has a
+            // problem it catches up later, and that is no reason to stop here.
+            while let Ok(Some(index)) = tree.indexed().await
+                && index.waiting > 0
+            {}
         }
         Ok(self.mark.filled.get_or_insert_default())
     }

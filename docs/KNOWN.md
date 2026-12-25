@@ -65,11 +65,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## File formats
 
+- A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
+- What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
 - A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- `text.md` is always about the newest version, also when somebody looks at an older one.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -137,6 +141,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Repositories
 
+- More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -170,3 +175,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+
+## Sync
+
+- A folder you may not open shows the name it had when the folder around it was last looked at.
+- Fields that are worked out, such as formulas, show what they were when the record was last fetched.
+- Which records an action will change is not known without a connection, so it only shows once it was sent.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Large uploads go in one piece until the server takes parts.

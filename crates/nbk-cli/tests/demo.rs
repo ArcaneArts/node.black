@@ -89,6 +89,17 @@ impl Demo {
         got
     }
 
+    /// What is in a file, which is sent as it is, or the status.
+    fn read(&self, key: &str, at: &str) -> Result<Vec<u8>, u16> {
+        let ask = ureq::get(format!("{}/v1/read", self.address)).query("ref", at);
+        let ask = ask.header("authorization", format!("Bearer {key}"));
+        match ask.call() {
+            Ok(mut got) => Ok(got.body_mut().read_to_vec().expect("all of it")),
+            Err(ureq::Error::StatusCode(status)) => Err(status),
+            Err(e) => panic!("{at}: {e}"),
+        }
+    }
+
     fn sign_in(&self, name: &str) -> String {
         let with = json!({ "user": name, "password": self.password, "app": "A test" });
         let got = self.ok("/auth/password", "", with);
@@ -124,6 +135,10 @@ fn somebody_signs_in_and_what_they_do_is_kept_until_they_start_over() {
     let legal = json!({ "ref": "/legal" });
     assert_eq!(demo.post("/v1/list", &demo.key, &legal).0, 403);
 
+    // Everything can be found from the first moment.
+    let found = demo.ok("/v1/search", &mika, json!({ "text": "Plover" }));
+    assert!(!found["items"].as_array().unwrap().is_empty(), "{found}");
+
     // It cannot be cleared while it runs.
     let refused = said(command(&folder, &["--reset"]).output().unwrap());
     assert!(refused.contains("is running"), "{refused}");
@@ -132,15 +147,14 @@ fn somebody_signs_in_and_what_they_do_is_kept_until_they_start_over() {
 
     let demo = Demo::start(&folder, &[]);
     assert_eq!(demo.key, key, "it was made again");
-    let read = json!({ "ref": "/launch/mine.md" });
-    let kept = demo.ok("/v1/read", &demo.sign_in("dana"), read.clone());
-    assert_eq!(kept["text"], "Hello");
+    let mine = "/launch/mine.md";
+    let kept = demo.read(&demo.sign_in("dana"), mine);
+    assert_eq!(kept.as_deref(), Ok(&b"Hello"[..]));
     drop(demo);
 
     let demo = Demo::start(&folder, &["--reset"]);
     assert_ne!(demo.key, key, "it was not made again");
-    let (status, _) = demo.post("/v1/read", &demo.sign_in("dana"), &read);
-    assert_eq!(status, 404);
+    assert_eq!(demo.read(&demo.sign_in("dana"), mine), Err(404));
 }
 
 #[test]

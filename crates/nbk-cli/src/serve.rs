@@ -5,6 +5,7 @@ use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
 use nbk_formats::Apart;
+use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
@@ -176,8 +177,13 @@ impl House {
             patience: PATIENCE,
             trouble: Arc::new(|text| eprintln!("nbk: {text}")),
         });
+        let tree = tree.map_err(|e| e.to_string())?;
+        // Can be removed at any time. It is made again from everything else.
+        let index = Index::open(&folder.join("search.db"));
+        let index = index.map_err(|e| format!("the search index: {e}"))?;
+        tree.search_with(index).map_err(|e| e.to_string())?;
         Ok(Self {
-            tree: tree.map_err(|e| e.to_string())?,
+            tree,
             folder: folder.to_owned(),
             listener,
             at,
@@ -209,13 +215,17 @@ impl House {
 
     /// Opens the doors, says so, and answers until the program has to end.
     pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
+        let tended = self.tree.clone();
         let tree = Arc::new(self.tree);
         let door = Door::new(tree.clone(), tree, self.settings);
         let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
         say()?;
-        nbk_server::serve(self.listener, door, end())
-            .await
-            .map_err(|e| e.to_string())
+        // What has to happen with nobody asking, for as long as the doors are
+        // open.
+        let tending = tokio::spawn(async move { tended.tend().await });
+        let served = nbk_server::serve(self.listener, door, end()).await;
+        tending.abort();
+        served.map_err(|e| e.to_string())
     }
 }
 

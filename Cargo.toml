@@ -19,6 +19,7 @@ nbk-formats = { path = "crates/nbk-formats" }
 nbk-search = { path = "crates/nbk-search" }
 nbk-server = { path = "crates/nbk-server" }
 nbk-store = { path = "crates/nbk-store" }
+nbk-sync = { path = "crates/nbk-sync" }
 nbk-tree = { path = "crates/nbk-tree" }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11.0", features = ["zeroize"] }
@@ -60,6 +61,9 @@ opt-level = 1
 # It paints pictures, point by point.
 [profile.dev.package.nbk-demo]
 opt-level = 2
+# Plays thousands of rounds.
+[profile.dev.package.nbk-sync]
+opt-level = 1
 [profile.dev.package.nbk-search]
 opt-level = 1
 

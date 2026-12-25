@@ -24,6 +24,7 @@ nbk-example-note = { path = "../../drivers/example-note" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-search.workspace = true
 nbk-server.workspace = true
 nbk-store.workspace = true
 nbk-table = { path = "../../drivers/table" }

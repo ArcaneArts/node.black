@@ -1,0 +1,567 @@
+//! Sending what was changed here.
+//!
+//! A change is sent on top of what we knew when it was made. If the server has
+//! something else by then, nothing of either side is overwritten: see `clash`.
+
+use crate::cache::is_hash;
+use crate::clash::{self, Here};
+use crate::db::Tx;
+use crate::device::{Inner, Job};
+use crate::hear::{self, From};
+use crate::nodes::{self, find};
+use crate::records;
+use crate::server::{ask, send, send_from};
+use crate::status::Way;
+use crate::waiting::{self, Wait, What};
+use crate::{Error, Result};
+use nbk_core::{Entry, NodeId, Request, Target, Trashed, name_key, op};
+use std::io::{Read, Seek, SeekFrom};
+
+/// How often one change is tried in one go, when each answer teaches something.
+const TRIES: usize = 6;
+
+/// How often something may be broken before it is put aside for a while.
+const BROKEN: u32 = 4;
+
+impl Inner {
+    /// Sends one change. Returns when it is done, or when it became something
+    /// else.
+    pub fn send(&self, seq: i64) -> Result<()> {
+        for _ in 0..TRIES {
+            let Some(wait) = self.db.read(|c| waiting::find(c, seq))? else {
+                return Ok(());
+            };
+            if wait.stuck.is_some() || !self.is_ready(&wait)? {
+                return Ok(());
+            }
+            let sent = match &wait.what {
+                What::Make { .. } => self.send_make(&wait),
+                What::Write { .. } => self.send_write(&wait),
+                What::Move { .. } => self.send_move(&wait),
+                What::Trash { .. } => self.send_trash(&wait),
+                What::Merge { .. } => self.send_merge(&wait),
+                What::Ask { .. } => self.send_other(&wait),
+            };
+            match sent {
+                Err(Error::Server(nbk_core::Error::Broken { .. }))
+                    if self.tries(&Job::Send(seq)) >= BROKEN =>
+                {
+                    let Err(Error::Server(why)) = sent else {
+                        return Ok(());
+                    };
+                    return self.stuck(&wait, why);
+                }
+                Ok(Sent::Again) => {}
+                other => return other.map(|_| ()),
+            }
+        }
+        // It keeps changing. Everything else goes first.
+        Err(Error::Busy {
+            file: "the server".into(),
+        })
+    }
+
+    /// Whether the folder it goes in is on the server by now.
+    fn is_ready(&self, wait: &Wait) -> Result<bool> {
+        let Some(into) = &wait.into else {
+            return Ok(true);
+        };
+        let folder = self.db.read(|c| find(c, into))?;
+        Ok(folder.is_none_or(|folder| folder.told.is_some()))
+    }
+
+    /// Makes one request for a change. The ID is always the same, so the server
+    /// does it once.
+    fn request(&self, wait: &Wait, op: op::Op) -> nbk_core::Result<op::Answer> {
+        if broken!("forgets a change before the server has it") {
+            let _ = self.note(|tx| waiting::remove(tx, wait.seq));
+        }
+        let mut id = wait.request.clone();
+        if broken!("sends the same thing as if it was new") {
+            id += &format!(" {}", self.clock.running().as_nanos());
+        }
+        passed!("a change is about to be sent");
+        let answer = self.server.run(Request { op, id: Some(id) });
+        passed!("a change was sent");
+        answer
+    }
+
+    /// Writes down that a change was done, together with what the server said.
+    fn sent(&self, wait: &Wait, then: impl FnOnce(&Tx<'_>, &Here) -> Result<()>) -> Result<Sent> {
+        let here = self.here();
+        self.note(|tx| {
+            // While it was on its way, we may have heard something that made it
+            // into something else. That still has to happen.
+            let now = waiting::find(tx, wait.seq)?;
+            if now.is_some_and(|now| now.request == wait.request) {
+                waiting::remove(tx, wait.seq)?;
+            }
+            then(tx, &here)?;
+            if let Some(node) = &wait.node {
+                nodes::refresh(tx, &nodes::resolve(tx, node)?)?;
+            }
+            hear::sweep(tx)
+        })?;
+        passed!("a change was confirmed");
+        Ok(Sent::Done)
+    }
+
+    fn send_make(&self, wait: &Wait) -> Result<Sent> {
+        let What::Make {
+            name,
+            kind,
+            say_kind,
+            input,
+            hash,
+            ..
+        } = &wait.what
+        else {
+            return Ok(Sent::Done);
+        };
+        let (Some(node), Some(folder)) = (&wait.node, &wait.into) else {
+            return Ok(Sent::Done);
+        };
+        self.upload_for(wait)?;
+        let create = op::Create {
+            r#in: Target::from(folder.clone()),
+            id: Some(node.clone()),
+            name: name.clone(),
+            kind: say_kind.then(|| kind.clone()),
+            input: input.clone(),
+            text: None,
+            blob: hash.clone(),
+            rename: false,
+        };
+        let e = match self.request(wait, create.into()) {
+            Ok(op::Answer::Create(made)) => {
+                return self.sent(wait, |tx, here| hear::tell(tx, here, made.entry, From::Us));
+            }
+            Ok(_) => return Err(wrong_answer()),
+            Err(e) => e,
+        };
+        match e {
+            nbk_core::Error::Taken { .. } => self.name_is_taken(wait, folder, name),
+            _ if needs_upload(&e) => Ok(Sent::Again),
+            nbk_core::Error::NotFound { .. }
+            | nbk_core::Error::NoAccess { .. }
+            | nbk_core::Error::Refused { .. } => {
+                // Perhaps the folder is gone, or closed to us. Then this has
+                // become something else.
+                self.check(folder)?;
+                let now = self.db.read(|c| waiting::find(c, wait.seq))?;
+                match now {
+                    Some(now) if now == *wait => self.stuck(wait, e).map(|()| Sent::Done),
+                    _ => Ok(Sent::Again),
+                }
+            }
+            e => self.give_up(wait, e),
+        }
+    }
+
+    fn send_write(&self, wait: &Wait) -> Result<Sent> {
+        let (Some(id), What::Write { hash, on, .. }) = (&wait.node, &wait.what) else {
+            return Ok(Sent::Done);
+        };
+        let Some(node) = self.db.read(|c| find(c, id))? else {
+            return self.set_aside(wait);
+        };
+        let Some(told) = &node.told else {
+            return Ok(Sent::Done);
+        };
+        if told.hash.as_ref() == Some(hash) {
+            // Somebody made the same change, or we did and the answer got lost.
+            return self.sent(wait, |_, _| Ok(()));
+        }
+        if told.hash != *on && !broken!("writes over what somebody else wrote") {
+            return self.keep_both(wait);
+        }
+        self.upload_for(wait)?;
+        let base = if broken!("writes over what somebody else wrote") {
+            None
+        } else {
+            told.rev
+        };
+        let write = op::Write {
+            r#ref: Target::from(id.clone()),
+            text: None,
+            blob: Some(hash.clone()),
+            base,
+        };
+        let e = match self.request(wait, write.into()) {
+            Ok(op::Answer::Write(entry)) => {
+                return self.sent(wait, |tx, here| hear::tell(tx, here, entry, From::Us));
+            }
+            Ok(_) => return Err(wrong_answer()),
+            Err(e) => e,
+        };
+        match e {
+            _ if needs_upload(&e) => Ok(Sent::Again),
+            nbk_core::Error::Conflict { .. } | nbk_core::Error::NotFound { .. } => {
+                self.check(id)?;
+                Ok(Sent::Again)
+            }
+            nbk_core::Error::Full { .. } => self.stuck(wait, e).map(|()| Sent::Done),
+            nbk_core::Error::Unavailable { .. }
+            | nbk_core::Error::SignedOut
+            | nbk_core::Error::Broken { .. } => Err(e.into()),
+            // We may only read it, or it cannot be written. The original comes
+            // back and ours goes beside it.
+            _ => {
+                self.check(id)?;
+                let now = self.db.read(|c| waiting::find(c, wait.seq))?;
+                match now {
+                    Some(now) if now == *wait => self.keep_both(wait),
+                    _ => Ok(Sent::Again),
+                }
+            }
+        }
+    }
+
+    fn send_move(&self, wait: &Wait) -> Result<Sent> {
+        let (Some(id), What::Move { name, .. }) = (&wait.node, &wait.what) else {
+            return Ok(Sent::Done);
+        };
+        let r#move = op::Move {
+            r#ref: Target::from(id.clone()),
+            to: wait.into.clone().map(Target::from),
+            name: name.clone(),
+            base: None,
+            rename: false,
+        };
+        let e = match self.request(wait, r#move.into()) {
+            Ok(op::Answer::Move(entry)) => {
+                return self.sent(wait, |tx, here| hear::tell(tx, here, entry, From::Us));
+            }
+            Ok(_) => return Err(wrong_answer()),
+            Err(e) => e,
+        };
+        if let nbk_core::Error::Taken { .. } = &e
+            && let Some(node) = self.db.read(|c| find(c, id))?
+            && let Some(folder) = wait.into.clone().or_else(|| node.parent.clone())
+        {
+            let name = name.clone().unwrap_or(node.name);
+            return self.name_is_taken(wait, &folder, &name);
+        }
+        if let Some(into) = &wait.into {
+            self.check(into)?;
+        }
+        self.look_and_refuse(wait, id, e)
+    }
+
+    fn send_trash(&self, wait: &Wait) -> Result<Sent> {
+        let (Some(id), What::Trash { on, .. }) = (&wait.node, &wait.what) else {
+            return Ok(Sent::Done);
+        };
+        let Some(node) = self.db.read(|c| find(c, id))? else {
+            return self.sent(wait, |_, _| Ok(()));
+        };
+        let Some(told) = &node.told else {
+            return Ok(Sent::Done);
+        };
+        let careless = broken!("throws away what somebody else changed");
+        if told.trashed.is_some() {
+            return self.sent(wait, |_, _| Ok(()));
+        }
+        if told.hash != *on && !careless {
+            let here = self.here();
+            self.note(|tx| clash::spare(tx, &here, id, true))?;
+            return Ok(Sent::Again);
+        }
+        if node.holds && !careless {
+            // Somebody may have put something in it a moment ago.
+            self.catch_up()?;
+            let now = self.db.read(|c| waiting::find(c, wait.seq))?;
+            if now.as_ref() != Some(wait) {
+                return Ok(Sent::Again);
+            }
+        }
+        let trash = op::Trash {
+            r#ref: Target::from(id.clone()),
+            base: told.rev.filter(|_| !careless),
+        };
+        let e = match self.request(wait, trash.into()) {
+            Ok(op::Answer::Trash(_)) => {
+                let told = told.clone();
+                return self.sent(wait, |tx, here| {
+                    let me = crate::about::me(tx)?;
+                    let trashed = Some(Trashed {
+                        by: nbk_core::Who {
+                            user: me.map(|me| nbk_core::UserName {
+                                id: me.user.id,
+                                name: me.user.name,
+                                avatar: me.user.avatar,
+                            }),
+                            through: None,
+                            really: None,
+                        },
+                        at: here.now,
+                    });
+                    hear::tell(tx, here, Entry { trashed, ..told }, From::Us)
+                });
+            }
+            Ok(_) => return Err(wrong_answer()),
+            Err(e) => e,
+        };
+        if let nbk_core::Error::Conflict { .. } = &e {
+            self.check(id)?;
+            return Ok(Sent::Again);
+        }
+        self.look_and_refuse(wait, id, e)
+    }
+
+    fn send_merge(&self, wait: &Wait) -> Result<Sent> {
+        let (Some(id), What::Merge { base, changes }) = (&wait.node, &wait.what) else {
+            return Ok(Sent::Done);
+        };
+        let merge = op::Merge {
+            r#ref: Target::from(id.clone()),
+            base: *base,
+            changes: changes.clone(),
+            at: Some(wait.at),
+        };
+        match self
+            .upload_attached(wait)
+            .and_then(|()| Ok(self.request(wait, merge.into())?))
+        {
+            Ok(op::Answer::Merge(_)) => self.sent(wait, |tx, _| records::sent(tx, id, changes)),
+            Ok(_) => Err(wrong_answer()),
+            Err(Error::Server(e)) => self.look_and_refuse(wait, id, e),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Any other operation that waited.
+    fn send_other(&self, wait: &Wait) -> Result<Sent> {
+        let What::Ask { op, input } = &wait.what else {
+            return Ok(Sent::Done);
+        };
+        let op = op::Op::parse(op, input.clone())?;
+        match self.request(wait, op) {
+            Ok(answer) => {
+                let entry = match answer {
+                    op::Answer::Link(entry) | op::Answer::Restore(entry) => Some(entry),
+                    _ => None,
+                };
+                self.sent(wait, |tx, here| match entry {
+                    Some(entry) if hear::follows(tx, &entry)? => {
+                        hear::tell(tx, here, entry, From::Us)
+                    }
+                    _ => Ok(()),
+                })
+            }
+            Err(e) => match &wait.node {
+                Some(id) => self.look_and_refuse(wait, id, e),
+                None => self.refuse(wait, e),
+            },
+        }
+    }
+
+    /// The server said no. Looks at the node, because we may have heard too late
+    /// that it is gone, and takes the change back if that did not explain it.
+    fn look_and_refuse(&self, wait: &Wait, id: &NodeId, e: nbk_core::Error) -> Result<Sent> {
+        use nbk_core::Error as Server;
+        match e {
+            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => {
+                return Err(e.into());
+            }
+            Server::Full { .. } => return self.stuck(wait, e).map(|()| Sent::Done),
+            _ => {}
+        }
+        self.check(id)?;
+        let now = self.db.read(|c| waiting::find(c, wait.seq))?;
+        match now {
+            Some(now) if now == *wait => self.refuse(wait, e),
+            _ => Ok(Sent::Again),
+        }
+    }
+
+    fn give_up(&self, wait: &Wait, e: nbk_core::Error) -> Result<Sent> {
+        use nbk_core::Error as Server;
+        match e {
+            Server::Unavailable { .. } | Server::SignedOut | Server::Broken { .. } => Err(e.into()),
+            e => self.stuck(wait, e).map(|()| Sent::Done),
+        }
+    }
+
+    /// It stays here, visible, and people can see why it does not go anywhere.
+    fn stuck(&self, wait: &Wait, why: nbk_core::Error) -> Result<()> {
+        let here = self.here();
+        self.note(|tx| {
+            if let Some(mut now) = waiting::find(tx, wait.seq)? {
+                if let (What::Make { .. }, Some(node)) = (&now.what, &now.node)
+                    && clash::make_it_there(tx, node)?
+                {
+                    // Perhaps we may put it where it is by now.
+                    return Ok(());
+                }
+                now.stuck = Some(why);
+                waiting::store(tx, &now)?;
+                now.node.iter().for_each(|node| tx.touch(node));
+            }
+            clash::come_back(tx, &here)
+        })
+    }
+
+    fn refuse(&self, wait: &Wait, why: nbk_core::Error) -> Result<Sent> {
+        let here = self.here();
+        self.note(|tx| clash::refuse(tx, &here, wait, why))?;
+        Ok(Sent::Done)
+    }
+
+    fn set_aside(&self, wait: &Wait) -> Result<Sent> {
+        let here = self.here();
+        self.note(|tx| clash::set_aside(tx, &here, wait))?;
+        Ok(Sent::Done)
+    }
+
+    fn keep_both(&self, wait: &Wait) -> Result<Sent> {
+        let here = self.here();
+        self.note(|tx| clash::keep_both(tx, &here, wait))?;
+        Ok(Sent::Done)
+    }
+
+    /// Something else has the name. Finds out what it is, which makes ours the
+    /// same thing or gives it another name.
+    fn name_is_taken(&self, wait: &Wait, folder: &NodeId, name: &str) -> Result<Sent> {
+        let listed = match self.list(folder) {
+            Ok(listed) => listed,
+            Err(e) if crate::work::is_closed(&e) => {
+                self.check(folder)?;
+                return Ok(Sent::Again);
+            }
+            Err(e) => return Err(e),
+        };
+        let key = name_key(name);
+        let there = listed
+            .into_iter()
+            .find(|entry| name_key(&entry.name) == key);
+        let here = self.here();
+        self.note(|tx| {
+            if let Some(there) = there {
+                if Some(&there.r#ref.node) == wait.node.as_ref() {
+                    // It is ours after all, from a time that we do not remember.
+                    return hear::tell(tx, &here, there, From::Us);
+                }
+                hear::tell(tx, &here, there, From::Others)?;
+            }
+            clash::make_way(tx, &here, folder, name)?;
+            if waiting::find(tx, wait.seq)?.as_ref() == Some(wait) {
+                clash::pass_by(tx, &here, wait.seq, folder)?;
+            }
+            Ok(())
+        })?;
+        Ok(Sent::Again)
+    }
+
+    /// Brings the contents of a change to the server.
+    fn upload_for(&self, wait: &Wait) -> Result<()> {
+        let Some((hash, bytes)) = wait.contents() else {
+            return Ok(());
+        };
+        let name = match &wait.node {
+            Some(id) => self.db.read(|c| find(c, id))?.map(|node| node.name),
+            None => None,
+        };
+        self.upload(&name.unwrap_or_default(), hash, bytes)
+    }
+
+    /// The same for files that records mention and that are only here.
+    fn upload_attached(&self, wait: &Wait) -> Result<()> {
+        let What::Merge { changes, .. } = &wait.what else {
+            return Ok(());
+        };
+        let mut found = Vec::new();
+        for change in changes {
+            if let nbk_driver::Change::Put(it) | nbk_driver::Change::Patch(it) = change {
+                it.fields
+                    .values()
+                    .for_each(|value| texts(value, &mut found));
+            }
+        }
+        for hash in found {
+            if let Some(bytes) = self.held(hash)?.filter(|_| is_hash(hash)) {
+                self.upload("", hash, bytes)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn upload(&self, name: &str, hash: &str, bytes: u64) -> Result<()> {
+        let server = &*self.server;
+        let mut file = self.cache.read(hash)?;
+        let place = self.cache.place(hash);
+        let about = |e: std::io::Error| Error::io(&place, &e);
+        let moving = self.moving(name, Way::Up, bytes, 0);
+        let mut part = Vec::new();
+        if bytes <= self.settings.part {
+            file.read_to_end(&mut part).map_err(about)?;
+            let blob = send(server, op::Upload { label: None }, part)?;
+            if blob.id != hash {
+                return Err(Error::Damaged { file: name.into() });
+            }
+            return Ok(());
+        }
+        let ask_part = |start| op::UploadPart {
+            hash: hash.to_owned(),
+            bytes,
+            start,
+            label: None,
+        };
+        let mut there = match ask(server, ask_part(0), None) {
+            Ok(there) => there,
+            // An older server. Then a cut means to start over.
+            Err(Error::Server(nbk_core::Error::Unsupported { .. })) => {
+                let blob = send_from(server, op::Upload { label: None }, Box::new(file))?;
+                return match blob.id == hash {
+                    true => Ok(()),
+                    false => Err(Error::Damaged { file: name.into() }),
+                };
+            }
+            Err(e) => return Err(e),
+        };
+        while there.blob.is_none() {
+            let start = there.have;
+            moving.at(start);
+            file.seek(SeekFrom::Start(start)).map_err(about)?;
+            part.clear();
+            let read = (&mut file).take(self.settings.part).read_to_end(&mut part);
+            if read.map_err(about)? == 0 {
+                return Err(Error::Damaged { file: name.into() });
+            }
+            there = send(server, ask_part(start), std::mem::take(&mut part))?;
+            passed!("a part was sent");
+            if there.have <= start && there.blob.is_none() {
+                // All of it was there, and it was not what it should have been.
+                return Err(Error::Damaged { file: name.into() });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// What came of trying to send a change.
+enum Sent {
+    /// There is nothing more to do for it now.
+    Done,
+    /// We learned something. Look at it again.
+    Again,
+}
+
+/// The server does not have the contents any more that we had sent before.
+fn needs_upload(e: &nbk_core::Error) -> bool {
+    matches!(e, nbk_core::Error::BadInput { field, .. } if field == "blob")
+}
+
+fn wrong_answer() -> Error {
+    nbk_core::Error::broken("the server gave the answer to something else").into()
+}
+
+/// Every text in a value.
+fn texts<'a>(value: &'a nbk_driver::Value, out: &mut Vec<&'a str>) {
+    match value {
+        nbk_driver::Value::String(text) => out.push(text),
+        nbk_driver::Value::Array(all) => all.iter().for_each(|one| texts(one, out)),
+        nbk_driver::Value::Object(all) => all.values().for_each(|one| texts(one, out)),
+        _ => {}
+    }
+}

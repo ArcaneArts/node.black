@@ -1,0 +1,530 @@
+//! Asking the server: what happened, what there is, and what is in it.
+
+use crate::cache::{self, PART, is_hash};
+use crate::clash;
+use crate::db::{all, id, one, run};
+use crate::device::Inner;
+use crate::hear::{self, From};
+use crate::nodes::{self, Keep, done, find, todo};
+use crate::records;
+use crate::server::ask;
+use crate::status::Way;
+use crate::{Error, Result, about, query};
+use nbk_core::{Entry, NodeId, Target, op};
+use sha2::{Digest, Sha256};
+use std::collections::HashSet;
+use std::fs::File;
+use std::io::{ErrorKind, Read, Write};
+
+/// How many of something to ask for at once.
+const PAGE: usize = 500;
+
+impl Inner {
+    /// Hears everything that happened on the server since the last time.
+    pub fn catch_up(&self) -> Result<()> {
+        let server = &*self.server;
+        let Some(mut after) = self.db.read(about::last)? else {
+            return self.first_time();
+        };
+        loop {
+            let limit = Some(PAGE);
+            let changes = op::Changes {
+                after: Some(after),
+                limit,
+            };
+            let page = ask(server, changes, None)?;
+            let here = self.here();
+            if broken!("goes on from a place it has not reached") {
+                self.note(|tx| about::set_last(tx, page.last))?;
+                passed!("some news was written down as read");
+            }
+            self.note(|tx| {
+                let there: HashSet<_> = page.entries.iter().map(|e| e.r#ref.clone()).collect();
+                for entry in page.entries {
+                    if hear::follows(tx, &entry)? {
+                        hear::tell(tx, &here, entry, From::Others)?;
+                    }
+                }
+                for item in page.items {
+                    let node = nbk_core::Ref::from(item.r#ref.node);
+                    if !there.contains(&node) && find(tx, &node.node)?.is_some() {
+                        todo(tx, "check", &node.node)?;
+                    }
+                }
+                if page.access && !broken!("does not notice that access was taken") {
+                    about::set_again(tx, true)?;
+                }
+                hear::sweep(tx)?;
+                about::set_last(tx, page.last)
+            })?;
+            passed!("some news was taken in");
+            after = page.last;
+            if !page.more {
+                break;
+            }
+        }
+        self.unstick()
+    }
+
+    /// Now and then, what the server did not take is tried again.
+    fn unstick(&self) -> Result<()> {
+        let now = self.clock.running();
+        {
+            let mut live = self.live();
+            if now < live.unstick_at {
+                return Ok(());
+            }
+            live.unstick_at = now + std::time::Duration::from_secs(15 * 60);
+        }
+        self.note(|tx| {
+            run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
+            Ok(())
+        })
+    }
+
+    /// Nothing is known yet. Finds out who we are and where to begin.
+    fn first_time(&self) -> Result<()> {
+        let server = &*self.server;
+        // First of all where the list ends now, so that nothing falls between it
+        // and what we look at next.
+        let changes = op::Changes {
+            after: None,
+            limit: None,
+        };
+        let last = ask(server, changes, None)?.last;
+        let me = ask(server, op::GetMe {}, None)?;
+        let kinds = ask(server, op::Kinds {}, None)?;
+        self.note(|tx| {
+            about::set_me(tx, &me)?;
+            about::set_kinds(tx, &kinds)?;
+            about::set_last(tx, last)
+        })
+    }
+
+    /// What we can open may have changed, and nobody can say what we lost. So
+    /// looks again at everything that is known here.
+    pub fn look_again(&self) -> Result<()> {
+        let server = &*self.server;
+        let me = ask(server, op::GetMe {}, None)?;
+        self.note(|tx| {
+            about::set_me(tx, &me)?;
+            // Everything in a folder is seen by looking at the folder. The rest is
+            // looked at one by one.
+            let sql = "INSERT OR IGNORE INTO todo (what, node)
+                       SELECT 'look', id FROM nodes WHERE told IS NOT NULL AND listed = 1";
+            run(tx, sql, &[])?;
+            let sql = "INSERT OR IGNORE INTO todo (what, node)
+                       SELECT 'check', id FROM nodes WHERE told IS NOT NULL
+                       AND NOT EXISTS (SELECT 1 FROM nodes AS folder
+                         WHERE folder.id = nodes.told_parent AND folder.listed = 1)";
+            run(tx, sql, &[])?;
+            run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
+            about::set_again(tx, false)
+        })
+    }
+
+    /// Asks what a node is now. If we cannot open it any more, or it is gone, the
+    /// device lets go of it.
+    pub fn check(&self, node: &NodeId) -> Result<Option<Entry>> {
+        let get = op::Get {
+            r#ref: Target::from(node.clone()),
+        };
+        let found = ask(&*self.server, get, None);
+        let here = self.here();
+        self.note(|tx| {
+            done(tx, "check", node)?;
+            match found {
+                Ok(entry) => {
+                    hear::tell(tx, &here, entry.clone(), From::Others)?;
+                    Ok(Some(entry))
+                }
+                Err(e) if is_closed(&e) => {
+                    let old = find(tx, node)?;
+                    let only_a_name = old.as_ref().is_some_and(nodes::Node::is_closed);
+                    let gone = matches!(e, Error::Server(nbk_core::Error::NotFound { .. }));
+                    if only_a_name && !gone {
+                        return Ok(None);
+                    }
+                    clash::let_go(tx, &here, node)?;
+                    // Its name may still be there to see.
+                    if let Some(parent) = old.as_ref().and_then(|node| node.told_parent())
+                        && !gone
+                        && find(tx, parent)?.is_some_and(|folder| folder.listed)
+                    {
+                        todo(tx, "look", parent)?;
+                    }
+                    Ok(None)
+                }
+                Err(e) => Err(e),
+            }
+        })
+    }
+
+    /// Everything in a folder, from the server.
+    pub fn list(&self, folder: &NodeId) -> Result<Vec<Entry>> {
+        let mut out = Vec::new();
+        let mut after = None;
+        loop {
+            let list = op::List {
+                r#ref: Target::from(folder.clone()),
+                after,
+                limit: Some(PAGE),
+            };
+            let page = ask(&*self.server, list, None)?;
+            out.extend(page.items);
+            after = page.next;
+            if after.is_none() {
+                return Ok(out);
+            }
+        }
+    }
+
+    /// Looks at everything in a folder.
+    pub fn look(&self, folder: &NodeId) -> Result<()> {
+        let listed = match self.list(folder) {
+            Ok(listed) => listed,
+            Err(e) if is_closed(&e) => {
+                self.note(|tx| done(tx, "look", folder))?;
+                return self.check(folder).map(|_| ());
+            }
+            Err(e) => return Err(e),
+        };
+        let here = self.here();
+        self.note(|tx| {
+            done(tx, "look", folder)?;
+            let Some(node) = find(tx, folder)? else {
+                return Ok(());
+            };
+            let from = match node.listed {
+                true => From::Others,
+                false => From::FirstLook,
+            };
+            let there: HashSet<_> = listed.iter().map(|e| e.r#ref.node.clone()).collect();
+            for mut entry in listed {
+                if entry.level.is_none() {
+                    // The server does not say where it is, but we know.
+                    let folder = nbk_core::Crumb {
+                        r#ref: folder.clone().into(),
+                        name: node.name.clone(),
+                    };
+                    entry.above = vec![folder];
+                }
+                hear::tell(tx, &here, entry, from)?;
+            }
+            // Something that was here is somewhere else, gone or closed.
+            for child in nodes::told_children(tx, folder)? {
+                if there.contains(&child) {
+                    continue;
+                }
+                match find(tx, &child)?.is_some_and(|node| node.is_closed()) {
+                    true => nodes::forget(tx, &child)?,
+                    false => todo(tx, "check", &child)?,
+                }
+            }
+            if let Some(mut node) = find(tx, folder)? {
+                node.listed = true;
+                node.store(tx)?;
+                nodes::settle(tx, folder)?;
+            }
+            Ok(())
+        })
+    }
+
+    /// Learns the kind of a node in which people define the fields.
+    pub fn learn_kind(&self, node: &NodeId) -> Result<()> {
+        let describe = op::Describe {
+            r#ref: Target::from(node.clone()),
+        };
+        let kind = match ask(&*self.server, describe, None) {
+            Ok(it) => it.kind,
+            Err(e) if is_closed(&e) => None,
+            Err(e) => return Err(e),
+        };
+        self.note(|tx| {
+            done(tx, "kind", node)?;
+            let Some(kind) = kind else { return Ok(()) };
+            let sql = "INSERT OR REPLACE INTO kinds (node, kind) VALUES (?1, ?2)";
+            run(tx, sql, &[&node.as_str(), &serde_json::to_string(&kind)?])?;
+            query::make_fast(tx, &kind)
+        })
+    }
+
+    /// Gets the records that changed since the last time, or all of them.
+    pub fn fetch_records(&self, node: &NodeId) -> Result<()> {
+        loop {
+            let Some(it) = self.db.read(|c| find(c, node))? else {
+                return self.note(|tx| done(tx, "records", node));
+            };
+            let changes = op::RecordChanges {
+                r#ref: Target::from(node.clone()),
+                after: it.have.unwrap_or(0),
+                limit: Some(PAGE),
+            };
+            let page = match ask(&*self.server, changes, None) {
+                Ok(page) => page,
+                Err(e) if is_closed(&e) => {
+                    self.note(|tx| done(tx, "records", node))?;
+                    return self.check(node).map(|_| ());
+                }
+                // This kind keeps none, whatever we thought.
+                Err(Error::Server(nbk_core::Error::Unsupported { .. })) => {
+                    return self.note(|tx| done(tx, "records", node));
+                }
+                Err(e) => return Err(e),
+            };
+            let more = page.more;
+            self.note(|tx| {
+                if it.have.is_none() {
+                    todo_kind(tx, node)?;
+                }
+                records::hear(tx, node, page)
+            })?;
+            passed!("some records were taken in");
+            if !more {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Gets the contents of a node. Goes on where the last try ended.
+    pub fn fetch(&self, node: &NodeId) -> Result<()> {
+        let nothing = || self.note(|tx| done(tx, "fetch", node));
+        let Some(it) = self.db.read(|c| find(c, node))? else {
+            return nothing();
+        };
+        let Some(told) = it.told.as_ref().filter(|_| it.keep > Keep::Online) else {
+            return nothing();
+        };
+        let Some(hash) = told.hash.clone().filter(|hash| is_hash(hash)) else {
+            return nothing();
+        };
+        if self.held(&hash)?.is_some() {
+            return nothing();
+        }
+        let size = told.bytes.unwrap_or_default();
+        let storing = self.storing.read();
+        if !self.cache.has(&hash) && !self.download(node, &it.name, &hash, size)? {
+            // It is something else by now. Looking may ask for that at once.
+            nothing()?;
+            return self.check(node).map(|_| ());
+        }
+        passed!("contents arrived");
+        self.note(|tx| {
+            self.keep_contents(tx, &hash, size)?;
+            tx.touch(node);
+            done(tx, "fetch", node)
+        })?;
+        drop(storing);
+        self.make_room()
+    }
+
+    /// Brings contents to this device. `false` if the node has others now.
+    fn download(&self, node: &NodeId, name: &str, hash: &str, size: u64) -> Result<bool> {
+        let path = self.cache.coming(hash);
+        let about = |e: std::io::Error| Error::io(&path, &e);
+        let mut file = File::options()
+            .read(true)
+            .append(true)
+            .create(true)
+            .open(&path)
+            .map_err(about)?;
+        let mut have = file.metadata().map_err(about)?.len();
+        if have > size {
+            file.set_len(0).map_err(about)?;
+            have = 0;
+        }
+        // What is here already goes into the hash first.
+        let mut hasher = Sha256::new();
+        let mut part = vec![0; PART];
+        let mut left = have;
+        while left > 0 {
+            let most = part.len().min(left as usize);
+            let read = file.read(&mut part[..most]).map_err(about)?;
+            hasher.update(&part[..read]);
+            left -= read as u64;
+            if read == 0 {
+                return Err(Error::Busy { file: name.into() });
+            }
+        }
+        let moving = self.moving(name, Way::Down, size, have);
+        if have < size || size == 0 {
+            let read = op::Read {
+                r#ref: Target::from(node.clone()),
+                rev: None,
+                blob: None,
+                r#as: None,
+                from: (have > 0).then_some(have),
+                to: None,
+            };
+            let (contents, mut bytes) = match self.server.open(read) {
+                Ok(open) => open,
+                Err(e) if is_closed(&Error::Server(e.clone())) => return Ok(false),
+                Err(e) => return Err(e.into()),
+            };
+            if contents.blob.is_none_or(|blob| blob.id != *hash) {
+                return Ok(false);
+            }
+            loop {
+                let read = match bytes.read(&mut part) {
+                    Ok(0) => break,
+                    Ok(read) => read,
+                    Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                    // The connection ended. What arrived stays for the next time.
+                    Err(_) => {
+                        let what = "the server".to_owned();
+                        return Err(nbk_core::Error::Unavailable { what }.into());
+                    }
+                };
+                file.write_all(&part[..read]).map_err(about)?;
+                hasher.update(&part[..read]);
+                have += read as u64;
+                moving.at(have);
+                passed!("some contents arrived");
+                if self.live().stop {
+                    return Err(Error::Busy { file: name.into() });
+                }
+            }
+        }
+        let whole = have == size && cache::text(&hasher.finalize()) == *hash;
+        if !whole && !broken!("takes half of the contents for all of them") {
+            if have < size {
+                let what = "the server".to_owned();
+                return Err(nbk_core::Error::Unavailable { what }.into());
+            }
+            // Not what it should be, so the next try starts over.
+            drop(file);
+            cache::remove(&path)?;
+            return Err(Error::Damaged { file: name.into() });
+        }
+        cache::flush(&file, &path)?;
+        drop(file);
+        self.cache.keep(&path, hash)?;
+        Ok(true)
+    }
+}
+
+/// Asks for the kind of a node, if its fields are not the same everywhere.
+fn todo_kind(tx: &crate::db::Tx<'_>, id: &NodeId) -> Result<()> {
+    let Some(node) = find(tx, id)? else {
+        return Ok(());
+    };
+    let kind = about::kind(tx, &node.kind)?;
+    if kind.is_none_or(|kind| kind.defined_by.is_some()) {
+        todo(tx, "kind", id)?;
+    }
+    Ok(())
+}
+
+/// Whether an error means that we cannot open something, or that it is gone.
+pub(crate) fn is_closed(e: &Error) -> bool {
+    use nbk_core::Error as Server;
+    matches!(
+        e,
+        Error::Server(Server::NotFound { .. } | Server::NoAccess { .. })
+    )
+}
+
+impl Inner {
+    /// Makes room, by clearing what was opened and not used for the longest time.
+    /// Never what is always synced, and never what the server does not have.
+    pub fn make_room(&self) -> Result<()> {
+        self.settings
+            .room
+            .map_or(Ok(()), |room| self.make_room_to(room))
+    }
+
+    #[cfg(test)]
+    pub fn make_room_for_test(&self, room: u64) -> Result<()> {
+        self.make_room_to(room)
+    }
+
+    fn make_room_to(&self, room: u64) -> Result<()> {
+        let sql = "SELECT total(bytes) FROM contents";
+        let total = self
+            .db
+            .read(|c| one(c, sql, &[], |r| Ok(r.get::<_, f64>(0)?)))?;
+        if total.unwrap_or_default() <= room as f64 {
+            return Ok(());
+        }
+        // Somebody is storing something right now, perhaps the very same. There is
+        // always a next time.
+        let Ok(_alone) = self.storing.try_write() else {
+            return Ok(());
+        };
+        let cleared = self.note(|tx| {
+            let sql = "SELECT hash, bytes FROM contents";
+            let held = all(tx, sql, &[], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64))
+            })?;
+            let needed = self.needed(tx)?;
+            let mut may_go: std::collections::HashMap<String, u64> = held
+                .into_iter()
+                .filter(|(hash, _)| !needed.contains(hash))
+                .collect();
+            let mut total: u64 = may_go.values().sum();
+            let mut cleared = Vec::new();
+            if total <= room {
+                return Ok(cleared);
+            }
+            // The oldest first. Contents without a node are of no use.
+            let sql = "SELECT id FROM nodes WHERE keep = 1 AND hash IS NOT NULL
+                       ORDER BY used DESC";
+            let opened = all(tx, sql, &[], |r| id(r, 0))?;
+            let mut in_use: Vec<(NodeId, String)> = Vec::new();
+            for id in opened {
+                let hash = find(tx, &id)?.and_then(|node| node.hash);
+                in_use.extend(hash.map(|hash| (id, hash)));
+            }
+            let with_node: HashSet<_> = in_use.iter().map(|(_, hash)| hash.clone()).collect();
+            for (hash, bytes) in &may_go {
+                if !with_node.contains(hash) {
+                    total -= bytes;
+                    cleared.push(hash.clone());
+                }
+            }
+            while total > room {
+                let Some((id, hash)) = in_use.pop() else {
+                    break;
+                };
+                if let Some(mut node) = find(tx, &id)? {
+                    node.used = 0;
+                    node.keep = Keep::Online;
+                    node.store(tx)?;
+                    done(tx, "fetch", &id)?;
+                }
+                let still = in_use.iter().any(|(_, other)| *other == hash);
+                if !still && let Some(bytes) = may_go.remove(&hash) {
+                    total -= bytes;
+                    cleared.push(hash);
+                }
+            }
+            for hash in &cleared {
+                run(tx, "DELETE FROM contents WHERE hash = ?1", &[hash])?;
+            }
+            Ok(cleared)
+        })?;
+        for hash in cleared {
+            self.cache.remove(&hash)?;
+        }
+        Ok(())
+    }
+
+    /// The hashes of contents that may not be cleared.
+    fn needed(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
+        let sql = "SELECT DISTINCT hash FROM nodes WHERE keep = 2 AND hash IS NOT NULL";
+        let mut out: HashSet<String> = all(conn, sql, &[], |r| Ok(r.get(0)?))?
+            .into_iter()
+            .collect();
+        if !broken!("clears what the server does not have") {
+            for wait in crate::waiting::everything(conn)? {
+                out.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
+            }
+        }
+        for (_, note) in crate::notes::list(conn)? {
+            if let crate::Note::Kept { hash, .. } = note {
+                out.insert(hash);
+            }
+        }
+        Ok(out)
+    }
+}
