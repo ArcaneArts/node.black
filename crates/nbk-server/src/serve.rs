@@ -16,7 +16,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
-use nbk_core::Error;
+use nbk_core::{Error, Seat};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -172,7 +172,11 @@ pub async fn serve_and_tell(
     // If somebody else has the port, that is worth ending for: whoever turned it on
     // would wonder why calls do not work.
     let _relay = match &door.settings.relay {
-        Some(relay) => Some(relay.open().await?),
+        Some(relay) => {
+            let accounts = door.accounts.clone();
+            let present = move |seat: &Seat| accounts.is_in_call(seat);
+            Some(relay.open(Arc::new(present)).await?)
+        }
         None => None,
     };
     let ending = GracefulShutdown::new();

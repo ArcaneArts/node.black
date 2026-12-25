@@ -2,7 +2,7 @@
 
 use crate::live::{heard, watch};
 use crate::stage::Stage;
-use nbk_core::{Caller, Error, Event, Level};
+use nbk_core::{Accounts, Caller, Error, Event, Level, Seat};
 use nbk_driver::{Value, json};
 use std::time::Duration;
 
@@ -28,6 +28,16 @@ async fn over(stage: &Stage, at: &str) -> Vec<Value> {
     let all = all["items"].as_array().unwrap().iter();
     let title = |it: &Value| serde_json::from_str(it["fields"]["title"].as_str().unwrap());
     all.map(|it| title(it).unwrap()).collect()
+}
+
+/// Whether a screen is in a call, as whoever passes it on asks before every packet.
+fn is_in(stage: &Stage, joined: &Value, screen: &str) -> bool {
+    let at: nbk_core::Ref = joined["call"]["ref"].as_str().unwrap().parse().unwrap();
+    stage.tree.is_in_call(&Seat {
+        node: at.node,
+        call: joined["call"]["id"].as_str().unwrap().into(),
+        screen: screen.into(),
+    })
 }
 
 async fn stay(stage: &Stage, who: &Caller, at: &str, name: &str, call: &Value) {
@@ -110,6 +120,8 @@ async fn losing_access_ends_a_call_for_them_and_nobody_else() {
     stage.ok(&sam, "signal_call", tell("s1", "d1")).await;
     assert_eq!(heard(&mut danas).await, ["call"]);
 
+    assert!(is_in(&stage, &call, "s1") && is_in(&stage, &call, "d1"));
+    assert!(!is_in(&stage, &call, "s2"));
     let unshare = json!({ "ref": "/work", "user": "sam" });
     stage.ok(&stage.dana, "unshare", unshare).await;
     // Right away, for everything they say themselves.
@@ -121,6 +133,7 @@ async fn losing_access_ends_a_call_for_them_and_nobody_else() {
     stage.ok(&stage.dana, "signal_call", tell("d1", "s1")).await;
     // And at the next look, a second later, for everybody else.
     stage.tree.tend_once().await.unwrap();
+    assert!(!is_in(&stage, &call, "s1") && is_in(&stage, &call, "d1"));
     assert!(heard(&mut danas).await.contains(&"call: Dana".to_owned()));
     let sams = heard(&mut sams).await;
     assert!(!sams.iter().any(|it| it.starts_with("call")), "{sams:?}");
@@ -142,6 +155,7 @@ async fn losing_access_ends_a_call_for_them_and_nobody_else() {
     stage.ok(&stage.dana, "trash", json!({ "ref": list })).await;
     stage.tree.tend_once().await.unwrap();
     assert_eq!(calls(&stage, &stage.dana).await, [""; 0]);
+    assert!(!is_in(&stage, &call, "d1"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -197,8 +197,8 @@ export type CallDef = {
   needs: Level;
   /**
    * The runner that runs once when a call is over, as nobody. In place of its
-   * memo it gets a `CallOver`, and nobody else can give it one. It is one
-   * that runs when `Asked`.
+   * memo it gets a `CallOver` to `read`, and nobody else can
+   * give it one. It is one that runs when `Asked`.
    */
   over: string;
   /**
@@ -1378,13 +1378,11 @@ export type Ref = `node:${string}`;
 
 /**
  * How to pass sound and pictures through this server. This is what browsers
- * call a TURN server.
+ * call a TURN server. It works for as long as you are in the call.
  */
 export type Relay = {
   /** The password that goes with it. */
   credential: string;
-  /** When it stops working. */
-  until: number;
   /** Its addresses, such as `turn:black.example:3478?transport=udp`. */
   urls: string[];
   /** The name to use, only for you and this call. */

@@ -945,6 +945,10 @@ fn gone(id: &NodeId) -> UserName {
 
 #[async_trait]
 impl Accounts for Tree {
+    fn is_in_call(&self, seat: &Seat) -> bool {
+        self.0.is_in_call(seat)
+    }
+
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let (key, act_as) = (key.to_owned(), act_as.map(str::to_owned));
         self.wait(move |tree, _| tree.enter(&key, act_as.as_deref()))

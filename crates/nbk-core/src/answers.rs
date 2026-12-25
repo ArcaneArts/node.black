@@ -1239,7 +1239,7 @@ answers! {
     }
 
     /// How to pass sound and pictures through this server. This is what browsers
-    /// call a TURN server.
+    /// call a TURN server. It works for as long as you are in the call.
     struct Relay {
         /// Its addresses, such as `turn:black.example:3478?transport=udp`.
         pub urls: Vec<String>,
@@ -1247,8 +1247,6 @@ answers! {
         pub username: String,
         /// The password that goes with it.
         pub credential: String,
-        /// When it stops working.
-        pub until: Time,
     }
 
     /// A code that lets a program join.

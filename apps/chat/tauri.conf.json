@@ -6,12 +6,6 @@
   "build": {
     "frontendDist": "../shell/dist"
   },
-  "bundle": {
-    "macOS": {
-      "infoPlist": "../main/calls.plist",
-      "entitlements": "../main/mac.entitlements"
-    }
-  },
   "plugins": {
     "node-black": {
       "only": "chat",

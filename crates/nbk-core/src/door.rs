@@ -4,7 +4,7 @@
 use crate::Target;
 use crate::op::{Answer, Ask, Read, Watch, Write};
 use crate::{Connection, ConnectionKind, Contents, Entry, Error, Event, Limits, Request, Result};
-use crate::{Time, User, UserId, WayIn};
+use crate::{NodeId, Time, User, UserId, WayIn};
 use nbk_driver::{Value, async_trait};
 use std::time::Duration;
 
@@ -166,6 +166,21 @@ pub trait Accounts: Send + Sync {
 
     /// Keeps something about a user, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
+
+    /// Whether a screen is in a call at this moment. Whoever passes a call on asks
+    /// this before every packet. So it is quick, and never waits for the disk.
+    fn is_in_call(&self, seat: &Seat) -> bool;
+}
+
+/// The place of one screen in one call.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Seat {
+    /// Where the call is.
+    pub node: NodeId,
+    /// The ID of the call.
+    pub call: String,
+    /// The screen, as it called itself when it joined.
+    pub screen: String,
 }
 
 /// A connection to make for someone who was let in.

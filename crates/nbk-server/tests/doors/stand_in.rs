@@ -761,6 +761,10 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
 
 #[async_trait]
 impl Accounts for StandIn {
+    fn is_in_call(&self, _: &Seat) -> bool {
+        false
+    }
+
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller> {
         let state = self.state();
         let mut all = state.connections.iter();
