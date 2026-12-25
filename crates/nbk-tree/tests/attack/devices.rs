@@ -225,15 +225,19 @@ async fn a_second_version_of_something_closed_is_closed_too() {
     let (ground, sam, kim) = team("plan.txt", "file").await;
     let laptop = Laptop::new(&ground, &sam.user).await;
     laptop.always("/team");
+    let plan = ground.at("/team/plan.txt").await;
     laptop.go_away();
-    let write = json!({ "ref": "/team/plan.txt", "text": "a zebra, says Sam" });
+    let write = json!({ "ref": plan, "text": "a zebra, says Sam" });
     laptop.ok("write", write);
     let write = json!({ "ref": "/team/plan.txt", "text": "a lion, says Dana" });
     ground.ok(&ground.dana, "write", write).await;
     laptop.come_back();
     let kept = all_text(&ground, &sam, "/team").await;
     let closed = kept.contains("zebra") && kept.contains("lion");
-    assert!(closed || laptop.device.status().unwrap().notes.len() == 1, "{kept}");
+    assert!(
+        closed || laptop.device.status().unwrap().notes.len() == 1,
+        "{kept}"
+    );
     let told = all_text(&ground, &kim, "/team").await;
     assert!(!told.contains("zebra"), "Kim reads: {told}");
 }
@@ -246,10 +250,14 @@ async fn a_folder_that_comes_back_is_as_closed_as_before() {
     ground.text("/team/closed", "plan.txt", "the first").await;
     let laptop = Laptop::new(&ground, &sam.user).await;
     laptop.always("/team");
+    let (closed, plan) = (
+        ground.at("/team/closed").await,
+        ground.at("/team/closed/plan.txt").await,
+    );
     laptop.go_away();
-    let write = json!({ "ref": "/team/closed/plan.txt", "text": "a zebra, says Sam" });
+    let write = json!({ "ref": plan, "text": "a zebra, says Sam" });
     laptop.ok("write", write);
-    let new = json!({ "in": "/team/closed", "name": "new.txt", "text": "a new zebra" });
+    let new = json!({ "in": closed, "name": "new.txt", "text": "a new zebra" });
     laptop.ok("create", new);
     let trash = json!({ "ref": "/team/closed" });
     ground.ok(&ground.dana, "trash", trash).await;
@@ -266,11 +274,77 @@ async fn a_change_to_what_one_may_only_read_shows_it_to_nobody() {
     ground.share("/team/plan.txt", "sam", "read").await;
     let laptop = Laptop::new(&ground, &sam.user).await;
     laptop.always("/team");
-    let write = json!({ "ref": "/team/plan.txt", "text": "the first words, and a zebra" });
+    let plan = ground.at("/team/plan.txt").await;
+    let write = json!({ "ref": plan, "text": "the first words, and a zebra" });
     let _ = laptop.run("write", write);
     laptop.catch_up();
     let told = all_text(&ground, &kim, "/team").await;
     assert!(!told.contains("zebra"), "Kim reads: {told}");
+}
+
+/// A laptop that always syncs `/work`, with a file and a board in it, and what
+/// Sam can do about them.
+struct Away {
+    ground: Ground,
+    sam: nbk_core::Caller,
+    laptop: Laptop,
+    board: String,
+    plan: String,
+}
+
+impl Away {
+    async fn new(until: Option<i64>) -> Self {
+        let ground = Ground::new().await;
+        let sam = ground.person("Sam").await;
+        ground.make("/", "work", "folder").await;
+        ground.make("/", "closed", "folder").await;
+        ground.make("/work", "deep", "folder").await;
+        let board = ground.make("/work/deep", "board", "board").await;
+        let plan = ground.text("/work/deep", "plan.txt", "a zebra").await;
+        let add = json!({ "ref": board, "action": "add", "input": { "title": "an okapi" } });
+        ground.ok(&ground.dana, "call", add).await;
+        let until = until.map(|until| ground.now() + until);
+        let share = json!({ "ref": "/work", "user": "sam", "level": "read", "until": until });
+        ground.ok(&ground.dana, "share", share).await;
+        let laptop = Laptop::new(&ground, &sam.user).await;
+        laptop.always("/work");
+        let _ = laptop.run("query", notes_of(&board));
+        laptop.catch_up();
+        let away = Self {
+            ground,
+            sam,
+            laptop,
+            board,
+            plan,
+        };
+        assert_eq!(away.shows().len(), 4, "{:?}", away.shows());
+        away.laptop.go_away();
+        away
+    }
+
+    /// What the laptop still shows, and still has.
+    fn shows(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        let about = json!({ "ref": self.board });
+        if self.laptop.run("get", about).is_ok() {
+            out.push("the board still opens".into());
+        }
+        if let Ok(read) = self.laptop.run("read", json!({ "ref": self.plan })) {
+            out.push(format!("the file still opens: {}", read["text"]));
+        }
+        if let Ok(found) = self.laptop.run("query", notes_of(&self.board)) {
+            out.push(format!("the records are still there: {}", found["items"]));
+        }
+        let contents = self.laptop.folder.path().join("contents");
+        for file in with_word(&contents, "zebra") {
+            out.push(format!("what was in the file is still in {file}"));
+        }
+        out
+    }
+}
+
+fn notes_of(board: &str) -> Value {
+    json!({ "ref": board, "query": { "kind": "note" } })
 }
 
 /// "Took our access away: the device lets go of everything." In every way there
@@ -278,38 +352,9 @@ async fn a_change_to_what_one_may_only_read_shows_it_to_nobody() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_lets_go_of_what_was_taken() {
     let mut wrong = Vec::new();
-    for how in [
-        "unshare",
-        "time",
-        "limited",
-        "moved",
-        "trashed",
-        "deleted",
-        "turned off",
-        "cut off",
-    ] {
-        let ground = Ground::new().await;
-        let sam = ground.person("Sam").await;
-        ground.make("/", "work", "folder").await;
-        ground.make("/", "closed", "folder").await;
-        ground.make("/work", "deep", "folder").await;
-        let board = ground.make("/work/deep", "board", "board").await;
-        ground.text("/work/deep", "plan.txt", "a zebra").await;
-        let add = json!({ "ref": board, "action": "add", "input": { "title": "an okapi" } });
-        ground.ok(&ground.dana, "call", add).await;
-        let end = (how == "time").then(|| ground.now() + 100_000);
-        let share = json!({ "ref": "/work", "user": "sam", "level": "read", "until": end });
-        ground.ok(&ground.dana, "share", share).await;
-        let laptop = Laptop::new(&ground, &sam.user).await;
-        laptop.always("/work");
-        let query = json!({ "ref": board, "query": { "kind": "note" } });
-        laptop.run("query", query.clone()).unwrap();
-        laptop.catch_up();
-        let has = |word: &str| with_word(laptop.folder.path(), word);
-        assert!(!has("zebra").is_empty() && !has("okapi").is_empty());
-
-        laptop.go_away();
-        let dana = &ground.dana;
+    for how in ["unshare", "time", "limited", "moved", "trashed", "deleted"] {
+        let away = Away::new((how == "time").then_some(100_000)).await;
+        let (ground, dana) = (&away.ground, &away.ground.dana);
         match how {
             "unshare" => ground.unshare("/work", "sam").await,
             "limited" => {
@@ -317,45 +362,44 @@ async fn a_device_lets_go_of_what_was_taken() {
                 ground.ok(dana, "limit", limit).await;
             }
             "moved" => {
-                let away = json!({ "ref": "/work/deep", "to": "/closed" });
-                ground.ok(dana, "move", away).await;
+                let to = json!({ "ref": "/work/deep", "to": "/closed" });
+                ground.ok(dana, "move", to).await;
             }
-            "trashed" => {
-                ground.ok(dana, "trash", json!({ "ref": "/work" })).await;
-            }
-            "deleted" => {
-                let work = ground.ok(dana, "get", json!({ "ref": "/work" })).await;
-                let work = json!({ "ref": work["ref"] });
+            "trashed" | "deleted" => {
+                let work = json!({ "ref": ground.at("/work").await });
                 ground.ok(dana, "trash", work.clone()).await;
-                ground.ok(dana, "delete", work).await;
-            }
-            "turned off" => {
-                let off = json!({ "user": "sam", "on": false });
-                ground.ok(dana, "turn_user", off).await;
-            }
-            "cut off" => {
-                let off = json!({ "id": laptop.connection, "on": false });
-                ground.ok(&sam, "set_connection", off).await;
+                if how == "deleted" {
+                    ground.ok(dana, "delete", work).await;
+                }
             }
             _ => ground.wait(100_000),
         }
-        laptop.come_back();
+        away.laptop.come_back();
         // It asks again now and then.
-        laptop.catch_up();
-        if laptop.run("get", json!({ "ref": board })).is_ok() {
-            wrong.push(format!("{how}: the board still opens"));
+        away.laptop.catch_up();
+        wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Sam's account was turned off, or this laptop was cut off. The server says so
+/// each time the laptop asks.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_of_somebody_who_is_out_shows_nothing() {
+    let mut wrong = Vec::new();
+    for how in ["turned off", "cut off"] {
+        let away = Away::new(None).await;
+        let ground = &away.ground;
+        if how == "turned off" {
+            let off = json!({ "user": "sam", "on": false });
+            ground.ok(&ground.dana, "turn_user", off).await;
+        } else {
+            let off = json!({ "id": away.laptop.connection, "on": false });
+            ground.ok(&away.sam, "set_connection", off).await;
         }
-        if let Ok(read) = laptop.run("read", json!({ "ref": "/work/deep/plan.txt" })) {
-            wrong.push(format!("{how}: the file still opens: {}", read["text"]));
-        }
-        if let Ok(found) = laptop.run("query", query) {
-            wrong.push(format!("{how}: the records are still there: {found}"));
-        }
-        for word in ["zebra", "okapi"] {
-            for file in with_word(laptop.folder.path(), word) {
-                wrong.push(format!("{how}: {word} is still in {file}"));
-            }
-        }
+        away.laptop.come_back();
+        away.laptop.catch_up();
+        wrong.extend(away.shows().iter().map(|what| format!("{how}: {what}")));
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

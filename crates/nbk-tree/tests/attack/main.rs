@@ -2,10 +2,12 @@
 //! the tree. Every test here is a promise from the docs, and most of them were
 //! broken once.
 
+mod devices;
 mod ending;
 mod ground;
 mod limits;
 mod model;
+mod notices;
 mod past;
 mod random;
 mod search;

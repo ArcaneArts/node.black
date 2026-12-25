@@ -216,6 +216,12 @@ impl Ground {
         made["entry"]["ref"].as_str().unwrap().to_owned()
     }
 
+    /// The ref of what is at a path.
+    pub async fn at(&self, path: &str) -> String {
+        let entry = self.ok(&self.dana, "get", json!({ "ref": path })).await;
+        entry["ref"].as_str().unwrap().to_owned()
+    }
+
     pub async fn share(&self, at: &str, user: &str, level: &str) {
         let share = json!({ "ref": at, "user": user, "level": level });
         self.ok(&self.dana, "share", share).await;

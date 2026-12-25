@@ -2340,6 +2340,7 @@ dependencies = [
  "nbk-example-note",
  "nbk-search",
  "nbk-store",
+ "nbk-sync",
  "serde",
  "serde_json",
  "sha2",
