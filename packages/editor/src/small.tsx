@@ -10,7 +10,7 @@ import { Said, type SaidHosts } from './said.tsx';
 import type { SmallEditor } from './small-editor.ts';
 import type { WritingProps } from './writing.ts';
 
-export { linksIn, mentionsIn } from './markdown/outline.ts';
+export { linksIn, mentionsIn, wordsIn } from './markdown/outline.ts';
 export type { Offered } from './markdown/hosts.ts';
 export { Said, type SaidHosts } from './said.tsx';
 export type { WritingHandle, WritingProps } from './writing.ts';

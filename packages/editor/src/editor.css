@@ -273,3 +273,15 @@
 .ed-guest:hover i { opacity: 1; }
 .ed-guest-range { background: color-mix(in srgb, var(--who) 22%, transparent); border-radius: 2px; }
 @keyframes ed-guest { 0%, 86% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Words that somebody commented on, and who it was, beside the paragraph. */
+.ed-talk-words, .ed-table [data-talk] { border-radius: 4px; background: var(--fill-2); cursor: pointer; }
+.ed-talk-words { padding: 2px 3px; margin: 0 -3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background 200ms var(--ease, ease-out), color 200ms var(--ease, ease-out); }
+.ed-talk-words[data-on], .ed-table [data-talk][data-on] { background: var(--strong); color: var(--on-strong); }
+.ed-talk-words[data-on] *, .ed-table [data-talk][data-on] * { color: inherit; }
+@media (hover: hover) { .ed-talk-words:not([data-on]):hover, .ed-table [data-talk]:not([data-on]):hover { background: var(--fill-3); } }
+.ed-talk-face { position: absolute; top: 0; left: calc(min(660px, 100%) + 22px + var(--nth) * 32px); width: 28px; height: 28px; padding: 0; border: 4px solid var(--fill-2); border-radius: 14px 14px 14px 4px; font: 600 10px/20px system-ui, sans-serif; text-align: center; color: var(--text); background: var(--panel); cursor: pointer; user-select: none; -webkit-user-select: none; transition: border-color 200ms var(--ease, ease-out); }
+.ed-talk-face[data-on] { border-color: var(--strong); }
+/* Without room beside the words, the marks are enough. */
+.ed-page:not([data-room]) .ed-talk-face, .ed-source .ed-talk-face { display: none; }
+.ed-talk-offer button { color: var(--text); font-weight: 500; }

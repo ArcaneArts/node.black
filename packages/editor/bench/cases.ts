@@ -6,6 +6,8 @@ export type Case = { id: string; name: string } & (
   | { is: 'code' | 'plain'; file: string; text: string; was?: string; comments?: Comment[]; problems?: Problem[] }
   | { is: 'small'; said: { who: string; text: string }[] }
   | { is: 'live' }
+  /** Comments on words, by the words they are about. */
+  | { is: 'talks'; kind: 'page' | 'code'; text: string; file: string; about: { id: string; who: string; quote: string }[] }
   | { is: 'compare'; file: string; before: string; after: string; columns: 1 | 2 }
 );
 
@@ -28,6 +30,12 @@ export const CASES: Case[] = [
   { id: 'code', name: 'Code, with marks beside it', is: 'code', file: 'harbor.ts', text: CODE, ...beside },
   { id: 'long', name: 'Code of 50,000 lines', is: 'code', file: 'long.ts', text: long(50_000) },
   { id: 'small', name: 'A chat, and a comment', is: 'small', said: CHAT },
+  { id: 'talks', name: 'Comments on words', is: 'talks', kind: 'page', file: 'brief.md', text: BRIEF, about: [
+    { id: 'date', who: 'Sam', quote: '**14 January**' },
+    { id: 'page', who: 'Dana', quote: 'This page says what has to be true by then' },
+    { id: 'cell', who: 'Lee', quote: TALKED_CELL },
+  ] },
+  { id: 'talks-code', name: 'Comments on words in code', is: 'talks', kind: 'code', file: 'harbor.ts', text: HARBOR, about: [{ id: 'half', who: 'Sam', quote: 'HALF_DAY = 12' }] },
   { id: 'live', name: 'With others (only from tools/live.ts)', is: 'live' },
   { id: 'plain', name: 'Plain text', is: 'plain', file: 'notes.txt', text: 'Ring the harbor office.\n\nAsk about:\n  the key\n  the engine\n' },
   { id: 'sides', name: 'Two versions beside each other', is: 'compare', file: 'harbor.ts', before: OLD_CODE, after: CODE, columns: 2 },

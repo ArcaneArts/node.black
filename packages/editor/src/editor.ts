@@ -21,6 +21,9 @@ import { enterTable, pickPicture } from './markdown/offer.ts';
 import { looksAt } from './markdown/settle.ts';
 import { cellIn } from './markdown/table.ts';
 import { page, type PageOptions } from './markdown/page.ts';
+import { wordsIn } from './markdown/outline.ts';
+import { selected } from './markdown/clip.ts';
+import { type Talk, type Talking, talking, withTalks } from './talks.ts';
 
 /** A Markdown page, code, or plain text. */
 export type Kind = ({ kind: 'page' } & PageOptions) | ({ kind: 'code' | 'plain' } & Omit<CodeOptions, 'bare'>);
@@ -36,6 +39,8 @@ export interface EditorOptions {
   /** After every change and every move of the cursor. */
   onUpdate?: () => void;
   onSave?: () => void;
+  /** Comments on words. Asked for each time, so it is always the latest. */
+  talking?: () => Talking;
   extra?: Extension;
 }
 
@@ -66,7 +71,7 @@ export class Editor {
   private readonly language = new Compartment();
   private readonly kind: Kind['kind'];
 
-  constructor({ parent, file, show, locked = false, onChange, onUpdate, onSave, extra = [] }: EditorOptions) {
+  constructor({ parent, file, show, locked = false, onChange, onUpdate, onSave, talking: now, extra = [] }: EditorOptions) {
     const { text, odd, ...kept } = typeof file === 'string' ? openText(file) : open(file);
     this.kept = kept;
     parent.classList.add('ed-editor');
@@ -81,6 +86,7 @@ export class Editor {
           keepEnds(odd),
           this.lock.of(this.locks(locked)),
           show.kind === 'page' ? page(show) : code({ ...show, bare: show.kind === 'plain' }, text, this.language),
+          now ? talking({ now, words: show.kind === 'page' ? (state) => wordsIn(selected(state), 'file') : (state) => state.sliceDoc(state.selection.main.from, state.selection.main.to) }) : [],
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.every((tr) => tr.annotation(Transaction.remote))) onChange?.();
             if (update.docChanged || update.selectionSet || update.focusChanged || update.transactions.some((tr) => tr.effects.length > 0)) {
@@ -185,6 +191,11 @@ export class Editor {
   /** The line each comment is at now. */
   get commentLines(): { id: string; line: number }[] {
     return commentLines(this.view.state);
+  }
+
+  /** Marks the words that comments are about. `chosen` is the one that is open. */
+  talks(all: readonly Talk[], chosen: string | null = null): void {
+    withTalks(this.view, all, chosen);
   }
 
   set problems(all: readonly Problem[]) {

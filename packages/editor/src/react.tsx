@@ -4,6 +4,7 @@ import { openText, open } from './bytes.ts';
 import { Editor, type EditorOptions, type Kind } from './editor.ts';
 import { alone, type Keep } from './live/alone.ts';
 import { Live, type LiveNow, type LiveOptions } from './live/live.ts';
+import type { Quote, Talk } from './talks.ts';
 
 export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' | 'onSave'> {
   show: Kind extends infer One ? (One extends { kind: 'page' } ? Omit<One, 'card'> : One) : never;
@@ -21,6 +22,14 @@ export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' |
    * was typed without a connection, for when the page is closed meanwhile. */
   live?: Pick<LiveOptions, 'connect'> & { keep?: Keep };
   onLive?: (now: LiveNow) => void;
+  /** Comments on words of this text. They are marked, and stay with the words. */
+  talks?: readonly Talk[];
+  /** The one that is open beside the text. */
+  chosenTalk?: string | null;
+  /** Somebody pressed marked words. */
+  onTalk?: ((id: string) => void) | undefined;
+  /** Offers a comment on what is selected. */
+  onQuote?: ((it: Quote) => void) | undefined;
 }
 
 interface Drawn {
@@ -31,14 +40,15 @@ interface Drawn {
 }
 
 let next = 0;
+const NONE: readonly Talk[] = [];
 
-export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive }: TextEditorProps) {
+export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive, talks = NONE, chosenTalk = null, onTalk, onQuote }: TextEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [cards, setCards] = useState<Drawn[]>([]);
   // The editor is made once for a file, so it asks for these when it needs them.
-  const latest = useRef({ show, onChange, onSave, onLive });
-  latest.current = { show, onChange, onSave, onLive };
+  const latest = useRef({ show, onChange, onSave, onLive, onTalk, onQuote });
+  latest.current = { show, onChange, onSave, onLive, onTalk, onQuote };
   /** What the server says about writing. */
   const [barred, setBarred] = useState(false);
 
@@ -79,6 +89,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
         },
         onChange: () => latest.current.onChange?.(editor),
         onSave: () => latest.current.onSave?.(),
+        talking: () => latest.current,
         ...(begun ? { extra: begun.extension } : {}),
       });
       made = editor;
@@ -108,6 +119,7 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
   useEffect(() => {
     if (editor) editor.locked = locked || barred;
   }, [editor, locked, barred]);
+  useEffect(() => editor?.talks(talks, chosenTalk), [editor, talks, chosenTalk]);
   useEffect(() => onReady?.(editor), [editor]);
   useImperativeHandle<Editor | null, Editor | null>(ref, () => editor, [editor]);
 
