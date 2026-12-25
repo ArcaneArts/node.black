@@ -242,8 +242,10 @@ struct Ear {
 
 impl Ear {
     /// Adds what a seat may know now to what it ever knew.
-    fn learn(&mut self, model: &Model, seat: &Seat) {
+    fn learn(&mut self, model: &Model, seat: &Seat, openings: &[opening::Opening]) {
         self.known.extend(model.words(seat));
+        let told = openings.iter().filter(|one| one.is_told_to(model, seat));
+        self.known.extend(told.flat_map(|one| words_in(&one.name)));
         for (id, node) in &model.nodes {
             if model.is_user(id) || *id == model.top || node.name == "users" {
                 self.refs.insert(id.clone());
@@ -579,7 +581,7 @@ impl World {
                 ear.gone = true;
                 continue;
             }
-            ear.learn(model, seat);
+            ear.learn(model, seat, &self.openings);
             let mine = only_for.as_ref().is_none_or(|user| *user == seat.user);
             let mut near = false;
             for id in model.nodes.keys() {
@@ -630,7 +632,7 @@ impl World {
             ear.due.clear();
             ear.news = false;
             if !ear.gone {
-                ear.learn(model, seat);
+                ear.learn(model, seat, &self.openings);
             }
         }
     }

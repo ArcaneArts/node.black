@@ -474,7 +474,7 @@ pub struct Link {
     /// When it ends by itself: 2027-01-08, friday, or a time
     #[arg(long)]
     until: Option<String>,
-    /// A name to recognize it by. Left out, the name of the file or folder
+    /// A name to recognize it by, for those who are Admin there. Left out, "A link"
     #[arg(long)]
     name: Option<String>,
     /// Ask for a password first. It is read from the input, and never an option

@@ -1117,7 +1117,15 @@ impl Inner {
     ) -> Result<Connected> {
         at.whole()?;
         self.as_themselves(me)?;
-        let name = ask.name.unwrap_or_else(|| at.entry.name.clone());
+        // Also not an avatar that is Admin here. Somebody could talk it into it
+        // with a text, and then the folder is open to everybody.
+        if me.ai {
+            let why = "an AI cannot make a link for anybody. Ask a person to do it";
+            return Err(Error::refused(why));
+        }
+        // Not what the node is called: whoever is Admin of one file in a folder
+        // reads this name, and may not know what the folder is called.
+        let name = ask.name.unwrap_or_else(|| "A link".into());
         let new = Admit {
             name: said_name(&name)?,
             kind: ConnectionKind::Link,

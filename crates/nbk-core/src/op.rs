@@ -555,7 +555,8 @@ operations! {
     MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {
         /// The node.
         r#ref: Target,
-        /// A name to recognize it by. Left out, the name of the node.
+        /// A name to recognize it by. Admins of anything in the node read it. Left
+        /// out, "A link".
         name: Option<String>,
         /// When it ends by itself, in milliseconds since 1970. Left out, never.
         until: Option<Time>,

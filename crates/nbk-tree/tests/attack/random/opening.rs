@@ -3,7 +3,7 @@
 //! looks at everything there is.
 
 use super::Say::{Cannot, Yes};
-use super::{World, has, how};
+use super::{Seat, World, has, how};
 use crate::model::{Id, Model, What, refs_in, words_in};
 use nbk_core::{Accounts, Error, Level};
 use nbk_driver::{Value, json};
@@ -14,6 +14,8 @@ use std::collections::BTreeSet;
 pub(super) struct Opening {
     pub id: String,
     key: String,
+    /// Nothing if whoever made it gave it no name.
+    pub name: String,
     to: Id,
     maker: Id,
     /// What had a list of its own on the way to it when it was made.
@@ -44,6 +46,14 @@ impl Opening {
             && lists(model, &self.to).is_subset(&self.within)
     }
 
+    /// Whether somebody may hear what it is called: every Admin of something it
+    /// leads to, or that is in there.
+    pub fn is_told_to(&self, model: &Model, seat: &Seat) -> bool {
+        let decides = |id: &Id| model.level(seat, id) == Some(Level::Admin);
+        let mut all = model.nodes.keys();
+        all.any(|id| model.is_in(id, &self.to) && decides(id))
+    }
+
     /// Whether a node is part of what it shows.
     pub fn shows(&self, model: &Model, id: &str) -> bool {
         let up = model.up(id);
@@ -65,12 +75,17 @@ impl World {
             return;
         };
         let mut say = has(&self.model, &who, &to, Level::Admin, true);
-        if say == Yes && who.really.is_some() {
+        if say == Yes && (who.really.is_some() || who.ai) {
             say = Cannot;
         }
         let end = self.model.now + 1 + self.dice.below(6000) as i64;
         let until = self.dice.one_in(3).then_some(end);
-        let input = json!({ "ref": at, "name": self.word(), "until": until });
+        // Without a name nobody may learn from it what the folder is called.
+        let name = match self.dice.one_in(3) {
+            true => None,
+            false => Some(self.word()),
+        };
+        let input = json!({ "ref": at, "name": name, "until": until });
         let mut made = None;
         let then = |_: &mut Model, answer: &Value| made = Some(answer.clone());
         self.act(seat, "make_link", input, say, &to, None, then)
@@ -80,6 +95,7 @@ impl World {
             self.openings.push(Opening {
                 id: text(&made["connection"]["id"]),
                 key: text(&made["key"]),
+                name: name.unwrap_or_default(),
                 within: lists(&self.model, &to),
                 to,
                 maker: who.user,

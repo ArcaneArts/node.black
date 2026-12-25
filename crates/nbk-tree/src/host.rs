@@ -586,8 +586,14 @@ impl Inner {
         }
     }
 
-    /// The eyes of a caller on a node that is there.
+    /// The eyes of a caller on a node that is there. Nobody looks through them who
+    /// only has a link: a driver would take them for whoever made it, and show
+    /// what is only for that person.
     pub fn eyes(&self, me: &Me, at: &Found) -> Result<Arc<Eyes>> {
+        if me.is_link() {
+            let needs = Level::Read;
+            return Err(nbk_core::Error::NoAccess { needs });
+        }
         let known = self.drivers.get(&at.entry.kind)?;
         Ok(self.host(&at.entry.id, known, Some(me), false))
     }

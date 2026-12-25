@@ -239,6 +239,11 @@ impl Inner {
                 _ => level,
             };
             has(from, Level::Read)?;
+            // A record is for people. Somebody with a link does not even hear
+            // whether there is one with this ID.
+            if me.is_link() && at.part.is_some() {
+                has(None, Level::Read)?;
+            }
             self.not_in_the_trash(me, op, at)?;
         }
         match op.about().needs {

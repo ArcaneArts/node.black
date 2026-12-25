@@ -130,6 +130,50 @@ async fn a_link_can_do_nothing_else() {
     assert_eq!(got.map(drop), Err(Error::SignedOut));
 }
 
+/// A driver would take a stranger for whoever made the link. So it is not asked:
+/// not about a record, not about what it lists, and not about all of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_asks_no_driver() {
+    let stage = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let call = |action: &str, input: Value| json!({ "ref": list, "action": action, "input": input });
+    let add = call("add", json!({ "title": "lawyer" }));
+    let made = stage.ok(&stage.dana, "call", add).await;
+    let mark = call("read_to", json!({ "at": 3 }));
+    stage.ok(&stage.dana, "call", mark).await;
+    let thing = format!("{list}#thing/{}", made["reply"].as_str().unwrap());
+    let parts = [
+        thing.clone(),
+        format!("{list}#thing/nothing"),
+        format!("{list}#mark/here"),
+        format!("{list}#mark/{}/here", stage.dana.user),
+        format!("{list}/log"),
+        "/work/list/log".into(),
+        "/list/log/old.txt".into(),
+    ];
+    for to in ["/work", &list] {
+        let (anybody, _) = open(&stage, &stage.dana, json!({ "ref": to })).await;
+        for at in &parts {
+            for op in ["get", "list", "read"] {
+                let got = stage.run(&anybody, op, json!({ "ref": at })).await;
+                let closed = [Err(NO), Err(Error::not_found(at.as_str()))];
+                // Only a path may say that nothing is there. An ID may not.
+                assert!(
+                    closed[..if at.contains('#') { 1 } else { 2 }].contains(&got),
+                    "{op} {at}: {got:?}"
+                );
+            }
+        }
+        for op in ["list", "read"] {
+            let got = stage.run(&anybody, op, json!({ "ref": list })).await;
+            assert!(got.is_err(), "{op}: {got:?}");
+        }
+        // That it is there may be seen, like any other thing in the folder.
+        stage.ok(&anybody, "get", json!({ "ref": list })).await;
+    }
+    stage.ok(&stage.dana, "read", json!({ "ref": thing })).await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn only_an_admin_opens_something_to_everybody() {
     let stage = office().await;
@@ -142,6 +186,11 @@ async fn only_an_admin_opens_something_to_everybody() {
     assert_eq!(stage.run(&sam, "make_link", link.clone()).await, no);
     let ai = stage.connected(&stage.dana, None, "admin", None).await;
     assert_eq!(stage.run(&ai, "make_link", link.clone()).await, no);
+    // An avatar neither, also where it is Admin.
+    let bot = stage.avatar("Bot").await;
+    stage.share("/work", "bot", "admin").await;
+    let got = stage.run(&bot, "make_link", link.clone()).await;
+    assert!(matches!(got, Err(Error::Refused { .. })), "{got:?}");
     // Nor is there another way to one, or to a larger one.
     let new = json!({ "name": "x", "kind": "link", "level": "read" });
     let got = stage.run(&stage.dana, "connect", new).await;
@@ -208,6 +257,16 @@ async fn a_link_ends() {
         .unwrap()
         .1;
     assert_eq!(stage.tree.open_link(&own).await.map(drop), out);
+
+    // Ada decides about one folder in it, and is not told what is above that.
+    let ada = stage.person("Ada").await;
+    stage.share("/work/deep", "ada", "admin").await;
+    let (_, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;
+    let all = links(&ada, "/work/deep").await;
+    assert_eq!(
+        (&all[0]["name"], &all[0]["to"]["name"]),
+        (&json!("A link"), &json!("a folder above it"))
+    );
 
     // It lets nobody in any more once Sam could not make one.
     let (last, _) = open(&stage, &sam, json!({ "ref": "/work" })).await;
