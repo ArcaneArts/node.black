@@ -24,7 +24,7 @@ export interface PlaceGroup {
 
 /** The window around every screen: places on the left, or tabs at the bottom
  * where it is narrow. One per app. */
-export function Shell({ groups, tabs, at, titlebar = 'browser', children }: {
+export function Shell({ groups, tabs, at, titlebar = 'browser', during, children }: {
   groups: readonly PlaceGroup[];
   /** The three to five that matter most, for a phone. */
   tabs: readonly Place[];
@@ -32,27 +32,33 @@ export function Shell({ groups, tabs, at, titlebar = 'browser', children }: {
   at: string;
   /** Leaves room for the three buttons a Mac draws on top of the page. */
   titlebar?: 'browser' | 'mac';
+  /** What goes on while somebody looks around, such as a call. Under the places,
+   * or above the tabs. It stays the same one on every page. */
+  during?: ReactNode;
   children: ReactNode;
 }) {
   const link = useLink();
   return (
     <div className="nb-shell" data-titlebar={titlebar}>
-      <nav className="nb-side" aria-label="Places">
-        {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
-        {groups.filter((one) => one.places.length > 0).map((group, i) => (
-          <div key={group.name ?? i} className="nb-side-group">
-            {group.name && <h2>{group.name}</h2>}
-            {group.places.map((one) => (
-              <a key={one.id} className="nb-place" {...link(one.to)} aria-current={at === one.id ? 'page' : undefined} data-news={(one.loud && one.count !== 0) || undefined}>
-                <LeadMark lead={one} size={one.face ? 14 : 17} />
-                <span>{one.name}</span>
-                {one.count !== undefined && <Count of={one.count} loud={one.loud ?? false} />}
-                {one.sync && <SyncMark sync={one.sync} />}
-              </a>
-            ))}
-          </div>
-        ))}
-      </nav>
+      <div className="nb-left">
+        <nav className="nb-side" aria-label="Places">
+          {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
+          {groups.filter((one) => one.places.length > 0).map((group, i) => (
+            <div key={group.name ?? i} className="nb-side-group">
+              {group.name && <h2>{group.name}</h2>}
+              {group.places.map((one) => (
+                <a key={one.id} className="nb-place" {...link(one.to)} aria-current={at === one.id ? 'page' : undefined} data-news={(one.loud && one.count !== 0) || undefined}>
+                  <LeadMark lead={one} size={one.face ? 14 : 17} />
+                  <span>{one.name}</span>
+                  {one.count !== undefined && <Count of={one.count} loud={one.loud ?? false} />}
+                  {one.sync && <SyncMark sync={one.sync} />}
+                </a>
+              ))}
+            </div>
+          ))}
+        </nav>
+        <div className="nb-during">{during}</div>
+      </div>
       <main className="nb-main">{children}</main>
       <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
         {tabs.map((one) => (

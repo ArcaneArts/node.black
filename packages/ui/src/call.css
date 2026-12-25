@@ -1,0 +1,67 @@
+/* While somebody is in a call. Only who speaks has a color, and leaving. */
+.nb-call { display: grid; gap: 8px; padding: 10px; border-radius: 14px; background: var(--fill-1); animation: nb-fade-up 320ms var(--ease); }
+.nb-call-where { display: grid; gap: 8px; min-width: 0; border-radius: 9px; }
+.nb-call-faces { display: flex; align-items: center; gap: 7px; min-height: 28px; padding: 2px; }
+.nb-call-faces small { color: var(--muted); }
+.nb-call-name { display: grid; min-width: 0; }
+.nb-call-name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.nb-call-name small { min-width: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.nb-caller { position: relative; display: inline-flex; border-radius: 50%; }
+.nb-caller .nb-face, .nb-call-tile { transition: box-shadow 160ms var(--ease); }
+.nb-caller[data-speaking] .nb-face { box-shadow: 0 0 0 2px var(--ground), 0 0 0 4px var(--someone); }
+.nb-caller[data-away] .nb-face { opacity: 0.5; }
+.nb-caller-silent { position: absolute; right: -4px; bottom: -3px; width: 15px; height: 15px; padding: 2px; border-radius: 50%; background: var(--ground); color: var(--muted); }
+
+.nb-call-does { display: flex; align-items: center; gap: 2px; }
+.nb-call-leave { display: inline-flex; margin-left: auto; }
+.nb-call-leave .nb-act[data-kind='icon'] { color: var(--trouble); }
+@media (hover: hover) { .nb-call-leave .nb-act[data-kind='icon']:enabled:hover { background: color-mix(in srgb, var(--trouble) 14%, transparent); color: var(--trouble); } }
+
+.nb-call-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; padding-top: 6px; }
+.nb-call-controls .nb-call-does { gap: 10px; }
+.nb-call-controls .nb-act[data-kind='icon'] { width: 46px; height: 46px; border-radius: 50%; background: var(--fill-2); color: var(--text); }
+.nb-call-controls .nb-act[data-kind='icon'] svg { width: 20px; height: 20px; }
+.nb-call-controls .nb-call-leave { margin-left: 8px; }
+.nb-call-controls .nb-call-leave .nb-act[data-kind='icon'] { background: light-dark(#c62d2d, #b93434); color: #ffffff; }
+@media (hover: hover) { .nb-call-controls .nb-call-leave .nb-act[data-kind='icon']:enabled:hover { background: light-dark(#b02222, #cc4040); color: #ffffff; } }
+
+/* The tiles fill what there is, and never scroll. */
+.nb-call-stage { flex: 1; min-height: 0; display: grid; gap: 12px; padding: 4px var(--edge) 12px; }
+.nb-call-tiles { min-width: 0; min-height: 0; display: grid; gap: 12px; grid-auto-rows: minmax(0, 1fr); grid-template-columns: repeat(var(--columns, 1), minmax(0, 1fr)); }
+.nb-call-tiles:is([data-n='2'], [data-n='3'], [data-n='4']) { --columns: 2; }
+.nb-call-tiles:is([data-n='5'], [data-n='6'], [data-n='7'], [data-n='8'], [data-n='9']) { --columns: 3; }
+.nb-call-tile { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; border-radius: 16px; background: var(--fill-2); animation: nb-appear 260ms var(--ease); }
+.nb-call-tile[data-speaking]::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 3px var(--someone); pointer-events: none; }
+.nb-call-tile:focus-visible { border-radius: 16px; outline-offset: -4px; }
+.nb-call-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nb-call-tile video[data-mirrored] { scale: -1 1; }
+.nb-call-tile[data-screen] video { object-fit: contain; }
+.nb-call-called { position: absolute; left: 10px; bottom: 10px; z-index: 1; display: flex; align-items: center; gap: 6px; max-width: calc(100% - 20px); padding: 4px 10px; border-radius: 9px; box-shadow: none; font-size: 13px; }
+.nb-call-called > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-call-stage[data-large] { grid-template-columns: minmax(0, 1fr) minmax(140px, 200px); }
+.nb-call-stage[data-large] .nb-call-tiles { --columns: 1; grid-auto-rows: minmax(0, 150px); align-content: start; overflow-y: auto; }
+
+.nb-ringing { position: fixed; z-index: 65; top: calc(16px + env(safe-area-inset-top)); right: 20px; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 12px 12px 12px 16px; border-radius: 18px; animation: nb-pop 260ms var(--ease); }
+.nb-ringing-who { display: grid; min-width: 90px; margin-right: 8px; }
+.nb-ringing-who b { font-weight: 600; }
+.nb-ringing-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.nb-ringing-face { display: inline-flex; border-radius: 50%; animation: nb-ringing 1.5s var(--ease) infinite; }
+@keyframes nb-ringing { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--someone) 60%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
+@media (prefers-reduced-motion: reduce) { .nb-ringing-face { animation: none; box-shadow: 0 0 0 3px var(--someone); } }
+
+@media (max-width: 699px) {
+  .nb-call { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 12px; background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 8px 24px -8px var(--shade); }
+  .nb-call-where { flex: 1; display: flex; align-items: center; gap: 10px; }
+  .nb-call-faces .nb-caller:nth-child(n + 4) { display: none; }
+  .nb-call > .nb-call-does > .nb-act:not(:first-child) { display: none; }
+  .nb-call-stage { padding: 4px 14px 10px; }
+  .nb-call-tiles:is([data-n='2'], [data-n='3']) { --columns: 1; }
+  .nb-call-tiles:is([data-n='5'], [data-n='6'], [data-n='7'], [data-n='8'], [data-n='9']) { --columns: 2; }
+  .nb-call-stage[data-large] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 104px; }
+  .nb-call-stage[data-large] .nb-call-tiles { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 124px; grid-auto-rows: 104px; overflow: auto hidden; }
+  .nb-call-stage[data-large] .nb-call-tiles .nb-face { scale: 0.6; }
+  .nb-ringing { inset-inline: 12px; flex-wrap: wrap; }
+  .nb-ringing-who { flex: 1; }
+  .nb-ringing > .nb-act { flex: 1 1 40%; height: 44px; }
+}

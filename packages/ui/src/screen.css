@@ -74,7 +74,7 @@
 
 @media (max-width: 699px) {
   .nb-screen { --edge: 18px; }
-  .nb-scroll { padding: 0 18px 96px; }
+  .nb-scroll { padding: 0 18px calc(96px + var(--during, 0px)); }
   .nb-screen:has(.nb-foot) .nb-scroll { padding-bottom: 24px; }
   .nb-bar { height: calc(60px + env(safe-area-inset-top)); margin: 0 -18px; padding: env(safe-area-inset-top) 12px 0 18px; gap: 4px; }
   .nb-bar-does { gap: 2px; }
@@ -85,7 +85,7 @@
   /* Out of sight, and still read out. */
   .nb-bar-does > .nb-act[data-main]:has(svg) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .nb-bar-does > .nb-act[data-main][data-kind='button']:not(:has(svg)) { width: auto; padding: 0 14px; border-radius: 18px; }
-  .nb-foot { padding: 0 14px calc(68px + env(safe-area-inset-bottom)); }
+  .nb-foot { padding: 0 14px calc(68px + var(--during, 0px) + env(safe-area-inset-bottom)); }
   .nb-screen:has(textarea:focus) .nb-foot { padding-bottom: 10px; }
   .nb-split { grid-template-columns: minmax(0, 1fr); }
   .nb-split-list { padding: 0 18px 96px; }

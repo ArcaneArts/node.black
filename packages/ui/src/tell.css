@@ -37,7 +37,7 @@
 .nb-loading[data-as='side'] i:last-child { width: 60%; }
 
 @media (max-width: 699px) {
-  .nb-notices { inset: auto 16px calc(78px + env(safe-area-inset-bottom)); justify-items: stretch; }
+  .nb-notices { inset: auto 16px calc(78px + var(--during, 0px) + env(safe-area-inset-bottom)); justify-items: stretch; }
   .nb-notice { max-width: none; }
   .nb-notice > span { flex: 1; }
   .nb-nothing { padding: 0 22px 60px; }
