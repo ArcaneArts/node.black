@@ -6,7 +6,6 @@ use nbk_driver::*;
 /// Adds the `user` kind.
 pub struct Users;
 
-#[async_trait]
 impl Driver for Users {
     fn manifest(&self) -> Manifest {
         Manifest {
@@ -18,12 +17,5 @@ impl Driver for Users {
                 ..Kind::file("user", "Person")
             }],
         }
-    }
-
-    async fn scrape(&self, cx: &Cx, _item: &Item) -> Result<Vec<Piece>> {
-        Ok(vec![Piece {
-            title: cx.node.name.clone(),
-            ..Piece::default()
-        }])
     }
 }

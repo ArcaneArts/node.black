@@ -655,6 +655,17 @@ Every change records who, through what, which node and the revisions before and 
 
 The right column is the first real target: one operator hosting for people they know.
 
+```text
+nbk serve                                              only for this computer
+nbk serve --listen 0.0.0.0:4747                        for everybody on the network
+nbk serve --address https://files.example.org          behind a proxy that does the encryption
+```
+
+- Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
+- The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
+- Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
+
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 
 ## Code layout
@@ -668,7 +679,7 @@ crates/
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-sync        What a device holds, and the three ways to sync
   nbk-server      Doors. HTTP and signing in exist.
-  nbk-cli         The nbk program, including the server
+  nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.
   nbk-formats     Reads and writes file formats, in a process of its own
 packages/
