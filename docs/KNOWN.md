@@ -66,10 +66,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Apps
 
-- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
-- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
+- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
+- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
+- A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
+- When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
+- What another app shares before anybody has signed in waits only until the app is closed.
+- A shared thing is always saved in a folder. It cannot go straight into a message, a mail or a table yet.
+- Leaving the folder picker throws away what was shared.
+- On an iPhone, work in the background was seen on leaving the app. The regular look for news was not, because a simulator never starts it.
 
 ## Desktop
 
