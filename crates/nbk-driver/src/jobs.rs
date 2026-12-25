@@ -8,8 +8,10 @@ use std::collections::BTreeMap;
 /// not at all, and begins after that. Start from [`JobAsk::new`].
 ///
 /// It runs for whoever called the driver: on computers where they have Write, and
-/// that want to work for them. So somebody has to be the caller. A runner that works
-/// by itself cannot start one. It asks for a run as somebody first, with
+/// that want to work for them. A runner has no caller. It can start one if somebody
+/// stands behind the node, see [`Outcome::stand`](crate::Outcome::stand). Then the
+/// job runs for them, in the places they gave the node, and ends when they do not
+/// stand behind it any more. Otherwise it asks for a run as somebody first, with
 /// [`Wake::mine`](crate::Wake::mine).
 ///
 /// The job belongs to this node. Whoever can open the node sees it, with all it
@@ -65,6 +67,19 @@ pub struct JobAsk {
     /// [`JobOver`], and nobody else can give it one. It is one that runs when
     /// [`Asked`](crate::When::Asked). It may hear the same twice.
     pub over: Option<String>,
+    /// Whom it runs for if there was no caller. The core fills this in, whatever a
+    /// driver says.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runs_for: Option<JobFor>,
+}
+
+/// Whom a job runs for that a node started by itself.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+pub struct JobFor {
+    /// The user.
+    pub user: String,
+    /// What limits them to the places they gave the node.
+    pub through: Option<String>,
 }
 
 /// A file for a job.

@@ -462,6 +462,22 @@ impl Have {
     }
 }
 
+/// A kind that starts jobs with nobody asking, as an automation would.
+fn timer() -> Kind {
+    let places = FieldDef::new("places", "Places", Holds::Many(Box::new(Holds::Node)));
+    Kind {
+        records: vec![RecordDef::new("rule", vec![])],
+        acts_by: vec!["rule".into()],
+        actions: vec![
+            ActionDef::new("on", "On").input(vec![places]).stands(),
+            ActionDef::new("off", "Off").stands(),
+            ActionDef::new("now", "Now"),
+        ],
+        runners: vec![RunnerDef::new("tick", When::Asked)],
+        ..Kind::records("timer", "Timer")
+    }
+}
+
 /// A kind that starts jobs by itself, as a repository would.
 struct Robots;
 
@@ -473,30 +489,53 @@ impl Driver for Robots {
             id: "robots".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![Kind {
-                records: vec![RecordDef::new(
-                    "went",
-                    vec![
-                        text("state"),
-                        text("why"),
-                        FieldDef::new("code", "code", Holds::Number),
+            kinds: vec![
+                timer(),
+                Kind {
+                    records: vec![RecordDef::new(
+                        "went",
+                        vec![
+                            text("state"),
+                            text("why"),
+                            FieldDef::new("code", "code", Holds::Number),
+                        ],
+                    )],
+                    actions: vec![
+                        ActionDef::new("go", "Go").input(vec![
+                            text("run").required(),
+                            FieldDef::new("token", "Token", Holds::Secret),
+                            FieldDef::new("fail", "Fail", Holds::Bool),
+                        ]),
+                        ActionDef::new("look", "Look").needs(Level::Read),
                     ],
-                )],
-                actions: vec![
-                    ActionDef::new("go", "Go").input(vec![
-                        text("run").required(),
-                        FieldDef::new("token", "Token", Holds::Secret),
-                        FieldDef::new("fail", "Fail", Holds::Bool),
-                    ]),
-                    ActionDef::new("look", "Look").needs(Level::Read),
-                ],
-                runners: vec![RunnerDef::new("over", When::Asked)],
-                ..Kind::records("robot", "Robot")
-            }],
+                    runners: vec![RunnerDef::new("over", When::Asked)],
+                    ..Kind::records("robot", "Robot")
+                },
+            ],
         }
     }
 
     async fn act(&self, cx: &Cx, call: &Call) -> nbk_driver::Result<Outcome> {
+        match call.action.as_str() {
+            "on" => {
+                let places = call.input["places"].as_array().into_iter().flatten();
+                let places: Vec<String> = places
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect();
+                let behind = Stand::Behind {
+                    places,
+                    changes: vec![],
+                    avatar: None,
+                };
+                return Ok(Outcome::default()
+                    .put(Record::new("rule", "it"))
+                    .stand(behind));
+            }
+            "off" => return Ok(Outcome::default().stand(Stand::Down)),
+            "now" => return Ok(Outcome::default().wake("tick", cx.now)),
+            _ => {}
+        }
         let run = call.input.get("run").and_then(Value::as_str).unwrap_or("x");
         let file = cx.put_blob("inputs", b"from the robot".to_vec()).await?;
         let mut job = JobAsk::new(cx.new_id(), "Robot at work")
@@ -519,7 +558,11 @@ impl Driver for Robots {
         }
     }
 
-    async fn run(&self, _: &Cx, _: &str, memo: Value) -> nbk_driver::Result<Outcome> {
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> nbk_driver::Result<Outcome> {
+        if runner == "tick" {
+            let job = JobAsk::new(cx.new_id(), "By itself").in_image("alpine:3", "tick");
+            return Ok(Outcome::default().job(job));
+        }
         let Ok(over) = serde_json::from_value::<JobOver>(memo) else {
             return Ok(Outcome::default());
         };

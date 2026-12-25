@@ -54,6 +54,14 @@ struct Memory {
     folder: Mutex<Option<tempfile::TempDir>>,
     answers: Mutex<Vec<Answer>>,
     asked: Mutex<Vec<String>>,
+    /// Who stands behind the node, and everything it went by then.
+    behind: Mutex<Option<(Behind, Vec<Record>)>>,
+    /// What happened somewhere else.
+    news: Mutex<Vec<Happening>>,
+    /// What the node did somewhere else, and what comes of the next ones.
+    errands: Mutex<Vec<Errand>>,
+    ran: Mutex<Vec<Ran>>,
+    acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
     ids: AtomicU64,
 }
@@ -75,6 +83,22 @@ struct Eyes {
     user: String,
     /// Only for a runner: where to send what it wants to save on the way.
     saves: Option<UnboundedSender<Halfway>>,
+}
+
+impl Memory {
+    fn behind_now(&self) -> Option<Behind> {
+        let (mut behind, was) = hold(&self.behind).clone()?;
+        behind.stopped = (was != self.goes_by()).then_some(Stopped::Changed);
+        Some(behind)
+    }
+
+    /// Everything the node goes by, if it acts for somebody.
+    fn goes_by(&self) -> Vec<Record> {
+        let by = hold(&self.acts_by);
+        let state = hold(&self.state);
+        let all = state.records.values().filter(|r| by.contains(&r.kind));
+        all.cloned().collect()
+    }
 }
 
 /// What a run has seen: everything up to where it began, and what it saved
@@ -109,6 +133,7 @@ impl Rig {
         let host = Arc::new(Memory::default());
         let mine = kind.records.iter().filter(|r| r.personal);
         hold(&host.personal).extend(mine.map(|r| r.id.clone()));
+        hold(&host.acts_by).extend(kind.acts_by.iter().cloned());
         let rig = Self {
             driver,
             kind,
@@ -214,7 +239,12 @@ impl Rig {
             (None, _) => {}
         }
         self.check_input(&def.input, &mut call.input)?;
-        self.driver.act(cx, &call).await
+        let outcome = self.driver.act(cx, &call).await?;
+        if outcome.stand.is_some() && !def.stands {
+            let why = format!("action {action} does not say that it lets the node act for you");
+            return Err(Error::broken(why));
+        }
+        Ok(outcome)
     }
 
     /// The driver never gets a secret, only something to use in its place.
@@ -527,7 +557,8 @@ impl Rig {
             }
         }
         for job in &outcome.jobs {
-            if cx.caller.user.is_none() || cx.caller.level < Level::Write {
+            let somebody = cx.caller.user.is_some() || self.host.behind_now().is_some();
+            if !somebody || cx.caller.level < Level::Write {
                 return Err(Error::broken("a job of somebody who may not start one"));
             }
             let asked =
@@ -544,6 +575,23 @@ impl Rig {
         }
         let old = self.replace(next);
         hold(&self.host.before).push(old);
+        if let Some(stand) = outcome.stand {
+            let user = cx.caller.user.clone().unwrap_or_default();
+            *hold(&self.host.behind) = match stand {
+                Stand::Down => None,
+                Stand::Behind { places, avatar, .. } => {
+                    let behind = Behind {
+                        user: avatar.unwrap_or_else(|| user.clone()),
+                        by: user,
+                        at: cx.now,
+                        places,
+                        closed: vec![],
+                        stopped: None,
+                    };
+                    Some((behind, self.host.goes_by()))
+                }
+            };
+        }
         hold(&self.host.activity).extend(lines);
         for wake in outcome.wakes {
             let mut wakes = hold(&self.host.wakes);
@@ -876,6 +924,29 @@ impl Rig {
     /// [`tell`](Rig::tell) and a [`JobOver`].
     pub fn jobs(&self) -> Vec<JobAsk> {
         hold(&self.host.jobs).clone()
+    }
+
+    /// Something happened at a place the node was given. Its number is the next one.
+    pub fn happens(&self, mut it: Happening) {
+        let mut news = hold(&self.host.news);
+        it.number = news.len() as i64 + 1;
+        news.push(it);
+    }
+
+    /// What comes of the next thing the node does somewhere else. Without this, all
+    /// of them work and say nothing. Only `get` finds whatever it is asked for.
+    pub fn will_run(&self, ran: Ran) {
+        hold(&self.host.ran).push(ran);
+    }
+
+    /// Who stands behind the node, if anybody does.
+    pub fn behind(&self) -> Option<Behind> {
+        self.host.behind_now()
+    }
+
+    /// Everything the node did somewhere else, each once.
+    pub fn errands(&self) -> Vec<Errand> {
+        hold(&self.host.errands).clone()
     }
 
     /// The activity list, as people would read it.
@@ -1247,6 +1318,48 @@ impl Host for Eyes {
             return Err(Error::Unavailable { what: ask.path });
         }
         Ok(answers.remove(0))
+    }
+
+    async fn behind(&self, _node: &str) -> Result<Option<Behind>> {
+        Ok(self.of.behind_now())
+    }
+
+    async fn happened(&self, _node: &str, after: Option<i64>, limit: usize) -> Result<News> {
+        let all = hold(&self.of.news).clone();
+        let after = after.unwrap_or(0);
+        let mut items: Vec<_> = all.into_iter().filter(|it| it.number > after).collect();
+        let more = items.len() > limit;
+        items.truncate(limit);
+        Ok(News {
+            last: items.last().map_or(after, |last| last.number),
+            items,
+            more,
+            left_out: 0,
+        })
+    }
+
+    async fn ask(&self, _node: &str, errand: Errand) -> Result<Ran> {
+        let mut errands = hold(&self.of.errands);
+        if !errand.id.is_empty() && errands.iter().any(|it| it.id == errand.id) {
+            // It was done, and its answer got lost.
+            return Ok(Ran::default());
+        }
+        let mut ran = hold(&self.of.ran);
+        let answer = match ran.is_empty() {
+            false => ran.remove(0),
+            // Whatever it asks for is there, and whoever asks may change it.
+            true if errand.op == "get" => Ran {
+                answer: json!({
+                    "ref": errand.input.get("ref"),
+                    "name": "somewhere",
+                    "level": "write",
+                }),
+                ..Ran::default()
+            },
+            true => Ran::default(),
+        };
+        errands.push(errand);
+        Ok(answer)
     }
 
     fn new_id(&self) -> String {

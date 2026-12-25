@@ -270,16 +270,17 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A125 | An automation only stops when somebody changes what it does. Another name or another place in the list does not stop it. |
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
-| A128 | Which program stands for a computer is a key, made on that computer, and never a name. A code lets one in, for 15 minutes and once. A computer that joins later at the same node takes the place of the first. |
-| A129 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
-| A130 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
-| A131 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
-| A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
-| A133 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
-| A134 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
-| A135 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
-| A136 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
-| A137 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
+| A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
+| A129 | Which program stands for a computer is a key, made on that computer, and never a name. A code lets one in, for 15 minutes and once. A computer that joins later at the same node takes the place of the first. |
+| A130 | A computer that just joined gives everything to whoever made the code, and only jobs in containers to everybody else with Write. Its owner changes that in a file on it. |
+| A131 | The line between a computer and its server is encrypted by itself, also inside TLS, because many servers are at home without a certificate. |
+| A132 | Who used a computer for what is shown to whoever has Write there. Read sees that it exists, whether it is there, its system, its tags and what it allows. |
+| A133 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
+| A134 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
+| A135 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
+| A136 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
+| A137 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
+| A138 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
 
 ## Open questions
 

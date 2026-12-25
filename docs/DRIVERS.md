@@ -113,6 +113,20 @@ Most drivers use none of these.
 
 **Reading another node.** A driver can read another node of its own kind, such as the table a column leads to, if the caller can open it. Never for a runner, and never to change it.
 
+**Looking around.** An action that says `looks_around` may do anything that only looks, on any node, with `cx.look("query", …)`. It is done as whoever uses the action, with what they can open. Such an action may only reply: it saves nothing, tells nobody, and reaches no folder and no other server. Otherwise what one person can open would end up where others can read it. What it saw is not kept as the answer to the request either, so it cannot be one of several actions in one step. Trying a small app is one: it shows what the app would show to whoever asks.
+
+**Doing something in another node.** An automation does. A kind that does says with `acts_by` which of its records say what it does, and then three things are possible:
+
+- An action can return `stand`. Then whoever used it **stands behind** the node, for the places it names. Such an action says so in the manifest, so that people are told first. It also writes something down, such as since when, so that history has a change to take back. Taking that change back ends it.
+- A runner with `When::Elsewhere` runs soon after something happened at one of those places. `happened` says what, in order and with a number to go on from. Keep that number in the memo, saved with what comes of it. Then nothing is missed and nothing is taken twice.
+- `ask` does one operation from the list everybody uses. Each has an ID, and with the same ID it is done once, also after a crash. In an action that says `looks_around` it can only look, as the caller, the same as `look`. In any other it is refused.
+
+Whoever turns it on sends the revision of what they have seen, as `base`, and nothing else in the same step. The core checks that they can open every place, and that they have Write where it `changes` something. `named` turns a path that somebody typed somewhere in the input into a ref.
+
+The core keeps who stands behind a node, and [decides everything about access](DESIGN.md#nodes-that-act-for-somebody). A driver can write none of it.
+
+What a node was refused can have something in its words that not everybody here may know. So it is for whoever stands behind the node, and not for a record that everybody can read.
+
 **A folder of its own.** A repository is a real folder on the server that Git works on. That folder and the records cannot be saved in one step, so the driver has `settle`: look at the folder, and return what the records have not heard. It runs after a push, after an action that went wrong, at every start and after a restore, and doing it twice changes nothing. Whoever pushed gets the end of the answer when the records are in line, or after ten seconds. Actions, runners and `settle` take turns on such a node. Two things never wait for a turn: requests in its own protocol, because one can take as long as a slow connection, and actions that need only Read and change nothing. Actions and pushes that changed the folder are taken back by the driver, in `undo`.
 
 **Other servers.** The core opens every connection. When someone types a password, the core keeps it and gives the driver a stand-in, a text that means nothing. Sent through the connection, it turns into the real one on the way out, also inside Base64, and only once the connection is protected. A driver can use a password and never see it. An address that a stranger wrote, such as a picture in a mail, is fetched in another way that never reaches this network. How this is kept is in [DESIGN.md](DESIGN.md#other-servers).

@@ -326,7 +326,7 @@ impl Inner {
             let who = &job.wanted.who;
             let gone = "whoever started it has no access any more";
             let mut why = None;
-            if self.tree().level_of_asker(who, &job.node).await? < Some(Level::Write) {
+            if !self.tree().may_go_on(who, &job.node).await? {
                 why = Some(gone);
             }
             let live = hold(&self.live).get(&job.id).cloned();

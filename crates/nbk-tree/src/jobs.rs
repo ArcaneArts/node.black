@@ -5,7 +5,7 @@ use crate::dials::Asker;
 use crate::live::Bell;
 use crate::runs::Told;
 use crate::{Inner, Tree, stored};
-use nbk_core::{Bytes, Crumb, Error, Hidden, NodeId, Result};
+use nbk_core::{Bytes, Crumb, Error, Hidden, Level, NodeId, Result};
 use nbk_driver::{JobAsk, JobOver, Query};
 use nbk_store::{By, JOBS, Keep};
 use serde::Deserialize;
@@ -85,7 +85,16 @@ impl Tree {
             let read = |kept: nbk_store::Kept| {
                 let it: Written = serde_json::from_value(kept.value)
                     .map_err(|e| Error::broken(format!("a job that cannot be read: {e}")))?;
-                let who = tree.asker(&it.by)?;
+                let by = match &it.job.runs_for {
+                    // It was a runner, and this is whom it did it for.
+                    Some(it) => By {
+                        user: Some(it.user.clone()),
+                        through: it.through.clone(),
+                        ..By::default()
+                    },
+                    None => it.by,
+                };
+                let who = tree.asker(&by)?;
                 Ok(Asked {
                     node: it.node,
                     who,
@@ -145,6 +154,29 @@ impl Tree {
     pub async fn tags_of(&self, node: &NodeId) -> Result<Vec<String>> {
         let node = node.clone();
         self.wait(move |tree, _| tree.tags_of(&node)).await
+    }
+
+    /// Whether a job of a node may go on: whoever it runs for still has Write there. If
+    /// the node started it by itself, they still have to stand behind it. That is
+    /// enough, because it is one of the places they never had to name.
+    pub async fn may_go_on(&self, who: &Asker, node: &NodeId) -> Result<bool> {
+        let (who, node) = (who.clone(), node.clone());
+        self.wait(move |tree, _| {
+            let me = match tree.myself(&who.user, who.through.as_deref()) {
+                Ok(me) => me,
+                Err(Error::SignedOut | Error::CutOff) => return Ok(false),
+                Err(e) => return Err(e),
+            };
+            let place = match tree.place(&node) {
+                Ok((place, _)) => place,
+                Err(Error::NotFound { .. }) => return Ok(false),
+                Err(e) => return Err(e),
+            };
+            let itself = crate::errands::acts_as(who.through.as_deref());
+            let may = itself.as_ref() == Some(&node) || me.level(&place) >= Some(Level::Write);
+            Ok(may && place.in_trash().is_none())
+        })
+        .await
     }
 
     /// The user whose folder a node is in, if it is in one.

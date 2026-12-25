@@ -706,3 +706,49 @@ async fn a_job_in_the_trash_ends_and_one_that_is_gone_is_forgotten() {
     let gone = stage.run(&stage.dana, "get_job", json!({ "id": id })).await;
     assert!(gone.is_err());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_node_that_acts_for_somebody_starts_jobs_for_them_and_no_longer_than_that() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    for folder in ["machines", "others"] {
+        stage.make("/", folder, "folder").await;
+        stage.share(&format!("/{folder}"), "sam", "write").await;
+    }
+    stage.share("/work", "sam", "write").await;
+    let mut given = stage.computer("/machines", "given", hello(1)).await;
+    let mut not = stage.computer("/others", "not-given", hello(64)).await;
+    let timer = stage.make("/work", "timer", "timer").await;
+    let does = async |action: &str, input: Value| {
+        let call = json!({ "ref": timer, "action": action, "input": input });
+        stage.ok(&sam, "call", call).await;
+    };
+    // Nobody stands behind it yet, so nothing comes of it.
+    does("now", json!({})).await;
+    assert!(given.is_idle().await);
+
+    // Only the computers in the places that Sam gave it.
+    let places = stage.ok(&sam, "get", json!({ "ref": "/machines" })).await["ref"].clone();
+    does("on", json!({ "places": [places] })).await;
+    does("now", json!({})).await;
+    let mut have = given.take().await;
+    assert_eq!(have.who, "sam");
+    let job = stage.job(&have.which.job).await;
+    assert_eq!(
+        (&job["automatic"], &job["who"]["user"]["name"]),
+        (&json!(true), &json!("Sam"))
+    );
+    assert!(not.is_idle().await);
+    // It goes on for as long as Sam stands behind it.
+    stage.wait(3_000);
+    have.print("still here").await;
+    let ask = json!({ "id": have.which.job, "wait": 20 });
+    assert_eq!(
+        stage.ok(&sam, "job_output", ask).await["text"],
+        "still here"
+    );
+    does("off", json!({})).await;
+    stage.wait(3_000);
+    let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
+    assert!(matches!(ended, Ok(Err(Line::Stopped(_)))), "{ended:?}");
+}
