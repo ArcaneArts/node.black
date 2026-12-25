@@ -75,6 +75,28 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: the list says what a message is about, right below the tabs', at: '/apps/mail', on: desktop,
+    async run(page) {
+      await row(page, FRIDAY).getByText('Then we come at ten.').waitFor();
+      const [tabs, head] = [await page.getByRole('tab', { name: 'More' }).boundingBox(), await page.getByRole('heading', { name: 'Today' }).boundingBox()];
+      must(tabs !== null && head !== null && head.y - (tabs.y + tabs.height) < 20, `${head?.y} is far below ${tabs?.y}`);
+      // Every row starts where the one above it ends, also around the headings.
+      const all = await page.locator('[role=rowgroup] > *').evaluateAll((some) => some.map((one) => [(one as HTMLElement).offsetTop, (one as HTMLElement).offsetHeight] as const).toSorted((a, b) => a[0] - b[0]));
+      must(all.length > 6 && all.every(([top], i) => i === 0 || top === (all[i - 1]?.[0] ?? 0) + (all[i - 1]?.[1] ?? 0)), `rows at ${JSON.stringify(all)}`);
+    },
+  },
+  {
+    name: 'mail: an answer says its subject once, until somebody changes it', at: '/apps/mail/inbox/support/t1', on: phone,
+    async run(page) {
+      await page.getByRole('button', { name: 'Reply', exact: true }).last().click();
+      const field = paper(page).getByRole('textbox', { name: 'Subject' });
+      await paper(page).getByRole('heading', { name: `Re: ${FRIDAY}` }).waitFor();
+      same(await field.count(), 0, 'fields for the subject');
+      await paper(page).getByRole('button', { name: 'Subject' }).click();
+      same([await field.inputValue(), await field.evaluate((el) => el === document.activeElement)], [`Re: ${FRIDAY}`, true], 'the field');
+    },
+  },
+  {
     name: 'mail: what is not finished is kept, and goes on where it was', at: '/apps/mail', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'Write' }).first().click();

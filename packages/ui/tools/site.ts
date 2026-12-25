@@ -15,9 +15,10 @@ export interface Site {
 }
 
 /** Serves what was built in this folder, and starts a browser nobody sees.
- * `address` turns the name of a place into the end of an address. */
-export async function start(address: (to: string) => string = (to) => `#${to}`): Promise<Site> {
-  const server = await preview({ logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
+ * `address` turns the name of a place into the end of an address, and `mode` is
+ * the one it was built with. */
+export async function start(address: (to: string) => string = (to) => `#${to}`, { mode }: { mode?: string } = {}): Promise<Site> {
+  const server = await preview({ ...(mode && { mode }), logLevel: 'warn', preview: { port: 0, host: '127.0.0.1' } });
   const base = server.resolvedUrls?.local[0];
   if (!base) throw new Error('it did not start. Was it built?');
   const browser = await chromium.launch();

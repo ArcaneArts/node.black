@@ -5,7 +5,7 @@ use crate::component::Component;
 use crate::doc::{Block, Document, Span, Table};
 use crate::kind::{self, Group};
 use crate::source::ReadSeek;
-use crate::{Error, Result, Source, archive, html, ics, mail, mbox, office, table, text, vcf};
+use crate::{Error, Result, Source, archive, html, ics, mail, mbox, office, pdf, table, text, vcf};
 use std::io::{Read, Seek};
 
 /// Rows of a table, or files in an archive, that go into the text.
@@ -31,6 +31,16 @@ pub fn read(file: Source, name: &str) -> Result<String> {
     };
     Ok(match kind.group {
         Group::Office => office::read(parts)?.markdown(),
+        Group::Pdf => {
+            let found = pdf::read(&bytes(parts)?)?;
+            // Only the names of pages, or not even that.
+            if found.blocks.iter().all(|b| matches!(b, Block::Part(_))) {
+                return Err(Error::unsupported(
+                    "a PDF without any text, such as a scan,",
+                ));
+            }
+            found.markdown()
+        }
         Group::Archive => listing(archive::list(parts)?).markdown(),
         Group::Mailbox => mailbox(mbox::list(parts, 0, ROWS)?).markdown(),
         Group::Table => table::document(&bytes(parts)?, ROWS)?.markdown(),
@@ -50,13 +60,7 @@ pub fn read(file: Source, name: &str) -> Result<String> {
             }
             .markdown()
         }
-        Group::Rtf
-        | Group::Pdf
-        | Group::Picture
-        | Group::Sound
-        | Group::Video
-        | Group::Font
-        | Group::Other => {
+        Group::Rtf | Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other => {
             return Err(Error::unsupported(format!(
                 "text in a file of type {}",
                 kind.media

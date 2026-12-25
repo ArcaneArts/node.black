@@ -2,7 +2,7 @@
 // being shared, from `?share` in the address.
 
 import { type Access, type Entry, type Has, type Level, pathOf, type Share, useAsk, useDo, useGoing, useList, useNode, type User } from '@node-black/client';
-import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Switch, Text, useWords } from '@node-black/ui';
+import { Act, ActRow, Code, Dialog, Find, Go, Heading, List, listed, Loading, Nothing, OneOf, PickTime, quoted, type Row, say, Section, Strip, Strong, Switch, Text, useWords } from '@node-black/ui';
 import { KeyRound, UserRoundPlus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toPath } from '../route.ts';
@@ -152,7 +152,7 @@ function Connects({ has, node, open }: { has: Pick<Has, 'user'> & { connects: Ha
   return (
     <Strip tone={fresh.length > 0 ? 'attention' : 'quiet'} who={has.connects.map((one) => one.id)}>
       {all.length > 0 ? `${listed(all, { most: 3 })} can connect AIs to ${has.user.name}, and see whatever it sees.` : `Nobody can connect an AI to ${has.user.name} yet.`}
-      {fresh.length > 0 && <em> {listed(fresh, { most: 3 })} cannot open {called(node)} without it.</em>}
+      {fresh.length > 0 &&  <Strong>{listed(fresh, { most: 3 })} cannot open {called(node)} without it.</Strong>}
     </Strip>
   );
 }

@@ -1,0 +1,114 @@
+// What somebody should know, newest first, and how much of it they want to
+// hear.
+
+import { type Notice, type NoticeSettings, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
+import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
+import { AtSign, Bell, BellOff, Check, CheckCheck, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
+import { useCallback, useMemo } from 'react';
+import { useOfflineStrip, useSaid } from './node-screen.tsx';
+import { go, toRef } from './route.ts';
+
+const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
+
+export function Notices() {
+  const act = useDo();
+  const said = useSaid();
+  const { clock, heading } = useWords();
+  const { online } = useGoing();
+  const { items, more, bringMore, loading } = useList('notices', { limit: 100 });
+  const { data: settings } = useAsk('get_notice_settings', {});
+  const fresh = items.some((one) => !one.seen);
+  const see = useCallback((ids: string[] | null) => { act('see_notices', ids ? { ids } : {}); }, [act]);
+  const draw = useCallback((one: Notice): Thing => ({
+    id: one.id, name: one.who?.user?.name ?? one.name ?? 'node.black', note: `${said(one.said)}${one.times > 1 ? `, ${one.times} times` : ''} · ${clock(one.at)}`, fresh: !one.seen,
+    ...(one.who?.user ? { face: one.who.user.id } : { icon: ICONS[one.what] }),
+    ...(one.what === 'stuck' && { live: { tone: 'trouble', text: `${said(one.said)} · ${clock(one.at)}` } as const }),
+  }), [said, clock]);
+  const open = (one: Notice) => {
+    if (!one.seen) see([one.id]);
+    if (!one.ref) return;
+    // Whoever is asked for access wants to give it, and not only to look.
+    if (one.what === 'asked') return go(`${toRef(one.ref)}?share=${one.ref}`);
+    go(toRef(one.ref));
+  };
+  const acts = useMemo((): Acts<Notice> => [
+    { id: 'notice.open', label: 'Open', icon: Check, fits: (on) => on.ref !== null, does: open },
+    { id: 'notice.seen', label: 'Mark as seen', icon: Check, fits: (on) => !on.seen, does: (on) => see([on.id]) },
+    '-',
+    {
+      id: 'notice.less', label: (on) => `Only what is about me, from ${on?.name && on.name.length < 30 ? on.name : 'here'}`, icon: BellOff, fits: (on) => on.ref !== null, not: () => (online ? undefined : 'Needs a connection'),
+      does: (on) => { act('silence', { ref: on.ref ?? '', tell: 'mine' }); say(`From ${on.name} you hear what is about you`, () => { act('silence', { ref: on.ref ?? '', tell: null }); }); },
+    },
+    {
+      id: 'notice.none', label: (on) => `Nothing from ${on?.name && on.name.length < 30 ? on.name : 'here'}`, icon: BellOff, fits: (on) => on.ref !== null, not: () => (online ? undefined : 'Needs a connection'),
+      does: (on) => { act('silence', { ref: on.ref ?? '', tell: 'nothing' }); say(`${on.name} is quiet now`, () => { act('silence', { ref: on.ref ?? '', tell: null }); }); },
+    },
+  ], [act, see, online]);
+  const isQuiet = settings?.until != null || settings?.hours != null || (settings?.nodes.length ?? 0) > 0;
+  return (
+    <Screen
+      title="Notices" strip={useOfflineStrip()}
+      tools={<Act quiet do={{ label: 'What you hear about', icon: isQuiet ? BellOff : Bell, does: () => { show((close) => <Quiet onClose={close} />); } }} />}
+      {...(fresh && { main: <Act do={{ label: 'Mark all as seen', icon: CheckCheck, does: () => see(null) }} /> })}
+    >
+      {settings?.until != null && <Strip tone="quiet" act={{ label: 'Listen again', does: () => { act('set_quiet', { hours: settings.hours, until: null }); } }}>Quiet until {clock(settings.until)}. New ones wait here.</Strip>}
+      {loading ? <Loading /> : items.length === 0 ? <Nothing title="Nothing yet" icon={Bell}>When somebody mentions you, shares something, or asks you for access, it shows up here.</Nothing> : (
+        <Browse label="Notices" lines={2} things={items} draw={draw} group={(one) => heading(one.at)} acts={acts} onOpen={open} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'notice.seen' }} />
+      )}
+    </Screen>
+  );
+}
+
+const HOUR = 3_600_000;
+const TELL = { all: 'Everything', mine: 'Only what is about you', nothing: 'Nothing' } as const satisfies Record<Tell, string>;
+
+function Quiet({ onClose }: { onClose: () => void }) {
+  const act = useDo();
+  const { data } = useAsk('get_notice_settings', {});
+  const { since } = useGoing();
+  const { midnight, clock } = useWords();
+  if (!data) return <Dialog title="What you hear about" onClose={onClose}><Loading /></Dialog>;
+  const now = since || Date.now();
+  const until = (at: number, name: string) => { act('set_quiet', { hours: data.hours, until: at }); say(`Quiet ${name}`, () => { act('set_quiet', { hours: data.hours, until: data.until }); }); onClose(); };
+  return (
+    <Dialog title="What you hear about" onClose={onClose}>
+      <Section title="Quiet for a while" quiet>
+        {data.until !== null ? <Strip tone="quiet" act={{ label: 'Listen again', does: () => { act('set_quiet', { hours: data.hours, until: null }); } }}>Quiet until {clock(data.until)}.</Strip> : (
+          <ActRow>
+            <Act do={{ label: 'For an hour', icon: Moon, does: () => until(now + HOUR, 'for an hour') }} />
+            <Act do={{ label: 'Until tomorrow', does: () => until(midnight(now) + 32 * HOUR, 'until tomorrow at 8') }} />
+          </ActRow>
+        )}
+      </Section>
+      <Section title="Quiet every day" quiet><Hours settings={data} /></Section>
+      {data.nodes.length > 0 && (
+        <Section title="With a choice of their own" quiet>
+          <List
+            label="With a choice of their own" rows={data.nodes.map((one): Row => ({ id: one.node.ref, name: one.node.name, end: TELL[one.tell], to: toRef(one.node.ref) }))}
+            acts={[{ id: 'quiet.back', label: 'Like the rest again', icon: Bell, does: (row: Row) => { act('silence', { ref: row.id, tell: null }); } }]}
+          />
+        </Section>
+      )}
+    </Dialog>
+  );
+}
+
+const AT = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:00`);
+
+function Hours({ settings }: { settings: NoticeSettings }) {
+  const act = useDo();
+  const { hours } = settings;
+  const from = hours ? AT[Math.floor(hours.from / 60)] : undefined;
+  const to = hours ? AT[Math.floor(hours.to / 60)] : undefined;
+  return (
+    <Form
+      key={`${from}-${to}`} fields={[{ id: 'from', name: 'From', holds: { one_of: AT } }, { id: 'to', name: 'Until', holds: { one_of: AT } }]} start={{ ...(from && { from }), ...(to && { to }) }} does="Save"
+      onSave={async ({ from: start, to: end }) => {
+        const both = typeof start === 'string' && typeof end === 'string';
+        if (!both && (start || end)) return { [start ? 'to' : 'from']: 'Pick both, or neither' };
+        await act('set_quiet', { until: settings.until, hours: both ? { from: AT.indexOf(start) * 60, to: AT.indexOf(end) * 60 } : null }).done;
+        say(both ? `Quiet from ${start} until ${end}` : 'No quiet hours');
+      }}
+    />
+  );
+}
