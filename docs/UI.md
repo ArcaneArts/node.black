@@ -1,6 +1,6 @@
 # node.black interface
 
-Status: draft 4. Read [DESIGN.md](DESIGN.md) first. The first screens are being drafted in [`drafts/`](../drafts/README.md). Since [round 5](DECISIONS.md#2026-12-24-round-5-answers) they are taken as the look, and the owner's yes or no comes at the end, when everything can be tried.
+Status: draft 5. Read [DESIGN.md](DESIGN.md) first. The first four screens are drafted, rebuilt from components, and open in [`apps/web`](../packages/app/README.md#trying-it). Since [round 5](DECISIONS.md#2026-12-24-round-5-answers) the drafts are taken as the look, and the owner's yes or no comes at the end, when everything can be tried.
 
 Two goals. Everything should look like it came from the same place. And an AI building the fortieth screen should get it right without taste, because the style rules already work and agents still apply them differently every time.
 
@@ -8,7 +8,7 @@ Draft 2 tried to design the component system first. We do it the other way round
 
 ## How screens get made
 
-1. **Draft.** Build a screen quickly with made-up data. Any markup is allowed. It lives in `drafts/`, runs in a browser, and nothing imports it.
+1. **Draft.** Build a screen quickly with made-up data. Any markup is allowed. It lives in a folder of its own, runs in a browser, and nothing imports it.
 2. **Get it close.** The owner looks at it, and it changes until they say yes. Pictures are saved at desktop and phone width, light and dark. Those pictures are now the definition of right.
 3. **Break it apart.** Go through the approved screens together and list every part. Parts that do the same job become one component, even if the drafts drew them slightly differently. The owner picks which drawing wins.
 4. **Rebuild.** Write each screen again using only components. No raw HTML, no colors, no spacing. If something cannot be said with a component, the component is missing or wrong, so fix that.
@@ -47,9 +47,9 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | The tree | Rebuilt from components, in [`packages/app`](../packages/app/README.md) |
 | A file | Rebuilt from components, in [`drivers/files/web`](../drivers/files/web/src/file.tsx) |
 | Sharing | Rebuilt from components |
-| A user | Drafted |
+| A user | Rebuilt from components, in [`packages/users`](../packages/users/src/user.tsx) |
 
-The drafts are deleted together, once the user is rebuilt. That one still uses parts of the tree's draft.
+The four drafts are deleted. They are in the history before 2026-12-25, in `drafts/`.
 
 Where the rebuilt screens differ from their drafts on purpose:
 
@@ -60,6 +60,7 @@ Where the rebuilt screens differ from their drafts on purpose:
 - Text has no "Edit" button. Whoever may change it types right where they read, and it saves by itself.
 - A sitting is one version. Saves by the same person less than ten minutes apart are one mark in the history.
 - The history of a picture stands at the bottom of the window, as it does for text, and a zoomed picture has all the room above it.
+- An account shows no passkeys or recovery codes yet, and no "Act as Lee". The core does not have them.
 - What a line in "Lately" changed is seen by moving the history, not by pressing the line.
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
