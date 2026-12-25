@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { arrive } from './site.ts';
 import { type Bench, type Check, must, press, same } from './try.ts';
 
 const MOD = 'ControlOrMeta';
@@ -100,6 +101,7 @@ export const SMALL_CHECKS: Check[] = [
       const edge = await plain.evaluate((dom) => dom.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(dom).paddingLeft));
       await plain.click();
       await page.keyboard.type('fast');
+      arrive(page);
       await page.locator('.ed-small').first().waitFor();
       must(await page.evaluate(() => document.activeElement?.closest('.ed-small') !== null), 'the focus is gone');
       await page.keyboard.type('er **now**');

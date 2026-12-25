@@ -47,7 +47,7 @@ jobs:
       - run: cargo doc --workspace --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
       # The web app on the program that was just built, as two people use it.
       - if: runner.os == 'Linux'
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -81,3 +81,6 @@ jobs:
       - run: pnpm --recursive --if-present --workspace-concurrency=1 check
       # Phones and Macs use this engine, and the editor leans on it the most.
       - run: pnpm --dir packages/editor check webkit
+      # Several people in one text, with the real server.
+      - run: rustup toolchain install 1.93.0 --profile minimal && rustup default 1.93.0
+      - run: pnpm --dir packages/editor live
