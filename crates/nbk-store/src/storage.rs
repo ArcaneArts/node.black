@@ -34,6 +34,8 @@ pub trait Storage: Send + Sync {
     fn put_blob(&self, label: &str, from: &mut dyn Read) -> Result<Held>;
     /// Reads a blob from the start. Damage is an error at the end.
     fn read_blob(&self, id: &str) -> Result<Box<dyn Read + Send>>;
+    /// How many bytes a blob has.
+    fn blob_size(&self, id: &str) -> Result<u64>;
     /// Reads a blob after so many bytes. Damage is not noticed.
     fn read_blob_from(&self, id: &str, from: u64) -> Result<Box<dyn Read + Send>>;
 

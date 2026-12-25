@@ -3,6 +3,7 @@
 use crate::acting::{From, Working, weight};
 use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
+use crate::host::Eyes;
 use crate::people::Me;
 use crate::place::Place;
 use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
@@ -442,10 +443,11 @@ impl Inner {
         let level = folder.level.unwrap_or(Level::Read);
         let host = self.host(&new.id, known, Some(me), true);
         let cx = self.context(me, new, level, host.clone());
+        let input = self.making(me, known, ask.input, &host)?;
         let mut outcome = work.ask(
             self.patience,
             &known.kind.name,
-            known.driver.create(&cx, ask.input),
+            known.driver.create(&cx, input),
         )?;
         if let Some(held) = upload {
             let given = |c: &Change| matches!(c, Change::Contents(_));
@@ -483,9 +485,21 @@ impl Inner {
         drop(along);
         self.tell();
         self.live.told(told);
+        if !made.repeated {
+            self.keep_secrets(by, &stored::id(&made.node)?, host.typed())?;
+        }
         let entry = self.entry_now(me, &stored::id(&made.node)?)?;
         let reply = made.reply;
         Ok(Made { entry, reply })
+    }
+
+    /// What somebody sent to make a node with, checked if its kind says what it
+    /// takes.
+    fn making(&self, me: &Me, known: &Known, input: Fields, eyes: &Eyes) -> Result<Fields> {
+        match &*known.kind.input {
+            [] => Ok(input),
+            defs => self.input(me, defs, input, eyes),
+        }
     }
 
     /// Makes a node that has a folder of its own. The folder needs the node to be
@@ -535,8 +549,9 @@ impl Inner {
             ..by.clone()
         };
         let making = Working::Making;
-        let filled = self.change_by(me, &quiet, &id, None, making, work, |_, now, eyes, cx| {
-            let create = known.driver.create(cx, input.clone());
+        let filled = self.change_by(me, &quiet, &id, None, making, work, |me, now, eyes, cx| {
+            let input = self.making(me, known, input.clone(), eyes)?;
+            let create = known.driver.create(cx, input);
             let outcome = work.ask(self.patience_with(known), &known.kind.name, create)?;
             let kind = self.kind_of(&now.place, &now.entry)?;
             self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)

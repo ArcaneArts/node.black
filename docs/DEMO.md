@@ -62,7 +62,8 @@ On a computer that waits for its disk this takes hours. The workflow that measur
 
 - The texts are in [`content`](../crates/nbk-demo/content), as the files they become. Conversations and letters are plain text with a line for each message.
 - `{{date 3}}` in a text is the third working day after the start, and `{{ref /launch/launch brief.md}}` is a ref to what was made there.
-- Pictures, PDFs, Office files, the archive and the foghorn are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- Pictures, PDFs, Office files, the archive, the foghorn, a film, a font and a letter with attachments are made by [our own code](../crates/nbk-demo/src/make), so nothing has to be shipped. Every picture is painted by a formula.
+- There is at least one file of every kind that opens on its page, so each can be tried.
 
 **To add a kind,** write one file in [`parts`](../crates/nbk-demo/src/parts) and name it in `mod.rs` with the kind of node it needs. It is left out while no driver brings that kind.
 
