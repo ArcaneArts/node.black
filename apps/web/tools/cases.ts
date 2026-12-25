@@ -75,6 +75,11 @@ export const CASES: readonly Case[] = [
     await page.locator('.cm-deletedChunk').first().waitFor();
   } },
   { id: 'code-app', to: '/apps/code' },
+  { id: 'code-pulls', to: '/at/projects/api/code?show=pulls' },
+  { id: 'code-pull', to: '/at/projects/api/code?on=pull/water' },
+  { id: 'code-pull-changes', to: '/at/projects/api/code?on=pull/water&show=changes', then: async (page) => { await page.locator('.ed-compare .ed-face').first().waitFor(); } },
+  { id: 'code-pull-draft', to: '/at/projects/api/code?on=pull/paper' },
+  { id: 'code-pull-over', to: '/at/projects/api/code?on=pull/port' },
   { id: 'calendar-week', to: '/apps/calendar/week/2026-12-21' },
   { id: 'calendar-event', to: '/apps/calendar/week/2026-12-21', then: async (page) => { await page.getByRole('button', { name: /^Launch call/ }).first().click(); } },
   { id: 'calendar-day', to: '/apps/calendar/day/2026-12-24' },

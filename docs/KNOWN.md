@@ -249,8 +249,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
-- Pull requests, searching in code, who wrote a line, and editing a file have no page yet. The command line, AIs and scripts have all of them.
-- A comment can be about a file and not yet about a line of it.
+- Searching in code, who wrote a line, protecting a branch, and editing a file have no page yet. The command line, AIs and scripts have all of them.
+- Conflicts of a pull request are said and not solved on its page. Bring the other branch in on your computer, choose, and push.
+- Suggested changes in a review have no button yet. `apply_suggestions` does it from the command line.
+- A comment can be about a line of a pull request, and of a file only about all of it.
+- The changes of a pull request are shown in one column. Two beside each other are not offered yet.
 - With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
 - Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
 - Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.

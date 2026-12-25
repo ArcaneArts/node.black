@@ -141,4 +141,69 @@ export const CODE_CHECKS: readonly Check[] = [
       await page.locator(row('main.rs')).waitFor();
     },
   },
+  {
+    name: 'pulls: approving, and merging as one commit, and the files are there', at: `${CODE}?show=pulls`, on: desktop,
+    async run(page) {
+      await page.locator(row('Let the water rise and fall')).dblclick();
+      await heading(page, 'Let the water rise and fall');
+      await page.getByText('Lee wants to merge 2 commits into main. It can go in.').waitFor();
+      await page.getByRole('button', { name: 'Approve' }).click();
+      await page.getByText(/^Sam approved it/).waitFor();
+      await page.getByRole('button', { name: 'Merge' }).click();
+      await page.getByRole('menuitem', { name: 'Merge as one commit' }).click();
+      await page.getByText('is merged as one commit').waitFor();
+      await page.getByText('Lee made this, and Sam merged it into main.').waitFor();
+      same(await page.getByRole('button', { name: 'Merge' }).count(), 0, 'merge again');
+      await page.goBack();
+      await page.locator(row('Let the water rise and fall')).waitFor({ state: 'detached' });
+      await tab(page, /Files/).click();
+      await page.locator(row('tests')).waitFor();
+    },
+  },
+  {
+    name: 'pulls: a comment on a line stands beside it, and a file that was seen folds away', at: `${CODE}?on=pull/water&show=changes`, on: desktop,
+    async run(page) {
+      await page.locator('.ed-face', { hasText: 'D' }).first().waitFor();
+      const line = page.locator('.rp-difference').first().locator('.cm-line', { hasText: 'let turn' });
+      await line.hover();
+      const box = await line.boundingBox();
+      if (!box) throw new Error('no line');
+      await page.mouse.click(box.x - 34, box.y + 8);
+      await page.getByText('src/tide.rs, line 10').waitFor();
+      await page.keyboard.type('Why not a sine?');
+      await page.keyboard.press('Enter');
+      await page.locator('.rp-difference .ed-face', { hasText: 'S' }).first().waitFor();
+      await page.locator('.nb-panel').getByText('Why not a sine?').waitFor();
+      await page.getByRole('button', { name: 'Mark as seen' }).first().click();
+      await page.getByText('2 files changed, 1 seen').waitFor();
+      same(await page.locator('.rp-difference').count(), 1, 'files that are open');
+      await page.getByRole('button', { name: 'Show it again' }).click();
+      await page.locator('.rp-difference').nth(1).waitFor();
+    },
+  },
+  {
+    name: 'pulls: what stands in the way is said, and the button says it too', at: `${CODE}?on=pull/paper`, on: desktop,
+    async run(page) {
+      await page.getByText('It is not finished.').waitFor();
+      await page.getByRole('list', { name: 'Before it goes in' }).getByText('Failed').waitFor();
+      await page.getByRole('button', { name: 'Merge' }).click();
+      must(await page.getByRole('menuitem', { name: 'Merge as one commit' }).getAttribute('aria-disabled') === 'true' || await page.getByRole('menuitem', { name: 'Merge as one commit' }).isDisabled(), 'it can be merged');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^More/ }).first().click();
+      await page.getByRole('menuitem', { name: 'Close without merging' }).click();
+      await page.getByText('Dana wanted to merge this into main.').waitFor();
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await page.getByText('It is not finished.').waitFor();
+    },
+  },
+  {
+    name: 'pulls: a new one, and a branch that is in one already', at: `${CODE}?show=pulls`, on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'New pull request' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'Ask for a review' }).click();
+      await dialog.getByText('is in pull request 2 already').waitFor();
+      await page.keyboard.press('Escape');
+    },
+  },
 ];

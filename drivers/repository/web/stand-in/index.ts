@@ -3,11 +3,11 @@
 // a made-up history of a few commits, and does only what the screens show. Its
 // manifest is written by the real one.
 
-import type { Manifest } from '@node-black/client';
-import type { PlayedDriver, World } from '@node-black/client/stand-in';
-import type { Branch, Commit, FileChange, Tag } from '../src/model.ts';
+import type { Change, Manifest, NodeRecord } from '@node-black/client';
+import { type Acting, type PlayedDriver, Problem, type World } from '@node-black/client/stand-in';
+import type { Branch, Commit, FileChange, PullState, Spot, Tag } from '../src/model.ts';
 import manifest from './manifest.json' with { type: 'json' };
-import { BRANCHES, type Made, MADE, TAGS } from './seeds.ts';
+import { BRANCHES, CHECKS, type Made, MADE, PULLS, REVIEWS, TAGS, THREADS } from './seeds.ts';
 
 type Files = ReadonlyMap<string, string>;
 interface Known { commit: Commit; files: Files; changes: FileChange[] }
@@ -51,7 +51,7 @@ function build(made: readonly Made[], now: number): Map<string, Known> {
       const before = old.get(path);
       if (text === null) files.delete(path);
       else files.set(path, text);
-      changes.push({ what: text === null ? 'removed' : before === undefined ? 'added' : 'changed', path, was: null, lines: apart(before ?? '', text ?? '') });
+      changes.push({ what: text === null ? 'removed' : before === undefined ? 'added' : 'changed', path, was: null, lines: apart(before ?? '', text ?? ''), new: text === null ? null : ['file', idOf(text)] });
     }
     const person = { name: one.who, email: `${one.who.toLowerCase()}@example.org`, time: now - one.ago, offset: 0 };
     const id = idOf(one.id);
@@ -60,9 +60,10 @@ function build(made: readonly Made[], now: number): Map<string, Known> {
   return out;
 }
 
-export function play(now: number): { driver: PlayedDriver; lists: Record<string, string> } {
+export function play(now: number): { driver: PlayedDriver; lists: Record<string, string>; records: NodeRecord[]; threads: NonNullable<World['threads']> } {
   const known = build(MADE, now);
-  const at = (name: string): Known | undefined => known.get(BRANCHES[name] ? idOf(BRANCHES[name]) : name) ?? [...known].find(([id]) => name.length >= 7 && id.startsWith(name))?.[1];
+  const tips = new Map(Object.entries(BRANCHES).map(([name, on]) => [name, idOf(on)]));
+  const at = (name: string): Known | undefined => known.get(tips.get(name) ?? name) ?? [...known].find(([id]) => name.length >= 7 && id.startsWith(name))?.[1];
   /** Newest first, each once. */
   const past = (from: string): Known[] => {
     const out = new Map<string, Known>();
@@ -85,19 +86,112 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
     return { name, commit, default: name === 'main', ahead: against ? [...mine].filter((id) => !main.has(id)).length : null, behind: against ? [...main].filter((id) => !mine.has(id)).length : null };
   };
 
+  const idsOf = (name: string) => new Set(past(name).map((one) => one.commit.id));
+  /** The newest commit that is in both. */
+  const split = (a: string, b: string): string | null => {
+    const mine = idsOf(a);
+    return past(b).find((one) => mine.has(one.commit.id))?.commit.id ?? null;
+  };
+  /** Everything that is different between two commits. */
+  const between = (from: string | null, to: string): FileChange[] => {
+    const [old, next] = [(from && at(from)?.files) || new Map<string, string>(), at(to)?.files ?? new Map<string, string>()];
+    return [...new Set([...old.keys(), ...next.keys()])].sort().flatMap((path): FileChange[] => {
+      const [before, after] = [old.get(path), next.get(path)];
+      if (before === after) return [];
+      return [{ what: after === undefined ? 'removed' : before === undefined ? 'added' : 'changed', path, was: null, lines: apart(before ?? '', after ?? ''), new: after === undefined ? null : ['file', idOf(after)] }];
+    });
+  };
+
+  /** How a pull request stands. Changes of the same file on both sides are a
+   * conflict here, which the real one looks at more closely. */
+  const stands = (pull: NodeRecord, records: readonly NodeRecord[]): PullState => {
+    const { from, into, state, base, head } = pull.fields as Record<string, string>;
+    if (state !== 'open') return { base: base ?? null, head: head ?? '' };
+    const [mine, theirs] = [idsOf(from ?? ''), idsOf(into ?? '')];
+    const common = split(into ?? '', from ?? '');
+    const ours = new Set(between(common, into ?? '').map((one) => one.path));
+    const conflicts = between(common, from ?? '').filter((one) => ours.has(one.path)).length;
+    const failing = records.filter((one) => one.kind === 'check' && one.fields.commit === head && one.fields.state !== 'passed');
+    const against = records.filter((one) => one.kind === 'review' && one.fields.pull === pull.id && one.fields.says === 'changes');
+    return {
+      base: common, head: head ?? '', ahead: [...mine].filter((id) => !theirs.has(id)).length, behind: [...theirs].filter((id) => !mine.has(id)).length,
+      merges: conflicts > 0 ? 'conflicts' : 'clean', conflicts, ways: ['merge', 'squash', 'rebase'],
+      missing: [
+        ...(pull.fields.draft === true ? [{ what: 'draft', why: 'it is a draft' }] : []), ...(against.length > 0 ? [{ what: 'changes', why: 'somebody wants changes' }] : []),
+        ...failing.map((one) => ({ what: 'check', why: `${String(one.fields.name)} is ${String(one.fields.state)}` })),
+      ],
+    };
+  };
+  // The server in memory lists what is here. The real one lists only branches at
+  // the top, and finds a commit when somebody asks for it.
+  const lists: Record<string, string> = {};
+  const list = (name: string) => {
+    for (const path of Object.keys(lists)) if (path.startsWith(`${name}/`)) delete lists[path];
+    for (const [path, text] of at(name)?.files ?? []) lists[`${name}/${path}`] = text;
+  };
+  const put = (kind: string, id: string, fields: Record<string, unknown>): Change => ({ put: { kind, id, fields } });
+  /** What changes something, or answers about a pull request. */
+  const act: PlayedDriver['act'] = ({ action, on, input }, { records, me, now: at_, newId }: Acting) => {
+    const pulls = records.filter((one) => one.kind === 'pull');
+    const patch = (fields: Record<string, unknown>): Change[] => (on ? [{ patch: { kind: 'pull', id: on.id, fields } }] : []);
+    const values = { ...on?.fields };
+    switch (action) {
+      case 'open_pull': {
+        const [id, number] = [newId(), Math.max(0, ...pulls.map((one) => Number(one.fields.number))) + 1];
+        const from = String(input.from);
+        const same = pulls.find((one) => one.fields.state === 'open' && one.fields.from === from);
+        if (same) throw new Problem({ error: 'bad_input', field: 'from', why: `is in pull request ${String(same.fields.number)} already` });
+        return { changes: [put('pull', id, { into: 'main', ...input, number, author: me, head: tips.get(from), state: 'open', opened: at_, changed: at_ })], said: 'opened pull request {number}, {title}', values: { ...input, number }, reply: { id, number } };
+      }
+      case 'change_pull': return { changes: patch(input), said: 'changed pull request {number}, {title}', values };
+      case 'close_pull': return { changes: patch({ state: 'closed', ended: at_, by: me }), said: 'closed pull request {number}, {title}', values };
+      case 'reopen_pull': return { changes: patch({ state: 'open', ended: null, by: null }), said: 'opened pull request {number} again, {title}', values };
+      case 'review': return on ? { changes: [put('review', newId(), { pull: on.id, who: me, says: input.says, text: input.text ?? '', commit: input.seen, at: at_, counts: true })], said: input.says === 'approved' ? 'approved pull request {number}, {title}' : 'wrote about pull request {number}, {title}', values } : {};
+      case 'view_file': {
+        const id = `${on?.id}.${idOf(String(input.path)).slice(0, 12)}`;
+        return { changes: [input.on === true ? put('viewed', id, { pull: on?.id, path: input.path, contents: input.contents }) : { remove: { kind: 'viewed', id } }] };
+      }
+      case 'merge_pull': {
+        if (!on) return {};
+        const { from, into, head } = on.fields as Record<string, string>;
+        const base = split(into ?? '', from ?? '');
+        const id = idOf(`merge ${on.id}`);
+        const person = { name: 'Sam', email: 'sam@example.org', time: at_ };
+        const files = new Map(at(into ?? '')?.files);
+        for (const one of between(base, from ?? '')) {
+          const text = at(from ?? '')?.files.get(one.path);
+          if (text === undefined) files.delete(one.path);
+          else files.set(one.path, text);
+        }
+        known.set(id, { commit: { id, parents: [tips.get(into ?? '') ?? '', tips.get(from ?? '') ?? ''], author: person, committer: person, title: `Merge pull request #${String(on.fields.number)}: ${String(on.fields.title)}`, body: '' }, files, changes: between(base, from ?? '') });
+        tips.set(into ?? '', id);
+        for (const name of [into ?? '', id]) list(name);
+        return { changes: patch({ state: 'merged', ended: at_, by: me, base, head, merged: id, how: input.how }), said: 'merged pull request {number}, {title}', values, reply: { commit: id } };
+      }
+      case 'pull_state': return on ? { reply: stands(on, records) } : {};
+      // Nothing moves in a made-up history, so every line is where it was.
+      case 'follow_lines': return { reply: { places: ((input.places ?? []) as Spot[]).map(({ path, line, count, commit }) => ({ path, line, count, commit })) } };
+      default: {
+        const reply = answer(action, input);
+        return reply === undefined ? {} : { reply };
+      }
+    }
+  };
+
   const answer = (action: string, input: Record<string, unknown>): unknown => {
     const text = (field: string) => String(input[field] ?? '');
     const from = text('at') || 'main';
     switch (action) {
       case 'branches': {
-        const { some, more } = cut(Object.keys(BRANCHES).filter((name) => name.includes(text('named'))).sort(), input);
+        const { some, more } = cut([...tips.keys()].filter((name) => name.includes(text('named'))).sort(), input);
         return { branches: some.map((name) => branch(name, text('against'))), more };
       }
       case 'tags': return { tags: Object.entries(TAGS).map(([name, one]): Tag => ({ name, commit: at(idOf(one.on))?.commit ?? null, message: one.message })) };
       case 'commits': {
         const [name = 'main'] = (input.from ?? []) as string[];
         const skip = Number((input.after as { skip?: number } | undefined)?.skip ?? 0);
-        const { some, more } = cut(past((input.after as { name?: string } | undefined)?.name ?? name), { skip, limit: input.limit });
+        const without = new Set(((input.without ?? []) as string[]).flatMap((one) => [...idsOf(one)]));
+        const { some, more } = cut(past((input.after as { name?: string } | undefined)?.name ?? name).filter((one) => !without.has(one.commit.id)), { skip, limit: input.limit });
         return { rows: some.map(({ commit }) => ({ commit, lane: 0, strands: [] })), next: more ? { name, skip: skip + some.length } : null };
       }
       case 'history': {
@@ -106,7 +200,7 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
       }
       case 'commit': return at(from)?.commit;
       case 'changes': {
-        const files = at(text('to'))?.changes ?? [];
+        const files = text('from') ? between(text('from'), text('to')) : (at(text('to'))?.changes ?? []);
         return { files, total: files.length };
       }
       case 'last_changes': {
@@ -121,28 +215,30 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
     }
   };
 
-  const lists: Record<string, string> = {};
-  // The server in memory lists what is here. The real one lists only branches at
-  // the top, and finds a commit when somebody asks for it.
-  for (const name of [...Object.keys(BRANCHES), ...known.keys()]) for (const [path, text] of at(name)?.files ?? []) lists[`${name}/${path}`] = text;
+  for (const name of [...tips.keys(), ...known.keys()]) list(name);
+  const headOf = (id: string) => PULLS.find((one) => one.id === id)?.head ?? '';
   return {
     lists,
+    records: [
+      ...PULLS.map(({ id, head, base, ago, ended, ...fields }): NodeRecord => ({ kind: 'pull', id, fields: { ...fields, head: idOf(head), ...(base && { base: idOf(base) }), opened: now - ago, changed: now - ago, ...(ended && { ended: now - ended }) } })),
+      ...REVIEWS.map(({ id, pull, ago, ...fields }): NodeRecord => ({ kind: 'review', id, fields: { ...fields, pull, commit: idOf(headOf(pull)), counts: true, at: now - ago } })),
+      ...CHECKS.map(({ id, pull, ago, ...fields }): NodeRecord => ({ kind: 'check', id, fields: { ...fields, commit: idOf(headOf(pull)), at: now - ago } })),
+    ],
+    threads: THREADS.map(({ pull, path, line, id, remarks }) => ({ on: `code#pull/${pull}`, id, place: { path, commit: idOf(headOf(pull)), line, count: 1 }, remarks: remarks.map(({ ago, ...one }) => ({ ...one, at: now - ago })) })),
     driver: {
       manifest: manifest as unknown as Manifest,
-      act: ({ action, input }) => {
-        const reply = answer(action, input);
-        return reply === undefined ? {} : { reply };
-      },
+      act,
     },
   };
 }
 
 /** The made-up organization, with files and a history in its repository. */
 export const withRepositories = (now: number) => (world: World): World => {
-  const { driver, lists } = play(now);
+  const { driver, lists, records, threads } = play(now);
   return {
     ...world,
     drivers: [...world.drivers.filter((one) => !one.manifest.kinds.some((kind) => kind.id === 'repository')), driver],
-    nodes: world.nodes.map((one) => (one.kind === 'repository' ? { ...one, lists } : one)),
+    nodes: world.nodes.map((one) => (one.kind === 'repository' ? { ...one, lists, records, status: { health: one.status?.health ?? 'fine', stats: [{ id: 'pulls', name: 'Open pull requests', count: 2 }] } } : one)),
+    threads: [...(world.threads ?? []), ...threads],
   };
 };

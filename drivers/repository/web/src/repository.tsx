@@ -2,7 +2,7 @@
 // for all of it, so what is around a file stays while somebody looks around.
 
 import { type KindScreen, NodeScreen, replace, toRef, useLinks } from '@node-black/app';
-import { type Entry, hasPath, type Part, pathOf as treePath, refInto, useNode } from '@node-black/client';
+import { type Entry, hasPath, type Part, pathOf as treePath, refInto, useAsk, useNode } from '@node-black/client';
 import { type Acts, Copy, Dialog, Loading, Nothing, show, Tabs, Text } from '@node-black/ui';
 import { Link2, Terminal } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
@@ -13,6 +13,8 @@ import { useFile } from './file.tsx';
 import { Files } from './files.tsx';
 import { History } from './history.tsx';
 import { usePlaces } from './places.ts';
+import { PullPage } from './pull.tsx';
+import { Pulls } from './pulls.tsx';
 
 /** In the Code app the way back is its list. */
 export interface Around {
@@ -25,7 +27,7 @@ export default function Repository({ node, at, title, back }: KindScreen & Aroun
   const { branches, main, error } = useBranches(node.ref);
   const around: Around = { ...(title !== undefined && { title }), ...(back && { back }) };
   if (places.commit) return <CommitPage node={node} id={places.commit} />;
-  if (at.kind === 'record') return <NodeScreen node={node} {...around}><Nothing title={at.type === 'pull' ? `Pull request ${at.id} has no page yet` : 'This has no page yet'}>The command line and AIs can work with it already.</Nothing></NodeScreen>;
+  if (at.kind === 'record' && at.type === 'pull') return <PullPage node={node} id={at.id} />;
   if (!branches) return <NodeScreen node={node} at={at} {...around}>{error ? <Nothing title="This repository cannot be read">{error.message}</Nothing> : <Loading />}</NodeScreen>;
   if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet">Push to it, and the files show up here.</Nothing></NodeScreen>;
   const asked = at.kind === 'path' ? at.path : (places.at ?? main);
@@ -40,6 +42,7 @@ function Version({ node, at, place, branches, main, around }: { node: Entry; at:
   const top = place.path === '';
   const { data: here, error } = useNode(top ? null : refInto(node.ref, pathOf(place)));
   const acts = useActs(node, place, branches);
+  const { data: waiting } = useAsk('tally', { ref: node.ref, query: { kind: 'pull', only: [{ field: 'state', is: 'equal', value: 'open' }] } });
   // Somebody went up to the name of a branch in the path.
   const away = top && at.kind === 'path';
   useEffect(() => { if (away) replace(places.to(place, places.side)); }, [away, places, place.name]);
@@ -48,11 +51,12 @@ function Version({ node, at, place, branches, main, around }: { node: Entry; at:
   const { body, ...frame } = file ?? { acts, body: null };
   const tabs = (
     <Tabs
-      label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' ? { name: place.name, path: '' } : place, side)}
-      tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }]}
+      label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' || side === 'pulls' ? { name: place.name, path: '' } : place, side)}
+      tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'pulls', name: 'Pull requests', count: waiting?.[0]?.count ?? 0 }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }]}
     />
   );
   const part = places.side === 'history' ? <History key={pathOf(place)} node={node} place={place} />
+    : places.side === 'pulls' ? <Pulls node={node} branches={branches} main={main} />
     : places.side === 'branches' ? <Branches node={node} main={main} branches={branches} />
     : error ? <Nothing title={`There is no ${place.path} here`} act={{ label: 'Go to the top', does: () => places.open({ name: place.name, path: '' }) }}>It may be on another branch, or it was moved.</Nothing>
     : !top && !here ? <Loading />

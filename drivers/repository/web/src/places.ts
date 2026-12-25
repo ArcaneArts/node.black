@@ -5,18 +5,22 @@
 //   …/code/fix/login/src/main.rs  a file on it
 //   …/code/main/src?show=history  what happened to a folder
 //   …/code?commit=9fceb02…        a commit
+//   …/code?on=pull/k3x&show=changes  a pull request, and what it changes
 
 import { go, useAddress, useRoute } from '@node-black/app';
 import type { Entry } from '@node-black/client';
 import { useMemo } from 'react';
 import { type Place, pathOf } from './data.ts';
 
-export type Side = 'files' | 'history' | 'branches';
+export type Side = 'files' | 'history' | 'branches' | 'pulls';
+/** The sides of one pull request. */
+export type PullSide = 'talk' | 'changes' | 'commits';
 type Spot = Pick<Place, 'name' | 'path'>;
 
 export interface Places {
   /** What of it is on screen. */
   side: Side;
+  pullSide: PullSide;
   /** The branch or commit that is asked for, where there is no path. */
   at: string | null;
   /** The commit that is open. */
@@ -26,6 +30,7 @@ export interface Places {
   /** The address of a file or a folder. */
   to: (spot: Spot, side?: Side) => string;
   toCommit: (id: string) => string;
+  toPull: (id: string, side?: PullSide) => string;
   /** The top of the main branch. */
   home: (side?: Side) => string;
   open: (spot: Spot, side?: Side) => void;
@@ -46,13 +51,15 @@ export function usePlaces(node: Entry): Places {
         : address(node, { query: [`at=${encodeURIComponent(name)}`, ...show].join('&') });
     };
     return {
-      side: show === 'history' || show === 'branches' ? show : 'files',
+      side: show === 'history' || show === 'branches' || show === 'pulls' ? show : 'files',
+      pullSide: show === 'changes' || show === 'commits' ? show : 'talk',
       at: query.get('at'),
       commit: commit && /^[0-9a-f]{7,40}$/.test(commit) ? commit : null,
       line: query.get('line'),
       to,
       home: (side = 'files') => address(node, { query: side === 'files' ? '' : `show=${side}` }),
       toCommit: (id) => address(node, { query: `commit=${id}` }),
+      toPull: (id, side = 'talk') => address(node, { at: { kind: 'record', type: 'pull', id }, query: side === 'talk' ? '' : `show=${side}` }),
       open: (spot, side) => go(to(spot, side)),
     };
   }, [address, node, said]);
