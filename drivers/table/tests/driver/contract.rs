@@ -92,14 +92,20 @@ fn steps() -> Vec<(&'static str, Value)> {
     ]
 }
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
-    let sample = Sample {
+    let mut sample = Sample {
         kind: "table",
         create: json!({ "template": "empty" }),
         steps: steps(),
     };
-    let found = problems(Arc::new(Tables), vec![sample]).await;
+    let found = problems(Arc::new(Tables), vec![sample.clone()]).await;
+    assert_eq!(found, Vec::<String>::new());
+    // On the real core, without the steps that know the IDs of the test kit.
+    let steps = sample.steps.into_iter();
+    let fits = steps.filter(|(_, input)| !input.to_string().contains("id0000"));
+    sample.steps = fits.collect();
+    let found = nbk_tree_test::problems(Arc::new(Tables), vec![sample]).await;
     assert_eq!(found, Vec::<String>::new());
 }
 

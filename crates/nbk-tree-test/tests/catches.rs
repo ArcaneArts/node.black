@@ -117,10 +117,10 @@ impl Driver for List {
         })
     }
 
-    async fn health(&self, _cx: &Cx) -> Result<Health> {
+    async fn stats(&self, _cx: &Cx) -> Result<Vec<Stat>> {
         match self.0 {
-            "does not know how it is" => Err(Error::broken("who knows")),
-            _ => Ok(Health::Fine),
+            "cannot count" => Err(Error::broken("one, two, many")),
+            _ => Ok(vec![]),
         }
     }
 }
@@ -177,7 +177,7 @@ async fn catches_each_flaw() {
         list("is never the same", "is different after only looking"),
         list("lists what is gone", "is listed and cannot be read"),
         list("has no file for it", "a item cannot be read as a file"),
-        list("does not know how it is", "get_status fails"),
+        list("cannot count", "get_status fails"),
         list("fails with nobody looking", "the broom is gone"),
         list(
             "fails with nobody looking",
