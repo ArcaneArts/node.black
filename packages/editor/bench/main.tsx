@@ -22,9 +22,9 @@ function Card({ address, words }: { address: string; words: string }) {
 const said: unknown[] = [];
 Object.assign(window, { opened, said, toPaper });
 
-function Page({ one }: { one: Extract<Case, { is: 'page' }> }) {
+function Page({ one }: { one: Extract<Case, { is: 'page' | 'rich' }> }) {
   const [editor, setEditor] = useState<Editor | null>(null);
-  const show = useMemo(() => ({ kind: 'page' as const, hint: 'Write, or press / to put something in', covered: { top: 56 }, find, add, picture, open: (to: unknown) => void opened.push(to) }), []);
+  const show = useMemo(() => (one.is === 'rich' ? { kind: 'rich' as const, covered: { top: 56 }, open: (to: unknown) => void opened.push(to) } : { kind: 'page' as const, hint: 'Write, or press / to put something in', covered: { top: 56 }, find, add, picture, open: (to: unknown) => void opened.push(to) }), [one]);
   // At once, and not with the next drawing: a check may already ask for it.
   const ready = (now: Editor | null) => { if (now) Object.assign(window, { editor: now }); setEditor(now); };
   return (
@@ -151,7 +151,7 @@ function Together() {
 }
 
 function Shown({ one }: { one: Case }) {
-  if (one.is === 'page') return <Page one={one} />;
+  if (one.is === 'page' || one.is === 'rich') return <Page one={one} />;
   if (one.is === 'small') return <Small one={one} />;
   if (one.is === 'live') return <Together />;
   if (one.is === 'talks') return <Talked one={one} />;

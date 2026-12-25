@@ -20,8 +20,9 @@ export interface Note {
 export const JOURNAL = 'journal';
 export const TEMPLATES = 'templates';
 export const isTemplate = (one: Note): boolean => one.folder?.name.toLowerCase() === TEMPLATES;
-/** The day of a page in a journal, which is its name. */
-export const dayOfNote = (one: Pick<Note, 'title'>): string | null => /^\d{4}-\d{2}-\d{2}(?=$|\D)/.exec(one.title)?.[0] ?? null;
+/** The day of a page in a journal, which is its name. Minutes of a meeting can
+ * be called after a day too, and are notes like any other. */
+export const dayOfNote = (one: Pick<Note, 'title' | 'folder'>): string | null => (one.folder?.name.toLowerCase() === JOURNAL ? (/^\d{4}-\d{2}-\d{2}(?=$|\D)/.exec(one.title)?.[0] ?? null) : null);
 
 /** A text without its title in front of it. */
 export function startOf(text: string, title: string): string {

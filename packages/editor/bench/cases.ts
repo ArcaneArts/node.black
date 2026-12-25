@@ -1,8 +1,9 @@
 import type { Comment, Problem } from '../src/index.ts';
-import { book, BRIEF, CHAT, CODE, LATER, long, OLD_CODE, THINGS, WRAPPED } from './texts.ts';
+import { book, BRIEF, CHAT, CODE, LATER, long, OLD_CODE, RICH, THINGS, WRAPPED } from './texts.ts';
 
 export type Case = { id: string; name: string } & (
   | { is: 'page'; text: string; locked?: boolean }
+  | { is: 'rich'; text: string; locked?: boolean }
   | { is: 'code' | 'plain'; file: string; text: string; was?: string; comments?: Comment[]; problems?: Problem[] }
   | { is: 'small'; said: { who: string; text: string }[] }
   | { is: 'live' }
@@ -26,6 +27,8 @@ export const CASES: Case[] = [
   { id: 'wrapped', name: 'Written in another program', is: 'page', text: WRAPPED },
   { id: 'things', name: 'Pictures, cards and links', is: 'page', text: THINGS },
   { id: 'empty', name: 'Nothing yet', is: 'page', text: '' },
+  { id: 'rich', name: 'Rich text', is: 'rich', text: RICH },
+  { id: 'rich-locked', name: 'Rich text, only to read', is: 'rich', text: RICH, locked: true },
   { id: 'locked', name: 'Only to read', is: 'page', text: BRIEF, locked: true },
   { id: 'book', name: 'A page of 1 MB', is: 'page', text: book(1_000_000) },
   { id: 'code', name: 'Code, with marks beside it', is: 'code', file: 'harbor.ts', text: CODE, ...beside },
