@@ -275,6 +275,13 @@ pub struct Entry {
     pub inside: Option<Rev>,
     /// The size of its contents, if it has any.
     pub bytes: Option<u64>,
+    /// The ID of the blob with its contents, if it has any.
+    pub hash: Option<String>,
+    /// Whether anybody was given access at this very node, at this revision. Hardly
+    /// any file has that, so a list does not have to ask for each.
+    pub shared: bool,
+    /// Whether it has settings, in the same way.
+    pub has_settings: bool,
     /// Whether it is limited to its own list of who has access.
     pub limited: bool,
     /// Where it leads, if it is a link.

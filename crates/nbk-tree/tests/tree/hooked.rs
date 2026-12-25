@@ -7,6 +7,7 @@ use nbk_store::*;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 type Then = Box<dyn FnOnce() + Send>;
@@ -39,6 +40,9 @@ pub struct Hooks {
     pub before_save: Hook,
     /// After something was looked up in a folder, before whoever asked has it.
     pub after_look: Hook,
+    /// How often the shares, the settings or the contents of one node were asked
+    /// for.
+    pub asked: Arc<AtomicUsize>,
 }
 
 pub struct Hooked {
@@ -120,9 +124,11 @@ impl Storage for Hooked {
         self.store.shared_with(user)
     }
     fn settings(&self, node: &str) -> Result<Value> {
+        self.hooks.asked.fetch_add(1, Ordering::SeqCst);
         self.store.settings(node)
     }
     fn shares(&self, node: &str) -> Result<BTreeMap<String, Share>> {
+        self.hooks.asked.fetch_add(1, Ordering::SeqCst);
         self.store.shares(node)
     }
     fn accounts(&self) -> Result<BTreeMap<String, Account>> {
@@ -165,6 +171,7 @@ impl Storage for Hooked {
         self.store.kept_by(kind, owner)
     }
     fn contents(&self, node: &str) -> Result<Seen<Option<Blob>>> {
+        self.hooks.asked.fetch_add(1, Ordering::SeqCst);
         self.store.contents(node)
     }
     fn versions(&self, node: &str) -> Result<Vec<Version>> {

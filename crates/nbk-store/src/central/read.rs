@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 const ENTRY: &str = "SELECT id, parent, name, kind, nodes.rev, inside, own_file, bytes,
                             made_at, changed_at, limited, link, trashed,
                             changed_user, changed_through, changed_really,
-                            total_now, total_old, total_trash
+                            total_now, total_old, total_trash, blob,
+                            EXISTS (SELECT 1 FROM access WHERE access.node = nodes.id),
+                            EXISTS (SELECT 1 FROM settings WHERE settings.node = nodes.id)
                      FROM nodes LEFT JOIN contents
                        ON contents.node = nodes.id AND contents.rev = nodes.contents";
 
@@ -28,6 +30,9 @@ fn read_entry(r: &Row<'_>) -> rusqlite::Result<Entry> {
         rev: r.get(4)?,
         inside: own_file.then(|| r.get(5)).transpose()?,
         bytes: bytes.map(|b| b as u64),
+        hash: r.get::<_, Option<Hash>>(19)?.map(|hash| hash.to_string()),
+        shared: r.get(20)?,
+        has_settings: r.get(21)?,
         limited: r.get(10)?,
         link: r.get(11)?,
         trashed: r.get(12)?,

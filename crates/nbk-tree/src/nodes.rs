@@ -63,10 +63,7 @@ impl Inner {
         entry.rev = Some(stored.rev);
         entry.inside = stored.inside;
         entry.bytes = stored.bytes;
-        if stored.bytes.is_some() {
-            let contents = self.storage.contents(&stored.id).ok();
-            entry.hash = contents.and_then(|seen| seen.it).map(|blob| blob.id);
-        }
+        entry.hash = stored.hash.clone();
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
