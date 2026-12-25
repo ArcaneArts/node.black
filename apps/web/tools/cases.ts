@@ -291,7 +291,7 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'mail', to: '/apps/mail' },
   { id: 'mail-letter', to: '/apps/mail/inbox/support/t1' },
-  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').click(); await page.getByText('booking 1.pdf').waitFor(); } },
+  { id: 'mail-files', to: '/apps/mail/inbox/support/t2', then: async (page) => { await page.getByText('Hi, something went wrong').last().click(); await page.getByText('booking 1.pdf').waitFor(); } },
   { id: 'mail-invite', to: '/apps/mail/inbox/support/t6' },
   { id: 'mail-html', to: '/apps/mail/inbox/support/t5' },
   { id: 'mail-warning', to: '/apps/mail/spam/support/t7' },
@@ -302,6 +302,8 @@ export const CASES: readonly Case[] = [
   { id: 'mail-empty', to: '/apps/mail/trash' },
   { id: 'mail-loading', to: '/apps/mail?slow' },
   { id: 'mail-settings', to: '/apps/mail/settings?open=node:support' },
+  { id: 'mail-brought', to: '/apps/mail/archive/old-mail/v1?old&open=node:old-mail' },
+  { id: 'mail-brought-settings', to: '/apps/mail/settings?old&open=node:old-mail' },
   { id: 'mail-read', to: '/apps/mail/inbox/sams-mail/u1?me=lee' },
   { id: 'mail-none', to: '/apps/mail?me=claude' },
   { id: 'mail-offline', to: '/apps/mail', then: async (page) => {

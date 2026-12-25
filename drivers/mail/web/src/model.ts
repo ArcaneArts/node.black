@@ -90,6 +90,8 @@ export interface Letter {
   invites: boolean;
   bulk: boolean;
   tooBig: boolean;
+  /** Taken from a file: which record says by whom, and from where. */
+  brought: string | undefined;
 }
 
 export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
@@ -113,6 +115,7 @@ export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
   invites: yes(record, 'invites'),
   bulk: yes(record, 'bulk'),
   tooBig: yes(record, 'too_big'),
+  brought: text(record, 'brought') || undefined,
 });
 
 /** Something in the outbox. */

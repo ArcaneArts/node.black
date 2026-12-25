@@ -368,6 +368,21 @@ fn every_reader_survives_damaged_files() {
                         None => break,
                     }
                 }
+                // Cut into pieces it has the same messages.
+                let whole = crate::mbox::letters(file, false, 1 << 20);
+                let (mut from, mut found) = (0, 0);
+                while let Ok(cut) = crate::mbox::cut(std::io::Cursor::new(file), from, 2, 400) {
+                    let piece = &file[from as usize..cut.end as usize];
+                    let read = crate::mbox::letters(piece, true, 1 << 20);
+                    assert_eq!(read.unwrap().list.len(), cut.messages);
+                    found += cut.messages;
+                    if !cut.more {
+                        assert_eq!(found, whole.unwrap().list.len());
+                        break;
+                    }
+                    assert!(cut.end > from, "a piece has to move on");
+                    from = cut.end;
+                }
             });
         });
     });

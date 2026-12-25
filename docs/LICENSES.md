@@ -53,6 +53,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
 | [zeroize](https://github.com/RustCrypto/utils) | MIT or Apache-2.0 | Clearing secrets from memory |
 
+Mail holds what Gmail calls its own labels in 73 languages, from [Got Your Back](https://github.com/GAM-team/got-your-back) (Apache-2.0).
+
 The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/cldr) (Unicode-3.0) with what Windows calls each time zone.
 ## Programs that have to be installed
 

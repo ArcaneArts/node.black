@@ -130,6 +130,18 @@ questions! {
         }
     }
 
+    /// See [`mbox::cut`].
+    mbox_cut(from: u64, most: usize, bytes: u64) -> mbox::Cut {
+        |file, _limits| mbox::cut(file.parts(), from, most, bytes)
+    }
+    /// See [`mbox::letters`].
+    mbox_letters(read: bool) -> mbox::Letters {
+        |file, limits| {
+            let most = usize::try_from(limits.output).unwrap_or(usize::MAX);
+            mbox::letters(&file.bytes(limits.input)?, read, most)
+        }
+    }
+
     /// See [`ics::read`].
     calendar() -> Components { |file, limits| ics::read(&file.bytes(limits.input)?) }
     /// See [`vcf::contacts`].

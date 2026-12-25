@@ -283,10 +283,22 @@ fn header(header: &mail_parser::Header<'_>, file: &[u8]) -> Header {
         _ => String::from_utf8_lossy(file.get(range).unwrap_or_default()).into_owned(),
     };
     let lines = value.lines().map(str::trim).filter(|l| !l.is_empty());
+    let value = lines.collect::<Vec<_>>().join(" ");
     Header {
         name: header.name().to_owned(),
-        value: lines.collect::<Vec<_>>().join(" "),
+        value: match header.name().eq_ignore_ascii_case("X-Gmail-Labels") {
+            true => words(&value).unwrap_or(value),
+            false => value,
+        },
     }
+}
+
+/// Words that are written in the way of mail, `=?UTF-8?Q?B=C3=BCro?=`. The parser
+/// only reads them in the headers it knows, such as a subject.
+fn words(value: &str) -> Option<String> {
+    let line = format!("Subject: {value}\r\n\r\n");
+    let message = MessageParser::default().parse_headers(line.as_bytes())?;
+    message.subject().map(str::to_owned)
 }
 
 fn people(address: Option<&Address<'_>>) -> Vec<Person> {

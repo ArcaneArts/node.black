@@ -13,7 +13,7 @@ use crate::message;
 use crate::net::smtp::{Sent, Smtp};
 use crate::net::{Heard, Trouble};
 use crate::rules::person;
-use crate::sync::{self, account};
+use crate::sync::{self, ACCOUNT, account};
 use crate::thread;
 use crate::work::{Set, Work};
 use nbk_driver::*;
@@ -591,7 +591,8 @@ pub(crate) async fn went_out(mail: &Mail, work: &mut Work<'_>, it: Record) -> Re
     Ok(())
 }
 
-/// Adds a message that is not on the server yet. `None` if we have it already.
+/// Adds a message that is not on the server yet. Without a server it only stays
+/// here. `None` if we have it already.
 pub(crate) async fn add(
     work: &mut Work<'_>,
     read: &nbk_formats::mail::Mail,
@@ -612,8 +613,9 @@ pub(crate) async fn add(
     message::fill(&mut message, read);
     message.set("raw", Some(blob));
     message.set("folders", Some(json!([folder])));
-    message.flag("upload", true);
-    let thread = thread::find(work, &message).await?;
+    let account = work.find(ACCOUNT, ACCOUNT).await?;
+    message.flag("upload", account.is_some());
+    let thread = thread::find(work, &message, None).await?;
     message.set("thread", Some(thread));
     work.put(message.clone());
     Ok(Some(message))

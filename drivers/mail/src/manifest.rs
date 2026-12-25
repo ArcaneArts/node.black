@@ -172,6 +172,8 @@ fn records() -> Vec<RecordDef> {
                 // What the server last said: its places there, with flags.
                 any("there", "On the server"),
                 yes("upload", "Not on the server yet"),
+                // Not received here, but taken from a file. See `brought` below.
+                text("brought", "Brought in"),
             ],
         )
         .file("eml"),
@@ -203,6 +205,16 @@ fn records() -> Vec<RecordDef> {
         ),
         RecordDef::new("draft", draft).personal(),
         RecordDef::new("outgoing", outgoing),
+        // Who took messages from a file, and what they said it was.
+        RecordDef::new(
+            "brought",
+            vec![
+                text("source", "From").required(),
+                FieldDef::new("who", "Brought in by", Holds::User),
+                time("at", "Since").required(),
+                number("count", "Messages"),
+            ],
+        ),
         RecordDef::new(
             "rule",
             [
@@ -357,10 +369,13 @@ fn actions() -> Vec<ActionDef> {
             .on("folder")
             .input(vec![text("name", "Name").required()]),
         ActionDef::new("remove_folder", "Remove folder").on("folder"),
-        ActionDef::new("bring_in", "Add a message from a file").input(vec![
-            FieldDef::new("file", "File", Holds::Blob),
+        // A mailbox can be a piece of a larger one, with whole messages in it. It
+        // answers with how many were `added`, `known` and `left_out`.
+        ActionDef::new("bring_in", "Add messages from a file").input(vec![
+            FieldDef::new("file", "A message, or a mailbox", Holds::Blob),
             text("text", "The message, if it is short"),
             text("folder", "Folder"),
+            text("source", "Where a mailbox is from, such as Google"),
         ]),
         // Writing.
         ActionDef::new("save_draft", "Save draft")
@@ -504,6 +519,10 @@ fn lines() -> Vec<ActivityDef> {
         ActivityDef::new("folder_renamed", "renamed a folder to {name}"),
         ActivityDef::new("folder_removed", "removed the folder {name}"),
         ActivityDef::new("brought_in", "added {subject}"),
+        ActivityDef::new(
+            "brought_in_many",
+            "brought in {count} messages from {source}",
+        ),
         ActivityDef::new("sending", "is sending {subject}"),
         ActivityDef::new("later", "will send {subject} at {at}"),
         ActivityDef::new("stopped", "stopped {subject} from going out"),

@@ -3,7 +3,7 @@
 
 import { callAction, useKinds } from '@node-black/app';
 import { type Entry, type NodeRecord, Problem, useAsk, useClient, useList, useRecords } from '@node-black/client';
-import { Act, ActRow, Dialog, Facts, type Field, Form, Heading, List, OneOf, Screen, Section, say, show, Status, Text, type Values } from '@node-black/ui';
+import { Act, ActRow, count, Dialog, Facts, type Field, Form, Heading, List, OneOf, Screen, Section, say, show, Status, Text, useWords, type Values } from '@node-black/ui';
 import { Mail, Pencil, Plus, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { askConnect } from './connect.tsx';
@@ -32,6 +32,8 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
   const { records: rules } = useRecords(inbox.ref, { ...of('rule'), sort: [{ field: 'order' }] });
   const folders = useRecords(inbox.ref, of('folder')).records.map(folderOf).filter((one) => one.role === 'other');
   const choices = useRecords(inbox.ref, of('choices')).records[0];
+  const { records: brought } = useRecords(inbox.ref, of('brought'));
+  const { day } = useWords();
   const [admin, can] = [inbox.level === 'admin', inbox.level !== 'read'];
   const manifest = kind(inbox.kind);
   const needsAdmin = () => (admin ? undefined : 'Needs Admin');
@@ -82,12 +84,17 @@ function InboxSettings({ inbox, alone }: { inbox: Entry; alone: boolean }) {
             { name: 'State', value: health === undefined || health === 'fine' ? 'Working' : 'working' in health ? health.working.what : <Status live={{ tone: 'trouble', text: health.stuck.why }} /> },
             { name: 'Servers', value: `${text(account, 'imap_host')}, ${text(account, 'smtp_host')}` },
           ]} />
-        ) : <Text quiet>No address is connected to this inbox yet.</Text>}
+        ) : <Text quiet>{brought.length > 0 ? 'No address is connected. This inbox keeps what was brought in, and cannot send.' : 'No address is connected to this inbox yet.'}</Text>}
         <ActRow>
           <Act do={{ label: account ? 'Sign in again' : 'Connect an address', icon: Mail, not: needsAdmin, does: () => askConnect({ client, inbox, account }) }} />
           {account && text(account, 'state') !== 'away' && <Act do={{ label: 'Disconnect', not: needsAdmin, does: () => { const it = client.do('call', { ref: inbox.ref, action: 'disconnect', input: {} }); say('Disconnected. The mail stays here.', it.undo); } }} />}
         </ActRow>
       </Section>
+      {brought.length > 0 && (
+        <Section title="Brought in">
+          <List label="Brought in" rows={brought.map((one) => ({ id: one.id, name: text(one, 'source'), note: `${count(Number(one.fields.count ?? 0), 'message')}, by ${users.find((user) => user.id === one.fields.who)?.name ?? 'somebody'}, ${day(Number(one.fields.at ?? 0))}` }))} />
+        </Section>
+      )}
       {account && (
         <Section title="Who writes from here">
           <List

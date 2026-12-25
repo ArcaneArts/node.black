@@ -85,7 +85,8 @@ impl<R: BufRead> Messages<R> {
             cut: false,
         };
         let (mut fresh, mut blank) = (true, false);
-        // A blank line before the next message belongs to neither, so it waits.
+        // A mailbox has a blank line after each message, also after the last. It
+        // belongs to none of them, so it waits for what comes.
         let mut waiting: Vec<u8> = Vec::new();
         loop {
             let start = self.at;
@@ -108,9 +109,6 @@ impl<R: BufRead> Messages<R> {
                 true => waiting.clone_from(&line),
                 false => out.add(&line[usize::from(quoted)..], self.most),
             }
-        }
-        if self.done {
-            out.add(&waiting, self.most);
         }
         Ok(Some(out))
     }
@@ -201,4 +199,147 @@ pub fn one(mut file: impl Read + Seek, at: u64, most: usize) -> Result<Vec<u8>> 
         whole if !whole.cut => Ok(whole.bytes),
         _ => Err(Error::too_much(crate::Limit::Output)),
     }
+}
+
+/// A piece of a mailbox, with whole messages in it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Cut {
+    /// How many messages are in it.
+    pub messages: usize,
+    /// Where it ends, and the next one starts.
+    pub end: u64,
+    /// Whether anything comes after it.
+    pub more: bool,
+}
+
+/// Finds the end of the next piece, so that a large mailbox can be taken in piece
+/// by piece. It has at most so many messages and bytes, but always one message,
+/// however large that is. `from` is 0, or [`Cut::end`].
+pub fn cut(mut file: impl Read + Seek, from: u64, most: usize, bytes: u64) -> Result<Cut> {
+    file.seek(SeekFrom::Start(from))?;
+    // Only where they start is of interest, so nothing of them is kept.
+    let mut all = messages(BufReader::new(file), 0);
+    all.at = from;
+    let mut out = Cut {
+        end: from,
+        ..Cut::default()
+    };
+    while out.messages < most.max(1) {
+        let Some(message) = all.next() else {
+            out.more = false;
+            out.end = all.at;
+            break;
+        };
+        message?;
+        let end = all.next.unwrap_or(all.at);
+        if out.messages > 0 && end - from > bytes {
+            break;
+        }
+        out.messages += 1;
+        out.end = end;
+        out.more = all.next.is_some();
+    }
+    Ok(out)
+}
+
+/// One message of a piece.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Letter {
+    /// How many of [`Letters::bytes`] are its own.
+    pub length: u64,
+    /// What is in it, without its HTML, and with no more of the text than its
+    /// beginning. `None` if it cannot be read.
+    pub mail: Option<mail::Mail>,
+}
+
+/// The messages of a piece.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Letters {
+    /// Each of them, in order.
+    pub list: Vec<Letter>,
+    /// The messages themselves, one after the other.
+    pub bytes: Vec<u8>,
+}
+
+impl Letters {
+    /// Each one with its own bytes.
+    pub fn each(self) -> impl Iterator<Item = (Letter, Vec<u8>)> {
+        let mut rest = self.bytes;
+        self.list.into_iter().map(move |letter| {
+            let length = usize::try_from(letter.length).unwrap_or(usize::MAX);
+            let after = rest.split_off(length.min(rest.len()));
+            (letter, std::mem::replace(&mut rest, after))
+        })
+    }
+}
+
+/// The most of a text that is kept for a list and its first words.
+const BEGINNING: usize = 8 * 1024;
+
+/// Takes a piece apart. Without `read` it only says where each message is, for
+/// when one of them keeps the reader busy. A message above `most` bytes has none.
+pub fn letters(file: &[u8], read: bool, most: usize) -> Result<Letters> {
+    let mut out = Letters::default();
+    for message in messages(file, most) {
+        let message = message?;
+        let bytes = match message.cut {
+            true => Vec::new(),
+            false => message.bytes,
+        };
+        let mail = (read && !bytes.is_empty()).then(|| mail::read(&bytes).ok());
+        let mail = mail.flatten().map(|mut mail| {
+            mail.html = None;
+            let end = mail.text.floor_char_boundary(BEGINNING);
+            mail.text.truncate(end);
+            mail
+        });
+        out.list.push(Letter {
+            length: bytes.len() as u64,
+            mail,
+        });
+        out.bytes.extend(bytes);
+    }
+    Ok(out)
+}
+
+/// The labels that Google's export gives a message, in the language of whoever
+/// exported it. `None` if it is not from there. Whether it was read is one of
+/// them.
+pub fn gmail_labels(mail: &mail::Mail) -> Option<Vec<String>> {
+    let line = mail.header("X-Gmail-Labels")?;
+    let mut out: Vec<String> = Vec::new();
+    let mut label = String::new();
+    // A label with a comma in it stands in quotes.
+    let (mut quoted, mut escaped) = (false, false);
+    for c in line.chars().chain([',']) {
+        match c {
+            _ if escaped => {
+                label.push(c);
+                escaped = false;
+            }
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            ',' if !quoted => {
+                let one = label.trim();
+                if !one.is_empty() && !out.iter().any(|l| l == one) {
+                    out.push(one.to_owned());
+                }
+                label.clear();
+            }
+            _ => label.push(c),
+        }
+    }
+    // A quote that never ends is a part of the name.
+    let one = label.trim_end_matches(',').trim();
+    if !one.is_empty() {
+        out.push(one.to_owned());
+    }
+    Some(out)
+}
+
+/// The conversation a message is in, as Google's export has it.
+pub fn gmail_thread(mail: &mail::Mail) -> Option<&str> {
+    let id = mail.header("X-GM-THRID")?.trim();
+    let fits = (1..=20).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit());
+    fits.then_some(id)
 }

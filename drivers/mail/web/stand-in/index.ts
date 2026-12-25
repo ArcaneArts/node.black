@@ -245,9 +245,22 @@ const LISTS: PlayedDriver[] = [['days', 'deadline', 'date'], ['moments', 'due', 
   } as unknown as Manifest,
 }));
 
+const OLD: Written[] = [
+  { id: 'o1', thread: 'v1', ago: 900 * 24 * 60, from: ['Ada', 'ada@example.org'], to: ['Sam <sam@old.example>'], subject: 'The first boat', folders: ['archive'], labels: ['l-boats'], text: 'It floats. I did not expect that.' },
+  { id: 'o2', thread: 'v1', ago: 899 * 24 * 60, from: ['Sam', 'sam@old.example'], to: ['Ada <ada@example.org>'], mine: true, folders: ['sent'], subject: 'Re: The first boat', text: 'Me neither.' },
+];
+
+/** An inbox that keeps what came out of another service, and has no address. */
+const kept = (now: number): NodeRecord[] => [
+  ...recordsOf(now, OLD, 'sam@old.example', 'Sam').filter((one) => !['account', 'identity'].includes(one.kind)).map((one) => (one.kind === 'message' ? { ...one, fields: { ...one.fields, brought: 'b1' } } : one)),
+  { kind: 'folder', id: 'l-boats', fields: { name: 'Boats', role: 'other', label: true } },
+  { kind: 'brought', id: 'b1', fields: { source: 'Google', who: 'sam', at: now - 3 * DAY, count: 12_408 } },
+];
+
 /** Puts the mail into the made-up organization, and with `tasks` two lists that
- * a message can become a task in. */
-export function withMail(world: World, { now, big = 0, tasks = false }: { now: number; big?: number; tasks?: boolean }): World {
+ * a message can become a task in. With `old` there is an inbox without an
+ * address. */
+export function withMail(world: World, { now, big = 0, tasks = false, old = false }: { now: number; big?: number; tasks?: boolean; old?: boolean }): World {
   const support = recordsOf(now, SUPPORT, 'support@tidewater.example', 'Tidewater');
   const assigned = support.find((one) => one.id === 't4');
   if (assigned) assigned.fields = { ...assigned.fields, assigned: 'lee' };
@@ -263,6 +276,7 @@ export function withMail(world: World, { now, big = 0, tasks = false }: { now: n
       ...nodes,
       { id: 'sams-mail', name: 'mail', kind: 'inbox', parent: 'sam', by: 'sam', at: now - 95 * MINUTE, shares: { lee: { level: 'read' as const, only_here: false, until: null } }, records: recordsOf(now, SAMS, 'sam@sams.example', 'Sam'), status: { health: 'fine' as const, stats: [{ id: 'unread', name: 'Unread', count: 1 }] } },
       ...(tasks ? [{ id: 'by-day', name: 'Harbor work', kind: 'days', parent: 'projects', by: 'sam', at: now }, { id: 'by-time', name: 'Today', kind: 'moments', parent: 'projects', by: 'sam', at: now }] : []),
+      ...(old ? [{ id: 'old-mail', name: 'old mail', kind: 'inbox', parent: 'sam', by: 'sam', at: now, records: kept(now), status: { health: 'fine' as const, stats: [] } }] : []),
       ...(big > 0 ? [{ id: 'big-mail', name: 'ten years', kind: 'inbox', parent: 'sam', by: 'sam', at: now, records: many(now, big), status: { health: 'fine' as const, stats: [] } }] : []),
     ].map((one): Seed => (one.id === 'support' ? { ...one, status: { health: 'fine' as const, stats: [{ id: 'unread', name: 'Unread', count: 3 }, { id: 'waiting', name: 'Waiting for an answer', count: 4 }] } } : one)),
   };

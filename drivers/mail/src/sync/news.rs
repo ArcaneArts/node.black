@@ -301,7 +301,7 @@ impl Sync<'_> {
         let uids: Vec<_> = found.iter().map(|(g, _)| g.uid).collect();
         self.load_pages(folder, &uids).await?;
         let records: Vec<_> = found.iter().map(|(_, r)| r.clone()).collect();
-        thread::load(&mut self.work, &records).await?;
+        thread::load(&mut self.work, &records, &[]).await?;
 
         let coming = format!("{folder}.");
         for (got, new) in found {
@@ -325,7 +325,7 @@ impl Sync<'_> {
                 message.flag("too_big", big);
                 let at = message.number("at");
                 message.set("wanted", at.filter(|_| !big));
-                let thread = thread::find(&mut self.work, &message).await?;
+                let thread = thread::find(&mut self.work, &message, None).await?;
                 message.set("thread", Some(thread));
                 if fresh {
                     self.fresh.push(message.id.clone());

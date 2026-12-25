@@ -498,6 +498,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "brought",
+              "name": "Brought in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -1015,6 +1023,46 @@
               "name": "The message",
               "holds": "blob",
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "brought",
+          "fields": [
+            {
+              "id": "source",
+              "name": "From",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "Brought in by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Since",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "count",
+              "name": "Messages",
+              "holds": "number",
+              "required": false,
               "indexed": false,
               "worked_out": false
             }
@@ -2162,7 +2210,7 @@
         },
         {
           "id": "bring_in",
-          "name": "Add a message from a file",
+          "name": "Add messages from a file",
           "needs": "write",
           "anyone": false,
           "adds": null,
@@ -2171,7 +2219,7 @@
           "input": [
             {
               "id": "file",
-              "name": "File",
+              "name": "A message, or a mailbox",
               "holds": "blob",
               "required": false,
               "indexed": false,
@@ -2188,6 +2236,14 @@
             {
               "id": "folder",
               "name": "Folder",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "source",
+              "name": "Where a mailbox is from, such as Google",
               "holds": "text",
               "required": false,
               "indexed": false,
@@ -3146,6 +3202,10 @@
         {
           "id": "brought_in",
           "text": "added {subject}"
+        },
+        {
+          "id": "brought_in_many",
+          "text": "brought in {count} messages from {source}"
         },
         {
           "id": "sending",

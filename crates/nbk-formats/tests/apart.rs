@@ -52,6 +52,16 @@ async fn reads_parts_of_a_file_far_larger_than_its_memory() {
         .await
         .unwrap();
     assert_eq!((page.messages.len(), page.messages[0].at), (1, end));
+    let piece = apart
+        .mbox_cut(file.try_clone().unwrap(), end, 100, 1 << 20)
+        .await
+        .unwrap();
+    let after = end + one.len() as u64;
+    assert_eq!((piece.messages, piece.end, piece.more), (1, after, false));
+    let letters = apart.mbox_letters(one.as_bytes(), true).await.unwrap();
+    let (letter, bytes) = letters.each().next().unwrap();
+    assert_eq!(letter.mail.unwrap().subject, "Lunch");
+    assert!(bytes.starts_with(b"Subject: Lunch"));
     let whole = apart.mbox_one(file.try_clone().unwrap(), 0).await.err();
     assert_eq!(whole, Some(Error::too_much(Limit::Output)));
     // Read whole, it is refused before it fills the memory.
