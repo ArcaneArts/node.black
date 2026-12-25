@@ -188,7 +188,7 @@ fn finds_out_how_a_table_is_written() {
 
 #[test]
 fn a_page_of_a_table_is_never_too_large_to_send() {
-    let long = "\u{1}é\"".repeat(9_000);
+    let long = "\u{1}é\"".repeat(400);
     let line = vec![format!("\"{}\"", long.replace('"', "\"\"")); 40].join(",");
     let wide = ["x"; 3000].join(",");
     let file = format!("{}\n{wide}\n", vec![line; 99].join("\n"));

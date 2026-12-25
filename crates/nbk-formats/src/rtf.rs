@@ -305,7 +305,7 @@ impl Reading {
     fn word(&mut self, word: &str, number: Option<i32>, may_skip: bool) {
         self.letters();
         if word == "u" {
-            return self.letter(number.unwrap_or(0));
+            return number.into_iter().for_each(|number| self.letter(number));
         }
         if self.skip > 0 {
             self.skip -= 1;
@@ -372,7 +372,9 @@ impl Reading {
             "cb" | "highlight" | "chcbpat" | "cbpat" | "clcbpat" => self.now.behind = value != 0,
             "fldrslt" => self.now.link = leads_to(&self.aside).or(self.now.link.take()),
             "footnote" => {
-                self.text(" (");
+                let last = self.text.last().and_then(|span| span.text.chars().last());
+                let apart = last.is_none_or(char::is_whitespace);
+                self.text(if apart { "(" } else { " (" });
                 self.now.note = true;
             }
             "pard" => self.now.line = Line::default(),
@@ -419,6 +421,7 @@ impl Reading {
         let known = char::decode_utf16(units).map(|c| match c {
             // Symbols of old fonts, which nobody else has. Most are dots.
             Ok('\u{f000}'..='\u{f0ff}') => '\u{2022}',
+            Ok(c) if c.is_control() => ' ',
             Ok(c) => c,
             Err(_) => char::REPLACEMENT_CHARACTER,
         });

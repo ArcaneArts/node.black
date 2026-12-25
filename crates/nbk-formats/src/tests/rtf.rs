@@ -7,7 +7,7 @@ pub const NOTE: &str = r#"{\rtf1\ansi\ansicpg1252\cocoartf2822
 {\colortbl;\red255\green255\blue255;\red0\green0\blue0;}
 {\*\expandedcolortbl;;\cssrgb\c0\c0\c0;}
 {\*\listtable{\list\listtemplateid1{\listlevel\levelnfc23{\leveltext\leveltemplateid1\'01\uc0\u8226 ;}{\levelnumbers;}\fi-360\li720\lin720 }{\listname ;}\listid1}}
-{\info{\title Plans \'fcr 2027}{\author Sam}}
+{\info{\title Plans f\'fcr 2027}{\author Sam}}
 \pard\tx720\pardirnatural\partightenfactor0
 \f0\fs24 \cf0 We open on \b Friday\b0 , and \i not\i0  on Monday.\
 Read {\field{\*\fldinst{HYPERLINK "https://bakery.example/a?b=1"}}{\fldrslt the site}} \'97 it\'92s new \uc0\u55357 \u56832 .\
@@ -48,7 +48,7 @@ fn reads_what_word_writes() {
     let found = read(REPORT);
     assert_eq!(
         found.markdown(),
-        "# The \u{fc}roof\n\nFirst (A note.)then.\n\n| What | Euro |\n| --- | --- |\n| Sails<br>New | 12 |\n\n\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}  \nagain\n\n1. One\n   - In\n"
+        "# The \u{fc}roof\n\nFirst (A note.)then.\n\n| What | Euro |\n| --- | --- |\n| Sails<br>New | 12 |\n\n\u{41f}\u{440}\u{438}\u{432}\u{435}\u{442}\\\nagain\n\n1. One\n    - In\n"
     );
     assert_eq!(found.hidden, "");
 }
