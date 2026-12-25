@@ -1,7 +1,7 @@
 // Making an account, for a person or for an AI. A person gets a link that works
 // once.
 
-import { go, toRef } from '@node-black/app';
+import { go, toRef, useLinks } from '@node-black/app';
 import { useDo } from '@node-black/client';
 import { Act, Copy, Dialog, Form, OneOf, say, Text, useWords } from '@node-black/ui';
 import { useState } from 'react';
@@ -11,6 +11,7 @@ const handleOf = (name: string) => name.normalize('NFD').replace(/[\u0300-\u036f
 
 export function Invite({ onClose }: { onClose: () => void }) {
   const act = useDo();
+  const links = useLinks();
   const { day } = useWords();
   const [is, setIs] = useState<'person' | 'avatar'>('person');
   const [name, setName] = useState('');
@@ -21,13 +22,13 @@ export function Invite({ onClose }: { onClose: () => void }) {
         {made.code ? (
           <>
             <Text>Send this link to {made.name}. It works once, until {day(made.until ?? 0)}, and lets them choose how they sign in.</Text>
-            <Copy text={`${location.origin}/invite/${made.code}`} />
+            <Copy text={links.to(`/invite/${made.code}`)} />
             <Text quiet>Whoever has the link can open the account, so send it in a way that only {made.name} can read.</Text>
           </>
         ) : (
           <>
             <Text>Paste this address into an AI app. Whatever connects there becomes {made.name}.</Text>
-            <Copy text={addressOf(made.handle, true)} />
+            <Copy text={links.to(addressOf(made.handle, true))} />
             <Text quiet>It starts with nothing but its own folder. Share a folder with it the way you would with a person.</Text>
           </>
         )}

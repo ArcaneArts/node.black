@@ -59,6 +59,8 @@ export interface PlayedDriver {
   manifest: Manifest;
   /** Returns what should change, like a real one. */
   act?: (does: { action: string; on: NodeRecord | undefined; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[]; said?: string; values?: Record<string, unknown>; reply?: unknown };
+  /** What is in a new node, from what its kind asks for. */
+  create?: (made: { kind: string; input: Record<string, unknown> }, cx: Acting) => { changes?: readonly Change[] };
   /** How a node is doing, for whoever asks, such as how much they have not
    * read. Without it a node says what its seed says. */
   status?: (cx: Acting) => Answer<'get_status'>;
@@ -579,7 +581,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return [...people, ...inTree].sort((a, b) => first(a) - first(b) || used(a) - used(b) || a.name.length - b.name.length).slice(0, limit ?? 8);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
-    create: ({ in: into, id, name, kind, text, rename }, _, bytes) => {
+    create: ({ in: into, id, name, kind, text, rename, input }, _, bytes) => {
       const folder = need(into, 'write');
       if (id && nodes.has(id)) fail({ error: 'refused', why: 'something else has this ID' });
       if (!holds(folder)) fail({ error: 'unsupported', what: `putting something in a ${folder.kind}` });
@@ -588,6 +590,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const ending = free.slice(free.lastIndexOf('.') + 1).toLowerCase();
       const node = add({ id: id ?? `made${(made += 1)}`, name: free, kind: kind ?? [...kinds.values()].find((one) => one.kind.extensions.includes(ending))?.kind.id ?? 'file', parent: folder.id, by: caller, at: now(), text: bytes?.text ?? text ?? undefined, bytes: bytes?.size, picture: bytes?.picture });
       node.rev = 0;
+      apply(node, kinds.get(node.kind)?.driver.create?.({ kind: node.kind, input: input ?? {} }, acting(node)).changes ?? []);
       did(node, 'made', 'added {name}', { name: free }, () => { node.trashed = { by: caller, at: now() }; });
       return { entry: entryOf(node), reply: null };
     },
@@ -716,7 +719,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
       did(node, 'records', 'changed {name}', { name: node.name }, apply(node, changes));
-      return { rev: node.inside, replaced: [] };
+      return { rev: node.inside, replaced: [], kept: [] };
     },
     get_status: ({ ref }) => {
       const node = need(ref, 'read');
@@ -766,7 +769,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       askedAccess.set(node.id, (askedAccess.get(node.id) ?? []).filter((one) => one.user.id !== user));
       return accessOf(node);
     },
-    shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
+    shared: ({ after, limit }) => page(sorted([...nodes.values()].filter((one) => !one.trashed && one.kind !== 'user' && !kinds.get(one.kind)?.kind.tucked && one.shares.has(caller) && levelOf(one.id) !== null && (one.parent === null || levelOf(one.parent) === null))).map((one) => entryOf(one)), after, limit),
     me: () => {
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
       return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length };

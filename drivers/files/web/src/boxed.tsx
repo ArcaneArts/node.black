@@ -1,4 +1,5 @@
 import { Canvas } from '@node-black/ui';
+import './whole.css';
 
 /** Something the browser shows by itself, in a frame that can do nothing to the
  * app around it. For a web page the server also forbids it to load anything or
@@ -11,7 +12,7 @@ export function Boxed({ src, name, as }: { src: string; name: string; as: 'pdf' 
         // The viewers of browsers do not work in a sandbox. A PDF has no scripts
         // that reach out of them.
         {...(as === 'web' && { sandbox: '' })}
-        style={{ width: '100%', height: '100%', border: 0, borderRadius: 14, background: 'white' }}
+        className="fil-whole" style={{ border: 0, borderRadius: 14, background: 'white' }}
       />
     </Canvas>
   );

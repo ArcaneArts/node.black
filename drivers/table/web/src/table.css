@@ -1,7 +1,8 @@
 /* A table is one surface. Space keeps columns apart, not lines, and the only
  * colors are those that people chose for their own words. */
 
-.tb-bar { padding-inline: var(--edge); }
+/* A board has the margin of the page, and a grid goes from edge to edge. */
+[data-room='full'] .tb-bar { padding-inline: var(--edge); }
 .tb { position: relative; height: 100%; min-height: 0; }
 .tb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; outline: none; user-select: none; -webkit-user-select: none; }
 .tb-head { position: sticky; top: 0; z-index: 5; display: flex; background: var(--ground); color: var(--muted); font-size: 12px; }
@@ -31,6 +32,8 @@
 .tb-fold > svg, .tb-group > button > svg { transition: rotate 200ms var(--ease); }
 .tb-fold[aria-expanded='true'] > svg, .tb-group > button[aria-expanded='true'] > svg { rotate: 90deg; }
 
+.tb-open { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin-left: auto; border-radius: 7px; color: var(--muted); opacity: 0; }
+.tb-row:hover .tb-open, .tb-open:focus-visible { opacity: 1; }
 .tb-pill { flex: none; display: inline-flex; align-items: center; gap: 7px; max-width: 100%; }
 .tb-pill > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--tint, var(--faint)); }
 .tb-pill[data-group='todo'] > i { background: none; box-shadow: inset 0 0 0 2px var(--tint, var(--faint)); }
@@ -76,24 +79,39 @@
 .tb-group > span { position: absolute; top: 0; height: 100%; padding: 0 10px; text-align: right; color: var(--muted); line-height: var(--line); font-variant-numeric: tabular-nums; }
 .tb-add { position: absolute; left: 0; z-index: 4; width: 100%; }
 .tb-add > * { position: sticky; left: 0; width: min(var(--space), 860px); height: 100%; }
-.tb-quick { display: flex; align-items: center; gap: 10px; height: 100%; min-height: 34px; padding: 0 10px 0 29px; color: var(--muted); }
+.tb-quick { display: flex; align-items: center; gap: 10px; height: 100%; min-height: 34px; color: var(--muted); }
+.tb-add .tb-quick { padding: 0 10px 0 29px; }
 .tb-quick > input { flex: 1; min-width: 120px; height: 100%; padding: 0; border: 0; background: none; outline: none; color: var(--text); }
 .tb-quick > input::placeholder { color: var(--muted); opacity: 1; }
 .tb-marks { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
 .tb-marks > button { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 
+.tb-one { display: grid; gap: 4px; padding-bottom: 12px; }
+.tb-fact { display: grid; grid-template-columns: minmax(84px, 32%) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; }
+.tb-fact[data-whole] { grid-template-columns: minmax(0, 1fr); }
+.tb-fact > span { align-self: start; padding-top: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tb-fact > div { display: grid; gap: 6px; min-width: 0; padding: 2px 0; }
+.tb-line { width: 100%; min-height: 36px; padding: 7px 11px; border: 0; border-radius: 9px; outline: none; background: none; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; }
+.tb-line::placeholder { color: var(--faint); opacity: 1; }
+.tb-line[data-large] { padding-left: 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
+.tb-line:focus:not([readonly]) { background: var(--fill-1); padding-left: 11px; }
+
 @media (hover: hover) {
+  .tb-line:not([data-large], [readonly], :focus):hover { background: var(--fill-1); }
   .tb-name:hover > i::after { opacity: 1; }
   .tb-name:hover > button { color: var(--text); }
+  .tb-open:hover { background: var(--fill-2); color: var(--text); }
   .tb-fold:hover { background: var(--fill-2); color: var(--text); }
 }
 @media (max-width: 699px) {
   /* What was understood stands over the line, and not past the edge. */
-  .tb-quick { position: relative; padding-left: 14px; }
+  .tb-quick { position: relative; }
+  .tb-add .tb-quick { padding-left: 14px; }
   .tb-marks { position: absolute; left: 12px; right: 12px; bottom: 100%; flex-wrap: wrap; padding: 8px; border-radius: 12px; background: var(--panel); box-shadow: 0 6px 20px -6px var(--shade); }
   .tb-marks > button { min-height: 32px; }
 }
 @media (pointer: coarse) {
+  .tb-open { opacity: 1; width: 34px; height: 34px; margin-right: -8px; }
   .tb-quick { min-height: 44px; }
   .tb-quick > input { font-size: 16px; }
   .tb-found > button { min-height: 42px; }

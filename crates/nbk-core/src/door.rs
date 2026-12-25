@@ -2,8 +2,8 @@
 //! may bring its own.
 
 use crate::Target;
-use crate::op::{Answer, Ask, Read, Watch};
-use crate::{Connection, ConnectionKind, Contents, Error, Event, Limits, Request, Result};
+use crate::op::{Answer, Ask, Read, Watch, Write};
+use crate::{Connection, ConnectionKind, Contents, Entry, Error, Event, Limits, Request, Result};
 use crate::{Time, User, UserId};
 use nbk_driver::{Value, async_trait};
 
@@ -37,6 +37,21 @@ pub trait Core: Send + Sync {
     /// Does an operation that takes [`Body::BytesIn`](crate::Body), with the
     /// bytes. They are stored as they arrive and are never all in memory.
     async fn send(&self, caller: &Caller, request: Request, bytes: Bytes) -> Result<Answer>;
+
+    /// Saves what somebody typed a moment ago, in a text that several people have
+    /// open. The connection they typed through may have ended since. It still
+    /// stands in the history, and its limits still count. What the person may do
+    /// counts as it is now.
+    ///
+    /// Only for words that were taken from them while the connection worked.
+    /// `id` is the [ID of the request](Request::id).
+    async fn write_late(
+        &self,
+        caller: &Caller,
+        write: Write,
+        id: String,
+        bytes: Bytes,
+    ) -> Result<Entry>;
 
     /// Opens contents to read them bit by bit. If they turn out to be damaged,
     /// reading ends in an error.

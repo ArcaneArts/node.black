@@ -10,4 +10,5 @@ mod mutate;
 mod office;
 mod pdf;
 mod photo;
+mod rtf;
 mod text;

@@ -22,10 +22,10 @@ mod trello;
 mod work;
 
 use jobs::{Job, Jobs};
-use nbk_core::op::{self, Read};
+use nbk_core::op::{self, Read, Write};
 use nbk_core::{
-    Answer, Bytes, Caller, ConnectionKind, Contents, Core, Error, Events, Import, ImportState,
-    Limits, Op, Request, Result, Target, Time,
+    Answer, Bytes, Caller, ConnectionKind, Contents, Core, Entry, Error, Events, Import,
+    ImportState, Limits, Op, Request, Result, Target, Time,
 };
 use nbk_driver::async_trait;
 use nbk_formats::Apart;
@@ -232,6 +232,16 @@ impl Core for Importing {
 
     async fn send(&self, caller: &Caller, request: Request, bytes: Bytes) -> Result<Answer> {
         self.0.core.send(caller, request, bytes).await
+    }
+
+    async fn write_late(
+        &self,
+        caller: &Caller,
+        write: Write,
+        id: String,
+        bytes: Bytes,
+    ) -> Result<Entry> {
+        self.0.core.write_late(caller, write, id, bytes).await
     }
 
     async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)> {

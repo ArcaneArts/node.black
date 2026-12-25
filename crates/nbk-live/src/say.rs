@@ -7,10 +7,15 @@ use serde::{Deserialize, Serialize};
 /// Somebody who can be in a text.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Who {
-    /// Their account.
+    /// Their account. If something else types for them, such as an AI, it says
+    /// that as well, so that the two are not the same.
     pub id: String,
     /// What people call them.
     pub name: String,
+    /// Whether what they type is never saved together with what others type. For
+    /// an AI, so that the history of the file says which words were its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
 }
 
 /// The first thing somebody says.
@@ -55,6 +60,9 @@ pub struct Update {
     pub client: String,
     /// Who did it.
     pub by: String,
+    /// Whether that is somebody whose changes are saved [apart](Who::apart).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
     /// What.
     pub change: Change,
 }
