@@ -57,13 +57,13 @@ const questionOf = (field: Field, is: string): Question | undefined => QUESTIONS
 const listed = (value: Value): readonly string[] => (Array.isArray(value) ? value.map(String) : value === null || value === undefined ? [] : [String(value)]);
 
 /** `Due is before today`, `Status is one of Doing, Waiting`. */
-export function sayFilter({ field: id, is, value }: OneFilter, fields: readonly Field[], person: (id: string) => string): string {
+export function sayFilter({ field: id, is, value }: OneFilter, fields: readonly Field[], person: (id: string) => string, day: (date: string) => string = (one) => one): string {
   const field = fields.find((one) => one.id === id);
   if (!field) return 'A column that is gone';
   if (familyOf(field) === 'yes') return `${field.name} is ${(is === 'is_not') === (value === true) ? 'off' : 'on'}`;
   const question = questionOf(field, is) ?? (['is', 'is_not', 'has', 'has_not'].includes(is) ? { is, name: is.replace('_', ' '), needs: 'choice' as const } : undefined);
   if (!question) return `${field.name} ${is.replaceAll('_', ' ')} ${listed(value).join(', ')}`.trim();
-  const said = question.needs === 'nothing' ? '' : listed(value).map((one) => (one === 'me' ? 'me' : question.needs === 'period' ? (PERIODS[one]?.toLowerCase() ?? one) : ['choice', 'several'].includes(familyOf(field)) ? (choiceOf(field, one)?.name ?? one) : familyOf(field) === 'person' ? person(one) : one)).join(', ');
+  const said = question.needs === 'nothing' ? '' : listed(value).map((one) => (one === 'me' ? 'me' : question.needs === 'period' ? (PERIODS[one]?.toLowerCase() ?? one) : ['choice', 'several'].includes(familyOf(field)) ? (choiceOf(field, one)?.name ?? one) : familyOf(field) === 'person' ? person(one) : question.needs === 'date' ? day(one) : one)).join(', ');
   return `${field.name} ${question.name}${said && ` ${said}`}`;
 }
 

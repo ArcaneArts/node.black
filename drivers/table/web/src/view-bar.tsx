@@ -1,8 +1,8 @@
 // The views of a table, in line with the page: their tabs, what can be done to
 // the one in front, and what it leaves out, with a way to take that back.
 
-import { ActMenu, type Acts, Canvas, Dialog, Find, Form, show, Tabs } from '@node-black/ui';
-import { CalendarDays, ClipboardList, Columns3, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X } from 'lucide-react';
+import { ActMenu, type Acts, Canvas, Dialog, Find, Form, show, Tabs, useWords } from '@node-black/ui';
+import { CalendarDays, ClipboardList, Columns2, Columns3, FileInput, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X } from 'lucide-react';
 import { askFilter, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
 import type { Field, View, ViewType } from './model.ts';
 import './table.css';
@@ -27,6 +27,8 @@ export interface ViewDoes {
   rename: (name: string) => void;
   remove: () => void;
 }
+/** What belongs to the whole table and not to one view. */
+export interface TableDoes { column: () => void; bring: () => void }
 
 export function askFilterOf(fields: readonly Field[], people: readonly string[], old: OneFilter | undefined, done: (one: OneFilter) => void, on?: Field): void {
   show((close) => (
@@ -64,7 +66,7 @@ const askName = (name: string, does: (name: string) => void) => show((close) => 
   </Dialog>
 ));
 
-export function ViewBar({ views, view, fields, people, person, may, does, onGo, search, onSearch, found }: {
+export function ViewBar({ views, view, fields, people, person, may, does, whole, onGo, search, onSearch, found }: {
   views: readonly View[];
   view: View | undefined;
   fields: readonly Field[];
@@ -72,11 +74,14 @@ export function ViewBar({ views, view, fields, people, person, may, does, onGo, 
   person: (id: string) => string;
   may: boolean;
   does: ViewDoes;
+  whole: TableDoes;
   onGo: (id: string) => void;
   search: string | null;
   onSearch: (text: string) => void;
   found: string;
 }) {
+  const words = useWords();
+  const day = (date: string) => { const at = words.fromDate(date); return at === null ? date : words.day(at); };
   const filters = readFilters(view?.fields.filter);
   const keep = (next: Filters, said: string) => does.change({ filter: writeFilters(next) }, said);
   const add = (old?: OneFilter, at?: number) => askFilterOf(fields, people, old, (one) => {
@@ -89,6 +94,9 @@ export function ViewBar({ views, view, fields, people, person, may, does, onGo, 
     { id: 'view.add', label: 'New view', icon: Plus, does: () => { askView(may, does.add); } },
     { id: 'view.own', label: 'Copy for me', icon: UserRound, fits: () => view !== undefined && !view.mine, does: does.own },
     { id: 'view.rename', label: 'Rename', icon: Pencil, fits: () => view !== undefined, not: () => (may || view?.mine ? undefined : 'Needs Write'), does: () => { askName(view?.name ?? '', does.rename); } },
+    '-',
+    { id: 'table.column', label: 'Add a column', icon: Columns2, not: () => (may ? undefined : 'Needs Write'), does: whole.column },
+    { id: 'table.import', label: 'Import a CSV file', icon: FileInput, not: () => (may ? undefined : 'Needs Write'), does: whole.bring },
     '-',
     { id: 'view.remove', label: 'Remove view', icon: Trash2, fits: () => views.length > 1, not: () => (may || view?.mine ? undefined : 'Needs Write'), does: does.remove },
   ];
@@ -106,8 +114,8 @@ export function ViewBar({ views, view, fields, people, person, may, does, onGo, 
             {some.length > 1 && <button type="button" onClick={() => keep({ all: !(filters?.all ?? true), some }, 'Filtered')}>{filters?.all ? 'All of' : 'Any of'}</button>}
             {some.map((one, i) => (
               <span key={`${one.field}${i}`}>
-                <button type="button" onClick={() => add(one, i)}>{sayFilter(one, fields, person)}</button>
-                <button type="button" aria-label={`Remove: ${sayFilter(one, fields, person)}`} onClick={() => keep({ all: filters?.all ?? true, some: some.filter((_, j) => j !== i) }, 'Filtered')}><X size={12} aria-hidden /></button>
+                <button type="button" onClick={() => add(one, i)}>{sayFilter(one, fields, person, day)}</button>
+                <button type="button" aria-label={`Remove: ${sayFilter(one, fields, person, day)}`} onClick={() => keep({ all: filters?.all ?? true, some: some.filter((_, j) => j !== i) }, 'Filtered')}><X size={12} aria-hidden /></button>
               </span>
             ))}
             {filters === undefined && <span><em>Filtered by rules written by hand</em></span>}

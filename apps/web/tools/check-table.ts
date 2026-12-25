@@ -295,6 +295,33 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: a CSV file is looked at first, and then comes in', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      await page.locator('.tb-views .nb-act').click();
+      await page.getByRole('menuitem', { name: 'Import a CSV file' }).click();
+      // As Excel on Windows writes it: with semicolons, and not in UTF-8.
+      const file = Buffer.from('Task;Cost;Color;Weight\nK\u00e4se f\u00fcr das Fest;12,5;red;3\nRopes;80;blue;12\n', 'latin1');
+      await dialog.locator('input[type=file]').setInputFiles({ name: 'winter.csv', mimeType: 'text/csv', buffer: file });
+      await dialog.getByRole('button', { name: 'Look at it' }).click();
+      const columns = page.getByRole('list', { name: 'Columns of the file' });
+      await columns.getByText('K\u00e4se f\u00fcr das Fest, Ropes').waitFor();
+      same((await rows(page)).length, 13, 'rows before anybody said yes');
+      await columns.getByRole('button', { name: /^What Color becomes/ }).click();
+      await page.getByRole('option', { name: 'Leave out' }).click();
+      await dialog.getByRole('button', { name: 'Import 2 rows' }).click();
+      await page.getByText('2 rows came in').waitFor();
+      await line(page, 'K\u00e4se f\u00fcr das Fest').waitFor();
+      await has(page, 'Ropes', 'cost', 80);
+      await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = el.scrollWidth; });
+      await page.getByRole('columnheader', { name: 'Weight' }).waitFor();
+      same(await page.getByRole('columnheader', { name: 'Color' }).count(), 0, 'the column that was left out');
+      await page.getByRole('button', { name: 'Undo' }).last().click();
+      await until(page, 'some of it is still there', async () => (await rows(page)).length === 13);
+    },
+  },
+  {
     name: 'table: a view is made, renamed and removed', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);
@@ -333,7 +360,8 @@ export const TABLE: Check[] = [
       await page.getByRole('tab', { name: 'All tasks, mine', selected: true }).waitFor();
       await until(page, 'it is not sorted', async () => (await page.locator('.tb-row .tb-cell[data-title] .tb-text').first().innerText()) === 'Print the map');
       const shared = (await run(page, 'query', { ref: 'node:launch-tasks', query: { kind: 'view' } })) as { items: Rec[] };
-      must(shared.items.every((one) => one.fields.sort === undefined), 'the view of everybody was changed');
+      const all = shared.items.find((one) => one.id === 'all');
+      must(all !== undefined && all.fields.sort === undefined, 'the view of everybody was changed');
     },
   },
   {
@@ -345,7 +373,7 @@ export const TABLE: Check[] = [
       await page.getByRole('menuitem', { name: 'Another type' }).click();
       await dialog.getByRole('button', { name: /^Type/ }).click();
       await page.getByRole('option', { name: /^Number/ }).click();
-      await dialog.getByText(/^0 values will fit\. 5 values will not/).waitFor();
+      await dialog.getByText(/^0 values will fit\. 5 values will not, and stay as a text in their cell: Urgent, High$/).waitFor();
       await dialog.getByRole('button', { name: 'Change the type' }).click();
       await dialog.waitFor({ state: 'detached' });
       await cell(page, CRANE, 'priority').getByText('urgent').waitFor();

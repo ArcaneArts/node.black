@@ -29,26 +29,33 @@ export function useView(client: Client, ref: string, view: View | undefined, may
     const goTo = (id: string) => go(withQuery(query, { view: id }));
     const make = (name: string, type: ViewType, mine: boolean, settings: Record<string, unknown>, said: string) => {
       const it = run(mine ? 'add_my_view' : 'add_view', { name, type, ...settings });
+      const made = it.done;
       void it.done.then((answer) => {
         const id = (answer as { reply?: { id?: string } }).reply?.id;
         if (id) goTo(id);
         say(said, () => { it.undo(); replace(withQuery(query, { view: view?.id ?? null })); });
       }, () => {});
+      return made;
     };
     const own = (change: Readonly<Record<string, unknown>> = {}) => {
-      if (!view) return;
+      if (!view) return Promise.resolve();
       const settings = Object.fromEntries(Object.entries({ ...settingsOf(view), ...change }).filter(([, one]) => one !== null));
-      make(`${view.name}, mine`, view.type, true, settings, 'This view is only yours');
+      return make(`${view.name}, mine`, view.type, true, settings, 'This view is only yours');
     };
     const does: ViewDoes = {
       change: (settings, said) => {
         if (!view) return;
-        if (!may && !view.mine) return own(settings);
+        if (!may && !view.mine) return void own(settings);
         const it = run(`change_${kind}`, settings, view.id);
-        if (!view.mine && said) setForAll({ view: view.id, said, onlyMe: () => { it.undo(); setForAll(null); own(settings); } });
+        if (!view.mine && said) setForAll({ view: view.id, said, onlyMe: () => {
+          setForAll(null);
+          // One after the other: an undo gives up when something else in the
+          // table changes at the same moment.
+          own(settings).then(() => it.undo(), () => {});
+        } });
       },
-      add: (name, type, mine) => make(name, type, mine, {}, `${name} is a view now`),
-      own: () => own(),
+      add: (name, type, mine) => void make(name, type, mine, {}, `${name} is a view now`),
+      own: () => void own(),
       rename: (name) => { if (view) run(`change_${kind}`, { name }, view.id); },
       remove: () => {
         if (!view) return;

@@ -19,6 +19,7 @@ import { Steps } from './undo.ts';
 import { useLines, useRows, useTable } from './use-table.ts';
 import { usePeople } from './people.ts';
 import { readFilters, writeFilters } from './filters.ts';
+import { importCsv } from './import-dialog.tsx';
 import { useView } from './use-view.ts';
 import { askFilterOf, ViewBar } from './view-bar.tsx';
 
@@ -83,6 +84,7 @@ function TablePage({ node }: { node: Entry }) {
   const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, fields, view, columns, may, change: does.change, onFilter } }), [client, node.ref, fields, view, columns, may, does, onFilter]);
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
+  const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }) };
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => {
     // Only a grid has a field for it in sight.
     if (quick.current) return quick.current.focus();
@@ -116,7 +118,7 @@ function TablePage({ node }: { node: Entry }) {
     >
       {!loading && (
         <ViewBar
-          views={views} view={view} fields={fields} people={people.ids} person={people.nameOf} may={may} does={does} onGo={(id) => replace(withQuery(query, { view: id }))}
+          views={views} view={view} fields={fields} people={people.ids} person={people.nameOf} may={may} does={does} whole={whole} onGo={(id) => replace(withQuery(query, { view: id }))}
           search={search} onSearch={setSearch} found={looked ? `${total.toLocaleString('en')} found` : ''}
         />
       )}
@@ -140,7 +142,7 @@ function TablePage({ node }: { node: Entry }) {
           onInsert={(after) => add({}, after === undefined ? {} : { after })}
           adds={(group) => <QuickAdd ref={group === (lines.groups.length > 0 ? lines.groups.length - 1 : 0) ? quick : undefined} fields={fields} people={people.all} now={people.now} onAdd={(values) => add(values, lines.groups.length > 0 ? { group } : {})} />}
         >
-          {may && <Act quiet do={{ label: 'Add a column', icon: Plus, does: () => addColumn({ client, ref: node.ref, fields }) }} />}
+          {may && <Act quiet do={{ label: 'Add a column', icon: Plus, does: whole.column }} />}
         </Grid>
       )}
     </NodeScreen>

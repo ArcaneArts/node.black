@@ -60,6 +60,7 @@ export function tasks(now: number): NodeRecord[] {
     row('t1b', ['Tell the fishing boats', 'to_do', 'lee', 0], 1, 't1'),
     { kind: 'view', id: 'all', fields: { name: 'All tasks', type: 'grid', pos: place(1) } },
     { kind: 'view', id: 'by_status', fields: { name: 'By status', type: 'grid', pos: place(2), group: 'status', totals: { cost: 'sum', hours: 'sum' } } },
+    { kind: 'view', id: 'open', fields: { name: 'Open and late', type: 'grid', pos: place(4), sort: [{ field: 'due' }], filter: { all: [{ field: 'status', is: 'none_of', value: ['done'] }, { field: 'due', is: 'before', value: '2026-12-30' }] } } },
     { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
 }
@@ -248,6 +249,23 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
     case 'change_field': case 'change_view': case 'change_my_view':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: Object.fromEntries(Object.entries({ ...on.fields, ...input }).filter(([, value]) => value !== null)) as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
+    case 'read_csv': case 'import_csv': {
+      const all = text(input.text);
+      const [head = [], ...lines] = readBlock(all, (all.split('\n')[0] ?? '').includes(';') ? ';' : ',');
+      const guessed = head.map((name, i) => {
+        const cells = lines.map((line) => line[i] ?? '').filter((cell) => cell !== '');
+        const found = fields.find((one) => one.name.toLowerCase() === name.toLowerCase());
+        return { name, type: found?.type ?? (cells.every((cell) => /^[\d.,]+$/.test(cell)) ? 'number' : 'text'), examples: cells.slice(0, 3), filled: cells.length, ...(found && { field: found.id }) };
+      });
+      if (action === 'read_csv') return { reply: { columns: guessed, rows: lines.length } };
+      const columns = (input.columns ?? guessed) as { name: string; type?: string; field?: string; skip?: boolean }[];
+      const last = records.filter((one) => one.kind === 'field').toSorted(byPlace).at(-1);
+      const made = columns.flatMap((one, i) => (one.skip || one.field ? [] : [field(`csv_${i}`, one.name, one.type ?? 'text', { pos: `${text(last?.fields.pos)}${place(i)}` })]));
+      fields.push(...made.map((one) => readField(one)));
+      const places = between(undefined, undefined, lines.length);
+      const added = lines.map((line, j) => set(newId(), { pos: places[j], ...(status && { status: status.options[0]?.id }) }, Object.fromEntries(columns.flatMap((one, i) => (one.skip || !line[i] ? [] : [[one.field ?? `csv_${i}`, line[i]]]))), refused));
+      return { changes: [...made.map((one): Change => ({ put: one })), ...added], said: 'imported {count} rows', values: { count: lines.length }, reply: { added: lines.length, refused, refused_count: refused.length } };
+    }
     case 'add_view': case 'add_my_view': {
       const id = newId();
       const last = records.filter((one) => one.kind === 'view').toSorted(byPlace).at(-1);
@@ -271,7 +289,7 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       const to = { ...readField(on), type: input.type } as Field;
       const values = rows.flatMap((one) => { const value = (one.fields as Fields)[on.id]; return value === undefined ? [] : [{ row: one, value, got: read(to, typeof value === 'number' ? String(value) : value, now, PEOPLE) }]; });
       const lost = values.filter((one) => 'why' in one.got);
-      const reply = { kept: values.length - lost.length, lost: lost.length, examples: lost.slice(0, 3).map((one) => one.value) };
+      const reply = { kept: values.length - lost.length, lost: lost.length, examples: lost.slice(0, 3).map((one) => ({ row: one.row.id, title: text(one.row.fields.title), was: readField(on).options.find((each) => each.id === one.value)?.name ?? String(one.value) })) };
       if (input.preview === true) return { reply };
       return { changes: [{ put: { ...on, fields: { ...on.fields, type: input.type } as NodeRecord['fields'] } }, ...values.map(({ row, value, got }): Change => ({ put: { ...row, fields: Object.fromEntries(Object.entries({ ...row.fields, [on.id]: 'why' in got ? null : got.value, ...('why' in got && { [`${on.id}__was`]: String(value) }) }).filter(([, one]) => one !== null)) as NodeRecord['fields'] } }))], said: 'made the field {name} a {type}', values: { ...on.fields, ...input }, reply };
     }

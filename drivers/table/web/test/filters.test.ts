@@ -13,6 +13,7 @@ const say = (one: OneFilter) => sayFilter(one, FIELDS, (id) => ({ dana: 'Dana' }
 
 test('filters in words', () => {
   assert.equal(say({ field: 'due', is: 'before', value: 'today' }), 'Due is before today');
+  assert.equal(sayFilter({ field: 'due', is: 'after', value: '2026-12-30' }, FIELDS, () => '', () => '30 Dec'), 'Due is after 30 Dec');
   assert.equal(say({ field: 'due', is: 'in', value: 'week+1' }), 'Due is in next week');
   assert.equal(say({ field: 'status', is: 'any_of', value: ['todo', 'doing'] }), 'Status is one of To do, Doing');
   assert.equal(say({ field: 'status', is: 'is', value: 'doing' }), 'Status is Doing', 'one that the command line wrote');

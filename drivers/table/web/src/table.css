@@ -7,9 +7,10 @@
 .tb-views > .nb-tabs { min-width: 0; }
 .tb-views > .nb-act { flex: none; margin-top: -4px; }
 .tb-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 12px; font-size: 13px; }
-.tb-filters > span, .tb-filters > button { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 26px; border-radius: 8px; background: var(--fill-1); }
+.tb-filters > span, .tb-filters > button { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; height: 26px; line-height: 26px; border-radius: 8px; background: var(--fill-1); }
 .tb-filters em { padding: 0 9px; font-style: normal; color: var(--muted); }
-.tb-filters button { min-width: 0; height: 100%; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 8px; }
+.tb-filters > span > button { height: 100%; }
+.tb-filters button { min-width: 0; padding: 0 9px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 8px; }
 .tb-filters button:has(> svg) { flex: none; padding: 0 7px 0 2px; color: var(--muted); }
 .tb { position: relative; height: 100%; min-height: 0; }
 .tb-scroll { position: absolute; inset: 0; overflow: auto; overscroll-behavior: contain; outline: none; user-select: none; -webkit-user-select: none; }
@@ -120,7 +121,7 @@
   .tb-marks > button { min-height: 32px; }
 }
 @media (pointer: coarse) {
-  .tb-filters > span, .tb-filters > button { height: 34px; }
+  .tb-filters > span, .tb-filters > button { height: 34px; line-height: 34px; }
   .tb-open { opacity: 1; width: 34px; height: 34px; margin-right: -8px; }
   .tb-quick { min-height: 44px; }
   .tb-quick > input { font-size: 16px; }

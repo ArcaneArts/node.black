@@ -3,7 +3,7 @@
 
 import { type Client, nodeOf, Problem, refOf, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Acts, count, Dialog, Form, List, say, show, Text, TINTS, type Values } from '@node-black/ui';
-import { ArrowDown, ArrowUp, Palette, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Circle, Palette, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { type Choice, type Field, type FieldType, readChoice } from './model.ts';
 import { askColumn, columnChange, columnInput, startColumn, TYPES } from './setup.ts';
@@ -70,7 +70,7 @@ function OldColumn({ client, ref: node, fields, field, onClose }: Omit<About, 'r
 }
 
 /** What a new type does to the values that are there, before it does it. */
-interface Preview { type: string; kept: number; lost: number; examples: readonly unknown[] }
+interface Preview { type: string; kept: number; lost: number; examples: readonly { title: string; was: string }[] }
 
 export const changeType = (about: About, field: Field): void => { show((close) => <NewType {...about} field={field} onClose={close} />); };
 function NewType({ client, ref: node, field, onClose }: Omit<About, 'ref' | 'fields'> & { ref: string; field: Field; onClose: () => void }) {
@@ -97,7 +97,7 @@ function NewType({ client, ref: node, field, onClose }: Omit<About, 'ref' | 'fie
         }}
       >
         {seen && (seen.lost > 0
-          ? <Text quiet>{`${count(seen.kept, 'value')} will fit. ${count(seen.lost, 'value')} will not, and stay as a text in their cell: ${seen.examples.map((one) => (typeof one === 'string' ? one : JSON.stringify(one))).join(', ')}`}</Text>
+          ? <Text quiet>{`${count(seen.kept, 'value')} will fit. ${count(seen.lost, 'value')} will not, and stay as a text in their cell: ${[...new Set(seen.examples.map((one) => one.was))].slice(0, 5).join(', ')}`}</Text>
           : <Text quiet>{seen.kept === 0 ? 'Nothing is in this column yet.' : `All ${count(seen.kept, 'value')} will fit.`}</Text>)}
       </Form>
     </Dialog>
@@ -146,7 +146,7 @@ function Choices({ ref: node, id, onClose }: { ref: string; id: string; onClose:
   return (
     <Dialog title={`Choices for ${String(fields.name)}`} onClose={onClose} foot={<Act main do={{ label: 'Add a choice', icon: Plus, does: () => { ask(); } }} />}>
       {options.length === 0 ? <Text quiet>No choices yet.</Text> : (
-        <List label="Choices" rows={options.map((one) => ({ ...one, ...(one.tint && { tint: one.tint }), ...(status && { aside: GROUPS[one.group as keyof typeof GROUPS]?.name ?? one.group }) }))} acts={acts} onOpen={ask} />
+        <List label="Choices" rows={options.map((one) => ({ ...one, ...(one.tint ? { tint: one.tint } : { icon: Circle }), ...(status && { aside: GROUPS[one.group as keyof typeof GROUPS]?.name ?? one.group }) }))} acts={acts} onOpen={ask} />
       )}
     </Dialog>
   );
