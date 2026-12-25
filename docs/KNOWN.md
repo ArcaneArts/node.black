@@ -133,6 +133,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
 - An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
 - The block of a new event says "New event" until it is saved.
+- A removed event comes back with Undo in the message that says it is gone. After that the app has no place for it, and only the `undo` operation brings it back, from the CLI or an AI.
 - The week starts on Monday for everybody.
 - Things from other drivers show at most 500 for the days in sight, cannot be changed in the calendar, and are hidden for one browser and not for a person.
 - Calendars in the list cannot be put in another order or in groups.
