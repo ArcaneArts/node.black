@@ -95,7 +95,7 @@ A `.docx` opens on its pages, and whoever has Write can change it there: text, b
 
 ### The 24 files
 
-Each was opened in the browser, a word was typed, and it was saved. Then every part was compared with the file before, by our own code and by a second program written only for this. macOS's `textutil` read the same words in both, except for the typed one. "Kept" means that the typed word is the only difference in the whole file.
+Each was opened in the browser, a word was typed, and it was saved. Then every part was compared with the file before, by our own code and by a second program written only for this. macOS's `textutil` read the same words in both, except for the typed one. LibreOffice drew the same number of pages, and only the line with the word looked different. "Kept" means that the typed word is the only difference in the whole file.
 
 | File | What is in it | After the change | On the first page |
 | --- | --- | --- | --- |
