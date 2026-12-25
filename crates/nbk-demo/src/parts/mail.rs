@@ -84,7 +84,7 @@ pub fn write(s: &mut Script, (imap, smtp): (u16, u16)) {
         let at = s.at(-57, 9, 10 + n as i8 * 5);
         s.make(at, who, path, "inbox", json!({}));
         let connect = json!({
-            "address": format!("{name}@tidewater.example"), "password": crate::PASSWORD,
+            "address": format!("{name}@tidewater.example"), "password": crate::MAIL_PASSWORD,
             "name": called,
             "imap_host": host, "imap_port": imap, "imap_tls": "never",
             "smtp_host": host, "smtp_port": smtp, "smtp_tls": "never",

@@ -1012,7 +1012,7 @@ fn found(store: &Store, folder: &Path) -> Model {
         }
     }
     for user in IDS {
-        for told in store.notices(user, false, None, all).unwrap() {
+        for told in store.notices(user, false, None, None, all).unwrap() {
             blobs.extend(told.blob.iter().map(|b| b.id.clone()));
             out.notices.push(Told {
                 user: user.into(),

@@ -108,6 +108,7 @@ pub fn run(context: tauri::Context) {
     }
 
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .manage(links::Waiting::default())
         .manage(line::Line::default())
         .manage(line::live::Lives::default())
@@ -130,6 +131,7 @@ pub fn run(context: tauri::Context) {
             line::together::next_door,
             line::together::go_on,
             line::auth,
+            line::outside,
             line::run,
             line::live::live_open,
             line::live::live_say,

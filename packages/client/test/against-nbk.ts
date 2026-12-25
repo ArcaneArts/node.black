@@ -11,6 +11,7 @@ import { after, afterEach, beforeEach, test } from 'node:test';
 import type { Event, Input } from '../src/generated.ts';
 import { httpWire } from '../src/http.ts';
 import { signIn } from '../src/sign-in.ts';
+import { shows } from './authenticator.ts';
 import { Problem, Unreachable, type Wire } from '../src/wire.ts';
 
 let folder = '';
@@ -64,6 +65,13 @@ function browser(origin: string): { fetch: typeof fetch; socket: (address: strin
   return { fetch: ask, socket };
 }
 
+/** Uses an invitation with an authenticator app. */
+async function comeIn(door: ReturnType<typeof signIn>, code: string) {
+  const { id, secret } = await door.newAuthenticator(code);
+  const { user, codes = [] } = await door.addAuthenticator(id, shows(secret), code);
+  return { user, codes, secret };
+}
+
 test('a browser signs in, works, loses the server and finds it again', async () => {
   const link = new URL(await start('127.0.0.1:0', /http:\S+\/invite\/\S+/));
   const { origin: base } = link;
@@ -73,10 +81,15 @@ test('a browser signs in, works, loses the server and finds it again', async () 
   await assert.rejects(wire.run('me', {}), (e) => e instanceof Problem && e.wrong.error === 'signed_out');
 
   const code = link.pathname.replace('/invite/', '');
-  assert.equal((await door.invitation(code)).user.name, 'Sam');
-  await door.accept(code, 'a long sentence');
+  assert.equal((await door.about()).new, true);
+  const invited = await door.invitation(code);
+  assert.deepEqual([invited.user.name, invited.first], ['Sam', true]);
+  const { codes, secret } = await comeIn(door, code);
+  assert.equal(codes.length, 10);
+  assert.equal((await door.about()).new, undefined);
   assert.equal((await wire.run('me', {})).user.handle, 'sam');
-  assert.deepEqual(await door.ways(), { password: true, passkeys: [] });
+  const ways = await door.ways();
+  assert.deepEqual([ways.passkeys, ways.codes, typeof ways.authenticator?.made], [[], 10, 'number']);
 
   const plan = await wire.run('create', { in: '/', name: 'plan.md' }, { bytes: new Blob(['# Plan']) });
   const { ref } = plan.entry;
@@ -97,7 +110,14 @@ test('a browser signs in, works, loses the server and finds it again', async () 
   await new Promise((later) => setTimeout(later, 400));
   assert.equal(heard.length, 0, 'nothing has happened');
   const other = browser(base);
-  await signIn({ base, ...other }).password('sam', 'a long sentence');
+  // This one is let in by the first, which shows once more who is there.
+  const beside = signIn({ base, ...other });
+  const asked = await beside.ask();
+  const waits = beside.answer(asked, new AbortController().signal);
+  assert.equal((await door.asked(asked.code)).near, true);
+  await door.prove({ digits: shows(secret, 30_000) });
+  await door.say(asked.code, true);
+  await waits;
   const second = httpWire({ base, ...other });
   const written = performance.now();
   await second.run('write', { ref, text: '# Better' });
@@ -154,7 +174,7 @@ test('Sam and an AI on the same account write in one text, and the power goes', 
   const link = new URL(await start('127.0.0.1:0', /http:\S+\/invite\/\S+/));
   const { origin: base } = link;
   const sam = browser(base);
-  await signIn({ base, ...sam }).accept(link.pathname.replace('/invite/', ''), 'a long sentence');
+  await comeIn(signIn({ base, ...sam }), link.pathname.replace('/invite/', ''));
   const wire = httpWire({ base, ...sam });
   const { ref } = (await wire.run('create', { in: '/', name: 'plan.md' }, { bytes: new Blob(['# Plan']) })).entry;
   const { key, connection } = await wire.run('connect', { name: 'Claude', kind: 'ai', level: 'write' });

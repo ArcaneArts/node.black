@@ -96,6 +96,16 @@ impl World {
                         _ => None,
                     };
                 }
+                // Links that anybody can use are only told to Admins.
+                let admin = model.level(seat, &at) == Some(Level::Admin);
+                let links = self.openings.iter().filter(|_| admin);
+                let links = links.filter(|one| one.counts(model) && one.shows(model, &at));
+                let links: BTreeSet<_> = links.map(|one| json!(one.id).to_string()).collect();
+                let got = answer["links"].as_array().unwrap().iter();
+                let got: BTreeSet<_> = got.map(|link| link["id"].to_string()).collect();
+                if got != links {
+                    wrong.push(format!("links: {links:?} is {got:?}"));
+                }
                 for (field, expected) in [("users", users), ("kept_out", kept_out)] {
                     let got = answer[field].as_array().unwrap().iter();
                     let got = got.map(|has| {
@@ -292,6 +302,7 @@ impl World {
                 | "users"
                 | "notices"
                 | "get_notice_settings"
+                | "get_choices"
                 | "imports"
                 | "get_backups"
                 | "calls" => {

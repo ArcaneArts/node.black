@@ -7,7 +7,7 @@
 use crate::when::{MOST_AGO, When, replace};
 use crate::{Clock, Error, Result, Size};
 use nbk_core::{
-    Accounts, Admit, Ask, Caller, ConnectionKind, Core, Level, Limits, Op, Request, Time, op,
+    Accounts, Admit, Ask, Caller, ConnectionKind, Core, Level, Limits, Op, Request, Time, WayIn, op,
 };
 use nbk_driver::{Value, json};
 use nbk_tree::Tree;
@@ -318,8 +318,10 @@ impl What {
 pub(crate) struct Stage {
     pub tree: Tree,
     when: When,
-    /// The password of everybody, as it is kept.
-    hash: String,
+    /// What the doors keep of a code.
+    hash: crate::HashOf,
+    /// The codes of the people, by the names of their folders.
+    pub codes: BTreeMap<String, String>,
     callers: BTreeMap<String, Caller>,
     /// The keys of the AIs.
     pub keys: BTreeMap<String, String>,
@@ -331,6 +333,19 @@ pub(crate) struct Stage {
 
 type Did<T> = nbk_core::Result<T>;
 
+/// A code for somebody in the demo: `dana-k7qf93`. Short, because people type it
+/// on a phone.
+fn own_code(who: &str) -> Did<String> {
+    let mut random = [0; 6];
+    getrandom::fill(&mut random).map_err(|e| broken(e.to_string()))?;
+    let letters = b"23456789abcdefghjkmnpqrstuvwxyz";
+    let letter = |b: &u8| char::from(letters[usize::from(*b) % letters.len()]);
+    Ok(format!(
+        "{who}-{}",
+        random.iter().map(letter).collect::<String>()
+    ))
+}
+
 fn broken(why: impl Into<String>) -> nbk_core::Error {
     nbk_core::Error::broken(why)
 }
@@ -340,14 +355,15 @@ impl Stage {
     pub async fn found(
         tree: &Tree,
         when: When,
-        hash: &str,
+        hash: crate::HashOf,
         organization: &str,
         first: &str,
     ) -> Did<Self> {
         let mut stage = Self {
             tree: tree.clone(),
             when,
-            hash: hash.into(),
+            hash,
+            codes: BTreeMap::new(),
             callers: BTreeMap::new(),
             keys: BTreeMap::new(),
             refs: BTreeMap::new(),
@@ -524,12 +540,13 @@ impl Stage {
         Ok(answer)
     }
 
-    /// Uses an invitation the way a person does: a password, and a browser that
-    /// stays signed in.
+    /// Uses an invitation, in a browser that stays signed in. Whoever tries the demo
+    /// comes in with the code that this makes for them.
     async fn enter(&mut self, who: &str, code: &str, browser: &str) -> Did<()> {
-        let user = self.tree.accept(code).await?;
-        let hash = Value::from(self.hash.clone());
-        self.tree.set_secret(&user.id, "password", hash).await?;
+        let own = own_code(who)?;
+        let way = WayIn::with_codes(vec![(self.hash)(&own)]);
+        let user = self.tree.accept(code, way).await?;
+        self.codes.insert(user.handle.clone(), own);
         let browser = Admit {
             name: browser.into(),
             kind: ConnectionKind::Browser,

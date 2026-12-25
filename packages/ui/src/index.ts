@@ -7,6 +7,7 @@ export { Ui, type Theme } from './ui.tsx';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
+export { type OneApp } from './alone.tsx';
 export { travel } from './travel.ts';
 export { useWidth, type Width } from './width.ts';
 
@@ -53,6 +54,7 @@ export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx
 
 // Tell
 export { Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';
+export { Codes, Scan } from './scan.tsx';
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';

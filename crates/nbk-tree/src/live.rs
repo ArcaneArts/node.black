@@ -61,8 +61,12 @@ pub(crate) enum Bell {
     Between(Arc<Message>, Caller),
     /// A call at a node, or that it is over.
     Call(NodeId, Arc<Option<CallNow>>),
+    /// The program that stands for a node came or left, or is used by others now.
+    Program(NodeId),
     /// These users were told something.
     Told(Arc<Vec<String>>),
+    /// This user chose something for themselves.
+    Chose(NodeId),
 }
 
 pub(crate) struct Message {
@@ -459,13 +463,23 @@ impl Inner {
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],
                 Err(e) => return Err(e),
             },
+            Bell::Program(node) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Program {
+                    r#ref: node.clone().into(),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
             Bell::Told(users) if users.iter().any(|user| user == me.id().as_str()) => {
                 let (news, last) = self.news(&me, *noticed)?;
                 *noticed = last;
                 let event = |it| Event::Notice { it: Box::new(it) };
                 news.into_iter().map(event).collect()
             }
-            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) => vec![],
+            Bell::Chose(user) if user == me.id() && !me.is_small() => vec![Event::Choices],
+            Bell::Here(..) | Bell::Live(_) | Bell::Between(..) | Bell::Told(_) | Bell::Chose(_) => {
+                vec![]
+            }
         })
     }
 
@@ -713,7 +727,7 @@ pub(crate) async fn watch(tree: Tree, caller: Caller, ask: op::Watch) -> Result<
                 call: Some(call),
             }));
         }
-        let newest = tree.storage.notices(me.id().as_str(), false, None, 1);
+        let newest = tree.storage.notices(me.id().as_str(), false, None, None, 1);
         let newest = newest.map_err(|e| tree.wrong(e))?;
         let noticed = newest.first().map_or(0, |it| it.number);
         Ok((on, waiting, told, noticed))

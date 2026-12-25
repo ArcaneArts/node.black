@@ -316,3 +316,140 @@ async fn sam_hears_that_dana_acted_as_them() {
     assert_eq!(it.who.unwrap().user.unwrap().name, "Dana");
     assert_eq!(stage.ok(&sam, "me", json!({})).await["unseen"], 1);
 }
+
+/// Two kinds of node that both mention Sam, and somebody who wants access to one
+/// of them, of which Sam is Admin. An app about lists hears of the list.
+async fn two_apps() -> (Stage, Caller, String, String) {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let lee = stage.person("Lee").await;
+    stage.make("/", "work", "folder").await;
+    let list = stage.make("/work", "list", "list").await;
+    let page = stage.make("/work", "page", "text").await;
+    stage.share("/work", "sam", "admin").await;
+    stage.ok(&sam, "see_notices", json!({})).await;
+    for at in [&page, &list] {
+        let hello = json!({ "ref": at, "text": format!("[@Sam](node:{})", sam.user) });
+        stage.ok(&stage.dana, "comment", hello).await;
+    }
+    let ask = json!({ "ref": list, "level": "read" });
+    stage.ok(&lee, "ask_access", ask).await;
+    (stage, sam, list, page)
+}
+
+/// What somebody has not seen, as kind and what happened, newest first.
+async fn waits(stage: &Stage, who: &Caller, input: Value) -> Vec<(Option<String>, String)> {
+    let page = stage.ok(who, "notices", input).await;
+    let all = page["items"].as_array().unwrap().iter();
+    let text = |value: &Value| value.as_str().map(str::to_owned);
+    all.map(|it| (text(&it["kind"]), text(&it["what"]).unwrap()))
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_for_one_job_hears_of_its_own_kinds_and_leaves_the_rest() {
+    let (stage, sam, _, _) = two_apps().await;
+    let new = |kinds: Value| json!({ "unseen": true, "kinds": kinds });
+    let of = |kind: &str| (Some(kind.to_owned()), "mentioned".to_owned());
+    let asked = (None, "asked".to_owned());
+    assert_eq!(
+        waits(&stage, &sam, new(json!(null))).await,
+        [asked.clone(), of("list"), of("text")],
+        "the app with everything has all of them"
+    );
+    // Who wants access is not about lists, although it is a list they want.
+    assert_eq!(
+        waits(&stage, &sam, new(json!(["list"]))).await,
+        [of("list")]
+    );
+    assert_eq!(
+        waits(&stage, &sam, new(json!(["text"]))).await,
+        [of("text")]
+    );
+    let both = new(json!(["text", "list"]));
+    assert_eq!(waits(&stage, &sam, both).await, [of("list"), of("text")]);
+    assert_eq!(waits(&stage, &sam, new(json!([]))).await, []);
+    assert_eq!(waits(&stage, &sam, new(json!(["folder"]))).await, []);
+
+    // Seeing them in one app leaves the others as they are.
+    let see = json!({ "kinds": ["list"] });
+    stage.ok(&sam, "see_notices", see).await;
+    assert_eq!(
+        waits(&stage, &sam, new(json!(null))).await,
+        [asked.clone(), of("text")]
+    );
+    assert_eq!(waits(&stage, &sam, new(json!(["list"]))).await, []);
+    assert_eq!(stage.ok(&sam, "me", json!({})).await["unseen"], 2);
+    // They are still in the list, because that also has what was seen.
+    let all = json!({ "kinds": ["list"] });
+    assert_eq!(waits(&stage, &sam, all).await, [of("list")]);
+
+    // Both at once means those that fit both.
+    let page = stage.ok(&sam, "notices", new(json!(["text"]))).await;
+    let id = page["items"][0]["id"].clone();
+    let other = json!({ "ids": [id], "kinds": ["list"] });
+    stage.ok(&sam, "see_notices", other).await;
+    assert_eq!(stage.ok(&sam, "me", json!({})).await["unseen"], 2);
+    let its = json!({ "ids": [id], "kinds": ["text"] });
+    stage.ok(&sam, "see_notices", its).await;
+    assert_eq!(waits(&stage, &sam, new(json!(null))).await, [asked]);
+    stage.ok(&sam, "see_notices", json!({})).await;
+    assert_eq!(stage.ok(&sam, "me", json!({})).await["unseen"], 0);
+}
+
+/// Pages end where they should, also if most of what somebody was told is about
+/// other kinds.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_pages_of_one_kind_are_whole() {
+    let (stage, sam, list, page) = two_apps().await;
+    stage.ok(&sam, "see_notices", json!({})).await;
+    for n in 0..6 {
+        let at = if n % 3 == 0 { &list } else { &page };
+        let to = json!({ "ref": at, "text": format!("{n} [@Sam](node:{})", sam.user) });
+        stage.ok(&stage.dana, "comment", to).await;
+        // Seen, so that the next one does not count up with it.
+        if n < 5 {
+            stage.ok(&sam, "see_notices", json!({})).await;
+        }
+    }
+    let (mut after, mut seen) = (json!(null), 0);
+    loop {
+        let ask = json!({ "kinds": ["list"], "limit": 1, "after": after });
+        let one = stage.ok(&sam, "notices", ask).await;
+        let items = one["items"].as_array().unwrap();
+        assert!(items.iter().all(|it| it["kind"] == "list"), "{items:?}");
+        seen += items.len();
+        after = one["next"].clone();
+        if after.is_null() {
+            break;
+        }
+    }
+    assert_eq!(seen, 3, "the first one, and two of these six");
+}
+
+/// Somebody whose access ended is not told the kind of what they cannot open, by
+/// name, by filter or by count. An invitation says itself what it is about.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_closed_node_is_in_no_app() {
+    let (stage, sam, list, _) = two_apps().await;
+    let out = stage.person("Out").await;
+    let invite = json!({ "to": out.user, "outside": true });
+    stage.ok(&stage.dana, "call", tell(&list, invite)).await;
+    let mine = json!({ "unseen": true, "kinds": ["list"] });
+    let driver = (Some("list".to_owned()), "driver".to_owned());
+    assert_eq!(waits(&stage, &out, mine.clone()).await, [driver]);
+
+    let away = json!({ "ref": "/work", "user": "sam" });
+    stage.ok(&stage.dana, "unshare", away).await;
+    assert_eq!(waits(&stage, &sam, mine).await, []);
+    let page = stage.ok(&sam, "notices", json!({ "unseen": true })).await;
+    let all = page["items"].as_array().unwrap();
+    assert_eq!(all.len(), 3);
+    for it in all {
+        assert_eq!((&it["kind"], &it["name"]), (&json!(null), &json!(null)));
+    }
+    stage
+        .ok(&sam, "see_notices", json!({ "kinds": ["list"] }))
+        .await;
+    assert_eq!(stage.ok(&sam, "me", json!({})).await["unseen"], 3);
+}

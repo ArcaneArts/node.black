@@ -2,7 +2,7 @@
 
 Status: draft 5. The [driver contract](DRIVERS.md) is written and tested, and so is [storage](#storage). [DECISIONS.md](DECISIONS.md) records what has been settled, why, and what is still open. Read it before changing anything here.
 
-This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
+This file covers what we build first. Related: [DRIVERS.md](DRIVERS.md) for the contract, [MAIL.md](MAIL.md) for mail, [DOMAINS.md](DOMAINS.md) for domains, [FOUNDATION.md](FOUNDATION.md) for the next steps, [UI.md](UI.md) for how screens get made, [LATER.md](LATER.md) for everything that waits, [CLOUD.md](CLOUD.md) for running our own machines, which is parked.
 
 ## The idea
 
@@ -104,6 +104,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 **Quiet hours** are days and times by the clock where somebody lives, or simply "until eight". A notice still arrives and is listed, and says that it should make no sound. Others see that you are quiet now, and never the hours.
 
+**What somebody chose for themselves**, such as their colors or how they like to open a format, is a set of small values by name. It goes with the account, so every device has it, and nobody else sees it: it is in no history, no list of changes and no log. An AI or a script with everything the account has can read and change it, like the person. One that was given some folders cannot, because a choice can name things outside of them. Each name is a choice of its own. A device that had no connection says how long ago each was made, so for the same name the later one stays, whoever arrives first. `get_choices` and `set_choices` are the operations, and `useChoice` is the hook for a screen. Quiet hours, the time zone and the name are not among them: the server itself goes by those, or others see them.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -201,7 +203,8 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
-| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told. `kinds` asks for the notices about some kinds of node, and marks only those as seen |
+| `get_choices`, `set_choices` | What somebody chose for themselves, on all of their devices |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 
@@ -269,14 +272,18 @@ https://files.example.org/dav/                                   all calendars, 
 
 A calendar app usually needs only the name of the server. It finds the rest through `/.well-known/caldav`.
 
-- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. The real password never works here.
+- **They sign in with a name and a key.** The name is the one of somebody's folder. The key is made for that one app on the page of their account, and can be limited to reading or to a few folders. Cutting it off ends it with the next request. Nothing a person signs in with works here.
 - **Without a key there is one answer,** 401, whether something is there or not. With one, what is closed and what is not there get the same answer too.
-- **Guessing gets slow,** the same way as with passwords, and counted apart from them. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
+- **Guessing gets slow,** and is counted apart from signing in. Only a name and a key that were not heard before count as a guess. So an app that was cut off and keeps asking slows down nobody else in the building.
 - **Browsers are sent away,** and cookies do not count. A browser that was given a key here would send it along for any other site.
 - **What a driver answers is never a page of ours.** It comes from the same address as the app. So it cannot be HTML, a script or a style sheet, set a cookie, or lead to another host.
 - **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### Where nobody signs in
+
+A name server answers the whole world, so there is no account whose access could count. Such a door is made with [`strangers.rs`](../crates/nbk-tree/src/strangers.rs). It gets every node with a record of one shape, and from those only the types of record it asks for by name, never a personal one and never a secret. It can have a runner look for news, and changes nothing itself. The first is [the name server](DOMAINS.md#the-name-server), which `nbk serve --dns` opens.
 
 ### On the command line
 
@@ -288,6 +295,7 @@ nbk ls /projects
 nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
+nbk link /press --until friday         # a link for anybody
 nbk import "Slack export.zip" /projects  # what another service gave you
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
@@ -439,6 +447,20 @@ People can write about any node, a record in it, words in a text, or something a
 - Everybody who said something in a conversation hears of more, and whoever made the file or the record hears of a new one. Many answers are one notice.
 - Only the writer changes what they said. An Admin can remove it. Undo follows the same rule, and does not remove a conversation in which others have answered.
 
+### A link for anybody
+
+An Admin can make a link to one file or folder. Whoever has it looks and downloads in a browser, without an account. It can have an end. There is no password on it: the key in the address is long and random, and node.black has no passwords anywhere.
+
+- **A link shows what is there now.** Earlier versions stay closed, because what somebody took out may be the reason why.
+- **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Its name gets the same answer as one that never was, a list is filled up so that a gap says nothing, and there is no number that counts changes. Neither are names of people told: a stranger learns nobody's name, not what is above, and not whose server this is.
+- **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told. Its page is `/open/link_…`, and something in it is `/open/link_…/at/plan.md`. A driver says with `opened` in its `web/index.ts` how a kind looks there.
+- **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
+- **It lives on the account of whoever made it**, as a connection like an AI or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
+- **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it. Somebody who is Admin of one thing in a folder also sees a link to the whole folder, and not what that folder is called. So a link without a name of its own is only "A link".
+- With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is ever asked, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
+- **Only a person makes one.** An AI cannot, and neither can an avatar that is Admin there: a text that it reads could talk it into opening the folder to everybody.
+- Such a key opens nothing but `/open/link_…`. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
+
 ### When a driver does something wrong
 
 It is asked on the thread of the one call it is for. If it panics, that call fails. If it takes too long, the call fails and whatever it returns later is not saved. Everything it returns is checked before anything is saved: the types of all fields, blobs that nobody stored, refs that are none, sentences without their values, and changes to what others see by somebody who only has Read.
@@ -447,19 +469,32 @@ If two people change the same node at once, the second one is worked out again f
 
 ### Signing in
 
-With a password or a passkey. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
+There are no passwords. Somebody comes in with a passkey, with the code of an authenticator app, with one of the codes they kept, or because they say yes on a phone they are signed in on. Whoever is in becomes a **connection**: a browser, a device, a key for a script or an AI. They are all in one list on the account, and each can be cut off, which counts from the next request on.
 
-- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 1, "since": 1 }, "ways": ["password", "passkey"] }`. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
-- An invitation is a link that works once. The new person sets a password or a passkey with it.
-- A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
-- Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
+- **The first start.** The terminal prints a link and a code. Whoever has it names the organization and themselves, and right after that adds a passkey or an authenticator app. Until then every start prints a new code, and nobody gets further than the first page without it.
+- **Passkeys** are enough by themselves, and nobody types a name. An account has as many as somebody has browsers and devices, and each opens one account only. A passkey remembers the ID of a way in and not of an account. It belongs to the name of the server and needs `https`, so there are none at an address made of numbers. On `localhost` they work.
+- **An authenticator app** shows six digits that are new every half a minute. An account has one. It works everywhere, also where passkeys do. The clock of the phone may be half a minute off. A code works once, also after a restart.
+- **Codes to keep.** Ten, shown once, right after somebody came for the first time. Each lets them in once. They are kept as hashes.
+- **An invitation** is a link that works once. For somebody who was here before, only an Admin of the whole organization can make one.
+- **Whoever runs the server** can let anybody back in with `nbk serve --let-in dana`. They can read everything on it anyway. If nobody who is Admin of everything can sign in, `nbk serve` prints such a link by itself.
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
-- Our own apps and `nbk` never see a password. They open the browser at `/auth/app`, somebody says yes there, and the app gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. The answer only goes to one of our apps or to a program on the same computer.
-- Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
+- Before anybody signs in, `GET /auth/about` says that this is node.black, which versions of our own language it understands, and how to sign in: `{ "node_black": { "speaks": 2, "since": 2 }, "ways": ["passkey", "authenticator", "code", "phone"] }`. It has `"new": true` as long as nobody has come. An app sees from that whether it or the server is too old. The numbers go up only when something breaks for the other side. It never says whose server it is.
 
-**Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
+**The device beside you.** A browser that is not signed in shows a picture. Somebody scans it with a phone they are signed in on, or types the short code under it, and sees there what is asking and from where. If they say yes, the browser is in.
 
-A wrong name, a wrong password and an account that is turned off all get the same answer after the same time.
+- The picture only has the code in it, and whoever sees it can do no more than say yes or no for their own account. The browser that asked has a secret that nobody else has, and only with that does a yes become a sign-in. So a stolen picture opens nothing.
+- It lasts five minutes, the first answer counts, and it works once.
+- Yes needs somebody who showed who they are in the last ten minutes. If that phone is cut off before the browser hears the answer, nobody is let in.
+- An app uses the same way to get to a passkey. It opens the browser of the device with that code, and goes on when somebody has said yes there.
+- `nbk login` opens the browser at `/auth/app` instead, somebody says yes there, and `nbk` gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. `nbk login --phone` shows the picture in the terminal, for a computer without a browser.
+
+**Showing that it is still you.** Changing how you sign in, letting a program in and saying yes to a device need a passkey or a code from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account. A driver can ask for the same with a time of its own, up to an hour: [`cx.proved`](DRIVERS.md#what-some-kinds-need).
+
+**The last way in stays.** Nobody can remove the last passkey or app from their own account, because codes run out. And the last Admin of the organization who can sign in can neither be removed nor lose that.
+
+**Guessing leads nowhere, and nobody can be locked out by it.** Three of a million codes count at any moment. After ten wrong ones, one code is not enough any more: it takes two in a row, this one and the next, which nobody guesses. The count is on the account and on disk, so many computers together get those ten tries, and a restart does not give them new ones. The owner types a second code, or uses a browser they signed in with before, which has a count of its own. A right code starts the count again. Beside that, tries get slow for each network, half a minute at most.
+
+A wrong name, a wrong code and an account that is turned off all get the same answer after the same time.
 
 ### Two ways to connect an AI
 
@@ -485,7 +520,7 @@ Scripts work both ways too. A program that cannot open a browser uses a key made
 **How an AI program gets its key.** It is told the address and nothing else. The server answers that it needs a key and where to get one, and the program opens your browser. This is OAuth 2.1, as the MCP standard asks for it.
 
 - The page says what wants in and where the answer goes. Anybody can call their program "Claude". Nobody can make up `claude.ai`, so that is what the page shows, or that it is a program on your own computer.
-- Yes needs a password or passkey from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
+- Yes needs a passkey or a code from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
 - What it gets is a connection like any other, on the list of your account.
 - A program says who it is with a page of its own on the web. The server fetches that page only once you are signed in, only over HTTPS, and never from an address inside your network. Older programs register here first. The server keeps nothing for that: what they said is their ID.
 
@@ -1163,12 +1198,14 @@ The right column is the first real target: one operator hosting for people they 
 nbk serve                                              only for this computer
 nbk serve --listen 0.0.0.0:4747                        for everybody on the network
 nbk serve --address https://files.example.org          behind a proxy that does the encryption
+nbk serve --dns 0.0.0.0:53                             also as the name server of the domains in it
 ```
 
 - Everything is in one folder: `~/Library/Application Support/node.black` on a Mac, `~/.local/share/node.black` on Linux, or wherever `--folder` says. One program at a time can have it.
 - The first start makes the organization with one person in it, and prints a link that lets them in. Until somebody has used one, every start prints a new link, and the one before stops working.
 - Without `--listen` nobody else on the network can reach it. The server does no encryption itself, so anything outside your own network needs a proxy that does.
-- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`.
+- `--resolver` asks one name server in place of the one the computer uses, such as one at home.
+- Every setting can come from the environment as well: `NBK_FOLDER`, `NBK_LISTEN`, `NBK_ADDRESS`, `NBK_DNS`, `NBK_RESOLVER`.
 
 The program includes the web UI. It loads nothing from a CDN and sends no telemetry, and updates install from a file. Otherwise the offline promise is false.
 

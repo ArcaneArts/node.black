@@ -2,6 +2,8 @@
 //! a name and a key.
 
 mod caldav;
+#[path = "../common/mod.rs"]
+mod common;
 mod git;
 
 use serde_json::{Value, json};
@@ -111,10 +113,7 @@ fn start() -> (Server, Person) {
 }
 
 fn accept(address: &str, code: &str) -> Person {
-    let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-    let sent = agent().post(format!("{address}/auth/accept"));
-    let mut got = sent.send_json(&accept).expect("an answer");
-    let got: Value = got.body_mut().read_json().expect("JSON");
+    let got = common::let_in(address, code);
     let text = |value: &Value| value.as_str().unwrap_or_else(|| panic!("{got}")).to_owned();
     Person {
         address: address.to_owned(),

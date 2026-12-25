@@ -107,6 +107,8 @@ Every event has a version of its own for each person, since reminders and privat
 
 ## The screens
 
+**Comments** on an event stand at the end of its panel, for the whole series. A notice about one is told by Calendar, and opens the event with it.
+
 In [`web`](../drivers/calendar/web/index.ts), as an app of its own and inside the main one. It shows every calendar somebody can open over each other, wherever it lives in the tree.
 
 | View | |

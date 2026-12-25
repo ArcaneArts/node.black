@@ -39,7 +39,7 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
 /// Fills it, unless that was done before, and opens it.
 async fn start(demo: &mut Demo) -> Tree {
     let clock = demo.clock().clone();
-    let filled = demo.fill(|store| grow(store, &clock), "a hash").await;
+    let filled = demo.fill(|store| grow(store, &clock), str::to_owned).await;
     filled.unwrap();
     open(demo)
 }

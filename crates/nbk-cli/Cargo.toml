@@ -22,14 +22,19 @@ if-addrs = "0.16.0"
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
+nbk-computer = { path = "../../drivers/computer" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
+nbk-dial.workspace = true
+nbk-domain = { path = "../../drivers/domain" }
 nbk-driver.workspace = true
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-import.workspace = true
+nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-notes = { path = "../../drivers/notes" }
+nbk-reach.workspace = true
 nbk-remote.workspace = true
 nbk-repository = { path = "../../drivers/repository" }
 nbk-safe.workspace = true
@@ -40,6 +45,7 @@ nbk-sync.workspace = true
 nbk-table = { path = "../../drivers/table" }
 nbk-tree.workspace = true
 nbk-users = { path = "../../drivers/users" }
+nbk-worker.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -52,6 +58,7 @@ rustix = { workspace = true, features = ["system"] }
 [dev-dependencies]
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true

@@ -2,6 +2,8 @@
 // how much memory it has.
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 export type Json = null | boolean | number | string | Json[] | { [name: string]: Json };
@@ -97,12 +99,22 @@ export class Person {
     [this.server, this.handle, this.key] = [server, handle, key];
   }
 
-  static async enter(server: Server, handle: string, password: string): Promise<Person> {
-    const got = await fetch(`${server.base}/auth/password`, {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: handle, password, app: 'speed' }),
+  /** With the code that the demo made for them. It works once here, because this is
+   * no demo any more, so the key is kept beside it for the next time. */
+  static async enter(server: Server, handle: string): Promise<Person> {
+    const at = join(server.folder, 'speed-keys.json');
+    const keys = (existsSync(at) ? JSON.parse(readFileSync(at, 'utf8')) : {}) as Record<string, string>;
+    const kept = keys[handle];
+    if (kept) return new Person(server, handle, kept);
+    const demo = JSON.parse(readFileSync(join(server.folder, 'demo.json'), 'utf8')) as { filled?: { codes?: Record<string, string> } };
+    const code = demo.filled?.codes?.[handle];
+    if (!code) throw new Error(`the demo has no code for ${handle}. Make it again`);
+    const got = await fetch(`${server.base}/auth/code`, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, app: 'speed' }),
     });
-    const said = (await got.json()) as Answer;
-    if (typeof said.key !== 'string') throw new Error(`${handle} cannot sign in: ${JSON.stringify(said).slice(0, 300)}`);
+    const said = (await got.json()) as { key?: string; message?: string };
+    if (!said.key) throw new Error(`${handle} cannot sign in: ${said.message}`);
+    writeFileSync(at, JSON.stringify({ ...keys, [handle]: said.key }));
     return new Person(server, handle, said.key);
   }
 

@@ -8,6 +8,7 @@ mod mail;
 mod mbox;
 mod mutate;
 mod office;
+mod packed;
 mod pdf;
 mod photo;
 mod rtf;

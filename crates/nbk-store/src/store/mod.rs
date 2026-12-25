@@ -511,11 +511,12 @@ impl Storage for Store {
         &self,
         user: &str,
         unseen: bool,
+        kinds: Option<&[String]>,
         before: Option<i64>,
         limit: usize,
     ) -> Result<Vec<Notice>> {
         self.central
-            .read(|conn| central::notices(conn, user, unseen, before, limit))
+            .read(|conn| central::notices(conn, user, unseen, kinds, before, limit))
     }
 
     fn count_unseen(&self, user: &str) -> Result<u64> {

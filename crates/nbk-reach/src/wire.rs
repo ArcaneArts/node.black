@@ -67,6 +67,8 @@ pub(crate) async fn open(
         ),
         Tls::Later => (Pipe::Open(dialed.stream), false),
         Tls::Never if dialed.private => (Pipe::Open(dialed.stream), true),
+        // Everybody may read along, so no secret goes out on it.
+        Tls::Open => (Pipe::Open(dialed.stream), false),
         Tls::Never => {
             let why = format!(
                 "{} is on the internet, where a connection has to be encrypted",

@@ -144,6 +144,8 @@ pub(crate) struct Found {
     safe: bool,
     /// The code, if it was an invite link.
     invite: Option<String>,
+    /// The code, if it was a link that signs somebody in.
+    code: Option<String>,
 }
 
 /// Finds the server somebody typed the address of.
@@ -164,6 +166,7 @@ pub(crate) async fn find_server(line: State<'_, Line>, text: String) -> Reply<Fo
                     safe: address.scheme() == "https",
                     place: Place { address, name },
                     invite: typed.invite,
+                    code: typed.code,
                 });
             }
             Err(e) => wrong = e,
@@ -231,13 +234,20 @@ pub(crate) async fn auth(
         return Err(Fail::here("this is no step"));
     }
     let server = line.server().await?;
+    if step == "about" {
+        return server.about_all().await;
+    }
     if step == "sign_out" {
         // Without a connection the server hears nothing, and the key is gone from here all the same.
         let _ = server.auth(&step, &json!({})).await;
         forget(&app, &line).await?;
         return Ok(Value::Null);
     }
-    if ["password", "accept"].contains(&step.as_str()) {
+    // What ends in a sign-in. The server gives an app that says its name a key.
+    let asks = step == "ask" && with.get("prove") != Some(&Value::Bool(true));
+    let ends = ["authenticator", "code"].contains(&step.as_str())
+        || (step == "new_authenticator_answer" && with.contains_key("code"));
+    if asks || ends {
         with.insert("app".into(), here(&app).into());
     }
     let mut answer = server.auth(&step, &Value::Object(with)).await?;
@@ -248,6 +258,25 @@ pub(crate) async fn auth(
         together::leave(&app);
     }
     Ok(answer)
+}
+
+/// Opens the browser of this device, or an authenticator app on it. A passkey belongs to the address of
+/// a server, so it works there and not in here.
+#[tauri::command]
+pub(crate) async fn outside(app: AppHandle, line: State<'_, Line>, link: String) -> Reply<()> {
+    use tauri_plugin_opener::OpenerExt;
+    let to = Url::parse(&link).map_err(Fail::here)?;
+    let ours = {
+        let now = line.now.read().await;
+        let place = now.place.as_ref();
+        place.is_some_and(|place| place.address.host() == to.host()) && to.path() == "/let-in"
+    };
+    // The page asks for this, so it cannot be anything.
+    if !ours && to.scheme() != "otpauth" {
+        return Err(Fail::here("this does not lead to the server"));
+    }
+    let done = app.opener().open_url(link, None::<&str>);
+    done.map_err(|e| Fail::here(format!("nothing here opens this: {e}")))
 }
 
 /// Nobody is signed in any more.

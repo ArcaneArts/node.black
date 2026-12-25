@@ -1,9 +1,10 @@
 //! Signing in with a name and a key, the way Git and calendar apps do it: they
 //! ask for a name and a password, and send both with every request.
 //!
-//! The password is a key somebody made for that one app, on the page of their
-//! account. Their real password never works here, so an app that keeps it badly
-//! gives away no more than what the key may do, and cutting off the key ends it.
+//! What they call a password is a key somebody made for that one app, on the page
+//! of their account. Nothing a person signs in with works here, so an app that
+//! keeps it badly gives away no more than what the key may do, and cutting off the
+//! key ends it.
 
 use crate::door::Door;
 use crate::guard::{Guard, Network, Who};
@@ -29,7 +30,7 @@ const MOST: usize = 20_000;
 /// only what we have not heard before counts, and an app that was cut off slows
 /// down nobody else in the building. It still has to be right each time.
 ///
-/// Counted apart from passwords, or such an app could keep its owner from
+/// Counted apart from signing in, or such an app could keep its owner from
 /// signing in.
 #[derive(Default)]
 pub(crate) struct Keys {
@@ -85,11 +86,7 @@ impl Door {
             Some(user) => user.to_string(),
             None => format!("nobody {}", name.to_lowercase()),
         };
-        let counted = [
-            Who::Here(account.clone(), from),
-            Who::From(from),
-            Who::Account(account),
-        ];
+        let counted = [Who::From(from), Who::Account(account)];
         let mut hash = Sha256::new();
         hash.update(name.len().to_le_bytes());
         hash.update(&name);

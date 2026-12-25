@@ -268,6 +268,10 @@ impl Game {
             text,
             under: self.chance.one_in(6).then(|| id(&self.any())),
             kind: self.chance.one_in(10).then(|| "file".into()),
+            kinds: self
+                .chance
+                .one_in(10)
+                .then(|| vec!["file".into(), "folder".into()]),
             by: self
                 .chance
                 .one_in(10)

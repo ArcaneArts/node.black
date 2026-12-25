@@ -46,6 +46,9 @@ struct State {
     connections: Vec<Held>,
     invites: BTreeMap<String, NodeId>,
     secrets: BTreeMap<(NodeId, String), Value>,
+    ways: BTreeMap<NodeId, WayIn>,
+    /// Whether somebody has come yet.
+    came: bool,
     blobs: BTreeMap<String, Vec<u8>>,
     /// Requests that were done, with who sent them.
     done: BTreeMap<(NodeId, String), Answer>,
@@ -395,6 +398,7 @@ impl State {
                     limited: false,
                     kept_out: Vec::new(),
                     asked: Vec::new(),
+                    links: Vec::new(),
                 })
             }
             Op::GetMe(_) => {
@@ -459,7 +463,22 @@ fn hash(bytes: &[u8]) -> String {
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
+impl State {
+    fn whose(&self, has: impl Fn(&WayIn) -> bool) -> Result<User> {
+        let mut all = self.ways.iter();
+        let found = all.find(|(_, way)| has(way));
+        let (user, _) = found.ok_or(Error::SignedOut)?;
+        Ok(self.users[user].clone())
+    }
+}
+
 impl StandIn {
+    /// Another invitation for somebody who came before.
+    pub fn invite(&self, handle: &str, code: &str) {
+        let user = id(&format!("u-{handle}"));
+        self.state().invites.insert(code.into(), user);
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().expect("nobody panicked")
     }
@@ -559,6 +578,14 @@ impl StandIn {
 #[async_trait]
 impl Core for StandIn {
     async fn run(&self, caller: &Caller, request: Request) -> Result<Answer> {
+        {
+            let state = self.state();
+            let through = caller.connection.as_ref();
+            let mut all = state.connections.iter();
+            if through.is_some_and(|id| !all.any(|c| c.it.id == *id && c.it.on)) {
+                return Err(Error::SignedOut);
+            }
+        }
         self.send_or_run(caller, request, None)
     }
 
@@ -747,6 +774,7 @@ impl Accounts for StandIn {
             connection,
             really: None,
             zone: None,
+            proved: None,
         };
         if let Some(other) = act_as {
             let ai = found.it.kind == ConnectionKind::Ai;
@@ -760,6 +788,10 @@ impl Accounts for StandIn {
         Ok(caller)
     }
 
+    async fn open_link(&self, _: &str) -> Result<Caller> {
+        Err(Error::SignedOut)
+    }
+
     async fn account(&self, handle: &str) -> Result<User> {
         self.state().user(handle)
     }
@@ -771,10 +803,35 @@ impl Accounts for StandIn {
         Ok(state.users[user].clone())
     }
 
-    async fn accept(&self, code: &str) -> Result<User> {
+    async fn is_new(&self) -> bool {
+        !self.state().came
+    }
+
+    async fn begin(&self, code: &str, organization: &str, person: &str) -> Result<User> {
         let mut state = self.state();
-        let user = state.invites.remove(code);
+        let user = state.invites.get(code).cloned();
         let user = user.ok_or(Error::SignedOut)?;
+        if state.came {
+            return Err(Error::refused("somebody has signed in here already"));
+        }
+        state.nodes.get_mut(&id("top")).expect("the top").name = organization.into();
+        let user = state.users.get_mut(&user).expect("invited");
+        user.name = person.into();
+        Ok(user.clone())
+    }
+
+    async fn accept(&self, code: &str, change: ChangeWayIn) -> Result<User> {
+        let mut state = self.state();
+        let user = state.invites.get(code).cloned();
+        let user = user.ok_or(Error::SignedOut)?;
+        let mut way = match state.users[&user].state {
+            UserState::New => WayIn::default(),
+            _ => state.ways.get(&user).cloned().unwrap_or_default(),
+        };
+        change(&mut way)?;
+        state.invites.remove(code);
+        state.ways.insert(user.clone(), way);
+        state.came = true;
         let user = state.users.get_mut(&user).expect("invited");
         user.state = UserState::On;
         Ok(user.clone())
@@ -782,6 +839,27 @@ impl Accounts for StandIn {
 
     async fn admit(&self, user: &UserId, new: Admit) -> Result<(Connection, String)> {
         Ok(self.state().connect(user, new, user))
+    }
+
+    async fn way_in(&self, user: &UserId) -> Result<WayIn> {
+        Ok(self.state().ways.get(user).cloned().unwrap_or_default())
+    }
+
+    async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()> {
+        let mut state = self.state();
+        let mut way = state.ways.get(user).cloned().unwrap_or_default();
+        change(&mut way)?;
+        state.ways.insert(user.clone(), way);
+        Ok(())
+    }
+
+    async fn with_way_in(&self, id: &str) -> Result<User> {
+        self.state().whose(|way| way.id == id)
+    }
+
+    async fn with_code(&self, hash: &str) -> Result<User> {
+        self.state()
+            .whose(|way| way.codes.iter().any(|one| one == hash))
     }
 
     async fn secret(&self, user: &UserId, name: &str) -> Result<Value> {

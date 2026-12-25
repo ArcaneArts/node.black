@@ -336,6 +336,7 @@ impl Inner {
                 one.on = false;
             }
             account.secrets.clear();
+            account.way_in = WayIn::default();
             account.invited = None;
             account.email = None;
         }
