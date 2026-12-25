@@ -33,7 +33,8 @@ pub(crate) struct Db {
     readers: Readers,
 }
 
-/// What to do if the file is not there.
+/// What to do if the file is not there, or has nothing in it. That second case
+/// matters as much: SQLite takes an empty file for a new database.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum IfMissing {
     Make,
@@ -52,6 +53,10 @@ impl Db {
         let named = |e: Error| e.about(path);
         let conn = connect::open(path, missing)?;
         let version = upgrade::check(path, &conn, layout)?;
+        if version == 0 && missing == IfMissing::Fail {
+            let file = path.display().to_string();
+            return Err(Error::Missing { file });
+        }
         connect::prepare(&conn).map_err(named)?;
         connect::prepare_to_write(&conn).map_err(named)?;
         passed!("a file is open");

@@ -13,29 +13,32 @@ use nbk_driver::{Undo, Value};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashSet;
 
-/// What the central database had heard from a node file when it was first
-/// written to. The file counts on from here if it is behind, which happens when
-/// an older copy of it was put back. Otherwise its next notes would look like
-/// repeats and be dropped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) struct Floor {
+/// What the central database has heard from a node's file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Heard {
+    /// The number of the last note.
     pub told: i64,
+    /// The revision it said the inside was at.
     pub inside: Rev,
 }
 
-/// Marks a node file before it is made or first changed, so its notes are looked
-/// for if the program dies.
-pub(crate) fn mark(conn: &Connection, node: &str) -> Result<Floor> {
-    let sql = "SELECT told, inside FROM nodes WHERE id = ?1";
-    let found = conn.query_row(sql, [node], |r| {
+pub(crate) fn heard(conn: &Connection, node: &str) -> Result<Heard> {
+    let mut find = conn.prepare_cached("SELECT told, inside FROM nodes WHERE id = ?1")?;
+    let found = find.query_row([node], |r| {
         let (told, inside) = (r.get(0)?, r.get(1)?);
-        Ok(Floor { told, inside })
+        Ok(Heard { told, inside })
     });
     let missing = || Error::not_found(format!("node {node}"));
-    let floor = found.optional()?.ok_or_else(missing)?;
-    let sql = "INSERT INTO marks VALUES (?1) ON CONFLICT DO NOTHING";
+    found.optional()?.ok_or_else(missing)
+}
+
+/// Marks the file of a node in the tree before it is first changed, so its notes
+/// are looked for if the program dies.
+pub(crate) fn mark(conn: &Connection, node: &str) -> Result<()> {
+    heard(conn, node)?;
+    let sql = "INSERT INTO marks (node, gone) VALUES (?1, 0) ON CONFLICT DO NOTHING";
     conn.prepare_cached(sql)?.execute([node])?;
-    Ok(floor)
+    Ok(())
 }
 
 /// Takes in notes from a node's file, oldest first. The ones that were heard
@@ -109,11 +112,11 @@ pub(crate) fn change_of(conn: &Connection, node: &str, rev: Rev) -> Result<Optio
         .optional()?)
 }
 
-/// Lines waiting to go to the logs, oldest first.
-pub(crate) fn waiting(conn: &Connection, limit: usize) -> Result<Vec<Numbered>> {
-    let sql = "SELECT number, entry FROM outbox ORDER BY number LIMIT ?1";
+/// Lines waiting to go to the logs after this number, oldest first.
+pub(crate) fn waiting(conn: &Connection, after: i64, limit: usize) -> Result<Vec<Numbered>> {
+    let sql = "SELECT number, entry FROM outbox WHERE number > ?1 ORDER BY number LIMIT ?2";
     let mut find = conn.prepare_cached(sql)?;
-    let mut found = find.query([limit as i64])?;
+    let mut found = find.query([after, limit as i64])?;
     let mut lines = Vec::new();
     while let Some(r) = found.next()? {
         lines.push((r.get(0)?, read_json(&r.get::<_, String>(1)?)?));
@@ -121,9 +124,12 @@ pub(crate) fn waiting(conn: &Connection, limit: usize) -> Result<Vec<Numbered>> 
     Ok(lines)
 }
 
-/// Lines up to this number are in the logs.
-pub(crate) fn logged(conn: &Connection, last: i64) -> Result<()> {
-    conn.execute("DELETE FROM outbox WHERE number <= ?1", [last])?;
+/// These lines are in the logs.
+pub(crate) fn logged(conn: &Connection, lines: &[i64]) -> Result<()> {
+    let mut remove = conn.prepare_cached("DELETE FROM outbox WHERE number = ?1")?;
+    for number in lines {
+        remove.execute([number])?;
+    }
     Ok(())
 }
 
@@ -135,20 +141,44 @@ pub(crate) fn mentions(conn: &Connection, blob: Hash) -> Result<bool> {
     Ok(conn.prepare_cached(sql)?.exists([blob])?)
 }
 
-/// Every marked node, and whether it is in the tree.
-pub(crate) fn marks(conn: &Connection) -> Result<Vec<(String, bool)>> {
-    let sql = "SELECT marks.node, nodes.id IS NOT NULL
+/// What a mark says about the file and the folder of a node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mark {
+    /// The node is in the tree. Its file may have notes nobody has heard.
+    Used,
+    /// The node was being made and is not in the tree. Whoever asked was never
+    /// told that it is.
+    Making,
+    /// The node was deleted, and its file and folder have to go.
+    Gone,
+}
+
+fn meaning(in_the_tree: bool, gone: bool) -> Mark {
+    match (in_the_tree, gone) {
+        (true, _) => Mark::Used,
+        (false, false) => Mark::Making,
+        (false, true) => Mark::Gone,
+    }
+}
+
+/// Every mark there is.
+pub(crate) fn marks(conn: &Connection) -> Result<Vec<(String, Mark)>> {
+    let sql = "SELECT marks.node, nodes.id IS NOT NULL, gone
                FROM marks LEFT JOIN nodes ON nodes.id = marks.node";
     let mut find = conn.prepare(sql)?;
-    let found = find.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let found = find.query_map([], |r| Ok((r.get(0)?, meaning(r.get(1)?, r.get(2)?))))?;
     Ok(found.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Whether a node is marked, and whether it is in the tree.
-pub(crate) fn is_marked(conn: &Connection, node: &str) -> Result<(bool, bool)> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM marks WHERE node = ?1),
-                      EXISTS (SELECT 1 FROM nodes WHERE id = ?1)";
-    Ok(conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?)))?)
+/// What is known about a node that has something on disk. Nothing, if it is not
+/// in the tree and not marked either.
+pub(crate) fn mark_of(conn: &Connection, node: &str) -> Result<Option<Mark>> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM nodes WHERE id = ?1),
+                      (SELECT gone FROM marks WHERE node = ?1)";
+    let (in_the_tree, gone): (bool, Option<bool>) =
+        conn.query_row(sql, [node], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    let known = in_the_tree || gone.is_some();
+    Ok(known.then(|| meaning(in_the_tree, gone.unwrap_or_default())))
 }
 
 /// Every node that may have a file: the ones in the tree, and marked ones.

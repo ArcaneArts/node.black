@@ -11,6 +11,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
+- After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
+- Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
 
 ## Chat
 
