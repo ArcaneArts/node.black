@@ -7,6 +7,7 @@ use crate::data::{self, Data};
 use crate::zone::{Server, TTL, Zone};
 use hickory_proto::rr::{Name, RData};
 use nbk_driver::{Record, Result};
+use std::collections::HashSet;
 use std::fmt::Write as _;
 
 /// The largest file that is read, in bytes.
@@ -197,6 +198,7 @@ pub(crate) fn read(text: &str, domain: Option<&Name>) -> Read {
     out.domain = Some(domain.clone());
     let own = data::plain(&domain);
     let (mut origin, mut ttl) = (own.clone(), None);
+    let mut there = HashSet::new();
     let mut last: Option<String> = None;
     for entry in entries {
         let line = entry.line;
@@ -280,8 +282,7 @@ pub(crate) fn read(text: &str, domain: Option<&Name>) -> Read {
         let its = its.filter(|time| *time != i64::from(TTL) && *time > 0);
         match data::read(&domain, &text, &kind, &value, None, its) {
             Ok(data) => {
-                let known = out.all.iter().any(|(other, _)| same(other, &data));
-                if !known {
+                if there.insert(key(&data)) {
                     out.all.push((data, entry.note));
                 }
             }
@@ -292,7 +293,7 @@ pub(crate) fn read(text: &str, domain: Option<&Name>) -> Read {
                     "ttl" => "The time".into(),
                     _ => kind.clone(),
                 };
-                out.leave(line, format!("{} {why}", nbk_short(&what)));
+                out.leave(line, format!("{} {why}", short(&what)));
             }
             Err(e) => out.leave(line, e.to_string()),
         }
@@ -300,13 +301,15 @@ pub(crate) fn read(text: &str, domain: Option<&Name>) -> Read {
     out
 }
 
-/// Whether two are the same record, whatever else is known about them.
-pub(crate) fn same(one: &Data, other: &Data) -> bool {
-    let key = |data: &Data| (data.name.clone(), data.kind, data.priority);
-    key(one) == key(other) && one.value == other.value
+/// What makes two of them the same record, whatever else is known about them.
+pub(crate) type Key = (String, &'static str, String, Option<u16>);
+
+pub(crate) fn key(data: &Data) -> Key {
+    let (name, value) = (data.name.clone(), data.value.clone());
+    (name, data.kind, value, data.priority)
 }
 
-fn nbk_short(text: &str) -> String {
+fn short(text: &str) -> String {
     match text.char_indices().nth(60) {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_owned(),
@@ -469,7 +472,7 @@ odd
         // The address of the name server is in there as well.
         assert_eq!(again.all.len(), read.all.len() + 1, "{text}");
         for (data, note) in &read.all {
-            let there = again.all.iter().find(|(other, _)| same(other, data));
+            let there = again.all.iter().find(|(other, _)| key(other) == key(data));
             let there = there.unwrap_or_else(|| panic!("{data:?} is missing in {text}"));
             assert_eq!(&there.1, note);
         }

@@ -5,7 +5,7 @@ use crate::data::{self, Data};
 use crate::zone::Server;
 use hickory_proto::rr::{Name, RData};
 use nbk_driver::{Record, Value, json};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::net::IpAddr;
 
 /// Something that is probably not meant.
@@ -42,24 +42,27 @@ fn is_private(ip: IpAddr) -> bool {
 
 struct Look<'a> {
     domain: &'a Name,
-    all: Vec<(&'a str, Data)>,
-    servers: Vec<Server>,
+    /// Which types each name has. A domain can have thousands of records, and
+    /// nearly each of them asks for a name.
+    kinds: HashMap<Name, HashSet<&'static str>>,
+    servers: HashSet<Name>,
+    said: HashSet<(Option<String>, &'static str)>,
     out: Vec<Hint>,
 }
 
 impl Look<'_> {
     fn say(&mut self, on: Option<&str>, id: &'static str, why: impl Into<String>) {
         let on = on.map(str::to_owned);
-        let why = why.into();
-        if self.out.iter().all(|h| (&h.on, h.id) != (&on, id)) {
+        if self.said.insert((on.clone(), id)) {
+            let why = why.into();
             self.out.push(Hint { on, id, why });
         }
     }
 
     fn has(&self, name: &Name, kinds: &[&str]) -> bool {
-        let here = |(_, d): &(&str, Data)| d.whole == *name && kinds.contains(&d.kind);
-        let server = kinds.contains(&"A") && self.servers.iter().any(|s| s.host == *name);
-        server || self.all.iter().any(here)
+        let server = kinds.contains(&"A") && self.servers.contains(name);
+        let there = self.kinds.get(name);
+        server || there.is_some_and(|there| kinds.iter().any(|kind| there.contains(kind)))
     }
 
     /// Whether a `*` answers for a name that has no records.
@@ -78,20 +81,22 @@ impl Look<'_> {
 
 /// Every hint about a domain, with its name `servers` and its `records`.
 pub(crate) fn all(domain: &Name, servers: &[Record], records: &[Record]) -> Vec<Hint> {
-    let read = |record: &'_ Record| Data::of(domain, record).ok();
     let on = records.iter().filter(|r| !r.yes("off"));
+    let records: Vec<(&str, Data)> = on
+        .filter_map(|record| Some((record.id.as_str(), Data::of(domain, record).ok()?)))
+        .collect();
+    let servers = servers.iter().filter_map(|s| Server::of(domain, s).ok());
     let mut look = Look {
         domain,
-        all: on
-            .filter_map(|record| Some((record.id.as_str(), read(record)?)))
-            .collect(),
-        servers: servers
-            .iter()
-            .filter_map(|server| Server::of(domain, server).ok())
-            .collect(),
+        kinds: HashMap::new(),
+        servers: servers.map(|server| server.host).collect(),
+        said: HashSet::new(),
         out: Vec::new(),
     };
-    let records = look.all.clone();
+    for (_, data) in &records {
+        let kinds = look.kinds.entry(data.whole.clone()).or_default();
+        kinds.insert(data.kind);
+    }
     let mut by_name: BTreeMap<&str, Vec<&(&str, Data)>> = BTreeMap::new();
     for one in &records {
         by_name.entry(&one.1.name).or_default().push(one);
@@ -264,12 +269,9 @@ fn together(look: &mut Look<'_>, name: &str, all: &[&(&str, Data)]) {
             look.say(Some(id), "alias_and_more", why);
         }
     }
-    for (at, (id, data)) in all.iter().enumerate() {
-        let same = |other: &&&(&str, Data)| {
-            let other = &other.1;
-            (other.kind, &other.value, other.priority) == (data.kind, &data.value, data.priority)
-        };
-        if all[..at].iter().any(|other| same(&other)) {
+    let mut there = HashSet::new();
+    for (id, data) in all {
+        if !there.insert((data.kind, &data.value, data.priority)) {
             look.say(Some(id), "here_already", "The same record is here already.");
         }
     }
@@ -412,6 +414,19 @@ mod tests {
         let long: String = (0..11).map(|n| format!("include:s{n}.test ")).collect();
         let long = format!("v=spf1 {long} ~all");
         assert_eq!(hints(&[("@", "TXT", &long)]), ["0 too_many"]);
+    }
+
+    #[test]
+    fn thousands_of_records_take_a_moment() {
+        let names: Vec<_> = (0..10_000).map(|n| format!("host{n}")).collect();
+        let records: Vec<_> = names
+            .iter()
+            .map(|n| (n.as_str(), "CNAME", "gone"))
+            .collect();
+        let start = std::time::Instant::now();
+        assert_eq!(hints(&records).len(), 10_000);
+        // It was minutes when each looked at all others.
+        assert!(start.elapsed().as_secs() < 20, "{:?}", start.elapsed());
     }
 
     #[test]

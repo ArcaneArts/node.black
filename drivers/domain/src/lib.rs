@@ -25,7 +25,7 @@ pub use zone::Zone;
 
 use data::Data;
 use nbk_driver::*;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::SocketAddr;
 
 /// Every node has one record of this type, with this ID.
@@ -143,19 +143,22 @@ pub(crate) fn take(
     replace: bool,
 ) -> Result<Taken> {
     let mut out = Outcome::default();
-    let mut left: Vec<_> = all
-        .records
-        .iter()
-        .map(|record| (Data::of(&all.name, record).ok(), record))
-        .collect();
+    let mut left: BTreeMap<file::Key, Vec<(Data, &Record)>> = BTreeMap::new();
+    let mut broken = Vec::new();
+    for record in &all.records {
+        match Data::of(&all.name, record) {
+            Ok(data) => left
+                .entry(file::key(&data))
+                .or_default()
+                .push((data, record)),
+            Err(_) => broken.push(record),
+        }
+    }
     let mut added = 0;
     for (data, note) in new {
-        let there = left
-            .iter()
-            .position(|(known, _)| known.as_ref().is_some_and(|known| file::same(known, &data)));
-        if let Some(there) = there {
-            let (known, record) = left.swap_remove(there);
-            if known.is_some_and(|known| known.ttl != data.ttl) && replace {
+        let there = left.get_mut(&file::key(&data));
+        if let Some((known, record)) = there.and_then(Vec::pop) {
+            if known.ttl != data.ttl && replace {
                 let mut record = record.clone();
                 data.into(&mut record);
                 out = out.put(record);
@@ -171,7 +174,8 @@ pub(crate) fn take(
     let mut removed = 0;
     if replace {
         // What somebody switched off is in no file.
-        for (_, record) in left.iter().filter(|(_, record)| !record.yes("off")) {
+        let left = left.into_values().flatten().map(|(_, record)| record);
+        for record in left.chain(broken).filter(|record| !record.yes("off")) {
             out = out.remove(record);
             removed += 1;
         }

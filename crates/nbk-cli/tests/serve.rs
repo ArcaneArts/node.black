@@ -144,7 +144,11 @@ fn everything_there_is_works_together_and_survives_being_killed() {
         .collect();
     assert!(kinds.len() >= 5, "{kinds:?}");
     for kind in &kinds {
-        let new = json!({"in": "/", "name": format!("my {kind}"), "kind": kind});
+        let mut new = json!({"in": "/", "name": format!("my {kind}"), "kind": kind});
+        if *kind == "domain" {
+            // What somebody calls it has to be a real name, there or here.
+            new["input"] = json!({"name": "example.test"});
+        }
         let made = server.ok("/v1/create", &key, new);
         assert_eq!(made["entry"]["kind"], *kind);
     }
