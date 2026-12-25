@@ -156,7 +156,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Passkeys were tried with a device that the browser plays, and with no real one.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
-- The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.

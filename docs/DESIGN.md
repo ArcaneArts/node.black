@@ -100,6 +100,10 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 **What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
 
+**What everybody sees of everybody:** the name, a picture, a status and whether they want quiet right now. A status is a few words and an emoji, and can end by itself. Earlier ones are not kept. Of an avatar everybody sees who can connect AIs to it, because it sees what is shared with it.
+
+**Quiet hours** are days and times by the clock where somebody lives, or simply "until eight". A notice still arrives and is listed, and says that it should make no sound. Others see that you are quiet now, and never the hours.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -190,11 +194,11 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | --- | --- |
 | `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
-| `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
+| `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `call_all`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, `call` uses an action, and `call_all` several in one step: all or none. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
-| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `set_status`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
-| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
+| `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
@@ -206,7 +210,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - Writes accept a request ID, so a retry cannot create two of something.
 - Slow actions return a task you can watch and cancel. *Not built yet.*
 - There is one error list across all doors.
-- The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
+- The same node can be read in several forms, with `as` in `read`. `md` gives Markdown, if [its driver has that](DRIVERS.md#what-some-kinds-need). `Accept` over HTTP and `--as` in the CLI are the same thing. *Those two are not built yet.*
 
 MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 

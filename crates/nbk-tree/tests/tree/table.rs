@@ -104,6 +104,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "ref": list, "action": "add", "input": { "title": "a" } }),
         ),
         (
+            "call_all",
+            Write,
+            json!({ "ref": list, "calls": [{ "action": "add", "input": { "title": "a" } }] }),
+        ),
+        (
             "merge",
             Write,
             json!({ "ref": list, "base": 0, "changes": [
@@ -134,6 +139,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "name": format!("Nobody {n}") }),
         ),
         ("set_user", Manager, json!({ "user": "lee", "name": "Lee" })),
+        ("set_status", Anybody, json!({ "text": "here" })),
         ("invite", Manager, json!({ "user": "newcomer" })),
         (
             "turn_user",
@@ -163,6 +169,7 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("activity", Anybody, json!({})),
         ("opened", Admin, at.clone()),
         ("opened_by", Manager, json!({ "user": "lee" })),
+        ("opened_in", Manager, json!({ "user": "lee" })),
         ("get_usage", Admin, at.clone()),
         ("changes", Anybody, json!({})),
         ("comments", Read, at.clone()),

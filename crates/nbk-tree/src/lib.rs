@@ -11,11 +11,14 @@
 
 mod access;
 mod acting;
+mod ahead;
 mod bag;
 mod calls;
 mod contents;
 mod drivers;
+mod faces;
 mod find;
+mod forms;
 mod host;
 mod ids;
 mod links;
@@ -35,6 +38,7 @@ mod repeated;
 mod runs;
 mod safe;
 mod search;
+mod several;
 mod stored;
 mod talks;
 mod trash;
@@ -110,6 +114,7 @@ pub(crate) struct Inner {
     salt: Mutex<Option<String>>,
     turns: acting::Turns,
     passages: talks::Passages,
+    statuses: faces::Statuses,
     /// What searching uses, once somebody turned that on.
     index: OnceLock<Arc<nbk_search::Index>>,
     /// Who makes backups, if somebody does.

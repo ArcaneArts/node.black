@@ -4,7 +4,7 @@ use crate::acting::{From, Vetted};
 use crate::drivers::{WROTE, Work};
 use crate::find::Found;
 use crate::people::Me;
-use crate::{Inner, hold, not_yet};
+use crate::{Inner, hold};
 use nbk_core::*;
 use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay};
 use nbk_store::{Base, By, Held};
@@ -179,11 +179,23 @@ impl Inner {
         ask: &op::Read,
         work: &Work,
     ) -> Result<(Contents, Bytes)> {
-        if ask.r#as.is_some() {
-            return not_yet("reading in another format");
-        }
         let known = self.drivers.get(&at.entry.kind)?;
         let name = at.entry.name.clone();
+        if let Some(form) = ask.r#as.as_deref() {
+            let form = crate::forms::ending(form)?;
+            // It may be in this form already.
+            let is_it = match &at.part {
+                None => crate::forms::is_in(&name, &form),
+                Some(Part::Path(path)) => crate::forms::is_in(path, &form),
+                Some(Part::Record { .. }) => false,
+            };
+            if !is_it {
+                let (mut contents, bytes) = self.read_as(me, at, &form, ask, work)?;
+                self.was_opened(me, &at.place.id, at.part.as_ref());
+                let bytes = part(&mut contents, bytes, ask, false)?;
+                return Ok((contents, bytes));
+            }
+        }
         // Storage can start in the middle. Everything else is read from the
         // start, up to there.
         let from = ask.from.unwrap_or(0);

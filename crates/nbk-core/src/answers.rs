@@ -357,6 +357,33 @@ answers! {
         pub change: Option<i64>,
     }
 
+    /// One of several actions in one step.
+    #[serde(deny_unknown_fields)]
+    struct OneCall {
+        /// The action.
+        pub action: String,
+        /// The ID of the record to use it on, if it works on records.
+        #[serde(default)]
+        pub on: Option<String>,
+        /// What the action asks for.
+        #[serde(default)]
+        pub input: Fields,
+        /// A name for what it answers, such as `list`. A later call can say
+        /// `@list` in place of a text, or `@list.id` for a part of the answer.
+        #[serde(default)]
+        pub name: Option<String>,
+    }
+
+    /// What several actions did in one step.
+    struct CalledAll {
+        /// What the driver answered to each.
+        pub replies: Vec<Value>,
+        /// The revision now.
+        pub rev: Rev,
+        /// The number of the change, for taking it back. Null if nothing changed.
+        pub change: Option<i64>,
+    }
+
     /// What came of changes that were made somewhere else.
     struct Merged {
         /// The revision now.
@@ -456,10 +483,28 @@ answers! {
         pub avatar: bool,
         /// Whether they can use their account.
         pub state: UserState,
-        /// A picture, as a blob.
+        /// A picture, as a blob. Read it with `read`, the user as `ref` and this
+        /// as `blob`.
         pub picture: Option<String>,
+        /// What they say they are up to, until it ends.
+        pub status: Option<UserStatus>,
+        /// Whether they want to have quiet right now. Notices reach them without
+        /// a sound.
+        pub quiet: bool,
+        /// For an avatar, who can connect AIs to it and so sees what it sees.
+        pub connects: Vec<UserName>,
         /// When the account was made.
         pub made: Time,
+    }
+
+    /// What somebody says they are up to.
+    struct UserStatus {
+        /// A few words, or nothing.
+        pub text: String,
+        /// An emoji, or nothing.
+        pub emoji: String,
+        /// When it ends by itself.
+        pub until: Option<Time>,
     }
 
     /// Whether someone can use their account.
@@ -732,6 +777,16 @@ answers! {
         pub times: u32,
     }
 
+    /// A folder in which somebody opened things.
+    struct OpenedIn {
+        /// The folder, or something else that holds more than one thing.
+        pub folder: Crumb,
+        /// How often they opened it, or anything in it.
+        pub times: u64,
+        /// When last.
+        pub last: Time,
+    }
+
     /// What a node takes up, with everything in it.
     struct Usage {
         /// The node.
@@ -875,26 +930,51 @@ answers! {
         pub times: u32,
         /// Whether you have seen it.
         pub seen: bool,
+        /// It came while you wanted to have quiet. Show it, and make no sound.
+        pub quiet: bool,
     }
 
     /// What someone is told about, and when.
     struct NoticeSettings {
-        /// The hours that are quiet every day.
-        pub hours: Option<QuietHours>,
+        /// The hours that are quiet every week.
+        pub hours: Vec<QuietHours>,
+        /// The time zone they are in. `UTC` until an app has said another one.
+        pub zone: String,
         /// Quiet until then.
         pub until: Option<Time>,
         /// Nodes with a choice of their own.
         pub nodes: Vec<Silenced>,
     }
 
-    /// Hours that are quiet every day, by the clock of whichever device would
-    /// make the noise.
-    #[derive(Copy, Eq)]
+    /// Hours that are quiet every week.
+    #[derive(Eq)]
     struct QuietHours {
+        /// The days on which they start.
+        pub days: Vec<Day>,
         /// When they start, in minutes after midnight.
         pub from: u16,
         /// When they end. Earlier than `from` means the next morning.
         pub to: u16,
+    }
+
+    /// A day of the week.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum Day {
+        /// The first one.
+        Monday,
+        /// The second one.
+        Tuesday,
+        /// The third one.
+        Wednesday,
+        /// The fourth one.
+        Thursday,
+        /// The fifth one.
+        Friday,
+        /// The sixth one.
+        Saturday,
+        /// The last one.
+        Sunday,
     }
 
     /// A choice about one node and everything in it.
@@ -1061,6 +1141,9 @@ answers! {
         },
         /// What you can open has changed. Ask again for every list you show.
         Access,
+        /// A user has another name, picture or status, came or left. Ask again for
+        /// `users`.
+        People,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.
         Behind,

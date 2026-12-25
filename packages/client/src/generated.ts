@@ -168,6 +168,16 @@ export type Called = {
   rev: number;
 };
 
+/** What several actions did in one step. */
+export type CalledAll = {
+  /** The number of the change, for taking it back. Null if nothing changed. */
+  change: number | null;
+  /** What the driver answered to each. */
+  replies: unknown[];
+  /** The revision now. */
+  rev: number;
+};
+
 /** A call that goes on. */
 export type CallNow = {
   /** Who said that they will not come, or left. */
@@ -314,6 +324,9 @@ export type Crumb = {
   ref: Ref;
 };
 
+/** A day of the week. */
+export type Day = "monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday";
+
 /** Everything there is to know about using a node. */
 export type Description = {
   /** The actions you may use on it. */
@@ -433,6 +446,8 @@ export type Event = {
   type: "notice";
 } | {
   type: "access";
+} | {
+  type: "people";
 } | {
   type: "behind";
 };
@@ -859,6 +874,8 @@ export type Notice = {
   id: string;
   /** What that is called. */
   name: string | null;
+  /** It came while you wanted to have quiet. Show it, and make no sound. */
+  quiet: boolean;
   /** What it is about. */
   ref: Ref | null;
   /** The same in words. */
@@ -902,12 +919,29 @@ export type NoticePage = {
 
 /** What someone is told about, and when. */
 export type NoticeSettings = {
-  /** The hours that are quiet every day. */
-  hours: QuietHours | null;
+  /** The hours that are quiet every week. */
+  hours: QuietHours[];
   /** Nodes with a choice of their own. */
   nodes: Silenced[];
   /** Quiet until then. */
   until: number | null;
+  /** The time zone they are in. `UTC` until an app has said another one. */
+  zone: string;
+};
+
+/** One of several actions in one step. */
+export type OneCall = {
+  /** The action. */
+  action: string;
+  /** What the action asks for. */
+  input?: { [name: string]: unknown } | undefined;
+  /**
+   * A name for what it answers, such as `list`. A later call can say
+   * `@list` in place of a text, or `@list.id` for a part of the answer.
+   */
+  name?: string | null | undefined;
+  /** The ID of the record to use it on, if it works on records. */
+  on?: string | null | undefined;
 };
 
 /** One test on a field. */
@@ -945,6 +979,16 @@ export type Opened = {
   times: number;
   /** Who opened it. */
   who: Who;
+};
+
+/** A folder in which somebody opened things. */
+export type OpenedIn = {
+  /** The folder, or something else that holds more than one thing. */
+  folder: Crumb;
+  /** When last. */
+  last: number;
+  /** How often they opened it, or anything in it. */
+  times: number;
 };
 
 /** One part of a long list. */
@@ -1033,11 +1077,10 @@ export type Query = {
   sort?: Sort[] | undefined;
 };
 
-/**
- * Hours that are quiet every day, by the clock of whichever device would
- * make the noise.
- */
+/** Hours that are quiet every week. */
 export type QuietHours = {
+  /** The days on which they start. */
+  days: Day[];
   /** When they start, in minutes after midnight. */
   from: number;
   /** When they end. Earlier than `from` means the next morning. */
@@ -1512,6 +1555,8 @@ export type Usage = {
 export type User = {
   /** Whether this is an avatar, the account of an AI. */
   avatar: boolean;
+  /** For an avatar, who can connect AIs to it and so sees what it sees. */
+  connects: UserName[];
   /** The name of their folder, which is also what they sign in with. */
   handle: string;
   /** Their ID. Their folder is the node with the same ID. */
@@ -1520,10 +1565,20 @@ export type User = {
   made: number;
   /** What people call them. */
   name: string;
-  /** A picture, as a blob. */
+  /**
+   * A picture, as a blob. Read it with `read`, the user as `ref` and this
+   * as `blob`.
+   */
   picture: string | null;
+  /**
+   * Whether they want to have quiet right now. Notices reach them without
+   * a sound.
+   */
+  quiet: boolean;
   /** Whether they can use their account. */
   state: UserState;
+  /** What they say they are up to, until it ends. */
+  status: UserStatus | null;
 };
 
 /** A user, by name. */
@@ -1546,6 +1601,16 @@ export type UserPage = {
 
 /** Whether someone can use their account. */
 export type UserState = "new" | "on" | "off" | "gone";
+
+/** What somebody says they are up to. */
+export type UserStatus = {
+  /** An emoji, or nothing. */
+  emoji: string;
+  /** A few words, or nothing. */
+  text: string;
+  /** When it ends by itself. */
+  until: number | null;
+};
 
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
@@ -1912,7 +1977,11 @@ export interface Operations {
   /** The contents of a node. Also of a record, as the file it would be on disk, and of something its driver lists. */
   read: {
     input: {
-      /** The format to have it in, if its driver offers others. */
+      /**
+       * Another form to have it in, by the ending of a file. `md` is text with
+       * headings and lists, whatever the file is, and the best one to read for
+       * an AI. An error says so if there is none.
+       */
       as?: string | null | undefined;
       /**
        * A blob that the record or node mentions, such as an attachment, in
@@ -2037,6 +2106,18 @@ export interface Operations {
       ref: Target;
     };
     answer: Called;
+  };
+  /** Uses several actions of a node in one step: all of them, or none. It is one change in history, and one to take back. Each action finds what the ones before it did. For scripts, imports and AIs. */
+  call_all: {
+    input: {
+      /** Refuse if anything in the node changed after this revision. */
+      base?: number | null | undefined;
+      /** What to do, in this order. At most 1000. */
+      calls: OneCall[];
+      /** The node. */
+      ref: Target;
+    };
+    answer: CalledAll;
   };
   /** Saves changes to records that were made on a device, perhaps a while ago. They are merged field by field, and the later value stays. Records that are yours alone, such as how far you have read, need no more than Read. */
   merge: {
@@ -2186,7 +2267,10 @@ export interface Operations {
       handle?: string | null | undefined;
       /** What people call them. */
       name?: string | null | undefined;
-      /** A picture, as an uploaded blob. */
+      /**
+       * A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
+       * takes it away. Everybody here can read it, as the `blob` of the user.
+       */
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
@@ -2196,6 +2280,18 @@ export interface Operations {
        * last, as it does until one is chosen. An AI or a script cannot set it.
        */
       zone?: string | null | undefined;
+    };
+    answer: User;
+  };
+  /** Says what you are up to, for everybody here to see: a few words, an emoji, or both. With nothing, it is gone. */
+  set_status: {
+    input: {
+      /** One emoji. */
+      emoji?: string | undefined;
+      /** A few words, such as `On a boat`. */
+      text?: string | undefined;
+      /** When it ends by itself, in milliseconds since 1970. */
+      until?: number | null | undefined;
     };
     answer: User;
   };
@@ -2368,6 +2464,18 @@ export interface Operations {
     };
     answer: OpenedPage;
   };
+  /** In which folders a user or one of their connections opened things, and how often. Each folder counts with everything in it, most used first. */
+  opened_in: {
+    input: {
+      /** Only since this moment, in milliseconds since 1970. */
+      since?: number | null | undefined;
+      /** Only through this connection. */
+      through?: string | null | undefined;
+      /** The user. Left out, you. */
+      user?: string | null | undefined;
+    };
+    answer: OpenedIn[];
+  };
   /** What a node takes up, by label and by what is in it. */
   get_usage: {
     input: {
@@ -2500,11 +2608,11 @@ export interface Operations {
     input: { [none: string]: never };
     answer: NoticeSettings;
   };
-  /** Sets when your devices stay quiet. Notices still arrive, without a sound. */
+  /** Sets when your devices stay quiet. Notices still arrive, and say that they should make no sound. Others see that you are quiet now, and not when you will be. This sets both, so send the one that is to stay as well. */
   set_quiet: {
     input: {
-      /** The same hours every day, or null for none. */
-      hours?: QuietHours | null | undefined;
+      /** Every week at these times, in your time zone, or null for none. */
+      hours?: QuietHours[] | null | undefined;
       /** Quiet from now until this time, in milliseconds since 1970. */
       until?: number | null | undefined;
     };
@@ -2674,6 +2782,7 @@ export const OPERATIONS = {
   record_changes: { does: 'looks', body: 'none' },
   tally: { does: 'looks', body: 'none' },
   call: { does: 'changes', body: 'none' },
+  call_all: { does: 'changes', body: 'none' },
   merge: { does: 'changes', body: 'none' },
   get_status: { does: 'looks', body: 'none' },
   get_access: { does: 'looks', body: 'none' },
@@ -2687,6 +2796,7 @@ export const OPERATIONS = {
   users: { does: 'looks', body: 'none' },
   add_user: { does: 'changes', body: 'none' },
   set_user: { does: 'changes', body: 'none' },
+  set_status: { does: 'changes', body: 'none' },
   invite: { does: 'changes', body: 'none' },
   turn_user: { does: 'changes', body: 'none' },
   remove_user: { does: 'changes', body: 'none' },
@@ -2699,6 +2809,7 @@ export const OPERATIONS = {
   activity: { does: 'looks', body: 'none' },
   opened: { does: 'looks', body: 'none' },
   opened_by: { does: 'looks', body: 'none' },
+  opened_in: { does: 'looks', body: 'none' },
   get_usage: { does: 'looks', body: 'none' },
   changes: { does: 'looks', body: 'none' },
   comments: { does: 'looks', body: 'none' },
