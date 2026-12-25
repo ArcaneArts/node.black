@@ -468,6 +468,14 @@ export type FieldDef = {
   id: string;
   /** Whether finding and sorting records by it is fast. */
   indexed: boolean;
+  /**
+   * Whether the driver sets it by itself with every change, such as when a
+   * record was last changed. It only keeps count, so undoing an older change
+   * does not stop because it was set again since, and does not put it back.
+   * Never for something people set, because undo would write over it without
+   * a word.
+   */
+  keeps_count?: boolean | undefined;
   /** What people see. */
   name: string;
   /** Whether it must be there. */

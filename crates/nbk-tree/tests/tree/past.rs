@@ -904,3 +904,48 @@ async fn an_undo_gets_through_a_crowd() {
     let all = stage.ok(&sam, "query", query).await["items"].clone();
     assert_eq!(all.as_array().unwrap().len(), 101);
 }
+
+/// Three things in one record, taken back one after the other. The driver wrote
+/// something of its own with each of them, and that is nobody's change. What
+/// somebody else did in between stays, and is still in the way of the same field.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_only_keeps_count_does_not_stop_an_undo() {
+    let (stage, sam) = office().await;
+    let list = stage.make("/work", "list", "list").await;
+    let add = json!({ "ref": list, "action": "add", "input": { "title": "Boat" } });
+    let boat = stage.ok(&sam, "call", add).await["reply"].clone();
+    let set = async |who: &nbk_core::Caller, input: Value| {
+        let set = json!({ "ref": list, "action": "set", "on": boat, "input": input });
+        stage.ok(who, "call", set).await["change"].clone()
+    };
+    let undo = async |change: &Value| {
+        let undone = stage.ok(&sam, "undo", json!({ "changes": [change] })).await;
+        whys(&undone)
+    };
+    let fields = async || {
+        let query = json!({ "ref": list, "query": { "kind": "thing" } });
+        stage.ok(&sam, "query", query).await["items"][0]["fields"].clone()
+    };
+    let file = "node:somewhere1";
+
+    let title = set(&sam, json!({ "title": "Raft" })).await;
+    let count = set(&sam, json!({ "count": 3 })).await;
+    set(&stage.dana, json!({ "about": file })).await;
+    let who = set(&sam, json!({ "who": "nobody1234" })).await;
+    let touched = fields().await["touched"].clone();
+    for change in [&who, &count, &title] {
+        assert_eq!(undo(change).await, Vec::<String>::new());
+    }
+    let now = fields().await;
+    assert_eq!(now["title"], "Boat");
+    assert_eq!(now["about"], file, "what Dana did stays");
+    assert_eq!([&now["count"], &now["who"]], [&Value::Null, &Value::Null]);
+    // It still says when it was last touched, and not when it was before that.
+    assert_eq!(now["touched"], touched);
+
+    // Somebody changed the same field since, and that is no matter of counting.
+    let mine = set(&sam, json!({ "title": "Canoe" })).await;
+    set(&stage.dana, json!({ "title": "Kayak" })).await;
+    assert_eq!(undo(&mine).await, ["list: changed_since"]);
+    assert_eq!(fields().await["title"], "Kayak");
+}

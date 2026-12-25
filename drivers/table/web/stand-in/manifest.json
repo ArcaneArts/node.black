@@ -100,7 +100,8 @@
               "holds": "user",
               "required": false,
               "indexed": false,
-              "worked_out": false
+              "worked_out": false,
+              "keeps_count": true
             },
             {
               "id": "changed_at",
@@ -108,7 +109,8 @@
               "holds": "time",
               "required": false,
               "indexed": false,
-              "worked_out": false
+              "worked_out": false,
+              "keeps_count": true
             }
           ],
           "personal": false,

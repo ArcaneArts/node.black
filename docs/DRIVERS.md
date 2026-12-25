@@ -78,6 +78,8 @@ Most drivers use none of these.
 
 **Fields that are worked out.** The result of a formula is not stored, so it is never out of date. `show` adds it when somebody looks.
 
+**Fields that only keep count.** A driver may write something of its own with every change, such as when a record was last changed. `FieldDef::keeps_count` says so. Without it only the last change of a record can be undone, because each older one finds that this field was changed since. With it, undo looks past the field and leaves it as it is. It is never for something people set: undo would write over that without a word. The kit refuses it on a field that an action takes.
+
 **Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, but an AI on your account was not you. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
 
 **Waking up later.** An outcome can ask for a runner to run at a moment. That is how a reminder arrives ten minutes before. It can also run as the person who asked, with their personal records and the access they have by then. So a message for tomorrow waits where nobody else sees it. Both are saved with the change or not at all.
