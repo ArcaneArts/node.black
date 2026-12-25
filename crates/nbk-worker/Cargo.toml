@@ -10,6 +10,8 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
+cap-fs-ext = "4.0.3"
+cap-std = "4.0.3"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 getrandom.workspace = true
 nbk-link.workspace = true
@@ -19,9 +21,10 @@ rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
-tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
 toml = "1.2.3"
+trash = "=5.4.0"
 url = "2"
 webpki-roots = "1.0"
 zeroize = { workspace = true, features = ["serde"] }
