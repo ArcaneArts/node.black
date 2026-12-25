@@ -5,8 +5,20 @@ const EXTRA = 8;
 /** Whatever scrolls around an element. Screens, panels and dialogs mark it. */
 export const scrollerOf = (el: Element | null | undefined): HTMLElement | null => el?.closest<HTMLElement>('[data-scroll]') ?? null;
 
-/** Which lines are in view, for a box of equal lines inside a scroller. */
-export function useLines(box: RefObject<HTMLElement | null>, height: number): { from: number; to: number } {
+/** The last line that starts at or above a place, where lines are not equal. */
+export function lineAt(tops: ArrayLike<number>, y: number): number {
+  let [low, high] = [0, Math.max(0, tops.length - 1)];
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if ((tops[middle] ?? 0) <= y) low = middle;
+    else high = middle - 1;
+  }
+  return low;
+}
+
+/** Which lines are in view, for a box of lines inside a scroller. They are
+ * equally high, unless `tops` says where each one starts. */
+export function useLines(box: RefObject<HTMLElement | null>, height: number, tops?: ArrayLike<number>): { from: number; to: number } {
   const [view, setView] = useState({ from: 0, to: 40 });
   useLayoutEffect(() => {
     const inner = box.current;
@@ -15,8 +27,9 @@ export function useLines(box: RefObject<HTMLElement | null>, height: number): { 
     const look = () => {
       const edge = outer?.getBoundingClientRect() ?? { top: 0 };
       const above = edge.top - inner.getBoundingClientRect().top;
-      const from = Math.max(0, Math.floor(above / height) - EXTRA);
-      const to = Math.max(from, Math.ceil((above + (outer?.clientHeight ?? innerHeight)) / height) + EXTRA);
+      const below = above + (outer?.clientHeight ?? innerHeight);
+      const from = Math.max(0, (tops ? lineAt(tops, above) : Math.floor(above / height)) - EXTRA);
+      const to = Math.max(from, (tops ? lineAt(tops, below) + 1 : Math.ceil(below / height)) + EXTRA);
       setView((was) => (was.from === from && was.to === to ? was : { from, to }));
     };
     look();
@@ -28,18 +41,19 @@ export function useLines(box: RefObject<HTMLElement | null>, height: number): { 
       outer?.removeEventListener('scroll', look);
       size.disconnect();
     };
-  }, [box, height]);
+  }, [box, height, tops]);
   return view;
 }
 
-/** Scrolls just enough to see a line, clear of the bars at the top and bottom. */
-export function showLine(inner: HTMLElement | null, line: number, height: number): void {
+/** Scrolls just enough to see a line that starts at `at`, clear of the bars at
+ * the top and bottom. */
+export function showLine(inner: HTMLElement | null, at: number, height: number): void {
   const outer = scrollerOf(inner);
   if (!outer || !inner) return;
-  const top = inner.getBoundingClientRect().top - outer.getBoundingClientRect().top + outer.scrollTop + line * height;
+  const top = inner.getBoundingClientRect().top - outer.getBoundingClientRect().top + outer.scrollTop + at;
   const head = Number(outer.dataset.head ?? 0) + 10;
   const foot = Number(outer.dataset.foot ?? 0) + 16;
-  if (top < outer.scrollTop + head) outer.scrollTop = line === 0 ? 0 : top - head;
+  if (top < outer.scrollTop + head) outer.scrollTop = at < height ? 0 : top - head;
   else if (top + height > outer.scrollTop + outer.clientHeight - foot) outer.scrollTop = top + height - outer.clientHeight + foot;
 }
 

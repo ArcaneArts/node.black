@@ -58,6 +58,7 @@ Writing a mail. It holds nothing itself: keep what it gives in `onChange`, and c
 - `files` are shown with how far they are. Adding them is up to you: start the upload in `onFiles`.
 - `more` stands beside Send: send later, throw away.
 - `state` says `Saved`, or what went wrong.
+- `answers` is for an answer. Its subject is known, so the field stays away until somebody wants to change it.
 
 ```tsx
 const [letter, setLetter] = useState<LetterText>({ to: [], cc: [], bcc: [], subject: '', text: '' });
