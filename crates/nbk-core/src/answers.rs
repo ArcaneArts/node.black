@@ -879,6 +879,64 @@ answers! {
         pub since: Time,
     }
 
+    /// Somebody who is in a call.
+    struct InCall {
+        /// Who.
+        pub user: UserName,
+        /// The AI, script or device, if it has a name.
+        pub through: Option<Through>,
+        /// The screen they are in it with.
+        pub screen: String,
+        /// Since when.
+        pub since: Time,
+        /// Whether others can hear them.
+        pub sound: bool,
+        /// Whether others can see them.
+        pub camera: bool,
+        /// Whether others can see their screen.
+        pub sharing: bool,
+    }
+
+    /// A call that goes on.
+    struct CallNow {
+        /// Where.
+        pub r#ref: Ref,
+        /// Its ID. The next call there has another.
+        pub id: String,
+        /// Who started it.
+        pub by: UserId,
+        /// When it started.
+        pub started: Time,
+        /// Until when it rings. Null if it does not.
+        pub rings: Option<Time>,
+        /// Who is in it, in the order they came.
+        pub who: Vec<InCall>,
+        /// Who said that they will not come, or left.
+        pub away: Vec<UserId>,
+    }
+
+    /// You are in a call.
+    struct Joined {
+        /// The call, with you in it.
+        pub call: CallNow,
+        /// A way through this server, for people who cannot reach each other
+        /// directly. Null if whoever runs it did not turn that on.
+        pub relay: Option<Relay>,
+    }
+
+    /// How to pass sound and pictures through this server. This is what browsers
+    /// call a TURN server.
+    struct Relay {
+        /// Its addresses, such as `turn:black.example:3478?transport=udp`.
+        pub urls: Vec<String>,
+        /// The name to use, only for you and this call.
+        pub username: String,
+        /// The password that goes with it.
+        pub credential: String,
+        /// When it stops working.
+        pub until: Time,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -908,6 +966,14 @@ answers! {
             message: String,
             /// What it says.
             values: Fields,
+        },
+        /// A call started or ended, or somebody came or left. You hear this for
+        /// everything you can open, also without naming it.
+        Call {
+            /// Where.
+            r#ref: Ref,
+            /// The call, or null if it is over.
+            call: Option<CallNow>,
         },
         /// There is a new notice for you.
         Notice {
