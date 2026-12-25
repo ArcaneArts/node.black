@@ -204,11 +204,9 @@ impl Driver for Calendars {
 
     async fn create(&self, cx: &Cx, _input: Fields) -> Result<Outcome> {
         // Ten minutes before, and at nine in the evening before a whole day.
-        let zone = Some(cx.caller.zone.clone()).filter(|z| self.zones.find(z).is_some());
         let reminder = Record::new("reminder", "all")
             .with("before", json!([10]))
-            .with("days", json!([180]))
-            .with("zone", zone.unwrap_or_else(|| "UTC".into()));
+            .with("days", json!([180]));
         let mut out = Outcome::default();
         if cx.caller.user.is_some() {
             out = out.put(reminder);

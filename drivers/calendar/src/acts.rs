@@ -714,16 +714,6 @@ pub async fn remind(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
         Some(some) => whole.set_reminders(&some),
         None => whole.reminder = None,
     }
-    if let Some(reminder) = &mut whole.reminder {
-        reminder.insert(
-            "zone".into(),
-            book.zone(None)
-                .await?
-                .name
-                .unwrap_or_else(|| "UTC".into())
-                .into(),
-        );
-    }
     let mut out = Outcome {
         changes: difference(&before, &whole.records()),
         ..Outcome::default()
@@ -742,10 +732,7 @@ pub async fn remind_all(book: &Book<'_>, given: &Fields) -> Result<Outcome> {
             input.numbers(field).unwrap_or_default().into(),
         );
     }
-    let zone = book.zone(None).await?.name.unwrap_or_else(|| "UTC".into());
-    Ok(Outcome::default()
-        .put(record.with("zone", zone))
-        .wake("remind", book.cx.now))
+    Ok(Outcome::default().put(record).wake("remind", book.cx.now))
 }
 
 /// How somebody likes to see this calendar.

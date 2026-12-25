@@ -818,14 +818,6 @@
               "required": false,
               "indexed": false,
               "worked_out": false
-            },
-            {
-              "id": "zone",
-              "name": "Time zone",
-              "holds": "text",
-              "required": false,
-              "indexed": false,
-              "worked_out": false
             }
           ],
           "personal": true,
