@@ -91,6 +91,10 @@ export const MAIL: Check[] = [
       await page.getByRole('button', { name: 'Reply', exact: true }).last().click();
       const field = paper(page).getByRole('textbox', { name: 'Subject' });
       await paper(page).getByRole('heading', { name: `Re: ${FRIDAY}` }).waitFor();
+      const body = paper(page).getByRole('textbox', { name: 'Message' });
+      await until(page, 'reply did not focus the message', () => body.evaluate((el) => document.activeElement === el));
+      await paper(page).getByRole('button', { name: 'Show original message' }).click();
+      await paper(page).getByRole('button', { name: 'Hide original message' }).click();
       same(await field.count(), 0, 'fields for the subject');
       await paper(page).getByRole('button', { name: 'Subject' }).click();
       same([await field.inputValue(), await field.evaluate((el) => el === document.activeElement)], [`Re: ${FRIDAY}`, true], 'the field');
@@ -102,8 +106,11 @@ export const MAIL: Check[] = [
       await paper(page).waitFor();
       must(!page.url().includes('new'), `it stays in the address: ${page.url()}`);
       // With the signature, which is asked for at the same time.
-      const text = paper(page).getByRole('textbox', { name: 'Text' });
+      const text = paper(page).getByRole('textbox', { name: 'Message' });
       await until(page, 'there is no signature in it', async () => (await text.innerText()).includes('sam@sams.example'));
+      must(await text.evaluate((el) => el === document.activeElement), 'the message did not get focus');
+      await page.keyboard.type('Hi!');
+      must((await text.innerText()).startsWith('Hi!'), 'typing did not start before the signature');
       await paper(page).getByRole('button', { name: 'Close' }).click();
       await paper(page).waitFor({ state: 'detached' });
       await page.reload();

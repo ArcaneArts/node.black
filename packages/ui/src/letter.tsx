@@ -1,7 +1,7 @@
 // Writing a letter: who it goes to, what it is about, and the text.
 
 import { ChevronDown, Maximize2, Minimize2, Paperclip, X } from 'lucide-react';
-import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
+import { type ReactNode, type Ref, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import './letter.css';
 import { type Acts, Act, ActMenu } from './acts.tsx';
@@ -93,15 +93,19 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, answers =
   const loading = files.some((one) => one.progress !== undefined);
   const why = everybody.length === 0 ? 'Say who it goes to' : wrong ? `${wrong.address} is not an address` : loading ? 'A file is still on its way' : undefined;
 
+  const body = () => {
+    if (writing.current) writing.current.focus();
+    else text.current?.focus({ preventScroll: as === 'corner' });
+  };
   const focus = () => {
     if (value.to.length === 0) to.current?.focus();
     else if (value.subject === '' && named) subject.current?.focus();
-    else if (writing.current) writing.current.focus();
-    else text.current?.focus({ preventScroll: as === 'corner' });
+    else body();
   };
   useImperativeHandle(ref, () => ({ focus }));
-  // On a phone the keyboard would cover what was just opened.
-  useEffect(() => { if (matchMedia('(hover: hover)').matches) focus(); }, []);
+  // Open at the start of the message, before any signature. Writing carries
+  // focus over from its plain field only if the writer is still there.
+  useLayoutEffect(() => { body(); }, []);
 
   const send = () => {
     if (why || busy) return focus();
@@ -153,18 +157,18 @@ export function Letter({ value, onChange, as, onSize, onSend, onClose, answers =
         )}
         {Writing ? (
           // It reads the text only when it appears. Another letter needs a `key`.
-          <div className="nb-write-rich"><Writing ref={writing} label="Text" start={value.text} enter="breaks" above onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
+          <div className="nb-write-rich"><Writing ref={writing} label="Message" start={value.text} enter="breaks" above onText={(to) => setNow.current({ text: to })} onSend={() => sendNow.current()} onFiles={onFiles} /></div>
         ) : (
           <div className="nb-write-text" data-value={value.text}>
             <textarea
-              ref={text} aria-label="Text" rows={6} value={value.text} onChange={(e) => set({ text: e.target.value })}
+              ref={text} aria-label="Message" placeholder="Message" rows={6} value={value.text} onChange={(e) => set({ text: e.target.value })}
               onPaste={(e) => { if (onFiles && e.clipboardData.files.length > 0) { e.preventDefault(); add(e.clipboardData.files); } }}
             />
           </div>
         )}
         {quoted && (
           <div className="nb-write-quoted">
-            <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}><ChevronDown size={14} aria-hidden />What it answers</button>
+            <button type="button" aria-expanded={unfolded} onClick={() => setUnfolded(!unfolded)}><ChevronDown size={14} aria-hidden />{unfolded ? 'Hide original message' : 'Show original message'}</button>
             {unfolded && <div>{quoted}</div>}
           </div>
         )}

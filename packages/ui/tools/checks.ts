@@ -619,7 +619,7 @@ export const CHECKS: Check[] = [
     name: 'letter: sends with the keyboard, says why it cannot, and loses nothing', at: '/screen/writing', on: desktop,
     async run(page) {
       const letter = page.locator('.nb-write');
-      const text = letter.getByRole('textbox', { name: 'Text' });
+      const text = letter.getByRole('textbox', { name: 'Message' });
       await text.evaluate((el: HTMLTextAreaElement) => { el.focus(); el.setSelectionRange(el.value.length, el.value.length); });
       await page.keyboard.type(' P.S. Bring a coat.');
       await letter.getByRole('button', { name: 'Whole page' }).click();
