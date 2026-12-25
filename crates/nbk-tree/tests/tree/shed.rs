@@ -24,6 +24,8 @@ pub struct Inside {
     count: u64,
     /// It does not answer at all.
     pub down: bool,
+    /// Somebody changed the password.
+    pub locked: bool,
     /// It takes the question and never answers.
     pub hangs: bool,
     /// It does what it is told, and the answer gets lost. So many times.
@@ -38,6 +40,8 @@ pub struct Inside {
     pub page: usize,
     pub reads: usize,
     pub lists: usize,
+    /// How often somebody asked about one thing.
+    pub looks: usize,
     /// Every text that was ever in here.
     pub ever: BTreeSet<String>,
     /// Every text that node.black replaced or removed.
@@ -168,6 +172,10 @@ async fn knock(shed: &Shed) -> Did<()> {
     if hangs {
         tokio::time::sleep(Duration::from_secs(3600)).await;
     }
+    if shed.now().locked {
+        let why = "shed.secret.example.org does not know this password";
+        return Err(Error::bad_input("password", why));
+    }
     match shed.now().down {
         true => Err(Error::unavailable("shed.secret.example.org")),
         false => Ok(()),
@@ -272,7 +280,8 @@ impl Elsewhere for Sheds {
 
     async fn look(&self, cx: &Cx, at: &str) -> Did<Option<There>> {
         let shed = enter(cx).await?;
-        let shed = shed.now();
+        let mut shed = shed.now();
+        shed.looks += 1;
         Ok(shed.there(at))
     }
 

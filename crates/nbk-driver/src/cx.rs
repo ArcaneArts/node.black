@@ -174,6 +174,26 @@ impl Arrival {
     }
 }
 
+/// How to sign in at a server over SSH, for [`Cx::connect_ssh`]. The texts are
+/// stand-ins from [`Cx::secret`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignIn {
+    /// The name.
+    pub user: String,
+    /// The password, if there is one. Also for a server that asks for it in words of
+    /// its own.
+    pub password: Option<String>,
+    /// A private key, in any of the usual ways to write one.
+    pub key: Option<String>,
+    /// The password that this key is locked with.
+    pub phrase: Option<String>,
+    /// The key that the server showed the first time, as `SHA256:…`. With another one,
+    /// it is not the same server, and nothing is sent. Without this, any will do.
+    pub known: Option<String>,
+    /// What to talk to there, such as `sftp`.
+    pub subsystem: String,
+}
+
 /// A connection to another server.
 ///
 /// A stand-in from [`Cx::secret`] that is written to it is replaced with the
@@ -238,6 +258,22 @@ pub trait Host: Send + Sync {
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
+    /// Signs in at another server over SSH. Also gives the key that it showed.
+    async fn connect_ssh(
+        &self,
+        node: &str,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)>;
+    /// The HMAC with SHA-256 of a message, for a server that a secret belongs to.
+    async fn mac_for(
+        &self,
+        node: &str,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]>;
     /// Asks the name servers of the world about a name.
     async fn lookup(&self, node: &str, name: &str, kind: &str) -> Result<Vec<String>>;
     /// Records of a shape with a value in a field, in any node.
@@ -517,6 +553,35 @@ impl Cx {
     /// you read `(hidden)`. Never show a stand-in to anybody.
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
+    }
+    /// Signs in at a server over SSH, and talks to one of its subsystems, such as
+    /// `sftp`. The core does the encryption, makes sure that it is the same server as
+    /// the last time, and fills in the secrets, so the same rules hold for them and for
+    /// the server as in [`connect`](Cx::connect). The answer has the key that the
+    /// server showed, to keep it and give it as [`SignIn::known`] from then on. What
+    /// [`Server::tls`] says does not count.
+    pub async fn connect_ssh(
+        &self,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)> {
+        self.host.connect_ssh(&self.node.id, to, sign_in).await
+    }
+    /// The same as [`mac`](Cx::mac) for a secret that belongs to a server, such as the
+    /// password of a bucket: `secret` is its stand-in, and `host` the server that hears
+    /// of it, which has to be one that the secret is for. The key is `before` and then
+    /// the secret, just as somebody typed it. S3 wants `AWS4` before it and the day as
+    /// the message.
+    pub async fn mac_for(
+        &self,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]> {
+        self.host
+            .mac_for(&self.node.id, secret, host, before, message)
+            .await
     }
     /// What the name servers of the world say about a name: `MX` of `example.org`,
     /// each answer written the way a zone file has it, with names that end in a

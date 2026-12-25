@@ -17,8 +17,8 @@ use base64::engine::general_purpose::STANDARD_NO_PAD as BASE64;
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
     Answer, Arrival, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is,
-    Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value,
-    Wire, async_trait,
+    Known, Moved, News, Node, Outcome, Person, Query, Ran, Record, Server, SignIn, Tally, Test,
+    Value, Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held, Secret};
 use std::collections::BTreeSet;
@@ -690,6 +690,32 @@ impl Host for Eyes {
         let allowed = self.tree.allowed().map_err(for_driver)?;
         let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
         self.tree.reach().connect(to, &allowed, secrets).await
+    }
+
+    async fn connect_ssh(
+        &self,
+        _node: &str,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Answered<(Box<dyn Wire>, String)> {
+        self.only_replies()?;
+        let allowed = self.tree.allowed().map_err(for_driver)?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        let reach = self.tree.reach();
+        reach.connect_ssh(to, sign_in, &allowed, secrets).await
+    }
+
+    async fn mac_for(
+        &self,
+        _node: &str,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Answered<[u8; 32]> {
+        self.only_replies()?;
+        let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
+        nbk_reach::mac_for(&*secrets, secret, host, before, message)
     }
 
     async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Answered<Vec<String>> {

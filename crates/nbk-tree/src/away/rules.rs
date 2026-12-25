@@ -5,7 +5,7 @@ use crate::drivers::{Known as Kind, LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
-use crate::{Inner, hold, ids};
+use crate::{Inner, hold, ids, stored};
 use nbk_core::{Error, Level, NodeId, Result};
 use nbk_driver::{Cx, Fields, SyncWay, Value};
 use nbk_store::{Entry as Stored, Keep, Lies, Version};
@@ -231,6 +231,8 @@ impl Inner {
             let why = "this is another folder. Connect it as a new one, and let go of this one";
             return Err(Error::refused(why));
         }
+        // Whatever kept us out does not any more.
+        hold(&self.away.trouble).remove(&stored::id(&cx.node.id)?);
         Ok(own)
     }
 

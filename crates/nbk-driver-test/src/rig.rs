@@ -1477,6 +1477,34 @@ impl Host for Eyes {
             .map_err(|_| Error::Unavailable { what })
     }
 
+    async fn connect_ssh(
+        &self,
+        _node: &str,
+        _to: &Server,
+        _sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)> {
+        Err(Error::unsupported(
+            "SSH in the kit. Try it on the real core",
+        ))
+    }
+
+    async fn mac_for(
+        &self,
+        _node: &str,
+        secret: &str,
+        _host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]> {
+        // Something that depends on all of it. No server in the kit looks at it.
+        let all = [secret.as_bytes(), before.as_bytes(), message];
+        let mut out = [0_u8; 32];
+        for (n, byte) in all.concat().iter().enumerate() {
+            out[n % 32] = out[n % 32].wrapping_mul(31).wrapping_add(*byte);
+        }
+        Ok(out)
+    }
+
     async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Result<Vec<String>> {
         let asked = format!("{kind} {}", name.trim_end_matches('.').to_lowercase());
         hold(&self.of.asked).push(asked.clone());
