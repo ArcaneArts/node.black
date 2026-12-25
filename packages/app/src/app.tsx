@@ -20,6 +20,7 @@ import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice,
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
 import { Trash } from './trash.tsx';
+import { sendAllWaiting } from './text/together.ts';
 import { Tree } from './tree/tree.tsx';
 
 export interface AppProps {
@@ -93,12 +94,19 @@ function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now:
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+  const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
   const me = useMe();
   const { apps, leadOf } = useKinds();
   const address = useAddress();
   const device = useDevice();
+  // Words from a page that was closed without a connection.
+  useEffect(() => {
+    const send = () => void sendAllWaiting(client);
+    send();
+    return client.wire.online.subscribe(send);
+  }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
   const counts = useCounts();
 
