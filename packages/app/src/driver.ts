@@ -39,6 +39,9 @@ export interface KindWeb {
   open?: true;
   /** A large picture, for a folder that is shown as pictures. */
   cover?: (node: Entry, address: AddressOf) => string | undefined;
+  /** Whether a name on the way to something it lists is only a word of its driver,
+   * such as the `inside` of an archive. The path on the screen leaves it out. */
+  unsaid?: (names: readonly string[], at: number) => boolean;
   /** What is going on with it, in a few words, for its row: `4 unread`. It is
    * made from the numbers and the health the driver reports. Without this, a
    * node that is stuck still says why. */

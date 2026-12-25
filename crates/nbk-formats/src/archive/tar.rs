@@ -162,7 +162,7 @@ impl<R: Read> Tar<R> {
                         bytes,
                         modified: changed.map(|c| c.to_string()),
                         locked: false,
-                        kept: file.then(|| Kept {
+                        kept: file.then_some(Kept {
                             at: self.from.at,
                             long: bytes,
                             sum: 0,

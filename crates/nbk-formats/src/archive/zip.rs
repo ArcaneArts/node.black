@@ -212,7 +212,7 @@ fn listing(entries: &[Packed], cut: bool) -> Listing {
             bytes: e.bytes,
             modified: e.modified.clone(),
             locked: e.locked,
-            kept: (!folder).then(|| Kept {
+            kept: (!folder).then_some(Kept {
                 at: e.at,
                 long: e.packed,
                 sum: e.sum,

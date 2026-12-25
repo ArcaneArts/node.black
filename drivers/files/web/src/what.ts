@@ -55,6 +55,13 @@ export function writtenAs(name: string): 'code' | 'plain' | undefined {
 }
 export const isText = (what: What): what is 'page' | 'rich' | 'code' | 'plain' => what === 'page' || what === 'rich' || what === 'code' || what === 'plain';
 
+/** Where the server puts what is in an archive, a letter or a mailbox. A folder in
+ * an archive can have that name as well. */
+export function isOurs(names: readonly string[], at: number): boolean {
+  const before = names[at - 1];
+  return /^(?:inside|parts|mails)$/.test(names[at] ?? '') && (before === undefined || /\.eml$/i.test(before) || isPacked(before) || ['archive', 'mailbox'].includes(whatIs(before)));
+}
+
 /** Pictures that the server can make smaller. */
 const SHRINK = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico']);
 /** Browsers draw these at any size, or have no smaller copy to ask for. */
