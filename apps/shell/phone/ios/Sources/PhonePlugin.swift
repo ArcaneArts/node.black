@@ -19,11 +19,6 @@ class PhonePlugin: Plugin {
   override init() {
     super.init()
     PhonePlugin.one = self
-    // Both have to be in place before the app has finished launching. This runs early enough,
-    // and `load` does not: it waits for a page.
-    Notices.shared.listen()
-    Work.shared.register()
-    QuickAdd.listen()
   }
 
   @objc public override func load(webview: WKWebView) {

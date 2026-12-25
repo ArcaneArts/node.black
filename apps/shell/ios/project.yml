@@ -37,6 +37,7 @@ targets:
         CFBundleVersion: "{{apple.bundle-version}}"
         UIApplicationShortcutItems: [ADDS]
         CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
+        LSApplicationQueriesSchemes: [nbk-main, nbk-calendar, nbk-chat, nbk-code, nbk-mail, nbk-notes, nbk-tables]
         NSCameraUsageDescription: To add a photo you take.
         NSPhotoLibraryUsageDescription: To add a photo you choose.
         NSMicrophoneUsageDescription: To record sound with a video.

@@ -1,0 +1,4 @@
+<!-- The ground of the page, as in packages/ui/src/base.css. -->
+<resources>
+  <color name="nbk_ground">#0e0e0f</color>
+</resources>
