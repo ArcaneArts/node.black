@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 850" font-family="Georgia, serif">
+  <title>The Plover, poster</title>
+  <rect width="600" height="850" fill="#f3ead7"/>
+  <rect y="520" width="600" height="330" fill="#2d5b6b"/>
+  <path d="M236 512c30 12 98 12 128 0l-12 24q-52 10-104 0z" fill="#b9763c"/>
+  <path d="M300 508l-60 34m60-34l60 34" stroke="#8a5528" stroke-width="4"/>
+  <path d="M430 214q26-26 48-2q22-14 42 4q-22-4-38 12q-20 14-52-14z" fill="#24435c"/>
+  <text x="60" y="140" font-size="74" fill="#24435c">The Plover</text>
+  <text x="62" y="186" font-size="25" fill="#24435c">A small boat for quiet water</text>
+  <text x="60" y="780" font-size="22" fill="#f3ead7">3.4 meters. 42 kilos. Built here.</text>
+</svg>

@@ -1,6 +1,6 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
-import { type AppScreen, go, replace, toApp, useKinds, useOfflineStrip } from '@node-black/app';
+import { type AppScreen, go, replace, toApp, useOfflineStrip } from '@node-black/app';
 import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Settings } from 'lucide-react';
@@ -31,7 +31,6 @@ export default function MailApp({ at, open }: AppScreen) {
   const words = useWords();
   const phone = useWidth() === 'phone';
   const offline = useOfflineStrip();
-  const { kind } = useKinds();
   const { items: nodes, loading: finding, error } = useList('find', { kind: 'inbox' });
   const inboxes = useMemo(() => nodes.filter((one) => one.level !== null), [nodes]);
   const place = readAt(at);
@@ -121,13 +120,9 @@ export default function MailApp({ at, open }: AppScreen) {
     turn: (talk, into) => {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 1 } }).catch(() => ({ items: [] })).then(({ items }) => askTurn({
         client, talk, into, places: into === 'tasks' ? lists : calendars, start: hourOf(words, client.now(), 1, 9), letter: items[0] && `${talk.inbox.ref}#message/${items[0].id}`,
-        shape: (id) => {
-          const found = kind(id)?.provides.find((one) => one.shape === into);
-          return found && { record: found.record, fields: found.fields };
-        },
       }));
     },
-  }), [client, words, folders, users, lists, calendars, kind, answer, view.id, only, phone]);
+  }), [client, words, folders, users, lists, calendars, answer, view.id, only, phone]);
 
   const draw = useCallback((one: Talk): Thing => {
     const name = one.who.findLast((who) => who !== 'me') ?? one.who[0] ?? 'Nobody';

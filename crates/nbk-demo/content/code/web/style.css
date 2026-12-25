@@ -1,0 +1,5 @@
+body { margin: 0; background: #f3ead7; color: #24435c; font: 18px/1.5 Georgia, serif; }
+main { max-width: 30em; margin: 0 auto; padding: 2em 1em; }
+#slots { list-style: none; padding: 0; }
+#slots li { padding: .7em 0; border-bottom: 1px solid #d8c9a8; }
+#slots .held { opacity: .5; }

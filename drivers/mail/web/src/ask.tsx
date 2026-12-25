@@ -1,6 +1,7 @@
 // The short questions behind an action: until when, where to, who.
 
-import { type Entry, newId, type Client, type NodeRecord } from '@node-black/client';
+import { addAs, dayOf, useShape } from '@node-black/app';
+import type { Client, Entry } from '@node-black/client';
 import { Dialog, Form, List, PickPerson, PickTime, say, show, SomeOf, Act, ActRow } from '@node-black/ui';
 import { useState } from 'react';
 import { sort } from './do.ts';
@@ -84,54 +85,60 @@ export function askPerson({ client, talks, people }: { client: Client; talks: re
 
 /** Makes a task or an event out of a conversation, in whatever table or calendar
  * fits, with a link back to the mail. */
-export function askTurn({ client, talk, into, places, shape, start, letter }: {
+export function askTurn({ places, ...of }: Omit<TurnOf, 'places' | 'onClose'> & { places: readonly Entry[] }): void {
+  const open = places.filter((one) => one.level !== null && one.level !== 'read');
+  if (open.length === 0) {
+    say(of.into === 'tasks' ? 'There is no list of tasks you can add to' : 'There is no calendar you can add to');
+    return;
+  }
+  show((close) => <Turn {...of} places={open} onClose={close} />);
+}
+
+interface TurnOf {
   client: Client;
   talk: Talk;
   into: 'tasks' | 'events';
+  /** Where it can go. The first one is picked. */
   places: readonly Entry[];
-  /** Which of its fields is which, by kind. */
-  shape: (kind: string) => { record: string; fields: Readonly<Record<string, string>> } | undefined;
+  /** When an event starts, if nobody says otherwise. */
   start: number;
   /** The message to lead back to. */
   letter: string | undefined;
-}): void {
+  onClose: () => void;
+}
+
+function Turn({ client, talk, into, places, start, letter, onClose }: TurnOf) {
   const task = into === 'tasks';
-  const open = places.filter((one) => one.level !== null && one.level !== 'read' && shape(one.kind));
-  if (open.length === 0) {
-    say(task ? 'There is no list of tasks you can add to' : 'There is no calendar you can add to');
-    return;
-  }
-  show((close) => (
-    <Dialog title={task ? 'Make a task' : 'Make an event'} stays onClose={close}>
+  const [at, setAt] = useState(places[0]?.ref);
+  const to = places.find((one) => one.ref === at);
+  // In a table people make the columns, so each one says itself what it holds.
+  const { as, loading } = useShape(to, into);
+  const when = as?.fields[task ? 'due' : 'start'] !== undefined;
+  const isDay = as?.holds(task ? 'due' : 'start') === 'date';
+  const name = task ? 'Due' : 'Starts';
+  return (
+    <Dialog title={task ? 'Make a task' : 'Make an event'} stays onClose={onClose}>
       <Form
         fields={[
           { id: 'title', name: 'Title', holds: 'text', required: true },
-          { id: 'when', name: task ? 'Due' : 'Starts', holds: 'time', required: !task },
-          { id: 'in', name: 'In', holds: { one_of: open.map((one) => one.ref) }, required: true, options: Object.fromEntries(open.map((one) => [one.ref, { name: one.name }])) },
+          // Before the time, because it decides whether that is a day.
+          { id: 'in', name: 'In', holds: { one_of: places.map((one) => one.ref) }, required: true, options: Object.fromEntries(places.map((one) => [one.ref, { name: one.name }])) },
+          { id: 'day', name, holds: 'date', required: !task, when: () => when && isDay },
+          { id: 'time', name, holds: 'time', required: !task, when: () => when && !isDay },
         ]}
-        start={{ title: talk.subject, in: open[0]?.ref ?? null, ...(!task && { when: start }) }} does={task ? 'Make the task' : 'Make the event'} onCancel={close}
-        onSave={async (values) => {
-          const to = open.find((one) => one.ref === values.in);
-          const as = to && shape(to.kind);
-          if (!to || !as) return { in: 'This cannot hold one' };
-          const fields: Record<string, unknown> = {};
-          const put = (name: string, value: unknown) => {
-            const field = as.fields[name];
-            if (field && value !== undefined && value !== null) fields[field] = value;
-          };
-          put('title', values.title);
-          if (task) { put('done', false); put('due', values.when); } else { put('start', values.when); put('end', Number(values.when) + HOUR); }
-          const record: NodeRecord = { kind: as.record, id: newId(), fields };
-          const it = client.do('merge', { ref: to.ref, base: to.inside ?? 0, changes: [{ put: record }] }, { quiet: true });
-          await it.done;
-          // The way back. It is a comment, because every kind of record has those.
-          const back = letter ?? talk.key;
-          client.do('comment', { ref: `${to.ref}#${as.record}/${record.id}`, text: `From the mail [${talk.subject.replace(/[[\]]/g, '')}](${back})` }, { quiet: true }).done.catch(() => {});
-          close();
-          say(`${String(values.title)} is in ${to.name}`, it.undo);
+        start={{ title: talk.subject, in: at ?? null, ...(!task && { time: start, day: dayOf(start) }) }} does={task ? 'Make the task' : 'Make the event'} onCancel={onClose}
+        onChange={(values) => setAt(places.find((one) => one.ref === values.in)?.ref)}
+        onSave={async ({ title, day, time }) => {
+          if (!to || !as) return { in: loading ? 'One moment, this is still being looked at' : 'This cannot hold one' };
+          const moment = isDay ? day : time;
+          const values = task ? { title, due: moment ?? undefined } : { title, start: moment, end: typeof moment === 'number' ? moment + HOUR : moment };
+          const added = await addAs(client, to, into, values, { from: { ref: letter ?? talk.key, name: talk.subject, says: 'From the mail' } });
+          if (!added) return { in: 'This cannot hold one' };
+          onClose();
+          say(`${String(title)} is in ${to.name}`, added.undo);
           return undefined;
         }}
       />
     </Dialog>
-  ));
+  );
 }

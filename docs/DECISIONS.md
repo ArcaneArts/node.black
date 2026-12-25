@@ -194,6 +194,7 @@ The running memory of this project. If you are picking up the work, read this fi
 | A80 | Results of formulas in a table are worked out each time and never stored, so they are never out of date. Sorting by one reads every row. |
 | A81 | Rules in a table never look into other tables, because everyone who can open this one can read what they write. |
 | A82 | In a table, the first date column is the one a calendar shows and the first person column is who a task is for, until somebody chooses others. |
+| A83 | Several people edit one text without Yjs or Loro. The server puts all changes in one order and keeps nothing beside the file, so an AI, a script or another program can rewrite it at any time. The price: two people without any server cannot work on one text together. |
 
 ## Open questions
 
