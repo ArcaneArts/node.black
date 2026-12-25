@@ -6,7 +6,7 @@ use super::faults::{self, QUICK};
 use super::kill::{die_at, places, side_by_side};
 use super::settings::all_safe;
 use super::steps::{Files, pack, story};
-use crate::{Error, Storage, Store};
+use crate::{Error, Storage, Store, Unfinished};
 use std::path::Path;
 
 /// In the child: fills a store with the story, and finishes it.
@@ -118,10 +118,9 @@ fn a_store_is_closed_before_it_is_finished() {
 fn a_disk_that_fails_leaves_it_unfinished() {
     for step in [
         "empty the log of a filled file",
-        "hand over a filled file",
-        "hand over a filled folder",
-        "flush a filled store",
-        "remove the mark of a filled store",
+        "hand over everything below a folder",
+        "flush everything below a folder",
+        "remove the mark of an unfinished store",
     ] {
         let home = tempfile::tempdir().unwrap();
         let (store, filling) = Store::open_to_fill(home.path()).unwrap();
@@ -134,7 +133,7 @@ fn a_disk_that_fails_leaves_it_unfinished() {
     }
     // Without the mark there is no store either.
     let home = tempfile::tempdir().unwrap();
-    faults::fails_once("flush the mark of a store that is being filled", 1);
+    faults::fails_once("flush the mark of an unfinished store", 1);
     assert!(Store::open_to_fill(home.path()).is_err());
     faults::works_again();
     assert!(!home.path().join("org.db").exists());
@@ -163,13 +162,14 @@ fn killed_at_any_step_it_is_unfinished_or_whole() {
     // Killing a program cannot show what losing power does, so this is about the
     // order. The mark is there before the first file is opened, and everything
     // is on disk before it goes.
-    assert!(at("a store is marked") < at("a file is open"));
-    let gone = at("remove the mark of a filled store");
-    assert!(last("empty the log of a filled file") < at("hand over a filled file"));
-    assert!(last("hand over a filled file") < last("hand over a filled folder"));
-    assert!(last("hand over a filled folder") < at("flush a filled store"));
-    assert!(at("a filled store is on disk") < gone);
-    assert!(gone < at("flush the folder of a filled store"));
+    assert!(at("an unfinished store is marked") < at("a file is open"));
+    let gone = at("remove the mark of an unfinished store");
+    let handed = at("hand over everything below a folder");
+    assert!(last("empty the log of a filled file") < handed);
+    assert!(handed < at("flush everything below a folder"));
+    assert!(at("flush everything below a folder") < gone);
+    assert!(at("an unfinished store is on disk") < gone);
+    assert!(gone < at("flush the folder of a finished store"));
 
     let closed = at("a filled store is closed");
     let some = all[..closed].iter().step_by(closed.div_ceil(12));
@@ -185,7 +185,10 @@ fn killed_at_any_step_it_is_unfinished_or_whole() {
             }
             // Killed before there was a mark, there is nothing in it.
             Ok(store) if store.entry("top").is_err() => {
-                assert!(all.iter().position(|p| p == *place) < Some(at("a store is marked")));
+                assert!(
+                    all.iter().position(|p| p == *place)
+                        < Some(at("an unfinished store is marked"))
+                );
             }
             Ok(store) => {
                 drop(store);
@@ -195,4 +198,41 @@ fn killed_at_any_step_it_is_unfinished_or_whole() {
             Err(e) => panic!("at {place}: {e}"),
         }
     });
+}
+
+/// What restoring a backup needs: the files are written by somebody else, and
+/// there is no store until all of them are there.
+#[test]
+fn files_from_elsewhere_become_a_store_all_at_once() {
+    let home = tempfile::tempdir().unwrap();
+    let from = home.path().join("from");
+    let store = Store::open(&from).unwrap();
+    story(&store);
+    drop(store);
+
+    let to = home.path().join("deep/inside/to");
+    let unfinished = Unfinished::begin(&to).unwrap();
+    // Nobody gets in while files are written.
+    assert!(matches!(Store::open(&to), Err(Error::InUse { .. })));
+    for (name, file) in bytes(&from) {
+        match file {
+            None => std::fs::create_dir(to.join(name)).unwrap(),
+            Some(bytes) => std::fs::write(to.join(name), bytes).unwrap(),
+        }
+    }
+    unfinished.finish().unwrap();
+    let store = Store::open(&to).unwrap();
+    drop(store);
+    assert_eq!(everything(&to), ordinary());
+
+    // One that was given up stays closed, and so does its folder.
+    let half = home.path().join("half");
+    drop(Unfinished::begin(&half).unwrap());
+    is_unfinished(&half);
+    let again = Unfinished::begin(&half).err();
+    assert!(matches!(again, Some(Error::Unfinished { .. })), "{again:?}");
+    // And nothing is put over a store that is there.
+    let before = bytes(&from);
+    assert!(Unfinished::begin(&from).is_err_and(|e| e.is_refusal()));
+    assert!(bytes(&from) == before, "it was touched");
 }

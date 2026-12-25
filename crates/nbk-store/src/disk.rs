@@ -188,12 +188,49 @@ impl NewFile for Later {
     }
 }
 
-/// Hands a file or a folder to the drive. On most systems that is all there is
-/// to do. On Apple's it may still be in the cache of the drive, which one full
-/// flush of anything empties, whoever wrote it: `F_FULLFSYNC` "asks the drive to
-/// flush all buffered data" (`man 2 fcntl`). So with thousands of files, each is
-/// handed over, and [`flush_folder`] follows once.
-pub(crate) fn hand_over(path: &Path) -> Result<()> {
+/// Flushes everything below a folder, and the folder itself. For a lot of files
+/// at once: a full flush for each would take hours with millions of them.
+///
+/// - Linux has one call for a whole file system. It reports errors since 5.8.
+/// - On Apple's systems an ordinary flush leaves things in the cache of the
+///   drive. One full flush of anything empties that, whoever wrote it:
+///   `F_FULLFSYNC` "asks the drive to flush all buffered data"
+///   (`man 2 fcntl`). So everything is handed over first, and one follows.
+/// - Everywhere else each file is flushed by itself.
+pub(crate) fn flush_all(folder: &Path) -> Result<()> {
+    step!("hand over everything below a folder");
+    #[cfg(target_os = "linux")]
+    {
+        let about = |e| Error::io(folder, &e);
+        let open = File::open(folder).map_err(about)?;
+        rustix::fs::syncfs(&open).map_err(|e| about(e.into()))?;
+    }
+    #[cfg(not(target_os = "linux"))]
+    hand_over_all(folder)?;
+    passed!("everything below a folder is handed over");
+    step!("flush everything below a folder");
+    flush_folder(folder)
+}
+
+/// Hands over every file, and each folder after what is in it.
+#[cfg(not(target_os = "linux"))]
+fn hand_over_all(folder: &Path) -> Result<()> {
+    let about = |e| Error::io(folder, &e);
+    for one in std::fs::read_dir(folder).map_err(about)? {
+        let one = one.map_err(about)?;
+        let kind = one.file_type().map_err(about)?;
+        // A link is a name in its folder, and what it leads to is not ours.
+        if kind.is_dir() {
+            hand_over_all(&one.path())?;
+        } else if kind.is_file() {
+            hand_over(&one.path())?;
+        }
+    }
+    hand_over(folder)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn hand_over(path: &Path) -> Result<()> {
     let about = |e| Error::io(path, &e);
     // Windows only flushes what was opened to write, and no folders.
     if cfg!(windows) && path.is_dir() {

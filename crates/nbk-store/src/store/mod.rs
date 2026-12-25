@@ -5,9 +5,11 @@ mod folders;
 mod handoff;
 mod nodes;
 mod reached;
+mod unfinished;
 mod upkeep;
 
 pub use fill::Filling;
+pub use unfinished::Unfinished;
 
 use crate::blobs::Blobs;
 use crate::central::{self, Found};
@@ -98,17 +100,27 @@ impl Store {
     /// key out, and keep a copy of it somewhere else: without it the secrets are
     /// gone.
     pub fn open_with_key(folder: &Path, limits: Limits, key: &Path) -> Result<Self> {
-        Self::open_in(folder, limits, key, Flush::Always)
+        let (store, _) = Self::open_in(folder, limits, key, Flush::Always)?;
+        Ok(store)
     }
 
-    fn open_in(folder: &Path, limits: Limits, key: &Path, flush: Flush) -> Result<Self> {
+    /// Also gives the mark, if the store is only being filled.
+    fn open_in(
+        folder: &Path,
+        limits: Limits,
+        key: &Path,
+        flush: Flush,
+    ) -> Result<(Self, Option<Unfinished>)> {
         let folder = &std::path::absolute(folder).map_err(|e| Error::io(folder, &e))?;
         std::fs::create_dir_all(folder).map_err(|e| Error::io(folder, &e))?;
         let lock = lock(folder)?;
-        match flush {
-            Flush::Always => fill::refuse_unfinished(folder)?,
-            Flush::AtTheEnd => fill::begin(folder)?,
-        }
+        let unfinished = match flush {
+            Flush::Always => {
+                unfinished::refuse(folder)?;
+                None
+            }
+            Flush::AtTheEnd => Some(Unfinished::mark(folder)?),
+        };
         // Made only if there is nothing yet that it could be missing for.
         // Starting over would take everything there is for unused.
         let missing = if is_used(folder)? {
@@ -154,7 +166,7 @@ impl Store {
         // If this does not work now, the lines wait where they are.
         let _ = store.log();
         passed!("the store is open");
-        Ok(store)
+        Ok((store, unfinished))
     }
 
     #[cfg(test)]

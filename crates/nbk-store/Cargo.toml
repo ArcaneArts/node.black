@@ -20,7 +20,7 @@ sha2.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 
-[target.'cfg(target_vendor = "apple")'.dependencies]
+[target.'cfg(any(target_vendor = "apple", target_os = "linux"))'.dependencies]
 rustix = { workspace = true, features = ["fs"] }
 
 [dev-dependencies]
