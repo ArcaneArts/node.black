@@ -29,7 +29,8 @@ export default function Pages({ src, name, not }: { src: string; name: string; n
     }).catch((e: unknown) => { if (here) setWrong(e); });
     return () => {
       here = false;
-      void opening.destroy();
+      // Whatever was still being read ends with it, and nobody waits for that.
+      opening.destroy().catch(() => {});
     };
   }, [src]);
   if (wrong) return not(whyNot(wrong));
