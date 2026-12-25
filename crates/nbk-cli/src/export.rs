@@ -9,7 +9,7 @@
 use crate::show::plain;
 use crate::there::{There, ask, words};
 use clap::Args;
-use nbk_core::{Entry, Error, Ref, Target, op};
+use nbk_core::{Entry, Error, NodeId, Ref, Target, op};
 use nbk_driver::{Kind, Query, RecordDef, SyncWay};
 use nbk_remote::Remote;
 use nbk_sync::Server as _;
@@ -81,8 +81,10 @@ impl Export {
         };
         write!(out.index, "[").map_err(wrong)?;
         if self.at.trim_matches('/').is_empty() {
-            // Also for somebody who cannot open the top. They get what they can.
-            out.folder(&target, Path::new(""))?;
+            match me.level {
+                Some(_) => out.folder(&target, Path::new(""))?,
+                None => out.given(&me.user.id)?,
+            }
         } else {
             let entry = ask(&remote, op::Get { r#ref: target }).map_err(words)?;
             out.entry(&entry, Path::new(""), &mut HashSet::new())?;
@@ -111,6 +113,32 @@ impl Export {
 }
 
 impl Exporting<'_> {
+    /// What somebody was given who cannot open the top: their own folder, and what
+    /// is shared with them.
+    fn given(&mut self, own: &NodeId) -> Result<()> {
+        let mut taken = HashSet::from([INDEX.to_owned()]);
+        let own = op::Get {
+            r#ref: Ref::from(own.clone()).into(),
+        };
+        match ask(self.remote, own) {
+            Ok(entry) => self.entry(&entry, Path::new(""), &mut taken)?,
+            Err(Error::NoAccess { .. } | Error::NotFound { .. }) => {}
+            Err(e) => return Err(words(e)),
+        }
+        let mut after = None;
+        loop {
+            let limit = Some(PAGE);
+            let page = ask(self.remote, op::Shared { after, limit }).map_err(words)?;
+            for entry in &page.items {
+                self.entry(entry, Path::new(""), &mut taken)?;
+            }
+            after = page.next;
+            if after.is_none() {
+                return Ok(());
+            }
+        }
+    }
+
     /// Everything in a folder of the tree.
     fn folder(&mut self, at: &Target, to: &Path) -> Result<()> {
         let mut taken = HashSet::new();
