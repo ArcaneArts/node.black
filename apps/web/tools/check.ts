@@ -5,6 +5,7 @@
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 import { FILE } from './check-file.ts';
+import { MAIL } from './check-mail.ts';
 import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
@@ -355,4 +356,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...USER], await start((to) => to.slice(1)));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER], await start((to) => to.slice(1)));
