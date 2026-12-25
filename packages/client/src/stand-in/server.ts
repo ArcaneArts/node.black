@@ -108,6 +108,8 @@ interface Node {
   limited: boolean;
   avatar: boolean;
   off?: boolean;
+  /** Was removed. History still says their name. */
+  gone?: boolean;
   called: string | undefined;
   link: string | undefined;
   trashed: { by: string; at: number } | undefined;
@@ -285,7 +287,10 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };
-  const find1 = (target: string): Node => aim(target).node;
+  const find1 = (target: string): Node => {
+    const { node } = aim(target);
+    return node.gone ? fail({ error: 'not_found', what: target }) : node;
+  };
   const need = (target: string, level: Level): Node => {
     const node = find1(target);
     if (reach(node.id, caller) < RANK[level]) fail({ error: 'no_access', needs: level });
@@ -413,6 +418,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     for (let n = 2; ; n++) if (!taken(`${stem} ${n}${end}`)) return `${stem} ${n}${end}`;
   };
   const place = (node: Node, to: string | null) => {
+    sums.clear();
+    orders.clear();
     if (node.parent !== null) children.set(node.parent, listOf(node.parent).filter((id) => id !== node.id));
     node.parent = to;
     if (to !== null) children.set(to, [...listOf(to), node.id]);
@@ -488,7 +495,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
     return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [] };
   };
-  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.off ? 'off' : 'on', picture: null, made: node.made });
+  const userOf = (node: Node): Answer<'me'>['user'] => ({ id: node.id, handle: node.name, name: node.called ?? node.name, avatar: node.avatar, state: node.gone ? 'gone' : node.off ? 'off' : 'on', picture: null, made: node.made });
   const top = () => [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
 
   const isPersonal = (node: Node, type: string) => kinds.get(node.kind)?.kind.records.some((one) => one.id === type && one.personal) ?? false;
@@ -552,7 +559,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** Whoever may look after an account: that user, and the Admins of its node. */
   const looksAfter = (user: string): Node => {
     const node = nodes.get(user) ?? [...nodes.values()].find((one) => one.kind === 'user' && one.name === user);
-    if (!node || node.kind !== 'user') return fail({ error: 'not_found', what: user });
+    if (!node || node.kind !== 'user' || node.gone) return fail({ error: 'not_found', what: user });
     const users = node.parent;
     if (node.id !== caller && reach(node.id, caller) < 3 && (users === null || reach(users, caller) < 3)) return fail({ error: 'no_access', needs: 'admin' });
     return node;
@@ -823,7 +830,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const users = [...nodes.values()].find((one) => one.kind === 'folder' && listOf(one.id).some((id) => nodes.get(id)?.kind === 'user'));
       return { user: userOf(nodes.get(caller) as Node), through: null, really: null, top: crumb(top()), level: levelOf(top().id), users: refOf(users?.id ?? 'users'), unseen: notices.filter((one) => one.to === caller && !one.seen).length, ...zoneOf(caller) };
     },
-    users: ({ text, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
+    users: ({ text, gone, after, limit }) => page(sorted([...nodes.values()].filter((one) => one.kind === 'user' && (gone || !one.gone) && (!text || (one.called ?? one.name).toLowerCase().includes(text.toLowerCase())))).map(userOf), after, limit),
     history: ({ ref, after, limit }) => {
       const node = need(ref, 'read');
       const [first] = node.versions;
@@ -872,6 +879,40 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const node = add({ id: `made${(made += 1)}`, name: free, called: name, kind: 'user', parent: folder.id, by: caller, at: now(), avatar: avatar ?? false, shares: avatar ? { [caller]: { level: 'admin', only_here: false, until: null } } : {} });
       did(node, 'made', 'made the account {name}', { name });
       return userOf(node);
+    },
+    remove_user: ({ user, to: other, preview }) => {
+      const [node, to] = [looksAfter(user), looksAfter(other)];
+      if (reach(top().id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+      if (node.id === caller) fail({ error: 'refused', why: 'somebody else has to remove you' });
+      if (to.id === node.id || to.avatar || to.off) fail({ error: 'bad_input', field: 'to', why: 'choose another person, who can use their account' });
+      const inside = listOf(node.id).map((id) => nodes.get(id) as Node);
+      const shared = [...nodes.values()].filter((one) => one.id !== node.id && one.shares.has(node.id));
+      // Not at the top, and not in what belongs to somebody else.
+      const ran = shared.filter((one) => one.parent !== null && one.shares.get(node.id)?.level === 'admin' && !chain(one.id).some((up) => up.kind === 'user'));
+      const open = ran.filter((one) => reach(one.id, caller) > 0);
+      const cut = connections.filter((one) => one.on && (one.user === node.id || one.by === node.id));
+      const answer = {
+        user: userName(node.id), to: userName(to.id), folder: null as Entry | null, things: inside.length, bytes: totals(node), admin_of: open.map(crumb), closed: ran.length - open.length, shares: shared.length, connections: cut.length,
+        avatars: [...new Set(cut.map((one) => one.user))].filter((id) => id !== node.id).map(userName),
+      };
+      if (preview) return answer;
+      const [parent, was] = [node.parent, shared.map((one) => new Map(one.shares))];
+      const folder = inside.length === 0 ? undefined : add({ id: `made${(made += 1)}`, name: freeName(to.id, `From ${node.called ?? node.name}`, true), kind: 'folder', parent: to.id, by: caller, at: now(), limited: true });
+      did(node, 'account', 'removed the account {name}', { name: node.called ?? node.name }, () => {
+        node.gone = false;
+        place(node, parent);
+        for (const one of inside) place(one, node.id);
+        if (folder) folder.trashed = { by: caller, at: now() };
+        shared.forEach((one, i) => { one.shares = was[i] ?? one.shares; });
+      });
+      if (folder) for (const one of inside) place(one, folder.id);
+      for (const one of shared) one.shares.delete(node.id);
+      for (const one of ran) one.shares.set(to.id, { level: 'admin', only_here: false, until: null });
+      // They stay off, also if this is undone.
+      for (const one of cut) one.on = false;
+      node.gone = true;
+      place(node, null);
+      return { ...answer, folder: folder ? entryOf(folder) : null };
     },
     invite: ({ user, days }) => ({ user: userOf(looksAfter(user)), code: 'q7m2-hx9c-41vt-zr8k', until: now() + (days ?? 7) * 86_400_000 }),
     set_user: ({ user, name, handle, zone }) => {
