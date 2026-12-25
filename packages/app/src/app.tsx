@@ -19,6 +19,7 @@ import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuer
 import { browserSheet, load, SetupProvider, type ShareTo, useAddress, useDevice, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard, textHosts } from './text.tsx';
+import { sendAllWaiting } from './text/together.ts';
 import { Tree } from './tree/tree.tsx';
 
 export interface AppProps {
@@ -81,23 +82,41 @@ export function App({ wire, me, auth, onSignedOut, drivers, only, keep, device, 
 function Hosted({ theme, now, timeZone, hour12, titlebar }: { theme: Theme; now: () => number; timeZone: string | undefined; hour12: boolean | undefined; titlebar: 'browser' | 'mac' }) {
   const client = useClient();
   const device = useDevice();
-  const { items: users } = useList('users', {});
+  // Also those who were removed, because history still speaks of them.
+  const { items: users } = useList('users', { gone: true });
   const visit = useVisit();
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit), Card: NodeCard }), [client, visit]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: one.avatar ? 'avatar' : 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}` }) : undefined }]));
     return { go, href: (to) => to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words]);
-  return <Ui host={host} theme={theme}><Window titlebar={titlebar} /></Ui>;
+  return <Ui host={host} theme={theme}><Whole titlebar={titlebar} /></Ui>;
+}
+
+/** A page of a driver with nothing around it, or else the window with all places. */
+function Whole({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+  const route = useRoute();
+  const { drivers } = useSetup();
+  const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
+  if (!own) return <Window titlebar={titlebar} />;
+  const Own = load(own);
+  return <Suspense fallback={<Loading />}><Own /></Suspense>;
 }
 
 function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
+  const client = useClient();
   const route = useRoute();
   const { only } = useSetup();
   const me = useMe();
   const { apps, leadOf } = useKinds();
   const address = useAddress();
   const device = useDevice();
+  // Words from a page that was closed without a connection.
+  useEffect(() => {
+    const send = () => void sendAllWaiting(client);
+    send();
+    return client.wire.online.subscribe(send);
+  }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
   const counts = useCounts();
 

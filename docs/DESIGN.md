@@ -93,7 +93,7 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Removing somebody** happens in one step, and the preview says what will:
 
 - "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
-- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. A laptop of Sam's is told so the next time it asks, and removes what it has. What Sam asked to run later does not run.
 - The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
@@ -270,6 +270,27 @@ A calendar app usually needs only the name of the server. It finds the rest thro
 - **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### On the command line
+
+`nbk` is the server and also everything a person can do from a terminal.
+
+```sh
+nbk login files.example.org            # opens the browser
+nbk ls /projects
+nbk put plan.md /projects              # a new file, or a new version of it
+nbk cat /projects/plan.md
+nbk share /projects dana --as write --until friday
+nbk do /team/calendar                  # what this node can do
+nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
+nbk op                                 # every operation there is
+nbk op history ref=/projects/plan.md
+```
+
+- **There is no code for any driver.** `nbk do` asks the server what a node can do and what each action takes. `nbk op` is made from the one list, so `nbk` can do whatever a person can.
+- **A program can use it.** `--json` prints the answer as it came. `NBK_SERVER` and `NBK_KEY` take the place of signing in.
+- **The key** is in a file that only its owner can read. It is never an option, because everybody on a computer can read the options of a running program.
+- What comes from the server can hold signs that move the cursor or change what stands above. They are taken out of everything that is printed, apart from the contents of a file.
 
 ### Over MCP
 
@@ -547,6 +568,8 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
+**Filling a new store.** An import into an empty organization has thousands of changes that nobody relies on before the last one. If it is interrupted, it is thrown away and done again. So a store that never existed before can be filled without a single flush in between, and flushed as a whole at the end. Until then there is a mark in its folder, and no store with that mark can be opened. The mark is on disk before anything else is, and goes after everything else is. A store that is in use, or was, cannot be filled this way, and one that a program left half filled cannot be finished by another.
+
 **What an error means.** If a disk error comes back, the change was not confirmed. It is almost certainly not saved, but it can still turn up if the very last flush failed and the program then died, because the change was already in SQLite's log. This is why a save has a request ID. Sending it again is safe either way.
 
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
@@ -629,7 +652,8 @@ Killing a program does not imitate losing power, because the operating system st
 | Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
-| Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
+| A store that is being filled is refused or whole, wherever the program is killed | Proven, at every step of finishing it and at some before. That it is flushed before its mark goes is proven for the order of our own steps. |
+| Every connection to a store that is in use asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
 | A blob that was confirmed survives losing power, and none ever has the wrong bytes | Proven for the order of our own steps, on a stand-in disk that keeps or loses each unflushed name in every mix, and cuts short or blanks unflushed bytes. Leaving out any one of the flushes is caught. |
 | The folder is flushed before the first change to a new file | Proven for the order of our own steps |
 | The whole store survives losing power | Proven as far as a program can. It runs on a small disk that is really one file, and copies of that file are taken while several writers are at work. What the system had not handed to the disk is not in them. A store that never flushes comes back damaged. Only on macOS. |
@@ -707,7 +731,7 @@ A device has a small database of its own and a folder with contents, in [`crates
 | A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
 | No decision depends on the time of day | People set clocks |
 
-A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
+A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/src/lib.rs): ordinary HTTPS, with the operations from the one list. Whatever is larger than 4 MB goes up in parts, and goes on after a cut or a restart with the part that was missing. Downloads do too. It also keeps [a connection open](../crates/nbk-remote/src/live.rs) on which the server says what changes, so a change elsewhere arrives in a moment. Where something in between does not let that through, it asks every five seconds. Only an answer in the server's own words counts as a no. A login page of a hotel, a proxy or a server that is starting means the same as no connection.
 
 **When two sides did something different:**
 
@@ -844,6 +868,10 @@ Everything we do with Git is one Rust module, [`drivers/repository/src/git`](../
 - **Whether a push may change a branch** is asked once per branch, after everything has arrived, so the answer can look at the commits. If the question cannot be asked for any reason, Git refuses the push.
 - **`MAIN` is not a way around `main`.** On most Macs the two are one file, so a push to one would move the other. A new branch whose name differs from an existing one only in capital letters or in how an accent is written is refused, on every system.
 - **A push is confirmed when it is on disk.** The end of the answer is held back until the files and the names of the files are flushed.
+- **Who may push is asked three times:** when a push begins, once everything has arrived, and right before the first branch moves. Whoever pushes decides how long it takes to arrive, and by then they may have lost access, or an Admin may have protected something.
+- **A protected branch cannot be replaced.** If it only changes through a pull request, or if no commits may be taken out, it cannot be removed or renamed either. A new branch with a protected name has to start from a commit on the main branch or another protected one. So anybody can cut a release from `main`, and nobody can make one out of something that nobody has seen.
+- **An approval is for what was approved.** Where new commits need a new approval, or checks have to pass, a conflict is not solved while merging. It is solved on the branch of the pull request, and looked at again.
+- **A push has a limit on work.** A few hundred kilobytes can be made to keep Git busy for hours. Git gets ten minutes for what is in a push, on top of the time it takes to arrive, and half of the processor cores. Then it is stopped, with everything it started, and nothing has changed. Once it asks about the branches it is never stopped.
 - **An edit from the browser** goes on top of whatever the branch has by then, unless someone changed the same file since it was opened.
 - **Old commits are kept,** also when no branch leads to them. That is what makes it possible to undo a force push or a removed branch.
 
@@ -892,7 +920,7 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
 - **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
-- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
+- **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes. It goes out when the app is back, also if nobody opens that page again. If the page is gone by then, the words go into that person's own folder.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
@@ -1080,7 +1108,8 @@ crates/
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
-  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
+  nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
@@ -1094,6 +1123,7 @@ packages/
   app             The window, addresses, the tree and sharing, for every app
   users           The screens for people and avatars, which are part of the core
   editor          Edits Markdown, code and plain text
+  speed           Measures a running server from the outside. See SPEED.md.
 apps/
   web             The main app, in React and Vite
   shell           What the desktop and phone apps share
