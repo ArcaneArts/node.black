@@ -374,10 +374,10 @@ operations! {
     Read "read" (Looks, Needs::Level(Level::Read), of r#ref, with BytesOut) -> Contents {
         /// What to read.
         r#ref: Target,
-        /// An earlier revision.
+        /// An earlier revision: of the node, or of the records in it.
         rev: Option<Rev>,
         /// A blob that the record or node mentions, such as an attachment, in
-        /// place of the thing itself.
+        /// place of the thing itself. The hash alone gives nothing.
         blob: Option<String>,
         /// The format to have it in, if its driver offers others.
         r#as: Option<String>,
@@ -990,6 +990,60 @@ operations! {
         r#ref: Target,
         /// Which message, from the manifest.
         message: String,
+        /// What it says.
+        #[serde(default)]
+        values: Fields,
+    }
+
+    // Calls.
+
+    /// Every call that goes on right now in something you can open.
+    Calls "calls" (Looks, Needs::SignIn) -> Vec<CallNow> {}
+
+    /// Joins the call at a node, or starts one. Sound and pictures go from
+    /// browser to browser, and this is how they learn of each other. Say it again
+    /// every few seconds with the `id` of the call, or you are out of it.
+    JoinCall "join_call" (Changes, Needs::Level(Level::Read), of r#ref) -> Joined {
+        /// The node.
+        r#ref: Target,
+        /// A name for this screen. You are in a call with one at a time, and the
+        /// last one you joined with counts.
+        screen: String,
+        /// The call you are in already. Left out, whichever goes on there now.
+        id: Option<String>,
+        /// When the call you are in started, in milliseconds since 1970. With it a
+        /// call goes on after the server was started again.
+        since: Option<Time>,
+        /// Whether others can hear you.
+        #[serde(default)]
+        sound: bool,
+        /// Whether others can see you.
+        #[serde(default)]
+        camera: bool,
+        /// Whether others can see your screen.
+        #[serde(default)]
+        sharing: bool,
+    }
+
+    /// Leaves a call. If you are not in it, this says that you will not come, and
+    /// your devices stop ringing.
+    LeaveCall "leave_call" (Changes, Needs::SignIn) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// The name of the screen. Left out, whichever you are in it with.
+        screen: Option<String>,
+    }
+
+    /// Tells one screen in a call something, such as how to reach you. Nobody else
+    /// hears it, and it is not kept. It arrives as the message `call`, with the
+    /// name of your screen in `from`.
+    SignalCall "signal_call" (Changes, Needs::Level(Level::Read), of r#ref) -> Done {
+        /// The node.
+        r#ref: Target,
+        /// The name of your screen.
+        screen: String,
+        /// The name of theirs.
+        to: String,
         /// What it says.
         #[serde(default)]
         values: Fields,

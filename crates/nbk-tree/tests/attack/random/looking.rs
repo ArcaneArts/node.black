@@ -292,7 +292,10 @@ impl World {
                 | "users"
                 | "notices"
                 | "get_notice_settings"
-                | "imports" => json!({}),
+                | "imports"
+                | "calls" => {
+                    json!({})
+                }
                 "changes" => json!({ "after": self.dice.one_in(4).then_some(0) }),
                 "read_notice" => json!({ "id": self.dice.below(30).to_string() }),
                 "connections" | "opened_by" => json!({ "user": user }),
