@@ -28,8 +28,8 @@ const STUCK: u32 = 3;
 /// What writes down that a runner did something, in place of an app.
 const RUNNER: char = '~';
 
-/// One runner of one node, perhaps for one user.
-type Whose = (String, String, Option<String>);
+/// One runner of one node, perhaps for one user, and through what they asked.
+type Whose = (String, String, Option<String>, Option<String>);
 
 #[derive(Default)]
 pub(crate) struct Runs {
@@ -68,6 +68,7 @@ struct Job {
     node: String,
     runner: String,
     user: Option<String>,
+    through: Option<String>,
     /// Its number in the list of what is due, if somebody asked for it.
     number: Option<i64>,
     often: Option<Often>,
@@ -75,7 +76,8 @@ struct Job {
 
 impl Job {
     fn whose(&self) -> Whose {
-        (self.node.clone(), self.runner.clone(), self.user.clone())
+        let (user, through) = (self.user.clone(), self.through.clone());
+        (self.node.clone(), self.runner.clone(), user, through)
     }
 }
 
@@ -87,6 +89,9 @@ pub(crate) struct Run {
     base: AtomicI64,
     node: nbk_driver::Node,
     caller: nbk_driver::Caller,
+    /// Whoever it runs for, and what they may do, to look at again before
+    /// anything is saved.
+    asked: Option<(nbk_core::Caller, Level)>,
 }
 
 impl Runs {
@@ -186,6 +191,7 @@ impl Inner {
                 node: due.node,
                 runner: due.runner,
                 user: due.user,
+                through: due.through,
                 number: Some(due.number),
                 often: None,
             });
@@ -196,6 +202,7 @@ impl Inner {
                     node: node.clone(),
                     runner: runner.clone(),
                     user: None,
+                    through: None,
                     number: None,
                     often: Some(chore.when),
                 });
@@ -285,14 +292,14 @@ impl Inner {
         let def = known.kind.runners.iter().find(|def| def.id == job.runner);
         let me = match &job.user {
             None => None,
-            Some(user) => self.runs_as(user, &place)?,
+            Some(user) => self.runs_as(user, job.through.as_deref(), &place)?,
         };
         let by = By {
             user: job.user.clone(),
-            through: job
-                .user
-                .is_none()
-                .then(|| format!("{RUNNER}{}", job.runner)),
+            through: match job.user {
+                Some(_) => job.through.clone(),
+                None => Some(format!("{RUNNER}{}", job.runner)),
+            },
             at: (self.clock)(),
             ..By::default()
         };
@@ -303,6 +310,8 @@ impl Inner {
             Some(me) => self.driver_caller(me, me.level(&place).unwrap_or(Level::Read)),
             None => nbk_driver::Caller::nobody(),
         };
+        let asked = me.as_ref();
+        let asked = asked.map(|me| (me.caller.clone(), caller.level));
         let run = Arc::new(Run {
             runner: job.runner.clone(),
             by,
@@ -313,6 +322,7 @@ impl Inner {
                 name: entry.name.clone(),
             },
             caller,
+            asked,
         });
         let eyes = self.host_for(&job.node, known, me.as_ref(), run.clone());
         let cx = self.run_cx(&run, &eyes);
@@ -351,12 +361,19 @@ impl Inner {
         Ok(!nothing)
     }
 
-    /// The person a run was asked for, if they can still open the node.
-    fn runs_as(&self, user: &str, place: &crate::place::Place) -> Result<Option<Me>> {
-        let person = self.everybody().find(user).cloned();
-        let on = person.filter(|p| p.account.state == nbk_core::UserState::On);
-        let me = on.map(|person| Me::of(person, (self.clock)()));
-        Ok(me.filter(|me| me.level(place).is_some()))
+    /// The person a run was asked for, if they can still open the node. If they
+    /// asked through an AI, it runs with what that may do, as long as it works.
+    fn runs_as(
+        &self,
+        user: &str,
+        through: Option<&str>,
+        place: &crate::place::Place,
+    ) -> Result<Option<Me>> {
+        match self.myself(&stored::id(user)?, through) {
+            Ok(me) => Ok(Some(me).filter(|me| me.sees(place))),
+            Err(Error::SignedOut) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Saves what a runner returned, at the end or on the way.
@@ -390,6 +407,15 @@ impl Inner {
         } else {
             run.base.load(Ordering::Acquire)
         };
+        // A run may take minutes. Whoever it is for may have less by now, and then
+        // it is tried again with that.
+        let along = self.along();
+        if let Some((caller, level)) = &run.asked {
+            let now = self.again(&self.me(caller)?, id, *level)?.1;
+            if now.place.in_trash().is_some() {
+                return Err(Error::refused("it is in the trash"));
+            }
+        }
         let saved = self.storage.save(Save {
             node: id.to_string(),
             kind: vetted.kind,
@@ -405,6 +431,7 @@ impl Inner {
             // It may have told another server.
             undo: Undo::Never,
         });
+        drop(along);
         let saved = saved.map_err(|e| self.wrong(e))?;
         run.base.fetch_max(saved.rev, Ordering::AcqRel);
         self.tell();

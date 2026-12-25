@@ -116,13 +116,16 @@ impl Serve {
             uploads: folder.join("uploads"),
             web,
         };
+        let tends = tree.clone();
         let tree = Arc::new(tree);
         let door = Door::new(tree.clone(), tree, settings);
         let door = door.map_err(|e| format!("{}: {e}", folder.display()))?;
         self.greet(at, &folder, first.as_deref())?;
-        nbk_server::serve(listener, door, end())
-            .await
-            .map_err(|e| e.to_string())
+        // Work that nobody has to ask for, next to the door. It ends with it.
+        let tending = tokio::spawn(async move { tends.tend().await });
+        let served = nbk_server::serve(listener, door, end()).await;
+        tending.abort();
+        served.map_err(|e| e.to_string())
     }
 
     /// The code for the first person, as long as nobody has signed in yet. The

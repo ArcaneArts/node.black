@@ -4,7 +4,6 @@ use crate::acting::Vetted;
 use crate::drivers::{WROTE, Work};
 use crate::find::Found;
 use crate::people::Me;
-use crate::place::Place;
 use crate::{Inner, hold, not_yet};
 use nbk_core::*;
 use nbk_driver::{Activity, Blob, Change, Fields, File, Outcome, Stream, SyncWay};
@@ -93,23 +92,14 @@ impl Inner {
         bytes: Option<Bytes>,
         work: &Work,
     ) -> Result<Entry> {
-        let slow = bytes.is_some();
         let held = self.contents(me, ask.text, ask.blob.as_deref(), bytes)?;
         let missing = || Error::bad_input("text", "send bytes, text or a blob");
         let held = held.ok_or_else(missing)?;
-        if slow {
-            // A lot can happen while a large file arrives.
-            let me = self.me(&me.caller)?;
-            if me.level(&self.place(&at.place.id)?.0) < Some(Level::Write) {
-                let needs = Level::Write;
-                return Err(Error::NoAccess { needs });
-            }
-        }
         let known = self.drivers.get(&at.entry.kind)?;
         let base = ask.base.map(Base::Touched);
         match &at.part {
             None if known.kind.sync == SyncWay::File && !known.kind.holds_nodes => {
-                self.change(me, by, &at.place.id, base, work, |_, eyes, cx| {
+                self.change(me, by, &at.place.id, base, work, |_, _, eyes, cx| {
                     eyes.hold(held.clone());
                     let outcome = Outcome {
                         changes: vec![Change::Contents(held.blob().clone())],
@@ -139,7 +129,7 @@ impl Inner {
                     &at.place.id,
                     base,
                     work,
-                    |now, eyes, cx| -> Result<Vetted> {
+                    |_, now, eyes, cx| -> Result<Vetted> {
                         let shape = self.kind_of(&now.place, &now.entry)?;
                         let existing = eyes.one(kind, id)?.1;
                         let missing = || Error::not_found(format!("{kind} {id}"));
@@ -186,7 +176,7 @@ impl Inner {
             }
             (None, None) if known.kind.sync == SyncWay::File && !at.place.holds_nodes => {
                 started = true;
-                self.version(at, name, ask.rev, from)?
+                self.version(me, at, name, ask.rev, from)?
             }
             (Some(Part::Record { kind, id }), None) => {
                 if ask.rev.is_some() {
@@ -222,14 +212,27 @@ impl Inner {
                 (contents, Box::new(from))
             }
         };
-        self.was_opened(me, &at.place.id, at.part.as_ref());
+        self.looked_at(me, at, &known.kind);
         let bytes = part(&mut contents, bytes, ask, started)?;
         Ok((contents, bytes))
+    }
+
+    /// Writes down for the access log that somebody opened something. Not if it is
+    /// only theirs, because then that it is there is nobody else's business.
+    pub fn looked_at(&self, me: &Me, at: &Found, kind: &nbk_driver::Kind) {
+        let theirs = match &at.part {
+            Some(Part::Record { kind: of, .. }) => kind.record(of).is_some_and(|def| def.personal),
+            _ => false,
+        };
+        if !theirs {
+            self.was_opened(me, &at.place.id, at.part.as_ref());
+        }
     }
 
     /// The contents of a node, now or as they were.
     fn version(
         &self,
+        me: &Me,
         at: &Found,
         name: String,
         rev: Option<Rev>,
@@ -241,11 +244,14 @@ impl Inner {
                 let now = self.storage.contents(node);
                 now.map_err(|e| self.wrong(e))?.it
             }
+            // The newest that is not newer.
             Some(rev) => {
-                let all = self.storage.versions(node);
-                let all = all.map_err(|e| self.wrong(e))?;
-                // The newest that is not newer.
-                all.into_iter().find(|v| v.rev <= rev).map(|v| v.blob)
+                let mut all = self.versions_for(me, at)?.into_iter();
+                let found = all.find(|version| version.rev <= rev);
+                if found.is_none() && self.known_since(me, &at.place)? > 0 {
+                    return Err(Error::not_found("that version"));
+                }
+                found.map(|version| version.blob)
             }
         };
         let mut contents = of(name, Some(rev.unwrap_or(at.entry.rev)));
@@ -281,8 +287,7 @@ impl Inner {
             }
             Some(Part::Path(_)) => Ok(false),
             None if at.entry.bytes.is_some() => {
-                let all = self.storage.versions(&at.entry.id);
-                let mut all = all.map_err(|e| self.wrong(e))?.into_iter();
+                let mut all = self.versions_for(me, at)?.into_iter();
                 Ok(all.any(|version| version.blob.id == blob))
             }
             None => Ok(false),
@@ -294,12 +299,6 @@ impl Inner {
         let (mut contents, bytes) = self.read(me, at, ask, work)?;
         contents.text = short_text(bytes)?;
         Ok(contents)
-    }
-
-    /// The folder that something is in, if somebody may open it.
-    pub fn folder_of(&self, me: &Me, place: &Place) -> Option<NodeId> {
-        let above = place.above.as_ref()?;
-        me.level(above).map(|_| above.id.clone())
     }
 }
 

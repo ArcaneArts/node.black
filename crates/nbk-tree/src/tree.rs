@@ -4,12 +4,12 @@ use crate::bag::Account;
 use crate::drivers::{Drivers, Work};
 use crate::find::Found;
 use crate::people::Me;
-use crate::{Inner, Setup, TOP, USERS, hold, live, not_yet, stored};
+use crate::{Inner, Setup, TOP, USERS, live, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::async_trait;
 use nbk_store::{By, Create, Error as Stored, To};
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, PoisonError, RwLockReadGuard, RwLockWriteGuard};
 use std::time::Duration;
 
 /// The whole organization. Cheap to clone: every clone is the same tree.
@@ -130,6 +130,7 @@ impl Inner {
                     name: first.to_owned(),
                     avatar: false,
                     state: UserState::New,
+                    never_came: false,
                     picture: None,
                     email: None,
                     zone: None,
@@ -152,7 +153,9 @@ impl Inner {
             user: person.id.to_string(),
             share: Some(stored::share(share)),
         };
+        let alone = self.alone();
         self.edit(&place, &by, entry.rev, to)?;
+        drop(alone);
         self.invitation(&person.id, 7, &by)
     }
 
@@ -171,7 +174,13 @@ impl Inner {
         let done = self.gate(&me, &request.op);
         let done = done.and_then(|at| self.act(&me, &by, request.op, at, bytes, work));
         if let (Some(op), Err(Error::NoAccess { needs })) = (op, &done) {
-            self.ran_into(&me, &op, *needs);
+            // If it is closed, they only hear that. Whoever decides hears what it
+            // was for.
+            let needs = match op.about().needs {
+                Needs::Level(level) => level.max(*needs),
+                _ => *needs,
+            };
+            self.ran_into(&me, &op, needs);
         }
         done
     }
@@ -183,26 +192,31 @@ impl Inner {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
         };
-        if let Some(at) = &at {
-            trashed(op, at)?;
-        }
         let has = |level: Option<Level>, needs: Level| match level >= Some(needs) {
             true => Ok(()),
             false => Err(Error::NoAccess { needs }),
         };
         let level = at.as_ref().and_then(|at| at.level);
+        if let Some(at) = &at {
+            // For whoever cannot open it, that is all there is to say. Anything
+            // more would tell what is there. Whoever looks after the folder above
+            // sees that it is there, and decides how much it may take up.
+            let above = at.place.above.as_deref();
+            let from = match op.about().needs {
+                Needs::Above => above.and_then(|above| me.level(above)).max(level),
+                _ => level,
+            };
+            has(from, Level::Read)?;
+            self.not_in_the_trash(me, op, at)?;
+        }
         match op.about().needs {
             Needs::SignIn | Needs::Account => {}
             Needs::Level(needs) => has(level, needs)?,
             // The action says how much it needs. Seeing it is the least.
             Needs::Action => has(level, Level::Read)?,
-            Needs::Above => {
-                let above = at.as_ref().map(|at| {
-                    let above = at.place.above.as_deref();
-                    me.level(above.unwrap_or(&at.place))
-                });
-                has(above.flatten(), Level::Admin)?;
-            }
+            Needs::Above => at
+                .iter()
+                .try_for_each(|at| self.runs_above(me, &at.place))?,
             Needs::Users => {
                 if !self.manages_users(me)? {
                     has(None, Level::Admin)?;
@@ -264,7 +278,7 @@ impl Inner {
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
             Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
-            Op::Leave(it) => Answer::Leave(self.leave(me, &it)?),
+            Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Watch(_) => {
                 let why = "watching over a connection that ends with the answer";
@@ -277,12 +291,12 @@ impl Inner {
             }
             Op::Find(it) => Answer::Find(self.find_nodes(me, &it)?),
             Op::Shared(it) => Answer::Shared(self.shared(me, &it)?),
-            Op::Trash(it) => Answer::Trash(self.trash(by, &at()?, it.base)?),
+            Op::Trash(it) => Answer::Trash(self.trash(me, by, &at()?, it.base)?),
             Op::ListTrash(it) => Answer::ListTrash(self.list_trash(me, &it)?),
             Op::Restore(it) => Answer::Restore(self.restore(me, by, &at()?, &it)?),
-            Op::Delete(_) => Answer::Delete(self.delete(by, &at()?)?),
-            Op::SetQuota(it) => Answer::SetQuota(self.set_quota(by, &at()?, it.bytes)?),
-            Op::GetUsage(_) => Answer::GetUsage(self.usage(&at()?)?),
+            Op::Delete(_) => Answer::Delete(self.delete(me, by, &at()?)?),
+            Op::SetQuota(it) => Answer::SetQuota(self.set_quota(me, by, &at()?, it.bytes)?),
+            Op::GetUsage(_) => Answer::GetUsage(self.usage(me, &at()?)?),
             Op::History(it) => Answer::History(self.history(me, &at()?, &it)?),
             Op::Activity(it) => Answer::Activity(self.activity(me, &it)?),
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
@@ -311,22 +325,6 @@ impl Inner {
             Op::Silence(it) => Answer::Silence(self.silence(me, &at()?, it.tell)?),
         })
     }
-}
-
-/// What is in the trash can be looked at by whoever may put it back, and nothing
-/// else can be done with it.
-fn trashed(op: &Op, at: &Found) -> Result<()> {
-    let Some(thrown) = at.place.in_trash() else {
-        return Ok(());
-    };
-    if at.level < Some(Level::Write) {
-        return Err(Error::not_found(at.at().to_string()));
-    }
-    let fine = matches!(op, Op::Trash(_) | Op::Restore(_) | Op::Delete(_));
-    if op.about().does == Does::Changes && !fine {
-        return Err(Error::refused(format!("{} is in the trash", thrown.name)));
-    }
-    Ok(())
 }
 
 /// Whether an operation on a link is about what it leads to. The ones that
@@ -389,8 +387,53 @@ impl Inner {
         this.expect("it is set before anybody can ask")
     }
 
-    /// Waits until nobody else is changing who has access.
-    pub(crate) fn alone(&self) -> std::sync::MutexGuard<'_, ()> {
-        hold(&self.sharing)
+    /// What is in the trash can be looked at by whoever may put it back, and
+    /// nothing else can be done with it.
+    fn not_in_the_trash(&self, me: &Me, op: &Op, at: &Found) -> Result<()> {
+        let fine = matches!(op, Op::Trash(_) | Op::Restore(_) | Op::Delete(_));
+        match op.about().does == Does::Changes && !fine {
+            true => at.in_use(me),
+            false => Ok(()),
+        }
+    }
+
+    /// Waits until nobody saves anything or changes who has access, and keeps it
+    /// that way. For whatever changes who can open what.
+    ///
+    /// Take this or [`along`](Inner::along) once, around the last look at whether
+    /// somebody may and the save. Never call a driver meanwhile.
+    pub(crate) fn alone(&self) -> Alone<'_> {
+        Alone(self.sharing.write().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Keeps who has access the way it is, next to others who save something. For
+    /// whatever else is saved.
+    pub(crate) fn along(&self) -> RwLockReadGuard<'_, ()> {
+        self.sharing.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Looks at a node again, right before something is saved. By now, whoever
+    /// asked may have less than when they did, or nothing. Hold one of the two
+    /// locks, so that it stays like this until it is saved.
+    pub(crate) fn again(&self, me: &Me, id: &NodeId, needs: Level) -> Result<(Me, Found)> {
+        let me = self.me(&me.caller)?;
+        let (place, entry) = self.place(id)?;
+        let level = me.level(&place);
+        if level < Some(needs) {
+            let needs = if level.is_none() { Level::Read } else { needs };
+            return Err(Error::NoAccess { needs });
+        }
+        let at = Found {
+            place,
+            entry,
+            part: None,
+            level,
+        };
+        Ok((me, at))
     }
 }
+
+/// Nobody else saves anything as long as this is there.
+pub(crate) struct Alone<'a>(
+    #[expect(dead_code, reason = "it is only held")] RwLockWriteGuard<'a, ()>,
+);

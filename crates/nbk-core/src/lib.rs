@@ -26,7 +26,7 @@ pub use door::*;
 pub use error::*;
 pub use hidden::Hidden;
 pub use list::{Body, Does, Needs, Operation, Request, catalog};
-pub use names::{LONGEST_NAME, check_name, free_name, name_key};
+pub use names::{LONGEST_NAME, check_name, free_name, has_invisible, name_key};
 pub use nbk_driver::{Level, Time};
 pub use op::{Answer, Ask, OPERATIONS, Op};
 pub use refs::{NodeId, Part, Ref, Target, TreePath, UserId};

@@ -226,6 +226,9 @@ impl Eyes {
         let level = me
             .level(&place)
             .ok_or(nbk_core::Error::NoAccess { needs })?;
+        if !me.sees(&place) {
+            return Err(nbk_core::Error::not_found(format!("node {node}")));
+        }
         let known = self.tree.drivers.get(&entry.kind)?;
         if known.brought_by != self.brought_by {
             let why = format!("{} is something else", entry.name);
@@ -278,6 +281,11 @@ impl Host for Eyes {
     }
 
     async fn everyones(&self, _node: &str, query: &Query) -> Answered<Vec<(String, Record)>> {
+        // Whatever else a driver does with nobody as the caller ends up in front
+        // of others, such as the words to search for.
+        if self.run.is_none() {
+            return Err(Error::broken("only a runner may see what is personal"));
+        }
         if is_ours(&query.kind) {
             return Ok(vec![]);
         }
@@ -349,9 +357,18 @@ impl Host for Eyes {
         Ok(blob)
     }
 
-    /// The IDs a driver has are from its own records, or from input that was
-    /// checked. So whatever it asks for here is something it may have.
+    /// Only a blob of this node, or one that came with this call. A driver may pass
+    /// on whatever somebody typed.
     async fn blob(&self, _node: &str, id: &str) -> Answered<Body> {
+        let held = hold(&self.held).iter().any(|held| held.blob().id == id);
+        let its = || {
+            let mentions = self.tree.storage.mentions(&self.node, id);
+            mentions.map_err(|e| for_driver(self.tree.wrong(e)))
+        };
+        if !held && (self.new || !its()?) {
+            let what = format!("blob {id}");
+            return Err(Error::NotFound { what });
+        }
         self.body(id, None).map_err(for_driver)
     }
 

@@ -30,10 +30,29 @@ pub(crate) struct Place {
 impl Place {
     /// What a user may do here, apart from any limits on how they are connected.
     pub fn reach(&self, user: &NodeId) -> Reach {
-        if let Some(known) = hold(&self.reaches).get(user) {
-            return *known;
+        // Up to where it is known, and down again from there. Not by calling
+        // itself: anybody can make folders in folders, and with enough of them
+        // that would end the program.
+        let known = |place: &Self| hold(&place.reaches).get(user).copied();
+        let mut above = None;
+        let mut unknown = Vec::new();
+        for place in self.up() {
+            above = known(place);
+            if above.is_some() {
+                break;
+            }
+            unknown.push(place);
         }
-        let above = self.above.as_ref().map(|above| above.reach(user));
+        for place in unknown.into_iter().rev() {
+            let reach = Reach::enter(above.as_ref(), place.spot(), user);
+            hold(&place.reaches).insert(user.clone(), reach);
+            above = Some(reach);
+        }
+        above.unwrap_or_default()
+    }
+
+    /// What the rules have to know about this one node.
+    fn spot(&self) -> Spot<'_> {
         let gate = match &self.bag.user {
             Some(account) => Gate::Personal {
                 owner: &self.id,
@@ -42,14 +61,16 @@ impl Place {
             None if self.limited => Gate::Limited,
             None => Gate::Open,
         };
-        let spot = Spot {
+        Spot {
             shares: &self.shares,
             gate,
             holds_nodes: self.holds_nodes,
-        };
-        let reach = Reach::enter(above.as_ref(), spot, user);
-        hold(&self.reaches).insert(user.clone(), reach);
-        reach
+        }
+    }
+
+    /// What a user would have here if it was in another folder.
+    pub fn reach_in(&self, folder: &Place, user: &NodeId) -> Reach {
+        Reach::enter(Some(&folder.reach(user)), self.spot(), user)
     }
 
     /// This node and every one above it, up to the top.
@@ -71,6 +92,16 @@ impl Place {
         Crumb {
             r#ref: self.id.clone().into(),
             name: self.name.clone(),
+        }
+    }
+}
+
+impl Drop for Place {
+    /// Lets go of the folders above one by one, for the same reason.
+    fn drop(&mut self) {
+        let mut next = self.above.take();
+        while let Some(mut place) = next.and_then(|place| Arc::try_unwrap(place).ok()) {
+            next = place.above.take();
         }
     }
 }
@@ -138,11 +169,34 @@ impl Inner {
         }
     }
 
+    /// Reads a node, and every folder above it that is not known.
     fn look(&self, turn: u64, id: &NodeId, entry: &Entry) -> Result<Arc<Place>> {
-        let above = match &entry.parent {
-            Some(above) => Some(self.place(&stored::id(above)?)?.0),
-            None => None,
-        };
+        let mut unknown = vec![(id.clone(), entry.clone())];
+        let mut next = entry.parent.clone();
+        let mut above = None;
+        while let Some(id) = next {
+            let id = stored::id(&id)?;
+            above = self.places.get(&id).1;
+            if above.is_some() {
+                break;
+            }
+            let entry = self.storage.entry(id.as_str()).map_err(|e| self.wrong(e))?;
+            next = entry.parent.clone();
+            unknown.push((id, entry));
+        }
+        while let Some((id, entry)) = unknown.pop() {
+            above = Some(self.read_place(turn, &id, &entry, above)?);
+        }
+        above.ok_or_else(|| Error::broken("a node that is nowhere"))
+    }
+
+    fn read_place(
+        &self,
+        turn: u64,
+        id: &NodeId,
+        entry: &Entry,
+        above: Option<Arc<Place>>,
+    ) -> Result<Arc<Place>> {
         let shares = self.storage.shares(id.as_str());
         let bag = self.storage.settings(id.as_str());
         let place = Arc::new(Place {

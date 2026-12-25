@@ -82,9 +82,9 @@ async fn a_device_brings_its_own_ids_and_knows_hashes() {
     let stage = Stage::new().await;
     let new = |id: &str, name: &str| json!({ "in": "/", "id": id, "name": name, "text": "hello" });
     let made = stage
-        .ok(&stage.dana, "create", new("from-a-phone-1", "a.txt"))
+        .ok(&stage.dana, "create", new("from-a-phone-number-1", "a.txt"))
         .await;
-    assert_eq!(made["entry"]["ref"], "node:from-a-phone-1");
+    assert_eq!(made["entry"]["ref"], "node:from-a-phone-number-1");
     let hash = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
     assert_eq!(made["entry"]["hash"], hash);
     let list = stage.ok(&stage.dana, "list", json!({ "ref": "/" })).await;
@@ -92,7 +92,7 @@ async fn a_device_brings_its_own_ids_and_knows_hashes() {
     let file = file.clone().find(|one| one["name"] == "a.txt").unwrap();
     assert_eq!(file["hash"], hash);
     let again = stage
-        .run(&stage.dana, "create", new("from-a-phone-1", "b.txt"))
+        .run(&stage.dana, "create", new("from-a-phone-number-1", "b.txt"))
         .await;
     assert!(matches!(again, Err(Error::Refused { .. })), "{again:?}");
 }
