@@ -47,6 +47,7 @@ impl Inner {
         if level.is_none() {
             return entry;
         }
+        entry.name = self.called(me, place, stored);
         // As far up as they can see, and no name above that.
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
@@ -68,6 +69,37 @@ impl Inner {
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
+    }
+
+    /// Whether an app of its own shows it, such as a direct message.
+    pub fn is_tucked(&self, stored: &Stored) -> bool {
+        let known = self.drivers.find(&stored.kind);
+        known.is_some_and(|known| known.kind.tucked)
+    }
+
+    /// What somebody sees as its name. Whoever starts a conversation names it after
+    /// the others, so one of them would find it under their own name. For those who
+    /// cannot see the folder it is in, no path has that name. They get the names of
+    /// everybody else in it.
+    pub fn called(&self, me: &Me, place: &Place, stored: &Stored) -> String {
+        let above = place.above.as_deref();
+        let has_path = above.is_none_or(|above| me.sees(above));
+        if has_path || !self.is_tucked(stored) {
+            return stored.name.clone();
+        }
+        let shared = place.shares.iter();
+        let shared = shared.filter(|(_, share)| share.until.is_none_or(|until| until > me.now));
+        let people: HashSet<_> = shared.map(|(id, _)| id).chain(place.owner()).collect();
+        let everybody = self.everybody();
+        let others = people.into_iter().filter(|id| *id != me.id());
+        let mut names: Vec<_> = others
+            .filter_map(|id| Some(everybody.all.get(id)?.account.name.clone()))
+            .collect();
+        names.sort();
+        match names.is_empty() {
+            true => stored.name.clone(),
+            false => names.join(", "),
+        }
     }
 
     /// The same for a node that was just changed.
