@@ -580,7 +580,10 @@ impl Out {
         };
         // Comes back when they give more.
         room.map_err(|_| closed())?.forget();
-        self.open.shared.send(frame(what, self.open.id, bytes)).await
+        self.open
+            .shared
+            .send(frame(what, self.open.id, bytes))
+            .await
     }
 
     /// Sends bytes, and waits while the other side has no room.
@@ -654,7 +657,9 @@ impl In {
             match self.next().await? {
                 Piece::Note(note) => {
                     let read = serde_json::from_value(note);
-                    return read.map(Some).map_err(|_| Error::Nonsense("that is no note"));
+                    return read
+                        .map(Some)
+                        .map_err(|_| Error::Nonsense("that is no note"));
                 }
                 Piece::Bytes(_) => {}
                 Piece::End => return Ok(None),

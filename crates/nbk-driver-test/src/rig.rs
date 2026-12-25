@@ -318,6 +318,13 @@ impl Rig {
         self.run_with(Caller::nobody(), runner).await
     }
 
+    /// Lets a runner run once with something that only the core can tell it, such
+    /// as a [`DialNews`] or a [`CallOver`].
+    pub async fn tell(&self, runner: &str, it: Value) -> Result<()> {
+        hold(&self.host.state).memos.insert(runner.to_owned(), it);
+        self.run_with(Caller::nobody(), runner).await
+    }
+
     /// Lets a runner run once, as the person who asked for it with
     /// [`Wake::mine`]. Nothing happens if they have no access.
     pub async fn run_as(&self, user: &str, runner: &str) -> Result<()> {

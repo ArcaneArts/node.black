@@ -91,6 +91,12 @@ pub struct Kind {
     /// over.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub calls: Option<CallDef>,
+    /// Whether a node of this kind is a program somewhere else, such as one on
+    /// another computer, that dials in and stays connected. The core lets it in
+    /// with a code, knows it by its key from then on, and passes streams between
+    /// it and whoever has Write.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dials: Option<DialDef>,
 }
 
 /// Decides what deleting a node means.
@@ -399,6 +405,38 @@ pub struct CallDef {
     /// memo it gets a [`CallOver`], and nobody else can give it one. It is one
     /// that runs when [`Asked`](When::Asked).
     pub over: String,
+}
+
+/// A node that is a program somewhere else. See [`Kind::dials`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DialDef {
+    /// The runner that hears what the program says about itself. In place of its memo it gets a [`DialNews`], and nobody else
+    /// can give it one. It is one that runs when [`Asked`](When::Asked).
+    pub news: String,
+}
+
+/// What the runner in [`DialDef::news`] hears. Who uses the program for what is not
+/// in here: the core keeps that itself, for whoever has Write.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "news", rename_all = "snake_case")]
+pub enum DialNews {
+    /// A program joined, in place of the one that was there before.
+    Joined {
+        /// Who made the code it came with.
+        by: String,
+        /// Something short to know its key by.
+        key: String,
+        /// When.
+        at: Time,
+    },
+    /// It was cut off, and has to join again.
+    CutOff,
+    /// What the program says about itself. Whoever wrote the program can say
+    /// anything here. Texts in it are short and in one line.
+    About {
+        /// All of it, in words that only this driver knows.
+        it: Fields,
+    },
 }
 
 /// A call that is over, for the runner in [`CallDef::over`]. Only people the core
@@ -802,6 +840,14 @@ impl Kind {
             if !self.runners.iter().any(asked) {
                 out.push(format!(
                     "{me}: a call ends with {over}, which has to be a runner that is asked"
+                ));
+            }
+        }
+        if let Some(DialDef { news }) = &self.dials {
+            let asked = |r: &RunnerDef| r.id == *news && r.when == When::Asked;
+            if !self.runners.iter().any(asked) {
+                out.push(format!(
+                    "{me}: a program tells its news to {news}, which has to be a runner that is asked"
                 ));
             }
         }

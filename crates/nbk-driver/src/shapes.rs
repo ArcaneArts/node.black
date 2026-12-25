@@ -59,6 +59,20 @@ pub const SHAPES: &[Shape] = &[
             ("user", false),
         ],
     },
+    // Another computer, or a part of one, that does work. `tags` is what people
+    // said it is good for, and `own` what it says itself. Both hold texts.
+    Shape {
+        id: "machines",
+        fields: &[
+            ("system", true),
+            ("tags", true),
+            ("own", true),
+            ("version", false),
+            ("processor", false),
+            ("cores", false),
+            ("memory", false),
+        ],
+    },
     // A proposed change to code. `state` is `open`, `merged` or `closed`.
     Shape {
         id: "changes",

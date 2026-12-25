@@ -47,14 +47,21 @@ impl std::fmt::Debug for Shaken {
 }
 
 pub(crate) fn builder(how: &'static str) -> Result<Builder<'static>> {
-    let how = how.parse().map_err(|_| Error::Nonsense("no such pattern"))?;
+    let how = how
+        .parse()
+        .map_err(|_| Error::Nonsense("no such pattern"))?;
     Ok(Builder::new(how))
 }
 
 /// What both must agree on before they start. A message that was meant for the
 /// other way in, or for another code, does not open anything here.
 fn before(way: u8, code: &str) -> Vec<u8> {
-    [b"node.black link ".as_slice(), &[SPEAKS, way], code.as_bytes()].concat()
+    [
+        b"node.black link ".as_slice(),
+        &[SPEAKS, way],
+        code.as_bytes(),
+    ]
+    .concat()
 }
 
 fn stranger<E>(_: E) -> Error {

@@ -146,7 +146,10 @@ async fn bytes_and_notes_arrive_in_their_order() {
     ours.out.send(b"exit\n").await.unwrap();
     ours.out.end().await.unwrap();
     assert_eq!(theirs.into.next().await, Ok(Piece::Bytes("ls\n".into())));
-    assert_eq!(theirs.into.next().await, Ok(Piece::Note(json!({"rows": 50}))));
+    assert_eq!(
+        theirs.into.next().await,
+        Ok(Piece::Note(json!({"rows": 50})))
+    );
     assert_eq!(theirs.into.next().await, Ok(Piece::Bytes("exit\n".into())));
     assert_eq!(theirs.into.next().await, Ok(Piece::End));
     // The other way still works after that.
@@ -294,7 +297,8 @@ async fn more_than_there_is_room_for_ends_the_connection() {
     assert_eq!(both.server.is_over(), None);
     drop(theirs);
     let ours = tokio::time::timeout(Duration::from_secs(5), sending).await;
-    ours.expect("it does not wait for somebody who left").unwrap();
+    ours.expect("it does not wait for somebody who left")
+        .unwrap();
 }
 
 #[test]
@@ -302,8 +306,16 @@ fn a_code_is_read_the_way_people_type_it() {
     let code = Code::parse("7k3q m2zd-81vx r9ta-cw5e").unwrap();
     assert_eq!(&*code.shown(), "7K3Q-M2ZD-81VX-R9TA-CW5E");
     // An O is a zero, and an l is a one.
-    assert_eq!(Code::parse("7K3QM2ZDolVXR9TACW5E").unwrap().shown()[10..12], *"01");
-    for wrong in ["", "7K3Q", "7K3Q-M2ZD-81VX-R9TA-CW5!", "7K3Q-M2ZD-81VX-R9TA-CW5EE"] {
+    assert_eq!(
+        Code::parse("7K3QM2ZDolVXR9TACW5E").unwrap().shown()[10..12],
+        *"01"
+    );
+    for wrong in [
+        "",
+        "7K3Q",
+        "7K3Q-M2ZD-81VX-R9TA-CW5!",
+        "7K3Q-M2ZD-81VX-R9TA-CW5EE",
+    ] {
         assert!(Code::parse(wrong).is_none(), "{wrong}");
     }
     assert!(!format!("{code:?}").contains("M2ZD"));

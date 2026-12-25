@@ -2616,6 +2616,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-computer"
+version = "0.0.0"
+dependencies = [
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-tree-test",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "nbk-core"
 version = "0.0.0"
 dependencies = [
@@ -2655,6 +2666,26 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "nbk-dial"
+version = "0.0.0"
+dependencies = [
+ "nbk-computer",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "zeroize",
 ]
 
 [[package]]

@@ -205,7 +205,7 @@ impl Inner {
 
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
-    fn refused(&self, me: &Me, op: &Op, e: &Error) {
+    pub(crate) fn refused(&self, me: &Me, op: &Op, e: &Error) {
         if let (true, Error::NoAccess { needs }) = (me.ai, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
@@ -219,7 +219,7 @@ impl Inner {
 
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
-    fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
+    pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
@@ -306,6 +306,11 @@ impl Inner {
             // tree. See `nbk-import`.
             Op::ReadExport(_) | Op::Imports(_) | Op::RunImport(_) | Op::StopImport(_) => {
                 return Err(Error::unsupported("bringing things in"));
+            }
+
+            // The same, by whoever holds the connections. See `nbk-computers`.
+            Op::JoinCode(_) | Op::Programs(_) | Op::CutOff(_) | Op::Uses(_) | Op::EndUse(_) => {
+                return Err(Error::unsupported("programs that dial in"));
             }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
