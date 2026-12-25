@@ -1,7 +1,7 @@
 // What text may ask of the app, in a page as well as in a comment: things to
 // link to, pictures, and where a link goes.
 
-import { type Client, type Entry, isRef, pathOf, useNode } from '@node-black/client';
+import { type Client, type Entry, hasPath, isRef, pathOf, useNode } from '@node-black/client';
 import type { Kind } from '@node-black/editor';
 import { List, say } from '@node-black/ui';
 import { go, toPath, toRef } from './route.ts';
@@ -10,9 +10,10 @@ import { useKinds } from './setup.tsx';
 export type TextHosts = Pick<Extract<Kind, { kind: 'page' }>, 'find' | 'open' | 'picture' | 'add'>;
 
 /** `pictures/boat.png` in a file, as a path in the tree. */
-export function pathFrom(folder: string, to: string): string | null {
+export function pathFrom(folder: string | null, to: string): string | null {
   if (/^[a-z][a-z0-9+.-]*:/i.test(to) || to.startsWith('#') || to.startsWith('//')) return null;
-  const out = to.startsWith('/') ? [] : folder.split('/').filter(Boolean);
+  const out = to.startsWith('/') ? [] : folder?.split('/').filter(Boolean);
+  if (!out) return null;
   for (const part of (to.split(/[?#]/)[0] ?? '').split('/')) {
     if (part === '..') out.pop();
     else if (part && part !== '.') out.push(decode(part));
@@ -27,12 +28,23 @@ function decode(part: string): string {
   }
 }
 
+/** Markdown as one line of plain words, for where there is no room for more. It
+ * may be cut off anywhere, also in the middle of a link. */
+export const plainly = (markdown: string): string => markdown
+  .replace(/!?\[([^\]]*)\]\([^)]*\)?/g, '$1')
+  .replace(/^\s*(#{1,6}|>|[-*+]|\d+\.)\s+/gm, '')
+  .replace(/\*\*|__|~~|`/g, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
 /** For `TextEditor`, and without a node for comments and messages. Links and
  * pictures with a plain path start at the folder the node is in, and files that
  * are dropped into the text go there. */
 export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHosts {
-  const folder = node && node.above.length > 1 ? pathOf({ above: node.above.slice(0, -1), name: node.above.at(-1)?.name ?? '' }) : '/';
-  const into = node?.above.at(-1)?.ref;
+  const into = node?.above.at(-1);
+  const parent = node && into && { ...into, above: node.above.slice(0, -1) };
+  // Without a path to it, nothing beside this page can be named.
+  const folder = !node ? '/' : parent && hasPath(parent) ? pathOf(parent) : null;
   return {
     find: async (query, want) => {
       if (want === 'people') return (await client.ask('users', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.avatar ? 'AI' : one.handle, person: true }));
@@ -62,7 +74,7 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>): TextHost
     },
     ...(into && {
       add: async (file: File) => {
-        const { entry } = await client.do('create', { in: into, name: file.name, rename: true }, { bytes: file }).done;
+        const { entry } = await client.do('create', { in: into.ref, name: file.name, rename: true }, { bytes: file }).done;
         return { address: entry.ref, words: entry.name };
       },
     }),

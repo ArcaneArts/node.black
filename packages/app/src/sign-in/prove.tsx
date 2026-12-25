@@ -5,7 +5,7 @@ import { Problem } from '@node-black/client';
 import { Act, Dialog, Form, show, Strip } from '@node-black/ui';
 import { Fingerprint } from 'lucide-react';
 import { useState } from 'react';
-import { type Auth, hasPasskeys, whyNot } from './auth.ts';
+import { type Auth, whyNot } from './auth.ts';
 
 /** Does something, and asks for proof first if the server wants it. Null if they
  * changed their mind. */
@@ -37,7 +37,7 @@ function Prove({ auth, onClose }: { auth: Auth; onClose: (isThem: boolean) => vo
           onClose(true);
         }}
       />
-      {hasPasskeys() && <Act do={{ label: 'Use a passkey', icon: Fingerprint, does: () => { auth.provePasskey().then(() => onClose(true), (e: unknown) => setWrong(whyNot(e))); } }} />}
+      {auth.passkeysWork() && <Act do={{ label: 'Use a passkey', icon: Fingerprint, does: () => { auth.proveWithPasskey().then(() => onClose(true), (e: unknown) => setWrong(whyNot(e))); } }} />}
       {wrong && <Strip tone="attention">{wrong}</Strip>}
     </Dialog>
   );

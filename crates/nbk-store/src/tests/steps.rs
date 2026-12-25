@@ -932,6 +932,11 @@ fn first_version(files: &Files) -> Files {
     pack(folder.path())
 }
 
+/// The files of a store that version 1 made, after a few steps of the story.
+pub fn an_old_store(folder: &Path) {
+    unpack(&first_version(&clean().starts[&CHAPTERS[1]]), folder);
+}
+
 #[test]
 fn the_story_covers_what_it_should() {
     // If someone removes a step, the kill test gets weaker without failing.
@@ -1122,7 +1127,7 @@ fn a_disk_that_is_really_full_breaks_nothing() {
         }
     }
 
-    let home = tempfile::tempdir().unwrap();
+    let home = super::power::place_for_disks();
     let path = home.path().join("clean");
     std::fs::write(&path, serde_json::to_vec(clean()).unwrap()).unwrap();
     // From nothing at all to more than a chapter needs.
