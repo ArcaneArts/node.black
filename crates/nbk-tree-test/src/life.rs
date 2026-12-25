@@ -294,7 +294,7 @@ impl Life {
             ));
         }
         self.stage.wait(1000);
-        let done = match self.ask(&who, "call", call).await {
+        let done = match self.ask(&who, "call", call.clone()).await {
             Ok(done) => done,
             Err(e) => return self.wrong(format!("action {action} failed on its sample: {e}")),
         };
@@ -314,9 +314,25 @@ impl Life {
         } else {
             self.back_and_forth(action, &change, &who, &before, &after)
                 .await;
+            if def["stands"] == json!(true) {
+                self.stand_again(action, call, &who).await;
+            }
         }
         self.look().await;
         self.quiet(&format!("with action {action}"));
+    }
+
+    /// Undo turned it off, and no undo turns it on again. What comes next in the
+    /// sample may need somebody behind it.
+    async fn stand_again(&mut self, action: &str, mut call: Value, who: &Caller) {
+        self.stage.wait(1000);
+        let described = self.ask(who, "describe", json!({})).await;
+        call["base"] = described.unwrap_or_default()["entry"]["inside"].take();
+        if let Err(e) = self.ask(who, "call", call).await {
+            self.wrong(format!(
+                "action {action} fails after it was taken back: {e}"
+            ));
+        }
     }
 
     /// Either everybody else reads what somebody did, or it was only theirs and
