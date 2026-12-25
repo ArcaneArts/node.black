@@ -116,8 +116,8 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
         "/git/",
         "/.well-known/",
     ]
-        .iter()
-        .any(|ours| path.starts_with(ours))
+    .iter()
+    .any(|ours| path.starts_with(ours))
     {
         return Err(Error::not_found(path).into());
     }
