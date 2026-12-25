@@ -97,7 +97,7 @@ A `.docx` opens on its pages, and whoever has Write can change it there: text, b
 
 Each was opened in the browser, a word was typed, and it was saved. Then every part was compared with the file before, by our own code and by a second program written only for this. macOS's `textutil` read the same words in both, except for the typed one. "Kept" means that the typed word is the only difference in the whole file.
 
-| File | What is in it | After the change | On the page |
+| File | What is in it | After the change | On the first page |
 | --- | --- | --- | --- |
 | `styles` | Own styles, theme colors, borders, tabs, spacing, a glow, hidden text | Kept | All but the glow |
 | `lists` | Three levels, a list that starts again at five, bullets | Kept | All |
@@ -114,9 +114,9 @@ Each was opened in the browser, a word was typed, and it was saved. Then every p
 | `equations` | A fraction, a power, a sum | Kept | All |
 | `unknown` | Elements and parts that no program knows, a web page and a sheet inside, notes of other programs | Kept | What Word itself would show in place of them, not the web page and the sheet |
 | `poi-60316` | A CV made from a template, 27 fields to fill in | Kept | All |
-| `poi-PageSpecificHeadFoot` | Six headers and footers with tables | Kept | All |
-| `poi-chartex` | Eight charts, old and new | Kept | Gray boxes that say so |
-| `poi-checkboxes` | 13 boxes to tick, in text, a table and a text box | Kept | All |
+| `poi-PageSpecificHeadFoot` | Two headers and two footers, with tables | Kept | All |
+| `poi-chartex` | Eight charts, six of them the older kind | Kept | Gray boxes that say so |
+| `poi-checkboxes` | Nine boxes to tick, in text, a table and a text box | Kept | All |
 | `poi-delins` | 36 tracked changes from Word | Kept | As above |
 | `poi-drawing` | 227 paragraphs, 12 tables, a file inside, pictures in an old format | Kept | All we looked at |
 | `poi-form_footnotes` | A form with 56 merged cells and 178 parts of fields | Kept | All we looked at |
@@ -126,7 +126,7 @@ Each was opened in the browser, a word was typed, and it was saved. Then every p
 
 The first 14 are made by [our own code](../packages/word/test/made.ts). `poi-` files are from the tests of Apache POI (Apache-2.0), and the `pyd-` file is from python-docx (MIT). `pnpm --dir packages/word check` does all of it again, and `KEEP=folder` keeps the files and a picture of each.
 
-A file of 5,000 tables inside each other is refused, and its text is shown. If one bookmark is all around a word and somebody replaces the whole word, the bookmark goes with it, as in Word.
+A file of 5,000 tables inside each other is refused, and its text is shown. If one bookmark is all around a word and somebody replaces the whole word, the bookmark goes with it.
 
 ### Where it is not used
 
