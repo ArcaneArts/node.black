@@ -96,6 +96,16 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   );
 }
 
+/** The file as text, if it is short and nothing in it gets lost that way. */
+function exactly(bytes: Uint8Array): string | null {
+  if (bytes.length > 200_000) return null;
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
+
 /** The place of these words that is closest to where they were. */
 function nearest(text: string, quote: string, from: number): { from: number; to: number } | null {
   let best = -1;
@@ -130,7 +140,11 @@ function useSaving(node: Entry, data: { text: string | null; rev: number | null 
     }
     k.dirty = false;
     const text = one.text;
-    const it = client.do('write', { ref: now.current.node.ref, base: k.rev }, { bytes: new Blob([one.bytes as Uint8Array<ArrayBuffer>]), quiet: true });
+    // As text, what is not sent yet can be read again when somebody comes back.
+    const words = exactly(one.bytes);
+    const it = words === null
+      ? client.do('write', { ref: now.current.node.ref, base: k.rev }, { bytes: new Blob([one.bytes as Uint8Array<ArrayBuffer>]), quiet: true })
+      : client.do('write', { ref: now.current.node.ref, base: k.rev, text: words }, { quiet: true });
     k.sending = it;
     now.current.onSaving('saving');
     it.done.then((entry) => {

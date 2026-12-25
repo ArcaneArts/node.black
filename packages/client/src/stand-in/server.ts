@@ -128,6 +128,8 @@ const fail = (wrong: Wrong): never => {
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 const nameKey = (name: string) => name.normalize('NFD').toLowerCase().toUpperCase().toLowerCase().normalize('NFC');
 const PAGE = 1000;
+/** Markdown without its marks, near enough. */
+const plain = (text: string) => text.replace(/^---\n[^]*?\n---\n/, '').replace(/\]\([^)]*\)/g, '').replace(/^\s*(?:#+|[-*]|\d+\.|>)\s+(?:\[[ x]\]\s*)?/gm, '').replace(/[*_`~[\]|]/g, '').replace(/\s+/g, ' ').trim();
 
 export function play(world: World, options: { me: string; now?: () => number; wait?: number } ): StandIn {
   const now = options.now ?? Date.now;
@@ -506,7 +508,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     find: ({ kind, shape, under, after, limit }) => page(sorted(readable(under).filter((one) => (!kind || one.kind === kind) && (!shape || kinds.get(one.kind)?.kind.provides.some((each) => each.shape === shape)))).map((one) => entryOf(one)), after, limit),
     search: ({ text, under, kind, after, limit }) => {
       const like = text.trim().toLowerCase();
-      if (!like) return { items: [], next: null };
+      // Only a kind or a place gives all of it, the newest first.
+      if (!like) {
+        const all = readable(under).filter((one) => (kind || under) && (!kind || one.kind === kind)).sort((a, b) => b.changed - a.changed);
+        return page(all.map((one) => ({ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: plain(one.versions.at(-1)?.text ?? '').slice(0, 220), marks: [], title_marks: [], at: null, when: one.changed })), after, limit);
+      }
       const hits = readable(under).filter((one) => !kind || one.kind === kind).flatMap((one): Answer<'search'>['items'] => {
         const title = one.name.toLowerCase().indexOf(like);
         const words = one.versions.at(-1)?.text ?? '';
@@ -517,6 +523,19 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         return [{ ref: refOf(one.id), entry: entryOf(one), title: one.name, text: around, marks: at < 0 ? [] : [[at - from, at - from + like.length]], title_marks: title < 0 ? [] : [[title, title + like.length]], at: null, when: one.changed }];
       });
       return page(hits.sort((a, b) => a.title.toLowerCase().indexOf(like) - b.title.toLowerCase().indexOf(like) || names.compare(a.title, b.title)), after, limit);
+    },
+    suggest: ({ text, what, under, kind, limit }) => {
+      const like = nameKey(text.trim());
+      const fits = (name: string) => { const at = nameKey(name).indexOf(like); return at === 0 || (at > 0 && /[\s/_-]/.test(name.charAt(at - 1))) ? at : -1; };
+      // Everybody can be found by name, whether or not their folder can be opened.
+      const people = kind || under || what === 'folders' || what === 'nodes' ? [] : [...nodes.values()].filter((one) => one.kind === 'user' && !one.trashed);
+      const all = [...people, ...(what === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (what !== 'folders' || holds(one))))];
+      return all.map((one) => ({ one, name: one.called ?? one.name, at: fits(one.called ?? one.name) })).filter((one) => one.at >= 0).sort((a, b) => a.at - b.at || b.one.changed - a.one.changed).slice(0, limit ?? 8)
+        .map(({ one, name, at }) => ({ ref: refOf(one.id), name, kind: one.kind === 'user' ? '' : one.kind, above: entryOf(one).above, marks: like ? [[at, at + like.length]] : [], user: one.kind === 'user' ? userName(one.id) : null }));
+    },
+    backlinks: ({ ref, after, limit }) => {
+      const to = refOf(need(ref, 'read').id);
+      return page(readable().filter((one) => refOf(one.id) !== to && (one.versions.at(-1)?.text ?? '').includes(`(${to})`)).sort((a, b) => b.changed - a.changed).map((one) => ({ ref: refOf(one.id), entry: entryOf(one) })), after, limit);
     },
     kinds: () => world.drivers.map((one) => one.manifest),
     create: ({ in: into, id, name, kind, text, rename }, _, bytes) => {

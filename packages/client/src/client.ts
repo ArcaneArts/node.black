@@ -2,7 +2,7 @@
 // them, shows a change at once, and takes it back if the server says no.
 
 import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS, type Undone } from './generated.ts';
-import { type Guess, guessFor, type Known } from './guess.ts';
+import { born, type Guess, guessFor, type Known, newEntry } from './guess.ts';
 import type { Keep } from './keep.ts';
 import { nodeOf, pathOf, refOf } from './refs.ts';
 import { Problem, Unreachable, type Wire } from './wire.ts';
@@ -229,7 +229,8 @@ export class Client {
   state<O extends OpId>(op: O, input: Input<O>): State<Answer<O>> {
     const held = this.hold(op, input);
     const { base, error, old } = held;
-    const loading = base === undefined && error === undefined;
+    const guessed = base === undefined && this.pending.some((one) => one.op === 'create' && this.bornFrom(one, held) !== undefined);
+    const loading = base === undefined && error === undefined && !guessed;
     const { seen } = held;
     if (seen && seen.base === base && seen.error === error && seen.old === old && seen.loading === loading && seen.round === this.round) return seen.state as State<Answer<O>>;
     const data = this.guessed(held);
@@ -283,6 +284,9 @@ export class Client {
       request, op, input: sent, bytes: options.bytes, guess: options.guess ?? guessFor(op, input, this.known),
       waits: options.waits ?? WAITS.has(op), quiet: options.quiet ?? false, waiting: false, at: this.now(), progress: options.bytes ? 0 : undefined, resolve, reject,
     };
+    // Whatever is done to it next can look it up already.
+    const made = op === 'create' ? newEntry(input as Input<'create'>, this.known) : null;
+    if (made) this.entries.set(nodeOf(made.ref), made);
     this.pending = [...this.pending, pending];
     this.changed();
     void this.send(pending);
@@ -348,7 +352,7 @@ export class Client {
     this.collect(pending.input, nodes);
     this.collect(answer, nodes);
     for (const held of this.held.values()) {
-      const next = pending.guess && held.base !== undefined ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
+      const next = held.base === undefined ? this.bornFrom(pending, held) : pending.guess ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
       const touched = next !== held.base || AFTER[pending.op]?.includes(held.op) || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
       if (next !== held.base) held.base = next;
       if (touched) {
@@ -514,8 +518,17 @@ export class Client {
   }
 
   private guessed(held: Held): unknown {
-    if (held.base === undefined) return undefined;
-    return this.pending.reduce((answer, one) => (one.guess ? one.guess(held.op, held.input as Input<OpId>, answer as Answer<OpId>) : answer), held.base);
+    let answer: unknown = held.base;
+    for (const one of this.pending) {
+      // About something that only this device knows so far.
+      if (answer === undefined) answer = this.bornFrom(one, held);
+      else if (one.guess) answer = one.guess(held.op, held.input as Input<OpId>, answer as Answer<OpId>);
+    }
+    return answer;
+  }
+
+  private bornFrom(one: Pending, held: Held): unknown {
+    return one.op === 'create' && !one.bytes ? born(one.input as Input<'create'>, held.op, held.input as Input<OpId>, this.known) : undefined;
   }
 
   private fetch(held: Held, onlyMore = false): Promise<void> {

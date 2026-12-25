@@ -195,6 +195,37 @@ test('waiting changes survive closing the app', async (t) => {
   assert.deepEqual(await keep.all('change:'), []);
 });
 
+test('something made without a connection can be opened, written and renamed at once', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  await look(t, first.client, 'get', { ref: 'node:api' });
+  await look(t, first.client, 'list', { ref: 'node:api' });
+  wire.plug(false);
+  const [id, ref] = ['0'.repeat(32), `node:${'0'.repeat(32)}`];
+  first.client.do('create', { in: 'node:api', id, name: 'new note.md', kind: 'file', text: 'calm' });
+  const [node, text] = [await look(t, first.client, 'get', { ref }), await look(t, first.client, 'read', { ref })];
+  assert.deepEqual([node.now().data?.name, node.now().data?.above.at(-1)?.name, node.now().loading], ['new note.md', 'api', false]);
+  assert.equal(text.now().data?.text, 'calm');
+  first.client.do('write', { ref, text: 'calm, and then not' });
+  first.client.do('move', { ref, name: 'wind.md' });
+  assert.equal(text.now().data?.text, 'calm, and then not');
+  assert.equal(node.now().data?.name, 'wind.md');
+  await calm();
+  first.stop();
+  // The app was closed, and there is still no connection.
+  const second = open(t, { wire, keep });
+  const list = await look(t, second.client, 'list', { ref: 'node:api' });
+  assert.ok(names(list.now())?.includes('wind.md'), `it has ${names(list.now())?.join(', ')}`);
+  assert.equal((await look(t, second.client, 'read', { ref })).now().data?.text, 'calm, and then not');
+  wire.plug(true);
+  await calm();
+  assert.equal((await wire.run('read', { ref })).text, 'calm, and then not');
+  assert.equal((await wire.run('get', { ref })).name, 'wind.md');
+  assert.ok(names(list.now())?.includes('wind.md'));
+  assert.deepEqual([...first.problems, ...second.problems], []);
+});
+
 test('if the answer gets lost, the change is still made only once', async (t) => {
   const inner = standIn();
   let lose = 1;
