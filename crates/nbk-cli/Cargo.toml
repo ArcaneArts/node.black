@@ -15,11 +15,10 @@ path = "src/main.rs"
 [dependencies]
 bytes = "1"
 clap = { version = "4.6.10", default-features = false, features = ["derive", "env", "error-context", "help", "std", "suggestions", "usage"] }
+nbk-calendar = { path = "../../drivers/calendar" }
 nbk-chat = { path = "../../drivers/chat" }
 nbk-core.workspace = true
 nbk-driver.workspace = true
-nbk-example-calendar = { path = "../../drivers/example-calendar" }
-nbk-example-note = { path = "../../drivers/example-note" }
 nbk-files = { path = "../../drivers/files" }
 nbk-formats.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
