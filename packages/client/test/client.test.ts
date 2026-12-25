@@ -217,6 +217,25 @@ test('waiting changes survive closing the app', async (t) => {
   assert.deepEqual(await keep.all('change:'), []);
 });
 
+test('without a connection, a screen hears when it was last up to date', async (t) => {
+  const wire = standIn();
+  const keep = memoryKeep();
+  const first = open(t, { wire, keep });
+  await look(t, first.client, 'list', { ref: 'node:api' });
+  const seen = first.client.lastSeen();
+  assert.ok(seen > 0);
+  wire.plug(false);
+  first.stop();
+  const second = open(t, { wire, keep });
+  // It is drawn before this device has said what it knows.
+  let drawn = second.client.lastSeen();
+  const before = second.client.onTheWay();
+  t.after(second.client.onStatus(() => { if (second.client.onTheWay() !== before) drawn = second.client.lastSeen(); }));
+  assert.equal(drawn, 0);
+  await calm();
+  assert.equal(drawn, seen);
+});
+
 test('something made without a connection can be opened, written and renamed at once', async (t) => {
   const wire = standIn();
   const keep = memoryKeep();

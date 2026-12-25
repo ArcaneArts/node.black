@@ -46,7 +46,9 @@ Done step by step on the demo by whoever built it. Sign in as Sam unless a step 
 | CAL-23 | In the other app, add an account of the type CalDAV with these three | It shows "dates" and no other calendar |
 | CAL-24 | Add an event there | It is in "dates" here |
 
-CAL-23 and CAL-24 were done with the requests such an app sends, and not with Apple Calendar or any other app yet.
+CAL-23 and CAL-24 were done with vdirsyncer 0.21, a program for the command line. It also kept up when something changed here, there, or on both sides.
+
+**Apple's Calendar** only signs in where the address begins with `https`, and the demo's does not. On an iPhone, the way to CalDAV is Settings, Apps, Calendar, Calendar Accounts, Add Account, "choose from a list", "Add Other Account", "CalDAV Account".
 
 ## On a phone
 
@@ -55,6 +57,35 @@ CAL-23 and CAL-24 were done with the requests such an app sends, and not with Ap
 | CAL-25 | Open Calendar in a narrow window or on a phone | Today as a list, with the week above it |
 | CAL-26 | Press the small bar under the week | The whole month |
 
-## Not there yet
+## Tasks and rows with a date
 
-The list is under [Calendar in KNOWN.md](../KNOWN.md#calendar).
+As Sam, in the week after this one.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| CAL-27 | Look above the hours | Tasks from the table `launch/tasks`, each on the day it is due. They are drawn lightly, with a circle |
+| CAL-28 | Press one, then Open | The task in its table |
+| CAL-29 | Change its date there, and go back to the calendar | It is on the new day |
+| CAL-30 | In the list of calendars, press "tasks". Load the page again | They are gone, and stay gone in this browser. Pressing it once more brings them back |
+
+## What does not work yet
+
+- Tasks cannot be moved or ticked off in the calendar, only in their table.
+
+- The week starts on Monday for everybody.
+- Typing a sentence works in English only.
+- Calendars in the list cannot be put in another order.
+- Finding a time always looks from Monday to Friday, nine to five.
+- A reminder you set for yourself in the app reaches a calendar app only when the event changes as well.
+- An invitation to a mail address leaves only when somebody opens the calendar and sends it.
+
+The whole list is under [Calendar in KNOWN.md](../KNOWN.md#calendar).
+
+## What was never tested
+
+- Apple's Calendar beyond signing in. On an iPhone simulator with iOS 26.4 it found the server and signed in over `https`. The simulator then had no switch for calendars, so nothing was fetched. A real iPhone or Mac was never connected.
+- Thunderbird and DAVx⁵.
+- CAL-29 was done through the server and not by hand in the table.
+- An invitation by mail to or from another provider, such as Google or Outlook.
+- A browser other than Chromium.
+- The app on a real phone.

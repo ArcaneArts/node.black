@@ -290,6 +290,12 @@ impl Inner {
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
+            // Done by whoever stands around the tree, with the operations of the
+            // tree. See `nbk-import`.
+            Op::ReadExport(_) | Op::Imports(_) | Op::RunImport(_) | Op::StopImport(_) => {
+                return Err(Error::unsupported("bringing things in"));
+            }
+
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
             Op::Unshare(it) => Answer::Unshare(self.unshare(me, by, &at()?, &it)?),

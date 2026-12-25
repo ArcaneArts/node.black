@@ -4,12 +4,12 @@
 import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { suggestIn } from './places.tsx';
 import { go, useRoute, withQuery } from './route.ts';
-import { useAddress, useDevice, useKinds, useMe } from './setup.tsx';
+import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 
 /** The path of a node, each part ready to be pressed. A path in the node goes
  * on after it. */
@@ -150,7 +150,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
+export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, place = null, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -173,6 +173,8 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   room?: 'normal' | 'reading' | 'full';
   /** Says to others that this person is looking at it. */
   here?: boolean;
+  /** Where in it they are, or what they do there, for the others. */
+  place?: unknown;
   /** The faces of everyone who has access. */
   people?: boolean;
   children: ReactNode;
@@ -181,12 +183,12 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const path = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf, web } = useKinds();
+  const { nameOf, web, offersOf } = useKinds();
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
   const { data: access } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
-  const others = useHere(here && node.level !== null ? node.ref : null);
+  const others = useHere(here && node.level !== null ? node.ref : null, place);
   const talks = useTalks(node.ref);
   const address = useAddress();
   const up = path.at(-2);
@@ -199,13 +201,18 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
     name: 'Comments', icon: MessageSquare, count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
     children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
   });
+  // Only on the page of the file itself, and not on the one it leads to.
+  const offers = !node.trashed && (at === undefined || at.kind === 'node') && offersOf(node).filter((one) => !query.has(one.id)).map((one) => {
+    const Offer = load(one.strip);
+    return <Suspense key={one.id} fallback={null}><Offer node={node} /></Suspense>;
+  });
   return (
     <Screen
       path={path} suggest={suggest} {...(title !== undefined && { title })} {...(lead && { lead })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
-      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}</>}
+      strip={<>{offline}{node.trashed && <Strip title={`This ${nameOf(node).toLowerCase()} is in the trash.`} act={{ label: 'Put it back', does: () => { client.do('restore', { ref: node.ref }, { onDone: (back) => go(address(back)) }); } }} />}{strip}{offers}</>}
       panel={mine} foot={closed ? undefined : foot} room={room}
     >
       {closed ? <Closed node={node} /> : children}

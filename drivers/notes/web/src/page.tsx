@@ -6,6 +6,7 @@ import { type Acts, acts, List, Section, useWords } from '@node-black/ui';
 import { FileDown, LayoutTemplate, Printer } from 'lucide-react';
 import { useMemo } from 'react';
 import { print, saveAsPage } from './export.ts';
+import { dayOfNote, dayTitle, noteOf } from './about.ts';
 import { asTemplate } from './make.ts';
 import { useNaming } from './naming.ts';
 
@@ -41,7 +42,9 @@ export function NotePage({ node, back, fresh = false, onText }: {
   const words = useWords();
   const links = useLinks();
   const name = useNaming(node);
-  const title = titleOf(node.name);
+  // A page of the journal is called what it is called in the list.
+  const day = dayOfNote(noteOf(node));
+  const title = day ? dayTitle(day) : titleOf(node.name);
   const own: Acts<Entry> = useMemo(() => {
     const all = acts<Entry>()('note', {
       print: { label: 'Print, or save as PDF', icon: Printer, keys: 'Mod+P', does: (on) => void print(client, links, on, title) },

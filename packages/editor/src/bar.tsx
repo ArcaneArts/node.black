@@ -1,7 +1,9 @@
-import { Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, type LucideIcon, Plus, Quote, Redo2, Strikethrough, Undo2 } from 'lucide-react';
+import { AlignCenter, AlignJustify, AlignLeft, AlignRight, Bold, ChevronDown, Code, Italic, Link, List, ListChecks, ListOrdered, type LucideIcon, Plus, Quote, Redo2, Strikethrough, Underline, Undo2 } from 'lucide-react';
 import { useSyncExternalStore } from 'react';
 import type { Action, Editor, Now } from './editor.ts';
 import { openMenu } from './menu.ts';
+import type { Align } from './rich/read.ts';
+import type { RichNow } from './rich/rich.ts';
 
 export interface Tool {
   action: Action;
@@ -77,11 +79,52 @@ export function AddButton({ editor, now }: { editor: Editor; now: Now }) {
   );
 }
 
+const RICH: ['bold' | 'italic' | 'under' | 'strike', string, LucideIcon][] = [['bold', 'Bold', Bold], ['italic', 'Italic', Italic], ['under', 'Underline', Underline], ['strike', 'Strike through', Strikethrough]];
+const ALIGNED: [Align, string, LucideIcon][] = [['left', 'Left', AlignLeft], ['center', 'Center', AlignCenter], ['right', 'Right', AlignRight], ['justify', 'Both sides', AlignJustify]];
+/** Points, as other programs name them. */
+const SIZES = [9, 10, 11, 12, 14, 16, 18, 24, 30, 36, 48];
+const COLORS: [string, string | null][] = [['Black', null], ['Gray', '#6e6e73'], ['Red', '#c0392b'], ['Orange', '#c05600'], ['Green', '#1e7d46'], ['Blue', '#1155cc'], ['Purple', '#7a3fb0']];
+
+/** Looks that rich text can hold and Markdown cannot. */
+export function RichTools({ editor, now }: { editor: Editor; now: RichNow }) {
+  const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  const Aligned = ALIGNED.find(([to]) => to === now.align)?.[2] ?? AlignLeft;
+  const size = now.size / 2;
+  return (
+    <>
+      <button
+        type="button" className="ed-bar-style ed-bar-size" aria-label={`Size, ${size}`} title="Size" aria-haspopup="menu" onMouseDown={keep}
+        onClick={(e) => openMenu(e.currentTarget, 'Size', SIZES.map((one) => ({ label: String(one), run: () => editor.look({ size: one * 2 }) })), () => editor.focus())}
+      >
+        {size}<ChevronDown size={14} />
+      </button>
+      <span>
+        {RICH.map(([name, label, Icon]) => (
+          <button key={name} type="button" aria-label={label} title={label} aria-pressed={now[name]} onMouseDown={keep} onClick={() => editor.look({ [name]: !now[name] })}><Icon size={17} /></button>
+        ))}
+        <button
+          type="button" aria-label="Color" title="Color" aria-haspopup="menu" onMouseDown={keep}
+          onClick={(e) => openMenu(e.currentTarget, 'Color', COLORS.map(([label, color]) => ({ label, run: () => editor.look({ color }) })), () => editor.focus())}
+        >
+          <i className="ed-bar-ink" style={now.color ? { background: now.color } : undefined} />
+        </button>
+        <button
+          type="button" aria-label="Align" title="Align" aria-haspopup="menu" onMouseDown={keep}
+          onClick={(e) => openMenu(e.currentTarget, 'Align', ALIGNED.map(([to, label]) => ({ label, run: () => editor.align(to) })), () => editor.focus())}
+        >
+          <Aligned size={17} />
+        </button>
+      </span>
+    </>
+  );
+}
+
 /** The common looks, for people who do not know any shortcuts. On a phone it is
  * `KeysBar` that has them. */
 export function EditorBar({ editor }: { editor: Editor }) {
   const now = useSyncExternalStore(editor.watch, editor.now);
   if (now.locked) return null;
+  if (now.rich) return <div className="ed-bar" role="toolbar" aria-label="Formatting"><RichTools editor={editor} now={now.rich} /><span className="ed-bar-end"><Tools editor={editor} now={now} all={STEPS} /></span></div>;
   return (
     <div className="ed-bar" role="toolbar" aria-label="Formatting">
       <StyleButton editor={editor} now={now} />

@@ -31,9 +31,10 @@ env:
 jobs:
   web:
     name: Web
-    # Like `LINUX_RUNNER` in check.yml. Apart from it, because Safari's engine needs
-    # packages that only an administrator of the machine can install.
-    runs-on: ${{ vars.LINUX_RUNNER_WEB != '' && !github.event.pull_request.head.repo.fork && fromJSON(vars.LINUX_RUNNER_WEB) || 'ubuntu-latest' }}
+    # Never for a pull request from a fork: this repository is public, and the
+    # machine is the owner's.
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: [self-hosted, linux, x64, dans-builder]
     timeout-minutes: 30
     steps:
       # Our own machine keeps what it built for the next job. Whatever else a job
@@ -60,3 +61,6 @@ jobs:
         run: pnpm --dir packages/editor check webkit
       # Several people in one text, with the real server.
       - run: pnpm --dir packages/editor live
+      # Memory is not given back by itself.
+      - if: ${{ always() && runner.environment != 'github-hosted' }}
+        run: rm -rf "/dev/shm/nbk-${RUNNER_NAME:?}"
