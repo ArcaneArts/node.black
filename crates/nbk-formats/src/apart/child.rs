@@ -117,8 +117,16 @@ pub(super) fn confine(limits: &Limits) -> Result<()> {
     #[cfg(target_vendor = "apple")]
     watch_memory(limits.memory + own / 4)?;
 
-    // A little more than the parent allows. This is for when the parent died.
-    set(Resource::Cpu, limits.time.as_secs() + 2)?;
+    // In whole seconds. The parent only steps in much later. The first of the
+    // two limits says why it ends. Without room between them, Linux goes by the
+    // second, which only kills.
+    let work = limits.time.as_secs().max(1);
+    set(Resource::Cpu, work + 1)?;
+    let work = Rlimit {
+        current: Some(work),
+        maximum: getrlimit(Resource::Cpu).maximum,
+    };
+    setrlimit(Resource::Cpu, work).map_err(Error::not_working)?;
     set(Resource::Core, 0)?;
     set(Resource::Fsize, 0)?;
     set(Resource::Nofile, 0)?;

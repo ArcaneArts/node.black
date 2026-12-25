@@ -91,8 +91,8 @@ impl Reading<'_> {
         match self.tree.what(at) {
             What::Text(text) => self.text(text, &open),
             What::Element(element) => {
-                let style = css::declarations(element.get("style").unwrap_or_default());
-                open.look = open.look.inside(element, &style);
+                let mut style = css::declarations(element.get("style").unwrap_or_default());
+                open.look = open.look.inside(element, &mut style);
                 if ends_line(&element.name) {
                     self.end_line();
                 }

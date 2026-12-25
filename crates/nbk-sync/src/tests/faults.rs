@@ -1,0 +1,67 @@
+//! What is behind `passed!` and `broken!` while testing.
+//!
+//! Everything here is for one thread, so tests that run side by side never
+//! notice each other.
+
+use std::cell::Cell;
+
+thread_local! {
+    static BROKEN: Cell<Option<&'static str>> = const { Cell::new(None) };
+    /// How many more places to pass before the device dies.
+    static DIES_IN: Cell<Option<u32>> = const { Cell::new(None) };
+    static IDS: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+/// What a device is ended with. Nothing is cleaned up on the way out that a
+/// killed program would not have cleaned up either.
+pub struct Killed;
+
+pub fn passed(_name: &'static str) {
+    match DIES_IN.get() {
+        Some(0) => {
+            DIES_IN.set(None);
+            std::panic::resume_unwind(Box::new(Killed));
+        }
+        Some(left) => DIES_IN.set(Some(left - 1)),
+        None => {}
+    }
+}
+
+/// Ends the device after so many places, or not at all.
+pub fn die_in(places: Option<u32>) {
+    DIES_IN.set(places);
+}
+
+pub fn broken(how: &'static str) -> bool {
+    BROKEN.get() == Some(how)
+}
+
+/// Does something with one flaw.
+pub fn with_flaw<T>(how: Option<&'static str>, work: impl FnOnce() -> T) -> T {
+    BROKEN.set(how);
+    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work));
+    BROKEN.set(None);
+    done.unwrap_or_else(|e| std::panic::resume_unwind(e))
+}
+
+/// From here on, IDs are made in a fixed order, so that a run can be repeated.
+pub fn plan_ids(from: Option<u64>) {
+    IDS.set(from);
+}
+
+pub fn planned_id() -> Option<String> {
+    let next = IDS.get()?;
+    IDS.set(Some(next + 1));
+    Some(format!("made-{next}"))
+}
+
+thread_local! {
+    pub static WHO: Cell<&'static str> = const { Cell::new("") };
+}
+
+/// Says what a device does, for whoever watches a play again with `NBK_TRACE`.
+pub fn trace(job: &dyn std::fmt::Debug, done: &dyn std::fmt::Debug) {
+    if std::env::var("NBK_TRACE").is_ok() {
+        eprintln!("    {} {job:?}: {done:?}", WHO.get());
+    }
+}

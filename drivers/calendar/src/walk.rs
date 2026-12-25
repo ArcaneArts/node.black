@@ -21,6 +21,11 @@ fn barren(freq: Freq) -> u32 {
     }
 }
 
+/// A counted rule has to be counted from its start, each time somebody looks. An
+/// event is over after this many, whatever its file says: every day for 270
+/// years. Four billion seconds since 1601 would take hours.
+const MOST: u32 = 100_000;
+
 /// The times of a rule in order. The start is always the first, also when the
 /// rule would not have picked it.
 pub struct Walk<'a> {
@@ -84,7 +89,7 @@ impl<'a> Walk<'a> {
         let start = days::seconds(start);
         let from = from.map_or(start, days::seconds).max(start);
         let left = match rule.ends {
-            Ends::After(count) => Some(count),
+            Ends::After(count) => Some(count.min(MOST)),
             _ => None,
         };
         let mut walk = Self {
@@ -198,11 +203,16 @@ impl<'a> Walk<'a> {
         let allowed =
             |all: &[i16], n: i64| all.is_empty() || all.iter().any(|a| i64::from(*a) == n);
         let (hour, minute, second) = (time / 3600, time / 60 % 60, time % 60);
-        let fits = allowed(&self.rule.hours, hour)
-            && (unit > 60 || allowed(&self.rule.minutes, minute))
-            && (unit > 1 || allowed(&self.rule.seconds, second));
-        if !fits {
-            return Some(Vec::new());
+        // The same for the rest of an hour or a minute that does not count.
+        for (length, fits) in [
+            (3600, allowed(&self.rule.hours, hour)),
+            (60, unit > 60 || allowed(&self.rule.minutes, minute)),
+            (1, unit > 1 || allowed(&self.rule.seconds, second)),
+        ] {
+            if !fits {
+                self.period += (length - time % length - 1).div_euclid(step).max(0);
+                return Some(Vec::new());
+            }
         }
         let given = |all: &[i16], own: i64| match all {
             [] => vec![own],
