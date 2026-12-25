@@ -2,6 +2,7 @@
 
 mod connect;
 mod readers;
+mod still;
 mod upgrade;
 mod writer;
 
@@ -9,6 +10,7 @@ use crate::{Error, Result};
 use readers::Readers;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};
+pub(crate) use still::Still;
 use writer::Writer;
 
 /// What is in a file, as the list of steps that made it. A file's version is

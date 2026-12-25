@@ -210,6 +210,18 @@ impl Blobs {
         self.folder.join("new")
     }
 
+    /// Every blob whose name begins with this byte, in any order.
+    pub fn starting_with(&self, start: u8) -> Result<Vec<Hash>> {
+        let start = format!("{start:02x}");
+        if !hold(&self.folders).contains(&start) {
+            return Ok(Vec::new());
+        }
+        let names = self.list(&self.folder.join(&start))?;
+        let blobs = names.iter().map(|rest| format!("{start}{rest}").parse());
+        // Anything else in there is not ours.
+        Ok(blobs.flatten().collect())
+    }
+
     fn list(&self, folder: &Path) -> Result<Vec<String>> {
         let names = self.disk.list(folder);
         names.map_err(|e| Error::io(folder, &e))

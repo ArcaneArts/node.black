@@ -20,6 +20,7 @@ mod db;
 mod disk;
 mod error;
 mod inside;
+mod key;
 mod logs;
 mod note;
 mod seal;
@@ -31,9 +32,10 @@ mod types;
 
 pub use blobs::Held;
 pub use error::{Error, Result};
+pub use key::{Key, NotAKey};
 pub use seal::Secret;
 pub use storage::Storage;
-pub use store::{Limits, Store};
+pub use store::{Database, Limits, Moment, Store};
 pub use types::*;
 
 pub(crate) use blobs::Hash;

@@ -7,6 +7,7 @@ use crate::disk::flush_folder;
 use crate::{Error, Result, hold};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
 pub(crate) struct Files {
@@ -14,6 +15,8 @@ pub(crate) struct Files {
     max: usize,
     state: Mutex<State>,
     changed: Condvar,
+    /// How many are looking at the whole store.
+    looks: Arc<AtomicUsize>,
 }
 
 #[derive(Default)]
@@ -50,12 +53,13 @@ pub(crate) struct Alone<'a> {
 }
 
 impl Files {
-    pub fn new(folder: PathBuf, max: usize) -> Self {
+    pub fn new(folder: PathBuf, max: usize, looks: Arc<AtomicUsize>) -> Self {
         Self {
             folder,
             max: max.max(1),
             state: Mutex::default(),
             changed: Condvar::new(),
+            looks,
         }
     }
 
@@ -262,7 +266,10 @@ impl Alone<'_> {
     fn open_if(&mut self, missing: IfMissing) -> Result<&NodeFile> {
         let file = match self.file.take() {
             Some(file) => file,
-            None => NodeFile::open(&self.files.path(&self.node), &self.node, missing)?,
+            None => {
+                let (path, looks) = (self.files.path(&self.node), self.files.looks.clone());
+                NodeFile::open(&path, &self.node, missing, looks)?
+            }
         };
         Ok(self.file.insert(file))
     }
