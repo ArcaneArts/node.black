@@ -34,6 +34,11 @@ export interface KindWeb {
    * on. Whoever reads the text sees only what they may see: the app asks for the
    * node first, and draws nothing of yours for somebody without access. */
   embed?: Lazy<KindEmbed>;
+  /** What somebody sees who only has a link to one, or to a folder with one in it.
+   * They have no account, and your driver is never asked anything: there is the
+   * node, and with `read` its contents. Leave out what is about people. Without
+   * it, the page says that it cannot be shown through a link. */
+  opened?: KindOpened;
   /** People who cannot open one still see what it is and can open its page,
    * such as somebody's account. The page gets a node whose `level` is null. */
   open?: true;
@@ -53,6 +58,15 @@ export interface KindWeb {
    * it asks for more than a name first, and `in: 'users'` is only offered in the
    * folder of all people. */
   adds?: { label: string; icon?: Icon; name: string } | { label: string; icon?: Icon; does: (folder: Entry) => void; in?: 'users' } | undefined;
+}
+
+/** A kind on the page behind a link for anybody. */
+export interface KindOpened {
+  screen: Lazy<{ node: Entry }>;
+  /** How much room it needs, as on a `Screen`. */
+  room?: (node: Entry) => 'normal' | 'reading' | 'full';
+  /** False if there is nothing to download. */
+  saves?: false;
 }
 
 export interface KindScreen {

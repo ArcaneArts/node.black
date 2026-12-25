@@ -1095,8 +1095,6 @@ export type OpenLink = {
   by: UserName;
   /** Its ID. The link itself was only shown once. */
   id: string;
-  /** Whether it asks for a password. */
-  locked: boolean;
   /** When. */
   made: number;
   /** The name it was given. */

@@ -1,7 +1,7 @@
 // What somebody sees who has a link and no account: one file, or one folder and
 // what is in it. There is nothing to change here, and nobody's name.
 
-import { Client, ClientProvider, type Entry, memoryKeep, Problem, Unreachable, useGoing, useInside, useNode, type Wire } from '@node-black/client';
+import { Client, ClientProvider, type Entry, memoryKeep, Problem, Unreachable, useClient, useGoing, useInside, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { Act, type Acts, acts, Browse, type Column, type Host, Loading, Nothing, Offline, type PathPart, Screen, size, type Theme, type Thing, Ui, useWidth, useWords } from '@node-black/ui';
 import { Download, File, Folder } from 'lucide-react';
@@ -66,7 +66,37 @@ function Page({ path }: { path: string }) {
 
 const Bare = ({ children }: { children: ReactNode }) => <Screen title="">{children}</Screen>;
 
-function useSave(): (node: Entry) => void {
-  const { client } = useSaving();
-  return useCallback((node) => download(client.address({ ref: node.ref }, { download: true }), node.name), [client]);
+const Save = ({ node }: { node: Entry }) => {
+  const client = useClient();
+  return <Act main do={{ label: 'Download', icon: Download, does: () => save(client, node) }} />;
+};
+const save = (client: Client, node: Entry) => download(client.wire.address({ ref: node.ref }, { download: true }), node.name);
+
+function Inside({ node, around }: { node: Entry; around: { path: PathPart[]; back?: { to: string; name: string }; strip: ReactNode } }) {
+  const { link, drivers } = useOpen();
+  const client = useClient();
+  const { ago } = useWords();
+  const phone = useWidth() === 'phone';
+  const { items, more, bringMore, loading } = useInside(node.ref);
+  // Only all of it can be put in order. Until then it is as the server sorts it.
+  const things = useMemo(() => (more ? items : sorted(items, BY_NAME)), [items, more]);
+  const draw = useCallback((one: Entry): Thing => {
+    const kind = drivers.map((each) => each.kinds[one.kind]).find((each) => each !== undefined);
+    return { id: one.ref, name: one.name, icon: kind?.iconOf?.(one) ?? kind?.icon ?? (one.holds_nodes ? Folder : File), note: phone ? about(one, ago) : undefined };
+  }, [drivers, ago, phone]);
+  const columns = useMemo((): Column<Entry>[] => [
+    { id: 'at', name: 'Changed', matters: 5, of: (one) => (one.changed ? ago(one.changed) : '') },
+    { id: 'bytes', name: 'Size', size: 'number', matters: 3, of: (one) => (one.bytes ? size(one.bytes) : '') },
+  ], [ago]);
+  const all = useMemo((): Acts<Entry> => Object.values(acts<Entry>()('open', {
+    save: { label: 'Download', icon: Download, fits: (one) => one.bytes !== null && !one.holds_nodes, does: (one) => save(client, one) },
+  })), [client]);
+  return (
+    <Screen {...around}>
+      {things.length > 0 ? <Browse label={node.name} things={things} draw={draw} columns={columns} acts={all} onOpen={(one) => go(toOpen(link, pathIn(one)))} onEnd={() => { if (more) bringMore(); }} />
+        : loading || more ? <Loading /> : <Nothing title="Nothing is in here yet" />}
+    </Screen>
+  );
 }
+const BY_NAME = { by: 'name', down: false } as const;
+const about = (one: Entry, ago: (at: number) => string) => [one.changed && ago(one.changed), one.bytes && size(one.bytes)].filter(Boolean).join(' · ');

@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -496,8 +496,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else if (above && node.limited) keptOut.push({ ...has, level: above.share.level });
     }
     out.sort((a, b) => RANK[b.level] - RANK[a.level]);
-    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: [] };
+    return { ref: refOf(node.id), rev: node.rev, users: out, limited: node.limited, kept_out: keptOut, asked: levelOf(node.id) === 'admin' ? (askedAccess.get(node.id) ?? []) : [], links: levelOf(node.id) === 'admin' ? openLinks.filter((one) => one.on && way.some((up) => refOf(up.id) === one.to.ref)).map(({ on: _, ...one }) => one) : [] };
   };
+  const openLinks: (OpenLink & { on: boolean })[] = [];
   const statuses = new Map<string, NonNullable<Answer<'me'>['user']['status']>>();
   const userOf = (node: Node): Answer<'me'>['user'] => {
     const status = statuses.get(node.id);
@@ -830,6 +831,19 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       node.limited = on;
       did(node, 'access', on ? 'limited {name} to its own list' : 'opened {name} to people from above', { name: node.name }, () => { node.limited = !on; });
       return accessOf(node);
+    },
+    make_link: ({ ref, name, until }) => {
+      const node = need(ref, 'admin');
+      const one = { id: `open${(made += 1)}`, name: name ?? 'A link', to: crumb(node), by: userName(caller), made: now(), used: null, until: until ?? null, on: true };
+      openLinks.push(one);
+      return { connection: { id: one.id, name: one.name, kind: 'link', user: one.by, made: one.made, made_by: one.by, used: null, until: one.until, on: true, limits: { level: 'read', only: [refOf(node.id)] } }, key: `link_${'7hQ2nVx9TzKp4WcR8sLb3YdMf6GjEa5U'}` };
+    },
+    end_link: ({ ref, id }) => {
+      const node = need(ref, 'admin');
+      const one = openLinks.find((each) => each.id === id && each.to.ref === refOf(node.id));
+      if (!one) return fail({ error: 'not_found', what: 'that link' });
+      one.on = false;
+      return {};
     },
     ask_access: ({ ref, level, message }) => {
       const node = find1(ref);
