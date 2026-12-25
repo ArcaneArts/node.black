@@ -818,6 +818,35 @@ fn a_folder_of_yours_stays_when_access_is_taken_away() {
     assert_eq!(case.there(), tree(&[("plan.md", Some("one"))]));
 }
 
+/// Dana moves a file out of a folder and closes the folder to Sam. At the same time
+/// Sam gives the file another name on the disk, still in there.
+#[test]
+fn what_left_a_folder_before_it_closed_goes_to_its_place() {
+    let mut case = Case::new();
+    for folder in ["docs", "open"] {
+        fs::create_dir(case.at(folder)).unwrap();
+    }
+    case.write("docs/plan.md", "one");
+    case.write("docs/other.md", "other");
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    case.dana_moves("docs/plan.md", Some("open"), None);
+    case.play.actors[DANA].settle().unwrap();
+    let docs = case.node("docs").0;
+    {
+        let mut world = crate::hold(&case.play.world);
+        world.share(docs.as_str(), "dana", Some(Level::Write));
+        world.limit(&docs, true);
+    }
+    fs::rename(case.at("docs/plan.md"), case.at("docs/mine.md")).unwrap();
+    case.settle();
+    let here = case.here();
+    let mine: Vec<_> = here.iter().filter(|(_, text)| **text == Some("one".into())).collect();
+    assert_eq!(mine.len(), 1, "{here:?}");
+    assert!(mine[0].0.starts_with("open/"), "{here:?}");
+    assert_eq!(case.folder().left, 0);
+}
+
 /// The node gets another name elsewhere. The folder on this computer keeps its
 /// own, because other programs know it by that.
 #[test]

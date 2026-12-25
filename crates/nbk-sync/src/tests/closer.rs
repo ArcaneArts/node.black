@@ -820,6 +820,63 @@ fn cut_off_leaves_only_what_was_never_sent() {
     assert_eq!(desk.notes(MAC), []);
 }
 
+/// Somebody throws a folder away on a device that is cut off before it can say so.
+/// Meanwhile somebody else puts something in it. When the device is let in again, it
+/// does not know of that, so it leaves the folder alone.
+#[test]
+fn a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it() {
+    let mut desk = Desk::new();
+    let folder = desk.folder(MAC, &id(TOP), "work");
+    desk.file(MAC, &folder, "old.md", "old");
+    desk.settle();
+    desk.on(MAC).line.plug(false);
+    let trash = op::Trash {
+        r#ref: folder.clone().into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.file(DANA, &folder, "new.md", "Dana's");
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.on(MAC).line.cut_off(true);
+    desk.settle();
+    desk.on(MAC).line.cut_off(false);
+    desk.settle();
+    assert_eq!(desk.text(DANA, "/work/new.md").unwrap(), "Dana's");
+    assert_eq!(desk.names(MAC, &folder), ["new.md", "old.md"]);
+}
+
+/// Somebody signs in for the first time and makes a folder at once, before the
+/// device has looked at anything.
+#[test]
+fn a_folder_can_be_the_very_first_thing() {
+    let desk = Desk::new();
+    let state = tempfile::tempdir().unwrap();
+    let line = Line::new(&desk.0.world, "sam");
+    let device = Device::open(state.path(), line, Settings::default()).unwrap();
+    let create = op::Create {
+        r#in: "/".parse().unwrap(),
+        id: None,
+        name: "first".into(),
+        kind: Some("folder".into()),
+        input: Default::default(),
+        text: None,
+        blob: None,
+        rename: false,
+    };
+    let made = made(device.run(Request::from(Op::from(create))).unwrap()).node;
+    let get = op::Get {
+        r#ref: made.clone().into(),
+    };
+    let Ran::Done(Answer::Get(entry)) = device.run(Request::from(Op::from(get))).unwrap() else {
+        panic!("it is here");
+    };
+    assert!(entry.holds_nodes, "{entry:?}");
+    device.nudge();
+    while device.step().unwrap() == Step::Did {}
+    assert!(desk.world().nodes[&made].holds);
+}
+
 /// The server has trouble. A device waits longer each time before it asks again, or
 /// all of them together would keep it down.
 #[test]
@@ -905,7 +962,11 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 11] = [
+    let tests: [(&'static str, fn()); 12] = [
+        (
+            "throws away what it does not know any more",
+            a_folder_is_not_thrown_away_by_somebody_who_forgot_what_is_in_it,
+        ),
         (
             "throws away what could not be moved out",
             what_could_not_be_moved_out_is_not_thrown_away,
