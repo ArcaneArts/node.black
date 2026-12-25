@@ -5,7 +5,7 @@ import { type Answer, type Entry, type Event, type Input, type OpId, OPERATIONS,
 import { type Guess, guessFor, type Known } from './guess.ts';
 import type { Keep } from './keep.ts';
 import { nodeOf, pathOf, refOf } from './refs.ts';
-import { Problem, Unreachable, type Wire } from './wire.ts';
+import { isOut, Problem, Unreachable, type Wire } from './wire.ts';
 
 /** What is known of an answer right now. */
 export interface State<T> {
@@ -335,7 +335,7 @@ export class Client {
       this.drop(pending);
       void this.keep.remove(`change:${pending.at}:${pending.request}`);
       pending.reject(e);
-      if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
+      if (isOut(e)) this.options.onSignedOut?.();
       if (!pending.quiet) this.options.onProblem?.(e, { op: pending.op, input: pending.input });
       return true;
     }
@@ -554,8 +554,8 @@ export class Client {
           held.old = held.base !== undefined;
           held.stale = true;
           // It is not theirs to see any more, or it is gone.
-          if (e instanceof Problem && e.wrong.error === 'signed_out') this.options.onSignedOut?.();
-          if (e instanceof Problem && ['not_found', 'no_access', 'signed_out'].includes(e.wrong.error)) {
+          if (isOut(e)) this.options.onSignedOut?.();
+          if (isOut(e) || (e instanceof Problem && ['not_found', 'no_access'].includes(e.wrong.error))) {
             held.base = undefined;
             held.old = false;
             void this.keep.remove(`answer:${held.key}`).catch(() => {});
