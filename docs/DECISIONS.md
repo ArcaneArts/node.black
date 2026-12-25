@@ -290,6 +290,13 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A145 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
 | A146 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
 | A147 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
+| A148 | `nbk serve` only answers as a name server if somebody starts it with `--dns`. It opens no port by itself. |
+| A149 | There is one of each domain in an organization. Whoever wants to make a second one hears that there is one already, and not where. Everybody can find that out by asking our name server. |
+| A150 | A server at home gets a second name server that fetches the domain from it, with a key both know. Setting that up needs Admin, because the key opens all of the records. |
+| A151 | The records of a domain need Write, like everything in a folder. What is probably a mistake is said and saved all the same. Only what cannot be sent at all is refused. |
+| A152 | Nobody outside is asked about a domain by itself: not its registry, and not the name servers of the world. Somebody presses a button, or switches the weekly question on. |
+| A153 | Notices that a domain runs out go to its Admins, not to everybody who can open it. |
+| A154 | Domains have no app of their own in the sidebar, because most people have one or two. They are found in the tree and by searching. |
 
 ## Open questions
 

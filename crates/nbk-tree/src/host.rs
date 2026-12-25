@@ -3,7 +3,7 @@
 
 use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
-use crate::drivers::{Known, OWNER};
+use crate::drivers::{Known as Kinds, OWNER};
 use crate::find::Found;
 use crate::outside::{Mine, Owned};
 use crate::own::Typed;
@@ -13,8 +13,8 @@ use crate::talks::is_ours;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{ConnectionKind, Hidden, Level, Op, Result};
 use nbk_driver::{
-    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Moved, News,
-    Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
+    Answer, Ask, Behind, Blob, Body, Caller, Change, Cx, Errand, Error, Host, ID, Is, Known, Moved,
+    News, Node, Outcome, Person, Query, Ran, Record, Server, Tally, Test, Value, Wire, async_trait,
 };
 use nbk_store::{Error as Stored, Held};
 use std::collections::BTreeSet;
@@ -636,6 +636,21 @@ impl Host for Eyes {
         self.tree.reach().connect(to, &allowed, secrets).await
     }
 
+    async fn lookup(&self, _node: &str, name: &str, kind: &str) -> Answered<Vec<String>> {
+        self.tree.reach().lookup(name, kind).await
+    }
+
+    async fn known(&self, shape: &str, field: &str, value: &Value) -> Answered<Vec<Known>> {
+        self.tree.known(shape, field, value).map_err(for_driver)
+    }
+
+    async fn mac(&self, _node: &str, secret: &str, bytes: &[u8]) -> Answered<Vec<u8>> {
+        let owned = self.owned(secret).map_err(for_driver)?;
+        let missing = || Error::not_found(secret.replace('_', " "));
+        let key = owned.secret.ok_or_else(missing)?;
+        crate::strangers::mac(&key, bytes).map_err(for_driver)
+    }
+
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
         self.only_replies()?;
         let reach = self.tree.reach();
@@ -714,19 +729,19 @@ impl Host for Eyes {
 
 impl Inner {
     /// What a call to a driver can reach.
-    pub fn host(&self, node: &str, known: &Known, me: Option<&Me>, new: bool) -> Arc<Eyes> {
+    pub fn host(&self, node: &str, known: &Kinds, me: Option<&Me>, new: bool) -> Arc<Eyes> {
         self.eyes_for(node, known, me, new, None)
     }
 
     /// The same for a runner.
-    pub fn host_for(&self, node: &str, known: &Known, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
+    pub fn host_for(&self, node: &str, known: &Kinds, me: Option<&Me>, run: Arc<Run>) -> Arc<Eyes> {
         self.eyes_for(node, known, me, false, Some(run))
     }
 
     fn eyes_for(
         &self,
         node: &str,
-        known: &Known,
+        known: &Kinds,
         me: Option<&Me>,
         new: bool,
         run: Option<Arc<Run>>,

@@ -31,7 +31,7 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 
 /** A sentence from the core or a driver, with the values in their places. */
 export function useSaid(): (said: Said) => string {
-  const { moment } = useWords();
+  const { moment, day, fromDate } = useWords();
   // Also those who were removed, because history still speaks of them.
   const { items: users } = useList('users', { gone: true });
   return useCallback((said) => {
@@ -39,11 +39,12 @@ export function useSaid(): (said: Said) => string {
       const value = said.values[name];
       if (value === undefined || value === null) return name;
       if (said.holds[name] === 'time' && typeof value === 'number') return moment(value);
+      if (said.holds[name] === 'date' && typeof value === 'string') { const at = fromDate(value); return at === null ? value : day(at); }
       if (said.holds[name] === 'user') return users.find((one) => one.id === value)?.name ?? 'somebody';
       return String(value);
     });
     return said.who ? `${said.who.user?.name ?? 'Somebody'} ${words}` : words;
-  }, [moment, users]);
+  }, [moment, day, fromDate, users]);
 }
 
 /** In a folder, "changed it" does not say what. The name takes the place of the

@@ -30,6 +30,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
+| [Domains](qa/domains.md) | `DNS-` | Records, zone files, name servers, when it runs out, two servers |
 | [Code](qa/code.md) | `CODE-` | Browsing, pull requests, review, `git clone` and `git push` |
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |

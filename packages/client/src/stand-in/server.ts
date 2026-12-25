@@ -828,6 +828,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id), own);
       return { reply: out.reply ?? null, rev: node.inside, change: number };
     },
+    // One after the other. One request takes all of them back, as with a real one.
+    // It knows nothing of `@name`, and one that fails leaves the ones before it.
+    call_all: ({ ref, calls }, options, bytes) => {
+      const all = calls.map(({ action, on, input }) => does.call!({ ref, action, on, input }, options, bytes));
+      return { replies: all.map((one) => one.reply), rev: need(ref, 'read').inside, change: all.findLast((one) => one.change !== null)?.change ?? null };
+    },
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
       did(node, 'records', 'changed it', {}, apply(node, changes));

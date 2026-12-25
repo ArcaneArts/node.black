@@ -1,6 +1,7 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
 use crate::backup::Keeping;
+use crate::names::{self, Names};
 use crate::programs::Between;
 use crate::{drivers, keep, limits, reach};
 use bytes::Bytes;
@@ -50,6 +51,13 @@ pub struct Serve {
     /// proxy in front
     #[arg(long, env = "NBK_ADDRESS")]
     address: Option<Url>,
+    /// Answer the world about the domains that are kept here, as a name server.
+    /// 0.0.0.0:53 is for everybody, and no other port works for real domains
+    #[arg(long, env = "NBK_DNS", value_name = "ADDRESS")]
+    dns: Option<SocketAddr>,
+    /// Ask this name server about names, in place of the one this computer uses
+    #[arg(long, env = "NBK_RESOLVER", value_name = "ADDRESS")]
+    resolver: Option<SocketAddr>,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -108,11 +116,16 @@ impl Serve {
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
         let listen = for_whom(self.listen, self.lan);
-        let place = Place::take(&folder, listen, address, web, Arc::new(now)).await?;
+        let ways = Ways {
+            dns: self.dns,
+            dns_elsewhere: false,
+            resolver: self.resolver,
+        };
+        let place = Place::take(&folder, listen, address, web, ways, Arc::new(now)).await?;
         let house = place.open()?;
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
-        let others = house.others().await;
+        let others = house.others().await + &house.names();
         house
             .serve(|| greet(&address, &folder, first.as_deref(), &others))
             .await
@@ -173,6 +186,17 @@ fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Res
     }
 }
 
+/// How it gets to names, in both directions.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct Ways {
+    /// Where to answer as a name server.
+    pub dns: Option<SocketAddr>,
+    /// Whether any other port is as good, if that one is taken.
+    pub dns_elsewhere: bool,
+    /// Whom to ask about names.
+    pub resolver: Option<SocketAddr>,
+}
+
 type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
 /// A port, and a folder for an organization. It is not open yet.
@@ -180,6 +204,8 @@ pub(crate) struct Place {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    dns: Option<names::Sockets>,
+    resolver: Option<SocketAddr>,
     settings: Settings,
     formats: Apart,
     clock: Clock,
@@ -193,6 +219,7 @@ impl Place {
         listen: SocketAddr,
         address: Option<Url>,
         web: Option<&Path>,
+        ways: Ways,
         clock: Clock,
     ) -> Result<Self> {
         let web = self::web(web)?;
@@ -200,12 +227,23 @@ impl Place {
         let listener = TcpListener::bind(listen).await;
         let listener = listener.map_err(|e| format!("it cannot listen on {listen}: {e}"))?;
         let at = listener.local_addr().map_err(|e| e.to_string())?;
+        let dns = match ways.dns {
+            Some(dns) => Some(match names::Sockets::open(dns).await {
+                Err(_) if ways.dns_elsewhere => {
+                    names::Sockets::open(SocketAddr::new(dns.ip(), 0)).await?
+                }
+                opened => opened?,
+            }),
+            None => None,
+        };
         keep::make(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let formats = Apart::this_program().map_err(|e| format!("reading files: {e}"))?;
         Ok(Self {
             folder: folder.to_owned(),
             listener,
             at,
+            dns,
+            resolver: ways.resolver,
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
@@ -222,7 +260,7 @@ impl Place {
     pub fn grow(&self, store: Arc<Store>) -> nbk_core::Result<Tree> {
         Tree::open(Setup {
             storage: store,
-            drivers: drivers::all(&self.formats),
+            drivers: drivers::all(&self.formats, self.dns.as_ref().map(|dns| dns.at)),
             kinds: drivers::kinds(),
             clock: self.clock.clone(),
             patience: PATIENCE,
@@ -236,6 +274,12 @@ impl Place {
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Arc::new(store);
         let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
+        if let Some(resolver) = self.resolver {
+            let through = nbk_reach::Through::new(resolver);
+            let through = through.map_err(|e| format!("the name server {resolver}: {e}"))?;
+            let reach = nbk_reach::Reach::new().names(Arc::new(through));
+            tree.reach_through(reach).map_err(|e| e.to_string())?;
+        }
         // Can be removed at any time. It is made again from everything else.
         let index = Index::open(&folder.join("search.db"));
         let index = index.map_err(|e| format!("the search index: {e}"))?;
@@ -258,6 +302,7 @@ impl Place {
             folder: self.folder,
             listener: self.listener,
             at: self.at,
+            dns: self.dns,
             settings: self.settings,
         })
     }
@@ -272,6 +317,7 @@ pub(crate) struct House {
     folder: PathBuf,
     listener: TcpListener,
     at: SocketAddr,
+    dns: Option<names::Sockets>,
     settings: Settings,
 }
 
@@ -303,6 +349,19 @@ impl House {
         }
     }
 
+    /// Where it answers as a name server, if it does.
+    pub fn answers_at(&self) -> Option<SocketAddr> {
+        self.dns.as_ref().map(|dns| dns.at)
+    }
+
+    /// The same as something to read.
+    pub fn names(&self) -> String {
+        match &self.dns {
+            Some(dns) => format!("\nIt answers for the domains kept here, at {}.\n", dns.at),
+            None => String::new(),
+        }
+    }
+
     /// Opens the doors, says so, and answers until the program has to end.
     pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
         let tended = self.tree.clone();
@@ -316,6 +375,10 @@ impl House {
         // What has to happen with nobody asking, for as long as the doors are
         // open.
         let keeping = Keeping::begin(&self.folder, self.store, tended.clone());
+        let naming = self.dns.map(|dns| {
+            let names = Names::over(tended.clone());
+            tokio::spawn(names.serve(dns))
+        });
         let tending = tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend()) });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
@@ -326,6 +389,7 @@ impl House {
         });
         let served = served.await;
         tending.abort();
+        naming.inspect(|naming| naming.abort());
         // Off this thread, because it waits for the end of a piece.
         let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
         // Whatever was still running is cut off by then.

@@ -70,6 +70,20 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
 
+## Domains
+
+- Never tried with a real domain, a registrar, or from outside of one computer. BIND, NSD and Knot were not tried as the second server either.
+- Answers are not signed (DNSSEC). A domain that is signed where it is now has to be unsigned at the registrar first, or nobody finds it after the move.
+- A server at home cannot hand its domain to the second one. The second one comes for it, so it has to reach home through an open port or a private network.
+- Before `nbk serve --dns` answers, it reads every domain. Until then a question waits.
+- On a computer with several addresses, an answer over UDP can leave from another one than was asked, and is then thrown away. Give `--dns` the one address the world knows.
+- A name in another alphabet is shown the way it goes over the wire, as `xn--…`.
+- In a copy, records of a type we do not know are left out, and nobody is told. The first server still has them.
+- "What the world sees" asks one server of the ending. If the others disagree, it does not notice.
+- The page shows the first 1,000 records of a domain. A zone file and the command line have all of them.
+- A change to the comments or the price of a domain also gives it a new number, so that second servers look once for nothing.
+- On disk a domain is nothing yet, apart from its zone file when somebody takes it out.
+
 ## The demo
 
 - A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.

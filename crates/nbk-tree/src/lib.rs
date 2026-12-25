@@ -43,6 +43,7 @@ mod safe;
 mod search;
 mod several;
 mod stored;
+mod strangers;
 mod talks;
 mod trash;
 mod tree;
@@ -51,6 +52,7 @@ mod zones;
 
 pub use dials::{Asker, Dialer, Passed};
 pub use safe::Safekeeping;
+pub use strangers::{News, Served};
 pub use tree::Tree;
 
 use drivers::Drivers;

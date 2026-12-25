@@ -1,6 +1,6 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::serve::{House, Place, for_whom, home};
+use crate::serve::{House, Place, Ways, for_whom, home};
 use crate::{keep, limits};
 use clap::Args;
 use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
@@ -26,6 +26,10 @@ pub struct Demo {
     /// addresses they find it
     #[arg(long)]
     lan: bool,
+    /// Where it answers as a name server, for the domain in it. No other computer
+    /// can ask
+    #[arg(long, default_value = "127.0.0.1:4753", env = "NBK_DEMO_DNS")]
+    dns: SocketAddr,
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
@@ -64,8 +68,14 @@ impl Demo {
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
+        let ways = Ways {
+            dns: Some(self.dns),
+            // Another demo may have that port.
+            dns_elsewhere: true,
+            resolver: None,
+        };
         let listen = for_whom(self.listen, self.lan);
-        let place = Place::take(demo.folder(), listen, None, web, clock).await?;
+        let place = Place::take(demo.folder(), listen, None, web, ways, clock).await?;
         if !self.tiny
             && let Err(why) = demo.open_mail().await
         {
@@ -93,6 +103,14 @@ impl Demo {
         if demo.has_mail() {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
+        }
+        if let Some(at) = house.answers_at() {
+            told += &format!(
+                "\nIt answers for plover.example, on this computer only:\n  \
+                 dig @{} -p {} www.plover.example\n",
+                at.ip(),
+                at.port()
+            );
         }
         told += &house.others().await;
         house.serve(|| say(&told)).await
