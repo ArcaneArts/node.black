@@ -130,7 +130,7 @@ function doorOf(address: string, port: number): Promise<{ socket: Socket; port: 
   const made = new Promise<{ socket: Socket; port: number }>((done, fail) => {
     // The engine of Safari may only name the one address it goes out with, and that can be either.
     const six = isIPv6(address);
-    const socket = createSocket(six ? { type: 'udp6', ipv6Only: true } : 'udp4');
+    const socket = createSocket({ type: six ? 'udp6' : 'udp4', ipv6Only: six });
     socket.on('message', (bytes, from) => {
       if (isCut || Math.random() < loses) return;
       // Whoever sent this is known to the other one by a door as well.
