@@ -73,7 +73,16 @@ export default function Calendar({ at, open }: AppScreen) {
   const to = useCallback((next: View, on: DayNumber) => toApp('calendar', `${next}/${toDate(on)}`), []);
   // Scrolling is not going somewhere, so it leaves no steps for Back.
   const onDay = useCallback((on: DayNumber) => replace(to(view, on)), [to, view]);
-  const show_ = useCallback((next: View, on: DayNumber) => go(to(next, on)), [to]);
+  /** Where it is going. The page follows a moment later, and a second press
+   * counts from here. */
+  const aim = useRef(day);
+  useEffect(() => {
+    aim.current = day;
+  }, [day]);
+  const show_ = useCallback((next: View, on: DayNumber) => {
+    aim.current = on;
+    go(to(next, on));
+  }, [to]);
 
   // A little more than what is in sight, so scrolling finds it there.
   const [from, until] = useMemo((): [DayNumber, DayNumber] => {
@@ -164,10 +173,11 @@ export default function Calendar({ at, open }: AppScreen) {
   const waiting = useWaiting(useMemo(() => writable.map((it) => it.node), [writable]));
 
   const step = useCallback((by: -1 | 1) => {
+    const day = aim.current;
     if (HOURS(view)) return show_(view, day + by * COUNT[view]);
     if (view === 'year') return show_(view, addMonths(day, by * 12));
     return show_(view, addMonths(monthOf(view === 'month' ? weekOf(day) + MIDDLE : day), by));
-  }, [view, day, show_]);
+  }, [view, show_]);
   const screen = useMemo(() => acts()('calendar', {
     today: { label: 'Today', keys: 'T', does: () => show_(view, begin(view, today)) },
     before: { label: 'Before', icon: ChevronLeft, keys: 'ArrowLeft', does: () => step(-1) },

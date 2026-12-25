@@ -165,6 +165,16 @@ export const CALENDAR: Check[] = [
     },
   })),
   {
+    name: 'calendar: two quick steps are two weeks', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await page.evaluate(() => { for (let i = 0; i < 2; i += 1) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); });
+      await shows(page, '4 5 6 7 8 9 10');
+      await page.waitForTimeout(400);
+      must(page.url().endsWith('/week/2027-01-04'), page.url());
+    },
+  },
+  {
     name: 'calendar: the small month shows the week on show, and follows it', at: WEEK, on: desktop,
     async run(page) {
       const small = page.locator('.nb-month');
