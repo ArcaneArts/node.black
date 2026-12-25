@@ -44,6 +44,8 @@
 .nb-call-stage[data-large] .nb-call-tiles .nb-face { scale: 0.6; translate: 0 -10px; }
 
 .nb-ringing { position: fixed; z-index: 65; top: calc(16px + env(safe-area-inset-top)); right: 20px; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); padding: 12px 12px 12px 16px; border-radius: 18px; animation: nb-pop 260ms var(--ease); }
+/* Not every engine blurs what is behind, and this has to be read at a glance. */
+.nb-ringing.nb-glass { background: color-mix(in srgb, var(--panel) 94%, transparent); }
 .nb-ringing-who { display: grid; min-width: 90px; margin-right: 8px; }
 .nb-ringing-who b { font-weight: 600; }
 .nb-ringing-who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
@@ -52,7 +54,7 @@
 @media (prefers-reduced-motion: reduce) { .nb-ringing-face { animation: none; box-shadow: 0 0 0 3px var(--someone); } }
 
 @media (max-width: 699px) {
-  .nb-call { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 12px; background: var(--glass); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 8px 24px -8px var(--shade); }
+  .nb-call { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 6px 0 12px; background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(26px) saturate(1.5); box-shadow: 0 8px 24px -8px var(--shade); }
   .nb-call-where { flex: 1; display: flex; align-items: center; gap: 10px; }
   .nb-call-faces .nb-caller:nth-child(n + 4) { display: none; }
   .nb-call > .nb-call-does > .nb-act:not(:first-child) { display: none; }

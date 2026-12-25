@@ -71,6 +71,8 @@ function picture({ color: [r, g, b] }: Who): Buffer {
 
 let nbk: ChildProcess | undefined;
 let origin = '';
+/** Every address it had. The last step gives it another. */
+const ours = new Set<string>();
 async function serve(listen: string, more: readonly string[] = []): Promise<void> {
   const mine = spawn(NBK, ['demo', '--folder', join(folder, 'demo'), '--listen', listen, '--web', WEB, ...more], { stdio: ['ignore', 'pipe', 'inherit'] });
   nbk = mine;
@@ -79,6 +81,7 @@ async function serve(listen: string, more: readonly string[] = []): Promise<void
     const [found] = /http:\/\/[\w.:]+/.exec(line) ?? [];
     if (!found) continue;
     origin = found;
+    ours.add(found);
     return;
   }
   throw new Error('nbk ended before it gave an address');
@@ -150,8 +153,11 @@ function watchful(made: { pitch: number; color: readonly number[] } | undefined)
       await super.setRemoteDescription({ type: one.type, sdp: lines.filter((line) => line !== undefined).join('\r\n') });
     }
   };
+  // On the prototype, because an engine may make the object anew at any time, and
+  // then the page would ask for the real microphone.
+  if (typeof MediaDevices === 'undefined') return;
   if (made) {
-    navigator.mediaDevices.getUserMedia = ({ audio }: MediaStreamConstraints = {}) => {
+    MediaDevices.prototype.getUserMedia = ({ audio }: MediaStreamConstraints = {}) => {
       if (audio) {
         const context = new AudioContext();
         const [note, loud, slow, deep, to] = [context.createOscillator(), context.createGain(), context.createOscillator(), context.createGain(), context.createMediaStreamDestination()];
@@ -181,7 +187,7 @@ function watchful(made: { pitch: number; color: readonly number[] } | undefined)
   }
   const paper = document.createElement('canvas');
   [paper.width, paper.height] = [1280, 800];
-  navigator.mediaDevices.getDisplayMedia = () => {
+  MediaDevices.prototype.getDisplayMedia = () => {
     const pen = paper.getContext('2d');
     let n = 0;
     setInterval(() => {
@@ -211,8 +217,9 @@ async function come(who: Who): Promise<Here> {
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
-  page.on('pageerror', (e) => wrong.push(`${at}, ${who.name}: ${e.message}`));
-  page.on('request', (r) => !r.url().startsWith(origin) && !/^(data|blob):/.test(r.url()) && wrong.push(`${at}, ${who.name}: asked for ${r.url()}`));
+  // The last one is how the engine of Safari says that something was measured again in the next frame.
+  page.on('pageerror', (e) => !e.message.startsWith('ResizeObserver loop') && wrong.push(`${at}, ${who.name}: ${e.message}`));
+  page.on('request', (r) => ![...ours].some((one) => r.url().startsWith(one)) && !/^(data|blob):/.test(r.url()) && wrong.push(`${at}, ${who.name}: asked for ${r.url()}`));
   await page.goto(origin);
   await page.evaluate(async ([user, password]) => {
     const got = await fetch('/auth/password', { method: 'POST', body: JSON.stringify({ user, password }) });
@@ -560,6 +567,7 @@ try {
     const { port } = new URL(origin);
     await serve(`0.0.0.0:${port}`);
     origin = `http://${here.address}:${port}`;
+    ours.add(origin);
     const page = await (await mika.browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
     page.setDefaultTimeout(60_000);
     await page.goto(origin);
