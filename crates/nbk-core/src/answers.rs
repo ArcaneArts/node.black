@@ -234,6 +234,9 @@ answers! {
         pub rev: Rev,
         /// The most that may be in it, in bytes. Null for no limit of its own.
         pub quota: Option<u64>,
+        /// Servers in private networks that drivers may connect to. Only the top
+        /// of the organization has them, and only its Admins see them.
+        pub servers: Vec<String>,
         /// What its driver uses.
         pub own: Value,
     }

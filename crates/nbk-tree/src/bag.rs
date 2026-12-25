@@ -1,7 +1,7 @@
 //! What the core keeps about a node, inside the settings that storage keeps for
 //! it.
 
-use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Time, UserState};
+use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -13,6 +13,9 @@ pub(crate) struct Bag {
     /// The most bytes that may be in it.
     #[serde(skip_serializing_if = "is_default")]
     pub quota: Option<u64>,
+    /// Servers in private networks that drivers may connect to. Only at the top.
+    #[serde(skip_serializing_if = "is_default")]
+    pub servers: Vec<String>,
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
@@ -74,6 +77,16 @@ pub(crate) struct Conn {
 }
 
 impl Bag {
+    /// What people see of it.
+    pub fn settings(&self, rev: Rev) -> Settings {
+        Settings {
+            rev,
+            quota: self.quota,
+            servers: self.servers.clone(),
+            own: self.own.clone(),
+        }
+    }
+
     pub fn read(value: Value) -> Result<Self> {
         if value.is_null() {
             return Ok(Self::default());
