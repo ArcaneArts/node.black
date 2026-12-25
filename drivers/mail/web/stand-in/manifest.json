@@ -3117,11 +3117,11 @@
         },
         {
           "id": "assigned",
-          "text": "gave {subject} to {who}"
+          "text": "gave {subject} to {assigned}"
         },
         {
           "id": "assigned_many",
-          "text": "gave {count} conversations to {who}"
+          "text": "gave {count} conversations to {assigned}"
         },
         {
           "id": "unassigned",
