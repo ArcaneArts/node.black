@@ -1,0 +1,40 @@
+== -3 09:30 [kell1]
+From: Kell and Daughters <hello@kell.example>
+To: lee@tidewater.example
+Subject: Oarlocks, your order from {{date -16}}
+
+Dear Lee,
+
+the casting is done and looks good. Polishing takes until the end of the week, the foundry had a power cut. We send 6 pairs as soon as they shine.
+
+Marit Kell
+
+== -3 10:12 [kell2] >kell1
+From: Lee <lee@tidewater.example>
+To: Kell and Daughters <hello@kell.example>
+Subject: Re: Oarlocks, your order
+
+which end of which week
+
+Lee
+
+== ~175 [kell3] >kell2 new
+From: Kell and Daughters <hello@kell.example>
+To: lee@tidewater.example
+Subject: Re: Re: Oarlocks, your order
+
+Fair question. {{day 4}}, {{date 4}}. You can hold me to it.
+
+By the way, invoice 131 is still open on our side. Perhaps it was paid to the old account?
+
+Marit Kell
+
+== -1 07:58 [spruce] star
+From: Birger <orders@aldersund.example>
+To: lee@tidewater.example
+Cc: ines@tidewater.example
+Subject: Spruce
+
+Truck comes {{day 2}} before noon. 60 lengths, I looked at every one of them myself.
+
+Birger

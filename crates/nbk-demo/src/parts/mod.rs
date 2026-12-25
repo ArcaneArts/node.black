@@ -4,10 +4,12 @@
 //! below with the kind of node it needs. While no driver brings that kind, the
 //! part is left out, and nothing else notices.
 
+mod calendar;
 mod chat;
 mod files;
 pub mod people;
 mod places;
+mod repository;
 mod texts;
 mod traces;
 
@@ -26,9 +28,11 @@ pub fn write(script: &mut Script) {
     people::write(script);
     places::write(script);
     texts::write(script);
-    let parts: [(&str, fn(&mut Script)); 3] = [
+    let parts: [(&str, fn(&mut Script)); 5] = [
         ("file", files::write),
         ("channel", chat::write),
+        ("calendar", calendar::write),
+        ("repository", repository::write),
         // Last, because it is about what the others made.
         ("file", traces::write),
     ];

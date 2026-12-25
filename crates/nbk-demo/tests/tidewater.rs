@@ -3,35 +3,22 @@
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op};
 use nbk_demo::{Clock, Demo, PEOPLE, Size, fill};
-use nbk_driver::{CONTRACT, Driver, Kind, Manifest, Value, json};
+use nbk_driver::{Value, json};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
-/// Folders, people and files.
-struct Basics;
-
-impl Driver for Basics {
-    fn manifest(&self) -> Manifest {
-        let folder = |id: &str| Kind {
-            holds_nodes: true,
-            ..Kind::file(id, id)
-        };
-        Manifest {
-            id: "basics".into(),
-            version: "0".into(),
-            contract: CONTRACT,
-            kinds: vec![folder("folder"), folder("user"), Kind::file("file", "File")],
-        }
-    }
-}
-
 fn open(folder: &Path, clock: &Clock) -> Tree {
     let tree = Tree::open(Setup {
         storage: Arc::new(Store::open(folder).unwrap()),
-        drivers: vec![Arc::new(Basics), Arc::new(nbk_chat::Chat)],
+        drivers: vec![
+            Arc::new(nbk_files::Files),
+            Arc::new(nbk_users::Users),
+            Arc::new(nbk_chat::Chat),
+            Arc::new(nbk_calendar::Calendars::default()),
+        ],
         kinds: Kinds {
             top: "folder".into(),
             users: "folder".into(),
@@ -179,7 +166,15 @@ async fn a_tiny_one_has_the_people_and_their_access() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_normal_one_is_believable() {
+    // Filled once for everything that follows, because it is the slow part.
     let stage = Stage::new(Size::Normal).await;
+    it_happened_over_months(&stage).await;
+    every_calendar_has_something_soon(&stage).await;
+    somebody_from_outside_sees_one_folder(&stage).await;
+    what_claude_did_today_can_be_taken_back(&stage).await;
+}
+
+async fn it_happened_over_months(stage: &Stage) {
     let dana = stage.enter("dana").await;
     let now = stage.clock.now();
     let real = std::time::SystemTime::now()
@@ -236,9 +231,27 @@ async fn a_normal_one_is_believable() {
     assert!(by("Claude") >= 3 && by("Dana") >= 4, "{history:?}");
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn somebody_from_outside_sees_one_folder_and_undo_works() {
-    let stage = Stage::new(Size::Normal).await;
+async fn every_calendar_has_something_soon(stage: &Stage) {
+    let dana = stage.enter("dana").await;
+    let found = json!({ "kind": "calendar" });
+    let calendars = stage.all(&dana, "find", found).await;
+    // The four that are shared, and Dana's own. Not Sam's.
+    assert_eq!(calendars.len(), 5);
+    let day = |after: i64| {
+        let at = jiff::Timestamp::from_millisecond(stage.clock.now() + after * 86_400_000);
+        at.unwrap().strftime("%Y-%m-%d").to_string()
+    };
+    for calendar in calendars {
+        // Three weeks reach past the launch from every day of the week.
+        let input = json!({ "from": day(0), "to": day(22) });
+        let look = json!({ "ref": calendar["ref"], "action": "look", "input": input });
+        let seen = stage.ok(&dana, "call", look).await;
+        let events = seen["reply"]["events"].as_array().unwrap();
+        assert!(!events.is_empty(), "{} is empty", calendar["name"]);
+    }
+}
+
+async fn somebody_from_outside_sees_one_folder(stage: &Stage) {
     let noor = stage.enter("noor").await;
     let shared = stage.all(&noor, "shared", json!({})).await;
     let names: Vec<_> = shared.iter().map(|e| e["name"].clone()).collect();
@@ -253,8 +266,10 @@ async fn somebody_from_outside_sees_one_folder_and_undo_works() {
     let trash = stage.all(&noor, "list_trash", json!({})).await;
     let names: Vec<_> = trash.iter().map(|e| e["name"].clone()).collect();
     assert_eq!(names, ["05 too dark.jpg"]);
+}
 
-    // Dana takes back everything Claude did in the launch folder today.
+/// Dana takes back everything Claude did in the launch folder today.
+async fn what_claude_did_today_can_be_taken_back(stage: &Stage) {
     let dana = stage.enter("dana").await;
     let since =
         json!({ "since": stage.clock.now() - 6 * 3_600_000, "user": "claude", "under": "/launch" });

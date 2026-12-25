@@ -33,6 +33,12 @@ impl When {
         self.start.timestamp().as_millisecond()
     }
 
+    /// The name of the time zone, such as `Europe/Amsterdam`.
+    pub fn zone(&self) -> String {
+        let name = self.start.time_zone().iana_name();
+        name.unwrap_or("UTC").to_owned()
+    }
+
     /// Some minutes before the start.
     pub fn ago(&self, minutes: i64) -> Time {
         self.start() - minutes * 60_000

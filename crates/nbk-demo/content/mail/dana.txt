@@ -1,0 +1,89 @@
+== -9 14:22 [ins1]
+From: Anna Roos <anna@harbor-mutual.example>
+To: dana@tidewater.example
+Cc: ines@tidewater.example
+Subject: Policy 77-20418, test rows
+
+Dear Dana,
+
+thank you for the photographs. To cover the test rows we need two more things:
+
+1. The depth of the water at the jetty at the lowest tide.
+2. How you decide that it is too windy.
+
+I would also like to see the jetty myself. Does {{day 5}}, {{date 5}}, at 11 work for you?
+
+Kind regards,
+Anna Roos
+Harbor Mutual
+
+== -8 11:05 [ins2] >ins1
+From: Dana <dana@tidewater.example>
+To: Anna Roos <anna@harbor-mutual.example>
+Cc: ines@tidewater.example, jo@tidewater.example
+Subject: Re: Policy 77-20418, test rows
+
+Hello Anna,
+
+{{day 5}} is fine, Jo will be on the jetty. Jo also measures the depth this week and sends it.
+
+Wind: a station on the breakwater, and everything above force 5 at seven in the morning closes the day. Nobody decides that by feeling.
+
+Dana
+
+== -3 12:10 [ins3] >ins2
+From: Jo <jo@tidewater.example>
+To: Anna Roos <anna@harbor-mutual.example>
+Cc: dana@tidewater.example
+Subject: Re: Policy 77-20418, test rows
+
+2.10 m at the third post, lowest tide this month, measured twice.
+
+Jo
+
+== ~190 [ins4] >ins3 new
+From: Anna Roos <anna@harbor-mutual.example>
+To: dana@tidewater.example
+Cc: jo@tidewater.example
+Subject: Re: Policy 77-20418, test rows
+
+Dear Dana, dear Jo,
+
+that is enough for two people in a boat. You get it in writing after my visit. Until then please no rows with guests.
+
+Anna Roos
+
+== -5 09:40 [slip1] star
+From: Tomas Reiter <tomas@slipway-letter.example>
+To: dana@tidewater.example
+Subject: A page about the Plover?
+
+Hello Dana,
+
+I write the Slipway Letter, 3,100 readers, most of them with sawdust on their shoes. I would like to do a page about the Plover and row it myself, not only look at it.
+
+Would the week before you open work? I bring my own life jacket.
+
+Tomas
+
+== ~80 [slip2] >slip1 new
+From: Tomas Reiter <tomas@slipway-letter.example>
+To: dana@tidewater.example
+Subject: Re: A page about the Plover?
+
+Hello Dana,
+
+just making sure this did not get lost between two orders of plywood. I have to say yes or no to the printer the day after tomorrow.
+
+Tomas
+
+== -7 10:00 [bank] 
+From: Harbor Bank <business@harbor-bank.example>
+To: dana@tidewater.example
+Subject: Your appointment
+
+Dear Dana,
+
+we confirm your appointment on {{day 2}}, {{date 2}}, at 14:00. Please bring the budget for the first five months of {{year 14}}.
+
+Harbor Bank, business customers
