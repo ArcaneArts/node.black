@@ -2,7 +2,6 @@ packages:
   - packages/*
   - apps/*
   - drivers/*/web
-  - drafts
 
 # One version of these everywhere. Use "catalog:" in a package.
 catalog:
