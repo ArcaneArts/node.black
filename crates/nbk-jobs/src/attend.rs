@@ -31,6 +31,9 @@ use tokio::time::{sleep, timeout};
 
 /// How long a computer may take to say whether it wants a job.
 const PATIENCE: Duration = Duration::from_secs(30);
+/// How long a computer may take to let go of a job that is over. Until then the job
+/// still counts as running, so this is short.
+const GOODBYE: Duration = Duration::from_secs(5);
 /// How long past its limit a job may still be there. The computer ends it, and this
 /// is for one that does not.
 const LATE: Time = 10 * 60 * 1000;
@@ -295,7 +298,7 @@ impl Inner {
                 // Only now, because the computer forgets it then.
                 let kept = stream.out.note(&Put::Kept).await;
                 if kept.is_ok() {
-                    let _ = timeout(PATIENCE, stream.into.next()).await;
+                    let _ = timeout(GOODBYE, stream.into.next()).await;
                 }
                 Heard::Over(ended)
             }

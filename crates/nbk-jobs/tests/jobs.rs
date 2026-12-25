@@ -286,6 +286,7 @@ async fn one_that_comes_back_in_time_goes_on_where_it_was() {
     assert_eq!(so_far, 7);
     stream.out.send(b"after").await.unwrap();
     end(&mut stream, 0).await;
+    drop(stream);
     let job = stage.soon(&id, |job| job["state"] == "done").await;
     assert_eq!(turns(&job), [(1, false, false)]);
     assert_eq!(stage.printed(&stage.dana, &id).await, "before after");
@@ -354,6 +355,7 @@ async fn a_restart_of_the_server_does_not_run_it_twice() {
     let (_, mut stream) = computer.go_on().await;
     stream.out.send(b"two").await.unwrap();
     end(&mut stream, 0).await;
+    drop(stream);
     let job = stage.soon(&id, |job| job["state"] == "done").await;
     assert_eq!(turns(&job).len(), 1);
     assert_eq!(stage.printed(&stage.dana, &id).await, "one two");
