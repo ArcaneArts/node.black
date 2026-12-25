@@ -271,7 +271,9 @@ function At({ target, on }: { target: string; on: Part }) {
   const shows = holder && web(holder.kind)?.screen ? holder : undefined;
   const node = asking ? undefined : (shows ?? entry);
   const at: Part = inHome !== null ? { kind: 'path', path: inHome } : shows ? into : on;
-  home.current = node && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
+  // Real children of a folder (including a user account) have their own
+  // screens. Only paths provided by a driver belong to its current screen.
+  home.current = node && !node.holds_nodes && web(node.kind)?.screen ? { ref: node.ref, path: pathOf(node) } : null;
   const rest = new URLSearchParams(route.query);
   rest.delete('on');
   const to = node && address(node, { at, query: rest.toString().replace(/=(?=&|$)/g, '') });
