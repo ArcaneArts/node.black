@@ -187,6 +187,17 @@ impl State {
         }
     }
 
+    /// The way to a node, from the highest folder that somebody can open.
+    fn above(&self, caller: &Caller, at: &NodeId) -> Vec<Crumb> {
+        let way = self.way(at).into_iter().filter(|one| one != at);
+        let way = way.skip_while(|one| self.level(caller, one).is_none());
+        let crumb = |one: NodeId| Crumb {
+            name: self.nodes[&one].name.clone(),
+            r#ref: one.into(),
+        };
+        way.map(crumb).collect()
+    }
+
     fn entry(&self, caller: &Caller, at: &NodeId) -> Entry {
         let node = &self.nodes[at];
         let level = self.level(caller, at);
@@ -197,7 +208,7 @@ impl State {
             kind: if node.folder { "folder" } else { "file" }.into(),
             holds_nodes: node.folder,
             level,
-            above: Vec::new(),
+            above: self.above(caller, at),
             rev: level.map(|_| node.rev),
             inside: None,
             bytes: bytes.filter(|_| level.is_some()),

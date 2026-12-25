@@ -2151,8 +2151,24 @@
           "text": "invited {who} to {title}"
         },
         {
+          "id": "invited_user",
+          "text": "invited {user} to {title}"
+        },
+        {
+          "id": "invited_many",
+          "text": "invited {count} people to {title}"
+        },
+        {
           "id": "uninvited",
           "text": "took {who} off the list for {title}"
+        },
+        {
+          "id": "uninvited_user",
+          "text": "took {user} off the list for {title}"
+        },
+        {
+          "id": "uninvited_many",
+          "text": "took {count} people off the list for {title}"
         },
         {
           "id": "answered",
@@ -2161,6 +2177,10 @@
         {
           "id": "their_answer",
           "text": "{who} said {answer} to {title}"
+        },
+        {
+          "id": "user_answer",
+          "text": "{user} said {answer} to {title}"
         },
         {
           "id": "took_back",
