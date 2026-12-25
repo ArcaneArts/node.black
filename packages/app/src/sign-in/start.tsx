@@ -47,7 +47,7 @@ export function Start({ auth, theme = 'system', ...props }: Omit<AppProps, 'me' 
   if (here.is === 'in' && !code) return <App key={here.me} {...props} theme={theme} me={here.me} auth={auth} onSignedOut={onOut} />;
   return (
     <Ui host={FRONT} theme={theme}>
-      {code ? <Accept auth={auth} code={code} onIn={onIn} /> : here.is === 'out' ? <SignIn auth={auth} onIn={onIn} why={here.why} /> : <Loading />}
+      {code ? <Accept auth={auth} code={code} onIn={onIn} /> : here.is === 'out' ? <SignIn auth={auth} onIn={onIn} why={here.why ?? (route.is === 'page' && route.page === 'connect' ? 'A program wants to use your account. Sign in to see which one, and to decide.' : undefined)} /> : <Loading />}
     </Ui>
   );
 }

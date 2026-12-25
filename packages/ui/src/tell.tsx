@@ -155,10 +155,11 @@ export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | '
   );
 }
 
-/** A page before the app: signing in, or an invitation. Nothing else is on it. */
-export function Front({ title, note, children }: { title: string; note?: ReactNode; children?: ReactNode }) {
+/** A page with nothing around it: signing in, an invitation, or something to
+ * decide. `wide` if there is more on it than a few fields. */
+export function Front({ title, note, wide = false, children }: { title: string; note?: ReactNode; wide?: boolean; children?: ReactNode }) {
   return (
-    <main className="nb-front" data-scroll>
+    <main className="nb-front" data-wide={wide || undefined} data-scroll>
       <div>
         <h1>{title}</h1>
         {note && <p>{note}</p>}

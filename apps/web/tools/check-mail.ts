@@ -163,6 +163,38 @@ export const MAIL: Check[] = [
     },
   },
   {
+    name: 'mail: an inbox is connected, and says what is wrong until it is', at: '/apps/mail/settings', on: phone,
+    async run(page) {
+      const inboxes = async () => ((await run(page, 'find', { kind: 'inbox' })) as { items: { name: string }[] }).items.map((one) => one.name);
+      const before = await inboxes();
+      const ask = page.getByRole('dialog', { name: 'Connect an inbox' });
+      const field = (name: string) => ask.getByLabel(name, { exact: true });
+      const connect = () => ask.getByRole('button', { name: 'Connect', exact: true }).click();
+      const begin = async () => {
+        await page.getByRole('button', { name: 'Connect another inbox' }).click();
+        await field('Address').fill('sam@nowhere.example');
+        await field('Password').fill('wrong');
+        await connect();
+        // The field it is about is not on the screen yet.
+        await ask.getByText('could not be found').waitFor();
+      };
+      await begin();
+      await ask.getByRole('button', { name: 'Cancel' }).click();
+      await until(page, 'an inbox that was never connected stays', async () => (await inboxes()).length === before.length);
+      await begin();
+      await ask.getByText('Type in the servers').click();
+      await field('Incoming server').fill('mail.nowhere.example');
+      await field('Outgoing server').fill('mail.nowhere.example');
+      await connect();
+      await ask.getByText('The password was not accepted.').waitFor();
+      await field('Password').fill('right');
+      await connect();
+      await ask.waitFor({ state: 'detached' });
+      same((await inboxes()).filter((one) => !before.includes(one)), ['sam@nowhere.example'], 'the new inbox, once');
+      await page.getByRole('heading', { name: 'sam@nowhere.example' }).waitFor();
+    },
+  },
+  {
     name: 'mail: without a connection it can still be sorted, and that arrives later', at: '/apps/mail', on: desktop,
     async run(page) {
       await row(page, 'Crane on Friday').waitFor();

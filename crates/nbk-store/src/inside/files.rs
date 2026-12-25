@@ -3,7 +3,7 @@
 
 use super::NodeFile;
 use crate::db::IfMissing;
-use crate::disk::flush_folder;
+use crate::disk::Flush;
 use crate::{Error, Result, hold};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 pub(crate) struct Files {
     folder: PathBuf,
     max: usize,
+    flush: Flush,
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -50,10 +51,11 @@ pub(crate) struct Alone<'a> {
 }
 
 impl Files {
-    pub fn new(folder: PathBuf, max: usize) -> Self {
+    pub fn new(folder: PathBuf, max: usize, flush: Flush) -> Self {
         Self {
             folder,
             max: max.max(1),
+            flush,
             state: Mutex::default(),
             changed: Condvar::new(),
         }
@@ -222,7 +224,7 @@ impl Files {
                 _ => {}
             }
         }
-        flush_folder(&self.folder)
+        self.flush.folder(&self.folder)
     }
 }
 
@@ -262,7 +264,12 @@ impl Alone<'_> {
     fn open_if(&mut self, missing: IfMissing) -> Result<&NodeFile> {
         let file = match self.file.take() {
             Some(file) => file,
-            None => NodeFile::open(&self.files.path(&self.node), &self.node, missing)?,
+            None => NodeFile::open(
+                &self.files.path(&self.node),
+                &self.node,
+                missing,
+                self.files.flush,
+            )?,
         };
         Ok(self.file.insert(file))
     }
