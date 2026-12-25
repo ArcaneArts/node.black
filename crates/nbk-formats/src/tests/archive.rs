@@ -193,3 +193,18 @@ fn damaged_and_locked_files_say_so() {
     assert_eq!(found.entries.len(), 2);
     assert!(list(Cursor::new(b"nothing of the kind")).is_err());
 }
+
+/// A size that has no next full block.
+#[test]
+fn a_tar_with_the_largest_number_there_is() {
+    for kind in *b"0xLgK" {
+        let mut file = tar_entry("a", kind, b"b");
+        file[124..136].copy_from_slice(b"\x80\0\0\0\xff\xff\xff\xff\xff\xff\xff\xff");
+        file[148..156].fill(b' ');
+        let sum: u32 = file[..512].iter().map(|b| u32::from(*b)).sum();
+        file[148..155].copy_from_slice(format!("{sum:06o}\0").as_bytes());
+        // Whatever it says, as long as it says something.
+        let _ = list(Cursor::new(&file));
+        assert!(one(Cursor::new(&file), 0, 1000).is_err());
+    }
+}

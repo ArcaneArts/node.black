@@ -356,16 +356,33 @@ All of these are SQLite except the blobs.
 
 **Why not only one.** SQLite allows [one writer at a time](https://www.sqlite.org/whentouse.html). A large import into the central file would hold everybody up.
 
-| Measured on an M4 Max, 2 million nodes | |
-| --- | --- |
-| Size of the central file | 161 MB |
-| List a folder | 0.02 ms |
-| Check access by walking up the tree | 0.05 ms |
-| Someone else's small change during a 200,000 message import, inbox in its own file | 0.02 ms typical, 0.1 ms for the slowest 1% |
-| The same, with the messages in the central file | 1.4 to 3.7 ms typical, 23 to 41 ms for the slowest 1% |
-| Open a node file and read a week of events | 0.2 ms |
+| Measured with the real store, 2 million nodes | Typical | Slowest 1% |
+| --- | --- | --- |
+| One flush of a file, without the store | 5 to 38 ms | 27 to 95 ms |
+| List a folder of 100 files | 0.7 to 1.0 ms | 78 to 214 ms |
+| Find a file by its path, three names deep | 0.02 ms | 0.1 to 2 ms |
+| The total of everything, for a quota | under 0.01 ms | 0.01 ms |
+| Open a calendar and read a week | 1.2 to 1.9 ms | 93 to 145 ms |
+| The same when it is open already | 0.03 ms | 7 to 9 ms |
+| Rename a folder | 5 to 12 ms | 41 to 107 ms |
+| The same while 200,000 messages are imported | 7 to 13 ms | 58 to 65 ms |
+| Move an event | 11 to 26 ms | 61 to 161 ms |
+| The same during that import | 16 to 30 ms | 95 to 123 ms |
 
-These come from a throwaway test on a fast laptop, so they compare the two designs and do not promise a speed.
+| How much gets done | |
+| --- | --- |
+| Import 200,000 messages, 500 in a save | 54 to 77 seconds |
+| Save events in one calendar, one person | 44 to 59 a second |
+| The same, 64 people at once | 1,400 to 1,580 a second |
+| Change the settings of 64 folders, 64 people at once | 1,870 to 2,520 a second |
+| Make files with IDs that sort by time, many at once | 3,990 to 4,730 a second |
+| The same with random IDs | 950 to 1,530 a second |
+
+These are three rounds on an M4 Max on 24 December 2026, with a load between 160 and 270 from other work. The laptop never got quiet, so read them as what a very busy computer does, and compare them only with each other. At a quieter moment one flush took about 4 ms. To measure again: `cargo run --release -p nbk-store --example measure -- <folder>`.
+
+- **An import holds nobody up.** That was the reason for node files, and it holds: a small change takes little longer than without one. In an earlier throwaway test it went from 0.02 ms to between 1.4 and 3.7 ms when the messages were in the central file.
+- **Nearly all of a save is waiting for the disk.** That test did not wait, so its numbers were far lower. A change in the tree waits for one flush, and one inside a node for two.
+- **The central file is bigger than that test said:** 956 MB and not 161 MB, about 480 bytes for each node. A quarter of that is the nodes themselves. The rest is the list of changes, the versions of contents, what each node uses, and the indexes to find things by.
 
 **Keeping them in step.** SQLite [cannot save to two files in one step](https://www.sqlite.org/lang_attach.html) and survive a crash in the mode we use. So a change inside a node is saved to its file together with a note saying "tell the central database". The note is delivered straight after, and again at the next start if the program died in between. Notes are numbered, so delivering one twice does nothing. The central database has its own notes, for lines on their way to the logs.
 
@@ -406,7 +423,7 @@ The access log is not that safe. Who opened what is kept in memory and written d
 
 **Caching.** Access answers are kept in memory per folder and dropped when access changes above it. That matters: finding every calendar one person can see among 2,000 took 120 ms with no cache. Node files stay open while they are in use and close when idle. Every device has its own small database of what it holds.
 
-**Saving safely.** Forcing each change to disk by itself allowed about 230 changes a second, against about 26,000 without. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
+**Saving safely.** Forcing each change to disk by itself would allow about 230 changes a second at best on that laptop. So changes that arrive together share one trip to the disk, and none is confirmed before that trip is done.
 
 Whoever wants to save joins a queue for that file. If nobody is saving, they take the whole queue, save it as one group and tell the others. While they wait for the disk, the next group forms. The busier it gets, the more changes share a flush. Each change in a group can still be refused by itself. What SQLite needs for that is kept in memory and not in a file, which made creating many nodes at once 5 to 7 times faster.
 
@@ -525,6 +542,42 @@ With Read, changes only flow to you. If you edit your copy anyway, yours is kept
 A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
 
 Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
+
+### What a device holds
+
+A device has a small database of its own and a folder with contents, in [`crates/nbk-sync`](../crates/nbk-sync/src/lib.rs). An app talks to it in the same language as to the server, so it does not have to know which of the two answers. What is here is answered at once. What can be changed here is changed at once, and waits in a queue on disk until the server has confirmed it.
+
+| Rule | Why |
+| --- | --- |
+| The list of changes says what to look at, and every answer says what a node is now | Hearing something twice, late or in another order changes nothing |
+| If access may be different, everything is looked at again | Nobody tells you what you lost |
+| Each change goes out with the same ID until it is confirmed | It is done once, whatever happens to the answer |
+| A version says what it was made from | Nobody writes over what they have not seen |
+| News comes first, then what waits here | So little as possible is sent on top of something old |
+| Order is kept for one node, for one name in a folder, and around everything that moves or removes more than itself | Everything else goes side by side |
+| A change the server refuses holds up what depends on it and nothing else | One stuck file does not stop the others |
+| No decision depends on the time of day | People set clocks |
+
+**When two sides did something different:**
+
+| Here | Elsewhere | Then |
+| --- | --- | --- |
+| Changed a file | Changed it too | Both stay. Ours is called `plan (from Sam's MacBook).md`. |
+| Made `plan.md` | Made `plan.md` | One file if they are the same, otherwise as above. Two folders become one. |
+| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name |
+| Threw away a folder | Changed something in it, or put something in | That stays, with the folders on the way to it. The rest goes. |
+| Moved something | Moved it too | The later one stays |
+| Moved A into B | Moved B into A | The first one stays, and the other goes back |
+| Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
+| Changed something | Took our access away | The device lets go of everything, and keeps what we had not sent in a list |
+
+Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
+
+People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
+
+**What is proven.** A test plays two people with three devices and a server: edits on every side, moves, removing, lost connections before and after the server did something, half a download, devices killed at any step, clocks that jump, access that changes. At the end everything has to be the same everywhere, and every version anybody saved has to be somewhere a person would find it. The same test is run on copies of the engine with one flaw each, such as sending without saying what a version was made from, and has to notice every one.
+
+A program that is killed is not a computer that loses power. What somebody wrote here is flushed before the app hears that it was saved. That SQLite and the disk keep what they are told to flush is trusted, as [on the server](#what-is-proven-and-what-is-trusted).
 
 ### On your computer
 

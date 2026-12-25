@@ -1,6 +1,7 @@
 //! Everything here runs on real repositories, and is compared with what `git`
 //! itself says about them.
 
+mod bombs;
 mod comparing;
 mod failing;
 mod importing;
