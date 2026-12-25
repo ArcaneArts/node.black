@@ -215,6 +215,10 @@ impl Driver for Repositories {
         look::scrape(cx, item).await
     }
 
+    async fn names(&self, cx: &Cx) -> Result<Vec<String>> {
+        look::names(cx).await
+    }
+
     async fn stats(&self, cx: &Cx) -> Result<Vec<Stat>> {
         let mut stats = Vec::new();
         for (id, name, prefix) in [

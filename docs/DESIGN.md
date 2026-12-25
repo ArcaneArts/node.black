@@ -1028,10 +1028,12 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Words** are found with and without accents, `Müller` also as `mueller`. `HarborMaster_v2.md` is found by `harbor`, `master`, `harbormaster` and `md`. Japanese, Chinese and Thai have no spaces, so they are kept as pairs of characters.
 - **Names while typing**, for links, the path bar and pickers, come from the same index: nodes and people, with what you used lately first. `projects/ap` is what starts with `ap` in a folder called `projects`.
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
+- **A time or a folder alone**, such as `on:today` or `in:legal`, is everything in it. Without a word, what is closest to now comes first.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
 - **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
 - **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those, and `kind:` leaves them out.
+- **Files that are not stored one by one**, such as those of a repository, are found by their names. Their driver names them all when something moved, and only what is new or gone is written.
 - **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.

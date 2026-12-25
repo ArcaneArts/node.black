@@ -202,9 +202,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - SQLite counts its memory under one lock for the whole program. Many searches at the same moment may wait for each other there. The work for each stayed about the same with four at once, and how long people wait was not measured, because this computer was never quiet.
 - If somebody changes what they are called, texts that name them, such as the rows of a table, are found by the old name until they change.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
+- A drawing in SVG is found by all that is in its file, so a result shows its source instead of the words in the drawing.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
-- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree

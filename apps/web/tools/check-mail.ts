@@ -313,6 +313,17 @@ export const MAIL: Check[] = [
       await row(page, 'Two bookings, one boat').waitFor();
       await page.getByRole('button', { name: 'Any is' }).click();
       await row(page, 'Thank you!').waitFor();
+      // The same words and choices as in the search over everything.
+      await find.fill('');
+      await find.pressSequentially('from:mika ');
+      await page.getByRole('button', { name: 'From mika' }).waitFor();
+      same(await find.inputValue(), '', 'field');
+      await row(page, 'Two bookings, one boat').waitFor();
+      await gone(page, FRIDAY);
+      await find.fill('"second booking"');
+      await gone(page, 'Thank you!');
+      await row(page, 'Two bookings, one boat').waitFor();
+      await page.getByRole('button', { name: 'Any from' }).click();
       await find.fill('nothing has this');
       await page.getByText('Nothing found').waitFor();
       await find.fill('');

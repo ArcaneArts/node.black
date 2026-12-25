@@ -49,6 +49,7 @@ Then it answers questions. Only the manifest is required.
 | `run` | A runner's time has come |
 | `export`, `import` | A record becomes a file on disk, or a file on disk was edited |
 | `scrape` | The search index needs the text of one item |
+| `names` | The search index wants to find files the driver lists, such as those of a repository |
 | `stats` | Someone looks at the node's numbers |
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |

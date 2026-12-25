@@ -371,6 +371,16 @@ async fn below(rig: &Rig, me: &str, cx: &Cx, out: &mut Vec<String>) {
             }
         }
     }
+    match driver.names(cx).await {
+        Ok(names) => {
+            for path in names.iter().take(20) {
+                if let Err(e) = driver.read(cx, path).await {
+                    out.push(format!("{me}: named {path:?}, which cannot be read: {e}"));
+                }
+            }
+        }
+        Err(e) => out.push(format!("{me}: could not name what it lists: {e}")),
+    }
     for path in ["..", "../..", "a/../../b", "/etc/passwd", "no such thing"] {
         if driver.read(cx, path).await.is_ok() {
             out.push(format!("{me}: read something at {path:?}"));

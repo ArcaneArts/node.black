@@ -371,3 +371,58 @@ async fn a_result_says_who_and_whether_there_may_be_more() {
     let none = stage.ok(&sam, "search", json!({ "text": "crane" })).await;
     assert_eq!(none, json!({ "items": [], "next": null, "reading": false }));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_that_a_driver_lists_are_found_by_name() {
+    let (stage, _folder) = stage().await;
+    let sam = stage.person("Sam").await;
+    let at = "/Projects/Things to do";
+    let add = json!({ "ref": at, "action": "add", "input": { "title": "file: jetty plan.txt" } });
+    let added = stage.ok(&stage.dana, "call", add).await;
+    settle(&stage).await;
+    let files = async |who: &Caller| {
+        let page = stage
+            .ok(who, "search", json!({ "text": "jetty plan" }))
+            .await;
+        let refs = titles(&page["items"], "ref").into_iter();
+        // With nothing else left, it guesses and finds the other plan.
+        let listed = refs.filter(|at| at.contains("/old/"));
+        listed.collect::<Vec<_>>()
+    };
+    let found = files(&stage.dana).await;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].ends_with("/old/years/jetty%20plan.txt"),
+        "{found:?}"
+    );
+    assert!(files(&sam).await.is_empty());
+    // What it leads to can be opened.
+    let page = json!({ "text": "years jetty", "under": at });
+    let page = stage.ok(&stage.dana, "search", page).await;
+    let hit = &page["items"][0];
+    assert_eq!(
+        (&hit["title"], &hit["entry"]["name"]),
+        (&json!("jetty plan.txt"), &json!("Things to do")),
+        "{added}"
+    );
+    // It gets another name, and the old one is gone at once and for good.
+    let all = json!({ "ref": at, "query": { "kind": "thing", "limit": 9 } });
+    let all = stage.ok(&stage.dana, "query", all).await["items"].clone();
+    let is = |it: &&Value| it["fields"]["title"] == "file: jetty plan.txt";
+    let id = all.as_array().unwrap().iter().find(is).unwrap()["id"].clone();
+    let fields = json!({ "title": "file: lighthouse.txt" });
+    let patch = json!({ "patch": { "kind": "thing", "id": id, "fields": fields } });
+    let merge = json!({ "ref": at, "base": 0, "changes": [patch] });
+    stage.ok(&stage.dana, "merge", merge).await;
+    assert!(files(&stage.dana).await.is_empty(), "at once");
+    settle(&stage).await;
+    assert!(files(&stage.dana).await.is_empty(), "and for good");
+    let page = stage
+        .ok(&stage.dana, "search", json!({ "text": "lighthouse" }))
+        .await;
+    let refs = titles(&page["items"], "ref");
+    assert!(
+        refs.iter().any(|at| at.ends_with("/lighthouse.txt")),
+        "{refs:?}"
+    );
+}

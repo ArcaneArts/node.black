@@ -353,6 +353,29 @@ fn answer(repo: &Repo, action: &str, input: &Input) -> git::Result<Value> {
     }
 }
 
+/// The most files that are found by their names.
+const NAMES: usize = 100_000;
+
+/// Every file on the main branch.
+pub async fn names(cx: &Cx) -> Result<Vec<String>> {
+    // These say what there is. So this is asked again when one of them moves.
+    let known = cx.find(kind::ABOUT, kind::ABOUT).await?;
+    let main = known.map(|known| known.text("main").to_owned());
+    let Some(main) = main.filter(|main| !main.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    cx.count(&Query::of(TIP, 0)).await?;
+    let repo = open(cx).await?;
+    wait(move || {
+        let Some(at) = repo.branch(&main)? else {
+            return Ok(Vec::new());
+        };
+        let files = repo.files(at, "", NAMES)?.into_iter();
+        Ok(files.map(|path| format!("{main}/{path}")).collect())
+    })
+    .await
+}
+
 /// A branch or tag is found by its name and by what its newest commit says.
 pub async fn scrape(cx: &Cx, item: &Item) -> Result<Vec<Piece>> {
     let Item::Record(tip) = item else {
