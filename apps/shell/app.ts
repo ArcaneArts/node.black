@@ -186,7 +186,7 @@ function ground(res: string) {
 function addsFor(res: string): string {
   if (adds.length === 0) return '';
   const words = adds.map(({ name: title }, i) => `<string name="nbk_add_${i}">${title}</string>`);
-  const all = adds.map(({ link }, i) => `<shortcut android:shortcutId="add${i}" android:icon="@drawable/${link.includes('search') ? 'nbk_search' : 'nbk_add'}" android:shortcutShortLabel="@string/nbk_add_${i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="${config.identifier}" android:targetClass="${config.identifier}.MainActivity" android:data="nbk-${name}:${link}" /></shortcut>`);
+  const all = adds.map(({ link }, i) => `<shortcut android:shortcutId="add${i}" android:icon="@drawable/${link.includes('search') ? 'nbk_search' : 'nbk_add'}" android:shortcutShortLabel="@string/nbk_add_${i}"><intent android:action="android.intent.action.VIEW" android:targetPackage="${config.identifier}" android:targetClass="black.node.phone.Add" android:data="nbk-${name}:${link}" /></shortcut>`);
   for (const folder of ['values', 'xml']) mkdirSync(join(res, folder), { recursive: true });
   writeFileSync(join(res, 'values', 'nbk_adds.xml'), `<resources>${words.join('')}</resources>\n`);
   writeFileSync(join(res, 'xml', 'nbk_adds.xml'), `<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">${all.join('')}</shortcuts>\n`);

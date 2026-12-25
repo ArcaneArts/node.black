@@ -13,6 +13,8 @@
     <package android:name="black.node.tables" />
   </queries>
     <application>
+        <!-- What touching and holding the icon offers opens this first. `Add.kt` says why. -->
+        <activity android:name=".Add" android:exported="false" android:taskAffinity="" android:excludeFromRecents="true" android:noHistory="true" android:theme="@android:style/Theme.NoDisplay" />
         <!-- Reminders are planned again when Android has forgotten them or the clock was changed. -->
         <receiver android:name=".Due" android:exported="false">
             <intent-filter>
