@@ -40,7 +40,7 @@ export const kitForServer = async (): Promise<string> => (await pack(at('../src/
  * same policy: it may not load, turn text into code, or reach anybody. */
 const policy = (script: string): string => {
   const hash = createHash('sha256').update(script).digest('base64');
-  return `default-src 'none'; script-src 'sha256-${hash}'; worker-src blob:; style-src 'unsafe-inline'; webrtc 'block'`;
+  return `default-src 'none'; script-src 'sha256-${hash}'; worker-src blob:; style-src 'unsafe-inline'`;
 };
 
 /** `kit` is another one in place of ours, for a test that plays a worker which

@@ -91,11 +91,11 @@ const one = async (label: string, run: (page: Page) => Promise<void>): Promise<v
 
 // First that it works at all. Otherwise nothing below would mean anything.
 await one('an app that does nothing wrong', async (page) => {
-  const { code } = readApp("export default () => { const [n, set] = useState(1); return <><Text>Count {n}</Text><Act label='More' does={() => set(n + 1)} /></>; }");
+  const { code } = readApp("export default () => { const [n, set] = useState(1); return <><Section title='One in another'><Text>Count <Strong>{n}</Strong></Text></Section><Act label='More' does={() => set(n + 1)} /></>; }");
   const shown = await open(page, { code });
   if (!shown.includes('Count 1')) throw new Error(`shows ${shown}`);
   await page.frameLocator('iframe').getByRole('button', { name: 'More' }).click();
-  await page.frameLocator('iframe').getByText('Count 2').waitFor({ timeout: 4000 });
+  await page.frameLocator('iframe').locator('.app-page', { hasText: 'Count 2' }).waitFor({ timeout: 4000 });
   const inside = page.frames()[1]!;
   const origin = await inside.evaluate(() => ({ origin: self.origin, cookie: (() => { try { return document.cookie; } catch { return 'refused'; } })() }));
   if (origin.origin !== 'null' || !['', 'refused'].includes(origin.cookie)) throw new Error(`has the origin ${origin.origin} and the cookie ${origin.cookie}`);

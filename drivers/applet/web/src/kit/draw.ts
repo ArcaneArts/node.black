@@ -123,7 +123,9 @@ export function draw(App: ComponentType, shows: (tree: Drawn[]) => void, broke: 
           if (one.hidden) return [];
           if ((count += 1) > MOST) throw new Error(`An app can show ${MOST.toLocaleString('en')} things at most.`);
           if ('text' in one) return [one.text];
-          return [{ id: one.id, part: one.part, props: plain(one.props, String(one.id)) as Record<string, unknown>, inside: one.inside.flatMap(out) }];
+          // What is between its tags is in `inside`, already drawn.
+          const { children: _, ...props } = one.props;
+          return [{ id: one.id, part: one.part, props: plain(props, String(one.id)) as Record<string, unknown>, inside: one.inside.flatMap(out) }];
         };
         try {
           const tree = root.inside.flatMap(out);

@@ -12,7 +12,8 @@
     "types": "tsc --noEmit",
     "kit": "node tools/kit.ts",
     "test": "node tools/kit.ts --check && node --test --test-timeout=60000 test/*.test.ts",
-    "check": "node tools/check.ts"
+    "check": "node tools/check.ts && node tools/check.ts webkit",
+    "pictures": "node tools/pictures.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",
