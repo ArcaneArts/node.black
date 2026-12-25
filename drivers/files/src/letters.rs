@@ -101,11 +101,8 @@ pub(crate) fn letter(mail: &Mail, page: Option<&Clean>) -> Value {
             .collect()
     };
     let shown = |id: &str| page.is_some_and(|page| page.html.contains(&cid(id)));
-    // What the page shows is not a file as well.
-    let files = enclosed(mail).filter(|part| match part.role {
-        Role::Inline => !part.content_id.as_deref().is_some_and(shown),
-        _ => true,
-    });
+    // What the page shows is not a file as well, whatever the letter calls it.
+    let files = enclosed(mail).filter(|part| !part.content_id.as_deref().is_some_and(shown));
     let files = files.map(|part| {
         let name = file_name(part);
         let plain = name.split_once('-').map_or(&*name, |(_, name)| name);
