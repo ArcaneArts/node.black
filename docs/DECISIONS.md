@@ -308,6 +308,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A163 | While somebody acts as someone else, they cannot open what asks for proof, such as a vault. Only the person can show that they are the person. |
 | A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
 | A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
+| A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
+| A172 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
+| A173 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
 
 ## Open questions
 

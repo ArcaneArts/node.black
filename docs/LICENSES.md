@@ -32,6 +32,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | BSD-2-Clause | When, where and with what a photo was taken |
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
+| [heic](https://github.com/imazen/heic), with `heic-core` and the small libraries of its makers for vector instructions | AGPL-3.0, those MIT or Apache-2.0 | Unpacking photos of iPhones. We take it under the AGPL. A commercial license exists as well. |
 | [memchr](https://github.com/BurntSushi/memchr), [regex](https://github.com/rust-lang/regex) | MIT or Unlicense, MIT or Apache-2.0 | Finding words in logs |
 | [miniz_oxide](https://github.com/Frommi/miniz_oxide), [crc32fast](https://github.com/srijs/rust-crc32fast) | MIT, Zlib or Apache-2.0, MIT or Apache-2.0 | Reading a part of what is packed |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
@@ -69,6 +70,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | Program | License | For |
 | --- | --- | --- |
 | [Git](https://git-scm.com) 2.41 or newer | GPL-2.0 | Hosting repositories. We start it and do not contain it. |
+| [FFmpeg](https://ffmpeg.org), if somebody wants it | LGPL-2.1 or GPL-2.0, as it was built | Copies of films that a browser does not play. Everything else works without it. |
 
 ## Web
 

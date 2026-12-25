@@ -8,6 +8,8 @@
 //! | `text.md` | Its text as Markdown, for an AI or for reading along |
 //! | `about.json` | What it is, by its contents, and what a picture or a song says about itself |
 //! | `small.jpg` | A small copy of a picture, the cover of a song, or the picture some documents bring |
+//! | `preview.jpg` | A copy of a picture that every browser can show, as large as it or nearly |
+//! | `plays.mp4`, `plays.m4a` | A copy of a film or a song that every browser plays. `plays.json` has it made, and says how far it is. |
 //! | `inside/…` | The files in an archive |
 //! | `parts/…` | The files that came with a letter |
 //! | `mails/…` | The letters in a mailbox, each like a `.eml` |
@@ -30,6 +32,7 @@ mod spots;
 
 use kept::Kept;
 use nbk_driver::*;
+use nbk_formats::film::Films;
 use nbk_formats::kind::{self, Group};
 use nbk_formats::{Apart, Error as Unread};
 use reader::Reader;
@@ -43,6 +46,7 @@ pub struct Files {
     room: Room,
     kept: Kept,
     spots: Spots,
+    films: Option<Films>,
 }
 
 /// How much of a plain text search gets to see. Nobody looks for a word in the
@@ -56,6 +60,13 @@ impl Files {
     /// right here, which is only for phones and tests.
     pub fn apart(mut self, apart: Apart) -> Self {
         self.reader = Reader::Apart(apart);
+        self
+    }
+
+    /// Makes copies of films that a browser does not play, if a program for that is
+    /// installed. Without this there are none.
+    pub fn films(mut self, films: Films) -> Self {
+        self.films = Some(films);
         self
     }
 }

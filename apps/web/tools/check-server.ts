@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -250,6 +250,28 @@ try {
     // Once.
     await lee.goto(`${origin}/let-in?code=${code}`);
     await lee.getByText('this code was used, or is too old').waitFor();
+  });
+  await step('a photo of an iPhone is shown, though this browser cannot draw it', sam, async () => {
+    const photo = readFileSync(new URL('../../../crates/nbk-formats/tests/two.heic', import.meta.url)).toString('base64');
+    const ref = await sam.evaluate(async (bytes) => {
+      const body = Uint8Array.from(atob(bytes), (letter) => letter.charCodeAt(0));
+      return ((await (await fetch('/v1/create?in=/&name=jetty.heic', { method: 'POST', body })).json()) as { entry: { ref: string } }).entry.ref;
+    }, photo);
+    await sam.goto(`${origin}/at`);
+    // The small one in the list, and then the large one.
+    await sam.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('[role=row] img')].some((one) => one.src.includes('small.jpg') && one.naturalWidth === 192));
+    await sam.locator(row('jetty.heic')).dblclick();
+    await sam.waitForFunction(() => document.querySelector<HTMLImageElement>('.nb-picture-frame img')?.naturalWidth === 192);
+    await sam.getByText('This browser cannot draw it').waitFor();
+    const said = await lee.evaluate(async (of) => {
+      const out: string[] = [];
+      for (const part of ['', '/small.jpg', '/preview.jpg', '/plays.json', '/about.json']) {
+        const got = await fetch(`/v1/read?ref=${encodeURIComponent(`${of}${part}`)}`);
+        out.push(`${got.status} ${await got.text()}`);
+      }
+      return out;
+    }, ref);
+    if (new Set(said).size !== 1 || !said[0]?.startsWith('403')) throw new Error(`Lee hears ${said.join('\n')}`);
   });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);

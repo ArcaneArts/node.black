@@ -239,7 +239,11 @@ async fn a_file_in_an_archive_has_the_same_forms() {
     assert_eq!(rows["rows"], json!([["Sails", "12"], ["Paint", "3"]]));
     assert_eq!(
         names(&rig, "inside/red.png").await.unwrap(),
-        ["inside/red.png/about.json", "inside/red.png/small.jpg"]
+        [
+            "inside/red.png/about.json",
+            "inside/red.png/preview.jpg",
+            "inside/red.png/small.jpg"
+        ]
     );
     let cx = rig.cx("sam", Level::Read);
     let small = Files::default().read(&cx, "inside/red.png/small.jpg").await;
@@ -383,7 +387,8 @@ const RED: &[u8] = include_bytes!("red.png");
 #[tokio::test]
 async fn a_picture_has_a_small_copy_and_says_how_large_it_is() {
     let rig = file(RED).await;
-    assert_eq!(names(&rig, "").await.unwrap(), ["about.json", "small.jpg"]);
+    let all = ["about.json", "preview.jpg", "small.jpg"];
+    assert_eq!(names(&rig, "").await.unwrap(), all);
     let about: Value = serde_json::from_str(&read(&rig, "about.json").await.unwrap()).unwrap();
     assert_eq!(
         (&about["picture"]["width"], &about["picture"]["height"]),
@@ -407,4 +412,39 @@ async fn a_picture_has_a_small_copy_and_says_how_large_it_is() {
     // A text has none.
     let text = file(b"hello").await;
     assert!(read(&text, "small.jpg").await.is_err());
+}
+
+/// A photo as iPhones take them, red and blue, 192 by 64 pixels. Made by us.
+const HEIC: &[u8] = include_bytes!("../../../crates/nbk-formats/tests/two.heic");
+
+#[tokio::test]
+async fn what_a_browser_cannot_show_has_a_copy_and_stays_what_it_is() {
+    let rig = file(HEIC).await;
+    let bytes = async |rig: &Rig, at: &str| -> Result<Vec<u8>> {
+        let cx = rig.cx("sam", Level::Read);
+        let mut body = Files::default().read(&cx, at).await?;
+        let mut out = Vec::new();
+        body.from.read_to_end(&mut out).await.unwrap();
+        Ok(out)
+    };
+    let copy = bytes(&rig, "preview.jpg").await.unwrap();
+    let size = nbk_formats::photo::read(std::io::Cursor::new(&copy)).unwrap();
+    assert_eq!((size.width, size.height), (192, 64));
+    // In an archive as well, and the same.
+    let packed = file(&tar(&[("jetty.heic", HEIC)])).await;
+    let inside = bytes(&packed, "inside/jetty.heic/preview.jpg").await;
+    assert_eq!(inside.unwrap(), copy);
+    let cx = rig.cx("sam", Level::Read);
+    assert_eq!(cx.contents().await.unwrap().unwrap(), HEIC);
+
+    // Without a program for films there are no copies of them, and it says so.
+    let film = file(b"\0\0\0\x18ftypmp42\0\0\0\0mp42isom").await;
+    let said = bytes(&film, "plays.json").await;
+    assert!(matches!(said, Err(Error::Unsupported { .. })), "{said:?}");
+    let about = String::from_utf8(bytes(&film, "about.json").await.unwrap()).unwrap();
+    assert!(!about.contains("copies"), "{about}");
+    for at in ["plays.mp4", "plays.m4a", "preview.jpg"] {
+        let got = bytes(&film, at).await;
+        assert!(matches!(got, Err(Error::NotFound { .. })), "{at}: {got:?}");
+    }
 }

@@ -1,17 +1,22 @@
 //! What stands below a file without being stored.
 
-use crate::{Files, kept, letters, moment, room::Held, spots::Spot};
+use crate::{Files, letters, moment, room::Held, spots::Spot};
 use nbk_driver::*;
 use nbk_formats::archive::{Entry, Listing};
+use nbk_formats::film::State;
 use nbk_formats::kind::{Group, Kind};
 use std::collections::BTreeMap;
+use std::io::SeekFrom;
 use std::sync::Arc;
+use tokio::io::AsyncSeekExt;
 use tokio::sync::OwnedSemaphorePermit;
 
 const TEXT: &str = "text.md";
 const ABOUT: &str = "about.json";
 const INSIDE: &str = "inside";
 const SMALL: &str = "small.jpg";
+const PREVIEW: &str = "preview.jpg";
+const PLAYS: &str = "plays.json";
 const PARTS: &str = "parts";
 const MAILS: &str = "mails";
 const LETTER: &str = "letter.json";
@@ -22,6 +27,9 @@ const WIDTH: u32 = 600;
 const ROWS: usize = 100;
 /// The longest side of a small copy, enough for a large tile on a sharp screen.
 const SIDE: u32 = 640;
+/// The same for one that takes the place of the picture. A large screen has as
+/// many.
+const LARGE: u32 = 3200;
 /// The largest file that is taken apart because somebody looks.
 pub(crate) const LARGEST: u64 = 128 << 20;
 
@@ -117,9 +125,15 @@ impl Files {
         if kind.group == Group::Archive {
             out.push(thing(INSIDE, What::Folder, None));
         }
-        let real = kind.group != Group::Picture || self.reader.photo(start).await.is_ok();
+        // What a camera has to show can come later than this.
+        let enough = kind.media != "image/x-raw";
+        let real =
+            kind.group != Group::Picture || !enough || self.reader.photo(start).await.is_ok();
         if has_small(&kind) && real {
             out.push(thing(SMALL, What::File, None));
+            if kind.group == Group::Picture {
+                out.push(thing(PREVIEW, What::File, None));
+            }
         }
         if kind.group == Group::Mail {
             out.push(thing(PARTS, What::Folder, None));
@@ -146,6 +160,9 @@ impl Files {
                     // A file in an archive, as it is.
                     return self.stream(cx, &way.spot, from).await;
                 }
+                if matches!(way.rest, "plays.mp4" | "plays.m4a") {
+                    return self.played(&way, from).await;
+                }
                 self.made(cx, at, &way).await?
             }
         };
@@ -158,8 +175,22 @@ impl Files {
     async fn made(&self, cx: &Cx, at: &str, way: &Way<'_>) -> Result<Vec<u8>> {
         let missing = || Error::not_found(at);
         let sheet = rows(way.rest);
-        if sheet.is_none() && ![TEXT, ABOUT, LETTER, PEOPLE, SMALL].contains(&way.rest) {
+        let known = [TEXT, ABOUT, LETTER, PEOPLE, SMALL, PREVIEW, PLAYS];
+        if sheet.is_none() && !known.contains(&way.rest) {
             return Err(missing());
+        }
+        // Neither the picture nor what it is has to be read for a copy that is
+        // here already.
+        let side = match way.rest {
+            SMALL => SIDE,
+            PREVIEW => LARGE,
+            _ => 0,
+        };
+        let copy = format!("{} {side}", way.spot.id());
+        if side > 0
+            && let Some(copy) = self.kept.get(&copy)
+        {
+            return Ok(copy);
         }
         let name = &way.name;
         // Looked at before all of it is read, or a film would be.
@@ -168,6 +199,8 @@ impl Files {
             LETTER => kind.group == Group::Mail,
             PEOPLE => kind.group == Group::Contacts,
             TEXT | ABOUT | SMALL => true,
+            PREVIEW => kind.group == Group::Picture,
+            PLAYS => matches!(kind.group, Group::Sound | Group::Video),
             _ => is_table(&kind),
         };
         let long = way.spot.long();
@@ -177,6 +210,9 @@ impl Files {
         if way.rest == ABOUT && !matches!(kind.group, Group::Picture | Group::Sound | Group::Video)
         {
             return self.about(cx, way, &kind).await;
+        }
+        if way.rest == PLAYS {
+            return self.plays(cx, way, kind.group == Group::Sound).await;
         }
         let held = self.held(cx, &way.spot, LARGEST).await?;
         if way.rest != ABOUT {
@@ -200,6 +236,11 @@ impl Files {
                 if let Ok((name, more)) = more {
                     about[name] = more;
                 }
+                if kind.group != Group::Picture
+                    && let Some(films) = &self.films
+                {
+                    about["copies"] = films.work().await.into();
+                }
                 Ok(about.to_string().into_bytes())
             }
             LETTER => {
@@ -212,15 +253,64 @@ impl Files {
                 .to_string()
                 .into_bytes()),
             _ => {
-                let of = kept::of(&file);
-                if let Some(small) = self.kept.get(&of) {
-                    return Ok(small);
-                }
-                let small = self.reader.small(file, SIDE).await?.bytes;
-                self.kept.put(of, &small);
-                Ok(small)
+                let made = match way.rest {
+                    PREVIEW => self.reader.preview(file, side).await?,
+                    _ => self.reader.small(file, side).await?,
+                };
+                self.kept.put(copy, &made.bytes);
+                Ok(made.bytes)
             }
         }
+    }
+
+    /// Has a copy made that plays everywhere, if nobody did, and says how far it
+    /// is.
+    async fn plays(&self, cx: &Cx, way: &Way<'_>, sound: bool) -> Result<Vec<u8>> {
+        let films = match &self.films {
+            Some(films) if films.work().await => films,
+            _ => {
+                return Err(Error::unsupported(
+                    "a copy that plays, without ffmpeg on the server",
+                ));
+            }
+        };
+        let id = way.spot.id();
+        if films.state(id).is_none() {
+            // How long it is only says how much is done.
+            let start = self.held(cx, &way.spot, LARGEST).await?;
+            let seconds = match start.all {
+                true => self.reader.media(start.bytes.clone()).await.ok(),
+                false => None,
+            };
+            drop(start);
+            let film = self.stream(cx, &way.spot, 0).await?;
+            let seconds = seconds.and_then(|media| media.seconds);
+            films.make(id, film.from, seconds, sound).await?;
+        }
+        let said = match films.state(id) {
+            Some(State::Ready) => json!({ "state": "ready" }),
+            Some(State::Failed(why)) => json!({ "state": "failed", "why": why }),
+            Some(State::Making(done)) => json!({ "state": "making", "done": done }),
+            None => json!({ "state": "making", "done": null }),
+        };
+        Ok(said.to_string().into_bytes())
+    }
+
+    /// A copy that was made, from a byte on.
+    async fn played(&self, way: &Way<'_>, from: u64) -> Result<Body> {
+        let missing = || Error::not_found("a copy that plays");
+        let films = self.films.as_ref().ok_or_else(missing)?;
+        let file = films.file(way.spot.id()).ok_or_else(missing)?;
+        let wrong = |e: std::io::Error| Error::broken(format!("reading a copy: {e}"));
+        let mut file = tokio::fs::File::open(file).await.map_err(wrong)?;
+        let long = file.metadata().await.map_err(wrong)?.len();
+        file.seek(SeekFrom::Start(from.min(long)))
+            .await
+            .map_err(wrong)?;
+        Ok(Body {
+            bytes: Some(long),
+            from: Box::new(file),
+        })
     }
 
     /// `about.json` of something that does not say anything about itself. An
@@ -347,7 +437,22 @@ pub(crate) fn whole(all: bool) -> Result<()> {
 /// Whether it is a picture that we can make smaller. A song with a cover and
 /// some documents have one as well, and only a try shows that.
 fn has_small(kind: &Kind) -> bool {
-    let known = ["bmp", "gif", "jpeg", "png", "tiff", "webp", "x-icon"];
+    let known = [
+        "bmp",
+        "gif",
+        "heic",
+        "jpeg",
+        "png",
+        "qoi",
+        "tiff",
+        "vnd.adobe.photoshop",
+        "vnd.ms-dds",
+        "webp",
+        "x-icon",
+        "x-portable-anymap",
+        "x-raw",
+        "x-tga",
+    ];
     let picture = kind.media.strip_prefix("image/");
     picture.is_some_and(|p| known.contains(&p)) || kind.media.starts_with("application/vnd.apple.")
 }
