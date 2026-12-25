@@ -294,9 +294,10 @@ async fn a_key_cannot_change_how_its_owner_signs_in() {
         .stranger()
         .with("authorization", &format!("Bearer {device}"));
     let got = device.post("/auth/set_password", new.clone()).await;
+    let said = got.json();
     assert_eq!(
-        (got.status.as_u16(), &got.json()["prove"]),
-        (403, &json!(true))
+        (got.status.as_u16(), &said["error"], &said["prove"]),
+        (403, &json!("prove"), &json!(true))
     );
     device
         .post("/auth/prove", json!({"password": PASSWORD}))

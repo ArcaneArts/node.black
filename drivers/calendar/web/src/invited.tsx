@@ -7,7 +7,7 @@ import { Act, ActRow, Facts, Loading, Nothing, PickOne, say, Section, Text, useC
 import { CalendarDays, CalendarX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { zoneClock } from './days.ts';
-import type { Reply } from './events.ts';
+import { named, type Reply } from './events.ts';
 import { whenOf } from './event-panel.tsx';
 import { homeOf, postOf, takeIn } from './post.ts';
 import { eventsIn } from './read-file.ts';
@@ -36,7 +36,7 @@ function Invitation({ text, uid, off, onClose }: { text: string; uid: string; of
   const { timeZone, hour12 } = useClock();
   const [one] = useMemo(() => eventsIn(text, zoneClock(timeZone)) ?? [], [text, timeZone]);
   const { items, loading } = useList('find', { kind: 'calendar' });
-  const mine = useMemo(() => items.filter((it) => it.level === 'write' || it.level === 'admin'), [items]);
+  const mine = useMemo(() => named(items, client.me).filter((it) => it.level === 'write' || it.level === 'admin'), [items, client.me]);
   // Where it is already, so a change goes to the same place.
   const there = useAskAll('query', useMemo(() => mine.map((it) => ({ ref: it.ref, query: { kind: 'event', only: [{ field: 'uid', is: 'equal' as const, value: uid }], limit: 1 } })), [mine, uid]));
   const known = mine.find((_, i) => (there[i]?.data?.items.length ?? 0) > 0);
