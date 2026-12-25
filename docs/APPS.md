@@ -176,7 +176,7 @@ Extensions are added in `shell/ios/project.yml`, once for all apps. A share targ
 | No title bar | Works, with the three buttons on the page |
 | Starting without coming to the front | Works, which matters when it starts with the computer |
 
-This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. On Linux the same was done with a small desktop and a panel for tray icons: the icon, its menu, the small window, the first pages in the window of the app, and a notice. A full desktop such as GNOME was not tried. On Windows the app still has the system's title bar.
+This was seen on GitHub's Macs, with a script that pressed everything and took pictures. Choosing a folder in the system's own dialog was not tried. On Linux the same was done with a small desktop and a panel for tray icons: the icon, its menu, the small window, the first pages in the window of the app, and a notice. A full desktop such as GNOME was not tried. On Windows a script pressed the icon among the hidden ones: the small window opens above the taskbar, closes with a click beside it, and the menu and the first pages work. The app still has the system's title bar there.
 
 ### The tray
 
