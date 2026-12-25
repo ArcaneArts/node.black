@@ -18,8 +18,7 @@ fn event(title: &str, start: i64) -> Value {
     json!({ "title": title, "start": start, "end": start + HOUR })
 }
 
-#[tokio::test]
-async fn keeps_the_contract() {
+fn sample() -> Sample {
     let awkward = "Tea; coffee, \\ cake\nand a very long title with ünïcode that has to be folded over more than one line 🎂";
     let steps = vec![
         (
@@ -32,15 +31,23 @@ async fn keeps_the_contract() {
         ("add", event("Standup", NOON)),
         ("remove", Value::Null),
     ];
-    let sample = Sample {
+    Sample {
         kind: "example_calendar",
         create: Value::Null,
         steps,
-    };
-    assert_eq!(
-        problems(Arc::new(Calendars), vec![sample]).await,
-        Vec::<String>::new()
-    );
+    }
+}
+
+#[tokio::test]
+async fn keeps_the_contract() {
+    let found = problems(Arc::new(Calendars), vec![sample()]).await;
+    assert_eq!(found, Vec::<String>::new());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lives_on_the_real_core() {
+    let found = nbk_tree_test::problems(Arc::new(Calendars), vec![sample()]).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test]
