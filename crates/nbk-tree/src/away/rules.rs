@@ -170,7 +170,7 @@ impl Inner {
             .is_some_and(|root| root.in_trash().is_none())
     }
 
-    /// Notes that something is not wanted over there any more, before its node is
+    /// Writes down that something is not wanted over there any more, before its node is
     /// deleted for good. Nothing for a connected folder itself: letting go of that
     /// leaves everything where it is.
     pub fn is_unwanted(&self, at: &Found) -> Result<()> {
@@ -247,7 +247,7 @@ impl Inner {
             at: now,
             looked: None,
         };
-        self.note_known(vec![(root.clone(), Some(known))])?;
+        self.write_known(vec![(root.clone(), Some(known))])?;
         *hold(&self.away.any) = Some(true);
         Ok(())
     }

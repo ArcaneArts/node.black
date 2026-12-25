@@ -115,7 +115,6 @@ answers! {
         pub facts: Fields,
         /// How it is doing over there, if it is in a folder that is on another
         /// server, or is such a folder.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         pub away: Option<Away>,
     }
 

@@ -114,7 +114,7 @@ impl Inner {
     }
 
     /// Remembers where a version of a file is, on a server that keeps them all.
-    pub(super) fn note_was(
+    pub(super) fn write_was(
         &self,
         node: &NodeId,
         blob: &str,

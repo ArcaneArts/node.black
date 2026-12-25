@@ -84,7 +84,7 @@ impl Inner {
         }])
     }
 
-    /// Notes that the bytes of a version are here now. The tree may name them by their
+    /// Writes down that the bytes of a version are here now. The tree may name them by their
     /// hash from here on, so what is known over there has to know that first. If it
     /// did not, the file would look as if somebody had changed it.
     pub(super) fn is_brought(&self, node: &NodeId, version: &Version, held: Held) -> Result<()> {
@@ -92,7 +92,7 @@ impl Inner {
             && let Some(file) = known.file.as_mut().filter(|file| file.is(&version.blob.id))
         {
             file.read = Some(held.blob().id.clone());
-            self.note_known(vec![(node.clone(), Some(known))])?;
+            self.write_known(vec![(node.clone(), Some(known))])?;
         }
         let settled = self
             .storage

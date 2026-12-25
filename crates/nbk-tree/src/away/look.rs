@@ -311,7 +311,7 @@ impl Inner {
         };
         if first || known.looked.is_none_or(|looked| now - looked > WRITTEN) {
             let looked = Some(now);
-            self.note_known(vec![(folder.clone(), Some(Known { looked, ..known }))])?;
+            self.write_known(vec![(folder.clone(), Some(Known { looked, ..known }))])?;
         }
         Ok(())
     }
@@ -331,8 +331,8 @@ impl Inner {
                 false => ((id, known), other),
             };
             by_name.insert(stays.1.name.clone(), stays);
-            self.note_known(vec![(goes.clone(), None)])?;
-            self.note_waits(vec![(goes, Some(Waits::default()))])?;
+            self.write_known(vec![(goes.clone(), None)])?;
+            self.write_waits(vec![(goes, Some(Waits::default()))])?;
         }
         let (mut next, mut count) = (None::<String>, 0);
         let (mut fresh, mut gone) = (Vec::new(), Vec::new());
@@ -439,7 +439,7 @@ impl Inner {
         // As it is known by now, and not when this look began.
         if let Some(known) = self.known_there(id)? {
             let shown = None;
-            self.note_known(vec![(id.clone(), Some(Known { shown, ..known }))])?;
+            self.write_known(vec![(id.clone(), Some(Known { shown, ..known }))])?;
         }
         Ok(())
     }
@@ -541,7 +541,7 @@ impl Inner {
             at: (self.clock)(),
             ..known.clone()
         };
-        self.note_known(vec![(id.clone(), Some(known))])
+        self.write_known(vec![(id.clone(), Some(known))])
     }
 
     /// Something is not over there any more. It goes to the trash, with everything
@@ -553,7 +553,7 @@ impl Inner {
         }
         let (place, entry) = match self.place(id) {
             // Nobody has it any more, here either.
-            Err(Error::NotFound { .. }) => return self.note_known(vec![(id.clone(), None)]),
+            Err(Error::NotFound { .. }) => return self.write_known(vec![(id.clone(), None)]),
             found => found?,
         };
         if place.is_away().is_none_or(|root| root.id != it.root.id) || !known.is_in_place(&entry) {
@@ -561,7 +561,7 @@ impl Inner {
             return Ok(());
         }
         if place.in_trash().is_some() {
-            return self.note_known(vec![(id.clone(), None)]);
+            return self.write_known(vec![(id.clone(), None)]);
         }
         let changed = match known.is_folder() {
             true => self.has_waiting(id)?,
@@ -588,7 +588,7 @@ impl Inner {
             false => vec![],
         };
         self.edit_there(&entry, To::Trashed(true), tell)?;
-        self.note_known(vec![(id.clone(), None)])
+        self.write_known(vec![(id.clone(), None)])
     }
 
     /// A limited folder that is gone may only have another name now, and then
@@ -638,8 +638,8 @@ impl Inner {
             forget.push((id.clone(), None));
             waits.push((id, Some(Waits::default())));
         }
-        self.note_known(forget)?;
-        self.note_waits(waits)
+        self.write_known(forget)?;
+        self.write_waits(waits)
     }
 
     /// An edit of what the core itself found out over there.
@@ -762,7 +762,7 @@ impl Inner {
             at: (self.clock)(),
             ..known.clone()
         };
-        self.note_known(vec![(id.clone(), Some(known))])?;
+        self.write_known(vec![(id.clone(), Some(known))])?;
         Ok(true)
     }
 
@@ -889,7 +889,7 @@ impl Inner {
             Err(nbk_store::Error::Taken { .. }) => return Ok(()),
             made => made.map_err(|e| self.wrong(e))?,
         };
-        self.note_known(known)
+        self.write_known(known)
     }
 
     /// Whether something has come back that was gone before. It has its name, so it
@@ -987,7 +987,7 @@ impl Inner {
             // What is in a folder is looked at again.
             looked: None,
         };
-        self.note_known(vec![(id.clone(), Some(known.clone()))])?;
+        self.write_known(vec![(id.clone(), Some(known.clone()))])?;
         hold(&self.away.looked).remove(id);
         let Some(is) = &thing.file else {
             return Ok(());
@@ -995,7 +995,7 @@ impl Inner {
         let entry = self.place(id)?.1;
         if !known.is_written(&entry) {
             // Somebody wrote in it here before it was gone. That goes there now.
-            return self.note_waits(vec![(id.clone(), Some(Waits::default()))]);
+            return self.write_waits(vec![(id.clone(), Some(Waits::default()))]);
         }
         if was.is_none_or(|was| was.version != is.version) {
             self.take_theirs(id, &entry, &known, is.clone(), true)?;
@@ -1042,7 +1042,7 @@ impl Inner {
             at: 0,
             looked: None,
         };
-        self.note_known(vec![(id.clone(), Some(known.clone()))])?;
+        self.write_known(vec![(id.clone(), Some(known.clone()))])?;
         let was = known.file.as_ref().map(|file| &file.version);
         if let Some(is) = thing.file.as_ref().filter(|is| was != Some(&is.version)) {
             self.take_theirs(&id, &entry, &known, is.clone(), true)?;

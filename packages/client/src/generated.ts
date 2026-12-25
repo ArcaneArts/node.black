@@ -434,7 +434,7 @@ export type Entry = {
    * How it is doing over there, if it is in a folder that is on another
    * server, or is such a folder.
    */
-  away?: Away | null | undefined;
+  away: Away | null;
   /** The size of its contents, if it has any. */
   bytes: number | null;
   /** When it, or something in it, last changed. */

@@ -17,8 +17,8 @@ use crate::place::Place;
 use crate::{Inner, Tree, hold, ids, stored};
 use nbk_core::{Error, NodeId, NoticeKind, Result, Time};
 use nbk_driver::{
-    Blob, Body, Change, Error as Wrong, FileThere, Note, Outcome, Over, Put, Seen, Source, Value,
-    async_trait, json,
+    Blob, Body, Change, Error as Wrong, FileThere, Outcome, Over, Progress, Put, Seen, Source,
+    Value, async_trait, json,
 };
 use nbk_store::{Create, Entry as Stored, Held, Keep, Lies, Line, Settled, To};
 use std::collections::HashSet;
@@ -86,23 +86,23 @@ impl Source for Ours {
     }
 }
 
-/// Notes how far an upload got.
+/// Writes down how far an upload got.
 struct Far {
     tree: Arc<Inner>,
     node: NodeId,
 }
 
 #[async_trait]
-impl Note for Far {
-    async fn note(&self, so_far: Value) -> nbk_driver::Result<()> {
-        let noted = self.tree.note_so_far(&self.node, so_far);
+impl Progress for Far {
+    async fn got(&self, so_far: Value) -> nbk_driver::Result<()> {
+        let noted = self.tree.write_so_far(&self.node, so_far);
         noted.map_err(|e| Wrong::broken(e.to_string()))
     }
 }
 
 /// Finding out what there is to do.
 impl Inner {
-    /// Reads what changed since the last time, and notes every node that may have
+    /// Reads what changed since the last time, and writes down every node that may have
     /// to be carried over.
     pub(super) fn notice_changes(&self) -> Result<()> {
         if !self.any_away()? {
@@ -152,7 +152,7 @@ impl Inner {
                     ));
                 }
             }
-            self.note_waits(found)?;
+            self.write_waits(found)?;
         }
         match after == first {
             true => Ok(()),
@@ -242,9 +242,9 @@ impl Inner {
         Ok(turn.ok().and_then(std::result::Result::ok).map(Some))
     }
 
-    fn note_so_far(&self, node: &NodeId, so_far: Value) -> Result<()> {
+    fn write_so_far(&self, node: &NodeId, so_far: Value) -> Result<()> {
         let waits = self.waits(node)?.unwrap_or_default();
-        self.note_waits(vec![(node.clone(), Some(Waits { so_far, ..waits }))])
+        self.write_waits(vec![(node.clone(), Some(Waits { so_far, ..waits }))])
     }
 }
 
@@ -322,7 +322,7 @@ impl Tree {
 }
 
 impl Inner {
-    /// Carries one node over, and notes how that went.
+    /// Carries one node over, and writes down how that went.
     fn carry(&self, id: &NodeId) {
         if !hold(&self.away.carrying).insert(id.clone()) {
             return;
@@ -383,7 +383,7 @@ impl Inner {
             user: now_noted.user.or(before.user),
             so_far: now_noted.so_far,
         };
-        self.note_waits(vec![(id.clone(), Some(waits))])
+        self.write_waits(vec![(id.clone(), Some(waits))])
     }
 
     /// Unless somebody changed it again meanwhile. Then there is a new change in the
@@ -400,7 +400,7 @@ impl Inner {
                 return Ok(());
             }
         }
-        self.note_waits(vec![(id.clone(), None)])
+        self.write_waits(vec![(id.clone(), None)])
     }
 
     fn tell_about(&self, id: &NodeId, user: &str, why: &Error) -> Result<()> {
@@ -424,7 +424,7 @@ impl Inner {
         let (place, entry) = match self.place(id) {
             // Whoever deleted it for good said what is not wanted over there.
             Err(Error::NotFound { .. }) => {
-                self.note_known(vec![(id.clone(), None)])?;
+                self.write_known(vec![(id.clone(), None)])?;
                 return Ok(Went::Well);
             }
             found => found?,
@@ -436,7 +436,7 @@ impl Inner {
                 // everything stays as it is.
                 Ok((root, _)) if root.in_trash().is_some() => return Ok(Went::Later),
                 Err(Error::NotFound { .. }) => {
-                    self.note_known(vec![(id.clone(), None)])?;
+                    self.write_known(vec![(id.clone(), None)])?;
                     return Ok(Went::Well);
                 }
                 found => found?,
@@ -486,7 +486,7 @@ impl Inner {
                 continue;
             }
             if self.waits(&above.id)?.is_none() {
-                self.note_waits(vec![(above.id.clone(), Some(Waits::default()))])?;
+                self.write_waits(vec![(above.id.clone(), Some(Waits::default()))])?;
             }
             return Ok(None);
         }
@@ -524,7 +524,7 @@ impl Inner {
             made => made?,
         }
         let folder = self.folder_of(entry)?;
-        self.note_known(vec![(
+        self.write_known(vec![(
             id.clone(),
             Some(Known {
                 root: root.id.clone(),
@@ -553,7 +553,7 @@ impl Inner {
         stored::id(entry.parent.as_deref().ok_or_else(missing)?)
     }
 
-    /// Notes everything in a folder that is not over there, to go after it. `deep`
+    /// Writes down everything in a folder that is not over there, to go after it. `deep`
     /// also looks into the folders that are there.
     fn wait_for_all(&self, folder: &NodeId, deep: bool) -> Result<()> {
         let mut open = vec![folder.clone()];
@@ -575,7 +575,7 @@ impl Inner {
                         Some(_) => {}
                     }
                 }
-                self.note_waits(all)?;
+                self.write_waits(all)?;
             }
         }
         Ok(())
@@ -594,7 +594,7 @@ impl Inner {
         let gone = |tree: &Self| -> Going {
             // Somebody removed it there. It goes there again from here, as far as
             // that is possible.
-            tree.note_known(vec![(id.clone(), None)])?;
+            tree.write_known(vec![(id.clone(), None)])?;
             Ok(Went::Again)
         };
         let Some((_, from)) = self.way_there(id)? else {
@@ -615,7 +615,7 @@ impl Inner {
             at: (self.clock)(),
             ..known.clone()
         };
-        self.note_known(vec![(id.clone(), Some(known))])?;
+        self.write_known(vec![(id.clone(), Some(known))])?;
         Ok(Went::Again)
     }
 
@@ -698,7 +698,7 @@ impl Inner {
         // What is over there is about to be replaced.
         if let Some(file) = known.as_ref().and_then(|known| known.file.as_ref()) {
             if way.promises().versions {
-                self.note_was(id, &file.blob, (&root.id, &at), &file.version)?;
+                self.write_was(id, &file.blob, (&root.id, &at), &file.version)?;
             } else if let Some(old) = versions.iter().find(|old| file.is(&old.blob.id)) {
                 match self.keep_copy(root, id, old, work) {
                     // Somebody changed it there. That is found out in a moment.
@@ -735,7 +735,7 @@ impl Inner {
                 .waits(id)?
                 .map(|waits| waits.so_far)
                 .unwrap_or_default(),
-            note: Arc::new(Far {
+            progress: Arc::new(Far {
                 tree: self.arc(),
                 node: id.clone(),
             }),
@@ -768,7 +768,7 @@ impl Inner {
         settled.map_err(|e| self.wrong(e))
     }
 
-    /// Notes that some contents of a node are over there.
+    /// Writes down that some contents of a node are over there.
     fn is_there(
         &self,
         id: &NodeId,
@@ -787,8 +787,8 @@ impl Inner {
             at: (self.clock)(),
             looked: None,
         };
-        self.note_known(vec![(id.clone(), Some(known))])?;
-        self.note_so_far(id, Value::Null)
+        self.write_known(vec![(id.clone(), Some(known))])?;
+        self.write_so_far(id, Value::Null)
     }
 
     /// Gives a file that has no contents some, with nothing in them.
@@ -853,7 +853,7 @@ impl Inner {
                 self.take_theirs(id, entry, &known, file, true)?;
             }
             None => {
-                self.note_known(vec![(id.clone(), None)])?;
+                self.write_known(vec![(id.clone(), None)])?;
                 self.edit_there(entry, To::Trashed(true), vec![])?;
             }
         }
@@ -876,7 +876,7 @@ impl Inner {
         let look = way.there()?.look(&way.cx, at);
         let Some(thing) = self.ask_there(way, work, look)? else {
             // They removed it, and somebody here still worked on it. It stays.
-            self.note_known(vec![(id.clone(), None)])?;
+            self.write_known(vec![(id.clone(), None)])?;
             return Ok(Went::Again);
         };
         let root = self.place(&way.root)?.0;
@@ -963,7 +963,7 @@ impl Inner {
             tell: vec![],
         });
         let made = stored::id(&made.map_err(|e| self.wrong(e))?.node)?;
-        self.note_waits(vec![(made, Some(Waits::default()))])
+        self.write_waits(vec![(made, Some(Waits::default()))])
     }
 
     /// Who wrote what is in a file now, and not whoever moved it since.
@@ -999,7 +999,7 @@ impl Inner {
                     .into_iter()
                     .map(|(id, _)| (id, Some(Waits::default())));
                 let missing = waits.filter(|(id, _)| matches!(self.waits(id), Ok(None)));
-                self.note_waits(missing.collect())?;
+                self.write_waits(missing.collect())?;
                 return Ok(Went::Later);
             }
         } else {
@@ -1031,7 +1031,7 @@ impl Inner {
     /// change comes along.
     fn follow_theirs(&self, id: &NodeId, entry: &Stored, known: &Known, work: &Work) -> Going {
         let Some((root, at)) = self.way_there(id)? else {
-            self.note_known(vec![(id.clone(), None)])?;
+            self.write_known(vec![(id.clone(), None)])?;
             return Ok(Went::Again);
         };
         let way = self.way(&root, Lane::Held)?;
@@ -1041,7 +1041,7 @@ impl Inner {
             Some(file) => self.take_theirs(id, entry, known, file, false)?,
             None => {
                 // Somebody was faster. Only what is here is left of it.
-                self.note_known(vec![(id.clone(), None)])?;
+                self.write_known(vec![(id.clone(), None)])?;
                 if entry.lies != Lies::Here && entry.trashed.is_none() {
                     self.edit_there(entry, To::Trashed(true), vec![])?;
                 }
@@ -1067,7 +1067,7 @@ impl Inner {
                 removed => removed?,
             }
         }
-        self.note_known(vec![(id.clone(), None)])?;
+        self.write_known(vec![(id.clone(), None)])?;
         Ok(Went::Well)
     }
 
@@ -1118,7 +1118,7 @@ impl Inner {
             let Some(file) = &known.file else { continue };
             if versions {
                 if let Some((root, at)) = self.way_there(id)? {
-                    self.note_was(id, &file.blob, (&root, &at), &file.version)?;
+                    self.write_was(id, &file.blob, (&root, &at), &file.version)?;
                 }
                 continue;
             }

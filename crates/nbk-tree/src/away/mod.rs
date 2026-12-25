@@ -71,7 +71,7 @@ const FRONT: usize = 6;
 const BACK: usize = 1;
 /// For carrying over what is quickly done,
 const LIGHT: usize = 2;
-/// and what is not, so that a film does not hold up a note.
+/// and what is not, so that a film does not hold up a line of text.
 const HEAVY: usize = 1;
 /// From how many bytes on something is heavy.
 const IS_HEAVY: u64 = 32 << 20;
@@ -310,7 +310,7 @@ impl Inner {
         others.map(one).collect()
     }
 
-    fn note_known(&self, all: Vec<(NodeId, Option<Known>)>) -> Result<()> {
+    fn write_known(&self, all: Vec<(NodeId, Option<Known>)>) -> Result<()> {
         let one = |(node, known): (NodeId, Option<Known>)| {
             // The connected folder is in no other. It goes with itself.
             let owner = known.as_ref().map(|known| known.folder.to_string());
@@ -341,7 +341,7 @@ impl Inner {
         kept.map(|kept| read(kept.value)).transpose()
     }
 
-    fn note_waits(&self, all: Vec<(NodeId, Option<Waits>)>) -> Result<()> {
+    fn write_waits(&self, all: Vec<(NodeId, Option<Waits>)>) -> Result<()> {
         let one = |(node, waits): (NodeId, Option<Waits>)| {
             Ok(Keep {
                 kind: WAITS.into(),
