@@ -33,7 +33,7 @@ pub struct Serve {
     /// for everybody who can reach it
     #[arg(long, default_value = "127.0.0.1:4747", env = "NBK_LISTEN")]
     listen: SocketAddr,
-    /// The address people use, such as https://files.example.org, if there is a
+    /// The address people use, such as `https://files.example.org`, if there is a
     /// proxy in front
     #[arg(long, env = "NBK_ADDRESS")]
     address: Option<Url>,

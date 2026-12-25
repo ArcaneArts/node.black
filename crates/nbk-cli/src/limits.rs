@@ -17,7 +17,7 @@ pub fn raise_open_files() {
             return;
         }
         limit.current = Some(most);
-        if setrlimit(Resource::Nofile, limit.clone()).is_ok() {
+        if setrlimit(Resource::Nofile, limit).is_ok() {
             return;
         }
         limit = getrlimit(Resource::Nofile);
