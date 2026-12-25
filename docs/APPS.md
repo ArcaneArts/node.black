@@ -168,7 +168,7 @@ An app is a folder with three files, one of them a picture:
    }
    ```
 
-   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute.
+   `only` is the app that a driver brings in its `web/index.ts`. `takes` is what the share sheet of a phone offers to it. `adds` is what touching and holding the icon offers. Each is a link, and the screen of the app opens a new thing when its address has `?new`. A calendar also says `"exact": true`, for reminders to the minute. An app with [calls](CALLS.md) says `"calls": true`: only then may it ask for the microphone and the camera, and sound goes on in the background on an iPhone.
 
 2. `apps/notes/Cargo.toml`, copied from `apps/main` with the name changed in two places.
 3. `apps/notes/icon.svg`. All icons are the same: nearly black, white lines 64 wide with round ends on 1024, and one spot in the color of the app. The spot means something in each: today, the last word, a commit, the message being written, the seal, the cell you are in.

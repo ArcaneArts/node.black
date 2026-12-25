@@ -6,6 +6,10 @@
        stand in the Dock each time it starts with the computer. -->
   <key>LSUIElement</key>
   <true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>To be heard in a call.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>To be seen in a call.</string>
   <key>CFBundleURLTypes</key>
   <array>
     <dict>

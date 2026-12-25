@@ -32,6 +32,10 @@ struct App {
     /// Reminders to the minute. Android's store allows this for calendars. Read while building.
     #[allow(dead_code)]
     exact: bool,
+    /// People can call each other in it, so it may ask for the microphone and the camera. Read while
+    /// building.
+    #[allow(dead_code)]
+    calls: bool,
 }
 
 impl App {
