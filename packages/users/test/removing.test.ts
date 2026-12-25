@@ -15,7 +15,7 @@ const says = (more: Partial<Removal>) => whatHappens({ ...nothing, ...more }).ma
 test('it says what goes over, and leaves out what does not happen', () => {
   assert.deepEqual(says({}), ['Sam gets: Nothing, because their folder is empty']);
   assert.deepEqual(says({ things: 1, bytes: 2_000_000, shares: 3, connections: 1, avatars: [person('claude', 'Claude', true)] }), [
-    'Sam gets: 1 thing, 2.0 MB, in a new folder called "From Lee"', 'Not shared any more: 3 things', 'Cut off: 1 browser, device or AI', 'Loses an AI: Claude',
+    'Sam gets: 1 thing, 2.0 MB, in a new folder called "From Lee"', 'Lee loses: access to 3 things', 'Cut off: 1 browser, device or AI', 'Avatars: Claude loses an AI that Lee connected',
   ]);
 });
 

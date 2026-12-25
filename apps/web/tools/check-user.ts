@@ -115,7 +115,7 @@ export const USER: Check[] = [
       await dialog.getByText('Sam gets', { exact: true }).waitFor();
       await dialog.getByText('Cut off', { exact: true }).waitFor();
       await go.click();
-      await page.getByText('Lee is gone, and Sam has their things').waitFor();
+      await page.getByText('Lee is gone', { exact: true }).waitFor();
       await page.getByRole('heading', { name: 'users', level: 1, exact: true }).waitFor();
       await page.locator('[role=row]:has(b:text-is("sam"))').waitFor();
       same(await page.locator('[role=row]:has(b:text-is("lee"))').count(), 0, 'Lee in the list');

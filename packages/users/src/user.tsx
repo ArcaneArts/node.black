@@ -327,7 +327,7 @@ function Remove({ page: { user, users, me }, onClose }: { page: AccountPage; onC
         <Act do={{ label: 'Cancel', does: onClose }} />
         <Act main do={{ label: `Remove ${user.name}`, not: () => not, does: () => {
           const it = client.do('remove_user', { user: user.id, to: to ?? '' });
-          it.done.then((did) => { say(`${user.name} is gone, and ${did.to.name} has their things`, it.undo); onClose(); go(me ? toRef(me.users) : toPath('/')); }, () => {});
+          it.done.then((did) => { say(did.things > 0 ? `${user.name} is gone, and ${did.to.name} has their things` : `${user.name} is gone`, it.undo); onClose(); go(me ? toRef(me.users) : toPath('/')); }, () => {});
         } }} />
       </>
     )}>
