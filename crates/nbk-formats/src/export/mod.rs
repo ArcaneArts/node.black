@@ -1,5 +1,5 @@
 //! What other services give people when they take their things out: Slack,
-//! Trello and Notion.
+//! Trello, Notion and Google.
 //!
 //! This only says what is in such a file, in plain data and in our own words.
 //! What becomes of it is up to `nbk-import`. Nothing here ever asks the service
@@ -8,6 +8,7 @@
 //! A large export is read in pieces, each in a process of its own: first what
 //! there is, then one stretch after another.
 
+pub mod google;
 pub mod notion;
 pub mod slack;
 pub mod trello;
@@ -33,6 +34,8 @@ pub enum Service {
     Trello,
     /// Pages as Markdown and databases as CSV, in a zip.
     Notion,
+    /// A folder for each of its services, in a zip.
+    Google,
 }
 
 /// The most files we list in one export. A busy workspace has a file for each
@@ -49,6 +52,8 @@ pub fn service(mut file: impl ReadSeek) -> Result<Service> {
         let zip = Zip::open_large(file, FILES)?;
         return match () {
             () if slack::is_one(&zip) => Ok(Service::Slack),
+            // Before Notion, because somebody may keep such an export there.
+            () if google::is_one(&zip) => Ok(Service::Google),
             () if notion::is_one(&zip) => Ok(Service::Notion),
             () => Err(unknown()),
         };

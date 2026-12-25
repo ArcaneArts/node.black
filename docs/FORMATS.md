@@ -96,7 +96,7 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 
 ## Exports of other services
 
-`export` reads what Slack, Trello and Notion give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
+`export` reads what Slack, Trello, Notion and Google give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
 
 - **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
 - **Links between pages of Notion** are told apart from the text, by the path or the ID they lead to. So whoever imports can put the real places in.

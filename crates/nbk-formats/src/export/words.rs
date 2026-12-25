@@ -443,6 +443,32 @@ pub(super) fn linked(text: &str, mut ask: impl FnMut(&str) -> Leads) -> String {
 /// one puts something behind it that nobody can guess.
 pub const LED: &str = "led-";
 
+/// Plain text as Markdown that shows just that, line by line.
+pub(super) fn as_plain_markdown(text: &str) -> String {
+    let names = Names::default();
+    let mut out = String::new();
+    for (n, line) in text.split('\n').enumerate() {
+        if n > 0 {
+            out.push('\n');
+        }
+        let bare = line.trim_start();
+        let odd = bare.starts_with(['#', '>', '+', '-', '=']) || bare.starts_with("• ");
+        match odd {
+            // The same rules as for a line from Slack, which has no marks here.
+            true => one(
+                &bare
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('*', "\u{2217}"),
+                &names,
+                &mut out,
+            ),
+            false => out += &words_only(line),
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,6 @@
 //! What Tidewater took along from the services it used before: a workspace of
-//! Slack, a board of Trello and pages of Notion, as those give them out. Everybody in them is made
+//! Slack, a board of Trello, pages of Notion and a Takeout from Google, as those
+//! give them out. Everybody in them is made
 //! up, and none of them has an account at Tidewater. One is called Dana as well,
 //! and is somebody else.
 //!
@@ -21,6 +22,8 @@ pub const TRELLO: &str = "Spring boat show (Trello).json";
 
 /// The name Notion gives such a file.
 pub const NOTION: &str = "Export-5b1d0c3e-Tidewater handbook.zip";
+/// The name of what Google gives.
+pub const GOOGLE: &str = "takeout-20250401T080000Z-001.zip";
 
 /// Packs files into a zip, for tests that need another export than ours. The
 /// names can have folders in them.
@@ -528,6 +531,109 @@ pub fn notion() -> Vec<u8> {
     pack(&[("Export-5b1d0c3e-Part-1.zip", &inside)])
 }
 
+/// What Google's Takeout gives: some documents, two calendars, notes, contacts and
+/// mail.
+pub fn google() -> Vec<u8> {
+    let calendar = |name: &str, events: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\n\
+             CALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:{name}\r\nX-WR-TIMEZONE:Europe/Amsterdam\r\n\
+             {events}END:VCALENDAR\r\n"
+        )
+    };
+    let event = |uid: &str, start: &str, end: &str, more: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}@google.com\r\nDTSTAMP:20250401T080000Z\r\nDTSTART{start}\r\nDTEND{end}\r\n{more}END:VEVENT\r\n"
+        )
+    };
+    let work = calendar(
+        "Tidewater",
+        &[
+            event("show", ";VALUE=DATE:20250328", ";VALUE=DATE:20250329", "SUMMARY:Boat show\r\nLOCATION:Hall 3\r\n"),
+            event("oil", ":20250305T080000Z", ":20250305T090000Z", "SUMMARY:Oil the winch\r\nRRULE:FREQ=MONTHLY;COUNT=6\r\nATTENDEE;CN=Tom Beck:mailto:tom@example.org\r\n"),
+        ]
+        .concat(),
+    );
+    let family = calendar(
+        "Family",
+        &event(
+            "kite",
+            ":20250409T130000Z",
+            ":20250409T150000Z",
+            "SUMMARY:Kites on the beach\r\n",
+        ),
+    );
+    let note = |title: &str, more: Value| {
+        let mut out = json!({
+            "color": "DEFAULT", "isTrashed": false, "isPinned": false, "isArchived": false,
+            "title": title, "createdTimestampUsec": 1_740_000_000_000_000_i64,
+            "userEditedTimestampUsec": 1_741_000_000_000_000_i64,
+        });
+        if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+            out.extend(more);
+        }
+        out.to_string()
+    };
+    let shopping = note(
+        "Hardware store",
+        json!({
+            "listContent": [{ "text": "Brass screws, 200", "isChecked": true }, { "text": "Sandpaper 120", "isChecked": false }],
+            "labels": [{ "name": "Boat show" }],
+        }),
+    );
+    let idea = note(
+        "",
+        json!({
+            "textContent": "A smaller one for children?\nWith a red stripe.",
+            "attachments": [{ "filePath": "sketch.jpeg", "mimetype": "image/jpeg" }],
+            "annotations": [{ "source": "WEBLINK", "url": "https://boats.example.org/children", "title": "Small boats" }],
+        }),
+    );
+    let old = note(
+        "Old phone numbers",
+        json!({ "textContent": "Not valid any more", "isArchived": true }),
+    );
+    let gone = note(
+        "Thrown away",
+        json!({ "textContent": "Never mind", "isTrashed": true }),
+    );
+    let contacts = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Piet de Boer\r\nTEL;TYPE=CELL:+31 6 5550 0101\r\nEND:VCARD\r\n";
+    let mail = "From 1@xxx Mon Mar 03 08:00:00 +0000 2025\r\nFrom: Tom Beck <tom@example.org>\r\nTo: rosa@example.org\r\n\
+         Subject: Trailer\r\nDate: Mon, 3 Mar 2025 08:00:00 +0000\r\n\r\nIt is ready.\r\n\r\n";
+    let sketch = picture(12);
+    pack(&[
+        ("Takeout/archive_browser.html", b"<html></html>"),
+        (
+            "Takeout/Drive/Leaflet/text.txt",
+            b"Come and see the Plover.\n",
+        ),
+        ("Takeout/Drive/Leaflet/front.png", &picture(5)),
+        (
+            "Takeout/Drive/prices.csv",
+            b"What,Price\nPlover,4900\nKit,2150\n",
+        ),
+        ("Takeout/Calendar/Tidewater.ics", work.as_bytes()),
+        ("Takeout/Calendar/Family.ics", family.as_bytes()),
+        ("Takeout/Keep/Hardware store.json", shopping.as_bytes()),
+        ("Takeout/Keep/Hardware store.html", b"<html></html>"),
+        ("Takeout/Keep/2025-03-03T11_06_40.json", idea.as_bytes()),
+        ("Takeout/Keep/2025-03-03T11_06_40.html", b"<html></html>"),
+        ("Takeout/Keep/sketch.jpg", &sketch),
+        ("Takeout/Keep/Old phone numbers.json", old.as_bytes()),
+        ("Takeout/Keep/Old phone numbers.html", b"<html></html>"),
+        ("Takeout/Keep/Thrown away.json", gone.as_bytes()),
+        ("Takeout/Keep/Labels.txt", b"Boat show\n"),
+        (
+            "Takeout/Contacts/All Contacts/All Contacts.vcf",
+            contacts.as_bytes(),
+        ),
+        (
+            "Takeout/Mail/All mail Including Spam and Trash.mbox",
+            mail.as_bytes(),
+        ),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use nbk_formats::export::{Service, service, slack, trello};
@@ -539,6 +645,7 @@ mod tests {
         assert_eq!(service(Cursor::new(&space)), Ok(Service::Slack));
         assert_eq!(service(Cursor::new(&board)), Ok(Service::Trello));
         assert_eq!(service(Cursor::new(super::notion())), Ok(Service::Notion));
+        assert_eq!(service(Cursor::new(super::google())), Ok(Service::Google));
         let space = slack::read(Cursor::new(&space)).unwrap();
         assert_eq!((space.channels.len(), space.people), (5, 5));
         let board = trello::read(Cursor::new(&board)).unwrap();

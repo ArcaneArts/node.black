@@ -2,7 +2,7 @@
 
 use crate::hand::{Contents, Hand};
 use crate::jobs::Job;
-use crate::{Inner, notion, plant, slack, trello};
+use crate::{Inner, google, notion, plant, slack, trello};
 use nbk_core::op::Read;
 use nbk_core::{Caller, Crumb, Entry, Error, ImportPart, ImportState, NodeId, Rev, Target};
 use nbk_driver::Value;
@@ -41,7 +41,8 @@ fn words(end: &End) -> String {
     let said = match end {
         End::Asked => return String::new(),
         End::File(Unreadable::NotThat { .. }) => {
-            return "This is not a file from a service we know: Slack, Trello or Notion.".into();
+            return "This is not a file from a service we know: Slack, Trello, Notion or Google."
+                .into();
         }
         End::File(e) => e.to_string(),
         End::Core(Error::NoAccess { .. }) => "you may not add things there any more".into(),
@@ -282,6 +283,7 @@ impl Inner {
                     let hand = Hand::new(self.core.clone(), caller.clone(), id);
                     notion::look(&self.unpack(id, &hand, export).await?).await
                 }
+                Service::Google => google::look(&export).await,
             }
         };
         let looked: Did<Found> = looked.await;
@@ -322,6 +324,7 @@ impl Inner {
             match job.import.service.as_str() {
                 trello::NAME => trello::bring(&work).await,
                 notion::NAME => notion::bring(&work).await,
+                google::NAME => google::bring(&work).await,
                 _ => slack::bring(&work).await,
             }
         };

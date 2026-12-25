@@ -15,6 +15,7 @@
 //!
 //! No service is ever asked anything.
 
+mod google;
 mod hand;
 mod jobs;
 mod notion;

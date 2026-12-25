@@ -3,7 +3,7 @@
 import { go, useAddress } from '@node-black/app';
 import { type Entry, useClient } from '@node-black/client';
 import { Act, ActRow, Dialog, List, Text } from '@node-black/ui';
-import { MessagesSquare, NotebookText, SquareKanban, Upload } from 'lucide-react';
+import { Files, MessagesSquare, NotebookText, SquareKanban, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { wordsOf } from './use-import.ts';
 
@@ -40,6 +40,7 @@ export function Choose({ folder, onClose }: { folder: Entry; onClose: () => void
         { id: 'slack', name: 'Slack', icon: MessagesSquare, note: 'The .zip from “Export data”. Channels with everything that was said.' },
         { id: 'trello', name: 'Trello', icon: SquareKanban, note: 'The .json from “Print, export and share”. A board becomes a table.' },
         { id: 'notion', name: 'Notion', icon: NotebookText, note: 'The .zip as “Markdown & CSV”. Pages and databases, with their links.' },
+        { id: 'google', name: 'Google', icon: Files, note: 'The .zip from Takeout. Documents, calendars and the notes of Keep.' },
       ]} />
       <Text quiet small>{wrong ?? 'The file goes into your own folder, because it can have private conversations in it.'}</Text>
       <ActRow><Act main do={{ label: sent === null ? 'Choose the file' : `Sending, ${sent}%`, icon: Upload, not: () => (sent === null ? undefined : 'It is on its way'), does: pick }} /></ActRow>

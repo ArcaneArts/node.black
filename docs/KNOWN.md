@@ -251,6 +251,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - No real export was ever tried. All samples are ours, after what the services say about theirs.
 - Taking an import back also takes along what others added to its folder since. All of it is in the trash.
+- A Takeout in several files makes several folders, and notes that lead to a picture in another file lose it.
 - An AI that brings in a board on somebody's account tells them about each comment it writes.
 - A row of a Notion database finds its page by the title. With two rows of the same name, the first page goes to the first row.
 - Slack exports as text, for a single person, are not read. Neither is a whole Workspace of Trello in one zip.
