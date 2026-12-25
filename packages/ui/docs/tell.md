@@ -56,3 +56,13 @@ The shape of what is on its way, so nothing jumps when it arrives. Only when the
 ```tsx
 <Loading as="page" />
 ```
+
+## Front
+
+A page before the app: signing in, or an invitation. Nothing else is on it, so it stands outside of `Shell`. Never for a page inside the app, which is a `Screen`.
+
+```tsx
+<Front title="Sign in" note="Welcome back.">
+  <Form fields={[{ id: 'user', name: 'Name', holds: 'text', fills: 'username' }, { id: 'password', name: 'Password', holds: 'secret', fills: 'current-password' }]} does="Sign in" onSave={() => {}} />
+</Front>
+```

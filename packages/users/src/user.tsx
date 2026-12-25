@@ -3,7 +3,7 @@
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Text, Used, useWords } from '@node-black/ui';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, Dialog, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
@@ -136,11 +136,11 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
         </Section>
       )}
       <Headline>
-        {isOff ? <><b>{user.name}</b> is turned off, and can reach nothing until somebody turns it on again.</>
-          : one && !one.on ? <><b>{one.name}</b> is cut off, and can reach nothing.</>
-          : one ? <><b>{one.name}</b> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
-          : given.length === 0 ? <><b>{user.name}</b> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
-          : <><b>{user.name}</b> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
+        {isOff ? <><Strong>{user.name}</Strong> is turned off, and can reach nothing until somebody turns it on again.</>
+          : one && !one.on ? <><Strong>{one.name}</Strong> is cut off, and can reach nothing.</>
+          : one ? <><Strong>{one.name}</Strong> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
+          : given.length === 0 ? <><Strong>{user.name}</Strong> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
+          : <><Strong>{user.name}</Strong> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
       </Headline>
       {avatar && given.length === 0 && <Text quiet>Open a folder you decide about, press Share, and add {user.name} the way you would add a person.</Text>}
       {gaps.map(({ spot, id }) => (

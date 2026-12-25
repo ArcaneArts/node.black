@@ -42,7 +42,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 5. **Color means something is happening.** Use `live` and `Status` for that. Content may have a `tint`, always beside its name.
 6. **Handle every state**: `Loading`, `Nothing`, `Offline`, `NotHere`, `NoAccess`.
 7. **Keep words short.** `Add`, not `Create new item`. No sentence that explains what is already in sight.
-8. **If something is missing, say so.** Do not build it from other markup. `Canvas` is for an editor, a calendar grid, a table grid or a code view, and needs a reason.
+8. **If something is missing, say so.** Do not build it from other markup. `pnpm lint` refuses it. `Canvas` is for an editor, a calendar grid, a table grid or a code view, and needs a reason.
 
 ## The workbench
 
@@ -57,6 +57,7 @@ Then open <http://localhost:5181>. It shows every component in every state, and 
 | `pnpm pictures` | Takes everything on a desktop and a phone, light and dark, into `pictures/`. Fails if a page logs an error, asks another server for something or scrolls sideways. |
 | `pnpm pictures chat Board` | Only these screens, sheets or components |
 | `pnpm check` | Uses them with a mouse, a finger and a keyboard |
+| `pnpm lint`, at the top of the repository | Reads every screen, and refuses raw HTML, class names, colors and sizes outside a `Canvas`. It says what to use instead, and lists every canvas. |
 | `pnpm test` | Checks the docs: every component is described and shown, and every example compiles |
 
 ## Adding or changing one
