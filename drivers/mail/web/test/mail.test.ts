@@ -177,3 +177,8 @@ test('a new address is typed with or without its end, and copies of a domain hav
   ];
   assert.deepEqual(inTurn(all).map((one) => one.name), ['b.example', 'a.example', 'silent']);
 });
+
+test('the driver only gets what it takes, whatever else the form asks', () => {
+  const values = { way: 'elsewhere', domain: 'node:d', front: 'hello', servers: true, address: 'sam@example.org', password: 'x', name: '', imap_host: 'imap.example.org', imap_port: 993, smtp_tls: null };
+  assert.deepEqual(givenOf(values), { address: 'sam@example.org', password: 'x', imap_host: 'imap.example.org', imap_port: 993 });
+});

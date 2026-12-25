@@ -92,7 +92,7 @@ async fn sender(work: &mut Work<'_>, account: Option<&Record>, from: &str) -> Re
     let of_account = account.filter(|a| a.text("address").to_lowercase() == wanted);
     let (address, name) = match (known, of_account) {
         // One that a domain gave and took away again, or of an account that is gone.
-        (Some(_), None) if !is_ours && account.is_none() => {
+        (Some(it), None) if !is_ours && (account.is_none() || it.yes(own::OWN)) => {
             return Err(wrong("from", "is not an address of this inbox any more"));
         }
         (Some(identity), _) => (identity.text("address"), identity.text("name")),

@@ -4,7 +4,7 @@
 import { go, toApp } from '@node-black/app';
 import { type Client, type Entry, type NodeRecord, refOf, useAskAll, useClient, useList } from '@node-black/client';
 import { Dialog, type Field, Form, Loading, say, show, Text, type Values } from '@node-black/ui';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { givenOf, PARTS, startOf, wrongIn } from './given.ts';
 import { type Domain, domainOf, frontOf, inTurn } from './own.ts';
 
@@ -65,6 +65,10 @@ export function useDomains(): { domains: readonly Domain[]; loading: boolean } {
 function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<Entry, 'ref' | 'name'>; onClose: () => void }) {
   const client = useClient();
   const { domains, loading } = useDomains();
+  // Only the first time. The list is asked for again once the inbox is made, and what
+  // somebody typed has to stay.
+  const [ready, setReady] = useState(false);
+  useEffect(() => { if (!loading) setReady(true); }, [loading]);
   const none = domains.length === 0;
   const own: Field[] = [
     { id: 'front', name: 'Address', holds: 'text', required: true, example: 'hello', help: 'What stands in front of the @.', when: isOwn },
@@ -97,7 +101,7 @@ function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<E
     setMade({ ref: entry.ref, name });
     return entry.ref;
   };
-  if (loading) return <Dialog title="New inbox" onClose={onClose}><Loading /></Dialog>;
+  if (!ready) return <Dialog title="New inbox" onClose={onClose}><Loading /></Dialog>;
   return (
     <Dialog title={inbox ? 'Add an address' : 'New inbox'} stays onClose={leave}>
       <Form
@@ -119,9 +123,10 @@ function NewAddress({ inbox, folder, onClose }: { inbox?: Entry; folder?: Pick<E
             } else {
               const address = String(values.address).trim();
               const ref = await make(address);
-              await client.do('call', { ref, action: 'connect', input: givenOf(values) }, { quiet: true }).done;
+              const it = client.do('call', { ref, action: 'connect', input: givenOf(values) }, { quiet: true });
+              await it.done;
               onClose();
-              say('Connected. Mail is on its way.');
+              say('Connected. Mail is on its way.', inbox && it.undo);
             }
             return undefined;
           } catch (e) {
