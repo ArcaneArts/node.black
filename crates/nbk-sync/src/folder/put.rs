@@ -57,6 +57,7 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
             in_the_way.entry(folder).or_default().push(name);
         }
     }
+    let elsewhere = super::elsewhere(conn, root)?;
     let mut wants = Vec::new();
     let mut left = vec![root.node.clone()];
     let there = nodes::is_live(conn, &root.node)?;
@@ -65,7 +66,8 @@ fn plan(conn: &Connection, root: &Root) -> Result<Plan> {
         let inside = nodes::children(conn, &folder)?;
         let fits = |node: &&Node| {
             let link = node.told.as_ref().is_some_and(|told| told.link.is_some());
-            !node.is_closed() && !link && (node.holds || node.hash.is_some())
+            let here = !link && !elsewhere.contains(&node.id);
+            !node.is_closed() && here && (node.holds || node.hash.is_some())
         };
         let inside: Vec<&Node> = inside.iter().filter(fits).collect();
         // Whatever has a name that fits keeps it.

@@ -748,6 +748,8 @@ This is [`folder`](../crates/nbk-sync/src/folder/mod.rs) in `nbk-sync`. What was
 
 A name that this system does not allow, such as `aux.txt` on Windows, gets one that looks alike and keeps its own everywhere else. If something that is not kept in step has the place a file should have, the file goes beside it.
 
+**One folder in another.** Your own folder can be always synced and stand in `~/node.black`, and `Documents/Photos` can be synced as well and be in your own folder in the tree. Then it stays in Documents, and is left out of the other one, so nothing is on this computer twice. Once it is not synced by itself any more, it is in the other one like everything else.
+
 **A folder can go again.** Putting it away sends what was changed first, and then takes every file from the disk that the server has just as it is there. The rest stays, and people hear how many. The same happens to a folder that the app made when access is taken away or the device is cut off. A folder that somebody had before is made of their own files, and stays as it is.
 
 **What is proven.** Two people work in two real folders and in the apps at the same time, with connections that break, devices that are killed, clocks that jump and access that changes. They save the way real programs do, also in the middle of what the device is doing. At the end every byte on both disks has to be what the server has, and every version anybody saved has to be somewhere. Each rule above also has a test of its own, and most of them a flaw that the test has to notice.

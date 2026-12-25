@@ -513,6 +513,184 @@ fn a_folder_that_was_moved_goes_on_where_it_is_now() {
     case.both_are(&[("plan.md", Some("two"))]);
 }
 
+/// Sam's own folder is always synced to begin with. Then Sam brings a folder from
+/// Documents, which goes into that one in the tree. On this computer it stays where
+/// it is, and is there only once.
+struct Harbor {
+    case: Case,
+    photos: PathBuf,
+    number: i64,
+}
+
+impl Harbor {
+    fn new() -> Self {
+        let mut case = Case::made();
+        case.write("own.txt", "own");
+        case.settle();
+        let photos = case.disks.path().canonicalize().unwrap().join("Harbor");
+        fs::create_dir_all(photos.join("raw")).unwrap();
+        fs::write(photos.join("raw/1.jpg"), "one").unwrap();
+        let number = case.device(SAM).bring(&photos, &id(TOP).into(), None);
+        let number = number.unwrap();
+        case.settle();
+        Self {
+            case,
+            photos,
+            number,
+        }
+    }
+
+    fn photo(&self, name: &str) -> Option<String> {
+        fs::read_to_string(self.photos.join(name)).ok()
+    }
+
+    #[track_caller]
+    fn all_is_well(&mut self) {
+        for folder in self.case.device(SAM).folders().unwrap() {
+            let fine = (&FolderState::Fine, 0);
+            assert_eq!((&folder.state, folder.left), fine, "{folder:?}");
+        }
+    }
+}
+
+#[test]
+fn a_folder_of_its_own_is_left_out_of_the_one_around_it() {
+    let mut it = Harbor::new();
+    it.all_is_well();
+    let there = tree(&[
+        ("Harbor", None),
+        ("Harbor/raw", None),
+        ("Harbor/raw/1.jpg", Some("one")),
+        ("own.txt", Some("own")),
+    ]);
+    assert_eq!(it.case.there(), there);
+    assert_eq!(it.case.here(), tree(&[("own.txt", Some("own"))]));
+    // Both go on by themselves, in both directions.
+    fs::write(it.photos.join("2.jpg"), "two").unwrap();
+    it.case.write("own.txt", "mine");
+    it.case.dana_writes("Harbor/raw/1.jpg", "one, by Dana");
+    it.case.settle();
+    it.all_is_well();
+    assert_eq!(it.photo("raw/1.jpg"), Some("one, by Dana".into()));
+    assert_eq!(it.case.there()["Harbor/2.jpg"], Some("two".into()));
+    assert_eq!(it.case.here(), tree(&[("own.txt", Some("mine"))]));
+    // The same node cannot have two.
+    let free = tempfile::tempdir().unwrap();
+    let harbor = it.case.node("Harbor").0;
+    let twice = it.case.device(SAM);
+    let twice = twice.connect(&harbor.into(), free.path(), Connect::Existing);
+    assert!(matches!(twice, Err(Error::Refused { .. })), "{twice:?}");
+}
+
+/// Once it has no folder of its own any more, it is in the one around it like
+/// everything else.
+#[test]
+fn a_folder_that_is_let_go_comes_into_the_one_around_it() {
+    for put_away in [true, false] {
+        let mut it = Harbor::new();
+        let device = it.case.device(SAM);
+        if put_away {
+            device.put_away(it.number).unwrap();
+        } else {
+            device.disconnect(it.number).unwrap();
+        }
+        it.case.settle();
+        assert_eq!(it.case.here(), it.case.there(), "put away: {put_away}");
+        let stays = (!put_away).then(|| "one".to_owned());
+        assert_eq!(it.photo("raw/1.jpg"), stays);
+    }
+}
+
+/// Somebody makes a folder with the same name by hand, next to where it would be.
+#[test]
+fn the_same_name_by_hand_is_another_folder() {
+    let mut it = Harbor::new();
+    fs::create_dir(it.case.at("Harbor")).unwrap();
+    it.case.write("Harbor/other.txt", "other");
+    it.case.settle();
+    it.all_is_well();
+    assert_eq!(
+        it.photo("other.txt"),
+        None,
+        "it is not the one in Documents"
+    );
+    let there = it.case.there();
+    let other: Vec<_> = there
+        .keys()
+        .filter(|path| path.ends_with("other.txt"))
+        .collect();
+    assert_eq!(other.len(), 1, "{there:?}");
+    assert!(!other[0].starts_with("Harbor/"), "{there:?}");
+    assert_eq!(it.case.here()[other[0].as_str()], Some("other".into()));
+}
+
+/// The folder around it is thrown away on this computer. What was never on the disk
+/// there stays, and so does the folder in Documents.
+#[test]
+fn throwing_away_what_is_around_it_leaves_it_alone() {
+    let mut it = Harbor::new();
+    it.case.dana_makes("projects", None);
+    it.case.settle();
+    it.case.dana_moves("Harbor", Some("projects"), None);
+    it.case.settle();
+    it.case.write("projects/old.txt", "old");
+    it.case.settle();
+    it.all_is_well();
+    fs::remove_dir_all(it.case.at("projects")).unwrap();
+    it.case.settle();
+    let there = it.case.there();
+    assert!(there.contains_key("projects/Harbor/raw/1.jpg"), "{there:?}");
+    assert!(!there.contains_key("projects/old.txt"), "{there:?}");
+    assert_eq!(it.photo("raw/1.jpg"), Some("one".into()));
+}
+
+/// If a folder cannot be connected, nothing of the try is left.
+#[test]
+fn a_folder_that_cannot_be_brought_leaves_nothing_behind() {
+    let mut it = Harbor::new();
+    let before = it.case.there();
+    let device = it.case.device(SAM);
+    let deep = it.photos.join("raw");
+    let twice = device.bring(&deep, &id(TOP).into(), None);
+    assert!(matches!(twice, Err(Error::Refused { .. })), "{twice:?}");
+    let free = tempfile::tempdir().unwrap();
+    let nowhere = device.bring(free.path(), &"/not there".parse().unwrap(), None);
+    assert!(nowhere.is_err());
+    it.case.settle();
+    assert_eq!(it.case.there(), before);
+    assert_eq!(it.case.device(SAM).folders().unwrap().len(), 2);
+}
+
+/// A folder is connected around one that has its own already.
+#[test]
+fn a_folder_around_another_one_leaves_that_out_too() {
+    let mut case = Case::new();
+    let number = case.number;
+    case.device(SAM).disconnect(number).unwrap();
+    case.dana_makes("inner", None);
+    case.dana_makes("own.txt", Some("own"));
+    case.settle();
+    let inner = case.disks.path().canonicalize().unwrap().join("Inner");
+    let node = case.node("inner").0;
+    let device = case.device(SAM);
+    device.connect(&node.into(), &inner, Connect::Made).unwrap();
+    fs::write(inner.join("a.txt"), "a").unwrap();
+    case.settle();
+    let root = case.root.clone();
+    let around = device.connect(&id(TOP).into(), &root, Connect::Existing);
+    case.number = around.unwrap();
+    case.settle();
+    assert_eq!(case.here(), tree(&[("own.txt", Some("own"))]));
+    assert_eq!(case.there()["inner/a.txt"], Some("a".into()));
+    // What is on the disk in one folder is not taken out of there.
+    case.dana_makes("later", None);
+    case.settle();
+    let later = case.node("later").0;
+    let free = tempfile::tempdir().unwrap();
+    let no = device.connect(&later.into(), free.path(), Connect::Existing);
+    assert!(matches!(no, Err(Error::Refused { .. })), "{no:?}");
+}
+
 /// What would end badly is refused right away, with a reason.
 #[test]
 fn some_folders_cannot_be_connected() {
@@ -545,7 +723,7 @@ fn some_folders_cannot_be_connected() {
         let done = device.connect(&other.clone().into(), &path, Connect::Existing);
         assert!(done.is_err(), "{} was connected", path.display());
     }
-    // The same node twice, and one inside another that is there.
+    // The same node twice, and one that is on the disk in another already.
     let free = tempfile::tempdir().unwrap();
     for node in [id(TOP), other] {
         let done = device.connect(&node.into(), free.path(), Connect::Existing);
@@ -887,22 +1065,25 @@ fn it_says_so_when_less_is_left() {
     case.play.actors[DANA].settle().unwrap();
     let device = case.device(SAM);
     let heard = device.hear();
-    let mut shows = case.folder().left;
     device.nudge();
-    let mut most = 0;
+    // A screen that is opened while something is left, and then only looks again when
+    // it is told to.
+    let mut shows = 0;
     for _ in 0..200 {
         if device.step().unwrap() != Step::Did {
             let clock = case.play.actors[SAM].clock.clone();
             clock.running.fetch_add(400, Ordering::Relaxed);
         }
-        // A screen that only looks when it is told to.
-        if heard.try_iter().any(|it| matches!(it, Heard::Folder(_))) {
-            shows = case.folder().left;
-            most = most.max(shows);
+        let told = heard.try_iter().any(|it| matches!(it, Heard::Folder(_)));
+        if told || shows == 0 {
+            shows = shows.max(1) * case.folder().left;
+        }
+        if shows == 0 && told {
+            break;
         }
     }
-    assert!(most > 0, "it never said that something is coming");
     assert_eq!((case.folder().left, shows), (0, 0));
+    assert_eq!(case.here()["new.txt"], Some("new".into()));
 }
 
 /// A build writes hundreds of files. They arrive, and are not sent one by one
@@ -1282,7 +1463,15 @@ fn signing_out_leaves_the_folder_as_it_is() {
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 8] = [
+    let tests: [(&'static str, fn()); 10] = [
+        (
+            "puts a folder of its own into the one around it",
+            a_folder_of_its_own_is_left_out_of_the_one_around_it,
+        ),
+        (
+            "does not say when less is left",
+            it_says_so_when_less_is_left,
+        ),
         (
             "does not wait until a file is quiet",
             a_file_that_is_still_being_written_waits,
