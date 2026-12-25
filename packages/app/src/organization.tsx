@@ -56,7 +56,7 @@ function Deciding({ top, self }: { top: { ref: string; name: string }; self: str
   return (
     <Section title="Who decides about everything" act={<Go quiet to={`${toPath('/')}?share=${top.ref}`}>Change</Go>}>
       <List label="Who decides about everything" rows={rows} />
-      <Text quiet small>Admins of {top.name}. They open every folder and this page, and not what other people keep in their own folders.</Text>
+      <Text quiet small>Admins of {top.name}. They can open every folder and this page, and not what other people keep in their own folders.</Text>
     </Section>
   );
 }
