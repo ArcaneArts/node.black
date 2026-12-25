@@ -362,6 +362,23 @@ export const CHAT: Check[] = [
     },
   },
   {
+    name: 'chat: phone suggestions stay above a multiline draft', at: HARBOR, on: phone,
+    async run(page) {
+      const body = page.locator('.nb-compose .cm-content');
+      await body.tap();
+      await page.setViewportSize({ width: 390, height: 490 });
+      for (let i = 0; i < 9; i++) await page.keyboard.press('Shift+Enter');
+      await page.keyboard.type('Ask @');
+      const lee = page.getByRole('option', { name: /Lee/ });
+      await lee.waitFor();
+      const menu = await page.locator('.ed-offers').boundingBox();
+      const draft = await page.locator('.nb-compose').boundingBox();
+      must(!!menu && !!draft && menu.y >= 0 && menu.y + menu.height <= draft.y, 'suggestions overlap the message');
+      await lee.tap();
+      await page.waitForFunction(() => document.activeElement?.textContent?.includes('Ask @Lee'));
+    },
+  },
+  {
     name: 'chat: a mention is offered, and becomes one', at: HARBOR, on: { ...desktop, ...still },
     async run(page) {
       await open(page);
