@@ -171,7 +171,7 @@ export function CallPage() {
       title={node?.name ?? 'Call'} {...(node && { lead: leadOf(node) })} back={{ to: home ?? toPath('/'), name: node?.name ?? 'the conversation' }} room="full" acts={all} on={undefined}
       tools={<Act quiet do={{ label: 'Microphone, camera and speaker', icon: Settings2, does: () => { show((close) => <Devices onClose={close} />); } }} />}
       strip={offline ?? (now.trouble ? <Strip act={{ label: 'Try again', does: () => void calling.sound(true) }}>{now.trouble}</Strip>
-        : lost.length > 0 ? <Strip tone="trouble">{lost.length === 1 ? 'One connection' : `${lost.length} connections`} could not be made. If you are in different networks, the server has to pass the call on, and whoever runs it can turn that on. It keeps trying.</Strip> : undefined)}
+        : lost.length > 0 ? <Strip tone="trouble">{lost.length === 1 ? 'One connection' : `${lost.length} connections`} could not be made. {now.relayed ? 'It keeps trying, also through the server.' : 'If you are in different networks, the server has to pass the call on, and whoever runs it can turn that on. It keeps trying.'}</Strip> : undefined)}
       foot={<CallControls acts={all} leave={{ label: 'Leave the call', does: () => calling.leave() }} />}
     >
       <CallStage callers={callers} />

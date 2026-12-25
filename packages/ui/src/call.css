@@ -62,6 +62,6 @@
   .nb-call-stage[data-large] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 104px; }
   .nb-call-stage[data-large] .nb-call-tiles { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: 124px; grid-auto-rows: 104px; overflow: auto hidden; }
   .nb-ringing { inset-inline: 12px; flex-wrap: wrap; }
-  .nb-ringing-who { flex: 1; }
+  .nb-ringing-who { flex: 1 1 calc(100% - 60px); margin: 0; }
   .nb-ringing > .nb-act { flex: 1 1 40%; height: 44px; }
 }

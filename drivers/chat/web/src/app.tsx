@@ -126,7 +126,7 @@ export default function ChatApp({ at, open }: AppScreen) {
     const said = record && readSaid(record);
     const words = said && (said.gone ? 'Deleted a message' : inShort(said));
     return {
-      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), ...(inCall && { live: { tone: 'someone', text: `In a call: ${[...new Set(inCall)].map(nameOf).join(', ')}` } as const }), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
+      id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), ...(inCall && { who: [...new Set(inCall)], live: { tone: 'someone', text: `In a call: ${[...new Set(inCall)].map(nameOf).join(', ')}` } as const }), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
       note: said ? `${said.brought ? `${said.brought.name}: ` : said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
   }, [lead, lasts, heard, me, nameOf, ago, calls]);
