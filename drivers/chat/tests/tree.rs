@@ -40,6 +40,48 @@ impl Driver for Slow {
     async fn check(&self, cx: &Cx, edits: &[Edit]) -> nbk_driver::Result<()> {
         Chat.check(cx, edits).await
     }
+    async fn run(&self, cx: &Cx, runner: &str, memo: Value) -> nbk_driver::Result<Outcome> {
+        let outcome = Chat.run(cx, runner, memo).await;
+        if runner == "later" && !self.holds.swap(true, Ordering::SeqCst) {
+            while cx.count(&Query::of("message", 0)).await? == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
+        outcome
+    }
+}
+
+/// What goes out by itself waits its turn as well. With the same number, whoever
+/// has read the other one would never hear of it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_for_later_never_gets_a_number_that_is_taken() {
+    let slow = Arc::new(Slow::default());
+    let stage = Arc::new(Stage::with(slow.clone()).await);
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    stage.share(&stage.dana, &at, "sam", "write").await;
+    let later = json!({ "text": "Late", "at": NOW });
+    let later = call(&at, "later", Value::Null, later);
+    stage.ok(&stage.sam, "call", later).await;
+    let tree = stage.tree.clone();
+    let tending = tokio::spawn(async move { tree.tend().await });
+    while !slow.holds.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    stage.ok(&stage.dana, "call", send(&at, "Early")).await;
+    let all = loop {
+        let all = stage.all(&stage.dana, &at, "message").await.unwrap();
+        if all.len() > 1 {
+            break all;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    tending.abort();
+    let said: Vec<_> = all
+        .iter()
+        .map(|m| (m["fields"]["text"].clone(), m["fields"]["n"].clone()))
+        .collect();
+    let (early, late) = ((json!("Early"), json!(1)), (json!("Late"), json!(2)));
+    assert_eq!(said, [early, late]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 6)]
