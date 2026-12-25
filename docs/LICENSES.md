@@ -10,7 +10,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | --- | --- | --- |
 | [argon2](https://github.com/RustCrypto/password-hashes) | MIT or Apache-2.0 | Keeping passwords as hashes |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
-| [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util` | MIT, or MIT or Apache-2.0 | HTTP, and compressing answers |
+| [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util` | MIT, or MIT or Apache-2.0 | HTTP and WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, and pictures inside a page |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
@@ -63,7 +63,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 
 | Tool | License |
 | --- | --- |
-| [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software | MIT or Apache-2.0 |
+| [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software, and [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), as a client in tests | MIT or Apache-2.0, MIT |
 | [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |

@@ -177,7 +177,7 @@ fn nodes(
             return inside(look, ask, last.unwrap_or_default(), whom, above, limit);
         }
     } else {
-        let whole = format!("={}", whom.whole);
+        let whole = Expr::Word(format!("={}", whom.whole));
         let single = Expr::All(
             terms
                 .iter()
@@ -187,22 +187,20 @@ fn nodes(
         );
         // One letter is the start of too many words. The start of a name will do.
         let short = terms.len() == 1 && whom.whole.chars().count() == 1;
-        let starts = Expr::Start(whole.clone());
-        let mut asks = vec![(Expr::Word(whole), limit), (starts, NEWEST)];
+        let starts = look.begins(terms)?;
+        let fits = if short { starts.clone() } else { single };
+        let mut asks = vec![
+            (whole, limit),
+            (Expr::All(vec![starts, fits.clone()]), NEWEST),
+        ];
         if !short {
-            asks.push((single.clone(), NEWEST));
+            asks.push((fits.clone(), NEWEST));
         }
         for (expr, most) in asks {
             places.extend(look.walk(Table::Names, &expr, ALL, true, most)?.0);
         }
-        let expr = if short { None } else { Some(single) };
         for place in used {
-            match &expr {
-                Some(expr) => {
-                    places.extend(look.walk(Table::Names, expr, (place, place), true, 1)?.0)
-                }
-                None => places.extend(Some(place)),
-            }
+            places.extend(look.walk(Table::Names, &fits, (place, place), true, 1)?.0);
         }
     }
     pick(look, ask, places, terms, whom, above, limit)

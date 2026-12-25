@@ -1,6 +1,7 @@
 // The real thing behind `Wire`, for a browser: every operation over HTTP.
 
-import { type Answer, type Input, OPERATIONS, type OpId, type Wrong } from './generated.ts';
+import { type Answer, type Event, type Input, OPERATIONS, type OpId, type Wrong } from './generated.ts';
+import { openLine, type Socket } from './line.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from './wire.ts';
 
 export interface HttpOptions {
@@ -10,7 +11,10 @@ export interface HttpOptions {
   actAs?: string | undefined;
   /** How to ask. For tests, which have no browser to keep a cookie. */
   fetch?: typeof fetch | undefined;
-  /** How often to look for changes, in milliseconds. */
+  /** How to open a lasting connection. For tests as well. */
+  socket?: ((address: string) => Socket) | undefined;
+  /** How often to look for changes where there can be no lasting connection, in
+   * milliseconds. */
   every?: number | undefined;
 }
 
@@ -147,46 +151,89 @@ export function httpWire(options: HttpOptions = {}): Wire {
     }
   }
 
+  // For a network that does not let a lasting connection through: looks every few
+  // seconds whether anything has happened, and says `behind` if so.
+  function poll(input: Input<'watch'>, hear: (event: Event) => void, missed: boolean): () => void {
+    // Who is there and what is typed only come over a lasting connection.
+    if (input.on !== undefined && input.on.length > 0) return () => {};
+    const stop = new AbortController();
+    const { signal } = stop;
+    const page = globalThis.document as Document | undefined;
+    let after = input.after ?? undefined;
+    let looking = false;
+    const look = async (sure: boolean) => {
+      if (looking || signal.aborted || (page?.hidden && !sure)) return;
+      looking = true;
+      const was = there;
+      try {
+        const { items, last, more, access } = await run('changes', { after, limit: 100 }, { signal });
+        // Far behind is behind as well. What is new by then is asked for
+        // before anybody is told, so nothing falls in between.
+        after = more ? (await run('changes', {}, { signal })).last : last;
+        if (!signal.aborted && (items.length > 0 || access || sure || !was)) hear({ type: 'behind' });
+      } catch {
+        // Whoever is signed out or offline hears so from what they do.
+      } finally {
+        looking = false;
+      }
+    };
+    const timer = setInterval(() => look(false), every);
+    const back = () => page?.hidden !== true && look(true);
+    globalThis.addEventListener?.('focus', back, { signal });
+    globalThis.addEventListener?.('online', back, { signal });
+    globalThis.addEventListener?.('offline', () => reached(false), { signal });
+    page?.addEventListener('visibilitychange', back, { signal });
+    void look(missed);
+    return () => {
+      clearInterval(timer);
+      stop.abort();
+    };
+  }
+
+  const watching = new Set<{ input: Input<'watch'>; hear: (event: Event) => void; stop: () => void }>();
+  let asking = false;
+  const line = openLine({
+    open() {
+      const at = new URL(`${base}/v1/live`, globalThis.location?.href);
+      at.protocol = at.protocol === 'https:' ? 'wss:' : 'ws:';
+      return options.socket?.(at.href) ?? new WebSocket(at);
+    },
+    opened: () => reached(true),
+    broke: () => run('me', {}).then(() => true, (e: unknown) => !(e instanceof Unreachable)),
+    useless() {
+      asking = true;
+      line.close();
+      // Something may have happened while it was tried.
+      for (const one of watching) one.stop = poll(one.input, one.hear, true);
+    },
+  });
+  /** What a browser knows about its window and its network. */
+  let deaf = new AbortController();
+  function listen() {
+    deaf = new AbortController();
+    const { signal } = deaf;
+    const page = globalThis.document as Document | undefined;
+    const wake = () => page?.hidden !== true && !asking && line.wake();
+    globalThis.addEventListener?.('focus', wake, { signal });
+    globalThis.addEventListener?.('online', wake, { signal });
+    globalThis.addEventListener?.('offline', () => reached(false), { signal });
+    page?.addEventListener('visibilitychange', wake, { signal });
+  }
+
   return {
     run,
     address: (input, { download } = {}) => `${base}/v1/read?${query({ ...input, ...beside, download: download || undefined })}`,
 
-    // There is no lasting connection yet. So this looks every few seconds
-    // whether anything has happened, and says `behind` if so.
+    // Over one lasting connection. If that cannot be had here, by asking.
     watch(input, hear) {
-      // Who is there and what is typed only come over a lasting connection.
-      if (input.on !== undefined && input.on.length > 0) return () => {};
-      const stop = new AbortController();
-      const { signal } = stop;
-      const page = globalThis.document as Document | undefined;
-      let after = input.after ?? undefined;
-      let looking = false;
-      const look = async (sure: boolean) => {
-        if (looking || signal.aborted || (page?.hidden && !sure)) return;
-        looking = true;
-        const was = there;
-        try {
-          const { items, last, more, access } = await run('changes', { after, limit: 100 }, { signal });
-          // Far behind is behind as well. What is new by then is asked for
-          // before anybody is told, so nothing falls in between.
-          after = more ? (await run('changes', {}, { signal })).last : last;
-          if (!signal.aborted && (items.length > 0 || access || sure || !was)) hear({ type: 'behind' });
-        } catch {
-          // Whoever is signed out or offline hears so from what they do.
-        } finally {
-          looking = false;
-        }
-      };
-      const timer = setInterval(() => look(false), every);
-      const back = () => page?.hidden !== true && look(true);
-      globalThis.addEventListener?.('focus', back, { signal });
-      globalThis.addEventListener?.('online', back, { signal });
-      globalThis.addEventListener?.('offline', () => reached(false), { signal });
-      page?.addEventListener('visibilitychange', back, { signal });
-      void look(false);
+      const one = { input: { ...input, ...beside }, hear, stop: () => {} };
+      one.stop = asking ? poll(one.input, hear, false) : line.watch(one.input, hear);
+      if (watching.size === 0) listen();
+      watching.add(one);
       return () => {
-        clearInterval(timer);
-        stop.abort();
+        one.stop();
+        watching.delete(one);
+        if (watching.size === 0) deaf.abort();
       };
     },
 
