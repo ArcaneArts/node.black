@@ -1,6 +1,6 @@
 //! Real storage, with moments in it where a test can do something: right after
-//! an edit is on disk and before whoever made it hears of it, and right before
-//! something is saved in a node.
+//! an edit is on disk and before whoever made it hears of it, right before
+//! something is saved in a node, and right after a folder was looked into.
 
 use nbk_driver::{Blob, Moved, Query, Record, Tally, Time, Value};
 use nbk_store::*;
@@ -37,6 +37,8 @@ impl Hook {
 pub struct Hooks {
     pub after_edit: Hook,
     pub before_save: Hook,
+    /// After something was looked up in a folder, before whoever asked has it.
+    pub after_look: Hook,
 }
 
 pub struct Hooked {
@@ -79,7 +81,9 @@ impl Storage for Hooked {
         self.store.entry(node)
     }
     fn children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
-        self.store.children(node, after, limit)
+        let found = self.store.children(node, after, limit);
+        self.hooks.after_look.now();
+        found
     }
     fn all_children(&self, node: &str, after: Option<&str>, limit: usize) -> Result<Vec<Entry>> {
         self.store.all_children(node, after, limit)
@@ -94,7 +98,9 @@ impl Storage for Hooked {
         self.store.ids_in(node, kinds, after, limit)
     }
     fn child(&self, node: &str, name: &str) -> Result<Option<Entry>> {
-        self.store.child(node, name)
+        let found = self.store.child(node, name);
+        self.hooks.after_look.now();
+        found
     }
     fn trashed(&self, before: Option<(Time, String)>, limit: usize) -> Result<Vec<Entry>> {
         self.store.trashed(before, limit)
