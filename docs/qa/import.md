@@ -33,12 +33,24 @@ If you have a real file from one of them, try that one too. We never had one.
 | `IMP-22` | Open the card `Leaflet` | Its text, a checklist, a link to the card `Prices`, and two comments that say who wrote them |
 | `IMP-23` | Choose **Table**, and show what is archived | The card about the choir, and the list from last year |
 
+## Notion
+
+| | Do | Then |
+| --- | --- | --- |
+| `IMP-60` | Open `company`, `Export-5b1d0c3e-Tidewater handbook.zip`, and press **Bring it in** | "Notion gave you 2 pages, 4 rows with a page, 2 tables and 3 files." Nothing is made yet. |
+| `IMP-61` | Press **Bring it in** at the top | "Notion is here." One link in a table led to something that is not in the file, and it says so. |
+| `IMP-62` | Press **Open it**, then `Handbook.md` | Text, a list with one thing ticked, a picture of the jetty, and links. No long numbers in any name. |
+| `IMP-63` | Press `Work` in the text, then **Open** | A table. Two rows are called `Sand it`. Under **Boat** they lead to `Plover`, which is a row of the other table. |
+| `IMP-64` | Go to the folder `Handbook`, open the table `Boats`, and open the row `Plover` | Under **Work** are both rows. Below are its text and a picture of the hull. |
+| `IMP-65` | In `Work`, open the first `Sand it`, then the second | "With 120" belongs to the first round, and "With 240" to the second |
+| `IMP-66` | Remove `Plover` from **Boat** in one of them, and look at `Plover` again | One row is gone from **Work** there as well |
+
 ## From the Add menu
 
 | | Do | Then |
 | --- | --- | --- |
-| `IMP-30` | In any folder: **Add**, **From another service** | It says which file each service gives you |
-| `IMP-31` | Choose a file from your computer | It goes into your own folder. Then you see what is in it, and that it will go into the folder you came from. |
+| `IMP-30` | In any folder: **Add**, **From another service**, then **Notion** | Five steps that say how to get the file, and a link to what Notion says about it. The arrow leads back to the other services. |
+| `IMP-31` | Press **Choose the file**, and choose one from your computer | It goes into your own folder. Then you see what is in it, and that it will go into the folder you came from. |
 | `IMP-32` | Do the same with some other `.json` | "We cannot bring this in", and why |
 
 ## In a terminal

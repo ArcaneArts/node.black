@@ -336,6 +336,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A196 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
 | A197 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
 | A198 | Letting go of a connection never removes anything over there. |
+| A199 | A relation that Notion wrote down in both tables becomes one relation with two sides, if both say exactly the same. Otherwise each side is a column of its own. |
+| A200 | A row of a Notion table and its page belong together by name, and by their values if several rows have that name. A page that fits no row stays a note beside the table, so nothing is put in the wrong place without a trace. |
+| A201 | An archive whose files share the same bytes is refused whole. No program packs like that, and 10 MB of it can fill 280 TB. |
 
 ## Open questions
 

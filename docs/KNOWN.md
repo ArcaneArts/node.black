@@ -400,7 +400,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - No real export was ever tried. All samples are ours, after what the services say about theirs.
 - Taking an import back also takes along what others added to its folder since. All of it is in the trash.
 - An AI that brings in a board on somebody's account tells them about each comment it writes.
-- A row of a Notion database finds its page by the title. With two rows of the same name, the first page goes to the first row.
+- Two rows of a Notion database that are the same in every value get their pages in order, which can be the wrong way around.
+- Notion does not say what type a column has, so it is guessed. A column with dates of which only some have a time shows midnight for the others.
+- A Notion export without "Create folders for subpages" comes in as notes beside the tables, because nothing says which page belongs to which row.
+- Two columns of one Notion table that lead to rows of the same table, such as "Parent" and "Sub-item", are two relations. Changing one does not change the other.
 - Slack exports as text, for a single person, are not read. Neither is a whole Workspace of Trello in one zip.
 
 ## Server

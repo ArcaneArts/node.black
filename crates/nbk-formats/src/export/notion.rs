@@ -174,7 +174,7 @@ fn without_values<'a>(text: &'a str, columns: &[String]) -> (&'a str, Vec<(Strin
             break;
         }
         let (value, after) = after.split_once('\n').unwrap_or((after, ""));
-        values.push((name, cells::normal(value)));
+        values.push((name, cells::normal(&unpointed(value))));
         rest = after;
     }
     (rest, values)

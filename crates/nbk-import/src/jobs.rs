@@ -166,7 +166,7 @@ const ONE: [(&str, &str); 30] = [
     ("notes", "note"),
     ("notes in the trash", "note in the trash"),
     ("pages", "page"),
-    ("pages of rows", "page of a row"),
+    ("rows with a page", "row with a page"),
     ("people", "person"),
     ("tables", "table"),
     ("tables that stay a CSV file", "table that stays a CSV file"),

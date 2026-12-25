@@ -48,7 +48,7 @@ pub async fn pages_become_notes_and_databases_tables() {
         .collect();
     let expected = [
         ("pages", 2),
-        ("pages of rows", 4),
+        ("rows with a page", 4),
         ("tables", 2),
         ("files", 3),
     ];
@@ -242,10 +242,14 @@ pub async fn large_files_come_along() {
     .take(17 << 20)
     .collect();
     let home = format!("Private & Shared/Home {}.md", id(1));
-    let inside = pack(&[
+    let mut inside = pack(&[
         (home.as_str(), b"# Home\n\n[the film](Home/the film.mp4)"),
         ("Private & Shared/Home/the film.mp4", &film),
+        ("Private & Shared/Home/torn.mp4", &film),
     ]);
+    // One wrong byte in the middle of the last one.
+    let middle = inside.len() - film.len() / 2;
+    inside[middle] ^= 1;
     let whole = pack(&[("Export-1-Part-1.zip", &inside)]);
     let file = stage.put(dana, "/shared", "film.zip", whole).await;
     let seen = stage.look(dana, &file).await;
@@ -257,6 +261,19 @@ pub async fn large_files_come_along() {
     let hash = <sha2::Sha256 as sha2::Digest>::digest(&film);
     let hash: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
     assert_eq!(entry["hash"], hash);
+    // The damaged one cost only itself, and that is said.
+    let names = stage.names(dana, &format!("{TOP}/Home")).await;
+    assert_eq!(names, ["the film.mp4"]);
+    let lost = done
+        .left
+        .iter()
+        .find(|left| left.what.contains("cannot be read"));
+    assert_eq!(
+        lost.map(|left| left.count),
+        Some(Some(1)),
+        "{:?}",
+        done.left
+    );
 }
 
 pub async fn it_goes_on_with_many_pages() {

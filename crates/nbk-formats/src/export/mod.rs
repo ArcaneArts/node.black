@@ -48,6 +48,7 @@ pub fn service(mut file: impl ReadSeek) -> Result<Service> {
     file.seek(SeekFrom::Start(0))?;
     if packed {
         let zip = Zip::open_large(file, FILES)?;
+        honest(&zip.listing())?;
         return match () {
             () if slack::is_one(&zip) => Ok(Service::Slack),
             () if notion::is_one(&zip) => Ok(Service::Notion),
@@ -64,11 +65,16 @@ pub fn service(mut file: impl ReadSeek) -> Result<Service> {
 /// hold the same few bytes thousands of times, and would fill any disk.
 pub fn files(file: impl ReadSeek) -> Result<crate::archive::Listing> {
     let listing = Zip::open_large(file, FILES)?.listing();
+    honest(&listing)?;
+    Ok(listing)
+}
+
+fn honest(listing: &crate::archive::Listing) -> Result<()> {
     match listing.overlaps() {
         true => Err(Error::damaged(
             "its files lie on top of each other, as in one that is made to fill a disk",
         )),
-        false => Ok(listing),
+        false => Ok(()),
     }
 }
 

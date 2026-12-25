@@ -254,7 +254,7 @@ pub(crate) async fn look(export: &Export) -> Did<Found> {
         };
         counts[at] += 1;
     }
-    let words = ["pages", "pages of rows", "tables", "files"];
+    let words = ["pages", "rows with a page", "tables", "files"];
     let holds = |counts: &[u64; 4]| {
         let all = words.iter().zip(counts);
         all.filter(|(_, n)| **n > 0)
