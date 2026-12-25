@@ -47,22 +47,23 @@ impl Push {
         ssh.args(from.options(key)).arg("-T").arg(&from.server);
         ssh.arg(PUSH).stdin(Stdio::piped());
         ssh.stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut ssh = ssh.spawn().unwrap();
-        let out = ssh.stdout.as_mut().unwrap();
-        let mut main = String::new();
+        let ssh = ssh.spawn().unwrap();
+        let main = String::new();
+        let mut push = Self { ssh, main };
+        let out = push.ssh.stdout.as_mut().unwrap();
         loop {
             let mut length = [0; 4];
             out.read_exact(&mut length).unwrap();
             let length = std::str::from_utf8(&length).unwrap();
             let length = usize::from_str_radix(length, 16).unwrap();
             if length == 0 {
-                return Self { ssh, main };
+                return push;
             }
             let mut text = vec![0; length - 4];
             out.read_exact(&mut text).unwrap();
             let text = String::from_utf8_lossy(&text);
             if text.contains("refs/heads/main") {
-                main = text[..40].to_owned();
+                push.main = text[..40].to_owned();
             }
         }
     }

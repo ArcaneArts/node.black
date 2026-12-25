@@ -453,6 +453,7 @@ impl World {
                 unseen: 0,
                 zone: "UTC".into(),
                 zone_chosen: false,
+                ssh: None,
             }),
             Op::Kinds(_) => Answer::Kinds(vec![manifest()]),
             Op::Get(it) => {
