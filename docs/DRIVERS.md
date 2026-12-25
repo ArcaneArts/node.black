@@ -113,6 +113,15 @@ These were asked for on every kind of node. Two of the three do not need the dri
 
 `scrape` answers for one item at a time and always gives the same answer for the same item. So the index can be rebuilt at any moment, and when we add embeddings they use the same text. No driver will need to change.
 
+Facts are what people narrow a search with. Any name works, as in `status:done`. These mean the same everywhere, so use them where they fit:
+
+| Fact | Holds |
+| --- | --- |
+| `from`, `to`, `cc` | The ID of a user, or a name and an address |
+| `who` | Users it is about |
+| `has` | What comes with it: `file`, `link`, `picture`. For `has:file`. |
+| Yes or no, such as `done` | For `is:done` and `-is:done` |
+
 ## How drivers are tested
 
 [`nbk-driver-test`](../crates/nbk-driver-test/src/lib.rs) plays the part of the core, in memory. Every driver passes the same test, called `problems`. Give it a few sample actions and it checks that:

@@ -1,0 +1,263 @@
+//! `search.db`: what is in it, how it is opened, and what happens if it is
+//! damaged.
+//!
+//! Nothing in here is the only copy of anything. So it is written with fewer
+//! flushes than the store: losing power can lose the last moments, and those are
+//! read again from the list of changes. If the file itself is damaged, it is
+//! thrown away and made again.
+
+use crate::hold;
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, ErrorCode, OptionalExtension};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+/// Goes up with every change to the layout or to how text becomes words. An index
+/// with another number is made again.
+const VERSION: i64 = 1;
+
+const LAYOUT: &str = "
+CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
+
+CREATE TABLE kinds (num INTEGER PRIMARY KEY, id TEXT NOT NULL) STRICT;
+
+-- Every node, and everybody's own part of a node with personal records.
+CREATE TABLE nodes (
+  num     INTEGER PRIMARY KEY,
+  id      TEXT NOT NULL,
+  owner   TEXT NOT NULL,     -- whose part of it, or empty
+  parent  INTEGER NOT NULL,
+  kind    INTEGER NOT NULL,
+  flags   INTEGER NOT NULL,
+  name    TEXT NOT NULL,
+  changed INTEGER NOT NULL,
+  at      INTEGER,           -- when its contents say they are from
+  people  TEXT NOT NULL,     -- who it is by, with spaces between
+  place   INTEGER NOT NULL,  -- where its name is in the index, or 0
+  tags    TEXT NOT NULL,     -- the facts about its own text
+  mark    TEXT               -- who can open it, if that is special
+) STRICT;
+CREATE UNIQUE INDEX nodes_by_id ON nodes (id, owner);
+-- Only what others can be in. For looking around from the top down.
+CREATE INDEX nodes_by_parent ON nodes (parent) WHERE flags & 17 != 0;
+
+-- How far the inside of a node was read.
+CREATE TABLE marks (num INTEGER PRIMARY KEY, mark TEXT NOT NULL) STRICT;
+
+-- The text of everything that has any, a part of a long text in each row. This
+-- is also what embeddings can be made from without asking a driver again.
+CREATE TABLE texts (
+  place   INTEGER PRIMARY KEY,
+  num     INTEGER NOT NULL,
+  part    TEXT NOT NULL,     -- the rest of the ref: empty, /path or #kind/id
+  section INTEGER NOT NULL,
+  begins  INTEGER NOT NULL,  -- characters of the whole text before this one
+  title   TEXT NOT NULL,
+  at      INTEGER,           -- when it happened, if its driver said so
+  time    INTEGER NOT NULL,  -- the same, or when it last changed
+  tags    TEXT NOT NULL,
+  text    TEXT NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX texts_by_part ON texts (num, part, section);
+
+-- What is still to be looked at. `what` is also the order.
+CREATE TABLE waiting (
+  what INTEGER NOT NULL,
+  num  INTEGER NOT NULL,
+  mark TEXT NOT NULL,
+  PRIMARY KEY (what, num)
+) STRICT, WITHOUT ROWID;
+
+-- What a driver could not read. Asked again after the next start.
+CREATE TABLE failed (
+  num   INTEGER NOT NULL,
+  part  TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  PRIMARY KEY (num, part, owner)
+) STRICT, WITHOUT ROWID;
+
+-- What each user opened, and how much that counts. Read only for that user.
+CREATE TABLE used (
+  user  TEXT NOT NULL,
+  num   INTEGER NOT NULL,
+  part  TEXT NOT NULL,
+  score REAL NOT NULL,
+  last  INTEGER NOT NULL,
+  PRIMARY KEY (user, num, part)
+) STRICT, WITHOUT ROWID;
+
+-- Every word there is, for typing mistakes. Also backwards, for the second half
+-- of a compound.
+CREATE TABLE words (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+CREATE TABLE sdrow (word TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+
+-- The index itself. `more` has other ways to write words, and the facts.
+CREATE VIRTUAL TABLE names USING fts5(
+  title, more, content='', contentless_delete=1, prefix='2 3 4',
+  tokenize=\"ascii tokenchars '_=-'\");
+CREATE VIRTUAL TABLE bodies USING fts5(
+  title, body, more, content='', contentless_delete=1, prefix='3 4',
+  tokenize=\"ascii tokenchars '_=-'\");
+";
+
+/// What can go wrong in here.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Fault {
+    /// The file is damaged. It has to be made again.
+    Damaged,
+    /// Anything else, in words.
+    Broken(String),
+    /// Whoever was asked for something said no.
+    Told(nbk_core::Error),
+}
+
+pub(crate) type Result<T> = std::result::Result<T, Fault>;
+
+impl From<rusqlite::Error> for Fault {
+    fn from(e: rusqlite::Error) -> Self {
+        match e.sqlite_error_code() {
+            Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => Self::Damaged,
+            _ => Self::Broken(format!("the search index: {e}")),
+        }
+    }
+}
+
+impl From<nbk_core::Error> for Fault {
+    fn from(e: nbk_core::Error) -> Self {
+        Self::Told(e)
+    }
+}
+
+impl From<Fault> for nbk_core::Error {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Damaged => Self::Unavailable {
+                what: "search".into(),
+            },
+            Fault::Broken(why) => Self::broken(why),
+            Fault::Told(e) => e,
+        }
+    }
+}
+
+/// The open file: one connection that writes and a few that read.
+pub(crate) struct Db {
+    path: PathBuf,
+    writer: Mutex<Connection>,
+    idle: Mutex<Vec<Connection>>,
+}
+
+/// Connections to keep for the next question.
+const IDLE: usize = 8;
+
+impl Db {
+    /// Opens the index, or makes an empty one if there is none that can be used.
+    pub fn open(path: &Path) -> Result<Self> {
+        match Self::try_open(path) {
+            Ok(db) => Ok(db),
+            Err(Fault::Damaged) => {
+                Self::remove(path)?;
+                Self::try_open(path)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    fn try_open(path: &Path) -> Result<Self> {
+        let conn = connect(path)?;
+        let version: i64 = conn.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        if version == 0 {
+            // New, or it died before this was finished.
+            let empty: bool =
+                conn.query_row("SELECT count(*) = 0 FROM sqlite_schema", (), |r| r.get(0))?;
+            if !empty {
+                return Err(Fault::Damaged);
+            }
+            let all = format!("BEGIN; {LAYOUT} PRAGMA user_version = {VERSION}; COMMIT;");
+            conn.execute_batch(&all)?;
+        } else if version != VERSION {
+            return Err(Fault::Damaged);
+        }
+        Ok(Self {
+            path: path.to_owned(),
+            writer: Mutex::new(conn),
+            idle: Mutex::default(),
+        })
+    }
+
+    /// Throws the file away.
+    pub fn remove(path: &Path) -> Result<()> {
+        for ending in ["", "-wal", "-shm"] {
+            let mut file = path.as_os_str().to_owned();
+            file.push(ending);
+            match std::fs::remove_file(&file) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(Fault::Broken(format!(
+                        "the search index cannot be removed: {e}"
+                    )));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// Saves all of it, or nothing if it fails.
+    pub fn write<T>(&self, work: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let mut conn = hold(&self.writer);
+        let all = conn.transaction()?;
+        let done = work(&all)?;
+        all.commit()?;
+        Ok(done)
+    }
+
+    /// Looks at everything as it is at one moment.
+    pub fn read<T>(&self, look: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let idle = hold(&self.idle).pop();
+        let mut conn = match idle {
+            Some(conn) => conn,
+            None => connect(&self.path)?,
+        };
+        let moment = conn.transaction()?;
+        let seen = look(&moment)?;
+        moment.finish()?;
+        let mut idle = hold(&self.idle);
+        if idle.len() < IDLE {
+            idle.push(conn);
+        }
+        Ok(seen)
+    }
+}
+
+fn connect(path: &Path) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.busy_timeout(Duration::from_secs(10))?;
+    let mode: String = conn.pragma_update_and_check(None, "journal_mode", "wal", |r| r.get(0))?;
+    if mode != "wal" {
+        return Err(Fault::Broken(format!("the search index is in {mode} mode")));
+    }
+    // Otherwise SQLite plans a statement anew for each value it is given. The
+    // text index asks its own tables once for every word and segment, and most of
+    // the time went into that.
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG, true)?;
+    // Enough to never be damaged by losing power. See the top of this file.
+    conn.pragma_update(None, "synchronous", "normal")?;
+    conn.pragma_update(None, "trusted_schema", false)?;
+    // Kilobytes, for each connection.
+    conn.pragma_update(None, "cache_size", -32_768)?;
+    conn.set_prepared_statement_cache_capacity(64);
+    Ok(conn)
+}
+
+/// A value kept under a name.
+pub(crate) fn fact(conn: &Connection, name: &str) -> Result<Option<i64>> {
+    let mut ask = conn.prepare_cached("SELECT value FROM facts WHERE name = ?1")?;
+    Ok(ask.query_row([name], |row| row.get(0)).optional()?)
+}
+
+pub(crate) fn set_fact(conn: &Connection, name: &str, value: i64) -> Result<()> {
+    let mut set = conn.prepare_cached("INSERT OR REPLACE INTO facts VALUES (?1, ?2)")?;
+    set.execute((name, value))?;
+    Ok(())
+}
