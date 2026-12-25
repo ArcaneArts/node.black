@@ -21,6 +21,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Two people who start a direct message with each other at the same moment get two.
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
+- A thread shows its latest 1,000 replies.
+- An AI that writes on somebody's own account is not marked on screen yet. The driver knows it.
+- Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
+- The menu of a channel lists everything its driver can do, also what the page does by itself.
 
 ## Mail
 

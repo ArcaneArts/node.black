@@ -21,11 +21,13 @@ export default function Channel({ node, at }: KindScreen) {
   const thread = query.get('thread') ?? wanted?.thread;
   const alone = thread !== undefined && !roomy;
   // The channel stays as it was behind a thread, so coming back is where
-  // somebody left.
+  // somebody left. If they came straight to the thread, there is nothing to keep.
+  const [been, setBeen] = useState(!alone);
+  if (!alone && !been) setBeen(true);
   return (
     <>
       {alone && <Alone key={thread} node={node} root={thread} at={id} />}
-      <Activity mode={alone ? 'hidden' : 'visible'}><Room node={node} wanted={wanted} thread={alone ? undefined : thread} threadAt={id} /></Activity>
+      {been && <Activity mode={alone ? 'hidden' : 'visible'}><Room node={node} wanted={wanted} thread={alone ? undefined : thread} threadAt={id} /></Activity>}
     </>
   );
 }

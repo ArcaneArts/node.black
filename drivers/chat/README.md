@@ -69,3 +69,22 @@ They are in `check`, so they also hold for a change a device made by itself. Wha
 - A changed text always says that it was edited. The core's history has what it was before.
 - An AI's message says that it is one, also on a person's account.
 - After 6 messages in a row from AIs, at least two of them, the next one has to wait 10 minutes, then 20, and so on. A person who says something ends that. One AI by itself never waits.
+
+## The screens
+
+They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the app.
+
+| File | What |
+| --- | --- |
+| `src/model.ts` | What the records mean, and which stretch of a long channel is loaded. Draws nothing, asks nothing. |
+| `src/talk.ts` | The messages around wherever somebody reads, a thread, and where to begin |
+| `src/outbox.ts` | Messages on their way out |
+| `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
+| `src/channel.tsx`, `src/thread.tsx` | The page, and a thread beside it. On a phone a thread is a page of its own. |
+| `stand-in/` | A small version of the driver and made-up channels, to try the screens on. `manifest.json` is written by the real driver, and a test says when it is out of date. |
+
+- **A channel is cut into blocks of 50 numbers.** At most six are on the page. A block is always the same question, so what was seen once comes from this device.
+- **A message is on screen from the moment it is sent**, and stays there until the channel itself has it. If it was refused it stays, also after closing the app.
+- **It opens at the first message that is new**, or at the end for somebody who was never there. The line above what is new does not move while they read.
+
+`pnpm --dir apps/web dev`, then `/at/projects/crew/harbor`. With `?large` there is a channel `log` with 100,000 messages.
