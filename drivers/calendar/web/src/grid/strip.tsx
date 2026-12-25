@@ -10,6 +10,7 @@ import './grid.css';
 const REACH = 26;
 const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
+// inside a canvas: a week that folds out into its month
 export function Strip({ day, today, marks, onPick, month }: {
   day: DayNumber;
   today: DayNumber;

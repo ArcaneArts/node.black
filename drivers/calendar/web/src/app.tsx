@@ -39,7 +39,6 @@ function showInTree(calendar: Entry): void {
 const toEvent = (view: View, day: DayNumber, ref: string): string => `${toApp('calendar', `${view}/${toDate(day)}`)}?open=${encodeURIComponent(ref)}`;
 /** Where a view starts, so that a day is in it. */
 const begin = (view: View, day: DayNumber): DayNumber => (view === 'week' ? weekOf(day) : view === 'month' ? monthOf(day) : day);
-const REASON = 'A grid of time where events are drawn, moved and stretched';
 
 /** The time, twice a minute. */
 function useNow(clock: () => number): number {
@@ -224,8 +223,8 @@ export default function Calendar({ at, open }: AppScreen) {
     }
     if (lists) return <Agenda events={drawn} from={day} days={view === 'agenda' ? 90 : 1} hour12={hour12} menu={menu} onOpen={onOpen} {...(phone && view === 'day' && { above: <Canvas reason="A week of days that folds out into its month" label="Days"><WeekStrip day={day} today={today} marks={marks} onPick={(on) => show_('day', on)} month={(shut) => <Month value={zone.toMoment(day * DAY)} onPick={(moment) => { shut(); show_('day', Math.floor(zone.toClock(moment) / DAY)); }} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />} /></Canvas> })} />;
     if (view === 'year') return <Canvas tall reason="Twelve months with how full each day is" label={title}><Year events={events} day={day} now={now} onGo={(on) => show_('day', on)} onMonth={(on) => show_('month', on)} /></Canvas>;
-    if (HOURS(view)) return <Canvas tall reason={REASON} label={title}><Hours {...grid} count={COUNT[view]} zones={clocks} /></Canvas>;
-    return <Canvas tall reason={REASON} label={title}><Weeks {...grid} /></Canvas>;
+    if (HOURS(view)) return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Hours {...grid} count={COUNT[view]} zones={clocks} /></Canvas>;
+    return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Weeks {...grid} /></Canvas>;
   };
   return (
     <Screen

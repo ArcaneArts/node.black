@@ -250,6 +250,35 @@ async fn a_new_password_can_sign_out_everybody_else() {
         .ok();
 }
 
+/// Sam and somebody with Sam's password change it at the same moment, and both
+/// sign out everybody else. One of them is first, and that ends it for the other,
+/// whose change must not go through after all.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_was_cut_off_cannot_finish_changing_the_password() {
+    for _ in 0..4 {
+        let server = Server::start().await;
+        let one = sam(&server).await;
+        let mut two = server.browser();
+        let got = two
+            .post("/auth/password", password("sam", PASSWORD))
+            .await
+            .ok();
+        two.take_cookies(&got);
+        let news = ["the first new one", "the second new one"];
+        let set = async |who: &Client<'_>, new: &str| {
+            let new = json!({"password": new, "sign_out_others": true});
+            who.post("/auth/set_password", new).await.status
+        };
+        let (a, b) = tokio::join!(set(&one, news[0]), set(&two, news[1]));
+        assert!(a.is_success() != b.is_success(), "{a} {b}");
+        for (new, came) in news.iter().zip([a, b]) {
+            let browser = server.browser();
+            let got = browser.post("/auth/password", password("sam", new)).await;
+            assert_eq!(got.status.is_success(), came.is_success());
+        }
+    }
+}
+
 #[tokio::test]
 async fn a_key_cannot_change_how_its_owner_signs_in() {
     let server = Server::start().await;

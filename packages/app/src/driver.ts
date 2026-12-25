@@ -35,8 +35,10 @@ export interface KindWeb {
   now?: (status: Status, node: Entry) => Live | undefined;
   /** More for its menu. The actions every node has are there already. */
   acts?: Acts<Entry>;
-  /** What "Add" says for a new one, if people make them by hand. */
-  adds?: { label: string; icon?: Icon; name: string } | undefined;
+  /** What "Add" says for a new one, if people make them by hand. With `does`
+   * it asks for more than a name first, and `in: 'users'` is only offered in the
+   * folder of all people. */
+  adds?: { label: string; icon?: Icon; name: string } | { label: string; icon?: Icon; does: (folder: Entry) => void; in?: 'users' } | undefined;
 }
 
 export interface KindScreen {

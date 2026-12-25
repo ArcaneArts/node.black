@@ -32,6 +32,7 @@ export interface Look {
 }
 
 /** One event, however it is drawn. */
+// inside a canvas: one event, as a block or a bar
 export const Event = memo(function Event({ one, style, bar, long, thin, before, after, small, look }: {
   one: Placed;
   style: React.CSSProperties;

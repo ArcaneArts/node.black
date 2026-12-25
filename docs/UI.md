@@ -60,7 +60,7 @@ Where the rebuilt screens differ from their drafts on purpose:
 - Text has no "Edit" button. Whoever may change it types right where they read, and it saves by itself.
 - A sitting is one version. Saves by the same person less than ten minutes apart are one mark in the history.
 - The history of a picture stands at the bottom of the window, as it does for text, and a zoomed picture has all the room above it.
-- An account shows no passkeys or recovery codes yet, and no "Act as Lee". The core does not have them.
+- An account has no recovery code and no "Act as Lee" yet. The core does not have them.
 - What a line in "Lately" changed is seen by moving the history, not by pressing the line.
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
@@ -106,16 +106,16 @@ Parts that only one screen has, such as the map of what an AI can reach and the 
 
 `Form` is made from field definitions that use the same words as the driver contract, so the input of a driver's action becomes a form with no code written for it.
 
-Some things cannot be made from parts, such as a code editor. `<Canvas reason="…">` allows custom drawing inside a fixed frame. CI will list every canvas with its reason, so each stays a decision someone made.
+Some things cannot be made from parts, such as a code editor. `<Canvas reason="…">` allows custom drawing inside a fixed frame. `pnpm lint` lists every canvas with its reason, also on GitHub, so each stays a decision someone made.
 
 ## Keeping it that way
 
-The first three exist. The rest switch on at step 6, when there are screens worth protecting.
+The first four exist. The other two come next.
 
 - **Types.** Components have no `className` or `style`. Passing one is a compile error, and a component that starts to take one fails the type check.
 - **A workbench.** One page showing every component in every state, side by side, where inconsistency is obvious. Agents can ask it for a picture of one component or of a whole screen.
 - **Docs that cannot go stale.** Every component has to be described and shown, and every example in the docs has to compile.
-- **Lint.** Screens cannot use raw HTML or contain a color, pixel value or duration. Each error names the component to use.
+- **Lint.** `pnpm lint` reads every screen. None may use raw HTML, a class name, a style, a color or a size outside a `Canvas`. Each error names the component to use.
 - **Pictures.** CI compares each screen to its approved picture.
 - **Fresh agent test.** Keep about ten short briefs, such as "a screen for managing backup schedules". An agent with no history gets the brief and the component docs, and builds it. If the result looks wrong, the components are wrong. This tests them, not the agent.
 

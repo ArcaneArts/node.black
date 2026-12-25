@@ -6,6 +6,7 @@ import type { Lead, Live, Sync } from '@node-black/ui';
 import { File, Folder, FolderLock } from 'lucide-react';
 import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useContext, useMemo, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
+import type { Auth } from './sign-in/auth.ts';
 import type { AppWeb, DriverWeb, FileBody, KindWeb, Lazy } from './driver.ts';
 import { toApp, toPath, toRef } from './route.ts';
 
@@ -14,12 +15,16 @@ interface Setup {
   device: Device;
   /** Set in an app for one job. */
   only: string | undefined;
+  /** Missing where somebody else looks after signing in. */
+  auth: Auth | undefined;
+  /** Everything here belongs to somebody who has just left. */
+  signedOut: (why?: string) => void;
 }
 const Context = createContext<Setup | null>(null);
 
 export function SetupProvider({ children, ...setup }: Setup & { children: ReactNode }) {
-  const { drivers, device, only } = setup;
-  return <Context value={useMemo(() => ({ drivers, device, only }), [drivers, device, only])}>{children}</Context>;
+  const { drivers, device, only, auth, signedOut } = setup;
+  return <Context value={useMemo(() => ({ drivers, device, only, auth, signedOut }), [drivers, device, only, auth])}>{children}</Context>;
 }
 export function useSetup(): Setup {
   const setup = useContext(Context);

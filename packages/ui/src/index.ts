@@ -47,7 +47,7 @@ export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type Pl
 export { CommandBar, type Filter, Find, type Hit, openCommandBar } from './find.tsx';
 
 // Tell
-export { Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';
+export { Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';

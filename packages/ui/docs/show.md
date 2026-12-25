@@ -7,7 +7,7 @@ Many things: a list, a tree or pictures. Only what is in view is drawn, so 50,00
 - `draw` says how one thing looks. Keep it outside the component, or wrap it in `useCallback`, because it runs for every row.
 - `looks` when a `panel` shows the chosen one. Then one press chooses and two open.
 - `columns` go away from the lowest `matters` up when there is less room. On a phone there are none, and `note` is the second line.
-- `lines={2}` for a list beside a page.
+- `lines={2}` for a list beside a page, and `lines={3}` where how something begins helps to decide. That goes in `start`.
 - `inside`, `open` and `onOpenInside` make it a tree.
 - `group` puts a heading above the first row of each group. Sort the things that way first.
 - `swipe` takes the IDs of two actions, such as `mail.archive`.

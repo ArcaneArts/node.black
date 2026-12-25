@@ -43,6 +43,7 @@ export const ghost = (held: Held): Placed => ({
   from: held.from, to: held.to, days: held.days,
 });
 
+// inside a canvas: days beside each other with their hours
 export function Hours({ events, day, count, now, hour12, chosen, makes, zones, onDay, onOpen, onMake, onMove, onMenu, onGo }: GridProps & {
   count: number;
   /** The clocks down the side. The first is the one events are placed by. */
@@ -266,6 +267,7 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
 }
 
 /** The hours, for one clock or for two. */
+// inside a canvas: the hours down the side
 const Side = memo(function Side({ zones, day, hour, top, hour12, now, width }: { zones: readonly ZoneClock[]; day: DayNumber; hour: number; top: number; hour12: boolean; now: number; width: number }) {
   const [own] = zones;
   const name = (zone: ZoneClock, at: number): string => {
@@ -286,6 +288,7 @@ const Side = memo(function Side({ zones, day, hour, top, hour12, now, width }: {
 const NONE: readonly Placed[] = [];
 
 /** One day. It is drawn again only if something in it changes. */
+// inside a canvas: one day and what stands in it
 const Column = memo(function Column({ day, left, width, top, hour, events = NONE, hour12, chosen, now, held, left_ }: {
   day: DayNumber;
   left: number;

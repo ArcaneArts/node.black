@@ -11,6 +11,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Making thousands of nodes at once gets slower as the store grows, because SQLite moves its log into the file after every 4 MB. A longer log would be faster and would make somebody wait longer now and then.
 - Never tried on Windows, on a network disk, or by cutting the power.
 - What programs such as Git write in a node's folder is not flushed by the store.
+- After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
+- After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
+- Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
 
 ## Chat
 
@@ -59,6 +62,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
 - Office files: money and other number formats of a sheet show the plain number. Charts and formulas in a text are left out.
+- A PDF that opens without a password but forbids printing or copying cannot be read. Many banks send those.
+- `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
+- `text.md` is always about the newest version, also when somebody looks at an older one.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 
 ## Calendar
@@ -79,7 +85,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 ## Web app
 
-- There is no server behind it yet. `apps/web` runs on made-up data in memory.
+- There is no server behind it yet. `apps/web` runs on made-up data in memory, also where it says "Sign in".
+- Passkeys were written and only tried with a made-up server.
+- Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
@@ -131,6 +139,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Repositories
 
+- More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - A push that is refused leaves its commits in the repository's folder. No branch leads to them, but they take up room.
 - Someone who can read a repository and knows the ID of a commit can fetch it, even if no branch they can see leads to it. Git works this way. What nobody else may see belongs in a repository of its own.
@@ -154,3 +163,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Work that a driver does by itself, such as fetching mail or sending a reminder, does not run yet. The tree has to start it.
 - Repositories are not in `nbk serve` yet, and neither is anything else that needs a protocol of its own.
 - Whoever starts a download and never reads it keeps that connection until they leave.
+
+## Tables
+
+- Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.
+- A count over another table cannot look at something that is a count itself there. The cell says so.
+- A running number is given out again if the last row was removed before the next was added.
+- A form cannot ask for a relation, and rules that change other rows do not run for an answer.
+- Undoing something does not run rules, and neither does taking it back again.
+- A status stays a status. Turning another column into one means adding a status and moving the values.
+- Commas in the name of somebody break the name in two when it is pasted.

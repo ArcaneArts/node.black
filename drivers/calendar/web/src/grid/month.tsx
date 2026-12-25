@@ -21,6 +21,7 @@ const weeks = 6;
 const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+// inside a canvas: weeks that scroll without an end
 export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onDay, onOpen, onMake, onMove, onMenu, onGo }: GridProps & {
   /** The weekday a week starts on, 0 for Monday. */
   starts?: number;
@@ -165,6 +166,7 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
 
 const NONE: readonly Placed[] = [];
 
+// inside a canvas: one week of a month
 function Week({ week, top, height, width, lines, events = NONE, today, main, chosen, hour12, held, left, onGo }: {
   week: DayNumber;
   top: number;
@@ -229,6 +231,7 @@ export function fullness(events: readonly Placed[]): Map<DayNumber, number> {
 }
 
 /** Twelve months, with how full each day is. */
+// inside a canvas: how full each day of a year is
 export function Year({ events, day: from, now, starts = 0, onGo, onMonth }: { events: readonly Placed[]; /** The day somebody came from. Its month is in sight. */ day: DayNumber; now: number; starts?: number; onGo: (day: DayNumber) => void; onMonth: (day: DayNumber) => void }) {
   const full = useMemo(() => fullness(events), [events]);
   const { year, month } = partsOf(from);
