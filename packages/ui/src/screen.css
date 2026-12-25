@@ -135,6 +135,8 @@
 .nb-pull[data-state='far'], .nb-pull[data-state='busy'] { color: var(--text); }
 .nb-pull[data-state='busy'] > div { animation: nb-turn 800ms linear infinite; }
 .nb-split-in > .nb-pull { top: 0; }
+/* The finger is on the list now, and not on one row. */
+.nb-pull:not([data-state='still']) ~ * .nb-browse-row:active { background: none !important; }
 @keyframes nb-turn { to { rotate: 1turn; } }
 @media (prefers-reduced-motion: reduce) { .nb-pull[data-state='busy'] > div { animation: nb-breathe 700ms ease-in-out infinite alternate; } }
 

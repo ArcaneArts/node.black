@@ -197,10 +197,7 @@ async fn look(
     struct Page {
         items: Vec<Notice>,
     }
-    let mut ask = Map::from_iter([
-        ("unseen".into(), true.into()),
-        ("limit".into(), 100.into()),
-    ]);
+    let mut ask = Map::from_iter([("unseen".into(), true.into()), ("limit".into(), 100.into())]);
     let kinds = whose.kinds();
     if let Some(kinds) = kinds {
         ask.insert("kinds".into(), json!(kinds));
