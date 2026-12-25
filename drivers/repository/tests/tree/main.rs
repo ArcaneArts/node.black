@@ -316,6 +316,21 @@ async fn undo_does_not_get_around_what_is_protected() {
     place.in_line().await;
 }
 
+/// Whoever may write can give the main branch another name, and take that back.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_new_name_for_the_main_branch_can_be_taken_back() {
+    let place = Place::new().await;
+    let sam = place.person("Sam", Some("write")).await;
+    let to = json!({ "name": "main", "to": "trunk" });
+    let renamed = place.call(&sam, "rename_branch", to).await.unwrap();
+    let main = async || place.repo().await.default_branch().unwrap();
+    assert_eq!(main().await, "trunk");
+    let undone = place.undo(&sam, &renamed["change"]).await;
+    assert_eq!(undone["skipped"], json!([]));
+    assert_eq!(main().await, "main");
+    place.in_line().await;
+}
+
 /// The program can end at any moment.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_nobody_heard_of_is_found_at_the_start() {
