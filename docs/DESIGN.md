@@ -427,17 +427,17 @@ People can write about any node, a record in it, words in a text, or something a
 
 ### A link for anybody
 
-An Admin can make a link to one file or folder. Whoever has it looks and downloads in a browser, without an account. It can have an end, and a password of at least 10 characters.
+An Admin can make a link to one file or folder. Whoever has it looks and downloads in a browser, without an account. It can have an end. There is no password on it: the key in the address is long and random, and node.black has no passwords anywhere.
 
 - **A link shows what is there now.** Earlier versions stay closed, because what somebody took out may be the reason why.
-- **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Neither are names: a stranger learns nobody's name, not what is above, and not whose server this is.
-- **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told.
+- **It shows no more than somebody would see who was given Read there.** A folder in it with a list of its own stays closed, also if whoever made the link can open it, and is not even listed. Its name gets the same answer as one that never was, a list is filled up so that a gap says nothing, and there is no number that counts changes. Neither are names of people told: a stranger learns nobody's name, not what is above, and not whose server this is.
+- **What it leads to is the top** for whoever has it: `/` is the folder, and `/plan.md` a file in it. So the web app opens it like any other tree, and no real path is ever told. Its page is `/open/link_…`, and something in it is `/open/link_…/at/plan.md`. A driver says with `opened` in its `web/index.ts` how a kind looks there.
 - **It does not follow into a limited folder.** If what it shows is moved into one, or the folder it is in is limited later, the link stops. Nobody decided that strangers are on that list. Whoever makes one for something inside a limited folder means it.
 - **It lives on the account of whoever made it**, as a connection like an AI or a phone. So it is on their list, and ends when they are cut off or are not an Admin there any more.
 - **Every Admin of the place sees it** where access is shown, with who made it and when it was last used, and can end it. Somebody who is Admin of one thing in a folder also sees a link to the whole folder, and not what that folder is called. So a link without a name of its own is only "A link".
 - With the key of a link the core only does `get`, `list` and `read`, and only for files and folders. No driver is ever asked, because it would take the stranger for whoever made the link. So a calendar or a channel shows nothing, and neither does a record in one. Whatever is added to the list of operations later refuses such a key by itself.
 - **Only a person makes one.** An AI cannot, and neither can an avatar that is Admin there: a text that it reads could talk it into opening the folder to everybody.
-- Such a key opens nothing but `/open/link_…`, because only there the server asks for the password. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
+- Such a key opens nothing but `/open/link_…`. The core refuses it everywhere else, so no door has to think of it. One that ended, was taken back or never was one all look the same.
 
 ### When a driver does something wrong
 

@@ -371,6 +371,23 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'sharing: a link for anybody is made, shown once, listed and ended', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
+    async run(page) {
+      await dialog(page).getByRole('button', { name: 'Make a link' }).click();
+      await dialog(page).getByText('nbk link /projects/boathouse').waitFor();
+      await dialog(page).getByRole('textbox', { name: 'What it is for' }).fill('For the press');
+      await dialog(page).getByRole('button', { name: 'Make the link' }).click();
+      await dialog(page).getByText(/\/open\/link_/).waitFor();
+      await dialog(page).getByRole('button', { name: 'Done' }).click();
+      const mine = dialog(page).getByText('For the press', { exact: true });
+      await mine.waitFor();
+      same(await dialog(page).getByText(/link_/).count(), 0, 'the key, a second time');
+      await mine.click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'End it' }).click();
+      await mine.waitFor({ state: 'detached' });
+    },
+  },
+  {
     name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
     async run(page) {
       await heading(page, 'boathouse');

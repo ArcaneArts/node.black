@@ -331,7 +331,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - Through a link for anybody, a folder cannot be downloaded in one piece.
-- What is no file or folder, such as a calendar, shows nothing through a link.
+- What is no file, note or folder, such as a calendar, shows nothing through a link. Neither does whatever the server has to take apart first: Word files, spreadsheets, slides and what is in an archive can only be downloaded, and lists have no small pictures.
+- A page behind a link does not follow along. What changed since is there after loading it again.
+- A link is shown once, when it is made. Whoever lost it makes another one and ends the first.
 - Where it says who opened something, a stranger with a link counts as whoever made it, "through" the name of the link.
 - That somebody made a link is not in the history of the folder. Admins see it where access is shown.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
