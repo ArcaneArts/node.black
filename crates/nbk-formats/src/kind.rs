@@ -5,7 +5,7 @@
 use crate::source::ReadSeek;
 use crate::{Result, archive::zip::Zip, text};
 use serde::{Deserialize, Serialize};
-use std::io::{Read, SeekFrom};
+use std::io::{self, Read, SeekFrom};
 
 /// What a file is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,6 +100,34 @@ pub fn of(mut file: impl ReadSeek, name: &str) -> Result<Kind> {
         Some(text) => Ok(written(&text, &name)),
         None => Ok(kind(Group::Other, "application/octet-stream")),
     }
+}
+
+/// The same, where it only takes comparing bytes: a file that says what it is in
+/// its first ones, and a text in UTF-8. `None` for everything that has to be
+/// taken apart or decoded to know, which belongs in a [process of its
+/// own](crate::Apart).
+///
+/// Starting a process takes a hundred times longer than this, and whoever makes
+/// the search index does it for every file there is.
+pub fn at_a_glance(start: &[u8], name: &str) -> Option<Kind> {
+    let start = &start[..start.len().min(START as usize)];
+    if start.starts_with(b"PK") {
+        return None;
+    }
+    if let Some((group, media)) = magic(start) {
+        return Some(kind(group, media));
+    }
+    // What was cut off may end in the middle of a letter.
+    let text = match std::str::from_utf8(start) {
+        Ok(text) => text,
+        Err(e) if e.error_len().is_none() => std::str::from_utf8(&start[..e.valid_up_to()]).ok()?,
+        Err(_) => return None,
+    };
+    // Zeros are in no text, unless it is one with two bytes for each letter.
+    if text.contains('\0') {
+        return None;
+    }
+    of(io::Cursor::new(start), name).ok()
 }
 
 fn kind(group: Group, media: &str) -> Kind {

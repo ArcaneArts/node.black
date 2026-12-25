@@ -1,5 +1,5 @@
 use super::archive::{tar, zip};
-use crate::kind::{Group, of};
+use crate::kind::{Group, at_a_glance, of};
 use crate::table::{Rows, read};
 use crate::{Error, Source, html, markdown, table};
 use std::io::Cursor;
@@ -144,6 +144,41 @@ fn the_contents_decide_and_then_the_name() {
             expected,
             "{name}"
         );
+        // Whoever only glances says the same, or that they do not know.
+        let glanced = at_a_glance(file, name);
+        assert!(glanced.is_none_or(|kind| kind == found), "{name}");
+    }
+}
+
+/// What has to be taken apart or decoded is for a process of its own.
+#[test]
+fn a_glance_takes_nothing_apart() {
+    let long = "ü".repeat(10_000);
+    for (file, name, group) in [
+        (b"\x89PNG\r\n\x1a\n\0\0".as_slice(), "a.md", Group::Picture),
+        (b"%PDF-1.7\n", "a", Group::Pdf),
+        (b"# Plan\n", "plan.md", Group::Markdown),
+        ("Grüße\n".as_bytes(), "a.txt", Group::Text),
+        // Cut in the middle of a letter.
+        (&long.as_bytes()[..4095], "a.txt", Group::Text),
+        (&long.as_bytes()[1..][1..], "a.txt", Group::Text),
+        (b"", "a.txt", Group::Text),
+    ] {
+        let glanced = at_a_glance(file, name).map(|kind| kind.group);
+        assert_eq!(glanced, Some(group), "{name}");
+    }
+    let wide: Vec<u8> = "wide".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    for (file, why) in [
+        (zip(&[("a", b"b")]).as_slice(), "a zip"),
+        (b"PK\x05\x06".as_slice(), "an empty zip"),
+        (b"PK\x07\x08", "a zip in parts"),
+        (b"Gr\xfc\xdfe\n", "an older encoding"),
+        (&wide, "two bytes for each letter"),
+        (&tar(), "a tar"),
+        (b"\x1f\x8b\x08\0", "gzip"),
+        (&[0; 64], "zeros"),
+    ] {
+        assert_eq!(at_a_glance(file, "a.txt"), None, "{why}");
     }
 }
 

@@ -130,12 +130,18 @@ impl Server {
                 while let Ok((client, _)) = reading.accept().await {
                     let shared = a.clone();
                     a.change(|s| s.connections += 1);
+                    if a.look().faults.closed {
+                        continue;
+                    }
                     tokio::spawn(async move { imap::serve(client, shared).await });
                 }
             }),
             tokio::spawn(async move {
                 while let Ok((client, _)) = sending.accept().await {
                     let shared = b.clone();
+                    if b.look().faults.closed {
+                        continue;
+                    }
                     tokio::spawn(async move { smtp::serve(client, shared).await });
                 }
             }),
