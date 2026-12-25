@@ -99,6 +99,8 @@ pub struct Faults {
     pub refuse_message: Option<&'static str>,
     /// Takes a message, and hangs up without saying so. Once.
     pub take_and_hang_up: bool,
+    /// Takes a message, and says so only after this long.
+    pub slow_to_say_taken: Duration,
     /// Hangs up in the middle of a message, without taking it. Once.
     pub hang_up_in_message: bool,
     /// Does not file what was sent, although it can.
