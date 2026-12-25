@@ -110,7 +110,7 @@ impl Inner {
     pub fn undo_since(&self, me: &Me, by: &By, ask: &op::UndoSince, work: &Work) -> Result<Undone> {
         let under = self.under(me, ask.under.as_ref())?;
         let user = match &ask.user {
-            Some(user) => self.person(user)?.id.clone(),
+            Some(user) => self.anybody(user)?.id.clone(),
             None => me.id().clone(),
         };
         let through = ask.through.as_deref();
@@ -143,13 +143,25 @@ impl Inner {
         &self,
         me: &Me,
         by: &By,
-        all: Vec<Changed>,
+        mut all: Vec<Changed>,
         preview: bool,
         work: &Work,
     ) -> Result<Undone> {
         if me.only_looks() {
             let needs = Level::Write;
             return Err(Error::NoAccess { needs });
+        }
+        let mut undoing = Undoing::default();
+        // Somebody who was removed comes back as a whole, or not at all.
+        for user in self.removed_by(&all)? {
+            let by = part_of(by, user.as_str(), "user");
+            let back = self.bring_back(me, &by, &user, preview)?;
+            let theirs =
+                |n: &i64| back.done.contains(n) || back.skipped.iter().any(|s| s.change == *n);
+            all.retain(|changed| !theirs(&changed.number));
+            undoing.done.extend(back.done);
+            undoing.by.extend(back.by);
+            undoing.skipped.extend(back.skipped);
         }
         // If this is sent again, what it did the first time is not something to
         // take back.
@@ -172,7 +184,6 @@ impl Inner {
             changes.sort_by_key(|changed| std::cmp::Reverse(changed.number));
         }
         nodes.sort_by_key(|(_, changes)| std::cmp::Reverse(changes[0].number));
-        let mut undoing = Undoing::default();
         for (node, changes) in nodes {
             self.take_back_in(me, by, &node, changes, preview, &mut undoing, work)?;
         }
@@ -793,6 +804,10 @@ impl Inner {
                 let before = Bag::read(was("settings"))?;
                 // Nobody lifts their own quota, this way either.
                 if before.quota != at.place.bag.quota && self.runs_above(me, &at.place).is_err() {
+                    return Ok(Err(Skip::NoAccess));
+                }
+                // Nor does an AI open the private network again.
+                if before.servers != at.place.bag.servers && self.needs_top(me).is_err() {
                     return Ok(Err(Skip::NoAccess));
                 }
                 To::Settings(was("settings"))

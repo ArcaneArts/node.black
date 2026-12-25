@@ -39,6 +39,7 @@ fn open(
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
             Arc::new(crate::beside::Copied),
+            Arc::new(crate::outside::Phones),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],
@@ -262,7 +263,10 @@ impl Driver for Lists {
             FieldDef::new("by", "By", Holds::User).required(),
             FieldDef::new("yes", "Yes", Holds::Bool),
         ];
-        let mark = vec![FieldDef::new("at", "At", Holds::Number).indexed()];
+        let mark = vec![
+            FieldDef::new("at", "At", Holds::Number).indexed(),
+            FieldDef::new("words", "Words", Holds::Text),
+        ];
         let column = vec![FieldDef::new("holds", "Holds", Holds::Text).required()];
         let misdeed = vec![FieldDef::new("how", "How", Holds::Text).required()];
         let list = Kind {
@@ -278,6 +282,7 @@ impl Driver for Lists {
                     .needs(Level::Read)
                     .input(vec![FieldDef::new("at", "At", Holds::Number).required()]),
                 ActionDef::new("clear", "Clear").needs(Level::Admin),
+                ActionDef::new("today", "Today").needs(Level::Read),
                 ActionDef::new("send", "Send").outside(),
                 ActionDef::new("tell", "Tell").input(vec![
                     FieldDef::new("to", "To", Holds::Text).required(),
@@ -300,7 +305,7 @@ impl Driver for Lists {
                 NoticeDef::new("new", "{title} is new"),
                 NoticeDef::new("invited", "you are invited to {title}").reaches(),
             ],
-            runners: ["later", "careful", "broken"]
+            runners: ["later", "careful", "broken", "today"]
                 .map(|id| RunnerDef::new(id, When::Asked))
                 .into(),
             live: vec![LiveDef {
@@ -363,6 +368,7 @@ impl Driver for Lists {
                 let patch = Record::new("thing", thing.id.clone()).with("count", now + 1);
                 Ok(Outcome::default().say("added", &thing).patch(patch))
             }
+            "today" => Ok(Outcome::default().reply(json!(today(cx)))),
             "read_to" => {
                 let mut mark = Record::new("mark", "here");
                 mark.fields = input;
@@ -455,6 +461,10 @@ impl Driver for Lists {
                 Outcome::default()
                     .say("added", &seen)
                     .patch(seen.with("title", "sent"))
+            }
+            "today" => {
+                let new = thing(today(cx));
+                Outcome::default().say("added", &new).put(new)
             }
             "broken" => return Err(nbk_driver::Error::unsupported("anything")),
             "clock" | "after" => {
@@ -584,6 +594,14 @@ fn busy() -> Kind {
         ],
         ..Kind::records("busy", "Busy list")
     }
+}
+
+/// The day and the time by the clock of whoever asks.
+fn today(cx: &Cx) -> String {
+    let zone = jiff::tz::TimeZone::get(&cx.caller.zone).unwrap();
+    let now = jiff::Timestamp::from_millisecond(cx.now).unwrap();
+    let here = zone.to_datetime(now);
+    format!("{} {}", here.date(), here.strftime("%H:%M"))
 }
 
 async fn misbehave(how: &str) -> Did<Outcome> {

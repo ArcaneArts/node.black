@@ -672,6 +672,14 @@ export type Me = {
   user: User;
   /** The folder everybody's account is in. */
   users: Ref;
+  /**
+   * The time zone of your account, such as `Europe/Berlin`. It counts for
+   * what happens while you are away, such as reminders. For what you do
+   * yourself, that of your device counts.
+   */
+  zone: string;
+  /** Whether you chose it. If not, it follows the device you used last. */
+  zone_chosen: boolean;
 };
 
 /** What came of changes that were made somewhere else. */
@@ -970,6 +978,39 @@ export type Remark = {
   who: Who;
 };
 
+/** What removing a user did, or would do. */
+export type Removal = {
+  /**
+   * Where they were Admin, and the other person is now. Not at the top and
+   * not in the folders of other people.
+   */
+  admin_of: Crumb[];
+  /** The avatars that lost an AI that way. */
+  avatars: UserName[];
+  /** What all of it takes up. */
+  bytes: number;
+  /** How many more of those there are that you cannot open. */
+  closed: number;
+  /**
+   * How many browsers, devices, keys and AIs were cut off. Also the AIs
+   * they had connected to avatars, because they still have those keys.
+   */
+  connections: number;
+  /**
+   * The folder with their things. Null if there were none, and in a
+   * preview.
+   */
+  folder: Entry | null;
+  /** How many things had been shared with them. All of that has ended. */
+  shares: number;
+  /** How many things are straight in it. */
+  things: number;
+  /** Who has their things now. */
+  to: UserName;
+  /** Who was removed. */
+  user: UserName;
+};
+
 /** A value that gave way to a later one. */
 export type Replaced = {
   /** Who had set it. */
@@ -1044,6 +1085,11 @@ export type Settings = {
   quota: number | null;
   /** The revision they belong to. */
   rev: number;
+  /**
+   * Servers in private networks that drivers may connect to. Only the top
+   * of the organization has them, and only its Admins see them.
+   */
+  servers: string[];
 };
 
 /** What one user was given at one node. */
@@ -1349,7 +1395,7 @@ export type UserPage = {
 };
 
 /** Whether someone can use their account. */
-export type UserState = "new" | "on" | "off";
+export type UserState = "new" | "on" | "off" | "gone";
 
 /** What a change changed. */
 export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
@@ -1675,6 +1721,17 @@ export interface Operations {
     };
     answer: Settings;
   };
+  /** Says which servers in private networks the drivers of this organization may connect to, such as one at home. They reach the public internet without this. An AI cannot do it. */
+  allow_servers: {
+    input: {
+      /**
+       * All of them, as names or addresses, with a port if only one service
+       * is meant: `nas.home.arpa`, `192.168.1.10:993`.
+       */
+      servers: string[];
+    };
+    answer: Settings;
+  };
   /** Keeps a password or key that a node uses for another server. Nobody can read it again, and neither can the node's driver. */
   set_secret: {
     input: {
@@ -1930,6 +1987,8 @@ export interface Operations {
     input: {
       /** Where the last page ended. */
       after?: string | null | undefined;
+      /** Also those who were removed, for the names in history. */
+      gone?: boolean | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
       /** Only names with this in them. */
@@ -1952,7 +2011,7 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Changes a user's name or picture. What is left out stays. */
+  /** Changes a user's name, picture or time zone. What is left out stays. */
   set_user: {
     input: {
       /** The name of their folder. */
@@ -1963,6 +2022,12 @@ export interface Operations {
       picture?: string | null | undefined;
       /** The user. Left out, you. */
       user?: string | null | undefined;
+      /**
+       * The time zone for what happens while they are away, such as
+       * `Europe/Berlin`. An empty text lets it follow the device they used
+       * last, as it does until one is chosen. An AI or a script cannot set it.
+       */
+      zone?: string | null | undefined;
     };
     answer: User;
   };
@@ -1986,15 +2051,17 @@ export interface Operations {
     };
     answer: User;
   };
-  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. */
+  /** Removes a user and gives what they have to someone else. Their folder arrives as "From Sam", and where they were Admin the other person is. Their connections, their keys and everything shared with them end at once. History keeps their name. `undo` brings them back. */
   remove_user: {
     input: {
+      /** Only say what would happen. */
+      preview?: boolean | undefined;
       /** Who gets what they have. */
       to: string;
       /** Who to remove. */
       user: string;
     };
-    answer: Entry;
+    answer: Removal;
   };
   /** The AIs, scripts, devices and browsers that act as a user. */
   connections: {
@@ -2369,6 +2436,7 @@ export const OPERATIONS = {
   get_settings: { does: 'looks', body: 'none' },
   set_settings: { does: 'changes', body: 'none' },
   set_quota: { does: 'changes', body: 'none' },
+  allow_servers: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
   write: { does: 'changes', body: 'bytes_in' },

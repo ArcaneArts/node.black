@@ -1,0 +1,23 @@
+// What notes bring to the screen: the page of a note, and the Notes app, which
+// shows every note somebody can open, wherever it is.
+
+import { driver } from '@node-black/app';
+import type { Status } from '@node-black/client';
+import { NotebookPen, NotebookText } from 'lucide-react';
+
+const open = (status: Status): number => status.stats.find((one) => one.id === 'open')?.count ?? 0;
+
+export default driver({
+  id: 'notes',
+  kinds: {
+    note: {
+      icon: NotebookText,
+      screen: () => import('./src/note.tsx'),
+      look: () => import('./src/look.tsx'),
+      now: (status) => (open(status) > 0 ? { tone: 'quiet', text: `${open(status)} to do` } : undefined),
+      adds: { label: 'Note', name: 'new note.md' },
+    },
+  },
+  apps: [{ id: 'notes', name: 'Notes', icon: NotebookPen, finds: { kind: 'note' }, screen: () => import('./src/app.tsx') }],
+});
+

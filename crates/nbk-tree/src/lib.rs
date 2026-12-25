@@ -17,15 +17,18 @@ mod drivers;
 mod find;
 mod host;
 mod ids;
+mod links;
 mod live;
 mod nodes;
 mod notices;
+mod outside;
 mod own;
 mod passage;
 mod past;
 mod people;
 mod place;
 mod records;
+mod removal;
 mod repeated;
 mod runs;
 mod search;
@@ -34,6 +37,7 @@ mod talks;
 mod trash;
 mod tree;
 mod undo;
+mod zones;
 
 pub use tree::Tree;
 
@@ -93,6 +97,8 @@ pub(crate) struct Inner {
     live: live::Live,
     defined: acting::Defined,
     runs: runs::Runs,
+    /// The way to other servers, once somebody needs it.
+    reach: OnceLock<nbk_reach::Reach>,
     /// What makes stand-ins for secrets impossible to guess, once it is needed.
     salt: Mutex<Option<String>>,
     turns: acting::Turns,

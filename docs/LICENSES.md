@@ -10,8 +10,8 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | --- | --- | --- |
 | [argon2](https://github.com/RustCrypto/password-hashes) | MIT or Apache-2.0 | Keeping passwords as hashes |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
-| [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util` | MIT, or MIT or Apache-2.0 | HTTP and WebSockets, and compressing answers |
-| [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, and pictures inside a page |
+| [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
+| [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, and pictures inside a page and for an AI |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap) | MIT or Apache-2.0 | Reading what somebody typed after `nbk` |
@@ -26,25 +26,28 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [jiff](https://github.com/BurntSushi/jiff), with the [time zone database](https://www.iana.org/time-zones) inside | MIT or Unlicense, public domain | Dates, times and time zones |
 | [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) | MIT or Apache-2.0, and IJG | The photographs in the demo |
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | BSD-2-Clause | When, where and with what a photo was taken |
+| [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
-| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, and finding mentions in a message |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, and links, tags and boxes to tick in a note |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
-| [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server |
+| [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, how many files the server may open, stopping a program, and the pipes a push is decided through |
-| [rustls](https://github.com/rustls/rustls), with [aws-lc](https://github.com/aws/aws-lc-rs) inside and the certificates of [webpki-roots](https://github.com/rustls/webpki-roots) | MIT, Apache-2.0 or ISC. aws-lc also BSD-3-Clause, the certificates CDLA-Permissive-2.0 | TLS from a device to its server, the same on every system |
+| [rustls](https://github.com/rustls/rustls), with [aws-lc](https://github.com/aws/aws-lc-rs) inside and the certificates of [webpki-roots](https://github.com/rustls/webpki-roots) | MIT, Apache-2.0 or ISC. aws-lc also BSD-3-Clause, the certificates CDLA-Permissive-2.0 | TLS from a device to its server, the same on every system, and from there to others |
+| [tokio-rustls](https://github.com/rustls/tokio-rustls), [rustls-native-certs](https://github.com/rustls/rustls-native-certs) | MIT or Apache-2.0, and ISC | TLS to other servers, with the authorities the computer trusts |
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
 | [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
 | [notify-rust](https://github.com/hoodie/notify-rust), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | MIT or Apache-2.0 | Notices on Linux and on Windows |
 | [objc2](https://github.com/madsmtm/objc2) with `block2` and Apple's frameworks | MIT, or Zlib, Apache-2.0 or MIT | Notices, the menu in Finder and the window of the tray on a Mac. Tauri brings most of it already. |
-| [Tauri](https://tauri.app), with its plugins for autostart, dialog, opener and single-instance | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
+| [Tauri](https://tauri.app), with its plugins for autostart, dialog, haptics, opener and single-instance | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves, and uploads on their way in |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |
+| [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
@@ -73,7 +76,9 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software, and [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), as a client in tests | MIT or Apache-2.0, MIT |
 | [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
+| [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
+| [rcgen](https://github.com/rustls/rcgen), certificates for tests | MIT or Apache-2.0 |
 | [ureq](https://github.com/algesten/ureq), to talk to the server in tests | MIT or Apache-2.0 |
 | [Vite](https://vite.dev) and its React plugin | MIT |
 | [python-dateutil](https://github.com/dateutil/dateutil), only for the results in `drivers/calendar/tests/known` | Apache-2.0 and BSD-3-Clause |

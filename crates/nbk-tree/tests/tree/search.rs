@@ -28,13 +28,13 @@ async fn stage() -> (Stage, TempDir) {
     (stage, folder)
 }
 
-fn search(stage: &Stage, folder: &Path) {
+pub fn search(stage: &Stage, folder: &Path) {
     let index = Index::open(&folder.join("search.db")).unwrap();
     stage.tree.search_with(index).unwrap();
 }
 
 /// Waits until the index has read everything.
-async fn settle(stage: &Stage) {
+pub async fn settle(stage: &Stage) {
     loop {
         let progress = stage.tree.indexed().await.unwrap().unwrap();
         if progress.waiting == 0 {
@@ -338,6 +338,9 @@ async fn what_people_say_about_things_is_found_too() {
             "{text}"
         );
     }
+    // A comment on something of a kind is nothing of that kind.
+    let kind = json!({ "text": "keeper", "kind": "example_note" });
+    assert_eq!(stage.ok(&dana, "search", kind).await["items"], json!([]));
     // What was not said, and what is not said any more, is not there.
     assert_eq!(find(dana.clone(), "lighthouse from:dana").await, json!([]));
     let change = json!({ "ref": at, "id": remark["id"], "text": "Never mind" });

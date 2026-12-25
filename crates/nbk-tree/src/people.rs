@@ -26,7 +26,10 @@ impl Person {
             handle: self.handle.clone(),
             name: self.account.name.clone(),
             avatar: self.account.avatar,
-            state: self.account.state,
+            state: match self.account.left {
+                Some(_) => UserState::Gone,
+                None => self.account.state,
+            },
             picture: self.account.picture.clone(),
             made: self.made,
         }
@@ -48,7 +51,10 @@ impl Person {
     }
 
     pub fn zone(&self) -> String {
-        self.account.zone.clone().unwrap_or_else(|| "UTC".into())
+        self.account
+            .zone
+            .clone()
+            .unwrap_or_else(|| crate::zones::UTC.into())
     }
 
     fn connection(&self, id: &str) -> Option<&Conn> {
@@ -67,19 +73,23 @@ pub(crate) struct People {
 #[derive(Default)]
 pub(crate) struct Everybody {
     pub all: BTreeMap<NodeId, Arc<Person>>,
+    /// Those who were removed. Nothing but their names is of any use.
+    pub left: BTreeMap<NodeId, Arc<Person>>,
     /// Who has a key, by its hash, and for which connection.
     keys: HashMap<String, (NodeId, String)>,
 }
 
 impl Everybody {
-    fn of(all: BTreeMap<NodeId, Arc<Person>>) -> Self {
+    fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
+        let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
+        let left = all.extract_if(.., left).collect();
         let mut keys = HashMap::new();
         for person in all.values() {
             for one in &person.account.connections {
                 keys.insert(one.key.clone(), (person.id.clone(), one.id.clone()));
             }
         }
-        Self { all, keys }
+        Self { all, left, keys }
     }
 
     /// Whether somebody turned this connection off, or its whole account. One that
@@ -90,6 +100,12 @@ impl Everybody {
             let own = own.find(|one| Some(&one.id) == caller.connection.as_ref());
             person.account.state == UserState::Off || own.is_none_or(|one| !one.on)
         })
+    }
+
+    /// What somebody is called, also if they were removed.
+    pub fn name(&self, id: &NodeId) -> UserName {
+        let person = self.all.get(id).or_else(|| self.left.get(id));
+        person.map_or_else(|| gone(id), |person| person.name())
     }
 
     /// By ID, or by the name of their folder.
@@ -127,6 +143,7 @@ impl Me {
                 user: person.id.clone(),
                 connection: None,
                 really: None,
+                zone: None,
             },
             ai: person.account.avatar,
             person,
@@ -269,6 +286,7 @@ impl Inner {
         let person = Arc::new(self.meet(id)?.ok_or_else(missing)?);
         let mut now = hold(&self.people.now);
         let mut all = now.all.clone();
+        all.extend(now.left.clone());
         all.insert(id.clone(), person.clone());
         *now = Arc::new(Everybody::of(all));
         drop(now);
@@ -280,6 +298,13 @@ impl Inner {
     pub fn person(&self, who: &str) -> Result<Arc<Person>> {
         let found = self.everybody().find(who).cloned();
         found.ok_or_else(|| Error::not_found(format!("user {who}")))
+    }
+
+    /// The same, also if they were removed, for what they did before that.
+    pub fn anybody(&self, who: &str) -> Result<Arc<Person>> {
+        let left = |id: NodeId| self.everybody().left.get(&id).cloned();
+        let found = self.person(who);
+        found.or_else(|e| who.parse().ok().and_then(left).ok_or(e))
     }
 
     /// Changes an account.
@@ -374,7 +399,9 @@ impl Inner {
     fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
         let connection = caller.connection.as_deref();
         let Some(really) = &caller.really else {
-            return self.as_known(&caller.user, connection, late);
+            let mut me = self.as_known(&caller.user, connection, late)?;
+            me.caller.zone = caller.zone.clone();
+            return Ok(me);
         };
         // Admin at the top means that their connection has no limits either.
         self.needs_top(&self.as_known(really, connection, late)?)?;
@@ -414,6 +441,7 @@ impl Inner {
                 user: user.clone(),
                 connection: connection.as_ref().map(|c| c.id.clone()),
                 really: None,
+                zone: None,
             },
             ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
             person,
@@ -492,14 +520,13 @@ impl Inner {
 
     pub fn connection(&self, person: &Person, one: &Conn) -> Connection {
         let everybody = self.everybody();
-        let made_by = everybody.all.get(&one.made_by);
         Connection {
             id: one.id.clone(),
             user: person.name(),
             name: one.name.clone(),
             kind: one.kind,
             limits: one.limits.clone(),
-            made_by: made_by.map_or_else(|| gone(&one.made_by), |p| p.name()),
+            made_by: everybody.name(&one.made_by),
             made: one.made,
             used: hold(&self.people.used).get(&one.id).copied(),
             until: one.until,
@@ -539,15 +566,7 @@ impl Inner {
     /// Who did something, with the names people have now.
     pub fn who(&self, by: &By) -> Who {
         let everybody = self.everybody();
-        let name = |id: &str| {
-            let id: NodeId = id.parse().ok()?;
-            Some(
-                everybody
-                    .all
-                    .get(&id)
-                    .map_or_else(|| gone(&id), |p| p.name()),
-            )
-        };
+        let name = |id: &str| Some(everybody.name(&id.parse().ok()?));
         let user = by.user.as_deref().and_then(name);
         let really = by.really.as_deref().and_then(name);
         // A runner is no app that somebody uses.
@@ -584,6 +603,7 @@ impl Inner {
             user,
             connection: Some(connection.clone()),
             really: None,
+            zone: None,
         };
         let me = match self.me(&caller) {
             // They have a real key, so they may know that it is no accident.
@@ -723,6 +743,8 @@ impl Inner {
             level,
             users: stored::id(USERS)?.into(),
             unseen: self.unseen(me)?,
+            zone: me.person.zone(),
+            zone_chosen: me.person.account.zone_chosen,
         })
     }
 
@@ -730,9 +752,12 @@ impl Inner {
         let everybody = self.everybody();
         let text = ask.text.map(|text| text.to_lowercase()).unwrap_or_default();
         let has = |text: &str, name: &str| name.to_lowercase().contains(text);
-        let found = everybody.all.values();
+        let left = everybody.left.values().filter(|_| ask.gone);
+        let found = everybody.all.values().chain(left);
         let found = found.filter(|p| has(&text, &p.account.name) || has(&text, &p.handle));
-        let mut found: Vec<_> = found.map(|p| (name_key(&p.handle), p.user())).collect();
+        let mut found: Vec<_> = found
+            .map(|p| (format!("{} {}", name_key(&p.handle), p.id), p.user()))
+            .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
         crate::page(found, ask.after.as_deref(), ask.limit)
     }
@@ -756,9 +781,11 @@ impl Inner {
                 UserState::New
             },
             never_came: false,
+            left: None,
             picture: None,
             email: None,
             zone: None,
+            zone_chosen: false,
             invited: None,
             connections: vec![],
             secrets: BTreeMap::new(),
@@ -823,6 +850,22 @@ impl Inner {
             }
         }
         let name = ask.name.as_deref().map(said_name).transpose()?;
+        // Nobody decides for somebody else where they are.
+        let zone = match ask.zone.as_deref() {
+            None => None,
+            Some(_) if !full => {
+                let needs = Level::Admin;
+                return Err(Error::NoAccess { needs });
+            }
+            Some(zone) => {
+                me.sets_zone()?;
+                Some(
+                    (!zone.is_empty())
+                        .then(|| crate::zones::check(zone))
+                        .transpose()?,
+                )
+            }
+        };
         let _alone = self.alone();
         let (place, entry) = self.place(&person.id)?;
         let edit = |to| Edit {
@@ -842,6 +885,13 @@ impl Inner {
         let mut bag = place.bag.clone();
         if let (Some(name), Some(account)) = (name, &mut bag.user) {
             account.name = name;
+        }
+        if let (Some(zone), Some(account)) = (zone, &mut bag.user) {
+            account.zone_chosen = zone.is_some();
+            // Without one it follows the device again, and this one is here.
+            let device = me.caller.zone.as_deref().and_then(crate::zones::known);
+            let device = device.filter(|_| me.id() == &person.id);
+            account.zone = zone.or(device).or(account.zone.take());
         }
         if bag != place.bag {
             edits.push(edit(To::Settings(bag.write()?)));

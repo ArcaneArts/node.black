@@ -662,6 +662,7 @@ impl Source for Reading<'_> {
                 user: user.clone(),
                 connection: None,
                 really: None,
+                zone: None,
             })?),
             None => None,
         };
@@ -711,6 +712,22 @@ impl Source for Reading<'_> {
             &known.kind.name,
             known.driver.scrape(&cx, &item),
         )?;
+        let (record, text) = match &item {
+            Item::Record(it) => {
+                let id = match owner {
+                    Some(user) => format!("{user}/{}", it.id),
+                    None => it.id.clone(),
+                };
+                (Some((it.kind.as_str(), id)), None)
+            }
+            Item::Contents => (None, tree.plain_text(&entry)?),
+        };
+        let fields = match &item {
+            Item::Record(it) => Some(&it.fields),
+            Item::Contents => None,
+        };
+        let record = record.as_ref().map(|(kind, id)| (*kind, id.as_str()));
+        tree.text_points(node, record, text.as_deref(), fields, &pieces)?;
         let needs: Vec<String> = hold(&looks.kinds).iter().cloned().collect();
         let stamp = needs
             .iter()

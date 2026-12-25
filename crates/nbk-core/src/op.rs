@@ -347,6 +347,15 @@ operations! {
         bytes: Option<u64>,
     }
 
+    /// Says which servers in private networks the drivers of this organization
+    /// may connect to, such as one at home. They reach the public
+    /// internet without this. An AI cannot do it.
+    AllowServers "allow_servers" (Changes, Needs::Top) -> Settings {
+        /// All of them, as names or addresses, with a port if only one service
+        /// is meant: `nas.home.arpa`, `192.168.1.10:993`.
+        servers: Vec<String>,
+    }
+
     /// Keeps a password or key that a node uses for another server. Nobody can
     /// read it again, and neither can the node's driver.
     SetSecret "set_secret" (Changes, Needs::Level(Level::Admin), of r#ref) -> Done {
@@ -576,6 +585,9 @@ operations! {
     Users "users" (Looks, Needs::SignIn) -> Page<User> {
         /// Only names with this in them.
         text: Option<String>,
+        /// Also those who were removed, for the names in history.
+        #[serde(default)]
+        gone: bool,
         /// Where the last page ended.
         after: Option<String>,
         /// How many at most.
@@ -595,7 +607,7 @@ operations! {
         avatar: bool,
     }
 
-    /// Changes a user's name or picture. What is left out stays.
+    /// Changes a user's name, picture or time zone. What is left out stays.
     SetUser "set_user" (Changes, Needs::Account) -> User {
         /// The user. Left out, you.
         user: Option<String>,
@@ -605,6 +617,10 @@ operations! {
         handle: Option<String>,
         /// A picture, as an uploaded blob.
         picture: Option<String>,
+        /// The time zone for what happens while they are away, such as
+        /// `Europe/Berlin`. An empty text lets it follow the device they used
+        /// last, as it does until one is chosen. An AI or a script cannot set it.
+        zone: Option<String>,
     }
 
     /// Makes a link that lets a person in for the first time, or back in if they
@@ -627,12 +643,17 @@ operations! {
     }
 
     /// Removes a user and gives what they have to someone else. Their folder
-    /// arrives as "From Sam", and where they were Admin the other person is.
-    RemoveUser "remove_user" (Changes, Needs::Top) -> Entry {
+    /// arrives as "From Sam", and where they were Admin the other person is. Their
+    /// connections, their keys and everything shared with them end at once.
+    /// History keeps their name. `undo` brings them back.
+    RemoveUser "remove_user" (Changes, Needs::Top) -> Removal {
         /// Who to remove.
         user: String,
         /// Who gets what they have.
         to: String,
+        /// Only say what would happen.
+        #[serde(default)]
+        preview: bool,
     }
 
     /// The AIs, scripts, devices and browsers that act as a user.

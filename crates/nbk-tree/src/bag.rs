@@ -1,7 +1,7 @@
 //! What the core keeps about a node, inside the settings that storage keeps for
 //! it.
 
-use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Time, UserState};
+use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -13,6 +13,9 @@ pub(crate) struct Bag {
     /// The most bytes that may be in it.
     #[serde(skip_serializing_if = "is_default")]
     pub quota: Option<u64>,
+    /// Servers in private networks that drivers may connect to. Only at the top.
+    #[serde(skip_serializing_if = "is_default")]
+    pub servers: Vec<String>,
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
@@ -34,6 +37,9 @@ pub(crate) struct Account {
     /// Whether they were turned off before they ever came.
     #[serde(default)]
     pub never_came: bool,
+    /// When they were removed, if they were. Only their name is left then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<Time>,
     #[serde(default)]
     pub picture: Option<String>,
     #[serde(default)]
@@ -41,6 +47,9 @@ pub(crate) struct Account {
     /// Such as `Europe/Berlin`.
     #[serde(default)]
     pub zone: Option<String>,
+    /// Whether they chose it, or it only follows their device.
+    #[serde(default)]
+    pub zone_chosen: bool,
     /// The hash of the code in their invitation, and when it ends.
     #[serde(default)]
     pub invited: Option<(String, Time)>,
@@ -68,6 +77,16 @@ pub(crate) struct Conn {
 }
 
 impl Bag {
+    /// What people see of it.
+    pub fn settings(&self, rev: Rev) -> Settings {
+        Settings {
+            rev,
+            quota: self.quota,
+            servers: self.servers.clone(),
+            own: self.own.clone(),
+        }
+    }
+
     pub fn read(value: Value) -> Result<Self> {
         if value.is_null() {
             return Ok(Self::default());

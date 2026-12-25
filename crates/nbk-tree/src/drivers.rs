@@ -149,6 +149,13 @@ impl Drivers {
         let known = self.kinds.get(kind);
         known.is_some_and(|known| known.kind.holds_nodes)
     }
+
+    /// Every kind that other nodes can be in.
+    pub fn holders(&self) -> Vec<&str> {
+        let kinds = self.kinds.iter();
+        let kinds = kinds.filter(|(_, known)| known.kind.holds_nodes);
+        kinds.map(|(kind, _)| kind.as_str()).collect()
+    }
 }
 
 /// Adds what the core keeps next to what a driver does.
