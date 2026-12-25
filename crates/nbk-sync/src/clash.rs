@@ -795,9 +795,18 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
             crate::records::rebase(tx, id, change)?;
         }
     }
-    wait.node
-        .iter()
-        .try_for_each(|id| nodes::refresh(tx, &resolve(tx, id)?))
+    let Some(id) = &wait.node else { return Ok(()) };
+    let id = resolve(tx, id)?;
+    nodes::refresh(tx, &id)?;
+    if matches!(wait.what, What::Move { .. })
+        && !is_live(tx, &id)?
+        && !broken!("throws away what could not be moved out")
+    {
+        // It was moved out of something before that was thrown away here. It is back
+        // in there, and nobody wanted that to go.
+        spare(tx, here, &id, true)?;
+    }
+    Ok(())
 }
 
 fn refusal(wait: &Wait, name: String, why: nbk_core::Error) -> Note {

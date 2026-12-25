@@ -904,7 +904,11 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 10] = [
+    let tests: [(&'static str, fn()); 11] = [
+        (
+            "throws away what could not be moved out",
+            what_could_not_be_moved_out_is_not_thrown_away,
+        ),
         (
             "keeps its copies after it was cut off",
             cut_off_leaves_only_what_was_never_sent,
@@ -940,6 +944,46 @@ fn flaws_are_noticed_one_by_one() {
     for (at, (flaw, test)) in tests.into_iter().enumerate() {
         let done = std::panic::catch_unwind(|| with_flaw(Some(flaw), test));
         assert!(done.is_err(), "test {at} does not notice: {flaw}");
+    }
+}
+
+/// Dana moves a file out of a folder and throws the folder away. The server refuses
+/// the move, because Dana may only read the other folder. So the file is still in the
+/// first one, and nobody meant to throw that away.
+#[test]
+fn what_could_not_be_moved_out_is_not_thrown_away() {
+    let mut desk = Desk::new();
+    let (from, to) = (
+        desk.folder(MAC, &id(TOP), "from"),
+        desk.folder(MAC, &id(TOP), "to"),
+    );
+    let plan = desk.file(MAC, &from, "plan.md", "one");
+    desk.file(MAC, &from, "old.md", "not needed");
+    desk.settle();
+    {
+        let mut world = desk.world();
+        world.share(TOP, "dana", Some(Level::Read));
+        world.share(from.as_str(), "dana", Some(Level::Write));
+    }
+    desk.on(DANA).line.plug(false);
+    let out = op::Move {
+        r#ref: plan.clone().into(),
+        to: Some(to.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, out).unwrap();
+    let trash = op::Trash {
+        r#ref: from.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &from), ["plan.md"]);
+        assert_eq!(desk.names(who, &to), Vec::<String>::new());
     }
 }
 
