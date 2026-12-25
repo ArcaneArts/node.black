@@ -184,6 +184,30 @@ export const CALENDAR: Check[] = [
       same(went.slice(went.indexOf(to)), [to], `where it ended, after ${went.join(', ')}`);
     },
   })),
+  ...([['week', '2026-12-21', '2026-12-28'], ['month', '2026-12-01', '2027-01-01']] as const).map(([view, from, to]): Check => ({
+    name: `calendar: a browser that goes too far does not take the ${view} along`, at: `/apps/calendar/${view}/${from}`, on: desktop,
+    async run(page) {
+      await page.locator('.cal-event').first().waitFor();
+      await page.waitForTimeout(300);
+      await page.evaluate((name) => {
+        const el = document.querySelector<HTMLElement>(name === 'week' ? '.cal-hours' : '.cal-month')!;
+        const by = document.querySelector(name === 'week' ? '.cal-column' : '.cal-week')!.getBoundingClientRect();
+        const scroll = el.scrollTo.bind(el);
+        let left = 1;
+        // It is so busy that it stops right after it began, and after the jump
+        // that follows it glides on from there. One did on a slow computer.
+        el.scrollTo = ((to: ScrollToOptions) => {
+          if (to.behavior === 'smooth') return el.scrollBy(name === 'week' ? { left: by.width * 0.3 } : { top: by.height * 0.3 });
+          scroll(to);
+          if (left > 0) setTimeout(() => el.scrollBy(name === 'week' ? { left: by.width } : { top: by.height }), 40);
+          left -= 1;
+        }) as typeof el.scrollTo;
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      }, view);
+      await page.waitForTimeout(1500);
+      must(page.url().endsWith(`/${view}/${to}`), `it is at ${page.url()}`);
+    },
+  })),
   {
     name: 'calendar: two quick steps are two weeks', at: WEEK, on: desktop,
     async run(page) {
