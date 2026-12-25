@@ -220,17 +220,27 @@ fn afternoon(folder: &Path, left: Option<Left>) -> bool {
     lived
 }
 
+/// Four at a time, because most of it is waiting for the disk.
 fn at_every_step(done: bool) {
-    let mut steps = 0;
-    loop {
-        let folder = tempfile::tempdir().unwrap();
-        println!("dead after {steps} steps, the last one {done}");
-        if afternoon(folder.path(), Some(Left { steps, done })) {
-            break;
+    const AT_ONCE: usize = 4;
+    let until_it_lives = |first: usize| {
+        let mut steps = first;
+        loop {
+            let folder = tempfile::tempdir().unwrap();
+            println!("dead after {steps} steps, the last one {done}");
+            if afternoon(folder.path(), Some(Left { steps, done })) {
+                return steps;
+            }
+            steps += AT_ONCE;
         }
-        steps += 1;
-    }
-    assert!(steps > 12, "only {steps} steps");
+    };
+    let last = std::thread::scope(|scope| {
+        let all: Vec<_> = (0..AT_ONCE)
+            .map(|first| scope.spawn(move || until_it_lives(first)))
+            .collect();
+        all.into_iter().map(|one| one.join().unwrap()).min()
+    });
+    assert!(last > Some(12), "only {last:?} steps");
 }
 
 #[test]
