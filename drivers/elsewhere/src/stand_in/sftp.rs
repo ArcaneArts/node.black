@@ -132,13 +132,16 @@ fn why(how: Result<(), No>) -> u32 {
 }
 
 impl Inside {
-    /// What a path leads to, also over a link.
-    fn follow(&self, path: &str) -> Option<Thing> {
-        let thing = self.get(path)?;
-        match (thing.mode > 0o7777, &thing.bytes) {
-            (true, Some(to)) => self.get(&tidy(&String::from_utf8_lossy(to))),
-            _ => Some(thing),
+    /// The path itself, or where it leads if it is a link.
+    fn leads_to(&self, path: &str) -> String {
+        match self.mode(path) > 0o7777 {
+            true => tidy(&String::from_utf8_lossy(self.piece(path, 0, 4096))),
+            false => path.to_owned(),
         }
+    }
+
+    fn follow(&self, path: &str) -> Option<Thing> {
+        self.get(&self.leads_to(path))
     }
 }
 
@@ -198,15 +201,14 @@ impl Visit {
                 let (from, long) = (all.long(), all.number() as usize);
                 // Some send less than was asked for.
                 let long = if is_old { long.min(20_000) } else { long };
-                let bytes = disk.follow(path).and_then(|it| it.bytes).unwrap_or_default();
-                if from >= bytes.len() {
+                let some = disk.piece(&disk.leads_to(path), from, long).to_vec();
+                if some.is_empty() {
                     return Some(Says::status(number, 1));
                 }
-                let some = &bytes[from..bytes.len().min(from + long)];
                 if disk.breaks(some.len()) {
                     return None;
                 }
-                Says::new(103, number).text(some)
+                Says::new(103, number).text(&some)
             }
             6 => {
                 let Some(Opened::File(path)) = self.open.get(all.bytes()) else {

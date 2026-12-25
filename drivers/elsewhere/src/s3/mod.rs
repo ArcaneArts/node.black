@@ -325,6 +325,21 @@ impl S3<'_> {
         Err(no("region", "the server sends us from one to another"))
     }
 
+    /// Removes a key, as long as it still is this version. An older server does not
+    /// look at that, and removes whatever is there.
+    async fn remove_version(&self, key: &str, version: &str) -> Result<()> {
+        let call = Call::new("DELETE", key).header("if-match", quoted(version));
+        let answer = self.send(call).await?;
+        if answer.status < 300 || answer.status == 404 {
+            return Ok(());
+        }
+        let why = No::read(answer).await?;
+        if !why.is_unknown() {
+            return Err(why.error());
+        }
+        self.call(Call::new("DELETE", key)).await.map(|_| ())
+    }
+
     /// Copies one key to another, as long as it still is this version.
     async fn copy(&self, from: &str, to: &str, file: &FileThere, new: bool) -> Result<()> {
         let bucket = self.place.bucket().0;
@@ -723,7 +738,7 @@ impl Speaks for S3<'_> {
                     return Err(Error::conflict("it"));
                 }
                 self.copy(&self.key(from), &self.key(to), &file, true).await?;
-                self.call(Call::new("DELETE", &self.key(from))).await?;
+                self.remove_version(&self.key(from), &file.version).await?;
                 self.keep_folder_of(from).await
             }
             Seen::Folder => self.rename_folder(from, to).await,
@@ -739,11 +754,11 @@ impl Speaks for S3<'_> {
                 if file.version != version {
                     return Err(Error::conflict("the file"));
                 }
-                self.call(Call::new("DELETE", &self.key(at))).await?;
+                self.remove_version(&self.key(at), version).await?;
                 self.keep_folder_of(at).await
             }
             Seen::Folder => {
-                if self.first_in(at).await?.is_some() {
+                if self.first_in(at).await?.is_some() || self.file(at).await?.is_some() {
                     return Err(Error::conflict("the folder"));
                 }
                 self.call(Call::new("DELETE", &self.inside(at))).await?;
@@ -781,7 +796,7 @@ impl S3<'_> {
             for (key, file) in rest {
                 let name = key.strip_prefix(&old).unwrap_or_default();
                 self.copy(&key, &format!("{new}{name}"), &file, false).await?;
-                self.call(Call::new("DELETE", &key)).await?;
+                self.remove_version(&key, &file.version).await?;
             }
         }
         self.call(Call::new("DELETE", &old)).await?;

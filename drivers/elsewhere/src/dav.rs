@@ -312,7 +312,13 @@ impl Speaks for Dav<'_> {
             }
             // Removing a folder takes everything in it along, so this looks first.
             Seen::Folder => match self.list(at, None).await {
-                Err(Error::NotFound { .. }) => return Ok(()),
+                // Nothing, or a file by now.
+                Err(Error::NotFound { .. }) => {
+                    return match self.one(at).await? {
+                        None => Ok(()),
+                        Some(_) => Err(Error::conflict("the folder")),
+                    };
+                }
                 listed => {
                     if !listed?.things.is_empty() {
                         return Err(Error::conflict("the folder"));

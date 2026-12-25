@@ -38,6 +38,12 @@ pub struct Inside {
     pub is_old: bool,
     /// Says no to so many requests, as a busy server does.
     pub busy: usize,
+    /// Takes so many parts of files, and then says that it is busy. Once.
+    pub full_after: Option<usize>,
+    /// Hangs up in the middle of the next file somebody reads.
+    pub breaks: bool,
+    /// How many bytes of files came in.
+    pub came: usize,
     /// How many keys are on a page at most.
     pub page: usize,
     /// Every request, by its method and what it was for.
@@ -256,9 +262,19 @@ impl Inside {
                 if let Some(from) = object.from {
                     says = says.header("x-amz-meta-nbk-from", from);
                 }
+                says.breaks = asked.method == "GET" && std::mem::take(&mut self.breaks);
                 says
             }
             ("PUT", key) if has("partNumber") => {
+                match &mut self.full_after {
+                    Some(0) => {
+                        self.full_after = None;
+                        return no(503, "SlowDown");
+                    }
+                    Some(left) => *left -= 1,
+                    None => {}
+                }
+                self.came += asked.body.len();
                 let bytes = match asked.header("x-amz-copy-source") {
                     None => asked.body.clone(),
                     Some(source) => {
@@ -311,6 +327,9 @@ impl Inside {
                 Says::only(204)
             }
             ("DELETE", key) => {
+                if let Err(says) = self.may(asked, key) {
+                    return says;
+                }
                 self.objects.remove(key);
                 Says::only(204)
             }

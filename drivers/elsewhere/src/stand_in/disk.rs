@@ -16,6 +16,8 @@ pub struct Inside {
     pub breaks_after: Option<usize>,
     /// Whether it only knows what every server does, and nothing newer.
     pub is_old: bool,
+    /// How many bytes of files came in.
+    pub came: usize,
     /// How many people signed in.
     pub entered: usize,
 }
@@ -112,6 +114,24 @@ impl Inside {
         }
     }
 
+    /// How long a file is.
+    pub fn long(&self, path: &str) -> usize {
+        let bytes = self.things.get(path).and_then(|it| it.bytes.as_ref());
+        bytes.map_or(0, Vec::len)
+    }
+
+    pub fn mode(&self, path: &str) -> u32 {
+        self.things.get(path).map_or(0, |it| it.mode)
+    }
+
+    /// A piece of a file, without copying the rest of it.
+    pub fn piece(&self, path: &str, from: usize, long: usize) -> &[u8] {
+        let bytes = self.things.get(path).and_then(|it| it.bytes.as_deref());
+        let bytes = bytes.unwrap_or_default();
+        let end = bytes.len().min(from.saturating_add(long));
+        &bytes[from.min(end)..end]
+    }
+
     fn is_folder(&self, path: &str) -> bool {
         self.get(path).is_some_and(|it| it.bytes.is_none())
     }
@@ -146,6 +166,7 @@ impl Inside {
     /// Writes into the middle of a file, or behind its end.
     pub fn write_at(&mut self, path: &str, at: usize, new: &[u8]) -> Result<(), No> {
         let written = self.tick();
+        self.came += new.len();
         self.change(path, |it| {
             let bytes = it.bytes.get_or_insert_default();
             if bytes.len() < at + new.len() {

@@ -301,7 +301,7 @@ impl Visit {
                         break;
                     }
                     let mut disk = self.disk.now();
-                    let end = disk.get(&path).and_then(|it| it.bytes).map_or(0, |it| it.len());
+                    let end = disk.long(&path);
                     let _ = disk.write_at(&path, end, &some[..read]);
                     if disk.breaks(read) {
                         return Err(gone());
