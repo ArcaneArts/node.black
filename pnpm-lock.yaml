@@ -96,6 +96,9 @@ importers:
       '@node-black/app':
         specifier: workspace:*
         version: link:../../packages/app
+      '@node-black/applet-web':
+        specifier: workspace:*
+        version: link:../../drivers/applet/web
       '@node-black/client':
         specifier: workspace:*
         version: link:../../packages/client
