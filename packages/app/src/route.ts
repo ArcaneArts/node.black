@@ -76,7 +76,9 @@ export const backStill = (): Promise<void> => new Promise((done) => {
 /** Goes somewhere. `from` is the node to grow out of, or to shrink back into. */
 export function go(to: string, from?: string): void {
   travel(() => {
-    history.pushState(null, '', to);
+    // Two quick presses on one thing are one step for Back.
+    const here = new URL(to, location.href).href === location.href;
+    history[here ? 'replaceState' : 'pushState'](null, '', to);
     arrive();
   }, {
     from,

@@ -4,9 +4,9 @@
 # For another branch, start it by hand: gh workflow run Program --ref some/branch
 name: Program
 
+# Needs machines of GitHub. The owner wants none of those used, so it only starts by
+# hand, and only when they say so.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

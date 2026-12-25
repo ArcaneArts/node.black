@@ -7,6 +7,7 @@ import { Act, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Not
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
+import { setAway } from './away.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
@@ -256,7 +257,11 @@ export default function Calendar({ at, open }: AppScreen) {
           label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
           onPick={(on) => {
             for (const it of calendars) {
-              if (it.other || on.includes(it.node.ref) !== it.hidden) continue;
+              if (on.includes(it.node.ref) !== it.hidden) continue;
+              if (it.other) {
+                setAway(it.node.ref, !it.hidden);
+                continue;
+              }
               client.do('call', { ref: it.node.ref, action: 'look_like', input: { hidden: !it.hidden } }, {
                 waits: true,
                 guess: (op, input, was) => (op === 'call' && 'action' in input && input.action === 'look' && input.ref === it.node.ref ? { ...was, reply: { ...(was as { reply: object }).reply, hidden: !it.hidden } } : was),
