@@ -2,7 +2,7 @@
 // `@node-black/editor/small` gives. It must stay small: the editor itself is
 // loaded when the first place to write in appears.
 
-import { type ComponentType, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import './words.css';
 import { createPortal } from 'react-dom';
 import type { Hosts } from './markdown/hosts.ts';
@@ -109,6 +109,8 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     };
     // One editor for as long as the bar is there. It asks for the rest when it needs it.
   }, []);
+
+  useEffect(() => editor.current?.call(label), [label, ready]);
 
   const write = (to: string) => {
     kept.current = to;

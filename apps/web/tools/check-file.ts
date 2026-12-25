@@ -222,6 +222,31 @@ export const FILE: Check[] = [
     },
   },
   {
+    name: 'file: the field for a comment knows whether it is the first', at: '/at/projects/api/README.md', on: desktop,
+    async run(page) {
+      const field = (name: string) => page.locator('.nb-compose').getByRole('textbox', { name, exact: true });
+      await field('Write the first comment').click();
+      await page.keyboard.type('Is this still so?');
+      await page.keyboard.press('Enter');
+      await field('Write a comment').waitFor();
+      // An address of ours in a comment has a name, and it can be pressed.
+      await field('Write a comment').click();
+      await page.keyboard.type('It began here: ');
+      await page.evaluate(() => {
+        const data = new DataTransfer();
+        data.setData('text/plain', `${location.origin}/node/brief`);
+        document.activeElement?.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+      });
+      await page.locator('.nb-compose').getByText('launch brief').waitFor();
+      await page.keyboard.press('Enter');
+      await page.locator('.nb-talk').getByRole('link', { name: 'launch brief' }).click();
+      await page.waitForURL(/launch%20brief\.md/);
+      await page.goBack();
+      await field('Write a comment').waitFor();
+      must((await field('Write a comment').innerText()).includes('Write a comment'), 'it still says that it is the first');
+    },
+  },
+  {
     name: 'file: an older version of a page shows what it changed', at: `${BRIEF}?rev=3`, on: desktop,
     async run(page) {
       await page.locator('.nb-canvas .ed-new').first().waitFor();
