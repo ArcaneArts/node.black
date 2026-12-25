@@ -194,7 +194,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A runner beside the others starts again whenever something is pushed. If pushes come faster than it is done, it never gets to the end.
 - Nothing in the program makes backups yet. When it does, it has to keep a folder still the way settling does (`Inner::still`).
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
-- A folder's size counts what is in its trash, also for people for whom that is gone. The size of a node counts drafts, so others can see that somebody has one and how long it is.
+- The size of a node counts drafts, so others can see that somebody has one and how long it is.
 - Somebody with Write can move something to a folder where a friend is Admin. The friend can share it with themselves there, and keeps that when it is moved back.
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.

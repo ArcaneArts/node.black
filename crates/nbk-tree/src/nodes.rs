@@ -69,7 +69,12 @@ impl Inner {
         // With something in it that is closed to them, the number would tell how
         // much that is.
         let hides = place.holds_nodes && self.hidden(me).is_none_or(|h| h.contains(&place.id));
-        entry.total = Some(stored.total.now).filter(|_| !hides);
+        // What is in the trash is gone for whoever cannot take it out again.
+        let gone = match level {
+            Some(Level::Read) => stored.in_trash,
+            _ => 0,
+        };
+        entry.total = Some(stored.total.now.saturating_sub(gone)).filter(|_| !hides);
         entry.made = Some(stored.made);
         entry.changed = Some(stored.changed);
         entry.changed_by = Some(self.who(&stored.changed_by));

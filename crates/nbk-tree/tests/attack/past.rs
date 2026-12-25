@@ -203,7 +203,6 @@ async fn what_a_folder_takes_up_does_not_tell_what_is_closed_in_it() {
 /// "Everybody else: it is gone." The size of a folder says that something is in
 /// its trash, and how large it is.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "storage keeps no size of what is in the trash yet, see docs/KNOWN.md"]
 async fn a_total_does_not_count_what_is_gone_for_you() {
     let ground = Ground::new().await;
     let rita = ground.person("Rita").await;
@@ -217,7 +216,11 @@ async fn a_total_does_not_count_what_is_gone_for_you() {
     let gone = ground.run(&rita, "get", get).await;
     assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
     let work = ground.ok(&rita, "get", json!({ "ref": "/work" })).await;
-    assert_ne!(work["total"], 1000);
+    assert_eq!(work["total"], 0);
+    // Whoever can take it out again sees that it still takes room.
+    let work = json!({ "ref": "/work" });
+    let work = ground.ok(&ground.dana, "get", work).await;
+    assert_eq!(work["total"], 1000);
 }
 
 /// It is gone in every other way as well.

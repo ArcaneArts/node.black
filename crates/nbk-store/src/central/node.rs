@@ -3,7 +3,7 @@
 use super::common::{Happened, answer, changed_by, first_answer, list, row, say};
 use super::edit::apply;
 use super::tell::{blobs_are_known, forget, tell};
-use super::total::{add, total};
+use super::total::leave;
 use super::{mark_of, save, take};
 use crate::note::Note;
 use crate::seal::Seal;
@@ -175,8 +175,7 @@ pub(crate) fn delete(conn: &Connection, gone: Delete, on_disk: bool) -> Result<S
     // While it is still known where it was.
     say(conn, node, &gone.by, gone.said)?;
     if let Some(parent) = &parent {
-        let total = total(conn, node)?;
-        add(conn, parent, (-(total.now as i64), -(total.old as i64)))?;
+        leave(conn, node, parent)?;
     }
     if on_disk {
         let sql = "INSERT INTO marks (node, gone) VALUES (?1, 1)
