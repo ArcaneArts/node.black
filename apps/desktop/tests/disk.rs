@@ -59,6 +59,13 @@ struct Stage {
 
 impl Stage {
     fn new() -> Self {
+        let stage = Self::before_it_looked_around();
+        stage.device.start(2);
+        stage
+    }
+
+    /// The moment after signing in. The device knows nothing of the server yet.
+    fn before_it_looked_around() -> Self {
         let all = tempfile::tempdir().unwrap();
         // The system's temporary folder is behind a link on a Mac.
         let base = all.path().canonicalize().unwrap();
@@ -102,7 +109,6 @@ impl Stage {
         };
         let device =
             Device::open(&base.join("device"), Arc::new(server.clone()), settings).unwrap();
-        device.start(2);
         let engine = Real::new(device.clone(), |at| at.to_string());
         let (home, root) = (base.join("home"), base.join("home/node.black"));
         fs::create_dir_all(&home).unwrap();
@@ -217,6 +223,22 @@ fn a_folder_somebody_has_goes_into_the_tree_and_stays_where_it_is() {
     stage.until("on the disk", |_| {
         fs::read_to_string(&there).is_ok_and(|text| text == "hello")
     });
+}
+
+/// The first thing somebody does after signing in for the first time.
+#[test]
+fn a_folder_can_be_the_very_first_thing() {
+    let stage = Stage::before_it_looked_around();
+    let photos = stage.home.join("photos");
+    fs::create_dir(&photos).unwrap();
+    fs::write(photos.join("a.txt"), "a").unwrap();
+    let brought = stage.engine.bring(&photos, None).unwrap();
+    stage.device.start(2);
+    let there = format!("{}/a.txt", brought.place);
+    stage.until("on the server", |_| stage.text(&there).is_some());
+    stage.in_step();
+    let mine = stage.ask("list", json!({ "ref": "/users/sam" })).unwrap();
+    assert_eq!(mine["items"].as_array().unwrap().len(), 1, "{mine}");
 }
 
 #[test]
