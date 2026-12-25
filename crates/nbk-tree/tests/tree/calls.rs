@@ -357,12 +357,32 @@ async fn a_call_goes_on_after_the_server_was_started_again() {
         let mut back = screen(&list, name);
         back["id"] = call["call"]["id"].clone();
         back["since"] = json!(started);
+        back["by"] = json!(stage.dana.user);
         back
     };
+    // Sam may not start one, and a call that never was does not go on either.
+    for (field, made_up) in [
+        ("id", json!("madeup")),
+        ("id", json!("0123456789abcdefghjkmnpqrstvwxyz0123")),
+        ("since", json!(started - 60_000)),
+        ("by", json!(sam.user)),
+        ("by", Value::Null),
+    ] {
+        let mut forged = back("s1");
+        forged[field] = made_up;
+        let answer = stage.run(&sam, "join_call", forged).await;
+        assert!(
+            matches!(answer, Err(Error::NotFound { .. })),
+            "{field}: {answer:?}"
+        );
+    }
+    assert_eq!(calls(&stage, &stage.dana).await, [""; 0]);
     // Sam comes back first, and could not have started one.
     let again = stage.ok(&sam, "join_call", back("s1")).await;
     assert_eq!(again["call"]["started"], json!(started));
     assert_eq!(again["call"]["rings"], Value::Null);
+    // Whoever comes back first did not start it.
+    assert_eq!(again["call"]["by"], json!(stage.dana.user));
     stage.ok(&stage.dana, "join_call", back("d1")).await;
     assert_eq!(calls(&stage, &stage.dana).await, ["Sam, Dana"]);
     // Later on nobody can say that there was a call.
