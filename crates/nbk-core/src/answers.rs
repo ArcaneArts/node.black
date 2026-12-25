@@ -140,21 +140,9 @@ answers! {
         pub reply: Value,
     }
 
-    /// What a search found.
-    struct Hits {
-        /// Best first.
-        pub items: Vec<Hit>,
-        /// Send this as `after` to get the next page. Null at the end.
-        pub next: Option<String>,
-        /// Whether something that you can open, in the place you asked about, was
-        /// not read yet. Then nothing found does not mean that nothing is there.
-        /// Ask again in a moment.
-        pub reading: bool,
-    }
-
     /// Something that was found by its text.
     struct Hit {
-        /// Where it is. For a comment, the conversation it is in.
+        /// Where it is.
         pub r#ref: Ref,
         /// The node it is in, or is.
         pub entry: Entry,
@@ -172,20 +160,6 @@ answers! {
         pub at: Option<u64>,
         /// When it happened or was written, if that means something.
         pub when: Option<Time>,
-        /// Who wrote or sent it, or changed it last, if that is somebody here.
-        pub by: Option<UserName>,
-        /// Who it is from, if that is nobody here: a name, an address, or both.
-        pub from: Option<String>,
-        /// Which page, slide or sheet the words are on, if it has any.
-        pub page: Option<OnPage>,
-    }
-
-    /// A page, slide or sheet of something long.
-    struct OnPage {
-        /// Counted from 1.
-        pub number: u32,
-        /// What it is called, such as `Page 4` or `Costs`.
-        pub name: String,
     }
 
     /// What to suggest names of.
@@ -320,6 +294,10 @@ answers! {
         /// Values that somebody else had changed in the meantime. The ones that
         /// were sent took their place, because they came last.
         pub replaced: Vec<Replaced>,
+        /// Records that were to be removed and are still there, because somebody
+        /// had changed them since. An edit is worth more than a removal by a
+        /// device that did not know of it.
+        pub kept: Vec<Ref>,
     }
 
     /// A value that gave way to a later one.

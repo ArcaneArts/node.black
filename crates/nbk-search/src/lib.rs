@@ -36,7 +36,7 @@ mod used;
 mod words;
 
 pub use feed::Progress;
-pub use find::{Ask, Found, Results};
+pub use find::{Ask, Found};
 pub use sections::pieces;
 pub use source::*;
 pub use suggest::{Suggest, Suggestion};

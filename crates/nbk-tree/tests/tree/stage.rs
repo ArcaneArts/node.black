@@ -38,7 +38,6 @@ fn open(
             Arc::new(Basics),
             Arc::new(Lists),
             Arc::new(crate::own::Boxes),
-            Arc::new(crate::beside::Copied),
             Arc::new(nbk_example_calendar::Calendars),
             Arc::new(nbk_example_note::Notes),
         ],
@@ -304,7 +303,10 @@ impl Driver for Lists {
                 NoticeDef::new("invited", "you are invited to {title}").reaches(),
             ],
             runners: ["later", "careful", "broken"]
-                .map(|id| RunnerDef::new(id, When::Asked))
+                .map(|id| RunnerDef {
+                    id: id.into(),
+                    when: When::Asked,
+                })
                 .into(),
             live: vec![LiveDef {
                 id: "typing".into(),
@@ -499,28 +501,6 @@ impl Driver for Lists {
         Ok(out)
     }
 
-    /// A folder in a folder, with more in it than fits on a page.
-    async fn list(&self, _cx: &Cx, at: &str, after: Option<&str>, limit: usize) -> Did<Vec<Thing>> {
-        let thing = |path: String, what| Thing {
-            path,
-            what,
-            bytes: None,
-            changed: None,
-            facts: Fields::new(),
-        };
-        let all: Vec<_> = match at {
-            "" => vec![thing("old".into(), What::Folder)],
-            "old" => vec![thing("old/years".into(), What::Folder)],
-            "old/years" => (0..2500)
-                .map(|n| thing(format!("old/years/{n:04}.txt"), What::File))
-                .collect(),
-            _ => return Err(nbk_driver::Error::not_found(at)),
-        };
-        let rest = all.into_iter();
-        let rest = rest.filter(|one| after.is_none_or(|after| one.path.as_str() > after));
-        Ok(rest.take(limit).collect())
-    }
-
     /// Every thing is also a file, with its title as the text.
     async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
         let thing = cx.find("thing", at).await?;
@@ -570,7 +550,10 @@ impl Driver for Lists {
 
 /// A list that has work to do all the time.
 fn busy() -> Kind {
-    let runner = |id: &str, when| RunnerDef::new(id, when);
+    let runner = |id: &str, when| RunnerDef {
+        id: id.into(),
+        when,
+    };
     let thing = vec![
         FieldDef::new("title", "Title", Holds::Text).required(),
         FieldDef::new("count", "Count", Holds::Number),

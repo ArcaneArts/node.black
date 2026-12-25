@@ -163,8 +163,7 @@ fn plain(line: &[Span]) -> String {
 }
 
 impl Document {
-    /// Everything in it as plain text, for a search. A form feed starts a new page,
-    /// slide or sheet, and the line after it is what that is called.
+    /// Everything in it as plain text, for a search.
     pub fn text(&self) -> String {
         let mut out = String::new();
         for block in &self.blocks {
@@ -182,11 +181,7 @@ impl Document {
                     }
                 }
                 Block::Code { text, .. } => out.push_str(text.trim_end()),
-                Block::Picture(text) => out.push_str(text),
-                Block::Part(name) => {
-                    out.push('\x0c');
-                    out.push_str(name);
-                }
+                Block::Picture(text) | Block::Part(text) => out.push_str(text),
             }
             out.push('\n');
         }

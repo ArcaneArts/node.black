@@ -74,7 +74,10 @@ pub fn manifest() -> Manifest {
             records: records(),
             actions: [looks(), changes(), rules(), pulls()].concat(),
             activity: activity(),
-            runners: vec![RunnerDef::new(TIDY, When::Changed)],
+            runners: vec![RunnerDef {
+                id: TIDY.into(),
+                when: When::Changed,
+            }],
             provides: vec![Provides {
                 shape: "changes".into(),
                 record: PULL.into(),

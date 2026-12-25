@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 5;
+const VERSION: i64 = 4;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -64,10 +64,7 @@ CREATE TABLE texts (
   tags    TEXT NOT NULL,
   text    TEXT NOT NULL,
   stamp   TEXT NOT NULL,     -- what it was made from
-  needs   TEXT NOT NULL,     -- types of other records its driver looked at
-  author  TEXT NOT NULL,     -- who it is from: a user, or a name and an address
-  page    INTEGER NOT NULL,  -- how many pages started before this section
-  sheet   TEXT NOT NULL      -- what the last one of those is called
+  needs   TEXT NOT NULL      -- types of other records its driver looked at
 ) STRICT;
 CREATE UNIQUE INDEX texts_by_part ON texts (num, part, section);
 
