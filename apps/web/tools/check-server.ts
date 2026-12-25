@@ -34,7 +34,7 @@ let at = 'starting';
 async function open(address: string): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   // It really writes to the disk. A crowded one takes seconds to rename a file.
-  page.setDefaultTimeout(180_000);
+  page.setDefaultTimeout(Number(process.env.NBT ?? 180_000));
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   await page.goto(address);
@@ -162,6 +162,18 @@ try {
     await lee.keyboard.type(' That is me.');
     await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-canvas .cm-line', { hasText: 'That is me.' }).waitFor();
+  });
+  await step('they hear that it was shared, and that they are mentioned', lee, async () => {
+    await sam.locator('.nb-compose [contenteditable=true]').click();
+    await sam.keyboard.type('Can you open that day, @le');
+    await sam.getByRole('option', { name: /Lee/ }).waitFor();
+    await sam.keyboard.press('Enter');
+    await sam.keyboard.press('Enter');
+    await sam.locator('.nb-talk', { hasText: 'Can you open that day' }).waitFor();
+    await lee.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
+    const heard = lee.getByRole('list', { name: 'Notices' }).or(lee.getByLabel('Notices')).last();
+    await heard.getByText(/shared/).waitFor();
+    await heard.getByText(/Can you open that day/).waitFor();
   });
   await step('the passkey lets them in again', lee, async () => {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
