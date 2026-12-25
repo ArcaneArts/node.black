@@ -419,6 +419,7 @@ impl World {
         // an instant. The deterministic undo tests cover this rule, so the random run
         // does not race on it.
         if let Was::Place(parent, _) = &done.was
+            && self.model.nodes.contains_key(parent)
             && self.model.in_trash(parent)
         {
             return;
