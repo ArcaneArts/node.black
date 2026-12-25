@@ -122,11 +122,9 @@ pub struct Save {
     pub base: Base,
     /// The runner that did this, if one did. Its memo is saved as well.
     pub runner: Option<String>,
-    /// If this is from a runner that was asked to run: which one, and the number
-    /// from the list of what is [due](crate::Storage::due). That one is used up
-    /// with this save. Also set for a run as somebody, which keeps no memo and
-    /// so has no `runner` above.
-    pub woken: Option<(String, i64)>,
+    /// If it ran because it was asked to, the number from the list of what is
+    /// [due](crate::Storage::due). That one is used up with this save.
+    pub woken: Option<i64>,
     /// What the driver returned.
     pub outcome: Outcome,
     /// The blobs it mentions that this node did not have before.

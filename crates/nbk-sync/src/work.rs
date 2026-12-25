@@ -1,6 +1,5 @@
 //! Asking the server: what happened, what there is, and what is in it.
 
-use crate::about::Out;
 use crate::cache::{self, PART, is_hash};
 use crate::clash;
 use crate::db::{all, id, one, run};
@@ -10,7 +9,6 @@ use crate::nodes::{self, Keep, done, find, todo};
 use crate::records;
 use crate::server::ask;
 use crate::status::Way;
-use crate::waiting::What;
 use crate::{Error, Result, about, query};
 use nbk_core::{Entry, NodeId, Target, op};
 use sha2::{Digest, Sha256};
@@ -83,13 +81,13 @@ impl Inner {
         }
         self.note(|tx| {
             about::set_me(tx, &me)?;
-            about::set_out(tx, Out::No)
+            about::set_out(tx, false)
         })?;
         let mut live = self.live();
         live.sure = true;
         let was_out = std::mem::take(&mut live.out);
         drop(live);
-        if was_out != Out::No {
+        if was_out {
             self.tell(crate::Heard::SignedOut(false));
         }
         Ok(())
@@ -550,7 +548,7 @@ impl Inner {
 
     /// The hashes of contents that may be nowhere else: they wait to go out, an app
     /// gave them to us a moment ago, or a note is all that is left of them.
-    pub(crate) fn only_here(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
+    fn only_here(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
         let mut out = HashSet::new();
         if !broken!("clears what the server does not have") {
             for wait in crate::waiting::everything(conn)? {
@@ -573,64 +571,6 @@ impl Inner {
             }
         }
         Ok(out)
-    }
-
-    /// After somebody cut this device off, removes every copy of what the server has.
-    /// What was never sent stays, with the names of what it is about, and goes out if
-    /// the same person is let in again.
-    pub fn forget_if_cut_off(&self) -> Result<()> {
-        if self.live().out != Out::Cut || broken!("keeps its copies after it was cut off") {
-            return Ok(());
-        }
-        // Whoever is in the middle of storing something ends first.
-        let _alone = self.storing.write();
-        let gone = self.save(|tx| {
-            let mut needed = HashSet::new();
-            let waits = crate::waiting::everything(tx)?;
-            for wait in &waits {
-                for id in [&wait.node, &wait.into].into_iter().flatten() {
-                    let way = nodes::way_up(tx, id)?;
-                    needed.extend(way.into_iter().map(|node| node.id));
-                }
-            }
-            for id in all(tx, "SELECT id FROM nodes", &[], |r| id(r, 0))? {
-                if !needed.contains(&id) {
-                    nodes::forget(tx, &id)?;
-                }
-            }
-            // The rest is looked at from the start.
-            for sql in [
-                "UPDATE nodes SET listed = 0, have = NULL, whole = 0 WHERE told IS NOT NULL",
-                "UPDATE nodes SET chosen = 0",
-                "DELETE FROM records",
-                "DELETE FROM kinds",
-                "DELETE FROM todo",
-            ] {
-                run(tx, sql, &[])?;
-            }
-            for wait in &waits {
-                if let (Some(node), What::Merge { changes, .. }) = (&wait.node, &wait.what) {
-                    for change in changes {
-                        records::rebase(tx, node, change)?;
-                    }
-                }
-            }
-            about::start_over(tx)?;
-            let only_here = self.only_here(tx)?;
-            let mut gone: Vec<String> =
-                all(tx, "SELECT hash FROM contents", &[], |r| Ok(r.get(0)?))?;
-            gone.retain(|hash| !only_here.contains(hash));
-            for hash in &gone {
-                run(tx, "DELETE FROM contents WHERE hash = ?1", &[hash])?;
-            }
-            Ok(gone)
-        })?;
-        passed!("a device that was cut off forgot everything");
-        gone.iter().try_for_each(|hash| self.cache.remove(hash))?;
-        for hash in self.cache.on_the_way()? {
-            cache::remove(&self.cache.coming(&hash))?;
-        }
-        self.db.scrub()
     }
 
     /// Removes contents that nothing here mentions any more: of something that was

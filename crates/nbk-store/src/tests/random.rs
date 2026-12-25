@@ -1362,7 +1362,7 @@ fn act(
         };
         store.save(Save {
             runner: runs.then(|| "send".into()),
-            woken: along.ran.map(|number| ("send".into(), number)),
+            woken: along.ran,
             outcome: Outcome {
                 changes,
                 memo: json!(along.memo),

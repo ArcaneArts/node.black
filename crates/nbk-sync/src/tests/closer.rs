@@ -8,7 +8,6 @@ use nbk_core::op::{self, Answer, Op};
 use nbk_core::{Error, Level, NodeId, Request, Target};
 use nbk_driver::{Change, Is, Query, Record, Sort, Test, Value, json};
 use std::io::{Cursor, Read};
-use std::path::Path;
 use std::sync::MutexGuard;
 
 /// Two devices of Sam and one of Dana, all of them up to date.
@@ -63,19 +62,6 @@ impl Desk {
             id: None,
             name: name.into(),
             kind: Some("folder".into()),
-            input: Default::default(),
-            text: None,
-            blob: None,
-            rename: false,
-        };
-        made(self.do_it(who, create).unwrap()).node
-    }
-    fn calendar(&mut self, who: usize, name: &str) -> NodeId {
-        let create = op::Create {
-            r#in: id(TOP).into(),
-            id: None,
-            name: name.into(),
-            kind: None,
             input: Default::default(),
             text: None,
             blob: None,
@@ -756,102 +742,6 @@ fn signed_out_shows_nothing_and_keeps_everything() {
     assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "written on a train");
 }
 
-/// Whether some text is anywhere in what a device wrote to its disk.
-fn is_on_disk(folder: &Path, text: &str) -> bool {
-    std::fs::read_dir(folder).unwrap().any(|file| {
-        let path = file.unwrap().path();
-        if path.is_dir() {
-            return is_on_disk(&path, text);
-        }
-        let bytes = std::fs::read(&path).unwrap();
-        bytes.windows(text.len()).any(|at| at == text.as_bytes())
-    })
-}
-
-/// Somebody cuts a device off. What the server has goes, also from the inside of
-/// the files on the disk. What was never sent stays, and goes out if the same
-/// person is let in again.
-#[test]
-fn cut_off_leaves_only_what_was_never_sent() {
-    let mut desk = Desk::new();
-    let folder = desk.folder(MAC, &id(TOP), "work");
-    let plan = desk.file(MAC, &folder, "plan.md", "a zebra");
-    desk.file(MAC, &folder, "other.md", "an okapi");
-    let calendar = desk.calendar(MAC, "days.cal");
-    desk.merge(MAC, &calendar, vec![event("e1", "a walrus")]);
-    desk.settle();
-    desk.on(MAC).line.plug(false);
-    desk.write(MAC, &plan, "a train");
-    desk.file(MAC, &folder, "new.md", "a tunnel");
-    desk.merge(MAC, &calendar, vec![event("e2", "a station")]);
-    let disk = desk.on(MAC).disk();
-    let all = ["a zebra", "an okapi", "a walrus", "other.md"];
-    let mine = ["a train", "a tunnel", "a station"];
-    for text in all.iter().chain(&mine) {
-        assert!(is_on_disk(&disk, text), "{text} should be there at first");
-    }
-    desk.on(MAC).line.plug(true);
-    desk.on(MAC).line.cut_off(true);
-    desk.settle();
-    let status = desk.device(MAC).status().unwrap();
-    assert!(status.signed_out && status.cut_off, "{status:?}");
-    assert_eq!(desk.text(MAC, "/work/plan.md"), Err(Error::CutOff));
-    for text in all {
-        assert!(!is_on_disk(&disk, text), "{text} is still on the disk");
-    }
-    for text in mine {
-        assert!(is_on_disk(&disk, text), "{text} was never sent and is gone");
-    }
-    // It starts again, and is still cut off.
-    desk.on(MAC).end();
-    desk.settle();
-    assert_eq!(desk.text(MAC, "/work/plan.md"), Err(Error::CutOff));
-
-    desk.on(MAC).line.cut_off(false);
-    desk.settle();
-    for who in [MAC, DANA] {
-        assert_eq!(desk.text(who, "/work/plan.md").unwrap(), "a train");
-        assert_eq!(desk.text(who, "/work/new.md").unwrap(), "a tunnel");
-        assert_eq!(desk.text(who, "/work/other.md").unwrap(), "an okapi");
-        let titles = desk.events(who, &calendar);
-        assert_eq!(titles.len(), 2, "{titles:?}");
-    }
-    assert_eq!(desk.notes(MAC), []);
-}
-
-/// The server has trouble. A device waits longer each time before it asks again, or
-/// all of them together would keep it down.
-#[test]
-fn a_server_in_trouble_is_left_in_peace() {
-    let mut desk = Desk::new();
-    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
-    desk.settle();
-    desk.on(MAC).line.in_trouble(true);
-    desk.write(MAC, &plan, "two");
-    let device = desk.device(MAC);
-    let before = desk.on(MAC).line.asked();
-    for _ in 0..50 {
-        device.nudge();
-        while device.step().unwrap() == Step::Did {}
-    }
-    let asked = desk.on(MAC).line.asked() - before;
-    assert!(asked < 5, "asked {asked} times in no time");
-    desk.on(MAC).line.in_trouble(false);
-    desk.settle();
-    assert_eq!(desk.text(DANA, "/plan.md").unwrap(), "two");
-}
-
-/// Other people have accounts on the same computer.
-#[cfg(unix)]
-#[test]
-fn only_its_owner_can_look_into_what_a_device_holds() {
-    use std::os::unix::fs::PermissionsExt;
-    let mut desk = Desk::new();
-    desk.device(MAC);
-    let folder = std::fs::metadata(desk.on(MAC).disk()).unwrap();
-    assert_eq!(folder.permissions().mode() & 0o077, 0);
-}
-
 /// Dana signs in where Sam was, and the app opens the same folder by mistake.
 #[test]
 fn somebody_else_gets_nothing_and_changes_nothing() {
@@ -904,11 +794,7 @@ fn flaws_are_noticed_one_by_one() {
     use super::attack;
     let closed = "puts a copy of something closed where others can open it";
     let only_copy = "clears what the server does not have";
-    let tests: [(&'static str, fn()); 10] = [
-        (
-            "keeps its copies after it was cut off",
-            cut_off_leaves_only_what_was_never_sent,
-        ),
+    let tests: [(&'static str, fn()); 9] = [
         (
             closed,
             a_second_version_of_something_closed_shows_it_to_nobody,

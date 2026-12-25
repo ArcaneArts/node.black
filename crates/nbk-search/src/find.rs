@@ -17,12 +17,11 @@ use crate::feed::{find_part, node_id, num_in_file};
 use crate::map::{DEEP, HOLDS, Mark, Num, Sight};
 use crate::place::{self, Place, minute};
 use crate::rank::{Doc, Whom, score};
-use crate::sections::Sheet;
 use crate::source::{Person, Source, Viewer};
 use crate::used::Uses;
 use crate::words::{Words, tidy};
 use crate::{Index, feed, guess, hold, show, tags};
-use nbk_core::{NodeId, Ref, Time, UserId};
+use nbk_core::{NodeId, Page, Ref, Time, UserId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -73,24 +72,6 @@ pub struct Found {
     pub at: Option<u64>,
     /// When it happened or was written, if its driver said so.
     pub when: Option<Time>,
-    /// Who a record is from, as its driver said it: the ID of a user, or a name
-    /// and an address. Empty if it did not.
-    pub author: String,
-    /// Which page, slide or sheet of its text the words are on, counted from 1,
-    /// and what that is called. `None` if the text has none.
-    pub page: Option<(u32, String)>,
-}
-
-/// What a question brought.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Results {
-    /// Best first.
-    pub items: Vec<Found>,
-    /// Send this as [`Ask::after`] for the next page. `None` at the end.
-    pub next: Option<String>,
-    /// Whether something that this person can open, in the place they asked
-    /// about, was not read yet. Then more may turn up in a moment.
-    pub reading: bool,
 }
 
 /// How far to look. Only tests use others.
@@ -138,7 +119,7 @@ impl Index {
         source: &dyn Source,
         viewer: &Viewer,
         ask: &Ask,
-    ) -> nbk_core::Result<Results> {
+    ) -> nbk_core::Result<Page<Found>> {
         self.search_as_far(source, viewer, ask, Far::default())
     }
 
@@ -148,7 +129,7 @@ impl Index {
         viewer: &Viewer,
         ask: &Ask,
         far: Far,
-    ) -> nbk_core::Result<Results> {
+    ) -> nbk_core::Result<Page<Found>> {
         self.follow(source)?;
         let people = source.people()?;
         // First the map, then the file, see `Index::map`.
@@ -212,9 +193,6 @@ pub(crate) struct Look<'a, 'c> {
     names: HashMap<Num, String>,
     /// Nodes with something in them that changed and was not read again yet.
     late: HashSet<Num>,
-    /// Nodes that something is still to be read of, as far as the file does not
-    /// know yet.
-    waiting: HashSet<Num>,
     uses: Uses,
     /// A part of every question: where to look, and facts.
     always: Vec<Expr>,
@@ -239,11 +217,10 @@ impl<'a, 'c> Look<'a, 'c> {
     ) -> Result<Self> {
         // First what is in memory, then the file. Something moves from one to the
         // other, and this way it is seen in at least one of them.
-        let (unsettled, new, names, mut late, waiting) = {
+        let (unsettled, new, names, mut late) = {
             let new = hold(&index.new);
             let unsettled = new.unsettled().collect();
-            let waiting = new.waiting();
-            (unsettled, new.nums(), new.names(), new.late(), waiting)
+            (unsettled, new.nums(), new.names(), new.late())
         };
         late.extend(feed::late(conn)?);
         let mut look = Self {
@@ -256,7 +233,6 @@ impl<'a, 'c> Look<'a, 'c> {
             new,
             names,
             late,
-            waiting,
             uses: index.used.of(conn, &viewer.user, viewer.now, &find_part)?,
             always: vec![],
             few: None,
@@ -321,45 +297,20 @@ impl<'a, 'c> Look<'a, 'c> {
         Ok(())
     }
 
-    /// Whether something was not read yet that they can open, in the place they
-    /// asked about. What they cannot open does not count, or this would tell them
-    /// that something is going on there.
-    fn is_reading(&mut self) -> Result<bool> {
-        // The first time through the tree nobody knows what there is.
-        if fact(self.conn, "used")?.is_none() {
-            return Ok(true);
-        }
-        let waiting = std::mem::take(&mut self.waiting);
-        if waiting.into_iter().any(|num| self.sight.finds(num, false)) {
-            return Ok(true);
-        }
-        let mut ask = self
-            .conn
-            .prepare_cached("SELECT num FROM waiting WHERE what <> 0")?;
-        let mut rows = ask.query(())?;
-        while let Some(row) = rows.next()? {
-            if self.sight.finds(row.get(0)?, false) {
-                return Ok(true);
-            }
-        }
-        Ok(false)
-    }
-
-    fn page(mut self, ask: &Ask, people: &[Person]) -> Result<Results> {
+    fn page(mut self, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
         let (now, skip) = cursor(ask.after.as_deref(), self.viewer.now)?;
         let limit = ask.limit.clamp(1, LONGEST);
+        let nothing = Page {
+            items: vec![],
+            next: None,
+        };
         let around = Around {
             people,
             now,
             ahead: ask.ahead,
         };
         let mut typed = read(&ask.text, &around);
-        let any = self.narrow(ask, &mut typed, people)?;
-        let nothing = Results {
-            reading: self.is_reading()?,
-            ..Results::default()
-        };
-        if !any {
+        if !self.narrow(ask, &mut typed, people)? {
             return Ok(nothing);
         }
         if typed.terms.is_empty() && self.always.is_empty() {
@@ -391,16 +342,12 @@ impl<'a, 'c> Look<'a, 'c> {
             }
             if items.len() == limit {
                 let next = Some(format!("{now}.{last}"));
-                return Ok(Results {
-                    items,
-                    next,
-                    ..nothing
-                });
+                return Ok(Page { items, next });
             }
             last = at + 1;
             items.push(found(&typed.terms, id, one.doc)?);
         }
-        Ok(Results { items, ..nothing })
+        Ok(Page { items, next: None })
     }
 
     /// Takes in everything that narrows the question down. Says whether anything
@@ -910,8 +857,7 @@ impl<'a, 'c> Look<'a, 'c> {
     pub fn load(&self, place: Place) -> Result<Option<Doc>> {
         let (num, own) = place::node(place);
         let mut ask = self.conn.prepare_cached(
-            "SELECT part, title, at, time, begins, text, tags, author, page, sheet
-             FROM texts WHERE place = ?1",
+            "SELECT part, title, at, time, begins, text, tags FROM texts WHERE place = ?1",
         )?;
         let flags = self.sight.map().node(num).flags;
         let doc = ask.query_row([place], |row| {
@@ -926,11 +872,6 @@ impl<'a, 'c> Look<'a, 'c> {
                 text: row.get(5)?,
                 flags,
                 tags: row.get(6)?,
-                author: row.get(7)?,
-                sheet: Sheet {
-                    number: row.get(8)?,
-                    name: row.get(9)?,
-                },
             })
         });
         if let (Some(doc), false) = (doc.optional()?, own) {
@@ -939,7 +880,7 @@ impl<'a, 'c> Look<'a, 'c> {
         // A node, with or without text of its own.
         let mut ask = self.conn.prepare_cached(
             "SELECT n.name, n.at, ifnull(n.at, n.changed), n.tags || ' ' || n.people, n.people,
-               ifnull(t.begins, 0), ifnull(t.text, ''), ifnull(t.page, 0), ifnull(t.sheet, '')
+               ifnull(t.begins, 0), ifnull(t.text, '')
              FROM nodes n LEFT JOIN texts t ON t.place = ?2 WHERE n.num = ?1",
         )?;
         let doc = ask.query_row((num, place), |row| {
@@ -961,11 +902,6 @@ impl<'a, 'c> Look<'a, 'c> {
                 text: row.get(6)?,
                 flags,
                 tags,
-                author: String::new(),
-                sheet: Sheet {
-                    number: row.get(7)?,
-                    name: row.get(8)?,
-                },
             })
         });
         Ok(doc.optional()?)
@@ -1141,8 +1077,6 @@ fn required(terms: &[Term], table: Table) -> Expr {
 /// A result as it is shown.
 fn found(terms: &[Term], id: NodeId, doc: Doc) -> Result<Found> {
     let shown = show::piece(terms, &doc.text);
-    let sheet = shown.first.map(|at| doc.sheet.at(&doc.text, at));
-    let page = sheet.filter(|sheet| sheet.number > 0);
     let at: Ref = format!("node:{id}{}", doc.part)
         .parse()
         .map_err(|_| Fault::Damaged)?;
@@ -1154,7 +1088,5 @@ fn found(terms: &[Term], id: NodeId, doc: Doc) -> Result<Found> {
         text: shown.text,
         marks: shown.marks,
         when: doc.at,
-        author: doc.author,
-        page: page.map(|sheet| (sheet.number, sheet.name)),
     })
 }

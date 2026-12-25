@@ -23,7 +23,7 @@ impl Place {
 impl Inner {
     pub fn trash(&self, me: &Me, by: &By, at: &Found, base: Option<Rev>) -> Result<Done> {
         at.whole()?;
-        let alone = self.alone();
+        let _alone = self.alone();
         let (_, at) = &self.again(me, &at.place.id, Level::Write)?;
         if at.place.is_fixed() {
             let why = format!("{} has to stay where it is", at.place.name);
@@ -33,9 +33,6 @@ impl Inner {
             let base = base.unwrap_or(at.entry.rev);
             self.edit(&at.place, by, base, To::Trashed(true))?;
         }
-        // A run may be saving something, and needs this lock to get to its end.
-        drop(alone);
-        self.rest_in_trash();
         Ok(Done {})
     }
 

@@ -240,7 +240,7 @@ impl Inner {
         // The gate has found it, if the operation is about something.
         let at = || at.ok_or_else(|| Error::broken("an operation about nothing"));
         Ok(match op {
-            Op::Get(_) => Answer::Get(self.get(me, &at()?, work)?),
+            Op::Get(_) => Answer::Get(self.get(me, &at()?)?),
             Op::Describe(_) => Answer::Describe(self.describe(me, &at()?)?),
             Op::List(it) => Answer::List(self.list(me, &at()?, it, work)?),
             Op::Search(it) => Answer::Search(self.search(me, it)?),
