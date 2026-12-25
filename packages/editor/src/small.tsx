@@ -56,10 +56,14 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
     let here = true;
     let made: SmallEditor | null = null;
     const make = ({ SmallEditor }: Loaded, box: HTMLTextAreaElement | null) => {
-      if (!place.current) return;
+      const parent = place.current;
+      if (!parent) return;
       const words = kept.current;
+      // The editor is empty for a moment while it is made. Whatever is above the
+      // bar would move down into that gap, and not all of it back.
+      parent.style.minHeight = `${parent.offsetHeight}px`;
       made = new SmallEditor({
-        parent: place.current,
+        parent,
         text: words,
         selection: box ? { from: box.selectionStart, to: box.selectionEnd } : { from: words.length, to: words.length },
         now: () => ({
@@ -81,6 +85,7 @@ function WritingPlace({ all, ...props }: WritingProps & { all: SmallHosts }) {
         } : {}),
       });
       editor.current = made;
+      parent.style.minHeight = '';
       // The plain field is still there, so the focus goes from one to the other
       // and a phone keeps its keyboard up.
       if (box && box === document.activeElement) made.view.focus();

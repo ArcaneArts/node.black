@@ -2062,11 +2062,10 @@ version = "0.0.0"
 dependencies = [
  "bytes",
  "clap",
+ "nbk-calendar",
  "nbk-chat",
  "nbk-core",
  "nbk-driver",
- "nbk-example-calendar",
- "nbk-example-note",
  "nbk-files",
  "nbk-formats",
  "nbk-mail",
@@ -2168,6 +2167,16 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "nbk-live"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
 ]
 
 [[package]]

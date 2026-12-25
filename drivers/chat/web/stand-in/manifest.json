@@ -1,0 +1,2821 @@
+{
+  "id": "chat",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "channel",
+      "name": "Channel",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "records": [
+        {
+          "id": "about",
+          "fields": [
+            {
+              "id": "topic",
+              "name": "Topic",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "description",
+              "name": "Description",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "People",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "position",
+              "name": "Position",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The channel of the folder it is in",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "lines",
+              "name": "Show what happens in the folder",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "message",
+          "fields": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Sent",
+              "holds": "time",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "line",
+              "name": "Place in the channel",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "In the thread of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "spot",
+              "name": "Place in the thread",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Mentions",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "calls",
+              "name": "Calls",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "has",
+              "name": "Has",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filed",
+              "name": "Place among files",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Options",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "More than one answer",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Open until",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "Closed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "edited",
+              "name": "Edited",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gone",
+              "name": "Deleted",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gone_by",
+              "name": "Deleted by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pinned",
+              "name": "Pinned",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "pinned_by",
+              "name": "Pinned by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "replies",
+              "name": "Replies",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "last_n",
+              "name": "Number of the last reply",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "last_at",
+              "name": "Last reply",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "People in the thread",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": "md"
+        },
+        {
+          "id": "reaction",
+          "fields": [
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number of the message",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "emoji",
+              "name": "Emoji",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null
+        },
+        {
+          "id": "vote",
+          "fields": [
+            {
+              "id": "message",
+              "name": "Poll",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number of the message",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "picks",
+              "name": "Options, counted from 0",
+              "holds": {
+                "many": "number"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null
+        },
+        {
+          "id": "read",
+          "fields": [
+            {
+              "id": "n",
+              "name": "Up to",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "follows",
+              "name": "Follows the thread",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Marked as unread",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "hear",
+          "fields": [
+            {
+              "id": "notices",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "mentions",
+                  "nothing"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quiet_until",
+              "name": "Quiet until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "draft",
+          "fields": [
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "saved",
+          "fields": [
+            {
+              "id": "at",
+              "name": "Saved",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "remind",
+              "name": "Remind me",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "later",
+          "fields": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Send",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why it was not sent",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "send",
+          "name": "Send",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "id",
+              "name": "An ID for the message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "poll",
+          "name": "Start a poll",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "question",
+              "name": "Question",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Options",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "More than one answer",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Open until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "id",
+              "name": "An ID for the message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "vote",
+          "name": "Vote",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "picks",
+              "name": "Options, counted from 0",
+              "holds": {
+                "many": "number"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "close",
+          "name": "Close the poll",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "react",
+          "name": "React",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "emoji",
+              "name": "Emoji",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "edit",
+          "name": "Edit",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "delete",
+          "name": "Delete",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "pin",
+          "name": "Pin",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "topic",
+          "name": "Change the topic",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "topic",
+              "name": "Topic",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "description",
+              "name": "Description",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "later",
+          "name": "Send later",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Send at",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "cancel",
+          "name": "Do not send",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "later",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "read",
+          "name": "Mark as read",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "to",
+              "name": "Up to this message",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "threads",
+              "name": "All threads",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unread",
+          "name": "Mark as unread",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "follow",
+          "name": "Follow the thread",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "hear",
+          "name": "Change what I hear",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "notices",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "mentions",
+                  "nothing"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quiet_until",
+              "name": "Quiet until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "draft",
+          "name": "Keep a draft",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save",
+          "name": "Save for later",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "remind",
+              "name": "Remind me",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unsave",
+          "name": "Do not save",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "arrange",
+          "name": "Arrange",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "position",
+              "name": "Position",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The channel of the folder it is in",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "lines",
+              "name": "Show what happens in the folder",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        }
+      ],
+      "activity": [
+        {
+          "id": "started",
+          "text": "started talking here"
+        },
+        {
+          "id": "wrote",
+          "text": "wrote a message"
+        },
+        {
+          "id": "replied",
+          "text": "replied in a thread"
+        },
+        {
+          "id": "asked",
+          "text": "started a poll"
+        },
+        {
+          "id": "closed",
+          "text": "closed a poll"
+        },
+        {
+          "id": "voted",
+          "text": "voted in a poll"
+        },
+        {
+          "id": "reacted",
+          "text": "reacted with {emoji}"
+        },
+        {
+          "id": "unreacted",
+          "text": "took back {emoji}"
+        },
+        {
+          "id": "edited",
+          "text": "edited a message"
+        },
+        {
+          "id": "deleted",
+          "text": "deleted a message"
+        },
+        {
+          "id": "pinned",
+          "text": "pinned a message"
+        },
+        {
+          "id": "unpinned",
+          "text": "took down a pinned message"
+        },
+        {
+          "id": "topic",
+          "text": "changed the topic"
+        },
+        {
+          "id": "arranged",
+          "text": "changed how this channel is set up"
+        },
+        {
+          "id": "people",
+          "text": "changed whose conversation this is"
+        }
+      ],
+      "runners": [
+        {
+          "id": "later",
+          "when": "asked"
+        },
+        {
+          "id": "remind",
+          "when": "asked"
+        },
+        {
+          "id": "polls",
+          "when": "asked"
+        }
+      ],
+      "provides": [
+        {
+          "shape": "messages",
+          "record": "message",
+          "fields": {
+            "at": "at",
+            "from": "from",
+            "text": "text"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "mentioned",
+          "text": "{from} mentioned you: {text}",
+          "reaches": false
+        },
+        {
+          "id": "answered",
+          "text": "{from} answered you: {text}",
+          "reaches": false
+        },
+        {
+          "id": "everyone",
+          "text": "{from} to everyone: {text}",
+          "reaches": false
+        },
+        {
+          "id": "here",
+          "text": "{from} to everyone here: {text}",
+          "reaches": false
+        },
+        {
+          "id": "replied",
+          "text": "{from} replied in a thread: {text}",
+          "reaches": false
+        },
+        {
+          "id": "said",
+          "text": "{from}: {text}",
+          "reaches": false
+        },
+        {
+          "id": "reminder",
+          "text": "You wanted to come back to this: {text}",
+          "reaches": false
+        },
+        {
+          "id": "not_sent",
+          "text": "Your message was not sent. {why}",
+          "reaches": false
+        },
+        {
+          "id": "poll_over",
+          "text": "Your poll is over: {text}",
+          "reaches": false
+        }
+      ],
+      "live": [
+        {
+          "id": "typing",
+          "needs": "write"
+        }
+      ],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    },
+    {
+      "id": "direct",
+      "name": "Conversation",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "records": [
+        {
+          "id": "about",
+          "fields": [
+            {
+              "id": "topic",
+              "name": "Topic",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "description",
+              "name": "Description",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "People",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "section",
+              "name": "Section",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "position",
+              "name": "Position",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The channel of the folder it is in",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "lines",
+              "name": "Show what happens in the folder",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "message",
+          "fields": [
+            {
+              "id": "from",
+              "name": "From",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Sent",
+              "holds": "time",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "line",
+              "name": "Place in the channel",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "In the thread of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "spot",
+              "name": "Place in the thread",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "Answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Mentions",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "calls",
+              "name": "Calls",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "has",
+              "name": "Has",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filed",
+              "name": "Place among files",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Options",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "More than one answer",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Open until",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "Closed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "edited",
+              "name": "Edited",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gone",
+              "name": "Deleted",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "gone_by",
+              "name": "Deleted by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pinned",
+              "name": "Pinned",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "pinned_by",
+              "name": "Pinned by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "replies",
+              "name": "Replies",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "last_n",
+              "name": "Number of the last reply",
+              "holds": "number",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "last_at",
+              "name": "Last reply",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "people",
+              "name": "People in the thread",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": "md"
+        },
+        {
+          "id": "reaction",
+          "fields": [
+            {
+              "id": "message",
+              "name": "Message",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number of the message",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "emoji",
+              "name": "Emoji",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null
+        },
+        {
+          "id": "vote",
+          "fields": [
+            {
+              "id": "message",
+              "name": "Poll",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "n",
+              "name": "Number of the message",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "user",
+              "name": "Who",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "picks",
+              "name": "Options, counted from 0",
+              "holds": {
+                "many": "number"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": "user",
+          "file": null
+        },
+        {
+          "id": "read",
+          "fields": [
+            {
+              "id": "n",
+              "name": "Up to",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "follows",
+              "name": "Follows the thread",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Marked as unread",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "hear",
+          "fields": [
+            {
+              "id": "notices",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "mentions",
+                  "nothing"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quiet_until",
+              "name": "Quiet until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "draft",
+          "fields": [
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "saved",
+          "fields": [
+            {
+              "id": "at",
+              "name": "Saved",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "remind",
+              "name": "Remind me",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "later",
+          "fields": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Send",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "ai",
+              "name": "Written by an AI",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "through",
+              "name": "Through",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why it was not sent",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "send",
+          "name": "Send",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "id",
+              "name": "An ID for the message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "poll",
+          "name": "Start a poll",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "question",
+              "name": "Question",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Options",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "More than one answer",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Open until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "id",
+              "name": "An ID for the message",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "vote",
+          "name": "Vote",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "picks",
+              "name": "Options, counted from 0",
+              "holds": {
+                "many": "number"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "close",
+          "name": "Close the poll",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "react",
+          "name": "React",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "emoji",
+              "name": "Emoji",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "edit",
+          "name": "Edit",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "delete",
+          "name": "Delete",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "pin",
+          "name": "Pin",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "topic",
+          "name": "Change the topic",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "topic",
+              "name": "Topic",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "description",
+              "name": "Description",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "later",
+          "name": "Send later",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Message, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message whose thread it goes in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "answers",
+              "name": "The message it answers",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "also",
+              "name": "Also show it in the channel",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mentions",
+              "name": "Whom to mention",
+              "holds": {
+                "many": "user"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "files",
+              "name": "Files in the tree",
+              "holds": {
+                "many": "node"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "blobs",
+              "name": "Files from a device",
+              "holds": {
+                "many": "blob"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attached",
+              "name": "About the files from a device",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Send at",
+              "holds": "time",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "cancel",
+          "name": "Do not send",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "later",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "read",
+          "name": "Mark as read",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "to",
+              "name": "Up to this message",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "threads",
+              "name": "All threads",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unread",
+          "name": "Mark as unread",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "follow",
+          "name": "Follow the thread",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "hear",
+          "name": "Change what I hear",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "notices",
+              "name": "Tell me about",
+              "holds": {
+                "one_of": [
+                  "all",
+                  "mentions",
+                  "nothing"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "quiet_until",
+              "name": "Quiet until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "draft",
+          "name": "Keep a draft",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thread",
+              "name": "The message the thread hangs from",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save",
+          "name": "Save for later",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [
+            {
+              "id": "remind",
+              "name": "Remind me",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "unsave",
+          "name": "Do not save",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "message",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "people",
+          "name": "Change whose conversation this is",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "people",
+              "name": "People",
+              "holds": {
+                "many": "user"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        }
+      ],
+      "activity": [
+        {
+          "id": "started",
+          "text": "started talking here"
+        },
+        {
+          "id": "wrote",
+          "text": "wrote a message"
+        },
+        {
+          "id": "replied",
+          "text": "replied in a thread"
+        },
+        {
+          "id": "asked",
+          "text": "started a poll"
+        },
+        {
+          "id": "closed",
+          "text": "closed a poll"
+        },
+        {
+          "id": "voted",
+          "text": "voted in a poll"
+        },
+        {
+          "id": "reacted",
+          "text": "reacted with {emoji}"
+        },
+        {
+          "id": "unreacted",
+          "text": "took back {emoji}"
+        },
+        {
+          "id": "edited",
+          "text": "edited a message"
+        },
+        {
+          "id": "deleted",
+          "text": "deleted a message"
+        },
+        {
+          "id": "pinned",
+          "text": "pinned a message"
+        },
+        {
+          "id": "unpinned",
+          "text": "took down a pinned message"
+        },
+        {
+          "id": "topic",
+          "text": "changed the topic"
+        },
+        {
+          "id": "arranged",
+          "text": "changed how this channel is set up"
+        },
+        {
+          "id": "people",
+          "text": "changed whose conversation this is"
+        }
+      ],
+      "runners": [
+        {
+          "id": "later",
+          "when": "asked"
+        },
+        {
+          "id": "remind",
+          "when": "asked"
+        },
+        {
+          "id": "polls",
+          "when": "asked"
+        }
+      ],
+      "provides": [
+        {
+          "shape": "messages",
+          "record": "message",
+          "fields": {
+            "at": "at",
+            "from": "from",
+            "text": "text"
+          }
+        }
+      ],
+      "notices": [
+        {
+          "id": "mentioned",
+          "text": "{from} mentioned you: {text}",
+          "reaches": false
+        },
+        {
+          "id": "answered",
+          "text": "{from} answered you: {text}",
+          "reaches": false
+        },
+        {
+          "id": "everyone",
+          "text": "{from} to everyone: {text}",
+          "reaches": false
+        },
+        {
+          "id": "here",
+          "text": "{from} to everyone here: {text}",
+          "reaches": false
+        },
+        {
+          "id": "replied",
+          "text": "{from} replied in a thread: {text}",
+          "reaches": false
+        },
+        {
+          "id": "said",
+          "text": "{from}: {text}",
+          "reaches": false
+        },
+        {
+          "id": "reminder",
+          "text": "You wanted to come back to this: {text}",
+          "reaches": false
+        },
+        {
+          "id": "not_sent",
+          "text": "Your message was not sent. {why}",
+          "reaches": false
+        },
+        {
+          "id": "poll_over",
+          "text": "Your poll is over: {text}",
+          "reaches": false
+        }
+      ],
+      "live": [
+        {
+          "id": "typing",
+          "needs": "write"
+        }
+      ],
+      "defined_by": null,
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": true,
+      "copy_last": []
+    }
+  ]
+}
