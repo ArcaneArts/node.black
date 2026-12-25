@@ -106,7 +106,8 @@ pub(crate) fn open(app: &AppHandle, link: &str) {
                 },
             );
         }
-        None => {}
+        // Such as the path of a file, on Windows.
+        None => show(app),
     }
 }
 
