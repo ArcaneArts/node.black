@@ -330,7 +330,8 @@ impl Inner {
         let Some(hash) = told.hash.clone().filter(|hash| is_hash(hash)) else {
             return nothing();
         };
-        if self.held(&hash)?.is_some() {
+        // In a real folder is as good as here.
+        if self.held(&hash)?.is_some() || self.find_contents(&hash)?.is_some() {
             return nothing();
         }
         let size = told.bytes.unwrap_or_default();
@@ -617,7 +618,12 @@ impl Inner {
             // The rest is looked at from the start.
             for sql in [
                 "UPDATE nodes SET listed = 0, have = NULL, whole = 0 WHERE told IS NOT NULL",
-                "UPDATE nodes SET chosen = 0",
+                // Nothing is kept until somebody says so again, and then everything in it
+                // is looked at.
+                match broken!("takes what is left for all there is") {
+                    true => "UPDATE nodes SET chosen = 0",
+                    false => "UPDATE nodes SET chosen = 0, keep = 0",
+                },
                 "DELETE FROM records",
                 "DELETE FROM kinds",
                 "DELETE FROM todo",
