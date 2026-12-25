@@ -1,0 +1,191 @@
+//! What the server tells us about nodes.
+
+use crate::Result;
+use crate::clash::{self, Here};
+use crate::db::Tx;
+use crate::nodes::{self, Keep, Node, find, parent_of, rebase};
+use crate::waiting::{self, What};
+use nbk_core::{Entry, NodeId};
+use rusqlite::Connection;
+
+/// Whose doing a change is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum From {
+    /// The answer to something this device sent.
+    Us,
+    /// Something we came across, whoever did it.
+    Others,
+    /// Something we look at for the first time, so it is no news.
+    FirstLook,
+}
+
+/// Whether the device follows a node: it knows it, or everything in the folder
+/// that it is in.
+pub(crate) fn follows(conn: &Connection, entry: &Entry) -> Result<bool> {
+    if find(conn, &entry.r#ref.node)?.is_some() {
+        return Ok(true);
+    }
+    Ok(match parent_of(entry) {
+        Some(parent) => find(conn, parent)?.is_some_and(|folder| folder.listed),
+        None => false,
+    })
+}
+
+/// Takes in what a node is on the server now.
+pub(crate) fn tell(tx: &Tx<'_>, here: &Here, entry: Entry, from: From) -> Result<()> {
+    let id = entry.r#ref.node.clone();
+    let old = find(tx, &id)?;
+    if let Some(told) = old.as_ref().and_then(|node| node.told.as_ref())
+        && *told == entry
+    {
+        return Ok(());
+    }
+    // It exists, so it is not another one after all.
+    let sql = "DELETE FROM alias WHERE id = ?1";
+    crate::db::run(tx, sql, &[&id.as_str()])?;
+    let known = old.is_some();
+    let closed = entry.level.is_none();
+    if closed && old.as_ref().is_some_and(|node| !node.is_closed()) {
+        clash::let_go(tx, here, &id)?;
+    }
+    let trashed = entry.trashed.is_some();
+    let old = find(tx, &id)?;
+    if old.is_none() && trashed && nodes::told_children(tx, &id)?.is_empty() {
+        return Ok(());
+    }
+    let mut node = old.unwrap_or_else(|| {
+        let parent = parent_of(&entry).cloned();
+        Node::new(id.clone(), parent, "", "", entry.holds_nodes)
+    });
+    let before = node.told.take();
+    let mut entry = entry;
+    if let Some(before) = &before {
+        if before.rev > entry.rev && !closed {
+            // An answer that took longer than a newer one.
+            return Ok(());
+        }
+        entry.inside = entry.inside.max(before.inside);
+    }
+    let waits = waiting::of_node(tx, &id)?;
+    let changed = before.as_ref().is_some_and(|told| told.hash != entry.hash);
+    // If the answer to our own change got lost, this is how we hear of it.
+    let mut contents = waits.iter().filter_map(|wait| wait.contents());
+    let waiting = contents.any(|(hash, _)| entry.hash.as_deref() == Some(hash));
+    // An answer to something we did can also have what somebody else did a moment
+    // before. Ours is what it already looked like here.
+    let answered = from == From::Us && node.hash == entry.hash;
+    let news = match known {
+        true => changed && !waiting && !answered,
+        false => from == From::Others,
+    };
+    // If we threw it away as well, it does not matter who was first.
+    let by_us = from == From::Us || waits.iter().any(|w| matches!(w.what, What::Trash { .. }));
+    if before.as_ref().is_none_or(|_| changed) {
+        node.since = entry.rev.unwrap_or(0);
+    }
+    if news {
+        node.news = tx.tick()?;
+    }
+    let was_in = before.as_ref().map(parent_of);
+    let by_us_too = from == From::Us && node.parent.as_ref() == parent_of(&entry);
+    let moved = was_in.is_some_and(|was| was != parent_of(&entry)) && !by_us_too;
+    let was_trashed = before.as_ref().is_some_and(|told| told.trashed.is_some());
+    node.told = Some(entry);
+    if !rebase(tx, &mut node)? {
+        return Ok(());
+    }
+    if goes_in_circles(tx, &id)? {
+        undo_circle(tx, here, &id)?;
+    }
+    if trashed && !was_trashed {
+        if !by_us {
+            clash::thrown_away(tx, here, &id)?;
+        } else {
+            thrown_away_by_us(tx, here, &id)?;
+        }
+    } else if (news || moved) && !trashed && !broken!("throws away what somebody else changed") {
+        clash::spare(tx, here, &id, news)?;
+    }
+    if let Some(node) = find(tx, &id)?
+        && let (Some(parent), Some(told)) = (node.told_parent(), &node.told)
+        && !trashed
+    {
+        clash::make_way(tx, here, parent, &told.name)?;
+        if find(tx, parent)?.is_none() {
+            // It was moved to a folder we did not know. If that is thrown away one
+            // day, this goes with it.
+            nodes::todo(tx, "check", parent)?;
+        }
+    }
+    nodes::settle(tx, &id)
+}
+
+/// Our own trash went through. Whatever was in there and could not be sent
+/// before is set aside.
+fn thrown_away_by_us(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    clash::skip_all(tx, node)?;
+    for id in nodes::below(tx, node)? {
+        for wait in waiting::of_node(tx, &id)? {
+            clash::set_aside(tx, here, &wait)?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether folders ended up inside each other, because two people moved one into
+/// the other from two sides.
+fn goes_in_circles(conn: &Connection, node: &NodeId) -> Result<bool> {
+    let way = nodes::way_up(conn, node)?;
+    let top = way.last().and_then(|top| top.parent.as_ref());
+    Ok(top.is_some_and(|parent| way.iter().any(|node| node.id == *parent)))
+}
+
+/// Takes back our own moves on the circle. The server was first, and it would
+/// refuse them.
+fn undo_circle(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    for above in nodes::way_up(tx, node)? {
+        for wait in waiting::of_node(tx, &above.id)? {
+            if matches!(wait.what, What::Move { .. }) && goes_in_circles(tx, node)? {
+                let why = format!("{} would be inside itself", above.name);
+                clash::refuse(tx, here, &wait, nbk_core::Error::refused(why))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Forgets what is gone on the server and waits for nothing.
+pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
+    let sql = "SELECT id FROM nodes WHERE gone = 1
+               AND NOT EXISTS (SELECT 1 FROM waiting WHERE waiting.node = nodes.id)";
+    for id in crate::db::all(tx, sql, &[], |r| crate::db::id(r, 0))? {
+        let ids = nodes::below(tx, &id)?;
+        let mut waits = false;
+        for id in &ids {
+            waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
+        }
+        if waits {
+            continue;
+        }
+        for id in ids {
+            // Whatever is told to be elsewhere is not in there.
+            let node = find(tx, &id)?;
+            if node.is_some_and(|node| node.told.is_some()) {
+                nodes::forget(tx, &id)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Somebody opened a node here, so it is kept from now on.
+pub(crate) fn use_node(tx: &Tx<'_>, id: &NodeId) -> Result<()> {
+    if let Some(mut node) = find(tx, id)? {
+        node.used = tx.tick()?;
+        node.store(tx)?;
+        if node.keep == Keep::Online {
+            nodes::settle(tx, id)?;
+        }
+    }
+    Ok(())
+}

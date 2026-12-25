@@ -291,6 +291,8 @@ type Sides = (Option<Id>, Id, Id);
 
 impl Scratch<'_> {
     fn merge_tree(&self, (base, ours, theirs): Sides) -> Result<(i32, Vec<u8>)> {
+        let objects = self.objects();
+        objects.few_enough(objects.top(ours)?, objects.top(theirs)?)?;
         let run = self.run("merge-tree").accepts(&[0, 1]);
         let mut run = run.args(["--write-tree", "-z", "--messages"]).needs(2, 38);
         if let Some(base) = base {

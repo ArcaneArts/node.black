@@ -53,6 +53,11 @@ impl Repo {
     /// Everything at a commit, or everything in one folder, inside a folder
     /// called `name`.
     pub fn archive(&self, at: Id, path: &RepoPath, name: &str, format: Format) -> Result<Archive> {
+        // Git goes through everything there is, also to find a single folder.
+        let objects = self.objects();
+        if let Ok(top) = objects.top(at) {
+            objects.few_enough(Id::empty_folder(), top)?;
+        }
         let mut run = self.run("archive").within(LONG);
         // Before 2.38, Git needed a program called gzip.
         run = run.needs(2, 38).arg(joined("--format=", format.ending()));

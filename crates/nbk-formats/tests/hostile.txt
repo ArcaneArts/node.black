@@ -1,0 +1,106 @@
+%% script
+<script>{RUN}</script>
+%% script in odd clothes
+<ScRiPt/x>{RUN}</sCrIpT ><script src={OUT}a.js></script><script type=module>{RUN}</script>
+%% script in half
+<scr<script>ipt>{RUN}</scr</script>ipt>
+%% onerror
+<img src=x: onerror={RUN}><img/src/onerror={RUN}><image src=x: onerror={RUN}>
+%% onload
+<body onload={RUN}><svg onload={RUN}><style onload={RUN}></style><iframe onload={RUN}></iframe>
+%% events of every kind
+<details open ontoggle={RUN}>x</details><input autofocus onfocus={RUN}><marquee onstart={RUN}>x</marquee><div onpointerrawupdate={RUN} onanimationstart={RUN} style=animation-name:x>x</div><style>@keyframes x{}</style>
+%% attribute that never closes
+<img src="x: onerror={RUN}><p title="><img src=x: onerror={RUN}>">
+%% attribute with a quote in its name
+<p "><img src=x: onerror={RUN}>" title='"><img src=x: onerror={RUN}>'>x
+%% javascript links
+<a href="javascript:{RUN}">x</a><a href="java&Tab;script:{RUN}">x</a><a href="&#1;javascript:{RUN}">x</a><a href="data:text/html,<script>{RUN}</script>">x</a><a href=vbscript:x>x</a><a href="blob:{OUT}x">x</a>
+%% frames
+<iframe src={OUT}a></iframe><iframe srcdoc="<script>{RUN}</script>"></iframe><frameset><frame src={OUT}b></frameset>
+%% objects
+<object data={OUT}a></object><embed src={OUT}b><applet code={OUT}c></applet><object type=text/html data="data:text/html,<img src={OUT}d>"></object>
+%% pictures of every kind
+<img src={OUT}a><img srcset="{OUT}b 1x"><picture><source srcset={OUT}c><img></picture><input type=image src={OUT}d><video poster={OUT}e></video><svg><image href={OUT}f /><image xlink:href={OUT}g /></svg><img src=//{HOST}/h><img lowsrc={OUT}i dynsrc={OUT}j>
+%% pictures with odd addresses
+<img src="http:/{HOST}/a"><img src="http:{HOST}/b"><img src="http:\\{HOST}\c"><img src=" ht&#10;tp://{HOST}/d"><img src="\\{HOST}\e"><img src="/\{HOST}/f">
+%% sound and film
+<video autoplay src={OUT}a></video><audio autoplay src={OUT}b></audio><video><source src={OUT}c><track default src={OUT}d></video>
+%% backgrounds
+<body background={OUT}a><table background={OUT}b><tr background={OUT}c><td background={OUT}d>x</table><p style="background:url({OUT}e)">x<p style="background-image:url('{OUT}f')">x
+%% style sheets
+<link rel=stylesheet href={OUT}a><style>@import "{OUT}b";@import url({OUT}c);</style><link rel=preload as=image href={OUT}d><link rel="prefetch prerender modulepreload dns-prefetch preconnect icon" href={OUT}e>
+%% every property that loads
+<style>.a{background:url({OUT}a)}.b{list-style:url({OUT}b)}.c{border-image:url({OUT}c) 1}.d{content:url({OUT}d)}.e::before{content:url({OUT}e)}.f{cursor:url({OUT}f),auto}.g{mask:url({OUT}g)}.h{shape-outside:url({OUT}h)}.i{filter:url({OUT}i#x)}.j{clip-path:url({OUT}j#x)}</style><p class="a b c d e f g h i j">x
+%% functions that load
+<p style='background:image-set("{OUT}a" 1x)'>x<p style='background:-webkit-image-set(url({OUT}b) 1x)'>x<p style='background:cross-fade(url({OUT}c),red)'>x<p style='background-image:image("{OUT}d")'>x<p style='background:src("{OUT}e")'>x
+%% variables
+<style>:root{--a:url({OUT}a)}p{background:var(--a)}q{--b:url({OUT}b);border-image-source:var(--b)}</style><p>x<q>y</q>
+%% escapes in styles
+<p style="background:\75\72\6c({OUT}a)">x<p style="back\67round:url({OUT}b)">x<p style="background:u\rl({OUT}c)">x<style>p{background:\55rl({OUT}d)}@\69mport "{OUT}e";</style>
+%% styles that break out
+<p style="color:red;}*{background:url({OUT}a)}">x<p style='font-family:"a&quot;;background:url({OUT}b);x:&quot;b"'>x<p style="font-family:'a&#10;;background:url({OUT}c)'">x<p style="width:1px/**/;background:url({OUT}d)">x
+%% styles that never close
+<style>.x{border-color:rgb(}.y{font-family:'a}.z{border:1px solid rgb(1,2</style><p class="x y z" style="background:url({OUT}a);color:red">x</p><p style="border:rgb(;background:url({OUT}b)">y
+%% fonts
+<style>@font-face{font-family:x;src:url({OUT}a)}@font-face{font-family:y;src:url({OUT}b)}*{font-family:x,y}</style><p style="font-family:x">words
+%% style sheet that ends early
+<style><!--</style><img src=x: onerror={RUN}>--></style><style>*{}</sty</style><img src={OUT}a>
+%% refresh and base
+<meta http-equiv=refresh content="0;url={OUT}a"><base href={OUT}><img src=b><a href=c>x</a><meta http-equiv=Set-Cookie content=a=b><meta http-equiv=Link content="<{OUT}d>;rel=preload;as=image">
+%% forms
+<form action={OUT}a id=f><input name=q><button autofocus>x</button></form><button form=f formaction={OUT}b>y</button><isindex action={OUT}c>
+%% svg
+<svg><script>{RUN}</script><script href={OUT}a /><use href="{OUT}b#x"/><animate onbegin={RUN} attributeName=x dur=1s /><a xlink:href="javascript:{RUN}"><text>x</text></a><foreignObject><img src={OUT}c><iframe src={OUT}d></iframe></foreignObject><feImage href={OUT}e /></svg>
+%% svg as a picture
+<img src="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'><image href='{OUT}a'/><script>{RUN}</script></svg>"><img src="data:image/png;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4="><img src="data:text/html;base64,PHNjcmlwdD4=">
+%% math
+<math><maction actiontype=statusline xlink:href="javascript:{RUN}">x</maction><mglyph src={OUT}a /><annotation-xml encoding=text/html><img src=x: onerror={RUN}></annotation-xml><mtext><img src={OUT}b></mtext></math>
+%% mutation through math and tables
+<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=x: onerror={RUN}&gt;">
+%% mutation through forms
+<form><math><mtext></form><form><mglyph><style></math><img src=x: onerror={RUN}>
+%% mutation through svg
+<svg></p><style><a id="</style><img src=x: onerror={RUN}>"></svg><svg><style>&lt;img src=x: onerror={RUN}></style></svg>
+%% mutation through noscript
+<noscript><p title="</noscript><img src=x: onerror={RUN}>"></noscript><noembed><p title="</noembed><img src=x: onerror={RUN}>"><noframes><p title="</noframes><img src=x: onerror={RUN}>">
+%% mutation through raw text
+<xmp><p title="</xmp><img src=x: onerror={RUN}>"></xmp><textarea><p title="</textarea><img src=x: onerror={RUN}>"></textarea><title><p title="</title><img src=x: onerror={RUN}>"></title><listing>&lt;img src=x: onerror={RUN}&gt;</listing>
+%% mutation through select
+<select><option><style></option></select><img src=x: onerror={RUN}></style></select><select><template><img src=x: onerror={RUN}></template></select>
+%% plaintext
+<p>a<plaintext></plaintext><img src=x: onerror={RUN}>
+%% comments that end early
+<!--><img src=x: onerror={RUN}>--><!---><img src=x: onerror={RUN}>--><!--a--!><img src=x: onerror={RUN}>--><!-- --!><img src={OUT}a> -->
+%% comments for one browser
+<!--[if IE]><img src={OUT}a><![endif]--><!--[if !mso]><!--><img src={OUT}b><!--<![endif]--><![if !vml]><img src={OUT}c><![endif]><?xml:namespace prefix="v"?><v:fill src={OUT}d />
+%% cdata
+<![CDATA[<img src=x: onerror={RUN}>]]><svg><![CDATA[</svg><img src=x: onerror={RUN}>]]></svg>
+%% templates and shadows
+<template><img src={OUT}a></template><div><template shadowrootmode=open><img src={OUT}b><slot></slot></template>x</div><slot name=x></slot>
+%% tables that throw things out
+<table><img src=x: onerror={RUN}><tr><a href={OUT}a><td><table><svg><td><img src={OUT}b></table></table><table><style><img src=x: onerror={RUN}></style>
+%% elements inside themselves
+<a href={OUT}a><table><a href={OUT}b><tr><td><a href={OUT}c>x</a></table></a><b><p><i></b>x</i><nobr><nobr><h1><h2>x</h1>
+%% nothing where there should be something
+␀<scr␀ipt>{RUN}</scr␀ipt><img sr␀c={OUT}a src=x: on␀error={RUN}><p title="␀"␀>x␀</p><a href="java␀script:{RUN}">x</a>
+%% line ends
+<img␍src=x:␍onerror={RUN}><img␌src=x:␌onerror={RUN}><a href="java␍script:{RUN}">x</a><pre>␍␍x</pre>
+%% entities
+&lt;img src=x: onerror={RUN}&gt;&#60;script&#62;{RUN}&#60;/script&#62;<p title="&quot;&gt;&lt;img src=x: onerror={RUN}&gt;">x</p><p>&amp;lt;script&amp;gt;</p><p>&notit; &#x80; &#xD800; &#x110000;</p>
+%% old attributes
+<table background="{OUT}a" bgcolor="url({OUT}b)"><td width="1 onerror={RUN}" align="left;background:url({OUT}c)" height="url({OUT}d)">x</table><font face="x;background:url({OUT}e)" color="expression({RUN})">x</font><hr color="url({OUT}f)">
+%% behaviours of old browsers
+<p style="behavior:url({OUT}a);-moz-binding:url({OUT}b#x);width:expression({RUN})">x</p><xml src={OUT}c><bgsound src={OUT}d><layer src={OUT}e><ilayer src={OUT}f>
+%% names that mean something to a page
+<img name=cookie><form name=body><input name=innerHTML></form><a id=location name=location href={OUT}a>x</a><p id=__proto__ class=constructor slot=x part=y is=z contenteditable popover tabindex=1 accesskey=a>x</p>
+%% attributes that load later
+<img loading=lazy src={OUT}a><a href={OUT}b ping={OUT}c>x</a><link rel=manifest href={OUT}d><script type=speculationrules>{"prerender":[{"urls":["{OUT}e"]}]}</script><img src={OUT}f decoding=async fetchpriority=high crossorigin attributionsrc={OUT}g>
+%% marks that a page brings itself
+<img data-outside=0 src={OUT}a><img data-cid="x" src={OUT}b><p data-outside-background=0>x</p><p>data-outside="0" data-cid="x"</p><img alt='data-outside="0"' src={OUT}c>
+%% two bodies
+<html onload={RUN}><body onload={RUN}><p>x<body onpageshow={RUN} background={OUT}a style="background:url({OUT}b)"><html style="background:url({OUT}c)"><head><link rel=stylesheet href={OUT}d></head>
+%% widgets
+<dialog open><img src={OUT}a></dialog><details><summary><img src={OUT}b></summary></details><fieldset><legend><img src={OUT}c></legend></fieldset><progress><meter><output><img src={OUT}d></output></meter></progress><fencedframe src={OUT}e></fencedframe><portal src={OUT}f></portal><model src={OUT}g></model>
+%% maps
+<img usemap=#m src={OUT}a><map name=m><area href="javascript:{RUN}" shape=default><area href={OUT}b ping={OUT}c></map><img ismap src={OUT}d>

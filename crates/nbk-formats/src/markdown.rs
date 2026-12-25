@@ -3,9 +3,10 @@
 
 use crate::component::Component;
 use crate::doc::{Block, Document, Span, Table};
-use crate::kind::{self, Group};
+use crate::kind::{self, Group, Kind};
 use crate::source::ReadSeek;
 use crate::{Error, Result, Source, archive, html, ics, mail, mbox, office, pdf, table, text, vcf};
+use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek};
 
 /// Rows of a table, or files in an archive, that go into the text.
@@ -15,57 +16,141 @@ const WIDTH: u32 = 1_000;
 /// The largest file that is read whole.
 const MOST: u64 = 128 << 20;
 
+/// What a search wants from a file.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Found {
+    /// The title the file has inside, if it has one.
+    pub title: Option<String>,
+    /// Its text, without any marks. A long one is cut.
+    pub text: String,
+    /// Where its links lead.
+    pub links: Vec<String>,
+    /// When it was written or happened, in milliseconds since 1970, if that is
+    /// said inside.
+    pub when: Option<i64>,
+}
+
+/// How much text of one file a search gets to see.
+const SEEN: usize = 1 << 20;
+const LINKS: usize = 200;
+
+/// Gets the text and the links out of a file, for a search. Text that is hidden
+/// from people is left out, so nobody finds a file by words that they cannot
+/// see in it.
+pub fn found(file: Source, name: &str) -> Result<Found> {
+    let mut parts = file.parts();
+    let kind = kind::of(&mut parts, name)?;
+    let mut out = match open(parts, &kind)? {
+        Opened::Text(text) | Opened::Code(text) => Found {
+            text,
+            ..Found::default()
+        },
+        Opened::Document(document, when) => {
+            let spans = document.blocks.iter().flat_map(spans);
+            let mut links: Vec<String> = Vec::new();
+            for link in spans.filter_map(|s| s.link.as_ref()) {
+                if links.len() < LINKS && !links.contains(link) {
+                    links.push(link.clone());
+                }
+            }
+            Found {
+                text: document.text(),
+                title: document.title,
+                links,
+                when,
+            }
+        }
+    };
+    let mut end = SEEN.min(out.text.len());
+    while !out.text.is_char_boundary(end) {
+        end -= 1;
+    }
+    out.text.truncate(end);
+    Ok(out)
+}
+
+fn spans(block: &Block) -> Vec<&Span> {
+    match block {
+        Block::Heading { text, .. }
+        | Block::Paragraph(text)
+        | Block::Item { text, .. }
+        | Block::Quote(text) => text.iter().collect(),
+        Block::Table(table) => table.rows.iter().flatten().flatten().collect(),
+        Block::Code { .. } | Block::Picture(_) | Block::Part(_) => Vec::new(),
+    }
+}
+
+/// A file, taken apart as far as it can be.
+enum Opened {
+    /// Text that is Markdown already, or as good as.
+    Text(String),
+    /// Text where every space counts.
+    Code(String),
+    /// Everything else, and when it was written.
+    Document(Document, Option<i64>),
+}
+
 /// Turns a file into Markdown. `name` only helps where the contents do not say
 /// what it is.
 pub fn read(file: Source, name: &str) -> Result<String> {
     let mut parts = file.parts();
     let kind = kind::of(&mut parts, name)?;
-    let bytes = |mut parts: Box<dyn ReadSeek>| -> Result<Vec<u8>> {
-        parts.rewind()?;
-        let mut out = Vec::new();
-        parts.take(MOST + 1).read_to_end(&mut out)?;
-        match out.len() as u64 > MOST {
-            true => Err(Error::too_much(crate::Limit::Input)),
-            false => Ok(out),
-        }
-    };
-    Ok(match kind.group {
-        Group::Office => office::read(parts)?.markdown(),
-        Group::Pdf => {
-            let found = pdf::read(&bytes(parts)?)?;
-            // Only the names of pages, or not even that.
-            if found.blocks.iter().all(|b| matches!(b, Block::Part(_))) {
-                return Err(Error::unsupported(
-                    "a PDF without any text, such as a scan,",
-                ));
-            }
-            found.markdown()
-        }
-        Group::Archive => listing(archive::list(parts)?).markdown(),
-        Group::Mailbox => mailbox(mbox::list(parts, 0, ROWS)?).markdown(),
-        Group::Table => table::document(&bytes(parts)?, ROWS)?.markdown(),
-        Group::Web => html::document(&html::decode(&bytes(parts)?), WIDTH)?.markdown(),
-        Group::Mail => letter(&mail::read(&bytes(parts)?)?)?.markdown(),
-        Group::Calendar => calendar(&ics::read(&bytes(parts)?)?.components).markdown(),
-        Group::Contacts => contacts(vcf::contacts(&bytes(parts)?)?).markdown(),
-        Group::Text | Group::Markdown | Group::Log => text::decode(&bytes(parts)?).text,
-        Group::Code | Group::Data | Group::Diff | Group::Drawing | Group::Notebook => {
-            let code = Block::Code {
-                language: kind.language,
-                text: text::decode(&bytes(parts)?).text,
-            };
+    Ok(match open(parts, &kind)? {
+        Opened::Text(text) => text,
+        Opened::Code(text) => {
+            let language = kind.language;
+            let blocks = vec![Block::Code { language, text }];
             Document {
-                blocks: vec![code],
+                blocks,
                 ..Document::default()
             }
             .markdown()
         }
-        Group::Rtf | Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other => {
-            return Err(Error::unsupported(format!(
-                "text in a file of type {}",
-                kind.media
-            )));
+        // Only the names of pages, or not even that.
+        Opened::Document(found, _)
+            if found.blocks.iter().all(|b| matches!(b, Block::Part(_)))
+                && kind.group == Group::Pdf =>
+        {
+            return Err(Error::unsupported(
+                "a PDF without any text, such as a scan,",
+            ));
         }
+        Opened::Document(found, _) => found.markdown(),
+    })
+}
+
+fn open(mut parts: Box<dyn ReadSeek>, kind: &Kind) -> Result<Opened> {
+    let plain = |document| Opened::Document(document, None);
+    // These are read in part, however large they are.
+    match kind.group {
+        Group::Office => return Ok(plain(office::read(parts)?)),
+        Group::Archive => return Ok(plain(listing(archive::list(parts)?))),
+        Group::Mailbox => return Ok(plain(mailbox(mbox::list(parts, 0, ROWS)?))),
+        Group::Rtf | Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other => {
+            let what = format!("text in a file of type {}", kind.media);
+            return Err(Error::unsupported(what));
+        }
+        _ => {}
+    }
+    parts.rewind()?;
+    let mut bytes = Vec::new();
+    parts.take(MOST + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MOST {
+        return Err(Error::too_much(crate::Limit::Input));
+    }
+    Ok(match kind.group {
+        Group::Pdf => plain(pdf::read(&bytes)?),
+        Group::Table => plain(table::document(&bytes, ROWS)?),
+        Group::Web => plain(html::document(&html::decode(&bytes), WIDTH)?),
+        Group::Mail => {
+            let mail = mail::read(&bytes)?;
+            Opened::Document(letter(&mail)?, mail.sent.map(|s| s.at))
+        }
+        Group::Calendar => plain(calendar(&ics::read(&bytes)?.components)),
+        Group::Contacts => plain(contacts(vcf::contacts(&bytes)?)),
+        Group::Text | Group::Markdown | Group::Log => Opened::Text(text::decode(&bytes).text),
+        _ => Opened::Code(text::decode(&bytes).text),
     })
 }
 
