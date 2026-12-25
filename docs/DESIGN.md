@@ -410,6 +410,7 @@ Search results are filtered by access before they are counted. A count is a leak
 An automation adds a row in one place because a mail arrived in another. It has no access of its own. Somebody turns it on, and from then on it acts for them. The code is [`errands.rs`](../crates/nbk-tree/src/errands.rs), and it knows nothing about steps or conditions.
 
 - **It never has more than they have.** It has Write at most, and only in the places it names. Everything else is closed to it, also if they can open it. They are looked up at every step, so it ends when their access does, when their account is turned off, and when the AI they turned it on through is cut off. Nothing it does decides who has access, is about an account, or deletes for good.
+- **They turn on what they have seen.** Whoever does says which revision that was. If anybody changed what it goes by since, they are told and look again. What it writes down about its own work does not count.
 - **It does exactly what they turned on.** What it goes by is compared at every step, and once more right before anything is saved. If anybody changed a word of it, with an action, on a device or with undo, it does nothing until somebody turns it on again. Then it has what that person has. So changing an automation gives nobody what its owner has.
 - **Set off by hand,** it also does no more than each of those who had a hand in that.
 - **Undo never turns one on.** Who stands behind it is not in the history. It is kept beside the tree, and goes with the node.

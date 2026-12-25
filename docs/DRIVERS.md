@@ -109,7 +109,9 @@ Most drivers use none of these.
 
 - An action can return `stand`. Then whoever used it **stands behind** the node, for the places it names. Such an action says so in the manifest, so that people are told first.
 - A runner with `When::Elsewhere` runs soon after something happened at one of those places. `happened` says what, in order and with a number to go on from. Keep that number in the memo, saved with what comes of it. Then nothing is missed and nothing is taken twice.
-- `ask` does one operation from the list everybody uses. Each has an ID, and with the same ID it is done once, also after a crash. In an action it can only look, as the caller.
+- `ask` does one operation from the list everybody uses. Each has an ID, and with the same ID it is done once, also after a crash. In an action it can only look, as the caller, and then the action may only reply. What one person can open must not end up where others can read it.
+
+Whoever turns it on sends the revision of what they have seen, as `base`. The core checks that they can open every place, and that they have Write where it `changes` something. `named` turns a path that somebody typed somewhere in the input into a ref.
 
 The core keeps who stands behind a node, and [decides everything about access](DESIGN.md#nodes-that-act-for-somebody). A driver can write none of it.
 

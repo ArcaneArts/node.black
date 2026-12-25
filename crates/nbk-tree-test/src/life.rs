@@ -231,9 +231,9 @@ impl Life {
     async fn act(&mut self, action: &str, mut input: Value) {
         // People may have defined something in the step before.
         let kind = self.ask(&self.stage.dana, "describe", json!({})).await;
-        let kind = kind
-            .map(|described| described["kind"].clone())
-            .unwrap_or_default();
+        let described = kind.unwrap_or_default();
+        let kind = described["kind"].clone();
+        let inside = json!(described["entry"]["inside"].as_i64().unwrap_or(0));
         let defs = kind["actions"].as_array().cloned().unwrap_or_default();
         let Some(def) = defs.into_iter().find(|def| def["id"] == json!(action)) else {
             return self.wrong(format!(
@@ -274,6 +274,10 @@ impl Life {
         }
         if !input.is_null() {
             call["input"] = input;
+        }
+        if def["stands"] == json!(true) {
+            // They let it act for them, and say what they have seen.
+            call["base"] = inside;
         }
 
         if def["anyone"] != json!(true) {

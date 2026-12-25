@@ -108,6 +108,9 @@ importers:
       '@node-black/web':
         specifier: workspace:*
         version: link:../web
+      '@node-black/word':
+        specifier: workspace:*
+        version: link:../../packages/word
       '@tauri-apps/api':
         specifier: 2.12.5
         version: 2.12.5
