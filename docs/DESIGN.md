@@ -386,7 +386,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Who is told** is decided when the change is saved, and saved with it. The driver says "everyone", "whoever is here", "the Admins" or one person. The core leaves out whoever did it by hand, people who cannot open the node, people who silenced it, and anybody the driver says does not want it. What an AI does on your account was not you, so you are told.
 - **Silencing** works on any node and everything in it: everything, only what is for me in person, or nothing. Quiet hours go by the clock of the device that would make the noise.
 - **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
-- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
+- **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit. The notice names the program and leads to the page of your account, and no other Admin sees it.
 
 ### What points at something
 

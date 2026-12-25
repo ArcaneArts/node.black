@@ -490,15 +490,29 @@ impl Inner {
         if to.is_empty() {
             return Ok(());
         }
-        let values = json!({ "level": wish.level, "message": wish.message });
+        // Everybody's page of notices begins a line with who it was. For a program
+        // on their own account that would be themselves, so its name comes first.
+        let program = connection.map(|one| one.name.as_str());
+        let to_do = match wish.level {
+            Level::Read => "open",
+            Level::Write | Level::Admin => "change",
+        };
+        let text = match program {
+            Some(_) => format!("{{title}} would like to {to_do} this, on your account"),
+            None => format!("would like to {to_do} this"),
+        };
+        let mut values = json!({ "level": wish.level, "message": wish.message });
+        if let Some(program) = program {
+            values["title"] = program.into();
+        }
         let wrong = |e| Error::broken(format!("a wish cannot be written: {e}"));
         let value = serde_json::to_value(&wish).map_err(wrong)?;
         self.keep(ASKED, key, Some(&place.id), Some(value))?;
         let mut tells = Vec::new();
         for admin in &to {
-            let text = "would like to have {level} here";
-            let mut tell = self.core_tells(NoticeKind::Asked, admin, text, values.clone())?;
-            tell.group = Some(format!("asked {}", me.id()));
+            let mut tell = self.core_tells(NoticeKind::Asked, admin, &text, values.clone())?;
+            let who = connection.map_or(me.id().as_str(), |one| one.id.as_str());
+            tell.group = Some(format!("asked {who}"));
             tells.push(tell);
         }
         self.tell_now(&place.id, &me.by(None), tells)
@@ -515,7 +529,8 @@ impl Inner {
         people.map(|person| person.id.clone()).collect()
     }
 
-    /// Who asked for access to a node.
+    /// Who asked for access to a node. Not the programs on somebody's account: what
+    /// those may do is for that person to say, on the page of their account.
     pub fn asked(&self, node: &NodeId) -> Result<Vec<Asked>> {
         let everybody = self.everybody();
         let kept = self.storage.kept_by(ASKED, Some(node.as_str()));
@@ -527,14 +542,11 @@ impl Inner {
             let Some(person) = everybody.all.get(&wish.user) else {
                 continue;
             };
-            let who = self.who(&By {
-                user: Some(wish.user.to_string()),
-                through: wish.connection,
-                ..By::default()
-            });
+            if wish.connection.is_some() {
+                continue;
+            }
             out.push(Asked {
                 user: person.name(),
-                through: who.through,
                 level: wish.level,
                 message: wish.message,
                 at: wish.at,
