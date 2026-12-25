@@ -230,6 +230,8 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 - A connection that was cut off closes at once.
 - A browser sends our cookie along when another site opens one. So with a cookie it has to come from a page of ours.
 
+**One text for several people** is a connection of its own, `GET /v1/text?ref=…`. What is said on it belongs to the editor and is described under [Documents](#documents). The server only finds out who is there and what they may do, and keeps finding out while the connection is open. Whoever reads, changes or comments on the file in another way gets everything that was typed up to then, because it is saved first.
+
 **Files from strangers** come from the same address as the app, so a page among them could act as whoever opens it. Three things prevent that:
 
 1. What a file is depends on its ending and a fixed list. Anything unknown is a download, and no file is ever sent as a script or a style sheet.
@@ -304,7 +306,7 @@ Search results are filtered by access before they are counted. A count is a leak
 - **Taking something back** looks at each part by itself: every field of a record, the contents, the place, what each person was given. If somebody changed that part afterwards, it stays the way they left it and is listed. Half an undo is never saved, because it would leave something nobody ever wrote.
 - **What counts is the change, not the name on it.** An AI on your account has your name on what it does. If you went on with something it made, undoing the AI leaves that alone.
 - **What reached outside** stays. A mail that was sent cannot be unsent, so its record is not put back either.
-- **Undoing an undo** puts everything back. It is a change like any other.
+- **Undoing an undo** puts everything back. It is a change like any other. If it touched many things, it was saved in many parts, and all of them belong to the one request that was sent. So if the program ends in between and the request is sent again, the rest is done and nothing is done twice.
 - Undo needs what the change itself needed. Taking back a share takes Admin, and so does what a driver lets only an Admin do, such as protecting a branch. A quota takes Admin of the folder above, and your own vote only Read.
 - Undo lists what it left alone. About places you cannot open, it only lists what you did yourself.
 - In a node with a folder of its own, the driver takes a change back in the folder too. If somebody pushes at the same moment, undo looks again, so that the push stays.
@@ -323,6 +325,8 @@ Search results are filtered by access before they are counted. A count is a leak
 - If the program dies during a run, it is done again, and saving the same thing twice changes nothing.
 - A runner that fails is tried again after 2, 4, 8 seconds and so on, up to an hour. After three times in a row the node says that it is stuck, and why.
 - What a runner changed is no reason for itself to run again.
+- A runner never saves over what somebody changed while it ran. It is asked again.
+- In a node with a folder of its own, runners take turns with everybody else, unless they only read the folder and say so.
 - In the trash, runners rest.
 
 ### Comments
@@ -453,7 +457,7 @@ Making a node with its own file goes mark, file, node. Removing one goes node an
 
 **Two revisions.** One number cannot be kept in two files. So a node with its own file has one revision for its place in the tree and one for what is inside.
 
-**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again. Both are checked inside the write that saves.
+**Stale and repeated saves.** A save says which revision it was based on, and is refused with the current one if that is not it. A long import may ask for less: refuse only if a record it touches has changed. Otherwise everybody else in that inbox would be refused until it is done. A repeated request ID gives the first answer again, also if what it did is in its own way by now, such as a name that is taken by what it made. Both are checked inside the write that saves.
 
 **Records in any node.** A node gets its own file with the first record in it. So a picture can have comments, and a file nobody commented on costs nothing extra. Contents and records are kept in different files, so one save changes one or the other.
 
@@ -507,10 +511,11 @@ A backup of everything at once needs nothing special. These are for when one fil
 | --- | --- |
 | An older node file | It counts on from the revision the central database knows. What was saved in it since the backup is gone. |
 | An older central database, next to newer node files | It takes over from each file how things are now: the revision, what it uses and every blob. That happens when the file is opened, and for all files before anything is cleaned up. |
-| The same, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
+| A node file from another day, while everything else goes on | Nothing has to look wrong: both can be at the same revision. So before cleaning up, the store looks up every blob that any node file mentions, and does not trust the numbers. |
+| An older central database, next to blobs and nodes it never heard of | They stay, and nothing is cleaned up until somebody says that they may go |
 | Nothing, and the central database is missing or empty | It does not open. Starting over would take everything there is for unused. |
 
-To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
+To notice an older central database, the store keeps the number of its last change in a small file called `reached`, written every minute or so. If the database is ever behind that, it is an older copy. New changes, notices and wakes then get numbers well past the old ones, so whoever syncs does not take them for changes they have seen.
 
 What the central database alone had is lost with it: the tree as it was, access, contents saved since, notices, and when runners wanted to run again. So this is no replacement for good backups of `org.db`.
 
@@ -537,7 +542,7 @@ Killing a program does not imitate losing power, because the operating system st
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
-| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy). Somebody who did not write the store found where it was not so. |
+| Putting back an older copy of one file loses nothing that is still there | Proven for each row of [that table](#putting-back-an-older-copy), and at random with copies from several days in any mix. Somebody who did not write the store found where it was not so. |
 | A full disk confirms nothing and breaks nothing. Once there is room, the same request works. | Proven twice. Every step that can fail is made to fail, and everything after it, until somebody makes room. And the same story is told on small disks that really are full, with 0 to 720 KB to spare. The second part ran on macOS only. |
 | Thousands of node files work in a program that may have 256 files open | Proven with 2,000 |
 | Every connection asks SQLite for a full flush | Proven. The settings are read back from each connection the store opens. |
@@ -568,7 +573,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
-The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
+The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. Nobody else with an account on that computer can: the program makes its folder for its owner only, and says so at the start if an older folder is open to others. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
 
 ## Everything syncs
 
@@ -594,7 +599,7 @@ With Read, changes only flow to you. If you edit your copy anyway, yours is kept
 | Way | For | If two people change it while apart |
 | --- | --- | --- |
 | Files | Files, documents | Both versions are kept, side by side |
-| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. |
+| Records | Calendars, mail, people, later tasks | Merged field by field. If both changed the same field, the later one wins and history shows both. If one removed what the other edited, the edit wins, whichever arrives first, and the device is told. |
 | Its own | Repositories | The driver decides. Git has its own answer. |
 
 A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
@@ -635,6 +640,10 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 Throwing away a folder nobody opened on that device means everything in it, seen or not. It is in the trash either way.
 
 **When nobody is signed in,** because the key does not work any more, nothing is shown, asked or sent. Everything stays on the disk, also what was not sent, and is back once the same person signs in. If it is somebody else, the folder stays closed to them, so every person needs one of their own on a device.
+
+**When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
+
+What a device holds is in a folder that only its owner can open.
 
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
 
@@ -774,6 +783,7 @@ The first editor shows the finished result as you type, with no Markdown symbols
 The server holds a text while somebody has it open, in [`nbk-live`](../crates/nbk-live/src/lib.rs). It puts all changes in one order, and every editor moves its own over those that came first. Nothing is kept beside the file, so an AI or a script can write it at any time, and people who have it open see the difference arrive.
 
 - **A change is confirmed once it is on the server's disk**, in a journal. The file is saved as a whole two seconds after the last letter, and every ten while somebody goes on typing. So its history has versions that make sense, not one for each letter.
+- **The history says who typed.** People who type at the same time share a version, in the name of the last one. An AI never shares one: when an AI and a person take turns, the text is saved each time it changes hands. So "Sam, through Claude" stands at the words of Claude and at no others, also if Claude was cut off before they were saved.
 - **Without a connection** typing goes on. What was typed waits on the device and is moved over everything that happened meanwhile, however long it takes.
 - **Files that are not text**, and texts above 8 MB, follow the rule for files. When two people changed them apart, both versions are kept.
 
@@ -820,7 +830,9 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Who** wrote something counts as a word. `sam invoice` finds an invoice that Sam sent.
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
-- **Long texts** are kept in sections of 32 KB, and a result says how many characters into the text it is.
+- **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
+- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those.
+- **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.
 

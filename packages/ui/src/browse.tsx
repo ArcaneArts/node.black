@@ -4,7 +4,7 @@ import './browse.css';
 import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
 import { showLine, useLines, useWidthOf } from './lines.ts';
-import { type Lead, LeadMark, Status, SyncMark } from './marks.tsx';
+import { bare, Count, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
@@ -31,6 +31,9 @@ export interface Thing extends Lead {
   dim?: boolean | undefined;
   /** Not read yet. */
   fresh?: boolean | undefined;
+  /** How many are waiting in it, and whether they mean this person. */
+  count?: number | undefined;
+  loud?: boolean | undefined;
 }
 
 export interface Column<T> {
@@ -67,6 +70,8 @@ export interface BrowseProps<T> {
   /** The same for several at once. With it, several can be marked. */
   many?: Acts<readonly T[]>;
   onOpen: (one: T) => void;
+  /** With `onChoose`, one press and the arrow keys choose. Without it, this is the
+   * one that is open beside the list, and a press or Enter opens another. */
   chosen?: string | null;
   onChoose?: (one: T) => void;
   /** There is a look at the chosen one beside the list, so one press chooses
@@ -103,6 +108,10 @@ export function Browse<T>(props: BrowseProps<T>) {
   const width = useWidthOf(box, as);
   const [own, setOwn] = useState<string | null>(null);
   const at = onChoose ? chosen : (own ?? chosen);
+  // What is open is shown beside the list. Keys go through the list without
+  // opening everything on the way, and a menu leaves the open one marked.
+  const beside = chosen !== null && !onChoose;
+  useEffect(() => setOwn(null), [chosen]);
   const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const [menuOn, setMenuOn] = useState<string | null>(null);
   const typed = useRef({ text: '', at: 0 });
@@ -188,7 +197,7 @@ export function Browse<T>(props: BrowseProps<T>) {
     const all = many ? pickedNow(id) : [];
     if (all.length === 0) {
       setMarked(new Set());
-      choose(line.one, id);
+      if (!beside) choose(line.one, id);
     }
     setMenuOn(id);
     const onClose = () => setMenuOn(null);
@@ -293,6 +302,7 @@ export function Browse<T>(props: BrowseProps<T>) {
       aria-activedescendant={activeId}
       tabIndex={0}
       onKeyDown={keys}
+      onBlur={() => beside && setOwn(null)}
       onFocus={(e) => e.target === e.currentTarget && index === -1 && e.currentTarget.matches(':focus-visible') && goTo(0)}
     >
       {!two && columns.length > 0 && (
@@ -414,6 +424,7 @@ function RowOf<T>({ line, acts, chosen, marked, menu, open, looks, onPress, onMe
               {two && <small>{thing.live ? <Status live={thing.live} /> : thing.note}</small>}
             </span>
           )}
+          {thing.count !== undefined && <Count of={thing.count} loud={thing.loud ?? false} />}
         </span>
         {kept.map((column) => <span key={column.id} role="gridcell" data-size={column.size}>{column.of(one)}</span>)}
         {hasSync && <span role="gridcell" className="nb-browse-sync">{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>}
@@ -428,6 +439,7 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
   const drops = useDrops();
   const has = readyAll(acts, one).length > 0;
   const { ended, on } = useMenuOn(has ? onMenu : undefined);
+  const [broken, onError] = useBroken(thing.cover);
   return (
     <div
       id={`nb-${thing.id}`}
@@ -443,14 +455,14 @@ function Tile<T>({ line, acts, chosen, marked, menu, looks, onPress, onMenu, ids
       data-marked={marked || undefined}
       data-target={drops.target === thing.id || undefined}
       data-drop={thing.holds ? thing.id : undefined}
-      data-plain={thing.cover === undefined || undefined}
+      data-plain={thing.cover === undefined || broken || undefined}
       style={place}
       {...dragProps(drops, ids)}
       {...on}
       onClick={(e) => !ended() && onPress(e)}
       onDoubleClick={() => looks && onOpen(one)}
     >
-      <span className="nb-tile-cover" style={growsPicture(thing.id)}>{typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
+      <span className="nb-tile-cover" style={growsPicture(thing.id)}>{broken ? <LeadMark lead={bare(thing)} size={36} /> : typeof thing.cover === 'string' ? <img src={thing.cover} alt="" loading="lazy" draggable={false} onError={onError} /> : (thing.cover ?? <LeadMark lead={thing} size={36} />)}</span>
       <span className="nb-tile-caption"><b style={grows(thing.id)}>{thing.name}</b>{thing.sync && <SyncMark sync={thing.sync} progress={thing.live?.tone === 'moving' ? thing.live.progress : undefined} />}</span>
       {has && <span className="nb-tile-more" onClick={(e) => e.stopPropagation()}><More about={thing.name} onPress={onMenu} /></span>}
     </div>

@@ -3,6 +3,8 @@
 
 #[path = "attack/live.rs"]
 mod live;
+#[path = "attack/texts.rs"]
+mod texts;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};

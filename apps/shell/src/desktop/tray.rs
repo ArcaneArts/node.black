@@ -55,7 +55,7 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<()> {
     TrayIconBuilder::with_id(ICON)
         .tooltip(&name)
         .icon(Image::new_owned(
-            picture(Glance::SignedOut, SIZE, ink(app), 0),
+            picture(Glance::SignedOut, SIZE, INK, 0),
             SIZE,
             SIZE,
         ))
@@ -102,7 +102,7 @@ pub(super) fn draw(app: &AppHandle, glance: Glance, frame: usize) {
     let Some(tray) = app.tray_by_id(ICON) else {
         return;
     };
-    let image = Image::new_owned(picture(glance, SIZE, ink(app), frame), SIZE, SIZE);
+    let image = Image::new_owned(picture(glance, SIZE, INK, frame), SIZE, SIZE);
     // Both at once. One after the other flickers on a Mac.
     if let Err(error) = tray.set_icon_with_as_template(Some(image), true) {
         eprintln!("could not draw the icon: {error}");
@@ -122,17 +122,12 @@ pub(super) fn say(app: &AppHandle, now: &Tray) {
     }
 }
 
-/// A Mac takes the black one and makes of it what fits. The others show it as it is.
-fn ink(app: &AppHandle) -> Ink {
-    let dark = || {
-        let window = app.get_webview_window(WINDOW);
-        window.and_then(|it| it.theme().ok()) == Some(tauri::Theme::Dark)
-    };
-    match cfg!(target_os = "macos") || !dark() {
-        true => Ink::Black,
-        false => Ink::White,
-    }
-}
+/// See [`Ink`].
+const INK: Ink = if cfg!(target_os = "macos") {
+    Ink::Black
+} else {
+    Ink::Edged
+};
 
 fn window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     if let Some(window) = app.get_webview_window(WINDOW) {

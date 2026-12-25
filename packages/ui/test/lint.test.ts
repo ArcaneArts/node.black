@@ -23,6 +23,11 @@ test('ordinary words, refs and components are left alone', () => {
 const id = 'node:abc#fff/1';`), []);
 });
 
+test('the address of the page is not the address of the server', () => {
+  assert.match(says('const link = `${location.origin}/node/k29x`;').join(), /useLinks/);
+  assert.deepEqual(says('const at = location.pathname;'), []);
+});
+
 test('inside a canvas anything goes, and each one is listed', () => {
   const { wrong, canvases } = lint('map.tsx', `import './map.css';
 export const Map = () => <Canvas reason="A map" label="Map"><div className="map" style={{ width: '20px' }}><Cell /></div></Canvas>;

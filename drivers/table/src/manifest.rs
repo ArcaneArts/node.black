@@ -523,10 +523,7 @@ fn table() -> Kind {
         ],
         actions,
         activity: activity(),
-        runners: vec![RunnerDef {
-            id: "dates".into(),
-            when: When::Asked,
-        }],
+        runners: vec![RunnerDef::new("dates", When::Asked)],
         notices: vec![
             NoticeDef::new("yours", "{title} is yours now"),
             NoticeDef::new("yours_many", "{count} rows are yours now"),

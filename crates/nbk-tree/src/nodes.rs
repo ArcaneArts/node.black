@@ -5,7 +5,7 @@ use crate::drivers::{Known, LINK, Work};
 use crate::find::Found;
 use crate::people::Me;
 use crate::place::Place;
-use crate::{Inner, USERS, ids, limit, not_yet, stored};
+use crate::{Inner, LONGEST_PAGE, USERS, ids, limit, not_yet, stored};
 use nbk_core::*;
 use nbk_driver::{Change, Fields, Kind, SyncWay, Thing, Value};
 use nbk_store::{By, Create, Entry as Stored, Line, Saved, To};
@@ -47,6 +47,7 @@ impl Inner {
         if level.is_none() {
             return entry;
         }
+        entry.name = self.called(me, place, stored);
         // As far up as they can see, and no name above that.
         let above = place.up().skip(1).take_while(|p| me.level(p).is_some());
         entry.above = above.map(Place::crumb).collect();
@@ -68,6 +69,37 @@ impl Inner {
         entry.limited = place.limited;
         entry.link = place.link.clone();
         entry
+    }
+
+    /// Whether an app of its own shows it, such as a direct message.
+    pub fn is_tucked(&self, stored: &Stored) -> bool {
+        let known = self.drivers.find(&stored.kind);
+        known.is_some_and(|known| known.kind.tucked)
+    }
+
+    /// What somebody sees as its name. Whoever starts a conversation names it after
+    /// the others, so one of them would find it under their own name. For those who
+    /// cannot see the folder it is in, no path has that name. They get the names of
+    /// everybody else in it.
+    pub fn called(&self, me: &Me, place: &Place, stored: &Stored) -> String {
+        let above = place.above.as_deref();
+        let has_path = above.is_none_or(|above| me.sees(above));
+        if has_path || !self.is_tucked(stored) {
+            return stored.name.clone();
+        }
+        let shared = place.shares.iter();
+        let shared = shared.filter(|(_, share)| share.until.is_none_or(|until| until > me.now));
+        let people: HashSet<_> = shared.map(|(id, _)| id).chain(place.owner()).collect();
+        let everybody = self.everybody();
+        let others = people.into_iter().filter(|id| *id != me.id());
+        let mut names: Vec<_> = others
+            .filter_map(|id| Some(everybody.all.get(id)?.account.name.clone()))
+            .collect();
+        names.sort();
+        match names.is_empty() {
+            true => stored.name.clone(),
+            false => names.join(", "),
+        }
     }
 
     /// The same for a node that was just changed.
@@ -134,6 +166,14 @@ impl Inner {
         let name = thing.path.rsplit('/').next().unwrap_or_default().to_owned();
         let mut above = self.entry(me, &at.place, &at.entry).above;
         above.push(at.place.crumb());
+        // The folders between the node and this one.
+        above.extend(thing.path.match_indices('/').map(|(end, _)| {
+            let folder = &thing.path[..end];
+            Crumb {
+                r#ref: Ref::path(at.place.id.clone(), folder),
+                name: folder.rsplit('/').next().unwrap_or_default().to_owned(),
+            }
+        }));
         let (kind, holds_nodes) = match thing.what {
             nbk_driver::What::Folder => ("folder".into(), true),
             nbk_driver::What::File => ("file".into(), false),
@@ -161,9 +201,39 @@ impl Inner {
         }
     }
 
-    pub fn get(&self, me: &Me, at: &Found) -> Result<Entry> {
+    pub fn get(&self, me: &Me, at: &Found, work: &Work) -> Result<Entry> {
+        if let Some(Part::Path(path)) = &at.part {
+            return self.get_listed(me, at, path, work);
+        }
         at.whole()?;
         self.trashed_entry(me, &at.place, &at.entry)
+    }
+
+    /// Something a driver lists. A driver only gives a whole folder, so this
+    /// looks for it in the one it is in.
+    fn get_listed(&self, me: &Me, at: &Found, path: &str, work: &Work) -> Result<Entry> {
+        let known = self.drivers.get(&at.entry.kind)?;
+        let missing = || Error::not_found(at.at().to_string());
+        let folder = path.rsplit_once('/').map_or("", |(folder, _)| folder);
+        let mut after: Option<String> = None;
+        // A driver that never comes to an end is not followed forever.
+        for _ in 0..1000 {
+            let cx = self.cx(me, at)?;
+            let list = known
+                .driver
+                .list(&cx, folder, after.as_deref(), LONGEST_PAGE);
+            let things = work.ask(self.patience, &known.kind.name, list)?;
+            let full = things.len() >= LONGEST_PAGE;
+            let last = things.last().map(|thing| thing.path.clone());
+            if let Some(thing) = things.into_iter().find(|thing| thing.path == path) {
+                return Ok(self.thing(me, at, thing));
+            }
+            if !full || last == after {
+                return Err(missing());
+            }
+            after = last;
+        }
+        Err(missing())
     }
 
     pub fn describe(&self, me: &Me, at: &Found) -> Result<Description> {

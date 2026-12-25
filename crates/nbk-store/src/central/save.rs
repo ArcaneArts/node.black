@@ -64,7 +64,7 @@ pub(crate) fn save(conn: &Connection, save: Save) -> Result<Saved> {
 
 /// The runner that did this, and the wake it did it for.
 pub(crate) fn ran(save: &Save) -> Option<(String, i64)> {
-    save.runner.clone().zip(save.woken)
+    save.woken.clone()
 }
 
 /// What an outcome is for, and who it is from.

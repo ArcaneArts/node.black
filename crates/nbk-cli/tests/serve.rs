@@ -248,3 +248,21 @@ fn it_ends_when_it_is_asked_to() {
     let ended = server.child.wait().unwrap();
     assert!(ended.success(), "{ended}");
 }
+
+/// Whoever reads the folder reads everything in it, past every access rule.
+#[cfg(unix)]
+#[test]
+fn nobody_else_on_this_computer_can_open_the_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let place = tempfile::tempdir().unwrap();
+    let folder = place.path().join("srv/node.black");
+    drop(Server::start(&folder));
+    let mode = |at: &Path| std::fs::metadata(at).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&folder), 0o700);
+    // What somebody made or opened on purpose stays as it is.
+    let own = place.path().join("own");
+    std::fs::create_dir(&own).unwrap();
+    std::fs::set_permissions(&own, PermissionsExt::from_mode(0o750)).unwrap();
+    drop(Server::start(&own));
+    assert_eq!(mode(&own), 0o750);
+}

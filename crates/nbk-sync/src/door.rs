@@ -140,6 +140,7 @@ impl Inner {
             && e.is_out()
         {
             self.signed_out(e.clone())?;
+            self.forget_if_cut_off()?;
         }
         done
     }
@@ -746,8 +747,11 @@ impl Inner {
             Ok(nodes::get(tx, &node)?.have.unwrap_or(ask.base))
         })?;
         self.ring();
-        let replaced = Vec::new();
-        Ok(Ran::Done(Answer::Merge(Merged { rev, replaced })))
+        Ok(Ran::Done(Answer::Merge(Merged {
+            rev,
+            replaced: Vec::new(),
+            kept: Vec::new(),
+        })))
     }
 
     /// Something that only the server can do. If it may wait and there is no

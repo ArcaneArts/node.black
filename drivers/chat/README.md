@@ -17,7 +17,7 @@ Channels and direct messages. Two kinds of node, `channel` and `direct`, which h
 
 - **Who is in a channel** is who has access to it. Read follows, reacts and votes. Write speaks. Admin runs it. To make a private channel, limit it to its own list.
 - **Order and sections** are kept in each channel, in `about`: a `section` and a `position`. Only an Admin changes them, with `arrange`. Sections come in the order of their first channel. Nothing is kept in the folder, so a list of channels never tells anybody about one they cannot open.
-- **A direct message** is a node in the folder of whoever started it, shared with the others with Write. A personal folder is the only place that Admins from above cannot open. A limited folder still lets them in. The kind is `tucked`, so it stays out of "Shared with me". Before starting one, look for one with the same `people` first.
+- **A direct message** is a node in the folder of whoever started it, shared with the others with Write. A personal folder is the only place that Admins from above cannot open. A limited folder still lets them in. The kind is `tucked`, so it stays out of "Shared with me". Before starting one, look for one with the same `people` first. Its name is what whoever started it calls it. The core shows everybody else the names of the others, and does not tell them that something was shared: what is said there is the notice.
 - **What happens in the folder**, such as "Lee pushed 2 commits", is not copied into the channel. If an Admin turned on `lines`, a client shows the core's activity of that folder between the messages. So everybody sees only lines about things they can open.
 - **Slash commands** are the actions of the nodes next to the channel. A client reads them from the core and uses them there. This driver never hears of it.
 
@@ -53,7 +53,7 @@ Reactions and votes are records of their own, and each belongs to whoever made i
 
 Everybody has a personal record that says how far they have read the channel, and one for each thread they opened. A mark only moves forward, so a phone that was offline cannot undo what was read on a laptop. "Mark as unread" is the one thing that moves it back.
 
-`stats` gives three numbers for whoever asks: unread messages in the channel, mentions anywhere in it, and threads with something new. They are counted from the messages each time, and nothing has to be kept in step.
+`stats` gives three numbers for whoever asks: unread messages in the channel, mentions anywhere in it, and threads with something new. A fourth, `quiet`, is there only for somebody who wants to hear nothing of it. They are counted from the messages each time, and nothing has to be kept in step.
 
 ## Who hears of a message
 
@@ -80,6 +80,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 | `src/talk.ts` | The messages around wherever somebody reads, a thread, and where to begin |
 | `src/outbox.ts` | Messages on their way out |
 | `src/doing.ts` | Everything somebody does, and what it looks like before the server has answered |
+| `src/list.ts` | The list of the Chat app: what stands where, and which one is next. Draws nothing, asks nothing. |
+| `src/app.tsx`, `src/begin.tsx` | The Chat app, and how a talk or a channel begins |
 | `src/channel.tsx`, `src/thread.tsx` | The page, and a thread beside it. On a phone a thread is a page of its own. |
 | `stand-in/` | A small version of the driver and made-up channels, to try the screens on. `manifest.json` is written by the real driver, and a test says when it is out of date. |
 
@@ -87,4 +89,8 @@ They are in `web/`, and [`index.ts`](web/index.ts) says what they bring to the a
 - **A message is on screen from the moment it is sent**, and stays there until the channel itself has it. If it was refused it stays, also after closing the app.
 - **It opens at the first message that is new**, or at the end for somebody who was never there. The line above what is new does not move while they read.
 
-`pnpm --dir apps/web dev`, then `/at/projects/crew/harbor`. With `?large` there is a channel `log` with 100,000 messages.
+- **The app is a list and the same page of a channel.** New things come first: what was said to somebody alone, then mentions, then the rest. After that people, then each folder with its channels. The one that is open keeps its place while somebody reads.
+- **`Messages` in somebody's own folder** has the conversations they started. It is limited to its own list, so sharing the own folder does not share them.
+- **Alt with the arrows** goes to the next conversation, also while writing. With Shift it goes to the next one with something new.
+
+`pnpm --dir apps/web dev`, then `/apps/chat` or `/at/projects/crew/harbor`. With `?large` there is a channel `log` with 100,000 messages.

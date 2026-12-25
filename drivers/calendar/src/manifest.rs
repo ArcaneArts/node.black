@@ -337,6 +337,22 @@ fn actions() -> Vec<ActionDef> {
                 text("address", "Address it goes out from").required(),
                 text("name", "Name it goes out from"),
             ]),
+        // What a calendar app does over CalDAV. A name and a version, as it knows
+        // them.
+        ActionDef::new("save_file", "Save a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("text", "What is in it").required(),
+                text("if_match", "Only over these versions"),
+                text("if_none_match", "Not over these versions"),
+            ]),
+        ActionDef::new("remove_file", "Remove a calendar file")
+            .now()
+            .input(vec![
+                text("name", "Name").required(),
+                text("if_match", "Only these versions"),
+            ]),
         ActionDef::new("sent", "Mark as sent").on("letter"),
         ActionDef::new("subscribe", "Follow another calendar")
             .needs(Level::Admin)
@@ -402,20 +418,11 @@ pub fn manifest() -> Manifest {
                 NoticeDef::new("their_answer", "{who} said {answer} to {title}"),
             ],
             runners: vec![
-                RunnerDef {
-                    id: "remind".into(),
-                    when: When::Changed,
-                },
-                RunnerDef {
-                    id: "fetch".into(),
-                    when: When::Asked,
-                },
+                RunnerDef::new("remind", When::Changed),
+                RunnerDef::new("fetch", When::Asked),
                 // Governments change their clocks, and an update of the program
                 // brings the new rules.
-                RunnerDef {
-                    id: "rules".into(),
-                    when: When::Every(86_400),
-                },
+                RunnerDef::new("rules", When::Every(86_400)),
             ],
             provides: vec![Provides {
                 shape: "events".into(),

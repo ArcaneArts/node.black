@@ -2,7 +2,7 @@
 //! what comes out is what people will look at.
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Error, Level, Limits, Op};
-use nbk_demo::{Clock, Demo, PEOPLE, Size, fill};
+use nbk_demo::{Clock, Demo, Large, PEOPLE, Size, fill};
 use nbk_driver::{Value, json};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
@@ -19,6 +19,7 @@ fn open(folder: &Path, clock: &Clock) -> Tree {
             Arc::new(nbk_chat::Chat),
             Arc::new(nbk_calendar::Calendars::default()),
             Arc::new(nbk_table::Tables),
+            Arc::new(nbk_repository::Repositories::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),
@@ -42,11 +43,15 @@ struct Stage {
 
 impl Stage {
     async fn new(size: Size) -> Self {
+        Self::with(size, &[]).await
+    }
+
+    async fn with(size: Size, large: &[Large]) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Clock::new();
         let tree = open(folder.path(), &clock);
         let start = std::time::Instant::now();
-        let filled = fill(&tree, &clock, size, "a hash").await;
+        let filled = fill(&tree, &clock, size, large, "a hash").await;
         let filled = filled.unwrap_or_else(|e| panic!("{e}"));
         println!("{size:?} took {:?}", start.elapsed());
         assert!(filled.claude.starts_with("nbk"), "no key for Claude");
@@ -172,6 +177,7 @@ async fn a_normal_one_is_believable() {
     it_happened_over_months(&stage).await;
     every_calendar_has_something_soon(&stage).await;
     tables_show_what_is_going_on(&stage).await;
+    the_code_has_a_history_and_open_work(&stage).await;
     people_talk_and_have_something_to_read(&stage).await;
     somebody_from_outside_sees_one_folder(&stage).await;
     what_claude_did_today_can_be_taken_back(&stage).await;
@@ -283,6 +289,24 @@ async fn tables_show_what_is_going_on(stage: &Stage) {
     assert!(!titles.contains(&json!("Two people get the same boat")));
 }
 
+async fn the_code_has_a_history_and_open_work(stage: &Stage) {
+    let sam = stage.enter("sam").await;
+    let pulls = json!({ "kind": "pull", "limit": 9, "sort": [{ "field": "number" }] });
+    let pulls = json!({ "ref": "/booking/boathouse", "query": pulls });
+    let pulls = stage.ok(&sam, "query", pulls).await["items"].clone();
+    let states = pulls.as_array().unwrap().iter();
+    let states: Vec<_> = states.map(|p| p["fields"]["state"].clone()).collect();
+    assert_eq!(states, ["merged", "merged", "open", "open"]);
+    // What was merged is there, and what is open is not.
+    let read = async |path: &str| {
+        let at = format!("/booking/boathouse/main/src/{path}");
+        let read = stage.ok(&sam, "read", json!({ "ref": at })).await;
+        read["text"].as_str().unwrap().to_owned()
+    };
+    assert!(read("holds.rs").await.contains("TooLate"));
+    assert!(!read("letters.rs").await.contains("low_tide"));
+}
+
 async fn people_talk_and_have_something_to_read(stage: &Stage) {
     let dana = stage.enter("dana").await;
     let about = async |at: &str, resolved: bool| {
@@ -346,7 +370,7 @@ async fn what_claude_did_today_can_be_taken_back(stage: &Stage) {
 async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     let above = tempfile::tempdir().unwrap();
     let folder = above.path().join("demo");
-    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
     let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
     let claude = tree.enter(&key, None).await.unwrap();
@@ -356,7 +380,7 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     drop(tree);
 
     // The next start finds everything, and does not fill it again.
-    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
     assert_eq!(demo.fill(&tree, "another").await.unwrap().claude, key);
     let claude = tree.enter(&key, None).await.unwrap();
@@ -368,9 +392,38 @@ async fn a_demo_keeps_what_was_changed_and_can_start_over() {
     drop(tree);
 
     Demo::reset(&folder).unwrap();
-    let mut demo = Demo::open(&folder, Size::Tiny).unwrap();
+    let mut demo = Demo::open(&folder, Size::Tiny, &[]).unwrap();
     let tree = open(demo.folder(), demo.clock());
     let key = demo.fill(&tree, "a hash").await.unwrap().claude.clone();
     let claude = tree.enter(&key, None).await.unwrap();
     assert!(tree.run(&claude, read("/launch/kept.md")).await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_large_one_has_as_much_as_was_asked_for() {
+    // Each is a little more than one step of it.
+    let large = ["nodes=230", "files=300", "rows=10050", "messages=1100"];
+    let large = large.map(|part| part.parse().unwrap());
+    let stage = Stage::with(Size::Tiny, &large).await;
+    let dana = stage.enter("dana").await;
+    let count = async |at: &str| {
+        let list = json!({ "ref": at, "limit": 1000 });
+        stage.all(&dana, "list", list).await.len()
+    };
+    assert_eq!(count("/large/one folder").await, 300);
+    assert_eq!(count("/large/many folders/shelf 000").await, 3);
+    assert_eq!(count("/large/many folders/shelf 000/box 00002").await, 30);
+    let records = async |at: &str, kind: &str| {
+        let query = json!({ "kind": kind, "limit": 0 });
+        let tally = json!({ "ref": at, "query": query });
+        stage.ok(&dana, "tally", tally).await[0]["count"].clone()
+    };
+    assert_eq!(records("/large/many rows", "row").await, 10_050);
+    assert_eq!(records("/large/a long talk", "message").await, 1_100);
+    // They were written by three people, and the last one is from just now.
+    let last = json!({ "kind": "message", "limit": 1, "sort": [{ "field": "n", "down": true }] });
+    let last = json!({ "ref": "/large/a long talk", "query": last });
+    let last = stage.ok(&dana, "query", last).await["items"][0]["fields"].clone();
+    assert_eq!(last["n"], 1_100);
+    assert!(stage.clock.now() - last["at"].as_i64().unwrap() < 3_600_000);
 }

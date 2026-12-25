@@ -33,7 +33,6 @@ async fn last_change(stage: &Stage, at: &str) -> i64 {
 /// same request ID, as `docs/KNOWN.md` says. It has to do the rest, or say that
 /// it did not.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn an_undo_that_is_sent_again_does_what_it_says() {
     let stage = Stage::new().await;
     let mut numbers = Vec::new();
@@ -63,7 +62,6 @@ async fn an_undo_that_is_sent_again_does_what_it_says() {
 /// Dana renamed it after Sam did. Sam has done a lot since. Undoing Sam's own
 /// name must not take Dana's.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn undo_sees_what_others_did_however_long_ago() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
@@ -153,7 +151,6 @@ async fn no_record_from_a_device_stops_a_node() {
 /// Dana edits a record while Sam's laptop is offline, and Sam removes it there.
 /// The other way round the edit wins, and the lead decided that it always does.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn an_edit_is_not_removed_by_a_device_that_never_saw_it() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
@@ -245,7 +242,6 @@ async fn a_quota_does_not_bring_back_an_account_as_it_was() {
 /// A request whose answer got lost is sent again. It is not done twice, and the
 /// answer is the first one, not an error about what the first one did.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "waits for a fix in the tree"]
 async fn a_request_that_is_sent_again_gets_its_answer_again() {
     let stage = Stage::new().await;
     let list = stage.make("/", "list", "list").await;
@@ -290,4 +286,86 @@ async fn a_request_that_is_sent_again_gets_its_answer_again() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The answer to a merge got lost, and the device asks again. It has to hear
+/// again that something it removed is still there, or it would believe that it
+/// is gone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_that_asks_again_hears_what_was_kept() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let list = stage.make("/", "list", "list").await;
+    stage.share(&list, "sam", "write").await;
+    let of = |title: &str| json!({ "kind": "thing", "id": "a", "fields": { "title": title } });
+    let merge = |base: Value, mine: Value, change: Value| json!({ "ref": list, "base": base, "mine": mine, "changes": [change] });
+    let remove = || json!({ "remove": { "kind": "thing", "id": "a" } });
+    let first = merge(json!(0), json!(null), json!({ "put": of("plan") }));
+    let seen = stage.ok(&stage.dana, "merge", first).await["rev"].clone();
+    let edit = merge(seen.clone(), json!(null), json!({ "patch": of("more") }));
+    stage.ok(&stage.dana, "merge", edit).await;
+
+    let late = merge(seen.clone(), json!(null), remove());
+    let one = send(&stage, &sam, "late", "merge", late.clone()).await;
+    assert_eq!(one["kept"], json!([format!("{list}#thing/a")]));
+    let two = send(&stage, &sam, "late", "merge", late).await;
+    assert_eq!(one, two);
+
+    // Sam edits it and removes it, both before either was sent. That is Sam's to
+    // decide. Unless the edit came from another device of theirs.
+    let edit = merge(json!(9), json!(null), json!({ "patch": of("by Sam") }));
+    let rev = stage.ok(&sam, "merge", edit).await["rev"].clone();
+    let base = json!(rev.as_i64().unwrap() - 1);
+    let other = merge(base.clone(), json!([]), remove());
+    let answer = stage.ok(&sam, "merge", other).await;
+    assert_eq!(answer["kept"].as_array().unwrap().len(), 1);
+    let own = merge(base, json!([rev]), remove());
+    let answer = stage.ok(&sam, "merge", own).await;
+    assert_eq!(answer["kept"], json!([]));
+    let query = json!({ "ref": list, "query": { "kind": "thing" } });
+    let left = stage.ok(&stage.dana, "query", query).await;
+    assert_eq!(left["items"], json!([]));
+}
+
+/// Undoing an undo that touched several files takes all of it back, by the one
+/// request that was sent. And taking back everything since a moment can be sent
+/// again, although by then the undo itself came after that moment.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_undo_of_many_things_is_one_thing() {
+    let stage = Stage::new().await;
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        stage.make("/", name, "text").await;
+        write(&stage, &stage.dana, &format!("/{name}"), "good").await;
+    }
+    let texts = async || {
+        let mut out = Vec::new();
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            out.push(text(&stage, &format!("/{name}")).await);
+        }
+        out.join(" ")
+    };
+    stage.wait(10);
+    let since = json!({ "since": stage.now() });
+    for name in ["one.txt", "two.txt", "three.txt"] {
+        write(&stage, &stage.dana, &format!("/{name}"), "bad").await;
+    }
+    stage.make("/", "new", "folder").await;
+    stage.make("/new", "inner.txt", "text").await;
+    let mut answers = Vec::new();
+    for _ in 0..2 {
+        let answer = send(&stage, &stage.dana, "back", "undo_since", since.clone()).await;
+        assert_eq!(texts().await, "good good good");
+        assert_eq!(answer["skipped"], json!([]), "{answer:#}");
+        answers.push(answer);
+        stage.wait(10);
+    }
+    assert_eq!(answers[0]["changes"], answers[1]["changes"]);
+    let names = stage.names(&stage.dana, "/").await;
+    assert!(!names.contains(&"new".to_owned()), "{names:?}");
+    let again = json!({ "requests": ["back"] });
+    let answer = send(&stage, &stage.dana, "forth", "undo", again).await;
+    assert_eq!(answer["skipped"], json!([]), "{answer:#}");
+    assert_eq!(texts().await, "bad bad bad");
+    let names = stage.names(&stage.dana, "/new").await;
+    assert_eq!(names, ["inner.txt"]);
 }

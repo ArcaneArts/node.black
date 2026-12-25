@@ -1,5 +1,6 @@
 // Connecting an AI or a script, and later changing what one can reach.
 
+import { useLinks } from '@node-black/app';
 import type { Connection, Level } from '@node-black/client';
 import { useClient, useDo } from '@node-black/client';
 import { Act, ActRow, Copy, Dialog, Form, listed, say, Section, Strip, Text, type Values } from '@node-black/ui';
@@ -8,7 +9,8 @@ import { useState } from 'react';
 import { type Lit, Reach } from './map.tsx';
 import { covers, type Spot, throughLimits, without, withIt } from './reach.ts';
 
-export const addressOf = (handle: string, avatar: boolean): string => `${location.origin}/mcp${avatar ? `/${handle}` : ''}`;
+/** Where an AI connects, for `useLinks().to`. */
+export const addressOf = (handle: string, avatar: boolean): string => `/mcp${avatar ? `/${handle}` : ''}`;
 
 export function Connect({ user, map, own, said, holds, changing, onClose, onDone }: {
   user: { id: string; name: string; handle: string; avatar: boolean };
@@ -25,6 +27,7 @@ export function Connect({ user, map, own, said, holds, changing, onClose, onDone
 }) {
   const client = useClient();
   const act = useDo();
+  const links = useLinks();
   const [step, setStep] = useState<'address' | 'choose' | { key: string; name: string; can: string }>(changing ? 'choose' : 'address');
   const [only, setOnly] = useState<readonly string[]>(() => (changing ? (changing.limits.only ?? [map.id]) : []));
   const [values, setValues] = useState<Values>({ name: changing?.name ?? '', level: changing?.limits.level === 'write' ? 'write' : 'read' });
@@ -46,7 +49,7 @@ export function Connect({ user, map, own, said, holds, changing, onClose, onDone
     return (
       <Dialog title="Connect an AI" onClose={onClose}>
         <Text>{user.avatar ? `Paste this address into an AI app. Whatever connects here becomes ${user.name} and can use everything shared with it.` : 'Paste this address into your AI app. It brings you back here, and you choose which folders it may use.'}</Text>
-        <Copy text={addressOf(user.handle, user.avatar)} />
+        <Copy text={links.to(addressOf(user.handle, user.avatar))} />
         <Section title="For something that cannot open a browser" quiet>
           <ActRow><Act do={{ label: 'Make a key instead', icon: Terminal, does: () => setStep('choose') }} /></ActRow>
         </Section>

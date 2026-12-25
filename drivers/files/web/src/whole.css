@@ -1,0 +1,7 @@
+/* Something that fills the screen and scrolls by itself. The bar at the bottom
+ * of a phone must not cover its end. The history of a file keeps that space
+ * free, and a file in an archive has none. */
+.fil-whole { width: 100%; height: 100%; }
+@media (max-width: 699px) {
+  .nb-screen:not(:has(.nb-foot)) .fil-whole { height: calc(100% - 66px - env(safe-area-inset-bottom)); }
+}
