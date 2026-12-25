@@ -76,6 +76,8 @@ pub enum Heard {
     Node(NodeId),
     /// The connection is there, or is gone.
     Online(bool),
+    /// There is a new notice for whoever this device belongs to.
+    Notice(Box<nbk_core::Notice>),
     /// Something did not work, and is tried again.
     Trouble(Error),
 }

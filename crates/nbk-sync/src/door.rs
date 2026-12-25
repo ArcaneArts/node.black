@@ -96,6 +96,23 @@ impl Device {
         Ok(())
     }
 
+    /// The nodes that somebody chose to always sync on this device, by name. What
+    /// is in them is not listed.
+    pub fn chosen(&self) -> nbk_core::Result<Vec<Entry>> {
+        let chosen = self.it.db.read(|c| {
+            let sql = "SELECT id FROM nodes WHERE chosen = 1 AND gone = 0 ORDER BY key, id";
+            let mut out = Vec::new();
+            for id in all(c, sql, &[], |r| id(r, 0))? {
+                let node = nodes::get(c, &id)?;
+                if !node.is_closed() && nodes::is_live(c, &id)? {
+                    out.push(nodes::entry(c, &node)?);
+                }
+            }
+            Ok(out)
+        })?;
+        Ok(chosen)
+    }
+
     /// How much of a node this device keeps.
     pub fn keeps(&self, node: &NodeId) -> nbk_core::Result<Keep> {
         let find = |c: &Connection| find(c, &nodes::resolve(c, node)?);

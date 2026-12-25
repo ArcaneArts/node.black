@@ -634,6 +634,11 @@ fn room_is_made_from_what_was_not_used_for_the_longest_time() {
     assert_eq!([0, 1, 2, 3, 4].map(here), [true, false, true, true, false]);
     assert!(device.is_here(&kept).unwrap());
     assert_eq!(device.keeps(&kept).unwrap(), Keep::Always);
+    let chosen = device.chosen().unwrap();
+    assert_eq!(
+        chosen.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(),
+        ["kept"]
+    );
     assert_eq!(device.keeps(&files[1]).unwrap(), Keep::Online);
     let missing = desk.text(PHONE, "/1.txt");
     assert!(

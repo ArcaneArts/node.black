@@ -249,9 +249,8 @@ impl Device {
                             let _ = self.it.note(|tx| about::set_again(tx, true));
                             self.nudge();
                         }
-                        nbk_core::Event::Here { .. }
-                        | nbk_core::Event::Live { .. }
-                        | nbk_core::Event::Notice { .. } => {}
+                        nbk_core::Event::Notice { it } => self.it.tell(Heard::Notice(it)),
+                        nbk_core::Event::Here { .. } | nbk_core::Event::Live { .. } => {}
                     }
                 }
             }
