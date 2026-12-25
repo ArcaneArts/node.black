@@ -256,6 +256,9 @@ fn a_link_shows_no_more_than_its_folder() {
     for at in ["/", "/deep", "/deep/zebra.md", &deep, &one] {
         nothing("limited", at);
     }
+    // A size would tell how much is in there.
+    let all = stranger(&sam, &made, "get", &json!({ "ref": "/" }));
+    assert_eq!((all.status, &all.json()["total"]), (200, &Value::Null));
     sam.ok("limit", json!({ "ref": deep, "on": false }));
     sam.ok("move", json!({ "ref": deep, "to": legal }));
     for at in ["/", "/deep/zebra.md", &deep, &one] {
@@ -271,6 +274,38 @@ fn a_link_shows_no_more_than_its_folder() {
         nothing("all of it in the trash", at);
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Sam runs everything and may act as Eve. Somebody with a link of Sam's may not.
+#[test]
+fn nobody_acts_as_somebody_with_a_link() {
+    let (_server, sam) = start();
+    let eve = person(&sam, "Eve");
+    let diary = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear okapi" });
+    let diary = eve.ok("create", diary)["entry"]["ref"].clone();
+    let made = link(&sam, "/");
+    let key = made["key"].as_str().unwrap();
+    for at in [
+        "/",
+        "/diary.txt",
+        "/users/eve/diary.txt",
+        diary.as_str().unwrap(),
+    ] {
+        for op in ["get", "list", "read"] {
+            let got = stranger(&sam, &made, op, &json!({ "ref": at, "act_as": "eve" }));
+            assert_ne!(got.status, 200, "{op} {at}: {got:?}");
+            let get = format!("/open/{key}/v1/{op}?ref={at}&act_as=eve");
+            let got = AGENT.get(format!("{}{get}", sam.address)).call().unwrap();
+            assert_ne!(got.status().as_u16(), 200, "GET {op} {at}");
+            // And not without it either, although the link is to everything.
+            let got = stranger(&sam, &made, op, &json!({ "ref": at }));
+            let said = got.text.replace(at, "");
+            assert!(
+                !said.contains("okapi") && !said.contains("diary"),
+                "{got:?}"
+            );
+        }
+    }
 }
 
 /// Whoever uses a link is not whoever made it. Nothing on that account changes.
