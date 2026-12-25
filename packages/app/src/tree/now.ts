@@ -9,7 +9,8 @@ import { useKinds, useMe } from '../setup.tsx';
  * while ago. Most of it takes a second, and nobody needs to hear of that. */
 export function goingAway({ away, changed }: Pick<Entry, 'away' | 'changed'>): Live | undefined {
   if (!away?.waiting) return undefined;
-  if (away.trouble) return { tone: 'trouble', text: `Only here. ${sentence(away.trouble)}` };
+  // Why, says its page, and the strip above the folder.
+  if (away.trouble) return { tone: 'trouble', text: 'Only here so far' };
   return Date.now() - (changed ?? 0) > 10_000 ? { tone: 'moving', text: 'On its way to the other server' } : undefined;
 }
 

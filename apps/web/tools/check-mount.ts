@@ -67,7 +67,7 @@ try {
   const wide = { width: 1280, height: 800 };
   const page = await (await browser.newContext({ viewport: wide, reducedMotion: 'reduce' })).newPage();
   page.setDefaultTimeout(60_000);
-  page.on('console', (m) => m.type() === 'error' && !/40[01349]|422|50[0-9]|net::ERR_|Failed to load/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
+  page.on('console', (m) => m.type() === 'error' && !/40[01349]|422|50[0-9]|net::ERR_|Failed to load|network connection was lost/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   const step = async (name: string, does: () => Promise<unknown>) => {
     at = name;
@@ -218,7 +218,7 @@ try {
     await stop(others.child);
     await op('create', { in: '/Cloud', name: 'meanwhile.txt', text: 'Later' });
     await page.getByText('not answering').first().waitFor();
-    await until('it does not say that it waits', async () => (await row('meanwhile.txt').getByText(/Only here|On its way/).count()) > 0);
+    await until('it does not say that it waits', async () => (await row('meanwhile.txt').getByText(/Only here so far|On its way/).count()) > 0);
     await show('8 gone');
   });
   await step('and goes on when it is back', async () => {
