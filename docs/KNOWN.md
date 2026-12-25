@@ -252,7 +252,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Server
 
 - A large file is written to disk twice while it is uploaded, first as it arrives and then by the store.
-- Someone can start many uploads and fill the disk with unfinished ones. Each is removed after seven days.
+- Someone can fill the disk with uploads that are not finished, 50 at most. Each is removed after seven days.
 - Showing again that it is you is forgotten when the server restarts, so changing a password then asks once more.
 - There can be as many connections as the system lets a program open files. `nbk serve` asks for as many as it can get, and turns new ones away after that.
 - Whoever starts a download and never reads it keeps that connection until they leave.
