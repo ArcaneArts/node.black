@@ -124,7 +124,7 @@ fn party() -> Vec<(&'static str, Value)> {
 
 const FAIR: &str = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART;VALUE=DATE:20261224\r\nSUMMARY:Fair\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     // The file of an invitation is what a calendar takes in later. Where it is
     // kept follows from what is in it, so a first try finds out.
@@ -139,7 +139,7 @@ async fn keeps_the_contract() {
     party.insert(4, ("receive", json!({ "file": letter })));
     let week = json!({ "from": "2026-12-21", "to": "2027-01-18", "zone": "Europe/Amsterdam" });
     let sentence = json!({ "text": "lunch with Dana friday 12:30 at the harbor" });
-    let samples = vec![
+    let mut samples = vec![
         sample(party),
         // A series that is private at first, changed in every way.
         sample(vec![
@@ -193,9 +193,15 @@ async fn keeps_the_contract() {
         ]),
     ];
     assert_eq!(
-        problems(Arc::new(Calendars::default()), samples).await,
+        problems(Arc::new(Calendars::default()), samples.clone()).await,
         Vec::<String>::new()
     );
+    // On the real core, without the letter: its file is only in the rig.
+    for sample in &mut samples {
+        sample.steps.retain(|(action, _)| *action != "receive");
+    }
+    let found = nbk_tree_test::problems(Arc::new(Calendars::default()), samples).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test]

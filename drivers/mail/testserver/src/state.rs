@@ -84,6 +84,8 @@ impl Abilities {
 /// How the server misbehaves. The default is not at all.
 #[derive(Debug, Clone, Default)]
 pub struct Faults {
+    /// Hangs up on everybody who calls, without a word.
+    pub closed: bool,
     /// Waits this long before each answer.
     pub slow: Duration,
     /// Hangs up after this many more bytes of answers over IMAP.
@@ -93,6 +95,9 @@ pub struct Faults {
     pub cut_after_doing: Option<&'static str>,
     /// Says something untrue.
     pub lie: Option<Lie>,
+    /// Lists the messages with these numbers like any other, and leaves them out
+    /// when somebody asks for them.
+    pub withholds: BTreeSet<u32>,
     /// Answers each `RCPT` with this.
     pub refuse_recipient: Option<&'static str>,
     /// Answers the end of a message with this, and does not take it.

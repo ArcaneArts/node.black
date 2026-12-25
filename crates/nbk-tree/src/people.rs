@@ -75,7 +75,7 @@ pub(crate) struct People {
 #[derive(Default)]
 pub(crate) struct Everybody {
     pub all: BTreeMap<NodeId, Arc<Person>>,
-    /// Those who were removed. Nothing but their names is of any use.
+    /// Those who were removed, for their names and for what they had connected.
     pub left: BTreeMap<NodeId, Arc<Person>>,
     /// Who has a key, by its hash, and for which connection.
     keys: HashMap<String, (NodeId, String)>,
@@ -84,14 +84,16 @@ pub(crate) struct Everybody {
 impl Everybody {
     fn of(mut all: BTreeMap<NodeId, Arc<Person>>) -> Self {
         let left = |_: &NodeId, person: &mut Arc<Person>| person.account.left.is_some();
-        let left = all.extract_if(.., left).collect();
+        let left: BTreeMap<_, _> = all.extract_if(.., left).collect();
         // An SSH key can be there twice, if one was cut off, or if somebody was
         // removed and came back. The one that works counts, and then the newer
         // one: it was added when the older one did not work.
         let mut found = HashMap::<_, (_, (NodeId, String))>::new();
-        for person in all.values() {
+        // Also those of somebody who was removed, so that `enter` can say so.
+        for person in all.values().chain(left.values()) {
             for one in &person.account.connections {
-                let order = (one.on, one.made);
+                let works = one.on && person.account.left.is_none();
+                let order = (works, one.made);
                 let known = found.get(&one.key);
                 if known.is_none_or(|(other, _)| *other < order) {
                     let whose = (person.id.clone(), one.id.clone());
@@ -104,8 +106,8 @@ impl Everybody {
         Self { all, left, keys }
     }
 
-    /// Whether somebody turned this connection off, or its whole account. One that
-    /// ended by itself was not.
+    /// Whether somebody turned this connection off, or its whole account, or
+    /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
         self.all.get(&caller.user).is_none_or(|person| {
             let mut own = person.account.connections.iter();
@@ -599,7 +601,10 @@ impl Inner {
         let through = by.through.as_deref();
         let through = through.filter(|_| crate::runs::runner_of(by).is_none());
         let through = through.map(|id| {
-            let of = user.as_ref().and_then(|u| everybody.all.get(&u.id));
+            let of = user.as_ref().and_then(|u| {
+                let left = || everybody.left.get(&u.id);
+                everybody.all.get(&u.id).or_else(left)
+            });
             let one = of.and_then(|p| p.connection(id));
             Through {
                 id: id.to_owned(),

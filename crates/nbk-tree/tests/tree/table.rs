@@ -198,6 +198,19 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
         ("arrive", Read, json!({ "ref": list, "screen": "1" })),
         ("leave", Anybody, json!({ "ref": list, "screen": "1" })),
         ("signal", Write, json!({ "ref": list, "message": "typing" })),
+        ("calls", Anybody, json!({})),
+        // Starting one needs more. That has a test of its own.
+        (
+            "join_call",
+            Read,
+            json!({ "ref": list, "screen": "1", "id": "gone" }),
+        ),
+        ("leave_call", Anybody, json!({ "ref": list })),
+        (
+            "signal_call",
+            Read,
+            json!({ "ref": list, "screen": "1", "to": "2" }),
+        ),
         ("watch", Anybody, json!({})),
     ]
 }

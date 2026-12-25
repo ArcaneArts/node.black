@@ -5,7 +5,7 @@ use nbk_driver_test::{Rig, Sample, problems};
 use nbk_notes::Notes;
 use std::sync::Arc;
 
-#[tokio::test]
+#[tokio::test(flavor = "multi_thread")]
 async fn keeps_the_contract() {
     let steps = vec![
         (
@@ -27,9 +27,11 @@ async fn keeps_the_contract() {
         steps,
     };
     assert_eq!(
-        problems(Arc::new(Notes), vec![sample]).await,
+        problems(Arc::new(Notes), vec![sample.clone()]).await,
         Vec::<String>::new()
     );
+    let found = nbk_tree_test::problems(Arc::new(Notes), vec![sample]).await;
+    assert_eq!(found, Vec::<String>::new());
 }
 
 async fn note(steps: &[(&str, Value)]) -> Result<Rig> {
