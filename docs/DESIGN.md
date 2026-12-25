@@ -569,7 +569,7 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
-The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
+The running server can read what it stores, because search, previews and Git browsing need it to. Whoever runs the server could read it as well, and we say that to every person who gets an invite. Nobody else with an account on that computer can: the program makes its folder for its owner only, and says so at the start if an older folder is open to others. [Sealed folders](LATER.md#sealed-folders) remove that for the folders that need it.
 
 ## Everything syncs
 
