@@ -29,9 +29,9 @@ impl Fail {
         }
     }
 
-    /// Whether it is only that nobody is signed in.
+    /// Whether it is only that nobody is signed in any more.
     pub(crate) fn signed_out(&self) -> bool {
-        self.error == Error::SignedOut
+        is_out(&self.error)
     }
 
     /// Too many tries. Nothing was looked at.
@@ -54,11 +54,16 @@ impl Fail {
     }
 }
 
+/// Whether a key does not let anybody in any more, for whatever reason.
+pub(crate) fn is_out(error: &Error) -> bool {
+    matches!(error, Error::SignedOut | Error::CutOff)
+}
+
 /// Every error has one status. There is no catch-all, so a new error does not
 /// compile until somebody has decided.
 fn status(error: &Error) -> StatusCode {
     match error {
-        Error::SignedOut => StatusCode::UNAUTHORIZED,
+        Error::SignedOut | Error::CutOff => StatusCode::UNAUTHORIZED,
         Error::NotFound { .. } => StatusCode::NOT_FOUND,
         Error::NoAccess { .. } => StatusCode::FORBIDDEN,
         Error::BadInput { .. } => StatusCode::BAD_REQUEST,

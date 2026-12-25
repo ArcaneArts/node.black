@@ -107,6 +107,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The page of a file does not show the events in an `.ics` file yet. What draws them is ready.
+- An invitation leaves an inbox only when somebody opens the calendar and sends it. Nothing sends it by itself.
+- The block of a new event says "New event" until it is saved.
+- The week starts on Monday for everybody.
+- Things from other drivers show at most 500 for the days in sight.
+- Calendars in the list cannot be put in another order or in groups.
+- The screen for finding a time always looks from Monday to Friday, nine to five. The action takes other hours.
 ## Web app
 
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
@@ -224,6 +231,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
+- Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
+- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.

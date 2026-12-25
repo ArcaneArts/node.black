@@ -80,6 +80,7 @@ pub fn manifest() -> Manifest {
         field("title", Holds::Text),
         field("start", Holds::Number).indexed(),
         field("place", Holds::Text),
+        field("file", Holds::Blob),
     ];
     let calendar = Kind {
         extensions: vec!["cal".into()],
@@ -565,6 +566,7 @@ impl World {
                 let node = self.find(&it.r#ref)?;
                 self.may_change(user, &node)?;
                 let all = format!("{user} {node} {:?}", it.changes);
+                self.has_files(user, &node, &it.changes)?;
                 self.merge(&node, it.changes)?;
                 // Every value is only ever written once, so this can be no accident.
                 if all.contains("String(") && !self.merges.insert(all.clone()) {
@@ -587,6 +589,26 @@ impl World {
             }
             other => return Err(Error::unsupported(other.about().id)),
         })
+    }
+
+    /// A record may only mention a file that was uploaded for it, or that the node
+    /// had before.
+    fn has_files(&self, user: &UserId, at: &NodeId, changes: &[Change]) -> Result<()> {
+        for change in changes {
+            let (Change::Put(record) | Change::Patch(record)) = change else {
+                continue;
+            };
+            let Some(file) = record.fields.get("file").and_then(Value::as_str) else {
+                continue;
+            };
+            let known = |(node, _, _, field, value): &(NodeId, String, String, String, String)| {
+                node == at && field == "file" && *value == format!("{file:?}")
+            };
+            if !self.values.iter().any(known) && self.blob(user, file).is_err() {
+                return Err(Error::bad_input("blob", "upload it first"));
+            }
+        }
+        Ok(())
     }
 
     /// All or nothing, field by field, and the later value stays.
@@ -740,6 +762,8 @@ pub struct Line {
 #[derive(Default)]
 struct LineState {
     cut: bool,
+    /// The key does not work any more.
+    out: bool,
     /// Ends at some request: before the server gets it, or before its answer
     /// arrives.
     breaks_in: Option<(u32, bool)>,
@@ -764,6 +788,11 @@ impl Line {
         };
     }
 
+    /// The server knows nobody with this key, or does again.
+    pub fn sign_out(&self, out: bool) {
+        self.state().out = out;
+    }
+
     /// Lets the connection end after so many requests, before or after the
     /// server does what it was asked.
     pub fn breaks_in(&self, requests: u32, after: bool) {
@@ -785,6 +814,9 @@ impl Line {
         let mut state = self.state();
         if state.cut {
             return Err(gone());
+        }
+        if state.out {
+            return Err(Error::SignedOut);
         }
         let mut lost = false;
         match &mut state.breaks_in {

@@ -109,6 +109,10 @@ fn party() -> Vec<(&'static str, Value)> {
                 "guests": ["lee", "Pat <pat@example.org>"],
             }),
         ),
+        (
+            "envelope",
+            json!({ "address": "sam@example.org", "name": "Sam" }),
+        ),
         ("sent", Value::Null),
         ("invite", json!({ "guests": ["robin@example.org", "dana"] })),
         ("answer", json!({ "answer": "yes", "note": "with cake" })),
@@ -123,14 +127,14 @@ async fn keeps_the_contract() {
     // The file of an invitation is what a calendar takes in later. Where it is
     // kept follows from what is in it, so a first try finds out.
     let rig = calendar().await;
-    for (action, input) in party().into_iter().take(3) {
+    for (action, input) in party().into_iter().take(4) {
         let on = rig.kind().unwrap().action(action).unwrap().on.clone();
         let on = on.and_then(|kind| rig.records(&kind).pop()).map(|r| r.id);
         act(&rig, action, on.as_deref(), input).await;
     }
     let letter = rig.records("letter").pop().unwrap().text("file").to_owned();
     let mut party = party();
-    party.insert(3, ("receive", json!({ "file": letter })));
+    party.insert(4, ("receive", json!({ "file": letter })));
     let week = json!({ "from": "2026-12-21", "to": "2027-01-18", "zone": "Europe/Amsterdam" });
     let sentence = json!({ "text": "lunch with Dana friday 12:30 at the harbor" });
     let samples = vec![
@@ -162,6 +166,7 @@ async fn keeps_the_contract() {
             ("understand", sentence.clone()),
             ("quick_add", sentence),
             ("look", week.clone()),
+            ("reminders", week.clone()),
             ("busy", week.clone()),
             ("find_time", with_more(week, json!({ "minutes": 30 }))),
             ("remove", Value::Null),
@@ -627,7 +632,7 @@ async fn a_whole_day_starts_where_you_are() {
     rig.wake_until(moment("2027-01-09T22:00:00Z"))
         .await
         .unwrap();
-    assert_eq!(rig.told("lee"), ["Birthday is on 2027-01-10"]);
+    assert_eq!(rig.told("lee"), ["Birthday is on Sun 10 Jan 2027"]);
     assert!(rig.told("sam").is_empty());
 }
 
@@ -659,7 +664,7 @@ async fn an_invitation_there_and_back() {
     party["guests"] = json!(["Lee", "pat@example.org"]);
     let made = act(&sam, "add", None, party).await;
     let id = made["id"].as_str().unwrap();
-    assert_eq!(sam.told("lee"), ["sam invited you to Standup"]);
+    assert_eq!(sam.told("lee"), ["invited you to Standup"]);
     let letter = &sam.records("letter")[0];
     assert_eq!(
         (letter.texts("to"), made["letters"][0].as_str()),
@@ -683,7 +688,7 @@ async fn an_invitation_there_and_back() {
     )
     .await
     .unwrap();
-    assert_eq!(lee.told("sam"), ["lee said yes to Standup"]);
+    assert_eq!(lee.told("sam"), ["said yes to Standup"]);
 
     // Pat answers by mail, and somebody pretends to be Pat.
     let answer = |who: &str, said: &str, only: &str| {
@@ -809,6 +814,27 @@ async fn an_invitation_there_and_back() {
 }
 
 #[tokio::test]
+async fn everybody_has_colors_of_their_own() {
+    let rig = calendar().await;
+    let day = json!({ "from": "2026-12-24", "to": "2026-12-25" });
+    let mine = json!({ "color": "pink", "hidden": true });
+    rig.act_as("lee", Level::Read, "look_like", None, mine)
+        .await
+        .unwrap();
+    let look = async |user| {
+        rig.act_as(user, Level::Read, "look", None, day.clone())
+            .await
+            .unwrap()
+    };
+    let (lee, sam) = (look("lee").await, look("sam").await);
+    assert_eq!(
+        (lee["color"].as_str(), lee["hidden"].as_bool()),
+        (Some("pink"), Some(true))
+    );
+    assert!(sam["color"].is_null() && sam["hidden"].is_null() && sam["follows"].is_null());
+}
+
+#[tokio::test]
 async fn reading_is_enough_to_answer() {
     let rig = calendar().await;
     let mut party = weekly();
@@ -823,7 +849,7 @@ async fn reading_is_enough_to_answer() {
     )
     .await
     .unwrap();
-    assert_eq!(rig.told("sam"), ["lee said maybe to Standup"]);
+    assert_eq!(rig.told("sam"), ["said maybe to Standup"]);
     let refused = rig
         .act_as(
             "lee",
