@@ -307,9 +307,12 @@ impl Inner {
 
     pub fn call(&self, me: &Me, by: &By, at: &Found, ask: op::Call, work: &Work) -> Result<Called> {
         let known = self.drivers.get(&at.entry.kind)?;
-        let base = ask.base.map(Base::Whole);
         let node = &at.place.id;
         let def = known.kind.action(&ask.action);
+        // Of a node that acts for somebody, only what it goes by counts. What it
+        // writes down about its own work is no reason to look at it again.
+        let stands = def.is_some_and(|def| def.stands);
+        let base = ask.base.filter(|_| !stands).map(Base::Whole);
         let working = match def.is_some_and(|def| def.needs == Level::Read) {
             true => Working::Looking,
             false => Working::Changing,
@@ -360,10 +363,26 @@ impl Inner {
                     ));
                 }
             }
+            if let Some(base) = ask.base.filter(|_| def.stands) {
+                self.goes_by_the_same(known, now, base)?;
+            }
+            eyes.begins(&ask.input);
             let act = known.driver.act(cx, &call);
-            let mut outcome = work.ask(self.patience_with(known), &kind.name, act)?;
+            let outcome = work.ask(self.patience_with(known), &kind.name, act);
+            let asked = eyes.ends();
+            let mut outcome = outcome?;
             let stand = outcome.stand.take_if(|_| def.stands);
+            if matches!(stand, Some(nbk_driver::Stand::Behind { .. })) && ask.base.is_none() {
+                // Somebody may have changed it a moment ago, and then they would
+                // stand behind something they never saw.
+                let why = "say which version you have seen, by the revision that came with it";
+                return Err(Error::bad_input("base", why));
+            }
             let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
+            if asked && (changes_something(&vetted) || stand.is_some()) {
+                let why = format!("{} looked at other nodes, and may only reply", def.id);
+                return Err(Error::broken(why));
+            }
             if let Some(stand) = stand {
                 let goes_by = vetted.goes_by.clone();
                 standing = Some(self.may_stand(me, &now.place.id, stand, goes_by)?);

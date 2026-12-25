@@ -1990,7 +1990,11 @@ export interface Operations {
     input: {
       /** The action. */
       action: string;
-      /** Refuse if anything in the node changed after this revision. */
+      /**
+       * Refuse if anything in the node changed after this revision. An action
+       * that lets the node act for you needs it, so that you turn on what you
+       * have seen. There it is only about what the node goes by.
+       */
       base?: number | null | undefined;
       /** What the action asks for. */
       input?: { [name: string]: unknown } | undefined;

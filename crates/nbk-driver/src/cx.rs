@@ -171,6 +171,10 @@ pub trait Host: Send + Sync {
     async fn happened(&self, _node: &str, _after: Option<i64>, _limit: usize) -> Result<News> {
         Err(Error::unsupported("hearing of other nodes"))
     }
+    /// What a path or a ref in the input leads to.
+    async fn named(&self, _node: &str, text: &str) -> Result<String> {
+        Ok(text.to_owned())
+    }
     /// Does something in another node.
     async fn ask(&self, _node: &str, _errand: Errand) -> Result<Ran> {
         Err(Error::unsupported("doing something in another node"))
@@ -393,11 +397,22 @@ impl Cx {
     pub async fn happened(&self, after: Option<i64>, limit: usize) -> Result<News> {
         self.host.happened(&self.node.id, after, limit).await
     }
+    /// The ref of something that whoever uses this action named, by its path or by
+    /// a ref. The same as the core does by itself for a field that holds a
+    /// [`Node`](crate::Holds::Node), for one that is somewhere inside
+    /// [`Any`](crate::Holds::Any). An error if they cannot open it, or if it is not
+    /// in the input of this very call.
+    pub async fn named(&self, text: &str) -> Result<String> {
+        self.host.named(&self.node.id, text).await
+    }
     /// Does one operation in another node.
     ///
     /// A runner does it for whoever stands behind this node. They are looked up
-    /// each time, and so is whether they still do. In an action this can only
-    /// look, as the caller. Everywhere else it is refused.
+    /// each time, and so is whether they still do.
+    ///
+    /// In an action this can only look, as the caller, and an action that did so may
+    /// only reply. What one person can open must not end up in a node that others
+    /// can open. Everywhere else it is refused.
     pub async fn ask(&self, errand: Errand) -> Result<Ran> {
         self.host.ask(&self.node.id, errand).await
     }

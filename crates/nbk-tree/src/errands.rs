@@ -194,9 +194,13 @@ impl Inner {
         stand: Stand,
         after: Vec<Record>,
     ) -> Result<Standing> {
-        let (places, avatar) = match stand {
+        let (places, changes, avatar) = match stand {
             Stand::Down => return Ok(Standing::Down),
-            Stand::Behind { places, avatar } => (places, avatar),
+            Stand::Behind {
+                places,
+                changes,
+                avatar,
+            } => (places, changes, avatar),
         };
         if me.really.is_some() {
             // It would go on after they stopped, with everything Sam has.
@@ -235,6 +239,22 @@ impl Inner {
                 open.push(at.place.id.clone());
             }
         }
+        // Whoever it will be, and not whoever chooses them.
+        let acts = match user == *me.id() {
+            true => None,
+            false => Some(self.myself(&user, None)?),
+        };
+        for place in changes {
+            let at = self.find_open(me, &place.parse()?, true)?;
+            let level = acts.as_ref().unwrap_or(me).level(&at.place);
+            if !open.contains(&at.place.id) {
+                return Err(Error::broken("it changes something in no place of its own"));
+            }
+            if level < Some(Level::Write) {
+                let needs = Level::Write;
+                return Err(Error::NoAccess { needs });
+            }
+        }
         let since = self.storage.last_change();
         Ok(Standing::Behind(Box::new(Grant {
             user,
@@ -245,6 +265,27 @@ impl Inner {
             of: signature(after)?,
             since: since.map_err(|e| self.wrong(e))?,
         })))
+    }
+
+    /// An error if anything a node goes by was changed after a revision.
+    pub fn goes_by_the_same(&self, known: &Known, now: &Found, base: Rev) -> Result<()> {
+        let node = now.entry.id.as_str();
+        let changed = |current| Error::Conflict {
+            what: now.entry.name.clone(),
+            current: Some(current),
+        };
+        let (_, current) = self.revs_now(node)?;
+        // A revision that was never there says nothing about what they saw.
+        if base > current {
+            return Err(changed(current));
+        }
+        for kind in &known.kind.acts_by {
+            let moved = self.storage.changed(node, kind, base, 1);
+            if !moved.map_err(|e| self.wrong(e))?.it.is_empty() {
+                return Err(changed(current));
+            }
+        }
+        Ok(())
     }
 
     /// Keeps who stands behind a node. When this returns, nothing is saved any more

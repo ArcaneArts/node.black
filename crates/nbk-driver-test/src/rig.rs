@@ -541,7 +541,7 @@ impl Rig {
             let user = cx.caller.user.clone().unwrap_or_default();
             *hold(&self.host.behind) = match stand {
                 Stand::Down => None,
-                Stand::Behind { places, avatar } => {
+                Stand::Behind { places, avatar, .. } => {
                     let behind = Behind {
                         user: avatar.unwrap_or_else(|| user.clone()),
                         by: user,

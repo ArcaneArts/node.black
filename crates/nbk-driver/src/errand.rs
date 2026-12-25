@@ -22,6 +22,10 @@ pub enum Stand {
         /// The nodes it may use, with everything in them, as refs. All others
         /// are closed to it, whatever ends up in its hands later.
         places: Vec<String>,
+        /// Those of them that it changes something in. Whoever it acts for needs
+        /// Write there, and finds out now and not at the first run.
+        #[serde(default)]
+        changes: Vec<String>,
         /// An avatar to act as, in place of whoever uses the action. They have to
         /// be an Admin of it, the same as for connecting an AI to it.
         #[serde(default)]

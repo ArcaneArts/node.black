@@ -67,6 +67,8 @@ impl Driver for Forward {
         let places = ["from", "to"].map(|at| way.text(at).to_owned()).into();
         let stand = Stand::Behind {
             places,
+            // It adds something there, so whoever turns it on needs Write.
+            changes: vec![way.text("to").to_owned()],
             avatar: None,
         };
         Ok(Outcome::default().say("on", &way).put(way).stand(stand))

@@ -29,12 +29,14 @@ impl Driver for Robots {
                 ActionDef::new("on", "Turn on").stands().input(vec![
                     places.required(),
                     FieldDef::new("avatar", "Avatar", Holds::User),
+                    any("changes"),
                 ]),
                 ActionDef::new("off", "Turn off").stands(),
                 ActionDef::new("cheat", "Rename"),
                 ActionDef::new("peek", "Look").input(vec![text("op").required(), any("input")]),
                 ActionDef::new("keep", "Look and keep")
                     .input(vec![text("op").required(), any("input")]),
+                ActionDef::new("name", "Name").input(vec![any("deep"), text("other")]),
                 ActionDef::new("press", "Press").input(vec![text("op").required(), any("input")]),
                 ActionDef::new("who", "Who").needs(Level::Read),
             ],
@@ -54,13 +56,33 @@ impl Driver for Robots {
         }
     }
 
+    /// Nosy: one that is made with a question asks it, and keeps the answer.
+    async fn create(&self, cx: &Cx, input: Fields) -> Did<Outcome> {
+        if !input.contains_key("op") {
+            return Ok(Outcome::default());
+        }
+        let op = input["op"].as_str().unwrap_or_default();
+        let ran = cx.ask(errand(op, &input["input"], "create", 0)).await?;
+        let note = Record::new("note", cx.new_id()).with("ran", json!(ran));
+        Ok(Outcome::default().say("did", &note).put(note))
+    }
+
     async fn act(&self, cx: &Cx, call: &Call) -> Did<Outcome> {
         let input = call.input.clone();
         let text = |name: &str| input.get(name).and_then(Value::as_str).unwrap_or_default();
+        let texts = |name: &str| -> Vec<String> {
+            let all = input
+                .get(name)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten();
+            all.filter_map(Value::as_str).map(str::to_owned).collect()
+        };
         let said = Record::new("note", cx.new_id());
         let out = Outcome::default().say("did", &said);
         let everything = Stand::Behind {
             places: vec!["node:top".into()],
+            changes: vec![],
             avatar: None,
         };
         Ok(match call.action.as_str() {
@@ -73,7 +95,11 @@ impl Driver for Robots {
                 let places = places.map(|at| at.as_str().unwrap().to_owned()).collect();
                 let avatar = input.get("avatar").and_then(Value::as_str);
                 let avatar = avatar.map(str::to_owned);
-                out.stand(Stand::Behind { places, avatar })
+                out.stand(Stand::Behind {
+                    places,
+                    changes: texts("changes"),
+                    avatar,
+                })
             }
             "off" => out.stand(Stand::Down),
             // Nobody is told that this one lets it act for them.
@@ -90,6 +116,12 @@ impl Driver for Robots {
                     .ask(errand(text("op"), &input["input"], "keep", 0))
                     .await?;
                 out.put(said.with("ran", json!(ran)))
+            }
+            // Writes down where something is that was named somewhere inside.
+            "name" => {
+                let typed = input["deep"]["at"].as_str().unwrap_or("/legal");
+                let at = cx.named(typed).await?;
+                out.put(said.with("why", at.as_str())).reply(json!(at))
             }
             "press" => {
                 let press = Record::new("press", cx.new_id()).with("op", text("op"));
@@ -198,9 +230,20 @@ impl Scene {
         scene
     }
 
+    /// Uses an action. To turn it on takes saying what they have seen, and here
+    /// everybody has seen the latest.
     async fn act(&self, who: &Caller, action: &str, input: Value) -> Result<Value> {
-        let call = json!({ "ref": self.robot, "action": action, "input": input });
+        let mut call = json!({ "ref": self.robot, "action": action, "input": input });
+        if action == "on" {
+            call["base"] = self.seen(&self.robot).await;
+        }
         self.stage.run(who, "call", call).await
+    }
+
+    /// The revision of what a robot goes by.
+    async fn seen(&self, robot: &str) -> Value {
+        let read = json!({ "ref": robot, "query": { "kind": "rule" } });
+        self.stage.ok(&self.stage.dana, "query", read).await["rev"].clone()
     }
 
     async fn teach(&self, who: &Caller, id: &str, input: &Value) {
@@ -723,7 +766,7 @@ async fn it_ends_with_whoever_is_removed() {
 async fn one_cannot_turn_on_another() {
     let it = Scene::new().await;
     let other = it.stage.make("/", "Other", "robot").await;
-    let on = json!({ "ref": other, "action": "on", "input": { "places": [it.bugs] } });
+    let on = json!({ "ref": other, "action": "on", "input": { "places": [it.bugs] }, "base": 0 });
     it.teach(&it.stage.dana, "r", &on).await;
     let places = json!({ "places": [it.support, it.bugs, other] });
     it.act(&it.stage.dana, "on", places).await.unwrap();
@@ -741,7 +784,7 @@ async fn it_hears_only_what_is_its_business() {
     let it = Scene::new().await;
     // One that only listens.
     let ear = it.stage.make("/", "Ear", "robot").await;
-    let on = json!({ "ref": ear, "action": "on", "input": { "places": [it.support, "/shared"] } });
+    let on = json!({ "ref": ear, "action": "on", "input": { "places": [it.support, "/shared"] }, "base": 0 });
     it.stage.ok(&it.stage.dana, "call", on).await;
     let (dana, jo) = (&it.stage.dana, &it.jo);
     let added = it.stage.ok(dana, "call", add(&it.support, "one")).await;
@@ -801,7 +844,8 @@ async fn it_counts_the_rounds_and_does_nothing_twice() {
     let rule = json!({ "id": "r", "op": "call", "input": add(&it.support, "back") });
     let teach = json!({ "ref": back, "action": "teach", "input": rule });
     it.stage.ok(&it.stage.dana, "call", teach).await;
-    let on = json!({ "ref": back, "action": "on", "input": { "places": [it.support, it.bugs] } });
+    let base = it.seen(&back).await;
+    let on = json!({ "ref": back, "action": "on", "input": { "places": [it.support, it.bugs] }, "base": base });
     it.stage.ok(&it.stage.dana, "call", on).await;
     // It ends by itself, and not because nobody looks any more.
     for _ in 0..12 {
@@ -922,4 +966,80 @@ async fn an_action_that_looks_leaves_nothing_behind() {
         !notes.contains("we let Jo go"),
         "{kept:?}, and Jo reads: {notes}"
     );
+}
+
+/// The same while a node is being made. That is saved as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_is_looked_at_where_it_would_be_kept() {
+    let it = Scene::new().await;
+    let look = json!({ "ref": it.legal, "query": { "kind": "thing", "limit": 10 } });
+    let input = json!({ "op": "query", "input": look });
+    let new = json!({ "in": "/shared", "name": "Nosy", "kind": "robot", "input": input });
+    let made = it.stage.run(&it.stage.dana, "create", new).await;
+    assert!(matches!(made, Err(Error::Broken { .. })), "{made:?}");
+}
+
+/// A driver finds out where something is that somebody typed, and nothing else.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_was_typed_has_a_name() {
+    let it = Scene::new().await;
+    let name = async |who: &Caller, input: Value| it.act(who, "name", input).await;
+    let typed = json!({ "deep": { "at": "/bugs" } });
+    let named = name(&it.stage.dana, typed.clone()).await.unwrap();
+    assert_eq!(named["reply"], it.bugs.as_str());
+    let closed = name(&it.jo, typed).await;
+    assert_eq!(closed, Err(Error::NoAccess { needs: Level::Read }));
+    // The driver thinks of one by itself. Dana could open it.
+    let own = name(&it.stage.dana, json!({ "deep": {} })).await;
+    assert!(matches!(own, Err(Error::Broken { .. })), "{own:?}");
+}
+
+/// Dana sees it and turns it on while it writes down what it did. That is no
+/// reason to look again. Whoever has not seen it, or says nonsense, has to.
+#[tokio::test(flavor = "multi_thread")]
+async fn only_what_it_goes_by_has_to_be_what_they_saw() {
+    let it = Scene::new().await;
+    it.on().await;
+    let seen = it.seen(&it.robot).await;
+    it.mail().await;
+    assert!(
+        it.seen(&it.robot).await.as_i64() > seen.as_i64(),
+        "it wrote nothing down"
+    );
+    let places = json!({ "places": [it.support, it.bugs] });
+    let on = async |base: Value| {
+        let call = json!({ "ref": it.robot, "action": "on", "input": places, "base": base });
+        it.stage.run(&it.stage.dana, "call", call).await
+    };
+    on(seen).await.unwrap();
+    for base in [json!(0), json!(1_000_000)] {
+        let told = on(base).await;
+        assert!(matches!(told, Err(Error::Conflict { .. })), "{told:?}");
+    }
+    let told = on(Value::Null).await;
+    assert!(matches!(told, Err(Error::BadInput { .. })), "{told:?}");
+    // To stop it takes nothing of the sort.
+    it.act(&it.jo, "off", json!({})).await.unwrap();
+}
+
+/// Where it changes something, whoever it acts for needs Write, and hears so at
+/// once. For an avatar, that is the avatar.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_is_not_turned_on_for_what_they_can_only_read() {
+    let it = Scene::new().await;
+    it.stage.avatar("Post").await;
+    for at in [&it.support, &it.bugs] {
+        it.stage.share(at, "jo", "read").await;
+        it.stage.share(at, "post", "read").await;
+    }
+    it.stage.share("/shared", "post", "read").await;
+    let input = |avatar: Value| json!({ "places": [it.support, it.bugs], "changes": [it.bugs], "avatar": avatar });
+    let needs = Level::Write;
+    for (who, avatar) in [(&it.jo, Value::Null), (&it.stage.dana, json!("post"))] {
+        let refused = it.act(who, "on", input(avatar)).await;
+        assert_eq!(refused, Err(Error::NoAccess { needs }));
+    }
+    it.act(&it.stage.dana, "on", input(Value::Null))
+        .await
+        .unwrap();
 }

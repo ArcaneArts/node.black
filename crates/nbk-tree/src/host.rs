@@ -37,6 +37,10 @@ pub(crate) struct Eyes {
     brought_by: String,
     /// Whether its kind does things in other nodes.
     is_acting: bool,
+    /// Every text in the input of an action, while its driver works on it.
+    said: Mutex<Option<BTreeSet<String>>>,
+    /// Whether that driver looked at other nodes.
+    asked: AtomicBool,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
     /// Blobs that were stored for this call.
@@ -83,6 +87,20 @@ impl Eyes {
     fn whole(&self) -> Answered<Arc<Eyes>> {
         let over = || Error::broken("the call is over");
         self.this.upgrade().ok_or_else(over)
+    }
+
+    /// The driver works on an action from here on, with this as its input.
+    pub fn begins(&self, input: &nbk_driver::Fields) {
+        let mut said = BTreeSet::new();
+        input.values().for_each(|value| texts(value, &mut said));
+        self.asked.store(false, Ordering::Release);
+        *hold(&self.said) = Some(said);
+    }
+
+    /// The driver is done with it. Says whether it looked at other nodes.
+    pub fn ends(&self) -> bool {
+        *hold(&self.said) = None;
+        self.asked.load(Ordering::Acquire)
     }
 
     /// Keeps a blob until the call is over.
@@ -330,6 +348,16 @@ impl Eyes {
     }
 }
 
+/// Every text in a value.
+fn texts(value: &Value, out: &mut BTreeSet<String>) {
+    match value {
+        Value::String(text) => drop(out.insert(text.clone())),
+        Value::Array(all) => all.iter().for_each(|one| texts(one, out)),
+        Value::Object(all) => all.values().for_each(|one| texts(one, out)),
+        _ => {}
+    }
+}
+
 /// Changes the IDs a test compares with into the ones in storage.
 fn own_ids(test: &mut Test, own: &impl Fn(&mut Value)) {
     match test {
@@ -553,11 +581,29 @@ impl Host for Eyes {
             .map_err(for_driver)
     }
 
+    async fn named(&self, _node: &str, text: &str) -> Answered<String> {
+        // Only what they typed, or a driver could try out what there is.
+        let typed = hold(&self.said)
+            .as_ref()
+            .is_some_and(|said| said.contains(text));
+        let caller = self.caller.as_ref().filter(|_| typed);
+        let missing = || Error::broken("only what is in the input of an action has a name");
+        let caller = caller.ok_or_else(missing)?;
+        let me = self.tree.me(caller).map_err(for_driver)?;
+        let target = text.parse().map_err(for_driver)?;
+        let found = self.tree.find_open(&me, &target, false);
+        Ok(found.map_err(for_driver)?.at().to_string())
+    }
+
     async fn ask(&self, _node: &str, errand: Errand) -> Answered<Ran> {
         self.acts()?;
+        let in_action = hold(&self.said).is_some();
         let asker = match (&self.run, &self.caller) {
             (Some(_), None) => None,
-            (None, Some(caller)) => Some(caller.clone()),
+            (None, Some(caller)) if in_action => {
+                self.asked.store(true, Ordering::Release);
+                Some(caller.clone())
+            }
             // Whatever else is asked ends up in front of others, or would be done
             // by nobody.
             _ => return Err(Error::broken("only a runner and an action can ask")),
@@ -606,6 +652,8 @@ impl Inner {
             caller: me.map(|me| me.caller.clone()),
             brought_by: known.brought_by.clone(),
             is_acting: !known.kind.acts_by.is_empty(),
+            said: Mutex::default(),
+            asked: AtomicBool::new(false),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
             held: Mutex::default(),
