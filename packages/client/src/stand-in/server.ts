@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -165,6 +165,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   /** What came with a notice, by its ID. */
   const brought = new Map<string, string>();
   const present = new Map<string, Present[]>();
+  const calls = new Map<string, CallNow>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
   /** Servers in the network at home that an Admin allowed. */
@@ -1047,6 +1048,37 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     signal: ({ ref, message, values }) => {
       const node = need(ref, 'read');
       tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message, values: values ?? {} }, node.id);
+      return {};
+    },
+    calls: () => [...calls.values()].filter((one) => levelOf(nodeOf(one.ref)) !== null),
+    join_call: ({ ref, screen, id, sound, camera, sharing }) => {
+      const node = need(ref, 'read');
+      const had = calls.get(node.id);
+      if (id && had?.id !== id) return fail({ error: 'not_found', what: 'that call' });
+      const mine = had?.who.find((one) => one.user.id === caller);
+      const call: CallNow = had ?? { ref: refOf(node.id), id: `call${change}x${now()}`, turn: 0, by: caller, started: now(), rings: node.kind === 'direct' ? now() + 30_000 : null, who: [], away: [] };
+      const me = { user: userName(caller), through: null, screen, since: mine?.since ?? now(), sound: sound ?? false, camera: camera ?? false, sharing: sharing ?? false };
+      const next = { ...call, turn: call.turn + 1, rings: had && !mine ? null : call.rings, who: mine ? call.who.map((one) => (one === mine ? me : one)) : [...call.who, me], away: call.away.filter((one) => one !== caller) };
+      calls.set(node.id, next);
+      if (JSON.stringify({ ...next, turn: 0 }) !== JSON.stringify({ ...had, turn: 0 })) tellAll({ type: 'call', ref: next.ref, call: next }, node.id);
+      return { call: next, relay: null };
+    },
+    leave_call: ({ ref, screen }) => {
+      const node = find1(ref);
+      const had = calls.get(node.id);
+      if (!had) return {};
+      const who = had.who.filter((one) => one.user.id !== caller || (screen != null && one.screen !== screen));
+      const next = who.length > 0 ? { ...had, turn: had.turn + 1, who, away: [...new Set([...had.away, caller])] } : null;
+      if (next) calls.set(node.id, next);
+      else calls.delete(node.id);
+      tellAll({ type: 'call', ref: had.ref, call: next }, node.id);
+      return {};
+    },
+    signal_call: ({ ref, screen, to, values }) => {
+      const node = need(ref, 'read');
+      const them = calls.get(node.id)?.who.find((one) => one.screen === to);
+      if (!them) return fail({ error: 'not_found', what: 'that screen' });
+      tellAll({ type: 'live', ref: refOf(node.id), who: whoIs(caller), message: 'call', values: { ...values, from: screen, to } }, node.id, them.user.id);
       return {};
     },
   };

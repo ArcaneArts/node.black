@@ -24,7 +24,8 @@ async fn read_text(book: &Book<'_>, given: &Fields) -> Result<Understood> {
         return Err(Error::bad_input("text", "is too long for one event"));
     }
     let zone = book.zone(input.text("zone")).await?;
-    understood(text, zone.clock(book.cx.now), &zone, book.zones)
+    let whole = input.text("clock") == Some("24");
+    understood(text, zone.clock(book.cx.now), &zone, book.zones, whole)
 }
 
 /// Says what a sentence would become.
