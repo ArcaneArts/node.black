@@ -391,6 +391,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const it: Happened = { change, ref: ref as Happened['ref'], name: node.name, who: whoIs(caller), at, what, rev: what === 'contents' || what === 'made' ? (node.versions.at(-1)?.rev ?? null) : null, said: [said], can_undo: undo !== undefined };
     log.push({ it, request, undo, touches: node.id, who: caller, own });
     tellAll({ type: 'changed', it, parent: node.parent }, node.id, own ? caller : undefined);
+    // Also to whoever just lost it, so without a word about what it was.
+    if (what === 'access') for (const watcher of watchers) queueMicrotask(() => plugged && watcher.hear({ type: 'access' }));
     return change;
   };
   const tellSomebody = (to: string, what: Notice['what'], text: string, node: Node | undefined, times = 1) => {
@@ -844,7 +846,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     },
     activity: ({ under, user, after, limit, through: by }) => {
       const id = under ? find1(under).id : undefined;
-      return page(log.filter((one) => !one.own && levelOf(one.touches) !== null && (!user || one.who === user) && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id))).map((one) => one.it).sort((a, b) => b.at - a.at), after, limit);
+      return page(log.filter((one) => !one.own && levelOf(one.touches) !== null && (!user || one.who === user) && (!by || through.get(one.it.change ?? -1) === by) && (!id || chain(one.touches).some((up) => up.id === id)))
+        // Numbers are in the history of a node. This is only what was said.
+        .map(({ it }) => ({ ...it, change: null, what: 'nothing' as const, rev: null, can_undo: false })).sort((a, b) => b.at - a.at), after, limit);
     },
     connections: ({ user }) => connections.filter((one) => one.user === looksAfter(user ?? caller).id).map(connectionOf),
     connect: ({ name, kind, level, only, until, user }) => {

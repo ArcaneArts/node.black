@@ -327,6 +327,18 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'sharing: a folder that is closed while it is open says so, and does not look empty', at: '/at/projects/boathouse?me=lee', on: desktop,
+    async run(page) {
+      await heading(page, 'boathouse');
+      await page.locator('[role=row]').nth(1).waitFor();
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: true });
+      await page.getByText('You cannot open boathouse').waitFor();
+      same(await page.getByText(/^Nothing in/).count(), 0, 'words that say it is empty');
+      await other(page, 'dana', 'limit', { ref: 'node:boathouse', on: false });
+      await page.locator('[role=row]').nth(1).waitFor();
+    },
+  },
+  {
     name: 'sharing: cannot be changed without a connection, or without Admin', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).waitFor();
