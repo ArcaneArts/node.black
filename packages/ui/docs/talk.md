@@ -84,6 +84,47 @@ return (
 );
 ```
 
+## CallBar
+
+The call somebody is in, while they look at other pages. Goes in the `during` of the `Shell`, once. The app draws it, so a screen never does.
+
+- `acts` begin with the microphone. On a phone there is only room for that one and for leaving, and pressing the bar opens the rest.
+- `speaking` on a caller draws the ring around their face. `live` says what is wrong with them.
+- `live` on the bar takes the place of the time, for what matters more right now.
+
+```tsx
+<CallBar
+  name="harbor" to="/call" started={0}
+  callers={[{ id: 's1', who: 'sam', you: true }, { id: 's2', who: 'dana', speaking: true }]}
+  acts={[{ id: 'call.sound', label: 'Turn off the microphone', icon: Mic, does: () => {} }]}
+  leave={{ label: 'Leave the call', does: () => {} }}
+/>
+```
+
+## CallStage
+
+Everybody in a call, as tiles that fill the page and never scroll. `camera` and `screen` are streams from the browser. A shared screen is large by itself, and pressing any tile makes that one large. It plays no sound, so the call goes on when the page is closed.
+
+```tsx
+<Screen title="harbor" room="full"><CallStage callers={[{ id: 's2', who: 'dana', silent: true }]} /></Screen>
+```
+
+## CallControls
+
+The buttons of a call, large, for the `foot` of the page with the `CallStage`.
+
+```tsx
+<CallControls acts={[{ id: 'call.sound', label: 'Turn off the microphone', icon: Mic, does: () => {} }]} leave={{ label: 'Leave the call', does: () => {} }} />
+```
+
+## Ringing
+
+Somebody calls. It stands above every page until it is answered or declined. The app draws it, and only for conversations between a few people.
+
+```tsx
+<Ringing who="dana" onAnswer={() => {}} onDecline={() => {}} />
+```
+
 ## pickSign
 
 Opens the choice of emoji at a place on the screen, such as from an action of your own. `Thread` brings it already.

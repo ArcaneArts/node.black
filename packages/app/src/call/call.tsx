@@ -1,0 +1,251 @@
+// Calls on the screen: the button in the title of a conversation, the line that
+// says who is talking, the bar that stays, the page with everybody, and ringing.
+
+import { type CallNow, type Client, type Entry, nodeOf, refOf, useAsk, useClient, useGoing, useList, useNode } from '@node-black/client';
+import { Act, type Acts, acts, CallBar, CallControls, type Caller, CallStage, Dialog, type Live, Nothing, type Pickable, PickOne, Ringing, Screen, Section, show, Strip, Text, useClock } from '@node-black/ui';
+import { Headphones, LogIn, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Settings2, Video, VideoOff, Volume2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useOfflineStrip } from '../node-screen.tsx';
+import { go, replace, toPath, toRef } from '../route.ts';
+import { useAddress, useKinds } from '../setup.tsx';
+import { type Calling, callingOf, type Going, type State } from './calling.ts';
+import { canShare, cannotCall, chosen, type Device, devices, type Known } from './media.ts';
+import { ringing } from './ring.ts';
+
+/** Where everybody in the call is. */
+export const CALL = '/call';
+
+function useCalling(): [Calling, State] {
+  const calling = callingOf(useClient());
+  return [calling, useSyncExternalStore(calling.subscribe, calling.get)];
+}
+
+/** What people are called, by ID. */
+function useNames(): (id: string) => string {
+  const { items } = useList('users', {});
+  return useMemo(() => {
+    const names = new Map(items.map((one) => [one.id, one.name]));
+    return (id) => names.get(id) ?? 'Somebody';
+  }, [items]);
+}
+
+/** The call that goes on at a node, if there is one. */
+export function useCallAt(node: string): CallNow | undefined {
+  const { data } = useAsk('calls', {});
+  const ref = refOf(nodeOf(node));
+  return data?.find((one) => one.ref === ref);
+}
+
+/** Everybody who is in a call right now, by node. For a list of conversations. */
+export function useCalls(): ReadonlyMap<string, readonly string[]> {
+  const { data } = useAsk('calls', {});
+  return useMemo(() => new Map((data ?? []).map((one) => [one.ref, one.who.map((each) => each.user.id)])), [data]);
+}
+
+/** Joins, or says why nobody can call from here. A page that came over plain
+ * HTTP gets no microphone, and that is something people can do something about. */
+function join(client: Client, ref: string): void {
+  const not = cannotCall();
+  if (not) return void show((close) => <Dialog title={not.title} onClose={close}><Text>{not.why}</Text></Dialog>);
+  void callingOf(client).join(ref);
+}
+
+const mayStart = (node: Entry): boolean => node.level === 'write' || node.level === 'admin';
+
+/** For the `tools` of a conversation: starts a call, joins the one that goes on,
+ * or leaves it. */
+export function CallButton({ node }: { node: Entry }) {
+  const client = useClient();
+  const { kind } = useKinds();
+  const { online } = useGoing();
+  const [calling, state] = useCalling();
+  const call = useCallAt(node.ref);
+  if (!kind(node.kind)?.calls || node.level === null) return null;
+  const mine = state.is !== 'none' && state.ref === refOf(nodeOf(node.ref));
+  if (mine) return <Act quiet busy={state.is === 'joining'} do={{ label: 'Leave the call', icon: PhoneOff, does: () => calling.leave() }} />;
+  return (
+    <Act quiet do={{
+      label: call ? 'Join the call' : 'Start a call', icon: Headphones, does: () => join(client, node.ref),
+      not: () => (!online ? 'Calls need a connection' : call || mayStart(node) ? undefined : 'Starting a call needs Write'),
+    }} />
+  );
+}
+
+/** For a conversation: who is talking there, and one press to join them. Nothing
+ * without a call, or once somebody is in it. */
+export function CallStrip({ node }: { node: Entry }) {
+  const client = useClient();
+  const nameOf = useNames();
+  const [, state] = useCalling();
+  const call = useCallAt(node.ref);
+  if (!call || call.who.length === 0 || (state.is !== 'none' && state.ref === call.ref)) return null;
+  const who = [...new Set(call.who.map((one) => one.user.id))];
+  const names = who.map((id) => nameOf(id));
+  const said = names.length > 2 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more are` : `${names.join(' and ')} ${names.length > 1 ? 'are' : 'is'}`;
+  return <Strip who={who} act={{ label: 'Join', icon: LogIn, does: () => join(client, node.ref) }}>{said} in a call here</Strip>;
+}
+
+/** What somebody does in a call. The microphone first, because a phone has room
+ * for one. */
+function useCallActs(calling: Calling, now: Going | undefined): Acts {
+  const { sound = false, camera = false, sharing = false } = now ?? {};
+  return useMemo((): Acts => {
+    const of = acts()('call', {
+      sound: { label: sound ? 'Turn off the microphone' : 'Turn on the microphone', icon: sound ? Mic : MicOff, keys: 'Mod+Shift+M', does: () => void calling.sound(!sound) },
+      camera: { label: camera ? 'Turn off the camera' : 'Turn on the camera', icon: camera ? Video : VideoOff, does: () => void calling.camera(!camera) },
+      share: { label: sharing ? 'Stop showing your screen' : 'Show your screen', icon: sharing ? MonitorX : MonitorUp, fits: canShare, does: () => void calling.share(!sharing) },
+    });
+    return [of.sound, of.camera, of.share];
+  }, [calling, sound, camera, sharing]);
+}
+
+/** What is not as it should be with somebody, in two words. */
+const wrongWith = (link: Going['guests'][number]['link'], name: string): Live | undefined =>
+  (link === 'there' ? undefined : link === 'coming' ? { tone: 'moving', text: 'Connecting' } : { tone: 'trouble', text: `No connection to ${name}` });
+
+function useCallers(now: Going | undefined): readonly Caller[] {
+  const nameOf = useNames();
+  return useMemo(() => (now?.guests ?? []).map((one): Caller => ({
+    id: one.id, who: one.user, you: one.you, speaking: one.speaking, silent: !one.sound, camera: one.camera, screen: one.screen, live: wrongWith(one.link, nameOf(one.user)),
+  })), [now?.guests, nameOf]);
+}
+
+/** What matters most right now, for the line in the bar. */
+function useNews(now: Going | undefined): Live | undefined {
+  const nameOf = useNames();
+  const { online } = useGoing();
+  if (!now) return undefined;
+  if (now.mute) return { tone: 'attention', text: 'Press to hear the others' };
+  const lost = now.guests.find((one) => one.link === 'lost');
+  if (lost) return wrongWith('lost', nameOf(lost.user));
+  if (!online) return { tone: 'attention', text: 'No server. The call goes on.' };
+  if (now.guests.some((one) => one.link === 'coming')) return { tone: 'moving', text: 'Connecting' };
+  if (now.trouble) return { tone: 'attention', text: 'Nobody hears you' };
+  const shows = now.guests.find((one) => one.screen && !one.you);
+  return shows && { tone: 'someone', text: `${nameOf(shows.user)} shows a screen` };
+}
+
+/** The name of where a call is. A conversation is called after the others. */
+const useNameAt = (ref: string | null): string => useNode(ref).data?.name ?? 'Call';
+
+/** What goes on while somebody looks at other pages. In the `during` of the
+ * `Shell`, once. */
+export function DuringCall() {
+  const [calling, state] = useCalling();
+  const now = state.is === 'in' ? state : undefined;
+  const name = useNameAt(state.is === 'none' ? null : state.ref);
+  const all = useCallActs(calling, now);
+  const callers = useCallers(now);
+  const live = useNews(now);
+  const leave = { label: 'Leave the call', does: () => calling.leave() };
+  const { now: clock } = useClock();
+  if (state.is === 'none') return null;
+  if (!now) return <CallBar name={name} to={toRef(state.ref)} started={clock()} callers={[]} live={{ tone: 'moving', text: 'Waiting for the microphone' }} acts={[]} leave={leave} />;
+  return <CallBar name={name} to={CALL} started={now.started} callers={callers} live={live} acts={all} leave={leave} />;
+}
+
+/** The page with everybody in the call. */
+export function CallPage() {
+  const [calling, state] = useCalling();
+  const now = state.is === 'in' ? state : undefined;
+  const { data: node } = useNode(now?.ref ?? null);
+  const address = useAddress();
+  const { leadOf } = useKinds();
+  const all = useCallActs(calling, now);
+  const callers = useCallers(now);
+  const offline = useOfflineStrip();
+  const [home, setHome] = useState<string>();
+  const to = node && address(node);
+  if (to && to !== home) setHome(to);
+  // Pressing the bar is a press, which is all that the browser wanted.
+  useEffect(() => { if (now?.mute) calling.hearThem(); }, [calling, now?.mute]);
+  // It is over, so there is nothing to see here any more.
+  useEffect(() => { if (home && !now) replace(home); }, [home, now]);
+  if (!now) return <Screen title="Call"><Nothing title="You are in no call" icon={Headphones}>Open a channel or a conversation, and press the button with the headphones.</Nothing></Screen>;
+  const lost = now.guests.filter((one) => one.link === 'lost');
+  return (
+    <Screen
+      title={node?.name ?? 'Call'} {...(node && { lead: leadOf(node) })} back={{ to: home ?? toPath('/'), name: node?.name ?? 'the conversation' }} room="full" acts={all} on={undefined}
+      tools={<Act quiet do={{ label: 'Microphone, camera and speaker', icon: Settings2, does: () => { show((close) => <Devices onClose={close} />); } }} />}
+      strip={offline ?? (now.trouble ? <Strip act={{ label: 'Try again', does: () => void calling.sound(true) }}>{now.trouble}</Strip>
+        : lost.length > 0 ? <Strip tone="trouble">{lost.length === 1 ? 'One connection' : `${lost.length} connections`} could not be made. If you are in different networks, the server has to pass the call on, and whoever runs it can turn that on. It keeps trying.</Strip> : undefined)}
+      foot={<CallControls acts={all} leave={{ label: 'Leave the call', does: () => calling.leave() }} />}
+    >
+      <CallStage callers={callers} />
+    </Screen>
+  );
+}
+
+const ABOUT = { microphone: ['Microphone', Mic], camera: ['Camera', Video], speaker: ['Speaker', Volume2] } as const;
+
+/** Which microphone, camera and speaker. It counts from now on, on this
+ * device. */
+function Devices({ onClose }: { onClose: () => void }) {
+  const [calling] = useCalling();
+  const [found, setFound] = useState<Readonly<Record<Device, readonly Known[]>>>();
+  const [now, setNow] = useState(chosen);
+  const look = useCallback(() => void devices().then(setFound, () => {}), []);
+  useEffect(() => {
+    look();
+    navigator.mediaDevices.addEventListener('devicechange', look);
+    return () => navigator.mediaDevices.removeEventListener('devicechange', look);
+  }, [look]);
+  const kinds = (Object.keys(ABOUT) as Device[]).filter((kind) => (found?.[kind].length ?? 0) > 0);
+  return (
+    <Dialog title="Microphone, camera and speaker" onClose={onClose}>
+      {kinds.map((kind) => {
+        const [name, icon] = ABOUT[kind];
+        const options = (found?.[kind] ?? []).map((one): Pickable => ({ ...one, icon }));
+        const value = options.find((one) => one.id === now[kind])?.id ?? options[0]?.id ?? null;
+        return (
+          <Section key={kind} title={name} quiet>
+            <PickOne label={name} options={options} value={value} onPick={(id) => { if (id) { setNow({ ...now, [kind]: id }); void calling.pick(kind, id); } }} />
+          </Section>
+        );
+      })}
+      {found && kinds.length === 0 && <Text>The browser names them once one of them is in use.</Text>}
+      {found && !kinds.includes('speaker') && kinds.length > 0 && <Text>The sound comes out where this device plays everything else.</Text>}
+    </Dialog>
+  );
+}
+
+/** Says that somebody calls, on every page. Only for conversations that ring. */
+export function RingingCalls() {
+  const client = useClient();
+  const { data } = useAsk('calls', {});
+  const [, state] = useCalling();
+  const { now } = useClock();
+  const [, later] = useState(0);
+  const all = (data ?? []).filter((one) => one.rings !== null && one.rings > now() && !one.away.includes(client.me) && !one.who.some((each) => each.user.id === client.me));
+  const next = all[0];
+  const { data: node } = useNode(next?.ref ?? null);
+  const { data: settings } = useAsk('get_notice_settings', next ? {} : null);
+  // The one who hears it last might be offline by then.
+  useEffect(() => {
+    if (!next?.rings) return;
+    const timer = setTimeout(() => later((n) => n + 1), Math.max(0, next.rings - now()) + 50);
+    return () => clearTimeout(timer);
+  }, [next?.id, next?.rings, now]);
+  const quiet = settings ? isQuiet(settings, now()) : true;
+  const aloud = next !== undefined && !quiet && state.is === 'none';
+  useEffect(() => (aloud ? ringing() : undefined), [aloud, next?.id]);
+  if (!next) return null;
+  const decline = () => void client.wire.run('leave_call', { ref: next.ref, screen: null }).catch(() => {});
+  // Between two people the name of the other says it all.
+  const several = node !== undefined && node.name.includes(',');
+  return (
+    <Ringing
+      who={next.by} name={several ? node.name : undefined} onDecline={decline}
+      onAnswer={() => { join(client, next.ref); go(toRef(next.ref)); }}
+    />
+  );
+}
+
+/** Whether somebody wants no sound now. */
+function isQuiet({ hours, until }: { hours: { from: number; to: number } | null; until: number | null }, now: number): boolean {
+  if (until !== null && until > now) return true;
+  if (!hours) return false;
+  const at = new Date(now);
+  const minute = at.getHours() * 60 + at.getMinutes();
+  return hours.from <= hours.to ? minute >= hours.from && minute < hours.to : minute >= hours.from || minute < hours.to;
+}

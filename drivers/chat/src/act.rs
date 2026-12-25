@@ -76,6 +76,9 @@ fn difference(old: &Record, new: &Record) -> Record {
 pub async fn edit(cx: &Cx, message: &Record, to: &str) -> Result<Outcome> {
     not_gone(message)?;
     may(cx, message, false)?;
+    if message.fields.contains_key("call") {
+        return Err(Error::unsupported("other words for a call"));
+    }
     let to = send::with_names(cx, text::clean("text", to)?).await?;
     if to == message.text("text") {
         return Ok(Outcome::default());

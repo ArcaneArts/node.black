@@ -9,6 +9,7 @@ export { endingOf, type Kinds, type Links, type ShareTo, useAddress, useDevice, 
 export { addAs, type Added, dayOf, type Shaped, shapeOf, startOf, useShape } from './shapes.ts';
 export { KeepHere, Lately, NodeComments, NodeScreen, useAdmins, useOfflineStrip, usePath, useSaid, useTalks, WhoHas } from './node-screen.tsx';
 export { download, useNodeActs } from './node-acts.tsx';
+export { CallButton, CallStrip, useCallAt, useCalls } from './call/call.tsx';
 export { callAction, toField, toInput } from './call-acts.tsx';
 export { pickFolder } from './places.tsx';
 export { type Auth, whyNot } from './sign-in/auth.ts';

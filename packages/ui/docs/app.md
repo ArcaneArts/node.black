@@ -19,6 +19,7 @@ The window: places on the left, and tabs at the bottom where it is narrow. Not f
 - `tabs` are the three to five that matter most.
 - `loud` on a place means someone means this person. `count` alone is quieter.
 - `titlebar="mac"` leaves room for the three buttons of a Mac window.
+- `during` is for something that goes on while somebody looks around, such as a `CallBar`. It stands under the places, or above the tabs, and stays the same one on every page.
 
 ```tsx
 <Shell

@@ -6,6 +6,7 @@ import { writing } from '@node-black/editor/small';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
 import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
 import { useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
@@ -121,9 +122,10 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
   }, [client, address, leadOf]);
 
   return (
-    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar}>
+    <Shell groups={groups} tabs={tabs} at={at} titlebar={titlebar} during={<DuringCall />}>
       <Suspense fallback={<Loading />}><Page /></Suspense>
       <CommandBar search={search} />
+      <RingingCalls />
       {route.query.has('share') && <Sharing key={route.query.get('share')} target={route.query.get('share') ?? ''} onClose={() => replace(withQuery(route.query, { share: null }))} />}
     </Shell>
   );
@@ -176,6 +178,7 @@ function Page() {
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
   if (route.page === 'shared') return <Shared />;
   if (route.page === 'notices') return <Notices />;
+  if (route.page === 'call') return <CallPage />;
   if (route.page === 'apps') return <Screen title="Apps"><List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} /></Screen>;
   return <Lost what={`/${route.page}`} />;
 }

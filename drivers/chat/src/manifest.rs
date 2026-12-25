@@ -1,5 +1,6 @@
 //! What a channel is, as data.
 
+use crate::calls::RUNNER;
 use nbk_driver::*;
 
 /// The ID of a channel in the tree.
@@ -98,6 +99,9 @@ fn records() -> Vec<RecordDef> {
                 user("gone_by", "Deleted by"),
                 time("pinned", "Pinned").indexed(),
                 user("pinned_by", "Pinned by"),
+                // For a call that is over: `started`, `ended`, and `people` with
+                // `user` and `time`. Such a message has no text.
+                FieldDef::new("call", "Call", Holds::Any),
                 // On the message a thread hangs from.
                 number("replies", "Replies"),
                 number("last_n", "Number of the last reply").indexed(),
@@ -301,6 +305,7 @@ fn kind(id: &str, name: &str) -> Kind {
             say("topic", "changed the topic"),
             say("arranged", "changed how this channel is set up"),
             say("people", "changed whose conversation this is"),
+            say("called", "a call ended"),
         ],
         // The most particular comes first, because each person hears of a
         // message only once. Who it is from stands above the words already.
@@ -314,8 +319,9 @@ fn kind(id: &str, name: &str) -> Kind {
             tell("reminder", "You wanted to come back to this: {text}"),
             tell("not_sent", "Your message was not sent. {why}"),
             tell("poll_over", "Your poll is over: {text}"),
+            tell("missed", "{from} called you"),
         ],
-        runners: ["later", "remind", "polls"]
+        runners: ["later", "remind", "polls", RUNNER]
             .map(|id| RunnerDef::new(id, When::Asked))
             .into(),
         // Sent with the thread somebody is typing in, if it is one.
@@ -328,6 +334,13 @@ fn kind(id: &str, name: &str) -> Kind {
             record: "message".into(),
             fields: ["text", "from", "at"].map(|f| (f.into(), f.into())).into(),
         }],
+        // Speaking needs Write, and joining those who speak does not. It rings for
+        // a few people, and never for a whole channel.
+        calls: Some(CallDef {
+            needs: Level::Write,
+            rings: id == DIRECT,
+            over: RUNNER.into(),
+        }),
         tucked: id == DIRECT,
         ..Kind::records(id, name)
     }
