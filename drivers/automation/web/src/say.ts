@@ -1,7 +1,7 @@
 // An automation as a sentence. Whoever reads the page should not have to know
 // what an action or a field is.
 
-import type { Cond, Start, Step } from './model.ts';
+import type { Cond, Does, Start, Step } from './model.ts';
 
 /** What things are called. `place` is a node by its ref, or nothing if this
  * person cannot open it. */
@@ -32,7 +32,14 @@ const words = (id: string): string => id.replaceAll('_', ' ');
 /** A value in braces, the way people would say it. */
 export function sayValue(value: unknown): string {
   if (Array.isArray(value)) return and(value.map(sayValue));
-  if (value !== null && typeof value === 'object') return 'file' in value ? sayValue(value.file) : '';
+  // Values in values as well. What is left out here is what nobody sees before they
+  // let it act for them.
+  if (value !== null && typeof value === 'object') {
+    const all = Object.entries(value);
+    const [[only, one] = []] = all;
+    if (all.length === 1 && (only === 'file' || only === 'files')) return sayValue(one);
+    return all.map(([name, one]) => [name, sayValue(one)]).filter(([, one]) => one !== '').map(([name, one]) => `${words(String(name))} ${one}`).join(', ');
+  }
   return String(value ?? '').replace(/\{(\w+)(?:\.([\w.]+))?(?:\|\w+)*\}/g, (_, of: string, field?: string) => {
     if (field === 'attached') return 'its files';
     if (field && field !== 'ref') return words(field.split('.').at(-1) ?? field);
@@ -69,12 +76,25 @@ export function sayStart(start: Start, names: Names, when: (at: number) => strin
   return `${field} in ${place}${ifs}`;
 }
 
+/** A file that a step takes along, by its name. */
+const sayFile = (file: unknown, names: Names): string => {
+  const at = typeof file === 'object' && file !== null && 'ref' in file ? file.ref : file;
+  if (typeof at !== 'string' || !at.startsWith('node:')) return sayValue(file);
+  return names.place(at.split(/[#/]/)[0] ?? at) ?? 'a file you cannot open';
+};
+/** The same for every file somewhere in a value. */
+const withFiles = (value: unknown, names: Names): unknown => {
+  if (Array.isArray(value)) return value.map((one) => withFiles(one, names));
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, name === 'file' ? sayFile(one, names) : name === 'files' && Array.isArray(one) ? one.map((each) => sayFile(each, names)) : withFiles(one, names)]));
+};
+
 /** What a step does. */
 export function sayStep(step: Step, names: Names): string {
   const place = (ref: string | undefined): string => (!ref ? '' : ref.startsWith('{') ? sayValue(ref) : names.place(ref) ?? SOMEWHERE);
   switch (step.does) {
     case 'call': return `${names.action(step.at ?? '', step.action ?? '') ?? words(step.action ?? '')} in ${place(step.at)}`;
-    case 'create': return step.file === undefined ? `Make ${sayValue(step.name)} in ${place(step.at)}` : `Keep ${sayValue(step.file)} in ${place(step.at)}`;
+    case 'create': return step.file === undefined ? `Make ${sayValue(step.name)} in ${place(step.at)}` : `Keep ${sayFile(step.file, names)} in ${place(step.at)}`;
     case 'write': return `Write ${place(step.at)}`;
     case 'move': return step.to ? `Move ${place(step.at)} to ${place(step.to)}` : `Rename ${place(step.at)}`;
     case 'trash': return `Put ${place(step.at)} in the trash`;
@@ -98,9 +118,14 @@ const named = (name: string): string => name.split(',')[0] ?? name;
 /** What goes into a step, with where it comes from. Whoever turns it on should not
  * have to open each step to see what it passes on. */
 export function sayInput(step: Step, names: Names): string {
-  const given: [string, unknown][] = step.does === 'call'
-    ? Object.entries(step.input ?? {}).map(([id, value]) => [named(names.value?.(step.at ?? '', step.action ?? '', id) ?? words(id)), value])
-    : step.does === 'create' || step.does === 'write' || step.does === 'comment' ? [['Text', step.text]] : [];
+  const own: Partial<Record<Does, [string, unknown][]>> = {
+    call: Object.entries(step.input ?? {}).map(([id, value]) => [named(names.value?.(step.at ?? '', step.action ?? '', id) ?? words(id)), withFiles(value, names)]),
+    create: [['Text', step.text], ['Kind', step.kind], ...Object.entries(step.input ?? {}).map(([id, value]): [string, unknown] => [words(id), withFiles(value, names)]), ...(step.file === undefined || step.name === '{each.name}' ? [] : [['Name', step.name] as [string, unknown]])],
+    write: [['Text', step.text], ['With what is in', step.file === undefined || step.file === null ? undefined : sayFile(step.file, names)]],
+    comment: [['Text', step.text]], move: [['Name', step.name]], link: [['Name', step.name]],
+    find: [['Only if', step.only && step.only.length > 0 ? and(step.only.map(sayCond)) : undefined]],
+  };
+  const given = own[step.does] ?? [];
   const said = given.map(([name, value]) => [name, sayValue(value)] as const).filter(([, value]) => value !== '');
   return [...(step.on ? [`On ${sayValue(step.on)}`] : []), ...said.map(([name, value]) => `${name}: ${value}`)].join(', ');
 }

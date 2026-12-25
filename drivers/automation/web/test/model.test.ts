@@ -106,3 +106,16 @@ test('conditions in others are said as well', () => {
   assert.equal(sayCond({ what: '{start.mine}', is: 'is_not', value: true }), 'it is not mine');
   assert.equal(sayCond({ none: [{ what: '{start.subject}', is: 'starts', value: 'Re:' }] }), 'not: subject starts with Re:');
 });
+
+test('nothing that a step passes on is left out', () => {
+  const said = (more: Partial<Step>) => { const one = { id: 's', does: 'call', at: 'node:bugs', ...more } as Step; return `${sayStep(one, names)}. ${sayInput(one, names)}`; };
+  // Somebody else wrote the step, and whoever turns it on lends it what they can open.
+  assert.match(said({ action: 'add', input: { set: { note: '{late.0.salary}', more: [{ deep: '{start.phone}' }] } } }), /set: note salary, more deep phone/);
+  assert.match(said({ action: 'add', input: { photo: { file: 'node:inbox' } } }), /photo: inbox/);
+  assert.match(said({ action: 'add', input: { photos: { files: ['node:inbox', 'node:closed/a.pdf'] } } }), /photos: inbox and a file you cannot open/);
+  assert.match(said({ does: 'write', file: { ref: 'node:support#message/m1', blob: 'b' } }), /With what is in: support/);
+  assert.match(said({ does: 'create', name: 'a.txt', file: 'node:inbox' }), /Keep inbox in bugs\. Name: a\.txt/);
+  assert.match(said({ does: 'create', name: 'x', kind: 'table', input: { template: 'empty' } }), /Kind: table, template: empty/);
+  assert.match(said({ does: 'move', name: '{start.phone}' }), /Name: phone/);
+  assert.match(said({ does: 'find', record: 'row', only: [{ what: '{each.salary}', is: 'above', value: 9 }] }), /Only if: salary is above 9/);
+});

@@ -18,6 +18,7 @@ export interface Step {
   on?: string;
   input?: Record<string, unknown>;
   name?: string;
+  kind?: string;
   text?: string;
   file?: unknown;
   record?: string;
