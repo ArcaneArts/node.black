@@ -112,7 +112,7 @@ export default function ChatApp({ at, open }: AppScreen) {
     const words = said && (said.gone ? 'Deleted a message' : inShort(said));
     return {
       id: one.node.ref, name: under === NEW ? one.full : one.name, ...lead(one), fresh: isNew(one), dim: one.quiet, count: one.calls, loud: true,
-      note: said ? `${said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
+      note: said ? `${said.brought ? `${said.brought.name}: ` : said.from === me ? 'You: ' : one.direct && one.people.length < 2 ? '' : `${nameOf(said.from)}: `}${words}` : one.topic || (one.at ? ago(one.at) : ''),
     };
   }, [lead, lasts, heard, me, nameOf, ago]);
   const rows = useRowActs(talks);

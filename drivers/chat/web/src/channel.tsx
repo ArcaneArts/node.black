@@ -150,7 +150,7 @@ function Room({ node, home, wanted, thread, threadAt }: { node: Entry; home: Hom
         label={editing ? 'Edit' : direct ? (home ? `Message ${short(home.name)}` : 'Message') : `Message #${short(node.name)}`}
         {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) }
           : { start: draft.start, onText: draft.keep, onTyping: tell, ...(answering && { about: inShort(answering), onNotAbout: () => setAnswering(null) }) })}
-        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone); if (own && !editing) setEditing(own); }}
+        onUp={() => { const own = said.findLast((one) => one.from === me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
         files={!editing}
         onSend={(text, files) => {
           if (editing) {

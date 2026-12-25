@@ -25,6 +25,8 @@ interface Line {
   files?: readonly string[];
   /** The ID of whoever pinned it. */
   pinned?: string;
+  /** Written in another service, by somebody without an account. */
+  brought?: { name: string; service: string; reactions?: readonly { emoji: string; count: number; names: readonly string[] }[] };
 }
 const say = (ago: number, who: string, text: string, more: Omit<Line, 'ago' | 'who' | 'text'> = {}): Line => ({ ago, who, text, ...more });
 
@@ -44,7 +46,7 @@ function talk(now: number, lines: readonly Line[]): NodeRecord[] {
       kind: 'message', id, fields: {
         from: line.who, at, n, text: line.gone ? '' : line.text, ...(root ? { thread: root, spot: `${root}/${String(n).padStart(12, '0')}` } : { line: n }),
         ...(mentions.length > 0 && { mentions }), ...(calls.length > 0 && { calls }), ...(line.edited && { edited: at + 2 * MINUTE }), ...(line.gone && { gone: at + 9 * MINUTE, gone_by: line.who }), ...(line.through && { ai: true, through: line.through }),
-        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }),
+        ...(line.files && { files: line.files.map((one) => `node:${one}`), filed: n, has: ['file'] }), ...(line.pinned && { pinned: at + MINUTE, pinned_by: line.pinned }), ...(line.brought && { brought: line.brought }),
       },
     };
     out.push(record);
@@ -139,6 +141,12 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
   };
   const channel = (id: string, name: string, records: readonly NodeRecord[], more: Partial<Seed> = {}): Seed => ({ id, name, kind: 'channel', parent: 'crew', by: 'dana', at: now - 4 * MINUTE, records, ...more });
   const messages = (who: string): Seed => ({ id: `messages-${who}`, name: 'Messages', kind: 'folder', parent: who, by: who, at: now - 4 * MINUTE, limited: true });
+  const minutes = talk(now, [
+    say(400 * DAY, 'dana', 'Who writes the minutes this time?', { brought: { name: 'Kim Park', service: 'Slack', reactions: [{ emoji: '🙈', count: 12, names: ['Lena Ortiz', 'Tom Beck'] }, { emoji: ':tidewater:', count: 2, names: [] }] } }),
+    say(400 * DAY - 2, 'dana', 'I did it last time, and the time before.', { brought: { name: 'Lena Ortiz', service: 'Slack' } }),
+    say(400 * DAY - 3, 'dana', 'And they were good.', { brought: { name: 'Lena Ortiz', service: 'Slack' }, edited: true }),
+    say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.'),
+  ]);
   const regatta = talk(now, REGATTA);
   const harbor = talk(now, HARBOR);
   const general = talk(now, GENERAL);
@@ -151,7 +159,7 @@ export function seeds(now: number, large: boolean): readonly Seed[] {
     // Lee may only read this one, and cannot see the next: it is in a folder that is closed to them.
     channel('news', 'harbor news', [about('What the harbor office says'), ...talk(now, [say(DAY + 60, 'dana', 'The lift bridge stays closed on 2 and 3 January. Whoever has to get out goes before the new year.', { signs: { '👀': ['sam'] } }), say(70, 'dana', 'New: the fuel dock opens at seven, not at six.')])], { parent: 'projects' }),
     channel('keys', 'keys', talk(now, [say(90, 'dana', 'The code for the new lock is on the back of the old one.')]), { parent: 'legal' }),
-    channel('minutes-talk', LONG.replace(/\.pdf$/, ''), talk(now, [say(50, 'lee', 'This channel has the longest name we could think of.'), say(49, 'sam', 'It does.')]), { personal: { sam: readTo(talk(now, [say(50, 'lee', ''), say(49, 'sam', '')]), 'm1') } }),
+    channel('minutes-talk', LONG.replace(/\.pdf$/, ''), minutes, { personal: { sam: readTo(minutes, 'm4') } }),
     messages('sam'), messages('dana'),
     direct('d-dana', 'Dana', 'sam', ['sam', 'dana'], DANA, 'office'),
     direct('d-claude', 'Claude', 'sam', ['sam', 'claude'], CLAUDE, 'm2'),

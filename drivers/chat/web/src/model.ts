@@ -29,6 +29,14 @@ export interface Said {
   /** Files that came from a device and are only in this message. */
   attached: readonly Attached[];
   pinnedBy: string | undefined;
+  /** Somebody wrote it in another service, and `from` only brought it here. */
+  brought: Brought | undefined;
+}
+export interface Brought {
+  name: string;
+  service: string;
+  /** What people there thought of it. They may have no account here. */
+  reactions: readonly { emoji: string; count: number; names: readonly string[] }[];
 }
 export interface Attached {
   /** Its contents. */
@@ -43,6 +51,13 @@ const text = (value: unknown): string | undefined => (typeof value === 'string' 
 const number = (value: unknown): number | undefined => (typeof value === 'number' ? value : undefined);
 const texts = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
 
+function readBrought(value: unknown): Brought | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { name, service, reactions } = value as Record<string, unknown>;
+  const all = Array.isArray(reactions) ? (reactions as Record<string, unknown>[]) : [];
+  return { name: text(name) ?? 'Somebody', service: text(service) ?? 'elsewhere', reactions: all.flatMap((one) => (text(one?.emoji) ? [{ emoji: text(one.emoji) ?? '', count: number(one.count) ?? 0, names: texts(one.names) }] : [])) };
+}
+
 export function readAttached(blobs: unknown, attached: unknown): readonly Attached[] {
   const about = Array.isArray(attached) ? (attached as Record<string, unknown>[]) : [];
   return texts(blobs).map((blob, i) => ({ blob, name: text(about[i]?.name) ?? 'A file', bytes: number(about[i]?.bytes), width: number(about[i]?.width), height: number(about[i]?.height) }));
@@ -53,7 +68,7 @@ export function readSaid({ id, fields }: NodeRecord): Said {
     id, n: number(fields.n) ?? 0, line: number(fields.line), from: text(fields.from) ?? '', at: number(fields.at) ?? 0, text: text(fields.text) ?? '',
     ai: fields.ai === true, through: text(fields.through), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
     edited: fields.edited != null, gone: fields.gone != null, replies: number(fields.replies) ?? 0, lastAt: number(fields.last_at), people: texts(fields.people),
-    files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by),
+    files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by), brought: readBrought(fields.brought),
   };
 }
 

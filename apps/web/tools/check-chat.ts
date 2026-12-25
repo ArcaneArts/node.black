@@ -229,6 +229,17 @@ export const CHAT: Check[] = [
       const saved = page.waitForEvent('download');
       await last.getByRole('button', { name: /bill.pdf/ }).click();
       same((await saved).suggestedFilename(), 'bill.pdf', 'the name on disk');
+      // A picture opens large, and can be kept as well.
+      const picture = await page.evaluate(() => { const canvas = Object.assign(document.createElement('canvas'), { width: 900, height: 600 }); canvas.getContext('2d')?.fillRect(0, 0, 900, 600); return canvas.toDataURL().split(',')[1] ?? ''; });
+      await page.locator('.nb-compose input[type=file]').setInputFiles({ name: 'door.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+      await write(page, 'The door');
+      await until(page, async () => (await messages(page, 'node:d-dana')).at(-1)?.fields.text === 'The door', 'the picture did not go out');
+      await line(page, 'The door').getByRole('button', { name: 'door.png' }).click();
+      const large = page.getByRole('dialog').getByRole('img', { name: 'door.png' });
+      await until(page, async () => ((await large.boundingBox())?.width ?? 0) > 500, 'it is not large');
+      const kept = page.waitForEvent('download');
+      await page.getByRole('dialog').getByRole('button', { name: 'Download' }).click();
+      same((await kept).suggestedFilename(), 'door.png', 'the name of the picture on disk');
     },
   },
   {
@@ -260,6 +271,26 @@ export const CHAT: Check[] = [
       await id(page, 'm2').click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Unpin' }).click();
       await about.getByText('Pinned', { exact: true }).waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'chat: what somebody wrote in another service stays theirs', at: `${CREW}/${encodeURIComponent(LONG_NAME)}?me=dana`, on: { ...desktop, ...still },
+    async run(page) {
+      await open(page);
+      const head = async (words: string) => (await line(page, words).locator('.nb-said-head').innerText()).split('\n').slice(0, 2);
+      same(await head('Who writes the minutes'), ['Kim Park', 'from Slack, brought in by Dana'], 'who wrote it');
+      const sign = id(page, 'm0').locator('.nb-reactions button').first();
+      same([(await sign.innerText()).replace(/\s/g, ''), await sign.getAttribute('title')], ['🙈12', 'Lena Ortiz, Tom Beck'], 'what people thought of it');
+      await sign.click();
+      await until(page, async () => (await sign.innerText()).includes('13'), 'Dana does not count beside them');
+      // Dana brought it, and still cannot change a word of it.
+      await id(page, 'm0').click({ button: 'right' });
+      const all = await menu(page);
+      must(!all.includes('Edit') && all.includes('Delete'), `the menu: ${all.join(', ')}`);
+      await bar(page).click();
+      await page.keyboard.press('ArrowUp');
+      await page.waitForTimeout(200);
+      same(await page.getByText('Editing', { exact: true }).count(), 0, 'words that can be changed');
     },
   },
   {

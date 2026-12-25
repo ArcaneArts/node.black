@@ -78,7 +78,7 @@ export function useThreadPage(node: Entry, root: string, at: string | undefined)
         <Compose
           ref={bar} key={editing ? `edit-${editing.id}` : 'reply'} label={editing ? 'Edit' : 'Reply'} suggest={{ '@': suggest }}
           {...(editing ? { start: editing.text, about: 'Editing', onNotAbout: () => setEditing(null) } : { start: draft.start, onText: draft.keep, onTyping: tell })}
-          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone); if (own && !editing) setEditing(own); }}
+          onUp={() => { const own = thread.said.findLast((one) => one.from === client.me && !one.gone && !one.brought); if (own && !editing) setEditing(own); }}
           files={!editing} onSend={(text, files) => {
             if (editing) {
               if (text === '') return false;

@@ -64,6 +64,8 @@ export interface PlayedDriver {
   /** How a node is doing, for whoever asks, such as how much they have not
    * read. Without it a node says what its seed says. */
   status?: (cx: Acting) => Answer<'get_status'>;
+  /** The ID of what was uploaded and is listed below its node under a path. */
+  blobAt?: (path: string, cx: Acting) => string | undefined;
   /** The text of something below its node, such as a file in a repository. */
   read?: (path: string, cx: Acting) => string | undefined;
 }
@@ -1011,6 +1013,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       return answer(user, op, input, {}, undefined);
     },
     address({ ref, rev, blob }) {
+      const below = isRef(ref) ? partOf(ref) : undefined;
+      const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
+      if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
       if (blob) return blobs.get(blob)?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(blobs.get(blob)?.text ?? '')}`;
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }

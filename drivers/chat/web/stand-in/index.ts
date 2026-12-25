@@ -128,7 +128,15 @@ function status({ records, me }: Acting): ReturnType<NonNullable<PlayedDriver['s
 const create: PlayedDriver['create'] = ({ kind, input }, { me }) =>
   ({ changes: [put('about', 'about', { ...input, ...(kind === 'direct' && { people: [...new Set([...list(input.people), me])] }) })] });
 
-export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, create, status };
+/** `files/m1/plan.png`, as the real one lists what came with a message. */
+const blobAt: PlayedDriver['blobAt'] = (path, { records }) => {
+  const [, message, ...name] = path.split('/');
+  const fields = records.find((one) => one.kind === 'message' && one.id === message)?.fields;
+  const at = ((fields?.attached ?? []) as { name: string }[]).findIndex((one) => one.name === name.join('/'));
+  return list(fields?.blobs)[at];
+};
+
+export const chat: PlayedDriver = { manifest: manifest as unknown as Manifest, act, blobAt, create, status };
 
 /** The made-up organization, with channels in it. `large` adds one with 100,000
  * messages. */

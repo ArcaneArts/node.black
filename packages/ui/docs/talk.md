@@ -23,6 +23,9 @@ Messages in the order they were written. `talk` for chat: close together, by day
 - **`onRead`** gets the last message that was in sight while somebody was looking. Only ever later ones, and not more than twice a second.
 - `ref` gives `goTo(id)` and `goToEnd()`. A message that is not there yet is shown as soon as it is.
 - `through` on a message is the name of an AI that wrote it on that person's account. It stands beside the name, and never together with what they wrote themselves.
+- `under` on a message is what hangs on it: `Shots` for pictures, or a `List` of files and of things it leads to. `Shots` keeps the place of a picture free while it loads. A press opens it large, or goes to `to`.
+- `pinned` is who pinned a message, and `aside` a few words after the name, such as where it was written.
+- For files dropped anywhere on the page, put a `DropArea` around it and give them to `add` of the bar for writing.
 - `note: true` on a message makes it a quiet line for something that happened: `{ who: 'lee', body: 'pushed 2 commits', note: true }`.
 - `signs` are the marks that take one press. Any other emoji is behind the button next to them.
 
