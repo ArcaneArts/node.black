@@ -27,6 +27,8 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
   now.current = { ids, ...given };
   /** Every message in sight and how far it is from the top, to hold on to. */
   const seen = useRef<{ id: string; top: number }[]>([]);
+  /** How far it was scrolled then. */
+  const scrolled = useRef(0);
   /** Follows the end, because that is where somebody is reading. */
   const follows = useRef(true);
   /** Where to go once it is there. */
@@ -55,6 +57,7 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       if (spot.bottom <= bottom + 4 || spot.top <= top) lastWhole = id;
     }
     seen.current = next;
+    scrolled.current = outer.scrollTop;
     const { ids: all, onOlder, onNewer, onRead } = now.current;
     const left = outer.scrollHeight - outer.scrollTop - outer.clientHeight;
     follows.current = left < NEAR && !onNewer;
@@ -111,10 +114,14 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       outer.scrollTop = outer.scrollHeight;
     } else {
       const { top } = outer.getBoundingClientRect();
+      // Somebody may have scrolled since, and the event for it is still to come.
+      // At the very end it can also be the browser, because less is there now.
+      const isEnd = outer.scrollTop >= outer.scrollHeight - outer.clientHeight - 1;
+      const since = isEnd ? 0 : outer.scrollTop - scrolled.current;
       for (const one of seen.current) {
         const el = elementOf(one.id);
         if (!el) continue;
-        const moved = el.getBoundingClientRect().top - top - one.top;
+        const moved = el.getBoundingClientRect().top - top - (one.top - since);
         if (Math.abs(moved) >= 0.5) outer.scrollTop += moved;
         break;
       }
