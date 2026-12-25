@@ -139,6 +139,8 @@ export function DuringCall() {
   const leave = { label: 'Leave the call', does: () => calling.leave() };
   const { now: clock } = useClock();
   const route = useRoute();
+  // Whoever signs out is out of the call as well.
+  useEffect(() => () => calling.leave(), [calling]);
   // Its page has the same buttons, large.
   if (state.is === 'none' || (now && route.is === 'page' && `/${route.page}` === CALL)) return null;
   if (!now) return <CallBar name={name} to={toRef(state.ref)} started={clock()} callers={[]} live={{ tone: 'moving', text: 'Waiting for the microphone' }} acts={[]} leave={leave} />;

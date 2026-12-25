@@ -16,6 +16,11 @@ const SOON = 1000;
 /** Without the server nobody hears who may not be in it any more. So it cannot
  * go on for long. */
 const ALONE = 2 * 60_000;
+/** If nothing ran here for this long, the lid was closed. Nobody should find
+ * themselves in a call when they open it again, with the microphone on. */
+const ASLEEP = 90_000;
+/** How long the server may take to answer. */
+const PATIENCE = 8000;
 /** After a break the others come back one by one. */
 const COMING_BACK = 10_000;
 /** From which level on somebody speaks, and how long it shows after a word. */
@@ -62,8 +67,9 @@ interface Talk {
   /** Whom each of them hears, by screen. */
   players: Map<string, HTMLAudioElement>;
   mine: { camera: MediaStream | undefined; screen: MediaStream | undefined };
-  /** When the server last answered. */
+  /** When the server last answered, and when it was last asked. */
   answered: number;
+  asked: number;
   broke: boolean;
   /** Until when somebody who is missing may still come back, and who that is.
    * Whoever has come back and is missing again was sent away, or left. */
@@ -135,7 +141,7 @@ export class Calling {
         return;
       }
       const talk: Talk = {
-        ref, screen, call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
+        ref, screen, call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), asked: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
         mesh: new Mesh({
           me: screen,
           tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to, values: { ...values } }).catch(() => {}),
@@ -192,8 +198,14 @@ export class Calling {
   private async stay(talk: Talk): Promise<void> {
     const { ref, screen, call } = talk;
     const { sound, camera, screen: shown } = talk.mesh.tracks;
+    const since = Date.now() - talk.asked;
+    talk.asked = Date.now();
+    if (since > ASLEEP) {
+      void this.client.wire.run('leave_call', { ref, screen }).catch(() => {});
+      return this.end('This device was asleep, so you are out of the call');
+    }
     try {
-      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, began: call.by === this.client.me, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null });
+      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, began: call.by === this.client.me, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null }, { signal: AbortSignal.timeout(PATIENCE) });
       if (this.talk !== talk) return;
       talk.relay = joined.relay ?? undefined;
       if (talk.broke) [talk.grace, talk.awaited] = [Date.now() + COMING_BACK, new Set(talk.call.who.map((one) => one.screen))];

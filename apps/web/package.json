@@ -12,7 +12,7 @@
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
     "check:server": "vite build --logLevel warn && node tools/check-server.ts",
-    "check:calls": "vite build --logLevel warn && node tools/check-calls.ts"
+    "check:calls": "vite build --logLevel warn && node tools/check-server-calls.ts"
   },
   "dependencies": {
     "@node-black/app": "workspace:*",

@@ -4,7 +4,7 @@ Talking in a channel or a direct message, with pictures and a shared screen. [CA
 
 **You need two browsers**, because one person is in a call with one window. On one computer, use a normal window for one person and a private window for the other, or Chrome and Safari. Wear headphones, or the two windows hear each other. The browser asks for the microphone once.
 
-Start with `nbk demo`. Sign in as Mika in one browser and as Jo in the other, and open `launch`, then `chat`, in both. The check in `apps/web/tools/check-calls.ts` does most of these steps by itself, with made-up microphones.
+Start with `nbk demo`. Sign in as Mika in one browser and as Jo in the other, and open `launch`, then `chat`, in both. The check in `apps/web/tools/check-server-calls.ts` does most of these steps by itself, with made-up microphones.
 
 | ID | Do | Then |
 | --- | --- | --- |
