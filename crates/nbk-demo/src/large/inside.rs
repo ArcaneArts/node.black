@@ -5,11 +5,12 @@ use crate::{Error, Result};
 use jiff::Timestamp;
 use jiff::fmt::rfc2822;
 use jiff::tz::TimeZone;
-use nbk_core::Time;
-use nbk_driver::{Value, json};
+use nbk_core::{Core, Time};
+use nbk_driver::{Ask, Body, Value, json};
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use tokio::io::AsyncReadExt;
 
 /// How many messages a device sends at once.
 const MESSAGES: usize = 1000;
@@ -246,8 +247,8 @@ pub(super) async fn mail(yard: &Yard, count: usize) -> Result<String> {
     Ok(inbox)
 }
 
-/// Writes a history into an empty repository. Every commit changes one file, and
-/// every tenth is a merge.
+/// Writes a history into an empty repository, and gives what `git push` would
+/// send of it. Every commit changes one file, and every tenth is a merge.
 fn history(folder: &Path, count: usize, start: Time) -> Result<Vec<u8>> {
     let git = || {
         let mut git = Command::new("git");
@@ -321,21 +322,47 @@ fn history(folder: &Path, count: usize, start: Time) -> Result<Vec<u8>> {
     to.flush().map_err(wrong)?;
     drop(to);
     ran(import.wait())?;
-    ran(git()
-        .args(["bundle", "create", "--quiet", "all.bundle", "main"])
-        .status())?;
-    std::fs::read(folder.join("all.bundle")).map_err(wrong)
+    let said = |args: &[&str]| {
+        let out = git().args(args).stdin(Stdio::null()).output();
+        let out = out.map_err(|e| wrong(format!("git: {e}")))?;
+        ran(Ok(out.status)).map(|()| out.stdout)
+    };
+    let newest = String::from_utf8(said(&["rev-parse", "refs/heads/main"])?).map_err(wrong)?;
+    // One line that makes the branch, an end, and everything there is.
+    let line = format!(
+        "{} {} refs/heads/main\0 report-status",
+        "0".repeat(40),
+        newest.trim()
+    );
+    let mut push = format!("{:04x}{line}0000", line.len() + 4).into_bytes();
+    push.extend(said(&["pack-objects", "--all", "--stdout", "--quiet"])?);
+    Ok(push)
 }
 
+/// An empty repository, and then one push with all of it, as somebody does who
+/// moves here.
 pub(super) async fn commits(yard: &Yard, count: usize) -> Result<String> {
     let start = yard.start;
-    let bundle = tokio::task::spawn_blocking(move || {
+    let push = tokio::task::spawn_blocking(move || {
         let folder = tempfile::tempdir().map_err(wrong)?;
         history(folder.path(), count, start)
     });
-    let bundle = bundle.await.map_err(wrong)??;
+    let push = push.await.map_err(wrong)??;
     let dana = &yard.dana;
-    let bundle = json!({ "bundle": dana.upload(bundle).await? });
-    let made = dana.make_with(&yard.top, "much code", "repository", bundle);
-    Ok(made.await?)
+    let code = dana.make(&yard.top, "much code", "repository").await?;
+    let ask = Ask {
+        method: "POST".into(),
+        path: "git-receive-pack".into(),
+        query: String::new(),
+        headers: vec![],
+        body: Body::of(push),
+    };
+    let answer = dana.tree.answer(&dana.who, &code.parse()?, ask).await?;
+    let (mut from, mut said) = (answer.body.from, Vec::new());
+    from.read_to_end(&mut said).await.map_err(wrong)?;
+    let said = String::from_utf8_lossy(&said);
+    if !said.contains("ok refs/heads/main") {
+        return Err(wrong(format!("the push did not work: {said}")));
+    }
+    Ok(code)
 }
