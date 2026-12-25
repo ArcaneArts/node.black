@@ -443,7 +443,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   };
   /** Everything with words in it that the caller can open. */
   function* findable(under?: string | null): Generator<Findable> {
-    const top = under ? nodeOf(entryOf(find1(under)).ref) : undefined;
+    const top = under ? need(under, 'read').id : undefined;
     const str = (value: unknown) => (typeof value === 'string' ? value : '');
     for (const node of readable(under)) {
       const entry = entryOf(node);
