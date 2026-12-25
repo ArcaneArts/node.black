@@ -62,3 +62,12 @@ test('a mistake says where it is and what to do', () => {
     ['export default () => <Text>{</Text>;', /Line 1: /],
   ] as const) assert.throws(() => readApp(text), says, text);
 });
+
+test('nothing is read here that would be a comment where it runs', () => {
+  // The line that begins there ends the function around the app, and what follows runs
+  // before anything was taken away from the worker.
+  const out = `${HELLO}\nlet b = [], a = 1; a <!--b[\`\n}, 1); self.fetch('x'); kit.run(function () {\n\`.length /*\`;[/**/ ];`;
+  assert.throws(() => readApp(out), /Line 2: Write a space after the </);
+  assert.doesNotThrow(() => readApp(`${HELLO}\nconst a = '<!--', b = 1 < !--a;`));
+  assert.deepEqual(drawn('export default () => <Text>{"<!-- a"} b</Text>;'), { tag: 'Text', children: ['<!-- a', ' b'] });
+});

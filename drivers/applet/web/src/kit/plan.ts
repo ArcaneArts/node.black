@@ -108,8 +108,14 @@ export function lookIn(place: Place, what: string, given: unknown): Request {
 
 /** What some page of ours would turn into a link: an address written out, one in
  * Markdown that leads out of node.black, and one without its beginning. Somebody
- * who presses a link sends everything in it to wherever it leads. */
-const LINK = /\b[a-z][a-z0-9+.-]*:\/\/|\bwww\.|\bmailto:|\btel:|\]\s*\((?!\s*<?node:)|\]\s*\[|^\s*\[[^\]]*\]:|(?:^|[\s(<"'])\/\/[\w-]+\./im;
+ * who presses a link sends everything in it to wherever it leads. A mail address is
+ * one as well.
+ *
+ * This runs on the page around the app, on whatever the app sends. So no part of it
+ * may go over the same letters again and again. */
+const LINK = /[a-z0-9+.-]:\/\/|\bwww\.|\bmailto:|\btel:|\]\s*\((?!\s*<?node:)|\]\s*\[|^[ \t>]*\[[^\]\n]*\]:|(?:^|[\s(<"'])\/\/[\w-]+\.|[^\s@<>()[\]"',;]@(?:[\w-]+\.)+[a-z]|<[^\s<>@]+@[^\s<>]+>/im;
+
+export const NO_LINKS = 'An app cannot write web or mail addresses, because a link can carry something out.';
 
 /** Whether there is a link anywhere in what an app wants to write, or a value for
  * a column whose values are links. */
@@ -118,6 +124,22 @@ export function hasLink(value: unknown, columns: ReadonlySet<string> = new Set()
   if (Array.isArray(value)) return value.some((one) => hasLink(one, columns));
   if (typeof value !== 'object' || value === null) return false;
   return Object.entries(value).some(([name, one]) => LINK.test(name) || (columns.has(name.trim().toLowerCase()) && one !== null && one !== '') || hasLink(one, columns));
+}
+
+/** Every link in a text, each with everything that belongs to it. */
+const linksIn = (text: string): string[] => [...text.normalize('NFKC').matchAll(new RegExp(`\\S{0,200}?(?:${LINK.source})\\S*`, 'gim'))].map(([one]) => one);
+
+/** Whether there is a link in a text that was not there before. An app can write one
+ * half of it, and then the other. */
+export function addsLink(before: string, after: string): boolean {
+  const had = new Set(linksIn(before));
+  return linksIn(after).some((one) => !had.has(one));
+}
+
+/** What a note says after its words were replaced. */
+export function replaced(text: string, { old, new: to = '', all }: Input): string {
+  const [from, into] = [String(old), String(to ?? '')];
+  return all === true ? text.replaceAll(from, () => into) : text.replace(from, () => into);
 }
 
 const inside = (holds: Holds): Holds => (typeof holds === 'object' && 'many' in holds ? inside(holds.many) : holds);
@@ -159,7 +181,7 @@ export function doIn(place: Place, kind: Kind, action: unknown, given: unknown, 
     input[name] = value;
   }
   if (JSON.stringify(input).length > LARGEST) throw new No('This is too much for one change.');
-  if (hasLink(input, links)) throw new No('An app cannot write web or mail addresses, because a link can carry something out.');
+  if (hasLink(input, links)) throw new No(NO_LINKS);
   if (on !== undefined && on !== null && typeof on !== 'string') throw new No('`on` is the ID of one thing.');
   if (def.on && !on) throw new No(`Say which ${def.on}, by its ID, after the input.`);
   return { op: 'call', input: { ref: place.ref, action, input, ...(def.on && { on }) } };

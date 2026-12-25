@@ -49,8 +49,13 @@ export function readApp(text: string): App {
   if (text.length > LONGEST) throw new Wrong(`The file is longer than ${LONGEST.toLocaleString('en')} characters.`);
   let tree: Any;
   try {
-    tree = Reader.parse(text, { ecmaVersion: 'latest', sourceType: 'module', locations: true }) as Any;
+    tree = Reader.parse(text, { ecmaVersion: 'latest', sourceType: 'module', locations: true, onToken: (token) => {
+      // Where the code runs, this begins a comment, and here it does not. So what is
+      // read here would be something else than what runs, also where the app ends.
+      if (token.type.label === '</>/<=/>=' && text.startsWith('<!--', token.start)) throw new Wrong('Write a space after the <, as in a < !--b.', token.loc?.start.line);
+    } }) as Any;
   } catch (e) {
+    if (e instanceof Wrong) throw e;
     const at = (e as { loc?: { line: number } }).loc;
     throw new Wrong((e as Error).message.replace(/ \(\d+:\d+\)$/, ''), at?.line);
   }

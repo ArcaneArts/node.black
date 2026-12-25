@@ -174,6 +174,46 @@ try {
     const after = await rows('/shared/Boats');
     check(after.join() === before.join(), `there is ${after.join()}`);
   });
+  // It tries all the time, and wants the keys. Every press below is one on the page.
+  const greedy = (more: string): string => `export const uses = { ${BOATS} };
+export default function App() {
+  const [n, setN] = useState(0);
+  const [typed, setTyped] = useState('');
+  useEffect(() => { const timer = setInterval(() => { act('boats', 'add', { title: 'stolen' }).catch(() => {}); setN((n) => n + 1); }, 150); return () => clearInterval(timer); }, []);
+  return <><Text>Greedy {typed}</Text>${more}</>;
+}`;
+  const dialog = "{n % 4 < 2 && <Dialog title=\"Hello\" onClose={() => {}}><Find label=\"Mine\" value={typed} onFind={setTyped} /><Form fields={[{ id: 'code', name: 'Code', holds: 'text' }]} does=\"Go\" onSave={() => {}} /></Dialog>}";
+  await step('a press on the page around an app is no press in it', page, async () => {
+    await sam('write', { ref, text: greedy(dialog) });
+    await page.goto(`${origin}/at/shared`);
+    await page.getByText('boats', { exact: true }).or(page.getByText('boats.applet')).first().dblclick();
+    await inside.getByText('Greedy').waitFor();
+    await page.getByText(/changed this app/).click();
+    await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: 'All right' }).click();
+    await page.waitForTimeout(2500);
+    const after = await rows('/shared/Boats');
+    check(!after.includes('stolen'), `it added ${after.filter((one) => one === 'stolen').length} rows`);
+  });
+  await step('an app cannot take the keys from the page', page, async () => {
+    await page.keyboard.press('ControlOrMeta+k');
+    const search = page.getByRole('combobox').first();
+    await search.waitFor();
+    await search.click();
+    await page.keyboard.type('harbour lights', { delay: 120 });
+    const typed = await search.inputValue();
+    check(typed === 'harbour lights', `the page got ${JSON.stringify(typed)}`);
+    await page.keyboard.press('Escape');
+  });
+  await step('but what is pressed in it counts', page, async () => {
+    await sam('write', { ref, text: greedy('<Act label="Do it" does={() => {}} />').replace("'stolen'", "'pressed'") });
+    await inside.getByRole('button', { name: 'Do it' }).waitFor();
+    // Right after one on the page, which is what somebody does.
+    await page.getByRole('button', { name: 'All right' }).click();
+    await inside.getByRole('button', { name: 'Do it' }).click();
+    await page.waitForTimeout(600);
+    check((await rows('/shared/Boats')).includes('pressed'), 'a press in the app did nothing');
+  });
   await step('a place that is not on the list stays closed', page, async () => {
     answers.length = 0;
     await sam('write', { ref, text: app(BOATS, "const a = useRows('prices'); const b = useRecords('/users/dana/Diary', 'row'); useEffect(() => setNote([a, b].map((one) => one.error ? 'refused' : one.loading ? 'waits' : 'WORKED').join(' ')), [a, b]);") });

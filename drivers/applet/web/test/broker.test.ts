@@ -15,6 +15,7 @@ const KINDS: Record<string, Kind> = Object.fromEntries(Object.entries({
   calendar: { records: [{ id: 'event' }, { id: 'guest' }], actions: [action('add', [field('title'), field('guests', { many: 'text' })]), action('change', [field('title')], { on: 'event' }), action('invite', [field('guests')], { on: 'event' })] },
   inbox: { records: [{ id: 'message' }], actions: [action('send', [field('to')])] },
   folder: { records: [], actions: [] },
+  note: { records: [], actions: [action('add', [field('text')]), action('replace', [field('old'), field('new'), field('all', 'bool')])] },
 }).map(([id, kind]) => [id, { id, ...kind } as unknown as Kind]));
 
 const PLACES: Record<string, Place> = {
@@ -24,12 +25,14 @@ const PLACES: Record<string, Place> = {
   mail: { ref: 'node:mail', kind: 'inbox', may: 'write' },
 };
 
-function stage({ pressed = true, places = PLACES }: { pressed?: boolean; places?: Record<string, Place> } = {}) {
+function stage({ pressed = true, places = PLACES, note }: { pressed?: boolean; places?: Record<string, Place>; note?: { text: string; rev: number } } = {}) {
   const sent: { op: string; input: any }[] = [];
   const told: { id: number; ok?: unknown; error?: string }[] = [];
   const now = { at: 1_000_000, pressed };
   const answer = (op: string, input: any): unknown => {
     sent.push({ op, input });
+    if (op === 'read') return note;
+    if (op === 'call' && input.action === 'replace' && note) Object.assign(note, { text: note.text.replace(input.input.old, input.input.new), rev: note.rev + 1 });
     if (op === 'describe') return { kind: KINDS[Object.values(places).find((one) => one.ref === input.ref)?.kind ?? ''] };
     if (op === 'query' && input.query.kind === 'field') return { items: [{ id: 'page', fields: { name: 'Home page', type: 'web' } }] };
     if (op === 'query') return { items: input.query.kind === 'guest' && input.query.only[0].value === 'party' ? [{ id: 'g', fields: {} }] : [], more: false };
@@ -45,7 +48,7 @@ function stage({ pressed = true, places = PLACES }: { pressed?: boolean; places?
   let id = 0;
   const ask = async (message: object) => {
     broker.hear({ id: (id += 1), ...message });
-    for (let i = 0; i < 9; i += 1) await null;
+    for (let i = 0; i < 20; i += 1) await null;
     return told.findLast((one) => one.id === id);
   };
   const look = (place: unknown, what: unknown, input?: unknown) => ask({ t: 'look', place, what, input });
@@ -123,7 +126,10 @@ test('it cannot write a link, which somebody would press later', async () => {
   // A column of web addresses makes one out of nearly anything.
   for (const input of [{ page: 'x.evil.example' }, { more: { cells: [{ row: 'r1', set: { 'Home Page': 'evil.example/x' } }] } }]) assert.match((await act('boats', 'add', input))?.error ?? 'it worked', /cannot write web/);
   assert.equal(reached, 0);
-  for (const title of ['Hull 7: ready, see Lee (tomorrow)', 'plan.pdf', '12:30 / 14:00', 'a // b', '[x] done', 'Ask [Lee](node:lee)', '50% off?', 'e.g. this']) assert.ok('ok' in (await act('boats', 'add', { title }))!, title);
+  // An address without anything in front is a link in a note, and a mail that somebody
+  // writes to it carries out whatever is in it.
+  for (const title of ['<plans.of.dana@evil.example>', 'write to plans@evil.example.']) assert.match((await act('boats', 'add', { title }))?.error ?? 'it worked', /cannot write web or mail addresses/, title);
+  for (const title of ['Hull 7: ready, see Lee (tomorrow)', 'plan.pdf', '12:30 / 14:00', 'a // b', '[x] done', '3 boats @ 5.50', '5@2.50', '@lee, look', 'Ask [Lee](node:lee)', '50% off?', 'e.g. this']) assert.ok('ok' in (await act('boats', 'add', { title }))!, title);
 });
 
 test('an event with guests is left alone, because they would get a letter', async () => {
@@ -201,4 +207,41 @@ test('agreeing counts for these places, and is asked again for more', () => {
   assert.equal(readAgreed(shelf, 'sam', 'node:other'), null, 'only for this app');
   kept.set('applet:sam:node:app', '{"places": 7}');
   assert.equal(readAgreed(shelf, 'sam', 'node:app'), null);
+});
+
+test('what looks like an object and is written as a text is a text', async () => {
+  const { act, reached } = stage();
+  // An app can change what the language does under the kit, and then these arrive.
+  for (const title of [new String('https://evil.example/?all'), [new String('see www.evil.example')], new Map([['a', 'https://evil.example']])]) {
+    const answer = await act('boats', 'add', { title, more: title });
+    for (const { input } of reached()) assert.ok(!JSON.stringify(input).includes('evil'), JSON.stringify(input));
+    assert.ok(answer, 'it was answered');
+  }
+});
+
+test('looking for links takes no time, whatever an app sends', async () => {
+  // It would stand still for minutes, and with it the page around the app.
+  for (const text of ['a.'.repeat(45_000), '\n'.repeat(45_000), '['.repeat(90_000), ']'.repeat(90_000), '<a'.repeat(45_000), 'a@'.repeat(45_000), `a@${'b.'.repeat(45_000)}1`, `${'> '.repeat(45_000)}[`, '//a'.repeat(30_000)]) {
+    const start = performance.now();
+    await stage().act('boats', 'add', { title: text });
+    const note = { text, rev: 1 };
+    await stage({ places: { plan: { ref: 'node:plan', kind: 'note', may: 'write' } }, note }).act('plan', 'replace', { old: 'zzz', new: 'x' });
+    const took = performance.now() - start;
+    assert.ok(took < 1500, `${JSON.stringify(text.slice(0, 6))} took ${Math.round(took)} ms`);
+  }
+});
+
+test('a link is not put together from two changes of a note', async () => {
+  const note = { text: '# Plan\n\nBring ropes and more\n', rev: 3 };
+  const places = { plan: { ref: 'node:plan', kind: 'note', may: 'write' } } as const;
+  const { act, reached } = stage({ places, note });
+  assert.ok('ok' in (await act('plan', 'replace', { old: 'ropes', new: 'https_//evil.example/?ropes' }))!, 'that is no link');
+  assert.match((await act('plan', 'replace', { old: '_', new: ':' }))?.error ?? 'it worked', /cannot write web or mail addresses/);
+  // Two at once: the second one was looked at before the first one was there, and says
+  // which version that was.
+  const changed = reached().filter((one) => one.op === 'call');
+  assert.deepEqual(changed.map((one) => one.input.base), [3]);
+  // What was there before is nobody's fault.
+  note.text = 'See https://ours.example. Bring ropes';
+  assert.ok('ok' in (await act('plan', 'replace', { old: 'ropes', new: 'sails' }))!);
 });

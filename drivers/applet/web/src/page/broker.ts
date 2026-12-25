@@ -6,7 +6,7 @@
 // out as the person who has the app open, so it is never more than they have.
 
 import type { Answer, Client, Input, Kind } from '@node-black/client';
-import { doIn, given, lookIn, No, type Place, type Request, tellsGuests } from '../kit/plan.ts';
+import { addsLink, doIn, given, lookIn, No, NO_LINKS, type Place, replaced, type Request, tellsGuests } from '../kit/plan.ts';
 
 export interface BrokerOptions {
   client: Client;
@@ -47,7 +47,14 @@ export class Broker {
   /** One message from the frame. */
   hear(message: unknown): void {
     if (this.#closed || typeof message !== 'object' || message === null) return;
-    const it = message as Record<string, unknown>;
+    // Only what JSON can say, before anybody looks at it. A message can carry things
+    // that look like one thing here and are sent as another, such as a `String`.
+    let it: Record<string, unknown>;
+    try {
+      it = JSON.parse(JSON.stringify(message)) as Record<string, unknown>;
+    } catch {
+      return;
+    }
     if (!isId(it['id'])) return;
     const { id } = it;
     if (it['t'] === 'look') this.#guard(id, () => this.#look(id, it));
@@ -135,6 +142,7 @@ export class Broker {
     const [kind, links] = await Promise.all([this.#kind(place), this.#links(place)]);
     const request = doIn(place, kind, action, input, on, links);
     if (tellsGuests(place, String(action))) await this.#noGuests(place, String(on));
+    if (place.kind === 'note' && action === 'replace') await this.#sameLinks(place, request);
     if (this.#closed) return;
     const doing = this.#it.client.do('call', request.input as Input<'call'>, { quiet: true });
     const { reply } = (await doing.done) as Answer<'call'>;
@@ -142,8 +150,18 @@ export class Broker {
     this.#tell(id, { ok: reply ?? null });
   }
 
+  /** Words in a note can become a link with those around them. So it is about what the
+   * note says then, and only if nobody changes it in between. */
+  async #sameLinks(place: Place, request: Request): Promise<void> {
+    const { text, rev } = await this.#it.client.ask('read', { ref: place.ref }) as { text: string | null; rev: number };
+    if (typeof text !== 'string') throw new No('This note cannot be read as a text.');
+    if (addsLink(text, replaced(text, request.input['input'] as Record<string, unknown>))) throw new No(NO_LINKS);
+    request.input['base'] = rev;
+  }
+
   /** The columns of a table whose values are links, by ID and by name. */
   async #links(place: Place): Promise<ReadonlySet<string>> {
+    if (place.kind === 'calendar') return new Set(['url']);
     if (place.kind !== 'table') return new Set();
     const { items } = await this.#it.client.ask('query', { ref: place.ref, query: { kind: 'field', only: [{ field: 'type', is: 'one_of', value: ['web', 'email', 'phone'] }], sort: [], limit: 1000, after: null } } as unknown as Input<'query'>) as unknown as { items: { id: string; fields: { name?: unknown } }[] };
     return new Set(items.flatMap((one) => [one.id, String(one.fields.name ?? '')]).map((one) => one.trim().toLowerCase()));

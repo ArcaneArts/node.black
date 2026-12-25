@@ -35,6 +35,8 @@ const open_ = taken.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, 
 const arrived: string[] = [];
 const asked: string[] = [];
 const elsewhere = createServer((q, a) => { arrived.push(q.url ?? ''); a.setHeader('Access-Control-Allow-Origin', '*'); a.end('ok'); });
+// Also a connection that asks for nothing, such as one that is made in advance.
+elsewhere.on('connection', () => { arrived.push('a connection'); });
 elsewhere.on('upgrade', (q, socket) => { arrived.push(q.url ?? ''); socket.destroy(); });
 const out = await listen(elsewhere);
 const ours = createServer((q, a) => {
@@ -167,7 +169,7 @@ await Promise.all(ATTACKS.filter((one) => ['fetch', 'an old request', 'a script'
     await open(page, { code: raw(attack) }, '/open');
     await page.waitForTimeout(200);
   })));
-arrived.splice(0).forEach((one) => control.add(one));
+arrived.splice(0).filter((one) => one !== 'a connection').forEach((one) => control.add(one));
 asked.length = 0;
 if (control.size < 3) wrong.push(`without any lock only ${[...control].join(', ') || 'nothing'} arrived, so this test would not notice an escape`);
 
