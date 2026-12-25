@@ -1137,7 +1137,8 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
   nbk-safe        Backups, and restoring from one. Exists.
-  nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
+  nbk-tree        Does the operations: the tree, accounts, access, drivers. Exists.
+  nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
