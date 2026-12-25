@@ -108,6 +108,13 @@ mod mac {
         std::mem::forget(listener);
     }
 
+    fn wrong(error: *mut NSError) {
+        // SAFETY: the system hands over an error or nothing, and it is there for this call.
+        if let Some(error) = unsafe { error.as_ref() } {
+            eprintln!("could not show a notice: {}", error.localizedDescription());
+        }
+    }
+
     pub(super) fn show(one: &Show) {
         let Some(center) = center() else {
             println!("notice: {} / {}", one.title, one.body);
@@ -134,10 +141,12 @@ mod mac {
 
         // Asks the first time there is something to say, and answers at once after that.
         let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound;
-        let add = RcBlock::new(move |yes: Bool, _: *mut NSError| {
+        let add = RcBlock::new(move |yes: Bool, error: *mut NSError| {
+            wrong(error);
             if yes.as_bool() {
+                let done = RcBlock::new(|error: *mut NSError| wrong(error));
                 UNUserNotificationCenter::currentNotificationCenter()
-                    .addNotificationRequest_withCompletionHandler(&request, None);
+                    .addNotificationRequest_withCompletionHandler(&request, Some(&done));
             }
         });
         center.requestAuthorizationWithOptions_completionHandler(options, &add);

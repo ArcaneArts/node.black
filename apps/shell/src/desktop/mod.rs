@@ -22,6 +22,9 @@ const QUIET: &str = "--quiet";
 
 /// The plugins only a computer has.
 pub(crate) fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
+    // Started with the computer, it leaves in front whatever is there.
+    #[cfg(target_os = "macos")]
+    let builder = builder.activate_ignoring_other_apps(!is_quiet());
     builder
         // Has to be the first plugin. Opening the app twice shows the window that is there, and on
         // Windows and Linux a link arrives as a second start.
@@ -41,17 +44,26 @@ fn is_quiet() -> bool {
     std::env::args().any(|arg| arg == QUIET)
 }
 
+/// Before the app starts. Started with the computer, it never shows up in the Dock.
+#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+pub(crate) fn before(app: &mut App) {
+    #[cfg(target_os = "macos")]
+    if is_quiet() {
+        app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+    }
+}
+
 /// Puts the app in the tray and opens its window.
 pub(crate) fn start(app: &mut App) -> tauri::Result<()> {
     let handle = app.handle().clone();
-    desk::begin(&handle)?;
+    // The page of the tray asks the desk, and the desk draws in the tray.
+    let watch = desk::begin(&handle)?;
     tray::begin(&handle)?;
     notices::begin(&handle);
     #[cfg(target_os = "macos")]
     finder::begin(&handle);
+    watch();
     if is_quiet() {
-        #[cfg(target_os = "macos")]
-        handle.set_activation_policy(tauri::ActivationPolicy::Accessory)?;
         return Ok(());
     }
     window(&handle)?;

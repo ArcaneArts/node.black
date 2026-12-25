@@ -52,6 +52,13 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 
+## Desktop
+
+- On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
+- On Windows and Linux the tray, notices and links were built and never tried.
+- Only one server at a time.
+- There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
+
 ## File formats
 
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.

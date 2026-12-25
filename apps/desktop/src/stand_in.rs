@@ -229,6 +229,9 @@ impl Engine for StandIn {
             now.folders.push(new);
         })
     }
+    fn put_away(&self, folder: &str) -> Result<(), Error> {
+        self.let_go(folder)
+    }
     fn let_go(&self, folder: &str) -> Result<(), Error> {
         self.change(|now| now.folders.retain(|one| one.id != folder))
     }

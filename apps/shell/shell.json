@@ -50,7 +50,8 @@
       "template": "../shell/ios/project.yml"
     },
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
     },
     "android": {
       "minSdkVersion": 28

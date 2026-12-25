@@ -307,6 +307,7 @@ fn folder_row(one: &Folder, home: Option<&Path>) -> FolderRow {
         FolderState::Away => Some("Not found".into()),
         FolderState::Asks { .. } => Some("Waits for you".into()),
         FolderState::Lost => Some("No access any more".into()),
+        FolderState::PutAway { kept } => Some(format!("{} stayed", say::count(kept, "file"))),
     };
     FolderRow {
         id: one.id.clone(),
@@ -386,7 +387,7 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
     let place = say::place(&folder.path, home);
     let let_go = button("Stop syncing it", Does::LetGo { folder: id() });
     let whole = match folder.state {
-        FolderState::InStep | FolderState::Working => None,
+        FolderState::InStep | FolderState::Working | FolderState::PutAway { .. } => None,
         FolderState::Away => Some((
             format!("It is not at {place} any more. Nothing was removed on the server."),
             vec![
@@ -421,6 +422,25 @@ fn of_folder(folder: &Folder, home: Option<&Path>) -> Vec<Need> {
             ],
         )),
     };
+    let whole = whole.or(match folder.state {
+        FolderState::PutAway { kept } => Some((
+            format!(
+                "It is not synced any more. {} stayed in {place}, because the server does not have {}.",
+                say::count(kept, "file"),
+                if kept == 1 { "it" } else { "them" },
+            ),
+            vec![
+                button(
+                    "Show the files",
+                    Does::Show {
+                        path: folder.path.clone(),
+                    },
+                ),
+                button("Leave them there", Does::LetGo { folder: id() }),
+            ],
+        )),
+        _ => None,
+    });
     let mut all: Vec<Need> = whole
         .map(|(why, does)| Need {
             id: format!("folder {}", folder.id),
@@ -674,6 +694,20 @@ mod tests {
                 .iter()
                 .any(|one| matches!(one.does, Does::Decide { .. }))
         );
+    }
+
+    /// "Always sync" was switched off. What the server does not have is still there, and says so.
+    #[test]
+    fn files_that_stayed_are_not_forgotten() {
+        let mut now = scene(Scene::InStep);
+        now.folders[0].state = FolderState::PutAway { kept: 2 };
+        let need = show(&now).needs.remove(0);
+        assert!(
+            need.asks && need.why.contains("2 files stayed in ~/node.black/api"),
+            "{need:?}"
+        );
+        let labels: Vec<&str> = need.does.iter().map(|one| one.label.as_str()).collect();
+        assert_eq!(labels, ["Show the files", "Leave them there"]);
     }
 
     /// Taking the note away also takes the last copy away. So it is not called "Got it".

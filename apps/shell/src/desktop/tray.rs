@@ -5,8 +5,8 @@ use nbk_desktop::{Area, Glance, Ink, Screen, Tray, draw as picture, spot};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
-    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, Rect, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder, WindowEvent, Wry,
+    AppHandle, LogicalPosition, LogicalSize, Manager, Monitor, PhysicalPosition, Rect, WebviewUrl,
+    WebviewWindow, WebviewWindowBuilder, WindowEvent, Wry,
     image::Image,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -285,7 +285,9 @@ fn place(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
         .chain(app.available_monitors()?)
         .map(|one| screen(&one))
         .collect();
-    let size = window.outer_size()?.to_logical::<f64>(window.scale_factor()?);
+    let size = window
+        .outer_size()?
+        .to_logical::<f64>(window.scale_factor()?);
     let points = cfg!(target_os = "macos");
     match spot(icon, (size.width, size.height), &screens, points) {
         Some((x, y)) if points => window.set_position(LogicalPosition::new(x, y)),

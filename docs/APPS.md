@@ -205,8 +205,10 @@ To see the real one in every state without a server, start a debug build with `N
 ### Folders on the disk
 
 - **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
-- **Switching "Always sync" off** waits until the server has everything in it. Then the folder goes to the trash of the computer, and not away for good.
+- **Switching "Always sync" off** takes the files off the disk that the server has confirmed. Each is looked at once more right before it goes. A file the server does not have stays where it is, and the tray says so.
 - **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
+
+"Sync with node.black" is a service, which any Mac app may offer in its `Info.plist` ([`mac.plist`](../apps/main/mac.plist)). On macOS 26 it stands right in the menu of a folder. With more than a few services, macOS moves all of them one level down, to "Services". It works with the signature that every build has, comes and goes with the app, and starts the app if it is not running. A Finder extension was tried as well and loaded. It could put marks on icons, but somebody has to allow it in System Settings first, so it is not used.
 
 ### Links, notices and starting with the computer
 

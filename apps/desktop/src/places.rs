@@ -32,6 +32,12 @@ pub enum Step {
         /// Which folder, by its ID.
         folder: String,
     },
+    /// It was put away with files that stayed, and somebody wants it back. Those files are left
+    /// alone, and it gets a new folder the next time.
+    Again {
+        /// Which folder, by its ID.
+        folder: String,
+    },
 }
 
 /// Compares what somebody chose with the folders there are. `there` says whether a name is on the
@@ -50,13 +56,18 @@ pub fn plan(
     };
     let kept: Vec<&Chosen> = chosen.iter().filter(|one| !inside(one)).collect();
 
-    let mut steps: Vec<Step> = folders
-        .iter()
-        .filter(|folder| folder.made && !kept.iter().any(|one| one.node == folder.node))
-        .map(|folder| Step::Remove {
-            folder: folder.id.clone(),
-        })
-        .collect();
+    let step = |of: &Folder| {
+        let wanted = kept.iter().any(|one| one.node == of.node);
+        let away = matches!(of.state, FolderState::PutAway { .. });
+        let folder = of.id.clone();
+        match (wanted, away) {
+            (false, false) => Some(Step::Remove { folder }),
+            (true, true) => Some(Step::Again { folder }),
+            _ => None,
+        }
+    };
+    let made = folders.iter().filter(|folder| folder.made);
+    let mut steps: Vec<Step> = made.filter_map(step).collect();
 
     // Also those that are about to go. Their files may still be there for a while.
     let mut taken: HashSet<String> = folders
@@ -95,40 +106,29 @@ pub fn plan(
     steps
 }
 
-/// Puts what is always synced on the disk, and takes away what is not any more. `throw_away` puts a
-/// folder in the trash of the system.
+/// Puts what is always synced on the disk, and has the engine take away what is not any more.
 ///
 /// Answers with what did not work. The rest is done all the same.
-pub fn arrange(
-    engine: &dyn Engine,
-    root: &Path,
-    throw_away: impl Fn(&Path) -> Result<(), String>,
-) -> Result<Vec<String>, Error> {
+pub fn arrange(engine: &dyn Engine, root: &Path) -> Result<Vec<String>, Error> {
     let folders = engine.status()?.folders;
     let there = |path: &Path| path.symlink_metadata().is_ok();
     let mut wrong = Vec::new();
+    let mut note = |what: &Path, done: Result<(), Error>| {
+        if let Err(error) = done {
+            wrong.push(format!("{}: {error}", what.display()));
+        }
+    };
     for step in plan(root, &engine.chosen()?, &folders, there) {
         match step {
-            Step::Put { node, folder } => {
-                if let Err(error) = engine.put(&node, &folder) {
-                    wrong.push(format!("{}: {error}", folder.display()));
-                }
-            }
+            Step::Put { node, folder } => note(&folder, engine.put(&node, &folder)),
             Step::Remove { folder } => {
-                let Some(folder) = folders.iter().find(|one| one.id == folder) else {
-                    continue;
-                };
-                // Something in it is only on this computer. It goes once the server has it.
-                if folder.state != FolderState::InStep || folder.left > 0 {
-                    continue;
-                }
-                // First nobody watches it any more. The other way round, it would look as if
-                // somebody had removed everything in it.
-                engine.let_go(&folder.id)?;
-                if let Err(error) = throw_away(&folder.path) {
-                    wrong.push(format!("{}: {error}", folder.path.display()));
+                let one = folders.iter().find(|one| one.id == folder);
+                // While something is still going on in it, it waits.
+                if let Some(one) = one.filter(|one| one.state == FolderState::InStep) {
+                    note(&one.path, engine.put_away(&one.id));
                 }
             }
+            Step::Again { folder } => note(Path::new(&folder), engine.let_go(&folder)),
         }
     }
     Ok(wrong)
@@ -199,7 +199,7 @@ mod tests {
                 let name = folder.file_name()?.to_str()?;
                 Some((node.to_string(), name.to_owned()))
             }
-            Step::Remove { .. } => None,
+            _ => None,
         };
         steps.iter().filter_map(name).collect()
     }
@@ -319,6 +319,9 @@ mod tests {
                 _ => self.note(format!("put {node}")),
             }
         }
+        fn put_away(&self, folder: &str) -> Result<(), Error> {
+            self.note(format!("put away {folder}"))
+        }
         fn let_go(&self, folder: &str) -> Result<(), Error> {
             self.note(format!("let go {folder}"))
         }
@@ -356,31 +359,28 @@ mod tests {
             folders,
             did: Default::default(),
         };
-        let trash = |path: &Path| {
-            engine
-                .note(format!("trash {}", path.display()))
-                .map_err(|e| e.to_string())
-        };
-        let wrong = arrange(&engine, Path::new(ROOT), trash).unwrap();
+        let wrong = arrange(&engine, Path::new(ROOT)).unwrap();
         (engine.did.into_inner().unwrap(), wrong)
     }
 
+    /// Nothing in here touches a file. Whether one may go is for the engine to say.
     #[test]
-    fn a_folder_is_let_go_before_it_is_thrown_away() {
+    fn only_the_engine_takes_files_away() {
         let old = folder("old", "/home/sam/node.black/old", true);
         let (did, wrong) = arranged(vec![], vec![old]);
-        assert_eq!(did, ["let go f-old", "trash /home/sam/node.black/old"]);
+        assert_eq!(did, ["put away f-old"]);
         assert!(wrong.is_empty());
     }
 
-    /// The server does not have all of it yet, or somebody still has to say what they want.
+    /// Something is still going on in it, or somebody still has to say what they want.
     #[test]
-    fn what_only_this_computer_has_stays() {
+    fn a_folder_that_is_not_in_step_waits() {
         for state in [
             FolderState::Working,
             FolderState::Away,
             FolderState::Asks { gone: 1, of: 2 },
             FolderState::Lost,
+            FolderState::PutAway { kept: 1 },
         ] {
             let old = Folder {
                 state,
@@ -388,11 +388,20 @@ mod tests {
             };
             assert_eq!(arranged(vec![], vec![old]).0, [""; 0], "{state:?}");
         }
+    }
+
+    #[test]
+    fn what_was_put_away_can_be_kept_again() {
+        let state = FolderState::PutAway { kept: 1 };
         let old = Folder {
-            left: 1,
-            ..folder("old", "/home/sam/node.black/old", true)
+            state,
+            ..folder("api", "/home/sam/node.black/api", true)
         };
-        assert_eq!(arranged(vec![], vec![old]).0, [""; 0]);
+        let (did, _) = arranged(vec![chosen("api", "projects/api")], vec![old]);
+        assert_eq!(did, ["let go f-api"]);
+        // After that, the files that stayed are in the way, and nobody touches them.
+        let there = names(&[chosen("api", "projects/api")], &[], &["api"]);
+        assert_eq!(there, ["api (projects)"]);
     }
 
     #[test]

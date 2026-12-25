@@ -49,7 +49,10 @@ pub fn run(context: tauri::Context) {
         Ok(())
     });
 
-    let app = builder.build(context).expect("the app starts");
+    #[allow(unused_mut)]
+    let mut app = builder.build(context).expect("the app starts");
+    #[cfg(desktop)]
+    desktop::before(&mut app);
     app.run(|app, event| {
         #[cfg(desktop)]
         desktop::on(app, &event);

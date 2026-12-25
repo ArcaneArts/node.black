@@ -50,14 +50,26 @@ impl Area {
 /// With `points`, screens stand side by side in points, as on a Mac, and the answer is in points.
 /// Every number about a screen is then in pixels of that screen, so two of them cannot be compared
 /// before that is taken out. Otherwise it is all in pixels.
-pub fn spot(icon: Option<Area>, size: (f64, f64), screens: &[Screen], points: bool) -> Option<(f64, f64)> {
+pub fn spot(
+    icon: Option<Area>,
+    size: (f64, f64),
+    screens: &[Screen],
+    points: bool,
+) -> Option<(f64, f64)> {
     let by = |screen: &Screen| if points { screen.scale } else { 1.0 };
     let on = |screen: &&Screen| {
-        icon.is_some_and(|icon| screen.whole.over(by(screen)).has(icon.over(by(screen)).middle()))
+        icon.is_some_and(|icon| {
+            screen
+                .whole
+                .over(by(screen))
+                .has(icon.over(by(screen)).middle())
+        })
     };
     let found = screens.iter().find(on);
     let screen = found.or_else(|| screens.first())?;
-    let icon = icon.filter(|_| found.is_some()).map(|icon| icon.over(by(screen)).middle());
+    let icon = icon
+        .filter(|_| found.is_some())
+        .map(|icon| icon.over(by(screen)).middle());
 
     let free = screen.free.over(by(screen));
     let per = if points { 1.0 } else { screen.scale };
@@ -81,7 +93,12 @@ mod tests {
     const SIZE: (f64, f64) = (340.0, 400.0);
 
     fn area(x: f64, y: f64, width: f64, height: f64) -> Area {
-        Area { x, y, width, height }
+        Area {
+            x,
+            y,
+            width,
+            height,
+        }
     }
 
     /// A sharp built-in screen, with an ordinary one to the right of it.
@@ -104,7 +121,10 @@ mod tests {
     fn under_the_icon_of_a_mac() {
         // 40 points wide, in the middle of the bar.
         let icon = area(1400.0, 0.0, 80.0, 74.0);
-        assert_eq!(spot(Some(icon), SIZE, &mac(), true), Some((720.0 - 170.0, 41.0)));
+        assert_eq!(
+            spot(Some(icon), SIZE, &mac(), true),
+            Some((720.0 - 170.0, 41.0))
+        );
     }
 
     #[test]
@@ -118,7 +138,10 @@ mod tests {
     #[test]
     fn never_over_the_edge() {
         let icon = area(2980.0, 0.0, 44.0, 74.0);
-        assert_eq!(spot(Some(icon), SIZE, &mac(), true), Some((1512.0 - 340.0 - 8.0, 41.0)));
+        assert_eq!(
+            spot(Some(icon), SIZE, &mac(), true),
+            Some((1512.0 - 340.0 - 8.0, 41.0))
+        );
     }
 
     #[test]
@@ -135,7 +158,10 @@ mod tests {
 
     #[test]
     fn in_the_corner_if_nobody_says_where_the_icon_is() {
-        assert_eq!(spot(None, SIZE, &mac(), true), Some((1512.0 - 340.0 - 8.0, 45.0)));
+        assert_eq!(
+            spot(None, SIZE, &mac(), true),
+            Some((1512.0 - 340.0 - 8.0, 45.0))
+        );
         assert_eq!(spot(None, SIZE, &[], true), None);
     }
 }

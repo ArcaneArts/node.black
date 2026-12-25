@@ -2,11 +2,9 @@
 //! its window up to date, and tells people what they should know.
 
 use super::{notices, tray};
-use nbk_desktop::{
-    Clock, Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet,
-};
+use nbk_desktop::{Clock, Engine, FRAMES, Glance, Heard, Kept, Notices, Pause, Tray, is_quiet};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc},
     thread,
     time::{Duration, Instant},
@@ -39,8 +37,9 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
     what.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Starts watching. The engine comes with [`Desk::follow`], once somebody is signed in.
-pub(super) fn begin(app: &AppHandle) -> tauri::Result<()> {
+/// Makes the desk, and answers with what starts it once the tray is there to be drawn. The engine
+/// comes with [`Desk::follow`], once somebody is signed in.
+pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
     let file = app.path().app_config_dir()?.join("desktop.json");
     let (bell, rings) = mpsc::channel();
     app.manage(Desk {
@@ -60,8 +59,9 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<()> {
             .follow(Some(Arc::new(nbk_desktop::StandIn::new(scene))));
     }
     let app = app.clone();
-    thread::spawn(move || watch(&app, &rings));
-    Ok(())
+    Ok(move || {
+        thread::spawn(move || watch(&app, &rings));
+    })
 }
 
 fn signed_out() -> nbk_desktop::Status {
@@ -134,8 +134,7 @@ fn arrange(app: &AppHandle, desk: &Desk, said: &mut Vec<String>) {
     let (Ok(engine), Ok(root)) = (desk.engine(), desk.root(app)) else {
         return;
     };
-    let throw_away = |path: &Path| trash(path).map_err(|error| error.to_string());
-    let wrong = nbk_desktop::arrange(&*engine, &root, throw_away);
+    let wrong = nbk_desktop::arrange(&*engine, &root);
     let wrong = wrong.unwrap_or_else(|error| vec![error.to_string()]);
     if *said != wrong {
         wrong
@@ -143,19 +142,6 @@ fn arrange(app: &AppHandle, desk: &Desk, said: &mut Vec<String>) {
             .for_each(|one| eprintln!("could not arrange the folders: {one}"));
         *said = wrong;
     }
-}
-
-/// Puts a folder in the trash of the system, where people can take it out again.
-fn trash(path: &Path) -> Result<(), trash::Error> {
-    #[allow(unused_mut)]
-    let mut how = trash::TrashContext::default();
-    // The other way asks Finder to do it, and the system then asks the person whether we may.
-    #[cfg(target_os = "macos")]
-    trash::macos::TrashContextExtMacos::set_delete_method(
-        &mut how,
-        trash::macos::DeleteMethod::NsFileManager,
-    );
-    how.delete(path)
 }
 
 /// The clock on the wall.
