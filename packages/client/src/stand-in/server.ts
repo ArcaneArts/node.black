@@ -716,7 +716,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
       did(node, 'records', 'changed {name}', { name: node.name }, apply(node, changes));
-      return { rev: node.inside, replaced: [] };
+      return { rev: node.inside, replaced: [], kept: [] };
     },
     get_status: ({ ref }) => {
       const node = need(ref, 'read');
