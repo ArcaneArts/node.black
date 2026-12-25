@@ -109,7 +109,7 @@ impl Game {
         let new = format!("n{}", self.made);
         let parent = self.chance.pick(&self.folders).clone();
         let name = self.text(3);
-        match self.chance.below(12) {
+        match self.chance.below(14) {
             0..=2 => {
                 self.world.node(&new, Some(&parent), &name, "folder");
                 self.folders.push(new);
@@ -138,13 +138,29 @@ impl Game {
                 let part = format!("#{kind}/m{}", self.chance.below(6));
                 let piece = self.piece();
                 self.world.put(&node, &part, owner, piece);
+                if owner.is_none() && self.chance.one_in(2) {
+                    self.world.made_with(&node, &part, "#heading/h");
+                }
             }
             9 => {
                 let node = self.any();
                 let part = format!("#message/m{}", self.chance.below(6));
                 self.world.take(&node, &part, None);
             }
-            10 if !self.leaves.is_empty() => {
+            // The name of a status, or whatever else many texts have in them.
+            10..=11 => {
+                let node = self.any();
+                let title = self.text(1);
+                let heading = Piece {
+                    title,
+                    ..Piece::default()
+                };
+                self.world.put(&node, "#heading/h", None, heading);
+                if self.chance.one_in(4) {
+                    self.world.take(&node, "#heading/h", None);
+                }
+            }
+            12 if !self.leaves.is_empty() => {
                 let node = self.chance.pick(&self.leaves).clone();
                 let (name, text) = (self.text(2), self.text(20));
                 self.world.write(&node, &name, &text);
@@ -397,8 +413,8 @@ fn is_true(state: &super::world::State, user: &str, one: &crate::Found) {
                 .get(&key(""))
                 .or_else(|| node.things.get(&key(user)));
             let thing = thing.filter(|thing| !thing.gone);
-            let piece = &thing.unwrap_or_else(|| panic!("{one:?} is gone")).piece;
-            (piece.title.clone(), piece.text.clone())
+            let piece = node.piece(thing.unwrap_or_else(|| panic!("{one:?} is gone")));
+            (piece.title, piece.text)
         }
     };
     assert_eq!(one.title, title.trim(), "an old title");
@@ -449,12 +465,13 @@ impl crate::Source for Yes<'_> {
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
     }
-    fn stamp(
+    fn still(
         &self,
         node: &nbk_core::NodeId,
         thing: Option<&crate::Moved>,
-    ) -> nbk_core::Result<Option<String>> {
-        self.0.stamp(node, thing)
+        stamp: &str,
+    ) -> nbk_core::Result<bool> {
+        self.0.still(node, thing, stamp)
     }
     fn people(&self) -> nbk_core::Result<Vec<crate::Person>> {
         self.0.people()

@@ -305,8 +305,8 @@ impl Source for Tree {
         scraped.stamp = "1".into();
         Ok(Some(scraped))
     }
-    fn stamp(&self, _: &NodeId, _: Option<&Moved>) -> Result<Option<String>> {
-        Ok(Some("1".into()))
+    fn still(&self, _: &NodeId, _: Option<&Moved>, _: &str) -> Result<bool> {
+        Ok(true)
     }
     fn people(&self) -> Result<Vec<Person>> {
         let person = |user: &&str| Person {

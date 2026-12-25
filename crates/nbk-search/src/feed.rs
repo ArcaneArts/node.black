@@ -50,9 +50,11 @@ enum What {
     /// Its contents changed just now, or something in it did.
     Contents = 2,
     Inside = 3,
+    /// A record changed that other texts in the node were made with.
+    MadeWith = 4,
     /// The same for what was there before the index was.
-    OldContents = 4,
-    OldInside = 5,
+    OldContents = 5,
+    OldInside = 6,
 }
 
 impl What {
@@ -62,7 +64,8 @@ impl What {
             1 => Self::List,
             2 => Self::Contents,
             3 => Self::Inside,
-            4 => Self::OldContents,
+            4 => Self::MadeWith,
+            5 => Self::OldContents,
             _ => Self::OldInside,
         }
     }
@@ -209,6 +212,18 @@ pub(crate) fn rest(node: &NodeId, part: &Part) -> String {
     };
     let start = "node:".len() + node.as_str().len();
     at.to_string().split_off(start)
+}
+
+/// Something in a node, from the rest of its ref and whose it is.
+pub(crate) fn thing(id: &NodeId, part: &str, owner: &str) -> Result<Moved> {
+    let at: Ref = format!("node:{id}{part}")
+        .parse()
+        .map_err(|_| Fault::Damaged)?;
+    Ok(Moved {
+        part: at.part.ok_or(Fault::Damaged)?,
+        owner: owner.parse().ok(),
+        gone: false,
+    })
 }
 
 impl Index {
@@ -474,6 +489,7 @@ impl Index {
                 What::List => self.list(source, worker)?,
                 What::Contents | What::OldContents => self.contents(source, what, worker)?,
                 What::Inside | What::OldInside => self.inside(source, what, num, worker)?,
+                What::MadeWith => self.made_with(source, num, worker)?,
             }
             if started.elapsed() >= BITE {
                 break;
@@ -668,7 +684,7 @@ impl Index {
                     .execute([place])?;
             }
             if rows.len() < PAGE {
-                for table in ["marks", "waiting", "failed"] {
+                for table in ["marks", "waiting", "failed", "needs"] {
                     conn.execute(&format!("DELETE FROM {table} WHERE num = ?1"), [num])?;
                 }
             }
@@ -760,7 +776,10 @@ impl Index {
                         write_contents(conn, *num, None, worker)?;
                     }
                     Answer::Nothing => write_contents(conn, *num, None, worker)?,
-                    Answer::Text(text) => write_contents(conn, *num, Some(text), worker)?,
+                    Answer::Text(text) => {
+                        write_contents(conn, *num, Some(text), worker)?;
+                        add_needs(conn, *num, true, text)?;
+                    }
                 }
             }
             worker.read += read.len() as u64;
@@ -808,6 +827,7 @@ impl Index {
         // In the order of the index, see `settle`.
         read.sort_by_key(|(_, text)| text.time());
         self.db().write(|conn| {
+            let mut made = Vec::new();
             for (moved, text) in &read {
                 let home = match &moved.owner {
                     Some(user) => self.part_of(conn, num, &id, user)?,
@@ -815,7 +835,10 @@ impl Index {
                 };
                 let part = rest(&id, &moved.part);
                 match text {
-                    Answer::Text(text) => write_part(conn, home, &part, text, worker)?,
+                    Answer::Text(text) => {
+                        write_part(conn, home, &part, text, worker)?;
+                        made.push(text);
+                    }
                     Answer::Failed => {
                         let owner = moved.owner.as_ref().map_or("", NodeId::as_str);
                         failed(conn, num, &part, owner)?;
@@ -823,6 +846,16 @@ impl Index {
                     }
                     Answer::Nothing => drop_part(conn, home, &part)?,
                 }
+            }
+            // First for the texts from before. The ones that were just read know of
+            // these changes.
+            let kinds = read.iter().filter_map(|(moved, _)| match &moved.part {
+                Part::Record { kind, .. } => Some(kind.as_str()),
+                Part::Path(_) => None,
+            });
+            changed_for_others(conn, num, &kinds.collect())?;
+            for text in made {
+                add_needs(conn, num, false, text)?;
             }
             self.is_deep(conn, num)?;
             let mut put = conn.prepare_cached("INSERT OR REPLACE INTO marks VALUES (?1, ?2)")?;
@@ -832,6 +865,75 @@ impl Index {
             }
             worker.read += read.len() as u64;
             Ok(())
+        })
+    }
+
+    /// Reads what was made with a record that changed since, a page of it.
+    fn made_with(&self, source: &dyn Source, num: Num, worker: &mut Worker) -> Result<()> {
+        type Next = (Num, String, String, String);
+        let (id, next) = self.db().read(|conn| {
+            let mut ask =
+                conn.prepare_cached("SELECT mark FROM waiting WHERE what = ?1 AND num = ?2")?;
+            let mark = ask.query_row((What::MadeWith as u8, num), |row| row.get(0));
+            let mark: String = mark.optional()?.unwrap_or_default();
+            let (home, part) = mark.split_once(' ').unwrap_or_default();
+            let Some(id) = node_id(conn, num)? else {
+                return Ok((None, vec![]));
+            };
+            // Everybody's own part of the node is in here as well.
+            let mut ask = conn.prepare_cached(
+                "SELECT t.num, n.owner, t.part, t.stamp FROM nodes n JOIN texts t ON t.num = n.num
+                 WHERE n.id = ?1 AND t.section = 0 AND t.needs <> '' AND (t.num, t.part) > (?2, ?3)
+                 ORDER BY t.num, t.part LIMIT ?4",
+            )?;
+            let after = home.parse::<Num>().unwrap_or(0);
+            let rows = ask.query_map((id.as_str(), after, part, PAGE as i64), |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })?;
+            let rows: Vec<Next> = rows.collect::<rusqlite::Result<_>>()?;
+            Ok((Some(id), rows))
+        })?;
+        let Some(id) = id else {
+            return self.db().write(|conn| done_with(conn, What::MadeWith, num));
+        };
+        let (started, mut bytes) = (Instant::now(), 0);
+        let (mut read, mut end) = (Vec::new(), None);
+        let count = next.len();
+        for (at, (home, owner, part, stamp)) in next.into_iter().enumerate() {
+            let thing = thing(&id, &part, &owner)?;
+            // Some were read after that change already.
+            if !source.still(&id, Some(&thing), &stamp)? {
+                let text = scrape(source, &id, Some(&thing))?;
+                bytes += text.bytes();
+                read.push((home, part.clone(), owner, text));
+            }
+            let last = at + 1 == count && count < PAGE;
+            end = (!last).then(|| format!("{home} {part}"));
+            if bytes > MEAL || started.elapsed() > BITE {
+                break;
+            }
+        }
+        // In the order of the index, see `settle`.
+        read.sort_by_key(|(.., text)| text.time());
+        self.db().write(|conn| {
+            for (home, part, owner, text) in &read {
+                match text {
+                    Answer::Text(text) => {
+                        write_part(conn, *home, part, text, worker)?;
+                        add_needs(conn, num, false, text)?;
+                    }
+                    Answer::Failed => {
+                        failed(conn, num, part, owner)?;
+                        drop_part(conn, *home, part)?;
+                    }
+                    Answer::Nothing => drop_part(conn, *home, part)?,
+                }
+            }
+            worker.read += read.len() as u64;
+            match &end {
+                Some(end) => set_mark(conn, What::MadeWith, num, end),
+                None => done_with(conn, What::MadeWith, num),
+            }
         })
     }
 
@@ -859,16 +961,7 @@ impl Index {
         worker.again = Some((num, part.clone(), owner.clone()));
         let id = self.db().read(|conn| node_id(conn, num))?;
         let thing = match &id {
-            Some(id) if !part.is_empty() => {
-                let at: Ref = format!("node:{id}{part}")
-                    .parse()
-                    .map_err(|_| Fault::Damaged)?;
-                Some(Moved {
-                    part: at.part.ok_or(Fault::Damaged)?,
-                    owner: owner.parse().ok(),
-                    gone: false,
-                })
-            }
+            Some(id) if !part.is_empty() => Some(thing(id, &part, &owner)?),
             _ => None,
         };
         let text = match &id {
@@ -887,6 +980,9 @@ impl Index {
                 (Some(id), Some(user)) => self.part_of(conn, num, id, &user)?,
                 _ => num,
             };
+            if let Answer::Text(text) = &text {
+                add_needs(conn, num, part.is_empty(), text)?;
+            }
             match &text {
                 Answer::Text(text) if part.is_empty() => {
                     write_contents(conn, num, Some(text), worker)
@@ -953,6 +1049,35 @@ impl Index {
     }
 }
 
+/// Remembers which other records a text was made with.
+fn add_needs(conn: &Connection, num: Num, own: bool, text: &Text) -> Result<()> {
+    let mut add = conn.prepare_cached("INSERT OR IGNORE INTO needs VALUES (?1, ?2, ?3)")?;
+    for kind in &text.needs {
+        add.execute((num, kind, own))?;
+    }
+    Ok(())
+}
+
+/// Some types of record in a node changed. Texts that were made with one of them
+/// are read again, from the start if that was going on already.
+fn changed_for_others(conn: &Connection, num: Num, kinds: &BTreeSet<&str>) -> Result<()> {
+    let mut ask = conn.prepare_cached("SELECT kind, own FROM needs WHERE num = ?1")?;
+    let rows = ask.query_map([num], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows: Vec<(String, bool)> = rows.collect::<rusqlite::Result<_>>()?;
+    for (_, own) in rows
+        .iter()
+        .filter(|(kind, _)| kinds.contains(kind.as_str()))
+    {
+        if *own {
+            wait_for(conn, What::Contents, num, "")?;
+        } else {
+            conn.prepare_cached("INSERT OR REPLACE INTO waiting VALUES (?1, ?2, '')")?
+                .execute((What::MadeWith as u8, num))?;
+        }
+    }
+    Ok(())
+}
+
 /// The number under which something in a node is found, for one user.
 pub(crate) fn find_part(
     conn: &Connection,
@@ -972,8 +1097,8 @@ pub(crate) fn find_part(
 /// Nodes with something in them that is to be read again, as far as the file
 /// knows.
 pub(crate) fn late(conn: &Connection) -> Result<HashSet<Num>> {
-    let mut ask = conn.prepare_cached("SELECT num FROM waiting WHERE what IN (?1, ?2)")?;
-    let whats = (What::Contents as u8, What::Inside as u8);
+    let mut ask = conn.prepare_cached("SELECT num FROM waiting WHERE what IN (?1, ?2, ?3)")?;
+    let whats = [What::Contents, What::Inside, What::MadeWith].map(|what| what as u8);
     let nums = ask.query_map(whats, |row| row.get(0))?;
     Ok(nums.collect::<rusqlite::Result<_>>()?)
 }
@@ -1035,6 +1160,7 @@ struct Text {
     tags: Vec<String>,
     people: Vec<UserId>,
     stamp: String,
+    needs: Vec<String>,
 }
 
 enum Answer {
@@ -1080,6 +1206,7 @@ fn read(scraped: Scraped) -> Option<Text> {
         tags: vec![],
         people: scraped.people,
         stamp: scraped.stamp,
+        needs: scraped.needs,
     };
     let mut any = false;
     for piece in scraped.pieces {
@@ -1168,6 +1295,7 @@ impl Row {
             tags: &self.tags,
             shared,
             stamp: "",
+            needs: "",
         };
         item.write(conn, place, texts, worker)?;
         Ok(place)
@@ -1191,6 +1319,8 @@ struct Item<'a> {
     shared: String,
     /// What a record was made from. For a node it is in its own row.
     stamp: &'a str,
+    /// The types of other records it was made with.
+    needs: &'a str,
 }
 
 impl Item<'_> {
@@ -1215,11 +1345,11 @@ impl Item<'_> {
         for (at, (begins, text)) in texts.iter().enumerate() {
             let place = place + at as i64;
             let mut put = conn.prepare_cached(
-                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                "INSERT INTO texts VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             )?;
             put.execute(rusqlite::params![
                 place, self.num, self.part, at as i64, begins, self.title, self.at, self.time,
-                self.tags, text, self.stamp
+                self.tags, text, self.stamp, self.needs
             ])?;
             let words = Words::of(text);
             if words.is_empty() {
@@ -1506,6 +1636,7 @@ fn write_part(
     people.dedup();
     tags.extend(people.into_iter().map(tags::user));
     let tags = tags.join(" ");
+    let needs = text.needs.join(" ");
     let texts = in_sections(&text.text);
     let mut ask = conn.prepare_cached(
         "SELECT title, at, time, tags, begins, text FROM texts WHERE num = ?1 AND part = ?2 ORDER BY section",
@@ -1527,9 +1658,10 @@ fn write_part(
     if same && count == texts.len() {
         // It says the same, but may be made from something else now.
         conn.prepare_cached(
-            "UPDATE texts SET stamp = ?3 WHERE num = ?1 AND part = ?2 AND stamp <> ?3",
+            "UPDATE texts SET stamp = ?3, needs = ?4
+             WHERE num = ?1 AND part = ?2 AND (stamp, needs) <> (?3, ?4)",
         )?
-        .execute((num, part, &text.stamp))?;
+        .execute((num, part, &text.stamp, &needs))?;
         return Ok(());
     }
     if count > 0 {
@@ -1552,6 +1684,7 @@ fn write_part(
         tags: &tags,
         shared,
         stamp: &text.stamp,
+        needs: &needs,
     };
     item.write(conn, place, &texts, worker)
 }

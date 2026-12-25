@@ -15,7 +15,7 @@ use std::time::Duration;
 
 /// Goes up with every change to the layout or to how text becomes words. An index
 /// with another number is made again.
-const VERSION: i64 = 3;
+const VERSION: i64 = 4;
 
 const LAYOUT: &str = "
 CREATE TABLE facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL) STRICT, WITHOUT ROWID;
@@ -63,9 +63,20 @@ CREATE TABLE texts (
   time    INTEGER NOT NULL,  -- the same, or when it last changed
   tags    TEXT NOT NULL,
   text    TEXT NOT NULL,
-  stamp   TEXT NOT NULL      -- what it was made from
+  stamp   TEXT NOT NULL,     -- what it was made from
+  needs   TEXT NOT NULL      -- types of other records its driver looked at
 ) STRICT;
 CREATE UNIQUE INDEX texts_by_part ON texts (num, part, section);
+
+-- The same for all texts in a node together. When a record of such a type
+-- changes, whatever was made with it is read again. `own` is for the text of the
+-- node itself.
+CREATE TABLE needs (
+  num  INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  own  INTEGER NOT NULL,
+  PRIMARY KEY (num, kind, own)
+) STRICT, WITHOUT ROWID;
 
 -- What is still to be looked at. `what` is also the order.
 CREATE TABLE waiting (

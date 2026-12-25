@@ -17,7 +17,7 @@ use crate::feed::{find_part, node_id, num_in_file};
 use crate::map::{DEEP, HOLDS, Mark, Num, Sight};
 use crate::place::{self, Place, minute};
 use crate::rank::{Doc, Whom, score};
-use crate::source::{Moved, Person, Source, Viewer};
+use crate::source::{Person, Source, Viewer};
 use crate::used::Uses;
 use crate::words::{Words, tidy};
 use crate::{Index, feed, guess, hold, show, tags};
@@ -530,7 +530,7 @@ impl<'a, 'c> Look<'a, 'c> {
                 return Ok(false);
             }
             // With nothing read from its contents yet, there is nothing old.
-            return Ok(!late || stamp.is_empty() || self.source.stamp(&id, None)? == Some(stamp));
+            return Ok(!late || stamp.is_empty() || self.source.still(&id, None, &stamp)?);
         }
         let mut ask = self
             .conn
@@ -539,15 +539,9 @@ impl<'a, 'c> Look<'a, 'c> {
         let Some((part, stamp)): Option<(String, String)> = row.optional()? else {
             return Ok(false);
         };
-        let at: Ref = format!("node:{id}{part}")
-            .parse()
-            .map_err(|_| Fault::Damaged)?;
-        let thing = Moved {
-            part: at.part.ok_or(Fault::Damaged)?,
-            owner,
-            gone: false,
-        };
-        Ok(self.source.stamp(&id, Some(&thing))? == Some(stamp))
+        let owner = owner.as_ref().map_or("", NodeId::as_str);
+        let thing = feed::thing(&id, &part, owner)?;
+        Ok(self.source.still(&id, Some(&thing), &stamp)?)
     }
 
     /// If there are few enough folders in which anything can be found, those, as
