@@ -841,7 +841,10 @@ fn what_left_a_folder_before_it_closed_goes_to_its_place() {
     fs::rename(case.at("docs/plan.md"), case.at("docs/mine.md")).unwrap();
     case.settle();
     let here = case.here();
-    let mine: Vec<_> = here.iter().filter(|(_, text)| **text == Some("one".into())).collect();
+    let mine: Vec<_> = here
+        .iter()
+        .filter(|(_, text)| **text == Some("one".into()))
+        .collect();
     assert_eq!(mine.len(), 1, "{here:?}");
     assert!(mine[0].0.starts_with("open/"), "{here:?}");
     assert_eq!(case.folder().left, 0);

@@ -280,6 +280,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
+- A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
@@ -287,6 +288,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
+- After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
 - A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
