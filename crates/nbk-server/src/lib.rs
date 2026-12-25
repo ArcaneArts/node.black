@@ -9,12 +9,15 @@
 //! - `contents` sends files, in a way that they cannot act as the app.
 //! - `uploads` lets a large one go on after a break.
 //! - `sign_in` has passwords, passkeys, invitations and cookies.
+//! - `protocols` lets in Git and calendar apps, with a key for each.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
+//! - `connect` lets a program in through the browser, once a person said yes.
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `guard` slows down guessing.
 
 mod arriving;
+mod connect;
 mod contents;
 mod cookies;
 mod door;
@@ -27,6 +30,7 @@ mod operations;
 mod origin;
 mod passkeys;
 mod password;
+mod protocols;
 mod reply;
 mod serve;
 mod sign_in;

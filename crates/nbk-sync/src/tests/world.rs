@@ -382,7 +382,12 @@ impl World {
         if let Some(answer) = key.as_ref().and_then(|key| self.requests.get(key)) {
             return Ok(answer.clone());
         }
-        let changes = request.op.about().does == Does::Changes;
+        // None of these can change what somebody may open.
+        let harmless = matches!(
+            request.op,
+            Op::Upload(_) | Op::UploadPart(_) | Op::Create(_) | Op::Write(_) | Op::Merge(_)
+        );
+        let changes = !harmless && request.op.about().does == Does::Changes;
         let before = changes.then(|| self.everyone());
         let count = self.nodes.len();
         let answer = self.op(user, request.op, bytes)?;
@@ -418,6 +423,8 @@ impl World {
                 level: self.level(user, &id(TOP)),
                 users: id(TOP).into(),
                 unseen: 0,
+                zone: "UTC".into(),
+                zone_chosen: false,
             }),
             Op::Kinds(_) => Answer::Kinds(vec![manifest()]),
             Op::Get(it) => {
