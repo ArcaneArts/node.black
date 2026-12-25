@@ -8,7 +8,7 @@
 
 use crate::answers::*;
 use crate::list::{Body, Does, Needs, Operation, read_input};
-use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time};
+use crate::{Error, Hidden, Level, NodeId, Result, Rev, Target, Time, UserId};
 use nbk_driver::{Blob, Change, Fields, Manifest, Query, Tally, Value};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -973,9 +973,11 @@ operations! {
         screen: String,
         /// The call you are in already. Left out, whichever goes on there now.
         id: Option<String>,
-        /// When the call you are in started, in milliseconds since 1970. With it a
-        /// call goes on after the server was started again.
+        /// When the call you are in started, in milliseconds since 1970. With this
+        /// and `by` a call goes on after the server was started again.
         since: Option<Time>,
+        /// Who started the call you are in, by ID.
+        by: Option<UserId>,
         /// Whether others can hear you.
         #[serde(default)]
         sound: bool,

@@ -365,6 +365,11 @@ impl Inner {
 /// Secrets. A driver only ever gets a text that stands for one.
 impl Inner {
     /// What makes the stand-ins of this organization impossible to guess.
+    /// Proves later that a text came from here. Nobody else can work this out.
+    pub fn sign(&self, what: &str) -> Result<String> {
+        Ok(ids::hash(&format!("{}/signed/{what}", self.salt()?)))
+    }
+
     fn salt(&self) -> Result<String> {
         let mut salt = hold(&self.salt);
         if let Some(salt) = &*salt {
