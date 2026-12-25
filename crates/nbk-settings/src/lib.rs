@@ -609,6 +609,14 @@ impl Making {
         it
     }
 
+    /// A file with nothing in it, where one value can be the whole file.
+    pub fn empty(text: &str) -> Vec<Value> {
+        let mut it = Self::default();
+        it.one(Key::At(0), What::Nothing, 0, text.len()..text.len(), "")
+            .style = Style::Missing("");
+        it.values
+    }
+
     /// The group or list that is open.
     pub fn top(&self) -> Option<usize> {
         self.open.last().map(|(at, _)| *at)

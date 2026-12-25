@@ -698,6 +698,14 @@ fn an_empty_file_is_not_broken() {
         }
     }
     assert_eq!(read(Yaml, "# only words\n").values().len(), 1);
+    becomes(
+        set(Yaml, "# only words\n", "", &text("no")),
+        "# only words\n\"no\"",
+    );
+    becomes(set(Json, "", "", &text("x")), "\"x\"");
+    becomes(set(Yaml, "", "", &written("80")), "80");
+    becomes(set(Yaml, "80", "", &text("no")), "\"no\"");
+    becomes(set(Yaml, "\"no\"", "", &written("80")), "80");
 }
 
 #[test]

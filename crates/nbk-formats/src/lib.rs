@@ -40,6 +40,7 @@ pub mod pdf;
 pub mod photo;
 pub mod picture;
 pub mod rtf;
+pub mod settings;
 mod source;
 pub mod table;
 pub mod text;

@@ -277,6 +277,9 @@ fn read_as(text: &str, seen: &str) -> Result<Vec<Value>, (Broken, Option<usize>)
         }
     }
     let mut values = out.done(text.len());
+    if values.len() == 1 {
+        return Ok(Making::empty(text));
+    }
     for (id, at) in anchors {
         if used.contains(&id) {
             let next = values[at].next;
@@ -296,9 +299,6 @@ fn note(anchors: &mut HashMap<usize, usize>, anchor: usize, out: &Making) {
 
 /// Most files are one document, and nobody wants to hear about it.
 fn single(mut values: Vec<Value>) -> Vec<Value> {
-    if values.len() == 1 {
-        values[0].what = What::Group;
-    }
     if values.len() > 1 && values[1].next == values.len() {
         values.remove(0);
         for one in &mut values {

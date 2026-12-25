@@ -26,7 +26,7 @@ pub fn read(text: &str, five: bool) -> Read<Vec<Value>> {
     it.space()?;
     if it.at == text.len() {
         // An empty file has nothing wrong in it yet.
-        return Ok(Making::new(What::Group).done(text.len()));
+        return Ok(Making::empty(text));
     }
     let mut key = Some((Key::At(0), it.at));
     loop {
