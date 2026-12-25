@@ -45,9 +45,13 @@ The files driver offers other forms of a file as things below it. They are made 
 | `node:k29x/about.json` | What it is, by its contents, and what a picture or a song says about itself |
 | `node:k29x/small.jpg` | A small copy of a picture, the cover of a song, or the picture that some documents bring |
 | `node:k29x/inside/…` | The files in an archive. Listing `node:k29x/inside` shows its folders. |
+| `node:k29x/parts/…` | The files that came with a letter, such as `parts/3-lamp.pdf` |
+| `node:k29x/mails/…` | The letters in a mailbox, such as `mails/1204.eml`. The number is where it starts. |
 | `node:k29x/table/0/300` | A hundred rows of the first sheet of a table, from row 300 on, as JSON. For CSV, Excel and OpenDocument. It is made for the screen that shows tables, and is not listed. |
 
-A file in an archive has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. An archive in an archive can be opened too, up to four deep.
+A file in an archive, a letter or a mailbox has all of these as well: `node:k29x/inside/papers/lease.docx/text.md`. Files in files can be opened up to four deep.
+
+Two more are only made for screens and are not listed: `letter.json` is a letter with its page made safe, and `people.json` is everybody in a file with contacts.
 
 Search sees the same text, without what is hidden from people, so nobody finds a file by words that they cannot see in it. A file also has the fact `type`, such as `pdf` or `office`. One that is damaged or has a password is still found by its name.
 
