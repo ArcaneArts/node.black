@@ -1,8 +1,10 @@
 //! Logs, and keeping things tidy.
 
 use super::Store;
+use crate::logs::Failed;
 use crate::types::Cleaned;
 use crate::{Error, Result, central, hold};
+use rusqlite::Connection;
 use std::sync::atomic::Ordering;
 
 /// So many changes later, whoever makes the next one takes the lines to the
@@ -25,23 +27,30 @@ impl Store {
     ///
     /// They are removed here only once they are safely there. If the program
     /// dies in between, they are taken again and the logs skip them.
-    pub(super) fn log(&self) -> Result<()> {
+    ///
+    /// Lines for a month that cannot be written stay, and that month is returned.
+    pub(super) fn log(&self) -> Result<Failed> {
         let _one_at_a_time = hold(&self.logging);
         self.unlogged.store(0, Ordering::Relaxed);
+        let (mut failed, mut after) = (Failed::new(), 0);
         loop {
-            let lines = self.central.read(|conn| central::waiting(conn, LINES))?;
+            let read = |conn: &Connection| central::waiting(conn, after, LINES);
+            let lines = self.central.read(read)?;
             let Some(last) = lines.last().map(|(number, _)| *number) else {
-                return Ok(());
+                return Ok(failed);
             };
-            self.logs.add(lines)?;
-            self.central
-                .write(move |conn| central::logged(conn, last))?;
-            passed!("lines are gone from the central database");
+            after = last;
+            let safe = self.logs.add(lines, &mut failed);
+            if !safe.is_empty() {
+                self.central
+                    .write(move |conn| central::logged(conn, &safe))?;
+                passed!("lines are gone from the central database");
+            }
         }
     }
 
     /// Writes down who opened what.
-    pub(super) fn write_visits(&self) -> Result<()> {
+    pub(super) fn write_visits(&self) -> Result<Failed> {
         self.logs
             .write_visits(|node| self.central.read(|conn| central::above(conn, node)))
     }
@@ -49,18 +58,23 @@ impl Store {
     pub(super) fn keep_tidy(&self) -> Result<()> {
         // One thing going wrong does not keep the others from being done.
         let caught_up = self.catch_up();
-        let logged = self.log();
-        let visits = self.write_visits();
+        let logged = self.log().and_then(first);
+        let visits = self.write_visits().and_then(first);
+        let reached = self.write_reached();
         self.files.close_idle();
-        caught_up.and(logged).and(visits)
+        caught_up.and(logged).and(visits).and(reached)
     }
 
     /// Removes blobs that nothing mentions. That is certain only if everything
     /// that mentions blobs has been heard, so it stops at anything unheard.
     pub(super) fn remove_unused_blobs(&self) -> Result<Cleaned> {
-        // Only from before this call. Whoever saves something from here on holds
-        // its blobs until it has been heard.
-        self.catch_up()?;
+        self.write_reached()?;
+        if self.is_older()? {
+            let why = "org.db is older than the files around it, so a backup of it was put back. \
+                       Files it does not know may be all that is left of something, and nothing \
+                       is removed until somebody says that they may go.";
+            return Err(Error::refused(why));
+        }
         // In this order: a node is marked before its file is made, and a mark
         // stays until the next start.
         let files = self.files.on_disk()?;
@@ -72,7 +86,19 @@ impl Store {
             );
             return Err(Error::refused(why));
         }
+        // It may know all nodes and still be older than one of the files.
+        for node in &files {
+            self.meet_once(node)?;
+        }
+        // Only what was saved before this call. Whoever saves something from here
+        // on holds its blobs until it has been heard.
+        self.catch_up()?;
         let mentioned = |hash| self.central.read(|conn| central::mentions(conn, hash));
         self.blobs.clean_up(mentioned)
     }
+}
+
+/// The first thing that went wrong, if anything did.
+fn first(failed: Failed) -> Result<()> {
+    failed.into_values().next().map_or(Ok(()), Err)
 }

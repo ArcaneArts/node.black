@@ -246,8 +246,32 @@ pub(crate) fn read_json<T: serde::de::DeserializeOwned>(text: &str) -> Result<T>
     serde_json::from_str(text).map_err(not_json)
 }
 
+/// Lists in lists and groups in groups, this many deep. Whatever is written has
+/// to be read again, and reading stops at 128.
+const DEEP: usize = 100;
+
 pub(crate) fn write_json(value: &impl serde::Serialize) -> Result<String> {
-    serde_json::to_string(value).map_err(not_json)
+    let text = serde_json::to_string(value).map_err(not_json)?;
+    let (mut deep, mut deepest) = (0_usize, 0);
+    let (mut quoted, mut escaped) = (false, false);
+    for byte in text.bytes() {
+        match byte {
+            _ if escaped => escaped = false,
+            b'\\' => escaped = quoted,
+            b'"' => quoted = !quoted,
+            b'[' | b'{' if !quoted => {
+                deep += 1;
+                deepest = deepest.max(deep);
+            }
+            b']' | b'}' if !quoted => deep -= 1,
+            _ => {}
+        }
+    }
+    if deepest > DEEP {
+        let why = format!("this has lists inside lists more than {DEEP} deep");
+        return Err(Error::refused(why));
+    }
+    Ok(text)
 }
 
 fn not_json(e: serde_json::Error) -> Error {

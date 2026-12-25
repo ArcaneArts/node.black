@@ -31,6 +31,7 @@ pub mod markdown;
 pub mod mbox;
 mod name;
 pub mod office;
+pub mod pdf;
 mod source;
 pub mod table;
 pub mod text;

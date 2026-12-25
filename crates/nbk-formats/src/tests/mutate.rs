@@ -235,6 +235,44 @@ fn every_reader_survives_damaged_files() {
             }
         });
         all.spawn(|| {
+            let words: [&[u8]; 10] = [
+                b"BT ",
+                b" ET",
+                b" Tj",
+                b" TJ",
+                b"[",
+                b"<<",
+                b"/F 1e30 Tf ",
+                b" 0 0 0 0 0 0 cm ",
+                b" q ",
+                b" -99999999999 0 Td ",
+            ];
+            // Damaged before it is packed, and then the file around it as well.
+            mutate("pdf", &[super::pdf::PAGE.as_bytes()], &words, |text| {
+                let file = super::pdf::pages(&[&String::from_utf8_lossy(text)]);
+                if let Ok(found) = crate::pdf::read(&file) {
+                    let _ = found.markdown();
+                }
+            });
+            let words: [&[u8]; 7] = [
+                b"endobj",
+                b" 0 obj",
+                b"stream\n",
+                b"endstream",
+                b"<<",
+                b"2 0 R",
+                b"/Kids[2 0 R]",
+            ];
+            mutate(
+                "pdf file",
+                &[&super::pdf::pages(&["BT /F 9 Tf 9 9 Td (a) Tj ET"])],
+                &words,
+                |file| {
+                    let _ = crate::pdf::read(file);
+                },
+            );
+        });
+        all.spawn(|| {
             let (zip, tar) = (
                 super::archive::zip(&[("a/b.txt", b"hello"), ("c", b"")]),
                 super::archive::tar(),
