@@ -2,7 +2,7 @@
 // the one in front, and what it leaves out, with a way to take that back.
 
 import { ActMenu, type Acts, Canvas, Dialog, Find, Form, show, Tabs, useWords } from '@node-black/ui';
-import { CalendarDays, ClipboardList, Columns2, Columns3, FileInput, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X } from 'lucide-react';
+import { CalendarDays, ClipboardList, Columns2, Columns3, FileInput, Filter, GalleryHorizontalEnd, GanttChart, List, Pencil, Plus, SlidersHorizontal, Table2, Trash2, UserRound, X, Zap } from 'lucide-react';
 import { askFilter, filterFrom, formOf, type Filters, type OneFilter, readFilters, sayFilter, writeFilters } from './filters.ts';
 import type { Field, View, ViewType } from './model.ts';
 import './table.css';
@@ -28,7 +28,7 @@ export interface ViewDoes {
   remove: () => void;
 }
 /** What belongs to the whole table and not to one view. */
-export interface TableDoes { column: () => void; bring: () => void }
+export interface TableDoes { column: () => void; bring: () => void; rules: () => void }
 
 export function askFilterOf(fields: readonly Field[], people: readonly string[], old: OneFilter | undefined, done: (one: OneFilter) => void, on?: Field): void {
   show((close) => (
@@ -96,6 +96,7 @@ export function ViewBar({ views, view, fields, people, person, may, does, whole,
     { id: 'view.rename', label: 'Rename', icon: Pencil, fits: () => view !== undefined, not: () => (may || view?.mine ? undefined : 'Needs Write'), does: () => { askName(view?.name ?? '', does.rename); } },
     '-',
     { id: 'table.column', label: 'Add a column', icon: Columns2, not: () => (may ? undefined : 'Needs Write'), does: whole.column },
+    { id: 'table.rules', label: 'Rules', icon: Zap, does: whole.rules },
     { id: 'table.import', label: 'Import a CSV file', icon: FileInput, not: () => (may ? undefined : 'Needs Write'), does: whole.bring },
     '-',
     { id: 'view.remove', label: 'Remove view', icon: Trash2, fits: () => views.length > 1, not: () => (may || view?.mine ? undefined : 'Needs Write'), does: does.remove },

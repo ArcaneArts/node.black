@@ -14,6 +14,7 @@ import { Grid } from './grid.tsx';
 import type { Field, Value } from './model.ts';
 import { QuickAdd, type QuickHandle } from './quick-add.tsx';
 import { RowView } from './row-view.tsx';
+import { openRules } from './rules-dialog.tsx';
 import type { Names } from './say.ts';
 import { Steps } from './undo.ts';
 import { useLines, useRows, useTable } from './use-table.ts';
@@ -84,7 +85,7 @@ function TablePage({ node }: { node: Entry }) {
   const onColumn = useCallback((field: Field, at: { x: number; y: number }) => openMenu({ at, about: field.name, acts: columnActs, on: { client, ref: node.ref, field, fields, view, columns, may, change: does.change, onFilter } }), [client, node.ref, fields, view, columns, may, does, onFilter]);
   const onRows = useCallback((ids: readonly string[], at: { x: number; y: number }) => openMenu({ at, about: ids.length === 1 ? String(store.row(ids[0]!)?.values.title ?? 'Row') : `${ids.length} rows`, acts: rowActs, on: { ids, may, drop } }), [store, may, drop]);
 
-  const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }) };
+  const whole = { column: () => addColumn({ client, ref: node.ref, fields }), bring: () => importCsv({ client, ref: node.ref, fields }), rules: () => openRules({ node: node.ref, fields, views, people: people.all, may }) };
   const toAdd: Action<Entry> = { id: 'table.quick', label: 'Add', icon: Plus, keys: 'Mod+Enter', does: () => {
     // Only a grid has a field for it in sight.
     if (quick.current) return quick.current.focus();

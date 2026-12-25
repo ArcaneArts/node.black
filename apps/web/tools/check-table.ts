@@ -295,6 +295,31 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: a rule is made, read, switched off and removed', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      const dialog = page.getByRole('dialog');
+      const kept = async () => ((await run(page, 'query', { ref: 'node:launch-tasks', query: { kind: 'rule' } })) as { items: Rec[] }).items;
+      const choose = async (label: RegExp, name: string) => { await dialog.last().getByRole('button', { name: label }).click(); await page.getByRole('option', { name, exact: true }).click(); };
+      await page.locator('.tb-views .nb-act').click();
+      await page.getByRole('menuitem', { name: 'Rules' }).click();
+      const list = page.getByRole('list', { name: 'Rules' });
+      await list.getByText('Tell whoever is in Owner').waitFor();
+      await dialog.getByRole('button', { name: 'Add a rule' }).click();
+      await choose(/^Column/, 'Status');
+      await choose(/^Only if it becomes/, 'Done');
+      await choose(/^Whom/, 'Everybody');
+      await dialog.last().getByRole('textbox', { name: 'What' }).fill('{Task} is done');
+      await dialog.last().getByRole('button', { name: 'Add the rule' }).click();
+      await list.getByText('When Status changes to Done').waitFor();
+      await list.getByText('Tell everybody \u201c{Task} is done\u201d').waitFor();
+      const made = (await kept()).find((one) => one.id !== 'due_today');
+      same([made?.fields.field, made?.fields.value, made?.fields.do], ['status', 'done', [{ tell: 'everyone', text: '{Task} is done' }]], 'the rule');
+      await list.getByRole('switch').last().click();
+      await until(page, 'it is still on', async () => (await kept()).find((one) => one.id === made?.id)?.fields.on === false);
+    },
+  },
+  {
     name: 'table: a CSV file is looked at first, and then comes in', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);

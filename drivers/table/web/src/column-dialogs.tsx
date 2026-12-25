@@ -12,18 +12,21 @@ interface About { client: Client; ref: string; fields: readonly Field[] }
 type Wrong = Readonly<Record<string, string>>;
 
 /** Runs an action for a form. What is wrong stands next to the field it is
- * about, with everything that was filled in still there. */
-async function forForm(client: Client, ref: string, action: string, input: Record<string, unknown>, on?: string): Promise<Wrong | { undo: () => void }> {
+ * about, with everything that was filled in still there. About something the
+ * form does not ask for, it stands at the top: it is never kept quiet.
+ * @param asked The IDs of the fields in the form. */
+export async function forForm(client: Client, ref: string, action: string, input: Record<string, unknown>, asked: readonly { id: string }[], on?: string): Promise<Wrong | { undo: () => void }> {
   const it = client.do('call', { ref: refOf(nodeOf(ref)), action, ...(on !== undefined && { on }), input }, { quiet: true });
   try {
     await it.done;
     return { undo: it.undo };
   } catch (e) {
-    const wrong = e instanceof Problem && e.wrong.error === 'bad_input' ? e.wrong : undefined;
-    return { [wrong?.field === 'options' ? 'choices' : (wrong?.field ?? '')]: e instanceof Error ? e.message : String(e) };
+    const field = e instanceof Problem && e.wrong.error === 'bad_input' ? (e.wrong.field === 'options' ? 'choices' : e.wrong.field) : '';
+    const message = e instanceof Error ? e.message : String(e);
+    return asked.some((one) => one.id === field) ? { [field]: message } : { '': message };
   }
 }
-const isUndo = (one: Wrong | { undo: () => void }): one is { undo: () => void } => typeof (one as { undo?: unknown }).undo === 'function';
+export const isUndo = (one: Wrong | { undo: () => void }): one is { undo: () => void } => typeof (one as { undo?: unknown }).undo === 'function';
 
 export const addColumn = (about: About, near: { after?: string; before?: string } = {}): void => { show((close) => <NewColumn {...about} near={near} onClose={close} />); };
 function NewColumn({ client, ref: node, fields, near, onClose }: Omit<About, 'ref'> & { ref: string; near: { after?: string; before?: string }; onClose: () => void }) {
@@ -34,7 +37,7 @@ function NewColumn({ client, ref: node, fields, near, onClose }: Omit<About, 're
       <Form
         fields={asked} start={{ type: 'text' }} does="Add the column" onCancel={onClose}
         onSave={async (values) => {
-          const got = await forForm(client, node, 'add_field', { ...columnInput(asked, values, values.type as FieldType), ...near });
+          const got = await forForm(client, node, 'add_field', { ...columnInput(asked, values, values.type as FieldType), ...near }, asked);
           if (!isUndo(got)) return got;
           onClose();
           say(`${String(values.name)} is a column now`, got.undo);
@@ -58,7 +61,7 @@ function OldColumn({ client, ref: node, fields, field, onClose }: Omit<About, 'r
         fields={asked} start={start} does="Save" onCancel={onClose}
         onSave={async (values) => {
           const change = columnChange(asked, values, start, field.type);
-          const got = Object.keys(change).length === 0 ? undefined : await forForm(client, node, 'change_field', change, field.id);
+          const got = Object.keys(change).length === 0 ? undefined : await forForm(client, node, 'change_field', change, asked, field.id);
           if (got && !isUndo(got)) return got;
           onClose();
           if (got) say(`${field.name} is changed`, got.undo);
@@ -89,7 +92,7 @@ function NewType({ client, ref: node, field, onClose }: Omit<About, 'ref' | 'fie
         does="Change the type" onCancel={onClose}
         onChange={(values: Values) => { if (typeof values.type === 'string' && values.type !== seen?.type) void look(values.type).catch(() => setSeen(null)); }}
         onSave={async (values) => {
-          const got = await forForm(client, node, 'change_type', { type: values.type }, field.id);
+          const got = await forForm(client, node, 'change_type', { type: values.type }, [{ id: 'type' }], field.id);
           if (!isUndo(got)) return got;
           onClose();
           say(`${field.name} is ${TYPES[values.type as FieldType].name.toLowerCase()} now`, got.undo);
@@ -127,7 +130,7 @@ function Choices({ ref: node, id, onClose }: { ref: string; id: string; onClose:
         ]}
         start={{ name: one?.name ?? '', color: one?.tint ?? null, group: one?.group || (status ? 'doing' : null) }} does={one ? 'Save' : 'Add'} onCancel={close}
         onSave={async (values) => {
-          const got = await forForm(client, node, one ? 'change_option' : 'add_option', { ...(one && { option: one.id }), name: values.name, color: values.color ?? '', ...(status && { group: values.group }) }, id);
+          const got = await forForm(client, node, one ? 'change_option' : 'add_option', { ...(one && { option: one.id }), name: values.name, color: values.color ?? '', ...(status && { group: values.group }) }, [{ id: 'name' }, { id: 'color' }, { id: 'group' }], id);
           if (!isUndo(got)) return got;
           close();
           return undefined;

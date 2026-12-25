@@ -190,6 +190,19 @@ export const CASES: readonly Case[] = [
     await page.getByRole('dialog').getByRole('button', { name: /^Type/ }).click();
     await page.getByRole('option', { name: /^Sum over rows/ }).click();
   } },
+  { id: 'table-rules', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('list', { name: 'Rules' }).waitFor();
+  } },
+  { id: 'table-rule', to: TABLE, then: async (page, phone) => {
+    await ready(page, phone);
+    await page.locator('.tb-views .nb-act').click();
+    await page.getByRole('menuitem', { name: 'Rules' }).click();
+    await page.getByRole('button', { name: 'Add a rule' }).click();
+    await page.getByRole('button', { name: 'Add the rule' }).waitFor();
+  } },
   { id: 'table-choices', to: TABLE, then: async (page, phone) => {
     await ready(page, phone);
     const head = page.getByRole('columnheader', { name: 'Status', exact: true });

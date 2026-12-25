@@ -2,7 +2,7 @@
 // says so, and offers to keep it to oneself. Whoever can only read gets a view
 // of their own right away.
 
-import { go, replace, useRoute, withQuery } from '@node-black/app';
+import { replace, useRoute, withQuery } from '@node-black/app';
 import { type Client, nodeOf, refOf } from '@node-black/client';
 import { say } from '@node-black/ui';
 import { useEffect, useMemo, useState } from 'react';
@@ -26,7 +26,9 @@ export function useView(client: Client, ref: string, view: View | undefined, may
     const node = refOf(nodeOf(ref));
     const run = (action: string, input: Record<string, unknown>, on?: string) => client.do('call', { ref: node, action, ...(on !== undefined && { on }), input });
     const kind = view?.mine ? 'my_view' : 'view';
-    const goTo = (id: string) => go(withQuery(query, { view: id }));
+    // Like the tabs, and not like a page: going to one is an animation, and
+    // nothing can be pressed while that runs.
+    const goTo = (id: string) => replace(withQuery(query, { view: id }));
     const make = (name: string, type: ViewType, mine: boolean, settings: Record<string, unknown>, said: string) => {
       const it = run(mine ? 'add_my_view' : 'add_view', { name, type, ...settings });
       const made = it.done;

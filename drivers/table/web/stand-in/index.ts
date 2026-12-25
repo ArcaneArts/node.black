@@ -60,6 +60,7 @@ export function tasks(now: number): NodeRecord[] {
     row('t1b', ['Tell the fishing boats', 'to_do', 'lee', 0], 1, 't1'),
     { kind: 'view', id: 'all', fields: { name: 'All tasks', type: 'grid', pos: place(1) } },
     { kind: 'view', id: 'by_status', fields: { name: 'By status', type: 'grid', pos: place(2), group: 'status', totals: { cost: 'sum', hours: 'sum' } } },
+    { kind: 'rule', id: 'due_today', fields: { name: 'Due today', on: true, when: 'date', field: 'due', days: 0, at: '09:00', only: { field: 'done', is: 'is', value: false }, do: [{ tell: 'owner', text: 'Due {when}: {title}' }], pos: place(1) } as unknown as NodeRecord['fields'] },
     { kind: 'view', id: 'open', fields: { name: 'Open and late', type: 'grid', pos: place(4), sort: [{ field: 'due' }], filter: { all: [{ field: 'status', is: 'none_of', value: ['done'] }, { field: 'due', is: 'before', value: '2026-12-30' }] } } },
     { kind: 'view', id: 'board', fields: { name: 'Board', type: 'board', pos: place(3), group: 'status' } },
   ];
@@ -246,7 +247,7 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       for (const one of rows) if (ids.has(text(one.fields.parent))) ids.add(one.id);
       return { changes: [...ids].flatMap((id): Change[] => { const one = known.get(id); return !one ? [] : action === 'remove' ? [{ remove: { kind: 'row', id } }] : [{ put: { ...one, fields: { ...one.fields, archived: true } } }]; }), said: action === 'remove' ? 'removed {count} rows' : 'archived {count} rows', values: { count: ids.size } };
     }
-    case 'change_field': case 'change_view': case 'change_my_view':
+    case 'change_field': case 'change_view': case 'change_my_view': case 'change_rule':
       if (!on) throw new Error(`${action} needs the record it is about`);
       return { changes: [{ put: { ...on, fields: Object.fromEntries(Object.entries({ ...on.fields, ...input }).filter(([, value]) => value !== null)) as NodeRecord['fields'] } }], said: 'changed {name}', values: on.fields };
     case 'read_csv': case 'import_csv': {
@@ -271,9 +272,13 @@ const act: NonNullable<PlayedDriver['act']> = ({ action, on, input }, { records,
       const last = records.filter((one) => one.kind === 'view').toSorted(byPlace).at(-1);
       return { changes: [{ put: { kind: action === 'add_view' ? 'view' : 'my_view', id, fields: { ...input, pos: `${text(last?.fields.pos)}m` } as NodeRecord['fields'] } }], said: 'added the view {name}', values: input, reply: { id } };
     }
-    case 'remove_view': case 'remove_my_view':
+    case 'add_rule': {
+      const id = newId();
+      return { changes: [{ put: { kind: 'rule', id, fields: { on: true, ...input, pos: place(1) } as NodeRecord['fields'] } }], said: 'added the rule {name}', values: input, reply: { id } };
+    }
+    case 'remove_view': case 'remove_my_view': case 'remove_rule':
       if (!on) throw new Error(`${action} needs the record it is about`);
-      return { changes: [{ remove: { kind: on.kind, id: on.id } }], said: 'removed the view {name}', values: on.fields };
+      return { changes: [{ remove: { kind: on.kind, id: on.id } }], said: 'removed {name}', values: on.fields };
     case 'add_field': {
       const { options: given = [], after, before, back_name: _, ...own } = input as Fields & { options?: (string | Fields)[] };
       const base = text(own.name).toLowerCase().replace(/[^a-z0-9]+/g, '_') || 'field';
