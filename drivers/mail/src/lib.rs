@@ -314,7 +314,7 @@ impl Driver for Mail {
             return Ok(Health::Stuck { why, fix });
         };
         match account.text("state") {
-            "stuck" => Ok(Health::Stuck {
+            "stuck" | "refused" => Ok(Health::Stuck {
                 why: account.text("problem").into(),
                 fix,
             }),
@@ -325,10 +325,22 @@ impl Driver for Mail {
             "fetching" | "new" => {
                 let here = cx.count(&Query::of("message", 0)).await?;
                 let total = account.number("total").unwrap_or_default();
-                let what = format!("Fetching mail, {here} of {total}");
+                // How many there are is known a moment later.
+                let mut what = match total > here as i64 {
+                    true => format!("Fetching mail, {here} of {total}"),
+                    false => "Fetching mail".to_owned(),
+                };
+                let why = account.text("problem").trim_end_matches('.');
+                if !why.is_empty() {
+                    what += &format!(". {why}");
+                }
                 Ok(Health::Working { what })
             }
-            _ => Ok(Health::Fine),
+            // It is tried again, so nobody has to do anything yet.
+            _ => Ok(match account.text("problem").trim_end_matches('.') {
+                "" => Health::Fine,
+                why => Health::Working { what: why.into() },
+            }),
         }
     }
 }

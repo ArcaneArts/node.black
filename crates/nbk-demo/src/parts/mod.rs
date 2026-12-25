@@ -9,6 +9,7 @@ mod chat;
 mod comments;
 mod files;
 mod formats;
+pub mod mail;
 mod notices;
 pub mod people;
 mod places;

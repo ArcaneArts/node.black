@@ -388,17 +388,20 @@ async fn a_device_lets_go_of_what_was_taken() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// Sam's account was turned off, or this laptop was cut off. The server says so
+/// Sam's account was turned off or removed, or this laptop was cut off. The server says so
 /// each time the laptop asks.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_of_somebody_who_is_out_shows_nothing() {
     let mut wrong = Vec::new();
-    for how in ["turned off", "cut off"] {
+    for how in ["turned off", "cut off", "removed"] {
         let away = Away::new(None).await;
         let ground = &away.ground;
         if how == "turned off" {
             let off = json!({ "user": "sam", "on": false });
             ground.ok(&ground.dana, "turn_user", off).await;
+        } else if how == "removed" {
+            let remove = json!({ "user": "sam", "to": "dana" });
+            ground.ok(&ground.dana, "remove_user", remove).await;
         } else {
             let off = json!({ "id": away.laptop.connection, "on": false });
             ground.ok(&away.sam, "set_connection", off).await;

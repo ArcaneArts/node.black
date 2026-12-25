@@ -128,6 +128,8 @@ let mail = formats.mail(bytes).await?;
 | Has an endless answer | An error at 64 MB |
 | Tries to open files, use the network or start a program | Nothing to reach. The reader gives those up before it looks at the file. |
 
+**What a file is** gets decided without a process where that only takes comparing bytes: files that say it in their first ones, such as a PNG, and texts in UTF-8. The search index asks this about every file in the organization. A zip, an older encoding and everything else goes to the reader.
+
 The limits can be set for each use. A test starts a reader that misbehaves in each of these ways.
 
 - **Linux and macOS** keep all of these limits. macOS does not count small pieces of memory, so there the reader also watches itself.
