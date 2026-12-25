@@ -926,7 +926,7 @@ The tests kill the server before and after every step it takes on its disk, and 
 - **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
 - **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
 
-Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
+**Rich text** keeps the file of the program that made it. The editor knows for each letter on the page where it is in the file, and changes only that place. What it does not know, such as the styles of Word, stays in the file.
 
 [Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
 

@@ -108,7 +108,6 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone, a PDF shows its text and not its pages.
-- Rich text can be read and not changed yet.
 - A table on the screen cannot be sorted, searched or changed. A CSV can be changed as text.
 - Every hundred rows of a table take the whole file apart again. Every file that is opened in an archive reads the whole archive again.
 - A film or a song in an archive loads all of it before one can jump ahead, and none over 64 MB can be opened.
@@ -202,6 +201,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
+- Rich text cannot start a list or a table, and cannot take a table apart. Lists and tables that are there can be written in.
+- Rich text that is pasted keeps its words and loses its looks.
+- Two people cannot write in one rich text at the same time. If both save, both versions are kept.
+- A comment on rich text is about the whole file, and not about some words of it.
+- Rich text above 1.5 MB can only be read. At 800 KB without pictures, a letter takes about 0.1 seconds.
+- What we write into rich text was read back by the Mac's own reader. It was never opened in Word, WordPad or LibreOffice.
 - Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.

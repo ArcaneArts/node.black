@@ -5,7 +5,7 @@ import { columnsIn, columnsOf, HIGH, lettersOf, rowsIn, scrollFor, sheetOf } fro
 import { smallOf, whatIs, writtenAs } from '../src/what.ts';
 
 test('a name says what a file is, whatever its letters', () => {
-  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'reading']);
+  assert.deepEqual(['a.PNG', 'launch brief.md', 'x.tar.gz', 'Makefile', '.gitignore', 'notes', 'main.rs', 'png', 'song.flac', 'lease 2026.pdf', 'Offer.DOCX', 'costs.xlsx', 'letter.eml', 'index.html', 'default.nix', 'Inter.woff2', 'sails.zip', 'note.rtf'].map(whatIs), ['picture', 'page', 'archive', 'code', 'code', 'other', 'code', 'other', 'sound', 'pdf', 'reading', 'grid', 'reading', 'web', 'code', 'font', 'archive', 'rich']);
   assert.deepEqual(['a.csv', 'a.HTML', 'tides.ipynb', 'costs.xlsx', 'csv'].map(writtenAs), ['plain', 'code', 'code', undefined, undefined]);
 });
 

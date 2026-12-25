@@ -16,7 +16,9 @@ import { Player } from './player.tsx';
 import { Reading, whyNot } from './reading.tsx';
 import { isText, type What, whatIs, writtenAs } from './what.ts';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive' };
+/** The largest rich text to write in, in bytes. */
+const MOST = 1_500_000;
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
@@ -46,7 +48,9 @@ function Within({ holder, at }: Where) {
 function File({ node, where }: { node: Entry; where?: Where }) {
   const { nameOf, viewerOf } = useKinds();
   const address = useAddress();
-  const named = whatIs(node.name);
+  const kind = whatIs(node.name);
+  // A very large one can only be read. Each letter would take too long.
+  const named = kind === 'rich' && (node.bytes ?? 0) > MOST ? 'reading' : kind;
   /** Another driver knows it better, such as the calendar an `.ics`. */
   const drawn = viewerOf(node.name) !== undefined;
   // A name that says nothing: the server knows if it is text.

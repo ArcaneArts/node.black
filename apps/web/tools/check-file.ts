@@ -266,6 +266,29 @@ export const FILE: Check[] = [
     },
   },
   {
+    name: 'file: rich text is changed where it is read, and stays what another program wrote', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const RTF = String.raw`{\rtf1\ansi\ansicpg1252{\fonttbl\f0\fswiss Helvetica;}{\*\other thing}\pard\f0\fs24 The \b north\b0  jetty is closed.\par Ask Lee.\par}`;
+      await page.evaluate((text) => (window as unknown as { wire: { run: (op: string, input: unknown) => Promise<unknown> } }).wire.run('create', { in: 'node:api', name: 'winter.rtf', text }), RTF);
+      await page.locator('[role=row]:has(b:text-is("winter.rtf"))').dblclick();
+      await page.locator('.nb-canvas .cm-line', { hasText: 'The north jetty is closed.' }).click();
+      await page.keyboard.press('End');
+      await page.keyboard.type(' Until M\u00e4rz.');
+      const path = '/projects/api/winter.rtf';
+      const want = RTF.replace('closed.', String.raw`closed. Until M\u228?rz.`);
+      await until(page, async () => (await textOf(page, path)) === want, 'it was not saved, or more than that changed');
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.getByRole('button', { name: 'Underline' }).click();
+      await until(page, async () => (await textOf(page, path)).includes('\\ul '), 'the line under it was not saved');
+      // The first version, and back.
+      await page.getByRole('slider').first().focus();
+      await page.keyboard.press('Home');
+      await page.locator('.nb-canvas .cm-line', { hasText: /^The north jetty is closed\.$/ }).waitFor();
+      await page.keyboard.press('End');
+      await page.locator('.nb-canvas .cm-line', { hasText: 'Until M\u00e4rz.' }).waitFor();
+    },
+  },
+  {
     name: 'file: after a look at an older version, what was just written is still there', at: BRIEF, on: desktop,
     async run(page) {
       await writeAfter(page, 'Payments. Dana still', ' Mine.');
