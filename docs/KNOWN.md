@@ -71,6 +71,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 
+## Desktop
+
+- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
+- On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
+- On Windows and Linux the tray, notices and links were built and never tried.
+- Only one server at a time.
+- There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
+
 ## File formats
 
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
@@ -144,7 +153,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Editor
 
-- Never tried on a real phone, in Firefox, with a screen reader, or with text that runs from right to left.
+- Never tried on a real phone, so the bar above the keyboard is only checked with a page and a visible part that get smaller. Never tried in Firefox, with a screen reader, or with text that runs from right to left.
 - Find in a page misses a word with a mark in the middle of it, and finds words in the hidden address of a link.
 - With several cursors in a page, Enter works only at the main one. In code it works at all of them.
 - One table cell is edited at a time. Several cells cannot be selected, and rows and columns move through a menu, not by dragging.
@@ -153,6 +162,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A look that Markdown cannot write is dropped. Bold that ends in a quotation mark right before a letter loses the bold on the mark.
 - Comments beside lines of code cannot be reached by a screen reader, because CodeMirror hides that column from it. The list of comments has to offer them too.
 - When an AI rewrites a passage while somebody types in it, both stay, and may need tidying. Nothing says so on the page.
+- A comment on words in a table marks the whole cell.
+- What changed in a page leaves out pictures, lines and the settings at the top.
 - Other people's cursors do not show inside a table cell. Their words do.
 - Two tabs of one file without a connection each keep their own words, but only the first keeps them after it is closed. The other one asks first.
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.

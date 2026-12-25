@@ -163,3 +163,14 @@ export const CHAT = [
   { who: 'Dana', text: '- [x] ropes\n- [ ] oars\n\n> We used to write it on the wall\n\nhttps://example.org/tides and ![Harbor calendar](node:c4l)' },
   { who: 'Claude', text: '2 * 3 * 4 is 24, <b>not</b> 26. | a | b |' },
 ];
+
+/** The brief a week later. */
+export const LATER = BRIEF
+  .replace('**14 January**', '**21 January**')
+  .replace('and who is looking after it', 'and who looks after it')
+  .replace('They book by phone today', 'They book *by phone* today')
+  .replace('- See who has the boat right now\n', '')
+  .replace('3. Everybody else tries to break it', '3. Everybody else tries to break it\n4. We write down what broke')
+  .replace('|        210 |', '|        230 |')
+  .replace('Payments can wait.', 'Payments come in March. Until then Dana sends the invoices.')
+  .replace('> We used to write bookings on the wall. It worked until somebody painted the wall.\n\n', '');
