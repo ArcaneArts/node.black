@@ -56,8 +56,15 @@ export const writeFilters = ({ all, some }: Filters): unknown => (some.length ==
 const questionOf = (field: Field, is: string): Question | undefined => QUESTIONS[familyOf(field)].find((one) => one.is === is);
 const listed = (value: Value): readonly string[] => (Array.isArray(value) ? value.map(String) : value === null || value === undefined ? [] : [String(value)]);
 
+/** Whether a row is done. Every table with a status knows that, and there is no
+ * column for it. */
+export const DONE: Field = { id: 'done', name: 'Done', type: 'checkbox', options: [], many: false, time: false, range: false, currency: '', digits: undefined, max: 5, prefix: '', to: '', mirror: false, show: '', gives: '', error: undefined, main: false, note: '', removed: false };
+/** The columns a filter can ask about. */
+export const asksAbout = (fields: readonly Field[]): readonly Field[] => (fields.some((one) => one.type === 'status') ? [...fields, DONE] : fields);
+
 /** `Due is before today`, `Status is one of Doing, Waiting`. */
 export function sayFilter({ field: id, is, value }: OneFilter, fields: readonly Field[], person: (id: string) => string, day: (date: string) => string = (one) => one): string {
+  if (id === DONE.id) return (is === 'is_not') === (value === true) ? 'Not done yet' : 'Done';
   const field = fields.find((one) => one.id === id);
   if (!field) return 'A column that is gone';
   if (familyOf(field) === 'yes') return `${field.name} is ${(is === 'is_not') === (value === true) ? 'off' : 'on'}`;
