@@ -5,18 +5,19 @@ import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, No
 import { type Thread, useAsk, useClient, useDo, useGoing, useInside, useList } from '@node-black/client';
 import { type Editor, EditorBar } from '@node-black/editor';
 import { Act, Canvas, type ComposeHandle, History, Loading, Nothing, Picture, say, size, Status, Steps, Text, useWidth, useWords } from '@node-black/ui';
-import { Code, Crosshair, Download, Globe, MessageSquare } from 'lucide-react';
+import { Code, Crosshair, Download, Globe, MessageSquare, Table } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
+import { Grid } from './grid.tsx';
 import { ICONS } from './icons.ts';
 import { type Place, placeOf } from './places.ts';
 import { Player } from './player.tsx';
 import { Reading } from './reading.tsx';
 import { type FileVersion, versionAt, versionsOf } from './versions.ts';
-import { isText, type What, whatIs } from './what.ts';
+import { isText, isWritten, type What, whatIs } from './what.ts';
 import { type Saving, Words } from './words.tsx';
 
-const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page' };
+const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', video: 'Video', sound: 'Sound', code: 'Code', pdf: 'PDF', web: 'Web page', grid: 'Table' };
 const NONE: readonly FileVersion[] = [];
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
@@ -39,8 +40,9 @@ export default function File({ node }: KindScreen) {
   // A name that says nothing: the server knows if it is text.
   const probe = useAsk('read', named === 'other' && (node.bytes ?? Infinity) < 400_000 ? { ref: node.ref } : null);
   const [written, setWritten] = useState(false);
-  // A web page can be looked at, and it can be changed like any other text.
-  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain' : named === 'web' && written ? 'code' : named;
+  // A web page or a CSV can be looked at, and it can be changed like any other
+  // text.
+  const twoWays = named === 'web' || (named === 'grid' && isWritten(node.name));
 
   const { items: happened, loading: looking } = useList('history', stored ? { ref: node.ref, limit: 1000 } : null);
   const versions = useMemo(() => (stored ? versionsOf(happened, (one) => one.said.map(said).join(', ')) : NONE), [happened, stored]);
@@ -48,6 +50,11 @@ export default function File({ node }: KindScreen) {
   const [rev, setRev] = useState<number | null>(() => Number(query.get('rev')) || null);
   const index = rev === null ? last : versionAt(versions, rev);
   const past = rev !== null && index < last ? versions[index] : undefined;
+  const what = named === 'other' && typeof probe.data?.text === 'string' ? 'plain'
+    : named === 'web' && written ? 'code'
+    // The rows are always those of the newest version.
+    : named === 'grid' && twoWays && (written || past) ? 'plain'
+    : named;
   const show = (to: number) => { setPlacing(false); setRev(to >= last ? null : (versions[to]?.rev ?? null)); };
   // The address follows, once the hand that drags the history rests.
   useEffect(() => {
@@ -127,6 +134,7 @@ export default function File({ node }: KindScreen) {
     </Nothing>
   );
   const src = client.wire.address({ ref: node.ref, rev: past?.rev ?? versions.at(-1)?.rev });
+  const words = (as: 'page' | 'code' | 'plain') => <Words key={node.ref} node={node} what={as} can={can} past={past} before={past && versions[index - 1]} onSaving={setSaving} onEditor={setEditor} />;
   const body = what === 'picture' ? (looking && stored ? <Loading /> : (
       <Picture
         src={src} name={node.name} grow={node.ref} pins={pins} chosen={chosen} onChoose={(id) => choose(chosen === id ? null : id)}
@@ -134,10 +142,11 @@ export default function File({ node }: KindScreen) {
         {...(!past && { before, after, onStep: step })}
       />
     ))
-    : isText(what) ? <Words key={node.ref} node={node} what={what} can={can} past={past} before={past && versions[index - 1]} onSaving={setSaving} onEditor={setEditor} />
+    : isText(what) ? words(what)
     : named === 'other' && probe.loading ? <Loading />
     : what === 'video' || what === 'sound' ? <Player src={src} name={node.name} sound={what === 'sound'} />
     : what === 'web' || (what === 'pdf' && roomy) ? <Boxed key={src} src={src} name={node.name} as={what} />
+    : what === 'grid' && !past ? <Grid node={node} not={(why) => (twoWays ? words('plain') : nothing(why))} />
     // Phones show the first page of a PDF, or nothing. Its text is better. The
     // text is always that of the newest version.
     : (what === 'reading' || what === 'pdf') && !past ? <Reading node={node} not={nothing} />
@@ -145,9 +154,9 @@ export default function File({ node }: KindScreen) {
 
   return (
     <NodeScreen
-      node={node} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' ? 'full' : 'normal'}
+      node={node} room={what === 'page' || what === 'reading' || (what === 'pdf' && !roomy) ? 'reading' : what === 'picture' || what === 'code' || what === 'plain' || what === 'video' || what === 'web' || what === 'pdf' || what === 'grid' ? 'full' : 'normal'}
       {...(what === 'picture' && spot >= 0 && pictures.length > 1 && { tools: <Steps at={spot} of={beside.more ? undefined : pictures.length} what="picture" onStep={step} /> })}
-      {...(named === 'web' && { tools: <Act quiet do={written ? { label: 'Show the page', icon: Globe, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} /> })}
+      {...(twoWays && !past && { tools: <Act quiet do={written ? { label: named === 'web' ? 'Show the page' : 'Show the table', icon: named === 'web' ? Globe : Table, does: () => setWritten(false) } : { label: 'Show how it is written', icon: Code, does: () => setWritten(true) }} /> })}
       foot={(versions.length > 0 || editor) && (
         <>
           {editor && !past && <Canvas reason="The buttons of the editor" label="Looks"><EditorBar editor={editor} /></Canvas>}

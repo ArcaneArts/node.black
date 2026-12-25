@@ -1,13 +1,13 @@
 import { type Entry, useAsk } from '@node-black/client';
 import { useKinds } from '@node-black/app';
 import { Look, Prose } from '@node-black/ui';
-import { isText, whatIs } from './what.ts';
+import { isText, isWritten, whatIs } from './what.ts';
 
 /** A file, small enough to recognize it. */
 export default function FileLook({ node }: { node: Entry }) {
   const { coverOf, leadOf } = useKinds();
   const what = whatIs(node.name);
-  const reads = isText(what);
+  const reads = isText(what) || isWritten(node.name);
   // The beginning is enough to recognize it.
   const { data } = useAsk('read', reads ? { ref: node.ref, to: 2000 } : null);
   const small = coverOf(node);

@@ -1,0 +1,19 @@
+/* A table. The head and the numbers of the rows stay where they are. */
+.grd { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 240px; border-radius: 14px; background: var(--panel); overflow: hidden; }
+.grd-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: none; font-variant-numeric: tabular-nums; }
+.grd-all { position: relative; min-width: 100%; }
+.grd-line { display: flex; height: 32px; line-height: 32px; white-space: pre; }
+.grd-body .grd-line { position: absolute; left: 0; }
+.grd-head { position: sticky; top: 0; z-index: 2; background: var(--panel); box-shadow: 0 1px var(--fill-3); color: var(--muted); font-size: 13px; }
+.grd-no { position: sticky; left: 0; z-index: 1; flex: none; padding: 0 10px; background: var(--panel); color: var(--faint); font-size: 12px; text-align: right; -webkit-user-select: none; user-select: none; }
+.grd-cell { flex: none; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; }
+.grd-cell[data-numbers] { text-align: right; }
+.grd-head .grd-cell { font-weight: 600; }
+.grd-line[data-even] > .grd-cell { border-radius: 0; background: var(--fill-1); }
+.grd-line > .grd-cell[aria-selected='true'] { box-shadow: inset 0 0 0 2px var(--text); border-radius: 6px; }
+.grd-foot { flex: none; display: flex; align-items: flex-start; gap: 12px; max-height: 38%; padding: 10px 14px; box-shadow: 0 -1px var(--fill-3); overflow: auto; }
+.grd-foot > b { flex: none; max-width: 40%; font-weight: 500; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.grd-foot > p { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.grd-foot > small { line-height: 20px; color: var(--muted); }
+.grd-tabs { flex: none; padding: 4px 14px 0; }
+.grd-tabs .nb-tabs { margin-bottom: 6px; }
