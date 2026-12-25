@@ -55,7 +55,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## The demo
 
 - Making it waits for the disk at every step, about 700 times. That is seconds on a quiet computer and minutes on one whose disk is busy.
-- Mail is not in it yet. It comes once `nbk` can keep a password for a mail account.
+- A letter can only go to people who are in somebody's inbox already. Any other address is refused, on purpose.
 - Dates count from the first start and then stay. After three weeks the launch is over. `--reset` starts again from today.
 - There is no video in it, because we do not make one ourselves.
 
