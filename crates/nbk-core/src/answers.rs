@@ -294,6 +294,10 @@ answers! {
         /// Values that somebody else had changed in the meantime. The ones that
         /// were sent took their place, because they came last.
         pub replaced: Vec<Replaced>,
+        /// Records that were to be removed and are still there, because somebody
+        /// had changed them since. An edit is worth more than a removal by a
+        /// device that did not know of it.
+        pub kept: Vec<Ref>,
     }
 
     /// A value that gave way to a later one.

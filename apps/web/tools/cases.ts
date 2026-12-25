@@ -153,6 +153,15 @@ export const CASES: readonly Case[] = [
     await page.locator('[role=menu]').waitFor();
   } },
   { id: 'chat-about', to: `${CREW}/harbor`, then: async (page) => { await page.getByRole('button', { name: 'About' }).click(); } },
+  { id: 'chats', to: '/apps/chat' },
+  { id: 'chats-open', to: '/apps/chat/harbor' },
+  { id: 'chats-direct', to: '/apps/chat/d-dana' },
+  { id: 'chats-group', to: '/apps/chat/d-three' },
+  { id: 'chats-gone', to: '/apps/chat/nothing-here' },
+  { id: 'chats-only', to: '/?only=chat' },
+  { id: 'chats-write', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New message' }).click(); await page.getByRole('option', { name: 'Dana' }).click(); } },
+  { id: 'chats-menu', to: '/apps/chat?me=dana', then: async (page) => { await page.getByRole('row', { name: 'weather' }).getByRole('button', { name: /^More/ }).click(); await page.locator('[role=menu]').waitFor(); } },
+  { id: 'chats-new', to: '/apps/chat', then: async (page) => { await page.getByRole('button', { name: 'New channel' }).first().click(); await page.getByRole('dialog').waitFor(); } },
   { id: 'notices', to: '/notices' },
   { id: 'notices-quiet', to: '/notices', then: async (page) => { await page.getByRole('button', { name: 'What you hear about' }).click(); } },
   { id: 'sign-in', to: '/at?out' },
@@ -164,6 +173,11 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'table', to: TABLE, then: ready },
   { id: 'table-groups', to: `${TABLE}?view=by_status`, then: ready },
+  { id: 'table-board', to: `${TABLE}?view=board`, then: async (page) => { await page.locator('.nb-card').first().waitFor(); } },
+  { id: 'table-board-row', to: `${TABLE}?view=board&row=t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
+  { id: 'table-row', to: `${TABLE}?row=t3`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
+  { id: 'table-row-gone', to: `${TABLE}?row=nothing`, then: async (page) => { await page.getByText('This row is gone').waitFor(); } },
+  { id: 'table-row-page', to: `${TABLE}?on=row/t1`, then: async (page) => { await page.locator('.tb-one').waitFor(); } },
   { id: 'table-right', to: TABLE, then: async (page, phone) => { await ready(page, phone); await page.locator('.tb-scroll').evaluate((el) => { el.scrollLeft = 640; }); } },
   { id: 'table-block', to: TABLE, then: async (page, phone) => {
     await ready(page, phone);

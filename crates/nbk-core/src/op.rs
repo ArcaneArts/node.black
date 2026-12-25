@@ -480,6 +480,10 @@ operations! {
         r#ref: Target,
         /// The revision the device had when it made them.
         base: Rev,
+        /// Later revisions that this same device made, from the answers it got
+        /// since. Whatever else changed after `base` is news to it. Left out,
+        /// everything you did yourself counts as known.
+        mine: Option<Vec<Rev>>,
         /// The changes, in order.
         changes: Vec<Change>,
         /// When they were made by the clock of the device, in milliseconds since

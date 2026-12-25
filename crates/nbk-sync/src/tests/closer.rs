@@ -91,6 +91,7 @@ impl Desk {
         let merge = op::Merge {
             r#ref: node.clone().into(),
             base: 0,
+            mine: None,
             changes,
             at: None,
         };

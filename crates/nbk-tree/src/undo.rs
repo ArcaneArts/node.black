@@ -11,9 +11,13 @@ use nbk_store::{Base, By, Changed, Did, Edit, To, Was};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most changes that are taken back at once.
-const MOST: usize = 10_000;
+const MOST: usize = 100_000;
 /// How often to look again when something arrives in a folder at the same time.
 const TRIES: usize = 20;
+
+/// Stands between a request and the part of an undo that was saved for it. No
+/// request has one in it.
+const PART: char = '\u{1f}';
 
 /// What a record becomes if some revisions had not happened. `history` is
 /// everything that happened to it, newest first, and `now` is what it is.
@@ -112,8 +116,13 @@ impl Inner {
         let through = ask.through.as_deref();
         let all = self
             .storage
-            .changes_by(user.as_str(), through, ask.since, MOST);
+            .changes_by(user.as_str(), through, ask.since, MOST + 1);
         let mut all = all.map_err(|e| self.wrong(e))?;
+        if all.len() > MOST {
+            // Taking back only the last of them would look like all of it.
+            let why = "is too long ago, there are too many changes since then";
+            return Err(Error::bad_input("since", why));
+        }
         if let Some(under) = under {
             let mut inside: BTreeMap<String, bool> = BTreeMap::new();
             for node in all.iter().map(|changed| &changed.node) {
@@ -142,8 +151,18 @@ impl Inner {
             let needs = Level::Write;
             return Err(Error::NoAccess { needs });
         }
+        // If this is sent again, what it did the first time is not something to
+        // take back.
+        let own = match &by.request {
+            Some(request) => self.storage.changed_by_request(request),
+            None => Ok(vec![]),
+        };
+        let own: BTreeSet<i64> = own.map_err(|e| self.wrong(e))?.into_iter().collect();
+        let all = all
+            .into_iter()
+            .filter(|changed| self.concerns(me, changed) && !own.contains(&changed.number));
         let mut nodes: BTreeMap<String, Vec<Changed>> = BTreeMap::new();
-        for changed in all.into_iter().filter(|changed| self.concerns(me, changed)) {
+        for changed in all {
             nodes.entry(changed.node.clone()).or_default().push(changed);
         }
         // What was done last goes first: a file is moved back before the folder
@@ -154,14 +173,8 @@ impl Inner {
         }
         nodes.sort_by_key(|(_, changes)| std::cmp::Reverse(changes[0].number));
         let mut undoing = Undoing::default();
-        // The request belongs to the first thing that is saved. Sending it again
-        // finds everything undone already.
-        let mut by = by.clone();
         for (node, changes) in nodes {
-            self.take_back_in(me, &by, &node, changes, preview, &mut undoing, work)?;
-            if !undoing.by.is_empty() {
-                by.request = None;
-            }
+            self.take_back_in(me, by, &node, changes, preview, &mut undoing, work)?;
         }
         undoing.done.sort_unstable();
         Ok(Undone {
@@ -239,13 +252,26 @@ impl Inner {
         // nothing else about it matters.
         if let Some(made) = aspects.remove("made") {
             let theirs: BTreeSet<i64> = aspects.values().flatten().map(|c| c.number).collect();
-            return self.unmake(me, by, &at, &made[0], &theirs, preview, undoing);
+            let by = part_of(by, node, "made");
+            if let Some(change) = self.taken_back_before(&by, node, preview)? {
+                undoing.unmade.insert(node.to_owned());
+                undoing
+                    .done
+                    .extend(made.iter().map(|c| c.number).chain(theirs));
+                undoing.by.extend(change);
+                return Ok(());
+            }
+            return self.unmake(me, &by, &at, &made[0], &theirs, preview, undoing);
         }
         for (aspect, changes) in aspects {
-            let result = match aspect.as_str() {
-                "inside" => self.records_back(me, by, &at, &changes, preview, work),
-                "contents" => self.contents_back(me, by, &at, &changes, preview, work),
-                _ => self.edit_back(me, by, &at, &changes, preview),
+            let by = &part_of(by, node, &aspect);
+            let result = match self.taken_back_before(by, node, preview)? {
+                Some(change) => Ok(Ok(change)),
+                None => match aspect.as_str() {
+                    "inside" => self.records_back(me, by, &at, &changes, preview, work),
+                    "contents" => self.contents_back(me, by, &at, &changes, preview, work),
+                    _ => self.edit_back(me, by, &at, &changes, preview),
+                },
             };
             match result? {
                 Ok(change) => {
@@ -294,26 +320,27 @@ impl Inner {
         }
         // Whoever it was. An AI on somebody's account has the same name on it as
         // they do, and what they did themselves is not to go with it.
-        let since = self.storage.changes_of(&at.entry.id, None, 1000);
-        let since = since.map_err(|e| self.wrong(e))?;
-        let mut others = since.iter().filter(|changed| {
-            let taken_back = changed.number == made.number || theirs.contains(&changed.number);
-            !taken_back && changed.only_for.is_none()
-        });
-        if let Some(other) = others.next() {
+        let others =
+            |changed: &Changed| !theirs.contains(&changed.number) && changed.only_for.is_none();
+        if let Some(other) = self.last_after(&at.entry.id, made.number, others)? {
             let why = self.changed_since(&other.by);
             undoing.skipped.push(skipped(made, name, why));
             return Ok(());
         }
         if at.place.holds_nodes {
             // What was made in it by the same changes went before it.
-            let inside = self.storage.children(&at.entry.id, None, 1000);
-            let inside = inside.map_err(|e| self.wrong(e))?;
-            let mut others = inside.iter().filter(|e| !undoing.unmade.contains(&e.id));
-            if let Some(other) = others.next() {
-                let why = self.changed_since(&other.changed_by);
-                undoing.skipped.push(skipped(made, name, why));
-                return Ok(());
+            let mut after: Option<String> = None;
+            loop {
+                let inside = self.storage.children(&at.entry.id, after.as_deref(), 500);
+                let inside = inside.map_err(|e| self.wrong(e))?;
+                let mut others = inside.iter().filter(|e| !undoing.unmade.contains(&e.id));
+                if let Some(other) = others.next() {
+                    let why = self.changed_since(&other.changed_by);
+                    undoing.skipped.push(skipped(made, name, why));
+                    return Ok(());
+                }
+                let Some(last) = inside.last() else { break };
+                after = Some(last.name.clone());
             }
         }
         undoing.unmade.insert(at.entry.id.clone());
@@ -325,6 +352,44 @@ impl Inner {
             undoing.by.extend(change.change);
         }
         Ok(())
+    }
+
+    /// The last change of a node that came after another one and is like this, or
+    /// `None`. However many there were in between.
+    fn last_after(
+        &self,
+        node: &str,
+        number: i64,
+        like: impl Fn(&Changed) -> bool,
+    ) -> Result<Option<Changed>> {
+        let mut before = None;
+        loop {
+            let page = self.storage.changes_of(node, before, 500);
+            let page = page.map_err(|e| self.wrong(e))?;
+            let Some(last) = page.last() else {
+                return Ok(None);
+            };
+            before = Some(last.number);
+            let done = last.number <= number;
+            let mut later = page.into_iter().filter(|changed| changed.number > number);
+            if let Some(found) = later.find(&like) {
+                return Ok(Some(found));
+            }
+            if done {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// Whether this very request took back a part of a node before, with the
+    /// number of the change that did it.
+    fn taken_back_before(&self, by: &By, node: &str, preview: bool) -> Result<Option<Option<i64>>> {
+        let Some(request) = by.request.as_ref().filter(|_| !preview) else {
+            return Ok(None);
+        };
+        let before = self.storage.answered(node, request);
+        let before = before.map_err(|e| self.wrong(e))?;
+        Ok(before.map(|saved| saved.change))
     }
 
     fn changed_since(&self, by: &By) -> Skip {
@@ -556,13 +621,10 @@ impl Inner {
         };
         if !back.contains(&now.rev) {
             // Somebody wrote after these.
-            let all = self.storage.changes_of(&at.entry.id, None, 1000);
-            let all = all.map_err(|e| self.wrong(e))?;
-            let last = all
-                .iter()
-                .find(|c| c.what == "contents" && c.after == now.rev);
-            let by = last.map_or(&at.entry.changed_by, |last| &last.by);
-            return Ok(Err(self.changed_since(by)));
+            let wrote = |c: &Changed| c.what == "contents" && c.after == now.rev;
+            let last = self.last_after(&at.entry.id, 0, wrote)?;
+            let by = last.map_or_else(|| at.entry.changed_by.clone(), |last| last.by);
+            return Ok(Err(self.changed_since(&by)));
         }
         let then = versions.iter().find(|version| !back.contains(&version.rev));
         if preview {
@@ -662,14 +724,10 @@ impl Inner {
         }
         // Whether somebody else changed the same since.
         let back: BTreeSet<i64> = changes.iter().map(|changed| changed.number).collect();
-        let all = self.storage.changes_of(&at.entry.id, None, 1000);
-        let all = all.map_err(|e| self.wrong(e))?;
-        let same = |changed: &&Changed| {
-            changed.number > oldest.number
-                && !back.contains(&changed.number)
-                && aspect(changed) == aspect(oldest)
+        let same = |changed: &Changed| {
+            !back.contains(&changed.number) && aspect(changed) == aspect(oldest)
         };
-        if let Some(other) = all.iter().find(same) {
+        if let Some(other) = self.last_after(&at.entry.id, oldest.number, same)? {
             return Ok(Err(self.changed_since(&other.by)));
         }
         let was = |field: &str| oldest.was.get(field).cloned().unwrap_or_default();
@@ -766,6 +824,17 @@ fn aspect(changed: &Changed) -> String {
             format!("share {}", user.unwrap_or_default())
         }
         what => what.to_owned(),
+    }
+}
+
+/// Each part of an undo is saved by itself, and has a request of its own. So if
+/// the program ends in between and all of it is sent again, what is left is done,
+/// and what was done is not done twice.
+fn part_of(by: &By, node: &str, aspect: &str) -> By {
+    let part = |request: &String| format!("{request}{PART}{node}{PART}{aspect}");
+    By {
+        request: by.request.as_ref().map(part),
+        ..by.clone()
     }
 }
 

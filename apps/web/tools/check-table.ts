@@ -297,6 +297,82 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: a card is dragged to another lane, and its place is kept', at: `${TASKS}?view=board`, on: desktop,
+    async run(page) {
+      const card = (name: string) => page.locator('.nb-card', { hasText: name }).first();
+      const lane = (name: string) => page.locator(`.nb-lane[aria-label="${name}"]`);
+      await card('Order new fenders').waitFor();
+      const [from, to] = [await card('Order new fenders').boundingBox(), await card(HULL).boundingBox()];
+      must(from !== null && to !== null, 'the cards are not there');
+      await page.mouse.move(from.x + 30, from.y + 15);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 40, to.y + 8, { steps: 10 });
+      await page.mouse.up();
+      await has(page, 'Order new fenders', 'status', 'doing');
+      await lane('Doing').locator('.nb-card', { hasText: 'Order new fenders' }).waitFor();
+      same((await lane('Doing').locator('.nb-card b').allInnerTexts()), [CRANE, 'Order new fenders', HULL], 'the lane');
+      same(await page.locator('.tb-one').count(), 0, 'rows that dragging opened');
+      // The same with nothing but the keyboard, to Done, which crosses it off.
+      await card('Order new fenders').focus();
+      await page.keyboard.press('Space');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('Space');
+      await has(page, 'Order new fenders', 'done', true);
+    },
+  },
+  {
+    name: 'table: a card is added to its lane, and opened and changed beside it', at: `${TASKS}?view=board`, on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Add to Waiting' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').waitFor();
+      await page.keyboard.type('Oil the winch tomorrow @lee');
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Escape');
+      await has(page, 'Oil the winch', 'status', 'waiting');
+      await page.locator('.nb-card', { hasText: 'Oil the winch' }).click();
+      const side = page.locator('.tb-one');
+      await side.getByRole('textbox', { name: 'Hours' }).fill('3');
+      await page.keyboard.press('Enter');
+      await has(page, 'Oil the winch', 'hours', 3);
+      await side.getByRole('button', { name: /^Status/ }).click();
+      await page.getByRole('option', { name: 'Doing' }).click();
+      await page.locator('.nb-lane[aria-label="Doing"] .nb-card', { hasText: 'Oil the winch' }).waitFor();
+      await side.getByRole('textbox', { name: 'Task', exact: true }).fill('Oil both winches');
+      await page.keyboard.press('Enter');
+      await page.locator('.nb-card', { hasText: 'Oil both winches' }).waitFor();
+    },
+  },
+  {
+    name: 'table: a row opens from the grid, with its subtasks, and Back closes it', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await pick(page, CRANE, 'title');
+      await page.keyboard.press('Space');
+      const checks = page.getByRole('group', { name: 'Subtasks' });
+      await checks.getByText('Tell the fishing boats').click();
+      await has(page, 'Tell the fishing boats', 'done', true);
+      await page.getByRole('textbox', { name: 'Add a subtask' }).fill('Bring the papers');
+      await page.keyboard.press('Enter');
+      await has(page, 'Bring the papers', 'parent', 't1');
+      await checks.getByText('Bring the papers').waitFor();
+      await page.goBack();
+      await page.locator('.tb-one').waitFor({ state: 'detached' });
+      await ready(page);
+    },
+  },
+  {
+    name: 'table: a link leads to one row by itself', at: `${TASKS}?on=row/t3`, on: phone,
+    async run(page) {
+      await page.locator('.tb-one').waitFor();
+      same(await page.getByRole('textbox', { name: 'Task', exact: true }).inputValue(), 'Write the launch page', 'the row');
+      await page.getByRole('button', { name: /^Priority/ }).first().tap();
+      await page.getByRole('option', { name: 'Low' }).tap();
+      await has(page, 'Write the launch page', 'priority', 'low');
+    },
+  },
+  {
     name: 'table: a finger scrolls, taps to choose and taps again to change', at: TASKS, on: phone,
     async run(page) {
       await ready(page);
