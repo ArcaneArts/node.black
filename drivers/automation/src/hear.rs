@@ -1,6 +1,6 @@
 //! What starts a run: something happens, or a time comes.
 
-use crate::plan::{Happens, Plan, When, holds};
+use crate::plan::{Happens, Plan, When, holds, node_of};
 use crate::source;
 use crate::stored;
 use crate::work::{new_run, scope};
@@ -41,7 +41,9 @@ fn is_it(it: &Happening, on: &Happens) -> bool {
         }
         _ => true,
     };
-    what == on.what && fits(&on.kind, &it.kind) && record_fits && field_fits
+    // It hears of every place it uses, and waits at one of them.
+    let here = it.places.iter().any(|place| place == node_of(&on.at));
+    here && what == on.what && fits(&on.kind, &it.kind) && record_fits && field_fits
 }
 
 fn said(out: &mut Outcome, behind: &Behind, id: &str) {

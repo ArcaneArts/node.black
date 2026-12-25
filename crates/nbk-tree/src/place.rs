@@ -4,6 +4,7 @@
 use crate::bag::Bag;
 use crate::{Inner, hold, stored};
 use nbk_core::{Crumb, Error, Gate, NodeId, Reach, Ref, Result, Rev, Share, Spot, Time};
+use nbk_driver::Value;
 use nbk_store::Entry;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
@@ -209,8 +210,16 @@ impl Inner {
         entry: &Entry,
         above: Option<Arc<Place>>,
     ) -> Result<Arc<Place>> {
-        let shares = self.storage.shares(id.as_str());
-        let bag = self.storage.settings(id.as_str());
+        // Said by the same look that gave the revision. So a list of files, which
+        // hardly ever have either, is one question and not three for each.
+        let shares = match entry.shared {
+            true => self.storage.shares(id.as_str()),
+            false => Ok(BTreeMap::new()),
+        };
+        let bag = match entry.has_settings {
+            true => self.storage.settings(id.as_str()),
+            false => Ok(Value::Null),
+        };
         Ok(Arc::new(Place {
             id: id.clone(),
             rev: entry.rev,

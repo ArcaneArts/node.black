@@ -135,6 +135,17 @@ pub async fn serve(
     door: Arc<Door>,
     end: impl Future<Output = ()> + Send,
 ) -> io::Result<()> {
+    serve_and_tell(listener, door, end, |_| {}).await
+}
+
+/// The same, and says from where each connection comes. `came` must be quick, because
+/// everybody waits for it.
+pub async fn serve_and_tell(
+    listener: TcpListener,
+    door: Arc<Door>,
+    end: impl Future<Output = ()> + Send,
+    mut came: impl FnMut(IpAddr) + Send,
+) -> io::Result<()> {
     let app = routes(door.clone());
     let mut http = Builder::new(TokioExecutor::new());
     http.http1()
@@ -174,6 +185,7 @@ pub async fn serve(
         let Some(seat) = crowd.enter() else {
             continue;
         };
+        came(peer.ip());
         // Small answers should not wait for more to come.
         let _ = stream.set_nodelay(true);
         let app = app.clone().layer(Extension(Peer(peer)));

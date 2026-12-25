@@ -151,8 +151,11 @@ const placed = StateField.define<Placed>({
 export function withTalks(view: EditorView, talks: readonly Talk[], chosen: string | null): void {
   const old = view.state.field(placed, false);
   if (!old) return;
+  // It can be chosen before anybody knows where its words are, such as while the
+  // text still loads. Then it comes into view once they are found.
+  const was = chosen !== null && chosen === old.chosen && places(old.marks).has(chosen);
   view.dispatch({ effects: setTalks.of({ talks, chosen }) });
-  const at = chosen !== null && chosen !== old.chosen ? places(view.state.field(placed).marks).get(chosen) : undefined;
+  const at = chosen !== null && !was ? places(view.state.field(placed).marks).get(chosen) : undefined;
   if (at) view.dispatch({ effects: EditorView.scrollIntoView(at.from, { y: 'nearest', yMargin: 90 }) });
 }
 

@@ -7,7 +7,7 @@ use crate::edit::Which;
 use crate::ics::{self, Found, Guest, Sheet, own_uid};
 use crate::series::{Own, PLAIN, difference};
 use crate::timing::{Said, said};
-use crate::whole::Whole;
+use crate::whole::{Whole, kept_guests};
 use nbk_driver::*;
 use nbk_formats::component::Components;
 use std::collections::{BTreeMap, BTreeSet};
@@ -175,7 +175,7 @@ async fn events(book: &Book<'_>, mut found: Found, post: Post<'_>) -> Result<Out
             let id = cx.new_id();
             let mut whole = Whole::new(sheet, &id, cx);
             if let Some(me) = post.me {
-                whole.series.parts[0].fields.insert("me".into(), me.into());
+                whole.set_invited(me);
             }
             stamp(&mut whole, &[], cx.now);
             out.changes.extend(difference(&[], &whole.records()));
@@ -360,7 +360,10 @@ async fn replies(book: &Book<'_>, found: Found, post: Post<'_>) -> Result<Outcom
             values.insert("answer".into(), answer.unwrap_or("nothing").into());
             let line = crate::tell::about(&guest, ("user_answer", "their_answer"), &values);
             values = line.values.clone();
-            out.activity.push(line);
+            match whole.is_private() {
+                true => out = say(out, "changed", &whole, &one),
+                false => out.activity.push(line),
+            }
             // Somebody with an account here said so themselves already.
             let maker = whole.maker.as_ref().and_then(|m| m.user.clone());
             if let Some(user) = maker.filter(|_| guest.user.is_none()) {
@@ -475,7 +478,15 @@ pub async fn everything(book: &Book<'_>) -> Result<Vec<Whole>> {
         let Ok(series) = crate::series::Series::read(&line, &events, &changes, book.zones) else {
             continue;
         };
-        let guests = guests.remove(&line).unwrap_or_default();
+        let start = format!("{line}_");
+        let mine = details
+            .iter()
+            .filter(|(id, _)| **id == line || id.starts_with(&start));
+        let mut details: BTreeMap<_, _> = mine
+            .map(|(id, fields)| (id.clone(), fields.clone()))
+            .collect();
+        let mut guests = guests.remove(&line).unwrap_or_default();
+        guests.extend(kept_guests(&mut details, &line));
         let by = events
             .first()
             .map(|e| e.text("by").to_owned())
@@ -485,14 +496,8 @@ pub async fn everything(book: &Book<'_>) -> Result<Vec<Whole>> {
         {
             makers.insert(by.clone(), crate::whole::somebody(cx, by).await?);
         }
-        let start = format!("{line}_");
-        let mine = details
-            .iter()
-            .filter(|(id, _)| **id == line || id.starts_with(&start));
         out.push(Whole {
-            details: mine
-                .map(|(id, fields)| (id.clone(), fields.clone()))
-                .collect(),
+            details,
             answers: answers.remove(&line).unwrap_or_default(),
             reminder: reminders.remove(&line),
             maker: by.and_then(|by| makers.get(&by).cloned()),

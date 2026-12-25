@@ -539,19 +539,20 @@ async fn go_on(cx: &Cx, plan: &Plan, run: Record) -> Result<Outcome> {
 /// Tells whoever it acts for every word of it, and the Admins only that it
 /// happened.
 async fn tell_failed(cx: &Cx, out: &mut Outcome, step: &str, why: &str) -> Result<()> {
-    let values = json!({ "step": step, "why": why });
-    let values = values.as_object().cloned().unwrap_or_default();
-    let notice = |to: To, id: &str| Notice {
+    let notice = |to: To, id: &str, values: Value| Notice {
         to,
         id: id.into(),
-        values: values.clone(),
+        values: values.as_object().cloned().unwrap_or_default(),
         about: Some("#start/start".into()),
         file: None,
     };
     if let Some(behind) = cx.behind().await? {
-        out.notices.push(notice(To::User(behind.by), "failed"));
+        let every = json!({ "step": step, "why": why });
+        out.notices
+            .push(notice(To::User(behind.by), "failed", every));
     }
-    out.notices.push(notice(To::Admins, "failed_here"));
+    let less = json!({ "step": step });
+    out.notices.push(notice(To::Admins, "failed_here", less));
     Ok(())
 }
 

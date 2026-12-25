@@ -31,6 +31,8 @@ A list with what is chosen from it beside it: mail, notes, chat. On a phone it i
 
 With a `title` it is the other way round: it stands around the `Screen`. The list gets a bar of its own, with one or two `tools`, and what is chosen brings its own bar, `panel` and `foot`, such as a channel with a writing bar. Give that `Screen` a `title` and a `back` to the list. The arrow only shows where the list does not. A panel opens beside it only when there is room for all of it.
 
+`none` is what stands there while nothing is chosen: a `Nothing` with the first thing to do. An empty half of a window looks broken. If the app remembers what was open last, open that instead.
+
 ```tsx
 <Split label="Messages" list={<Text>The list</Text>}>
   {file.open ? <Text>The message</Text> : null}
@@ -38,7 +40,7 @@ With a `title` it is the other way round: it stands around the `Screen`. The lis
 ```
 
 ```tsx
-<Split label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />} list={<Text>The channels</Text>}>
+<Split label="Channels" title="Chat" none={<Nothing title="Pick a channel" act={{ label: 'New message', does: () => {} }}>Or write to somebody.</Nothing>} tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />} list={<Text>The channels</Text>}>
   <Screen title="harbor" back={{ to: '/apps/chat', name: 'Chat' }} foot={<Compose label="Message #harbor" onSend={() => {}} />}>
     <Text>The messages</Text>
   </Screen>

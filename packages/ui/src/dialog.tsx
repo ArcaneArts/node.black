@@ -1,7 +1,8 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useRef } from 'react';
+import { Fragment, type ReactNode, useCallback, useLayoutEffect, useRef } from 'react';
 import './dialog.css';
+import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
 import { isCalm } from './width.ts';
@@ -52,16 +53,30 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
         >
           <span className="nb-grab" aria-hidden />
           <header>
+            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             {onBack ? <button type="button" className="nb-act" data-kind="icon" aria-label="Back" onClick={onBack}><ArrowLeft size={18} /></button> : lead && <LeadMark lead={lead} />}
             <Base.Title title={title.length > 40 ? title : undefined}>{title}</Base.Title>
             <Base.Close className="nb-act" data-kind="icon" aria-label="Close"><X size={16} /></Base.Close>
           </header>
-          <div className="nb-dialog-body" data-scroll>{children}</div>
-          {foot && <footer>{foot}</footer>}
+          <Body nested={!!onBack}>{children}</Body>
+          {foot && <footer><div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>{foot}</footer>}
         </Base.Content>
       </Base.Portal>
     </Base.Root>
   );
+}
+
+function Body({ children, nested }: { children: ReactNode; nested: boolean }) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const left = useRef(0);
+  useUnder(scroll, children);
+  useLayoutEffect(() => {
+    const body = scroll.current;
+    if (!body) return;
+    body.scrollTop = nested ? 0 : left.current;
+    if (nested) body.parentElement?.querySelector<HTMLButtonElement>('header button')?.focus({ preventScroll: true });
+  }, [nested]);
+  return <div className="nb-dialog-body" ref={scroll} data-scroll onScroll={(e) => { if (!nested) left.current = e.currentTarget.scrollTop; }}>{children}</div>;
 }
 
 const open = held<{ id: number; draw: (close: () => void) => ReactNode }[]>([]);

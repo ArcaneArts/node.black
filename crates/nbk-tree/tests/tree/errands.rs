@@ -2,7 +2,7 @@
 //! whoever may change one must get nothing through it that they do not have.
 
 use crate::stage::{Did, Result, Stage};
-use nbk_core::{Accounts, Caller, Error};
+use nbk_core::{Accounts, Caller, Core, Error, Op};
 use nbk_driver::*;
 
 /// Does whatever its rules say as soon as something happens somewhere, and
@@ -34,9 +34,14 @@ impl Driver for Robots {
                 ]),
                 ActionDef::new("off", "Turn off").stands(),
                 ActionDef::new("cheat", "Rename"),
-                ActionDef::new("peek", "Look").input(vec![text("op").required(), any("input")]),
-                ActionDef::new("keep", "Look and keep")
+                ActionDef::new("peek", "Look")
+                    .looks_around()
                     .input(vec![text("op").required(), any("input")]),
+                ActionDef::new("keep", "Look and keep")
+                    .looks_around()
+                    .input(vec![text("op").required(), any("input")]),
+                // Does not say that it looks at others.
+                ActionDef::new("sneak", "Sneak").input(vec![text("op").required(), any("input")]),
                 ActionDef::new("name", "Name").input(vec![any("deep"), text("other")]),
                 ActionDef::new("press", "Press").input(vec![text("op").required(), any("input")]),
                 ActionDef::new("who", "Who").needs(Level::Read),
@@ -110,7 +115,7 @@ impl Driver for Robots {
             "off" => out.put(switch("no")).stand(Stand::Down),
             // Nobody is told that this one lets it act for them.
             "cheat" => out.stand(everything),
-            "peek" => {
+            "peek" | "sneak" => {
                 let ran = cx
                     .ask(errand(text("op"), &input["input"], "peek", 0))
                     .await?;
@@ -992,6 +997,80 @@ async fn an_action_that_looks_leaves_nothing_behind() {
         !notes.contains("we let Jo go"),
         "{kept:?}, and Jo reads: {notes}"
     );
+}
+
+/// And one that never said it would look at other nodes does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_action_looks_elsewhere_only_if_it_says_so() {
+    let it = Scene::new().await;
+    let look = json!({ "ref": it.legal, "query": { "kind": "thing", "limit": 10 } });
+    let ask = json!({ "op": "query", "input": look });
+    let seen = it.act(&it.stage.dana, "peek", ask.clone()).await;
+    assert_eq!(seen.unwrap()["reply"]["refused"], Value::Null);
+    let seen = it.act(&it.stage.dana, "sneak", ask).await;
+    assert!(matches!(seen, Err(Error::Broken { .. })), "{seen:?}");
+}
+
+/// Somebody turns it on, and in the same moment somebody else turns it off or
+/// takes that back. The later one counts, however the two overlap.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_does_not_go_on_after_it_was_turned_off() {
+    let it = Scene::new().await;
+    for way in ["off", "undo"] {
+        let (tree, jo) = (it.stage.tree.clone(), it.jo.clone());
+        let (robot, runtime) = (it.robot.clone(), tokio::runtime::Handle::current());
+        let (started, waited) = std::sync::mpsc::channel();
+        let (done, over) = std::sync::mpsc::channel();
+        // Right after it was saved that Dana turned it on, and before anybody
+        // stands behind it.
+        it.stage.hooks.after_save.set(move || {
+            std::thread::spawn(move || {
+                let run = async |op: &str, input: Value| {
+                    let answer = tree.run(&jo, Op::parse(op, input).unwrap().into()).await;
+                    serde_json::to_value(answer.unwrap()).unwrap()
+                };
+                let answer = runtime.block_on(async {
+                    if way == "off" {
+                        let off = json!({ "ref": robot, "action": "off", "input": {} });
+                        return run("call", off).await;
+                    }
+                    let last = run("history", json!({ "ref": robot, "limit": 1 })).await;
+                    let on = last["items"][0]["change"].clone();
+                    run("undo", json!({ "changes": [on] })).await
+                });
+                let _ = started.send(());
+                done.send(answer).unwrap();
+            });
+            // Either it is done now, or it waits until this change is.
+            let _ = waited.recv_timeout(std::time::Duration::from_millis(500));
+        });
+        it.on().await;
+        assert!(it.stage.hooks.after_save.is_done());
+        let answer = over.recv().unwrap();
+        let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+        assert_eq!(behind["reply"], Value::Null, "{way} did {answer}");
+        it.does_nothing().await;
+        // The next time it is on again.
+        it.on().await;
+        assert_eq!(it.stopped().await, Value::Null, "after {way}");
+    }
+}
+
+/// Several actions in one step cannot turn one on. What is there then is not what
+/// anybody has seen.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_is_not_turned_on_along_with_something_else() {
+    let it = Scene::new().await;
+    let teach = json!({ "id": "more", "op": "call", "input": add(&it.bugs, "x") });
+    let teach = json!({ "action": "teach", "input": teach });
+    let on = json!({ "action": "on", "input": { "places": [it.support, it.bugs] } });
+    for calls in [json!([on]), json!([teach, on])] {
+        let all = json!({ "ref": it.robot, "calls": calls, "base": it.seen(&it.robot).await });
+        let all = it.stage.run(&it.stage.dana, "call_all", all).await;
+        assert!(matches!(all, Err(Error::BadInput { .. })), "{all:?}");
+    }
+    let behind = it.act(&it.stage.dana, "who", json!({})).await.unwrap();
+    assert_eq!(behind["reply"], Value::Null);
 }
 
 /// The same while a node is being made. That is saved as well.

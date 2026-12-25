@@ -41,13 +41,16 @@ impl Tree {
             salt: Default::default(),
             turns: Default::default(),
             passages: Default::default(),
+            statuses: Default::default(),
             index: Default::default(),
+            safe: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
         let _ = inner.this.set(Arc::downgrade(&inner));
         inner.start_listening()?;
         inner.meet_everybody()?;
+        inner.read_statuses()?;
         Ok(Self(inner))
     }
 
@@ -181,6 +184,21 @@ impl Inner {
         self.run_as(&me, request, bytes, work)
     }
 
+    /// The same for a driver that looks around for somebody. It gets what they
+    /// can open, and nothing changes.
+    pub(crate) fn look_for(&self, caller: &Caller, op: Op, work: &Work) -> Result<Answer> {
+        let looks = op.about().does == Does::Looks && op.about().body != Body::Events;
+        if !looks && !matches!(op, Op::Call(_)) {
+            let why = format!("{} while looking around", op.about().id);
+            return Err(Error::unsupported(why));
+        }
+        let me = Me {
+            looking: true,
+            ..self.me(caller)?
+        };
+        self.run_as(&me, Request::from(op), None, work)
+    }
+
     fn run_as(
         &self,
         me: &Me,
@@ -204,7 +222,8 @@ impl Inner {
     /// Only an AI is let off asking for access by itself. Whoever can give it
     /// hears that it ran into something.
     fn refused(&self, me: &Me, op: &Op, e: &Error) {
-        if let (true, Error::NoAccess { needs }) = (me.ai, e) {
+        // Something that looks around for them is not them asking.
+        if let (true, Error::NoAccess { needs }) = (me.ai && !me.looking, e) {
             // If it is closed, they only hear that. Whoever decides hears what it
             // was for.
             let needs = match op.about().needs {
@@ -227,6 +246,14 @@ impl Inner {
             false => Err(Error::NoAccess { needs }),
         };
         let level = at.as_ref().and_then(|at| at.level);
+        // Everybody here may see what everybody looks like.
+        if let (Op::Read(it), Some(found)) = (op, &at)
+            && found.part.is_none()
+            && let (Some(account), Some(_)) = (&found.place.bag.user, &it.blob)
+            && account.picture == it.blob
+        {
+            return Ok(at);
+        }
         if let Some(at) = &at {
             // For whoever cannot open it, that is all there is to say. Anything
             // more would tell what is there. Whoever looks after the folder above
@@ -288,6 +315,7 @@ impl Inner {
             Op::Records(it) => Answer::Records(self.query(me, &at()?, it.query, work)?),
             Op::CountRecords(it) => Answer::CountRecords(self.tally(me, &at()?, &it)?),
             Op::Call(it) => Answer::Call(self.call(me, by, &at()?, it, work)?),
+            Op::CallAll(it) => Answer::CallAll(self.call_all(me, by, &at()?, it, work)?),
             Op::Merge(it) => Answer::Merge(self.merge(me, by, &at()?, it, work)?),
             Op::GetStatus(_) => Answer::GetStatus(self.status(me, &at()?, work)?),
 
@@ -304,6 +332,7 @@ impl Inner {
 
             Op::GetMe(_) => Answer::GetMe(self.get_me(me)?),
             Op::Users(it) => Answer::Users(self.users(it)),
+            Op::SetStatus(it) => Answer::SetStatus(self.set_status(me, it)?),
             Op::AddUser(it) => Answer::AddUser(self.add_user(me, it, by)?),
             Op::SetUser(it) => Answer::SetUser(self.set_user(me, it, by)?),
             Op::Invite(it) => Answer::Invite(self.invite(me, it, by)?),
@@ -313,7 +342,7 @@ impl Inner {
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),
-            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)),
+            Op::Arrive(it) => Answer::Arrive(self.arrive(me, &at()?, it)?),
             Op::Leave(it) => Answer::Leave(self.leave(me, &it)),
             Op::Signal(it) => Answer::Signal(self.signal(me, &at()?, it)?),
             Op::Calls(_) => Answer::Calls(self.calls(me)?),
@@ -342,11 +371,21 @@ impl Inner {
             Op::Changes(it) => Answer::Changes(self.changes(me, &it)?),
             Op::Opened(it) => Answer::Opened(self.opened(&it, &at()?, me)?),
             Op::OpenedBy(it) => Answer::OpenedBy(self.opened_by(me, &it)?),
+            Op::OpenedIn(it) => Answer::OpenedIn(self.opened_in(me, &it)?),
             Op::Undo(it) => Answer::Undo(self.undo(me, by, &it, work)?),
             Op::UndoSince(it) => Answer::UndoSince(self.undo_since(me, by, &it, work)?),
 
             Op::Backlinks(it) => Answer::Backlinks(self.backlinks(me, &at()?, &it)?),
             Op::AllowServers(it) => Answer::AllowServers(self.allow_servers(me, by, it.servers)?),
+            Op::GetBackups(_) => {
+                let backups = self.safekeeping(me)?.backups();
+                Answer::GetBackups(backups.map_err(Error::broken)?)
+            }
+            Op::BackupNow(_) => {
+                let asked = self.safekeeping(me)?.make_one();
+                asked.map_err(Error::broken)?;
+                Answer::BackupNow(Done {})
+            }
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})

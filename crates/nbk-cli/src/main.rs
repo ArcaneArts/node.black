@@ -2,14 +2,18 @@
 //! do from a terminal.
 
 mod acts;
+mod backup;
 mod demo;
 mod drivers;
+mod export;
 mod import;
 mod keep;
 mod limits;
 mod login;
+mod reach;
 mod serve;
 mod show;
+mod sync;
 mod there;
 
 use clap::{CommandFactory, Parser, Subcommand};
@@ -43,6 +47,9 @@ enum What {
     Get(acts::Get),
     /// Copies a file from here to the server
     Put(acts::Put),
+    /// Copies a folder, or everything you can open, as plain files that need no
+    /// node.black
+    Export(export::Export),
     /// Makes a folder
     Mkdir(acts::Mkdir),
     /// Moves or renames something
@@ -54,6 +61,9 @@ enum What {
     Import(import::Import),
     /// Finds things by their names and what is in them
     Find(acts::Find),
+    /// Keeps a folder on this computer in step with one on a server, both ways, for
+    /// as long as it runs.
+    Sync(sync::Sync),
     /// Lets somebody in, or says who has access
     Share(acts::Share),
     /// Takes that back
@@ -63,6 +73,12 @@ enum What {
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Copies of the organization on another disk, always encrypted
+    Backup(backup::Backups),
+    /// Shows the key that opens the backups
+    Key(backup::ShowKey),
+    /// Makes an organization again from a backup and its key
+    Restore(backup::Restore),
     /// Prints what makes a shell complete the commands. For zsh:
     /// nbk completion zsh > ~/.zfunc/_nbk
     Completion {
@@ -84,15 +100,20 @@ fn main() -> ExitCode {
         What::Cat(it) => it.run(),
         What::Get(it) => it.run(),
         What::Put(it) => it.run(),
+        What::Export(it) => it.run(),
         What::Mkdir(it) => it.run(),
         What::Mv(it) => it.run(),
         What::Rm(it) => it.run(),
         What::Import(it) => it.run(),
         What::Find(it) => it.run(),
+        What::Sync(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Backup(backup) => backup.run(),
+        What::Key(key) => key.run(),
+        What::Restore(restore) => restore.run(),
         What::Completion { shell } => {
             let mut out = Vec::new();
             clap_complete::generate(shell, &mut Cli::command(), "nbk", &mut out);

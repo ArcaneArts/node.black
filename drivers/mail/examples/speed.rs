@@ -105,6 +105,7 @@ fn main() -> Done<()> {
             tell: vec![],
             only_for: None,
             undo: nbk_driver::Undo::Automatic,
+            needs: None,
         })?;
     }
     println!("{count} messages saved in {:?}", start.elapsed());

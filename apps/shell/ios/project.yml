@@ -37,15 +37,19 @@ targets:
         CFBundleVersion: "{{apple.bundle-version}}"
         UIApplicationShortcutItems: [ADDS]
         CFBundleURLTypes: [{ CFBundleURLName: {{app.identifier}}, CFBundleURLSchemes: [SCHEMES] }]
+        LSApplicationQueriesSchemes: [nbk-main, nbk-calendar, nbk-chat, nbk-code, nbk-mail, nbk-notes, nbk-tables]
         NSCameraUsageDescription: To add a photo you take.
         NSPhotoLibraryUsageDescription: To add a photo you choose.
         NSMicrophoneUsageDescription: To record sound with a video.
+        NSLocalNetworkUsageDescription: To reach your server, if it is in the same network.
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).work]
         NBKGroup: group.$(PRODUCT_BUNDLE_IDENTIFIER)
     entitlements:
       path: {{app.name}}_iOS/{{app.name}}_iOS.entitlements
-      properties: { com.apple.security.application-groups: [group.{{app.identifier}}] }
+      properties:
+        com.apple.security.application-groups: [group.{{app.identifier}}]
+        keychain-access-groups: [$(AppIdentifierPrefix)black.node.shared]
     settings:
       base:
         PRODUCT_NAME: {{app.stylized-name}}

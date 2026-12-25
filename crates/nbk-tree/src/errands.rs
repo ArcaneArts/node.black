@@ -294,6 +294,10 @@ impl Inner {
     /// Nobody stands behind a node any more, if somebody takes back the change that
     /// they turned it on with. Taking that back in turn does not turn it on again.
     pub fn not_turned_on(&self, node: &NodeId, back: &[Changed]) -> Result<()> {
+        if let Some(newest) = back.iter().map(|changed| changed.number).max() {
+            // Whoever turned it on with one of these may not be kept yet.
+            hold(&self.listening).turned(node, newest);
+        }
         let with = self.grant(node)?.and_then(|grant| grant.change);
         match back.iter().any(|changed| Some(changed.number) == with) {
             true => self.stand(node, Standing::Down, None),
@@ -304,8 +308,33 @@ impl Inner {
     /// Keeps who stands behind a node, and with which change they said so. When
     /// this returns, nothing is saved any more for whoever did before.
     pub fn stand(&self, node: &NodeId, standing: Standing, change: Option<i64>) -> Result<()> {
+        // Two changes are saved one after the other, and can arrive here the other
+        // way round. The later one counts. Otherwise it would go on after somebody
+        // turned it off.
+        let _alone = self.alone();
+        let before = hold(&self.listening).last_turned(node);
+        let late = change.is_some_and(|change| match standing {
+            Standing::Behind(_) => before >= Some(change),
+            Standing::Down => before > Some(change),
+        });
+        let standing = match late {
+            false => standing,
+            true => {
+                // Taken back before it got here. That turns it off, also if somebody
+                // stood behind it before.
+                let older = self.grant(node)?.is_some_and(|grant| grant.change < change);
+                if !older {
+                    return Ok(());
+                }
+                Standing::Down
+            }
+        };
         let grant = match standing {
-            Standing::Behind(grant) => Some(Grant { change, ..*grant }),
+            Standing::Behind(grant) => {
+                // Somebody who was removed since must not be found here later.
+                self.myself(&grant.by, grant.through.as_deref())?;
+                Some(Grant { change, ..*grant })
+            }
             Standing::Down => None,
         };
         let wrong = |e| Error::broken(format!("who stands behind a node cannot be kept: {e}"));
@@ -317,13 +346,14 @@ impl Inner {
             owner: Some(node.to_string()),
             value,
         };
-        {
-            let _alone = self.alone();
-            let kept = self.storage.keep(vec![keep]);
-            kept.map_err(|e| self.wrong(e))?;
-        }
+        let kept = self.storage.keep(vec![keep]);
+        kept.map_err(|e| self.wrong(e))?;
         let places = grant.map(|grant| grant.places);
-        hold(&self.listening).set(node, places.unwrap_or_default());
+        let mut listening = hold(&self.listening);
+        listening.set(node, places.unwrap_or_default());
+        if let Some(change) = change {
+            listening.turned(node, change);
+        }
         Ok(())
     }
 
@@ -587,7 +617,10 @@ impl Inner {
             return Err(Error::refused(why));
         }
         let me = match asker {
-            Some(asker) => self.me(asker)?,
+            Some(asker) => Me {
+                looking: true,
+                ..self.me(asker)?
+            },
             None => {
                 if errand.rounds > ROUNDS {
                     return Err(Error::refused("this goes round in circles"));
@@ -736,7 +769,7 @@ impl Inner {
                 if changed.only_for.is_some() || own {
                     continue;
                 }
-                self.about_change(&me, &changed, &mut since, &mut news)?;
+                self.about_change((&me, &grant.places), &changed, &mut since, &mut news)?;
             }
         }
         news.more = true;
@@ -745,7 +778,7 @@ impl Inner {
 
     fn about_change(
         &self,
-        me: &Me,
+        (me, places): (&Me, &[NodeId]),
         changed: &Changed,
         since: &mut HashMap<NodeId, i64>,
         news: &mut News,
@@ -776,6 +809,8 @@ impl Inner {
         if changed.number < since {
             return Ok(());
         }
+        let within = places.iter().filter(|given| place.is_in(given));
+        let within: Vec<_> = within.map(|given| format!("node:{given}")).collect();
         let was = &changed.was;
         let what = match changed.what.as_str() {
             "made" => Did::Made,
@@ -784,10 +819,10 @@ impl Inner {
             "share" => Did::Shared,
             "trashed" if was["trashed"].is_null() => Did::Trashed,
             "trashed" => Did::Restored,
-            "inside" => return self.about_records(changed, &place, &entry, news),
+            "inside" => return self.about_records(changed, (&place, &within), &entry, news),
             _ => return Ok(()),
         };
-        news.items.push(happening(changed, &entry, what));
+        news.items.push(happening(changed, &entry, &within, what));
         Ok(())
     }
 
@@ -795,7 +830,7 @@ impl Inner {
     fn about_records(
         &self,
         changed: &Changed,
-        place: &Place,
+        (place, within): (&Place, &[String]),
         entry: &Stored,
         news: &mut News,
     ) -> Result<()> {
@@ -811,7 +846,7 @@ impl Inner {
             let Some(what) = self.as_it_was(node, &of, &id, was)? else {
                 continue;
             };
-            news.items.push(happening(changed, entry, what));
+            news.items.push(happening(changed, entry, within, what));
         }
         Ok(())
     }
@@ -864,12 +899,13 @@ impl Inner {
     }
 }
 
-fn happening(changed: &Changed, entry: &Stored, what: Did) -> Happening {
+fn happening(changed: &Changed, entry: &Stored, within: &[String], what: Did) -> Happening {
     Happening {
         number: changed.number,
         at: changed.by.at,
         node: format!("node:{}", entry.id),
         kind: entry.kind.clone(),
+        places: within.to_vec(),
         what,
         user: changed.by.user.clone(),
         rounds: rounds_of(&changed.by),
@@ -911,6 +947,9 @@ pub(crate) struct Listening {
     places: HashMap<NodeId, Vec<NodeId>>,
     /// Everybody who was ever asked, also those with no places.
     known: BTreeSet<NodeId>,
+    /// The last change that decided who stands behind a node, since the program
+    /// started.
+    turned: HashMap<NodeId, i64>,
 }
 
 impl Listening {
@@ -931,6 +970,16 @@ impl Listening {
         if !places.is_empty() {
             self.places.insert(node.clone(), places);
         }
+    }
+
+    /// Whether somebody stands behind a node was decided with this change.
+    pub fn turned(&mut self, node: &NodeId, change: i64) {
+        let last = self.turned.entry(node.clone()).or_insert(change);
+        *last = change.max(*last);
+    }
+
+    pub fn last_turned(&self, node: &NodeId) -> Option<i64> {
+        self.turned.get(node).copied()
     }
 
     pub fn knows(&self, node: &NodeId) -> bool {

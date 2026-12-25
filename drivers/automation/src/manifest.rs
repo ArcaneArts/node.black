@@ -136,7 +136,7 @@ fn actions() -> Vec<ActionDef> {
         ActionDef::new("turn_on", "Turn on").stands().input(vec![avatar()]),
         ActionDef::new("turn_off", "Turn off").stands(),
         ActionDef::new("show", "Show what it does").needs(Level::Read),
-        ActionDef::new("try", "Try").needs(Level::Read).now().input(vec![
+        ActionDef::new("try", "Try").needs(Level::Read).looks_around().now().input(vec![
             node("item", "Something that could start it"),
             any("start", "What starts it, if that is not saved yet"),
             any("steps", "What it does, if that is not saved yet"),

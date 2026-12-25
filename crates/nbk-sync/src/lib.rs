@@ -47,6 +47,7 @@ pub use device::{Clock, Device, Settings, Step};
 pub use door::Ran;
 pub use error::{Error, Result};
 pub use folder::disk::{Disk, NewFile, Seen, Shape, Source, ThisDisk};
+pub use folder::names::name_anywhere;
 pub use folder::{Away, Connect, Decision, Folder, FolderState, Problem, Why};
 pub use nodes::Keep;
 pub use notes::{NoPlace, Note};

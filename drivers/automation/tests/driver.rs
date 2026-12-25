@@ -26,6 +26,7 @@ fn mail(id: &str, subject: &str, rounds: u32) -> Happening {
         at: 0,
         node: "node:mail".into(),
         kind: "inbox".into(),
+        places: vec!["node:mail".into()],
         what: Done::Added {
             record: Record::new("message", id).with("subject", subject),
         },

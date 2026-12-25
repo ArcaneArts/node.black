@@ -28,6 +28,12 @@ export interface KindWeb {
   screen?: Lazy<KindScreen>;
   /** A look at it, beside a list. Fill a `Look` from `@node-black/ui`. */
   look?: Lazy<{ node: Entry }>;
+  /** Itself in the middle of a text, alive, such as the coming days of a
+   * calendar: `![Harbor](node:k29x)` in a note. Start from `Embed` in
+   * `@node-black/ui`. Without it there is a card with its name and what is going
+   * on. Whoever reads the text sees only what they may see: the app asks for the
+   * node first, and draws nothing of yours for somebody without access. */
+  embed?: Lazy<KindEmbed>;
   /** People who cannot open one still see what it is and can open its page,
    * such as somebody's account. The page gets a node whose `level` is null. */
   open?: true;
@@ -57,6 +63,18 @@ export interface KindScreen {
   at: Part;
 }
 
+/** What stands after the node in the address of an embed. */
+export interface KindEmbed {
+  node: Entry;
+  /** Something its driver lists, such as `src/holds.rs` in a repository. Whether
+   * it is there, your screen has to ask. */
+  path: string | undefined;
+  /** Which part of it, or which one: `{ type: 'view', id: 'board' }` for
+   * `node:k29x#view/board`. People write these by hand too, so it may be
+   * anything. Show the whole thing if it makes no sense. */
+  part: { type: string; id: string } | undefined;
+}
+
 /** An app: every node of one kind or shape, wherever it lives, side by side.
  * It owns nothing. */
 export interface AppWeb {
@@ -69,6 +87,10 @@ export interface AppWeb {
   finds: { kind: string } | { shape: string };
   /** The whole app. */
   screen: Lazy<AppScreen>;
+  /** Somebody shared something from another app of their phone. It is kept, and
+   * then the app opens at `?new`, where it asks where that goes. Left out where
+   * an app has no use for it. */
+  takes?: (it: { text: string; files: readonly File[] }) => void;
   /** How many are waiting, for the number beside its name. It is made from the
    * status of everything the app finds. */
   count?: (all: readonly { node: Entry; status: Status }[]) => { count: number; loud?: boolean };

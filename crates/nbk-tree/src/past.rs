@@ -504,7 +504,9 @@ impl Inner {
         }
         let place = match self.place(&stored::id(&changed.node)?) {
             Ok((place, _)) => place,
-            Err(Error::NotFound { .. }) => return Ok(false),
+            // It was deleted for good since. Whoever was away for all of it still
+            // has it, and nothing else tells them.
+            Err(Error::NotFound { .. }) => return Ok(true),
             Err(e) => return Err(e),
         };
         // Something in it was shared with them by itself, or somewhere above.

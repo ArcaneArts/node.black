@@ -6,6 +6,7 @@ import { Act, type Action, ActRow, type Acts, Facts, Heading, List, Loading, typ
 import { Ban, CalendarCheck, Download, Forward, Mail, MailX, Pencil, Reply, ReplyAll, RotateCw, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { sort } from './do.ts';
+import { Notes } from './notes.tsx';
 import { type FileIn, type Folder, type Letter, letterOf, type Out, outOf, personOf, type Talk } from './model.ts';
 import { Framed } from './frame.tsx';
 import { inWords, type Invite, type Moment, type Page } from './page.ts';
@@ -76,6 +77,7 @@ export function Letters({ talk, folders, onAnswer, onEdit, writing }: { talk: Ta
       <Replying inbox={inbox} thread={talk.id} />
       <Thread label={talk.subject} as="letters" messages={messages} acts={letterActs} quick={quick} />
       {!writing && newest && <ActRow>{letterActs.map((one) => one !== '-' && ['letter.reply', 'letter.all', 'letter.forward'].includes(one.id) && (one.fits?.(newest) ?? true) && <Act key={one.id} do={one} on={newest} />)}</ActRow>}
+      {!writing && <Notes inbox={inbox} letters={letters} />}
     </>
   );
 }

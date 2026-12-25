@@ -5,7 +5,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DAY, type DayNumber, HOUR, partsOf, toDate, weekday, type ZoneClock } from '../days.ts';
 import { daysOf, isLong, type Placed } from '../events.ts';
-import { type Bar, layBars, layDay } from '../layout.ts';
+import { type Bar, layBars, layDay, opensAt } from '../layout.ts';
 import { Event, type Look, timeOf } from './block.tsx';
 import { type Held, type Spot, type Times, useDrag } from './drag.ts';
 import { hands } from './hands.ts';
@@ -73,13 +73,11 @@ export function Hours({ events, day, count, now, hour12, chosen, makes, zones, o
     return () => watch.disconnect();
   }, []);
 
-  // It opens with the morning or the hour before now in sight.
   const opened = useRef(false);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || size.width === 0 || opened.current) return;
-    const today = Math.floor(now / DAY);
-    el.scrollTop = (today >= day && today < day + count ? Math.max(0, (now % DAY) / HOUR - 1.5) : 7.5) * hour;
+    el.scrollTop = opensAt(now, day, count) * hour;
     opened.current = true;
   }, [size.width, now, day, count, hour]);
 

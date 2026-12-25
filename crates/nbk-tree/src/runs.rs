@@ -439,6 +439,17 @@ impl Inner {
         }
     }
 
+    /// What should run now, and is at it already. Not what runs all the time.
+    fn at_it(&self) -> Vec<Whose> {
+        let chores = hold(&self.runs.chores);
+        let always = |slot: &Whose| {
+            let chore = chores.get(&(slot.0.clone(), slot.1.clone()));
+            chore.is_some_and(|chore| chore.when == Often::Always)
+        };
+        let running = hold(&self.runs.running).clone();
+        running.into_iter().filter(|slot| !always(slot)).collect()
+    }
+
     /// Everything that should run now.
     fn due_now(&self) -> Result<Vec<Job>> {
         let _one = hold(&self.runs.looking);
@@ -822,6 +833,7 @@ impl Inner {
             only_for: run.by.user.clone().filter(|_| vetted.personal),
             // It may have told another server.
             undo: Undo::Never,
+            needs: None,
         });
         drop(along);
         let saved = saved.map_err(|e| self.wrong(e))?;
@@ -896,6 +908,15 @@ impl Tree {
     pub async fn tend_once(&self) -> Result<()> {
         self.0.runs.stop.send_replace(false);
         self.wait(|tree, _| tree.find_chores()).await?;
+        // From another time, when somebody did not wait for the end.
+        let before = self.0.at_it();
+        let end = tokio::time::Instant::now() + Duration::from_secs(30);
+        let at_it = |slot: &Whose| hold(&self.0.runs.running).contains(slot);
+        for slot in &before {
+            while at_it(slot) && tokio::time::Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        }
         let mut jobs = tokio::task::JoinSet::new();
         for job in self.wait(|tree, _| tree.due_now()).await? {
             let tree = self.0.clone();

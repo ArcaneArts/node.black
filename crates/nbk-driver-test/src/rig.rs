@@ -37,6 +37,8 @@ struct Memory {
     /// Those who had access, and lost it.
     gone: Mutex<BTreeSet<String>>,
     here: Mutex<BTreeSet<String>>,
+    /// The time zones of people who are not in UTC.
+    zones: Mutex<BTreeMap<String, String>>,
     /// By runner, and by the person it runs as.
     wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
     /// The revision that last touched each record, and whether it is gone.
@@ -61,6 +63,13 @@ struct Memory {
     acts_by: Mutex<Vec<String>>,
     personal: Mutex<BTreeSet<String>>,
     ids: AtomicU64,
+}
+
+impl Memory {
+    fn zone(&self, user: &str) -> String {
+        let zone = hold(&self.zones).get(user).cloned();
+        zone.unwrap_or_else(|| Caller::nobody().zone)
+    }
 }
 
 /// Another node of the same driver, and who can open it.
@@ -149,8 +158,14 @@ impl Rig {
             name: user.into(),
             email: format!("{user}@example.com"),
             level,
+            zone: self.host.zone(user),
             ..Caller::nobody()
         })
+    }
+
+    /// Sets the time zone of somebody's account. It is UTC until then.
+    pub fn lives_in(&self, user: &str, zone: &str) {
+        hold(&self.host.zones).insert(user.into(), zone.into());
     }
 
     /// A context for any kind of caller, such as an AI on somebody's account.
@@ -1149,6 +1164,7 @@ impl Host for Eyes {
             name: id[..1].to_uppercase() + &id[1..],
             email: format!("{id}@example.com"),
             ai,
+            zone: self.of.zone(id),
         });
         Ok(found.collect())
     }

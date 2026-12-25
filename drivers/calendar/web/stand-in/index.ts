@@ -3,7 +3,7 @@
 // `manifest.json`, and a test there says when that is out of date.
 
 import type { Change, Manifest, NodeRecord } from '@node-black/client';
-import { LONG, type PlayedDriver, type Seed, type World } from '@node-black/client/stand-in';
+import { LONG, type PlayedDriver, Problem, type Seed, type World } from '@node-black/client/stand-in';
 import { addMonths, DAY, type DayNumber, fromDate, HOUR, MINUTE, monthOf, partsOf, toDate, toLocal, weekday, weekOf } from '../src/days.ts';
 import type { Seen } from '../src/events.ts';
 import MANIFEST from './manifest.json' with { type: 'json' };
@@ -103,7 +103,11 @@ function understand(text: string, now: number): { title: string; start: number; 
   return { title: title === '' ? 'New event' : title[0]?.toUpperCase() + title.slice(1), start, end: start + HOUR, ...(place && { place: place[0]?.toUpperCase() + place.slice(1) }), people, guests: [], parts: parts.sort((a, b) => a.from - b.from) };
 }
 
-const moment = (text: unknown): number | string => (typeof text === 'string' && text.length > 10 ? Date.parse(/[Z+]/.test(text.slice(10)) ? text : `${text}Z`) : String(text));
+const moment = (text: unknown): number | string => {
+  // `tomorrow 15:00` is for `quick_add`. The real one refuses it here too.
+  if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}.*)?$/.test(String(text))) throw new Problem({ error: 'bad_input', field: 'start', why: `"${String(text)}" is not a day such as 2026-12-24 or a time such as 2026-12-24T09:30` });
+  return typeof text === 'string' && text.length > 10 ? Date.parse(/[Z+]/.test(text.slice(10)) ? text : `${text}Z`) : String(text);
+};
 
 export const calendarDriver: PlayedDriver = {
   manifest: MANIFEST as unknown as Manifest,

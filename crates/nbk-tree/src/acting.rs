@@ -51,6 +51,18 @@ pub(crate) enum Working {
     Looking,
 }
 
+/// One action somebody asked for.
+pub(crate) struct Asked<'a> {
+    pub action: &'a str,
+    pub on: Option<&'a str>,
+    pub input: Fields,
+    /// What in the node it is about, from its ref.
+    pub part: Option<&'a Part>,
+    /// The revision they have seen, if they said so. Counts here only for one that
+    /// lets the node act for them.
+    pub base: Option<Rev>,
+}
+
 /// Something a driver returned, checked and ready to be saved.
 pub(crate) struct Vetted {
     pub outcome: Outcome,
@@ -65,8 +77,12 @@ pub(crate) struct Vetted {
     pub also: Vec<nbk_store::Tell>,
     /// How it can be taken back.
     pub undo: Undo,
+    /// The level the action needed, which taking it back needs as well.
+    pub needs: Option<Level>,
     /// For a kind that acts for somebody: everything it goes by, as it will be.
     pub goes_by: Vec<Record>,
+    /// Who stands behind the node from then on, if the action decides that.
+    pub stand: Option<crate::errands::Standing>,
 }
 
 impl Inner {
@@ -156,6 +172,10 @@ impl Inner {
         };
         if own && working == Working::Changing {
             turn = Some(my_turn()?);
+        } else if working == Working::Changing && self.has_a_line(node) {
+            // Somebody did not get through and waits for a turn. If everybody new
+            // went first, many at once would never let that one through.
+            turn = self.turn(node);
         }
         for tries in 0.. {
             // Looked at each time, because it may have been taken away.
@@ -208,9 +228,10 @@ impl Inner {
                 notices,
                 also,
                 undo,
+                needs,
                 ..
             } = vetted.map_err(trouble)?;
-            if me.only_looks() && noticed {
+            if me.only_looks() && (noticed || !eyes.typed().is_empty()) {
                 let needs = Level::Write;
                 return Err(trouble(Error::NoAccess { needs }));
             }
@@ -253,6 +274,7 @@ impl Inner {
                 woken: None,
                 tell,
                 undo,
+                needs,
                 outcome,
                 blobs: eyes.held(),
                 only_for: personal.then(|| me.id().to_string()),
@@ -287,6 +309,14 @@ impl Inner {
         self.turn_for(node, self.patience)
     }
 
+    /// Whether somebody has a turn at a node, or waits for one.
+    fn has_a_line(&self, node: &NodeId) -> bool {
+        let turns = hold(&self.turns);
+        turns
+            .get(node)
+            .is_some_and(|turn| Arc::strong_count(turn) > 1)
+    }
+
     /// What has to be locked for a turn.
     pub fn turn_of(&self, node: &NodeId) -> Arc<tokio::sync::Mutex<()>> {
         let mut turns = hold(&self.turns);
@@ -309,11 +339,15 @@ impl Inner {
         let known = self.drivers.get(&at.entry.kind)?;
         let node = &at.place.id;
         let def = known.kind.action(&ask.action);
+        // It saves nothing, so nobody can be in its way. And what it saw is not
+        // kept, not even as the answer to a request that comes again.
+        let around = def.is_some_and(|def| def.looks_around);
         // Of a node that acts for somebody, only what it goes by counts. What it
         // writes down about its own work is no reason to look at it again.
         let stands = def.is_some_and(|def| def.stands);
-        let base = ask.base.filter(|_| !stands).map(Base::Whole);
-        let working = match def.is_some_and(|def| def.needs == Level::Read) {
+        let base = ask.base.filter(|_| !around && !stands);
+        let base = base.map(Base::Whole);
+        let working = match around || def.is_some_and(|def| def.needs == Level::Read) {
             true => Working::Looking,
             false => Working::Changing,
         };
@@ -321,86 +355,123 @@ impl Inner {
         let saved = self.change_by(me, by, node, base, working, work, |me, now, eyes, cx| {
             standing = None;
             let kind = self.kind_of(&now.place, &now.entry)?;
-            let missing = || Error::not_found(format!("action {}", ask.action));
-            let def = kind.action(&ask.action).ok_or_else(missing)?;
-            if now.level < Some(def.needs) {
-                let needs = def.needs;
-                return Err(Error::NoAccess { needs });
-            }
-            let mut call = Call {
-                action: ask.action.clone(),
-                input: self.input(me, &def.input, ask.input.clone(), eyes)?,
-                ..Call::default()
+            let one = Asked {
+                action: &ask.action,
+                on: ask.on.as_deref(),
+                input: ask.input.clone(),
+                part: at.part.as_ref(),
+                base: ask.base,
             };
-            match (&def.on, &ask.on, &at.part) {
-                (Some(kind), Some(id), _) => call.on = Some(there(eyes, kind, id)?),
-                // `node:k29x#event/ev1` says it as well.
-                (Some(kind), None, Some(Part::Record { kind: other, id })) if kind == other => {
-                    call.on = Some(there(eyes, kind, id)?);
-                }
-                (Some(kind), None, _) => {
-                    let why = format!("say which {kind}, by its ID");
-                    return Err(Error::bad_input("on", why));
-                }
-                (None, Some(_), _) => {
-                    return Err(Error::bad_input(
-                        "on",
-                        "this action works on the node itself",
-                    ));
-                }
-                (None, None, Some(Part::Path(path))) if def.below => {
-                    call.at = Some(path.clone());
-                }
-                (None, None, _) if def.below => {
-                    let why = "say which one, by its path below the node";
-                    return Err(Error::bad_input("ref", why));
-                }
-                (None, None, None) => {}
-                (None, None, Some(_)) => {
-                    return Err(Error::bad_input(
-                        "ref",
-                        "this action works on the node itself",
-                    ));
-                }
-            }
-            if let Some(base) = ask.base.filter(|_| def.stands) {
-                self.goes_by_the_same(known, now, base)?;
-            }
-            eyes.begins(&ask.input);
-            let act = known.driver.act(cx, &call);
-            let outcome = work.ask(self.patience_with(known), &kind.name, act);
-            let asked = eyes.ends();
-            let mut outcome = outcome?;
-            let stand = outcome.stand.take_if(|_| def.stands);
-            if matches!(stand, Some(nbk_driver::Stand::Behind { .. })) && ask.base.is_none() {
-                // Somebody may have changed it a moment ago, and then they would
-                // stand behind something they never saw.
-                let why = "say which version you have seen, by the revision that came with it";
-                return Err(Error::bad_input("base", why));
-            }
-            let vetted = self.vet(cx, eyes, known, &kind, outcome, From::Driver, work)?;
-            if asked && (changes_something(&vetted) || stand.is_some()) {
-                let why = format!("{} looked at other nodes, and may only reply", def.id);
-                return Err(Error::broken(why));
-            }
-            if let Some(stand) = stand {
-                let goes_by = vetted.goes_by.clone();
-                standing = Some(self.may_stand(me, &now.place.id, stand, goes_by)?);
-            }
-            Ok(Vetted {
-                undo: def.undo.clone(),
-                ..vetted
-            })
+            let mut vetted = self.one_call(me, now, known, &kind, one, (cx, eyes), work)?;
+            standing = vetted.stand.take();
+            Ok(vetted)
         })?;
         // After it. If the program ends in between, nobody stands behind the new
         // version, and it does nothing.
         if let Some(standing) = standing {
             self.stand(node, standing, saved.change)?;
         }
+        // An action that shows what is in there, and nothing else.
+        if working == Working::Looking && !saved.reply.is_null() {
+            self.was_read(me, at);
+        }
         Ok(Called {
             change: saved.change,
             reply: saved.reply,
             rev: saved.rev,
+        })
+    }
+
+    /// Asks a driver for one action, and checks what it returns.
+    #[allow(clippy::too_many_arguments, reason = "each decides what may happen")]
+    pub fn one_call(
+        &self,
+        me: &Me,
+        now: &Found,
+        known: &Known,
+        kind: &Arc<Kind>,
+        ask: Asked,
+        (cx, eyes): (&Cx, &Arc<Eyes>),
+        work: &Work,
+    ) -> Result<Vetted> {
+        let missing = || Error::not_found(format!("action {}", ask.action));
+        let def = kind.action(ask.action).ok_or_else(missing)?;
+        if now.level < Some(def.needs) {
+            let needs = def.needs;
+            return Err(Error::NoAccess { needs });
+        }
+        if def.looks_around && me.looking {
+            // One that looks at one that looks would never end.
+            let why = format!("{} while looking around", def.id);
+            return Err(Error::unsupported(why));
+        }
+        if let Some(base) = ask.base.filter(|_| def.stands) {
+            self.goes_by_the_same(known, now, base)?;
+        }
+        eyes.may_look(def.looks_around);
+        let typed = eyes.typed().len();
+        eyes.begins(&ask.input);
+        let mut call = Call {
+            action: ask.action.to_owned(),
+            input: self.input(me, &def.input, ask.input, eyes)?,
+            ..Call::default()
+        };
+        match (&def.on, ask.on, ask.part) {
+            (Some(kind), Some(id), _) => call.on = Some(there(eyes, kind, id)?),
+            // `node:k29x#event/ev1` says it as well.
+            (Some(kind), None, Some(Part::Record { kind: other, id })) if kind == other => {
+                call.on = Some(there(eyes, kind, id)?);
+            }
+            (Some(kind), None, _) => {
+                let why = format!("say which {kind}, by its ID");
+                return Err(Error::bad_input("on", why));
+            }
+            (None, Some(_), _) => {
+                return Err(Error::bad_input(
+                    "on",
+                    "this action works on the node itself",
+                ));
+            }
+            (None, None, Some(Part::Path(path))) if def.below => {
+                call.at = Some(path.clone());
+            }
+            (None, None, _) if def.below => {
+                let why = "say which one, by its path below the node";
+                return Err(Error::bad_input("ref", why));
+            }
+            (None, None, None) => {}
+            (None, None, Some(_)) => {
+                return Err(Error::bad_input(
+                    "ref",
+                    "this action works on the node itself",
+                ));
+            }
+        }
+        let act = known.driver.act(cx, &call);
+        let outcome = work.ask(self.patience_with(known), &kind.name, act);
+        eyes.ends();
+        let mut outcome = outcome?;
+        let stand = outcome.stand.take_if(|_| def.stands);
+        if matches!(stand, Some(nbk_driver::Stand::Behind { .. })) && ask.base.is_none() {
+            // Somebody may have changed it a moment ago, and then they would stand
+            // behind something they never saw.
+            let why = "say which version you have seen, by the revision that came with it";
+            return Err(Error::bad_input("base", why));
+        }
+        let mut vetted = self.vet(cx, eyes, known, kind, outcome, From::Driver, work)?;
+        let keeps = changes_something(&vetted) || eyes.typed().len() > typed;
+        if def.looks_around && (keeps || stand.is_some()) {
+            let why = format!("{} looks around, and may only reply", def.id);
+            return Err(Error::broken(why));
+        }
+        if let Some(stand) = stand {
+            let goes_by = std::mem::take(&mut vetted.goes_by);
+            vetted.stand = Some(self.may_stand(me, &now.place.id, stand, goes_by)?);
+        }
+        Ok(Vetted {
+            undo: def.undo.clone(),
+            needs: Some(def.needs),
+            ..vetted
         })
     }
 
@@ -548,6 +619,8 @@ impl Inner {
             notices,
             also: vec![],
             undo: Undo::Automatic,
+            needs: None,
+            stand: None,
             goes_by,
         })
     }
@@ -1048,7 +1121,7 @@ pub(crate) fn all(eyes: &Eyes, kind: &str) -> Result<Vec<Record>> {
     }
 }
 
-fn defined(known: &Known, records: Vec<Record>) -> Result<Kind> {
+pub(crate) fn defined(known: &Known, records: Vec<Record>) -> Result<Kind> {
     let ask = || Driver::kind(&*known.driver, &known.kind, &records);
     match catch_unwind(AssertUnwindSafe(ask)) {
         Ok(kind) => Ok(kind?),
@@ -1073,7 +1146,7 @@ fn changes_something(vetted: &Vetted) -> bool {
         || !vetted.notices.is_empty()
 }
 
-fn kind_of(change: &Change) -> Option<&str> {
+pub(crate) fn kind_of(change: &Change) -> Option<&str> {
     record_of(change).map(|(kind, _)| kind)
 }
 

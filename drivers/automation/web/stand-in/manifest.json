@@ -697,7 +697,8 @@
             }
           ],
           "undo": "automatic",
-          "can_wait": false
+          "can_wait": false,
+          "looks_around": true
         },
         {
           "id": "run",

@@ -556,3 +556,35 @@ async fn a_real_circle_ends() {
         "{notices}"
     );
 }
+
+/// It uses several places, and starts only for what happens at the one it waits
+/// at. What people do by hand where it adds something is no start.
+#[tokio::test(flavor = "multi_thread")]
+async fn it_starts_only_for_the_place_it_waits_at() {
+    let stage = Stage::new().await;
+    let folder = json!({ "in": "/", "name": "waiting", "kind": "folder" });
+    stage.ok("create", folder).await;
+    let channel = json!({ "in": "/waiting", "name": "yard", "kind": "channel" });
+    stage.ok("create", channel).await;
+    let plan = json!({
+        // Anything that is added, whatever it is.
+        "start": { "when": "happens", "at": "/waiting", "what": "added" },
+        "steps": [{ "does": "call", "at": "/bugs", "action": "add",
+                    "input": { "title": "{start.text}" } }],
+        "on": true,
+    });
+    stage.act_as(&stage.dana, "save", plan).await.unwrap();
+    stage
+        .call("/bugs", "add", json!({ "title": "By hand" }))
+        .await;
+    stage.tend().await;
+    assert_eq!(stage.runs().await, [Value::Null; 0], "a row by hand");
+    // Somewhere in the folder is at that place as well.
+    let say = json!({ "text": "In the yard" });
+    stage.call("/waiting/yard", "send", say).await;
+    stage.tend().await;
+    assert_eq!(stage.runs().await.len(), 1);
+    let rows = stage.records("/bugs", "row").await;
+    let titles: Vec<_> = rows.iter().map(|row| &row["fields"]["title"]).collect();
+    assert_eq!(titles, ["By hand", "In the yard"]);
+}

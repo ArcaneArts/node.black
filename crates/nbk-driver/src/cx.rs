@@ -81,6 +81,9 @@ pub struct Person {
     pub email: String,
     /// Whether it is an avatar, the account of an AI.
     pub ai: bool,
+    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// works for everybody and does something at an hour of their day.
+    pub zone: String,
 }
 
 /// Another server, for [`Cx::connect`].
@@ -137,6 +140,10 @@ pub trait Host: Send + Sync {
     ) -> Result<Vec<Tally>>;
     /// Another node of the same driver, for a caller who can open it.
     async fn other(&self, node: &str) -> Result<(Node, Level, Arc<dyn Host>)>;
+    /// Any operation that only looks, as the caller. See [`Cx::look`].
+    async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
+        Err(Error::unsupported("looking around in other nodes"))
+    }
     /// Users with this ID, or with this in their name or address.
     async fn people(&self, text: &str) -> Result<Vec<Person>>;
     /// Which records changed after a revision.
@@ -262,6 +269,17 @@ impl Cx {
             ..self.caller.clone()
         };
         Ok(Self::new(node, caller, self.now, host))
+    }
+    /// Does an operation from the one list, such as `query` or `describe`, on any
+    /// node, as whoever is asking and with what they may open. Only what looks
+    /// works here, and `call` for an action that changes nothing. Takes and gives
+    /// what every door does.
+    ///
+    /// Only for an action that [`looks_around`](crate::ActionDef::looks_around),
+    /// which may not save anything. For a node of the same driver there is
+    /// [`other`](Cx::other).
+    pub async fn look(&self, operation: &str, input: Value) -> Result<Value> {
+        self.host.look(operation, input).await
     }
     /// A user by ID.
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {
@@ -410,9 +428,8 @@ impl Cx {
     /// A runner does it for whoever stands behind this node. They are looked up
     /// each time, and so is whether they still do.
     ///
-    /// In an action this can only look, as the caller, and an action that did so may
-    /// only reply. What one person can open must not end up in a node that others
-    /// can open. Everywhere else it is refused.
+    /// In an action that [`looks_around`](crate::ActionDef::looks_around) this can only
+    /// look, as the caller. Everywhere else it is refused.
     pub async fn ask(&self, errand: Errand) -> Result<Ran> {
         self.host.ask(&self.node.id, errand).await
     }

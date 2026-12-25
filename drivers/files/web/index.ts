@@ -6,7 +6,7 @@ import { smallOf, whatIs } from './src/what.ts';
 export default driver({
   id: 'files',
   kinds: {
-    folder: { icon: Folder },
+    folder: { icon: Folder, embed: () => import('./src/folder-embed.tsx') },
     file: {
       icon: File,
       iconOf: ({ name }) => ICONS[whatIs(name)],
@@ -16,6 +16,7 @@ export default driver({
       },
       cover: smallOf,
       look: () => import('./src/look.tsx'),
+      embed: () => import('./src/embed.tsx'),
       screen: () => import('./src/file.tsx'),
     },
   },

@@ -69,6 +69,7 @@ export function useLines(): Lines {
     };
     const lead = (hit: Found): Lead => {
       const part = partOf(hit.ref);
+      if (part.kind === 'path') return leadOf({ ...hit.entry, name: hit.title, kind: 'file', holds_nodes: false, bytes: null });
       if (part.kind !== 'record') return leadOf(hit.entry);
       if (hit.by) return { face: hit.by.id };
       const [, name = '', mail = ''] = /^(.*?)\s*<([^>]*)>$/.exec(hit.from ?? '') ?? ['', hit.from ?? '', hit.from ?? ''];
@@ -77,7 +78,8 @@ export function useLines(): Lines {
     /** Records are in their node, and a node is in its folder. */
     const where = ({ ref, entry }: Found) => {
       const part = partOf(ref);
-      return names(part.kind === 'node' || (part.kind === 'record' && part.type === TALK) ? entry.above : [...entry.above, entry]);
+      const folders = part.kind === 'path' ? part.path.split('/').slice(0, -1).map((name) => ({ ref, name })) : [];
+      return names(part.kind === 'node' || (part.kind === 'record' && part.type === TALK) ? entry.above : [...entry.above, entry, ...folders]);
     };
     return {
       suggested: ({ ref, name, kind, user, above, marks }) => ({

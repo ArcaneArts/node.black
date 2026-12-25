@@ -1,9 +1,9 @@
 // The short questions behind an action: until when, where to, who.
 
 import { addAs, dayOf, useShape } from '@node-black/app';
-import type { Client, Entry } from '@node-black/client';
+import { type Client, type Entry, useAskAll, useList } from '@node-black/client';
 import { Dialog, Form, List, PickPerson, PickTime, say, show, SomeOf, Act, ActRow } from '@node-black/ui';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { sort } from './do.ts';
 import type { Folder, Talk } from './model.ts';
 
@@ -74,13 +74,24 @@ function NewOne({ client, talks, label, onDone }: { client: Client; talks: reado
   );
 }
 
-export function askPerson({ client, talks, people }: { client: Client; talks: readonly Talk[]; people: readonly string[] }): void {
+export function askPerson({ client, talks }: { client: Client; talks: readonly Talk[] }): void {
+  show((close) => <Assign client={client} talks={talks} onClose={close} />);
+}
+
+function Assign({ client, talks, onClose }: { client: Client; talks: readonly Talk[]; onClose: () => void }) {
+  const { items: users } = useList('users', {});
+  const inboxes = useMemo(() => [...new Set(talks.map((one) => one.inbox.ref))], [talks]);
+  const access = useAskAll('get_access', inboxes.map((ref) => ({ ref })));
+  // Whoever cannot open the inbox could not answer.
+  const can = (id: string) => access.every(({ data }) => !data || data.users.some((one) => one.user.id === id));
   const now = talks.length === 1 ? talks[0]?.assigned : undefined;
-  show((close) => (
-    <Dialog title="Who answers this?" onClose={close}>
-      <PickPerson label="Assigned to" people={people} value={now ? [now] : []} onPick={([one]) => { close(); sort(client, talks, one ? { action: 'assign', input: { who: one }, says: 'Assigned' } : { action: 'assign', says: 'Assigned to nobody' }); }} />
+  const assign = (who?: string) => { onClose(); sort(client, talks, who ? { action: 'assign', input: { who }, says: 'Assigned' } : { action: 'assign', says: 'Assigned to nobody' }); };
+  return (
+    <Dialog title="Who answers this?" onClose={onClose}>
+      <PickPerson label="Assigned to" people={users.map((one) => one.id)} value={now ? [now] : []} why={(id) => (can(id) ? undefined : 'Cannot open this inbox')} onPick={([one]) => { if (one) assign(one); }} onDone={onClose} />
+      {talks.some((one) => one.assigned) && <ActRow><Act do={{ label: 'Nobody', does: () => assign() }} /></ActRow>}
     </Dialog>
-  ));
+  );
 }
 
 /** Makes a task or an event out of a conversation, in whatever table or calendar

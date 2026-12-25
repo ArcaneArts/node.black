@@ -19,7 +19,9 @@
 .nb-write-line > input { flex: 1; min-width: 0; height: 34px; padding: 0; border: 0; background: none; outline: none; font-weight: 600; }
 .nb-write-line > .nb-addresses { flex: 1; }
 .nb-write-from .nb-pick { height: 30px; background: none; padding: 0; }
-.nb-write-rich { min-height: 152px; padding: 8px 0 12px; }
+.nb-write-rich, .nb-write-text { margin: 8px 0 12px; padding: 8px; border-radius: 10px; background: var(--fill-1); }
+.nb-write[data-as='under'] .nb-write-rich, .nb-write[data-as='under'] .nb-write-text { background: var(--ground); }
+.nb-write-rich .cm-content, .nb-write-rich textarea { min-height: min(132px, 32dvh); }
 .nb-write-text { display: grid; padding: 8px 0 12px; }
 .nb-write-text::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
 .nb-write-text > textarea, .nb-write-text::after { grid-area: 1 / 1; min-width: 0; min-height: 132px; padding: 0; line-height: 21px; overflow-wrap: anywhere; }
@@ -37,6 +39,8 @@
 .nb-write-state { min-width: 0; margin-left: auto; padding-right: 6px; }
 @media (hover: hover) { .nb-write-quoted > button:hover { background: var(--fill-2); } .nb-write-files button:hover { background: var(--fill-3); } }
 @media (max-width: 699px) {
+  .nb-shell[data-keyboard] .nb-write[data-as='page'] { max-height: var(--keyboard-top); }
+  .nb-write-quoted > button { height: 42px; }
   .nb-write > header { height: calc(52px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 8px 0 18px; }
   .nb-write-line { min-height: 48px; } .nb-write-line > input { height: 44px; font-size: 16px; }
   .nb-write-text > textarea, .nb-write-text::after { font-size: 16px; line-height: 24px; }
