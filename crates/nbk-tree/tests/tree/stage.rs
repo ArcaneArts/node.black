@@ -498,6 +498,28 @@ impl Driver for Lists {
         Ok(out)
     }
 
+    /// A folder in a folder, with more in it than fits on a page.
+    async fn list(&self, _cx: &Cx, at: &str, after: Option<&str>, limit: usize) -> Did<Vec<Thing>> {
+        let thing = |path: String, what| Thing {
+            path,
+            what,
+            bytes: None,
+            changed: None,
+            facts: Fields::new(),
+        };
+        let all: Vec<_> = match at {
+            "" => vec![thing("old".into(), What::Folder)],
+            "old" => vec![thing("old/years".into(), What::Folder)],
+            "old/years" => (0..2500)
+                .map(|n| thing(format!("old/years/{n:04}.txt"), What::File))
+                .collect(),
+            _ => return Err(nbk_driver::Error::not_found(at)),
+        };
+        let rest = all.into_iter();
+        let rest = rest.filter(|one| after.is_none_or(|after| one.path.as_str() > after));
+        Ok(rest.take(limit).collect())
+    }
+
     /// Every thing is also a file, with its title as the text.
     async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
         let thing = cx.find("thing", at).await?;
