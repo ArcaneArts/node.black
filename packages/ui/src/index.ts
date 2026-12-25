@@ -24,10 +24,13 @@ export { Figure, Largest, type Part, Trend, Used } from './charts.tsx';
 export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, People, Status, SyncMark, Tag } from './marks.tsx';
 
+export { type Pin, Picture, Steps } from './picture.tsx';
+
 // Talk
 export { Comments, type Message, type Remark, type Talk, Thread, type ThreadHandle } from './talk.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
+export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';
 
 // Do
 export { Act, ActMenu, ActRow, type Action, type Acts, acts, type Once, Toolbar, useOffer } from './acts.tsx';
@@ -39,6 +42,7 @@ export { DropArea } from './drop.tsx';
 // Ask
 export { type Field, Form, type Holds, type Value, type Values } from './form.tsx';
 export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
+export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';
 export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type PlaceToPick } from './pick.tsx';
 export { CommandBar, type Filter, Find, type Hit, openCommandBar } from './find.tsx';
 

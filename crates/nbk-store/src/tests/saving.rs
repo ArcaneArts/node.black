@@ -676,3 +676,43 @@ fn clear_answers_to_wrong_questions() {
         "node top is not empty"
     );
 }
+
+/// Another connection keeps the central database to itself, so every write to it
+/// fails for real.
+#[test]
+fn when_the_central_database_cannot_be_told_nothing_is_lost() {
+    let (folder, store) = store();
+    let central = || rusqlite::Connection::open(folder.path().join("org.db")).unwrap();
+    put(&store, Base::Whole(0), "r1", "a", json!({ "rank": 1 })).unwrap();
+    let busy = central();
+    busy.execute_batch("BEGIN IMMEDIATE").unwrap();
+
+    // Safe in its file, so it counts, and says that nobody else has heard.
+    let saved = put(&store, Base::Whole(1), "r2", "a", json!({ "rank": 2 })).unwrap();
+    assert_eq!((saved.rev, saved.shown, saved.change), (2, false, None));
+    assert_eq!(store.entry("list").unwrap().inside, Some(1));
+    // The next change that works brings everything up to date.
+    busy.execute_batch("ROLLBACK").unwrap();
+    write(&store, Base::Whole(1), "", "something else").unwrap();
+    assert_eq!(store.entry("list").unwrap().inside, Some(2));
+
+    // A deletion fails, and could still turn up after a crash. Until it is clear
+    // that it does not, no change to the node may count.
+    busy.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let base = store.entry("list").unwrap().rev;
+    let gone = Delete {
+        node: "list".into(),
+        by: by(9, ""),
+        base,
+        said: vec![],
+    };
+    let failed = store.delete(gone).unwrap_err();
+    assert!(!failed.is_refusal(), "{failed}");
+    let in_doubt = put(&store, Base::Whole(2), "r3", "a", json!({ "rank": 3 }));
+    assert!(in_doubt.is_err_and(|e| !e.is_refusal()));
+    busy.execute_batch("ROLLBACK").unwrap();
+    let again = put(&store, Base::Whole(2), "r3", "a", json!({ "rank": 3 })).unwrap();
+    assert_eq!((again.rev, again.repeated, again.shown), (3, true, true));
+    drop(busy);
+    assert_eq!(recount(folder.path()), Vec::<String>::new());
+}

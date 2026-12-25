@@ -28,6 +28,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [schemars](https://github.com/GREsau/schemars) | MIT | Describing our types as JSON Schema, for MCP and the generated client |
 | [serde](https://serde.rs), [serde_json](https://github.com/serde-rs/json), [serde_path_to_error](https://github.com/dtolnay/path-to-error) | MIT or Apache-2.0 | Data in and out |
 | [sha2](https://github.com/RustCrypto/hashes) | MIT or Apache-2.0 | Naming blobs |
+| [Tauri](https://tauri.app), with its single-instance plugin | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves, and uploads on their way in |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |
 | [tokio](https://tokio.rs) | MIT | Waiting for many things at once |

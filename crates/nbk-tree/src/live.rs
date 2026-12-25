@@ -113,7 +113,7 @@ impl Inner {
     }
 
     /// What somebody hears about one change.
-    fn about(&self, me: &Me, on: &[NodeId], changed: &Changed) -> Result<Vec<Event>> {
+    pub fn about(&self, me: &Me, on: &[NodeId], changed: &Changed) -> Result<Vec<Event>> {
         // How far somebody else has read is nobody's business.
         if changed
             .only_for
@@ -176,7 +176,12 @@ impl Inner {
         what: What,
         parent: Option<NodeId>,
     ) -> Event {
-        let it = Box::new(Happened {
+        let it = Box::new(self.event(changed, at, name, what));
+        Event::Changed { it, parent }
+    }
+
+    fn event(&self, changed: &Changed, at: Ref, name: String, what: What) -> Happened {
+        Happened {
             change: Some(changed.number),
             r#ref: at,
             name,
@@ -186,8 +191,24 @@ impl Inner {
             rev: Some(changed.after),
             said: vec![],
             can_undo: false,
-        });
-        Event::Changed { it, parent }
+        }
+    }
+
+    /// One change to a node somebody can open, for its history.
+    pub fn happened(&self, me: &Me, changed: &Changed, name: String) -> Result<Happened> {
+        let id = crate::stored::id(&changed.node)?;
+        let level = me.level(&self.place(&id)?.0);
+        let needs = match &*changed.what {
+            "made" | "contents" | "inside" | "place" | "trashed" => Some(Level::Write),
+            "share" | "limited" | "settings" => Some(Level::Admin),
+            _ => None,
+        };
+        let mut it = self.event(changed, id.into(), name, what(&changed.what));
+        it.can_undo = needs.is_some_and(|needs| level >= Some(needs)) && !self.lasts(changed)?;
+        if changed.what == "trashed" && !changed.was["trashed"].is_null() {
+            it.what = What::Restored;
+        }
+        Ok(it)
     }
 
     /// What somebody hears when a bell rings.
