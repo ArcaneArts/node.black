@@ -17,6 +17,8 @@ static LOOKS: LazyLock<Vec<String>> = LazyLock::new(|| {
     let actions = kinds.into_iter().flat_map(|kind| kind.actions);
     actions
         .filter(|a| a.needs == Level::Read && a.on.is_none())
+        // These know more than the folder.
+        .filter(|a| !["release_notes", "unfinished"].contains(&a.id.as_str()))
         .map(|a| a.id)
         .collect()
 });
@@ -103,6 +105,55 @@ pub async fn read(repo: Repo, at: String) -> Result<Body> {
         Found::All(bytes) => Body::of(bytes),
         Found::Parts(from, bytes) => leaving(from, Some(bytes)),
     })
+}
+
+/// The commits that changed something, the newest first. `after` is the last one
+/// on the page before.
+pub async fn past(
+    repo: Repo,
+    at: String,
+    after: Option<String>,
+    limit: usize,
+) -> Result<Vec<Past>> {
+    /// How many are looked through at once to find where the page before ended.
+    const STEP: usize = 500;
+    wait(move || {
+        let (_, id, path) = below(&repo, &at)?;
+        let mut skip = 0;
+        while let Some(after) = &after {
+            let (some, more) = repo.history(id, &path, skip, STEP)?;
+            let last = some
+                .iter()
+                .position(|past| past.commit.id.to_string() == *after);
+            if let Some(last) = last {
+                skip += last + 1;
+                break;
+            }
+            if !more {
+                return Ok(Vec::new());
+            }
+            skip += STEP;
+        }
+        let page = repo.history(id, &path, skip, limit)?.0.into_iter();
+        let line = |past: git::Past| {
+            let (commit, name) = (past.commit, |name: String| match name.trim() {
+                "" => "Somebody".into(),
+                _ => name,
+            });
+            Past {
+                id: commit.id.to_string(),
+                at: commit.committer.time.saturating_mul(1000),
+                who: Author {
+                    // Anybody can write any name into a commit.
+                    user: None,
+                    name: name(commit.author.name),
+                },
+                text: commit.title,
+            }
+        };
+        Ok(page.map(line).collect())
+    })
+    .await
 }
 
 /// The input of a look, read forgivingly: what is missing is empty.

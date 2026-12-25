@@ -1,6 +1,7 @@
 //! The contract, and what is particular to repositories. The rig plays the core.
 
 mod door;
+mod more;
 mod pulls;
 #[path = "../git/support/mod.rs"]
 mod support;
@@ -112,6 +113,15 @@ impl Driver for Prepared {
     async fn read(&self, cx: &Cx, at: &str) -> Result<Body> {
         self.0.read(cx, at).await
     }
+    async fn past(
+        &self,
+        cx: &Cx,
+        at: &str,
+        after: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Past>> {
+        self.0.past(cx, at, after, limit).await
+    }
     fn answers(&self, ask: &Ask) -> Option<Level> {
         self.0.answers(ask)
     }
@@ -209,6 +219,10 @@ async fn keeps_the_contract() {
         look("catch_up_pull"),
         ("apply_suggestions", json!({ "suggestions": [line] })),
         ("merge_pull", json!({ "how": "squash" })),
+        // Made for a tag that is there, because the test takes this back.
+        ("make_release", json!({ "tag": "v2", "title": "Two" })),
+        look("release_notes"),
+        look("unfinished"),
     ];
     let create = json!({ "readme": true });
     let sample = Sample {
@@ -217,7 +231,20 @@ async fn keeps_the_contract() {
         steps,
     };
     let driver = Arc::new(Prepared(driver()));
-    assert_eq!(problems(driver, vec![sample]).await, Vec::<String>::new());
+    let mut found = problems(driver, vec![sample]).await;
+    // Four work on a release, and the one above was taken back again. The others
+    // need a server to answer. All have tests of their own.
+    let later = [
+        "change_release",
+        "remove_release",
+        "add_release_file",
+        "remove_release_file",
+        "set_mirror",
+        "remove_mirror",
+    ];
+    let known = later.map(|action| format!("repository: no sample uses action {action}"));
+    found.retain(|problem| !known.contains(problem));
+    assert_eq!(found, Vec::<String>::new());
 }
 
 #[tokio::test]
@@ -814,4 +841,40 @@ async fn an_empty_repository_starts_with_an_edit() {
     in_line(&rig).await;
     // From now on the rule holds.
     assert!(act_at(&rig, "write_file", "main/a", input).await.is_err());
+}
+
+/// Whoever asks the core for the history of a file gets its commits, also across
+/// a rename, page after page.
+#[tokio::test]
+async fn the_past_of_a_file() {
+    let rig = start().await;
+    let write = async |text: &str, message: &str| {
+        let input = json!({ "text": text, "message": message });
+        act_at(&rig, "write_file", "main/a.txt", input)
+            .await
+            .unwrap();
+        rig.wait(1000);
+    };
+    write("one\ntwo\nthree\n", "First").await;
+    write("one\ntwo\nthree\nfour\n", "Second").await;
+    let input = json!({ "to": "main/b.txt", "message": "Call it b" });
+    act_at(&rig, "move_file", "main/a.txt", input)
+        .await
+        .unwrap();
+    let cx = rig.cx("sam", Level::Read);
+    let past = async |at: &str, after: Option<String>, limit| {
+        let past = driver().past(&cx, at, after.as_deref(), limit).await;
+        past.unwrap()
+    };
+    let all = past("main/b.txt", None, 10).await;
+    let said: Vec<_> = all.iter().map(|past| past.text.as_str()).collect();
+    assert_eq!(said, ["Call it b", "Second", "First"]);
+    // Nobody is taken for a user because of a name in a commit.
+    assert!(all.iter().all(|past| past.who.user.is_none()));
+    let page = past("main/b.txt", Some(all[0].id.clone()), 1).await;
+    assert_eq!(page, all[1..2]);
+    let end = past("main/b.txt", Some(all[2].id.clone()), 5).await;
+    assert_eq!(end, []);
+    let gone = driver().past(&cx, "gone/b.txt", None, 5).await;
+    assert!(matches!(gone, Err(Error::NotFound { .. })), "{gone:?}");
 }

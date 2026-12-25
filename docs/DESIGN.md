@@ -901,6 +901,12 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 - Comments on lines are ordinary comments on the pull request that name a commit, a file and a line. `follow_lines` says where those lines are now, also in a file that was renamed. A suggestion is applied with one press, or several as one commit.
 - Conflicts can be solved in the browser, while merging or on the branch itself.
 
+**Releases** are a tag with a page and files to download. The tag of a release stays where it is. The text can start from the titles of what was merged since the last one.
+
+**A copy at another host.** An Admin gives an address, a name and a password, and every change to branches and tags is sent there. What somebody else did over there is never overwritten. The Admins are told once, and the rest still goes. The copy is only for branches and tags, not for pull requests.
+
+**Unfinished work** lives in a small repository of its own for each person, beside the shared one, where their devices put it. It can use the shared commits, so only what is new takes up room. It is apart because Git gives any commit to whoever knows its ID. Nobody else gets it, whatever their level.
+
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
 Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.

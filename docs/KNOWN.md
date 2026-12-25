@@ -248,6 +248,9 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A pull request cannot merge itself once everything is ready. Somebody has to press.
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
+- Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
+- Unfinished work can be stored, listed and fetched, below the address of the repository. No device sends any yet.
+- A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
 
 ## Server

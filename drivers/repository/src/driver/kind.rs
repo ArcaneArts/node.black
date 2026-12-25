@@ -10,6 +10,9 @@ pub const PULL: &str = "pull";
 pub const REVIEW: &str = "review";
 pub const CHECK: &str = "check";
 pub const VIEWED: &str = "viewed";
+pub const RELEASE: &str = "release";
+pub const RELEASE_FILE: &str = "release_file";
+pub const MIRROR: &str = "mirror";
 
 /// The ways to bring a pull request in.
 pub const WAYS: [&str; 3] = ["merge", "squash", "rebase"];
@@ -69,12 +72,17 @@ pub fn manifest() -> Manifest {
         version: env!("CARGO_PKG_VERSION").into(),
         contract: CONTRACT,
         kinds: vec![Kind {
-            // Everything else in the folder is found through these.
-            copy_last: vec!["objects".into()],
+            // Everything else in the folder is found through these. Unfinished
+            // work needs the objects too, so it goes before them.
+            copy_last: vec!["unfinished".into(), "objects".into()],
             records: records(),
-            actions: [looks(), changes(), rules(), pulls()].concat(),
+            actions: [looks(), changes(), rules(), pulls(), releases(), mirror()].concat(),
             activity: activity(),
-            runners: vec![RunnerDef::new(TIDY, When::Changed)],
+            runners: vec![
+                RunnerDef::new(TIDY, When::Changed),
+                // The other host can be slow, and nobody waits for it.
+                RunnerDef::new(MIRROR, When::Changed).beside(),
+            ],
             provides: vec![Provides {
                 shape: "changes".into(),
                 record: PULL.into(),
@@ -163,6 +171,42 @@ fn records() -> Vec<RecordDef> {
                 text("text", "Text"),
                 FieldDef::new("at", "When", Holds::Time).required(),
                 FieldDef::new("by", "Reported by", Holds::User),
+            ],
+        ),
+        RecordDef::new(
+            RELEASE,
+            vec![
+                text("tag", "Tag").required().indexed(),
+                text("title", "Title").required(),
+                text("text", "Text"),
+                text("commit", "Commit").required(),
+                yes("draft", "Draft"),
+                yes("early", "Not for everyone yet"),
+                FieldDef::new("author", "By", Holds::User),
+                FieldDef::new("at", "When", Holds::Time).indexed(),
+            ],
+        ),
+        RecordDef::new(
+            RELEASE_FILE,
+            vec![
+                text("release", "Release").required().indexed(),
+                text("name", "Name").required(),
+                FieldDef::new("file", "File", Holds::Blob).required(),
+                FieldDef::new("at", "When", Holds::Time),
+            ],
+        ),
+        // There is at most one of these.
+        RecordDef::new(
+            MIRROR,
+            vec![
+                text("address", "Address").required(),
+                text("user", "Name there"),
+                one_of("state", "State", &["fine", "apart", "stuck"]),
+                text("why", "Why"),
+                FieldDef::new("at", "Last time", Holds::Time),
+                FieldDef::new("again", "Next time", Holds::Time),
+                // Where we put each branch and tag there.
+                any("sent", "Sent"),
             ],
         ),
         // A file somebody has looked at, with the contents it had then.
@@ -385,6 +429,55 @@ fn rules() -> Vec<ActionDef> {
     ]
 }
 
+fn releases() -> Vec<ActionDef> {
+    let about = || {
+        vec![
+            text("title", "Title"),
+            text("text", "Text"),
+            yes("draft", "Draft"),
+            yes("early", "Not for everyone yet"),
+        ]
+    };
+    let mut new = vec![text("tag", "Tag").required(), text("on", "On")];
+    new.extend(about());
+    vec![
+        change("make_release", "New release", new),
+        ActionDef::new("change_release", "Edit")
+            .on(RELEASE)
+            .input(about()),
+        ActionDef::new("remove_release", "Remove").on(RELEASE),
+        ActionDef::new("add_release_file", "Add a file")
+            .on(RELEASE)
+            .input(vec![
+                text("name", "Name").required(),
+                FieldDef::new("file", "File", Holds::Blob).required(),
+            ]),
+        ActionDef::new("remove_release_file", "Remove").on(RELEASE_FILE),
+        look(
+            "release_notes",
+            "What is new",
+            vec![text("on", "On"), text("since", "Since")],
+        ),
+        look("unfinished", "Your unfinished work", vec![]),
+    ]
+}
+
+fn mirror() -> Vec<ActionDef> {
+    vec![
+        ActionDef::new("set_mirror", "Copy to another host")
+            .needs(Level::Admin)
+            .now()
+            .input(vec![
+                text("address", "Address").required(),
+                text("user", "Name there"),
+                FieldDef::new("password", "Password or key", Holds::Secret),
+            ]),
+        ActionDef::new("remove_mirror", "Stop copying")
+            .needs(Level::Admin)
+            .now(),
+    ]
+}
+
 const CHECK_STATES: [&str; 5] = ["waiting", "running", "passed", "failed", "skipped"];
 
 fn pulls() -> Vec<ActionDef> {
@@ -479,6 +572,7 @@ fn notices() -> Vec<NoticeDef> {
         ("merged", "{title} was merged"),
         ("closed", "{title} was closed"),
         ("failed", "{name} failed on {title}"),
+        ("mirror_stuck", "The copy at {address} is not in step"),
     ]
     .map(|(id, text)| NoticeDef::new(id, text))
     .into()
@@ -521,6 +615,18 @@ fn activity() -> Vec<ActivityDef> {
             "applied suggestions to pull request {number}, {title}",
         ),
         ("checked", "reported {name} on {short}: {state}"),
+        ("released", "released {title}"),
+        ("changed_release", "changed the release {title}"),
+        ("removed_release", "removed the release {title}"),
+        ("added_file", "added {name} to the release {title}"),
+        ("removed_file", "removed {name} from a release"),
+        ("mirrored", "set up a copy at {address}"),
+        ("unmirrored", "stopped the copy at {address}"),
+        ("mirror_done", "brought the copy at {address} in step"),
+        (
+            "mirror_stuck",
+            "could not bring the copy at {address} in step",
+        ),
         ("protected", "protected {branches}"),
         ("changed_rule", "changed the protection of {branches}"),
         ("unprotected", "stopped protecting {branches}"),
