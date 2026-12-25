@@ -151,11 +151,7 @@ async fn runners_go_by_the_clock_and_by_what_changed() {
             .find(|t| t.starts_with(title))
             .unwrap_or_default()
     };
-    // One of them runs all the time, so the round does not end by itself.
-    let round = async || {
-        let round = stage.tree.tend_once();
-        let _ = tokio::time::timeout(Duration::from_millis(700), round).await;
-    };
+    let round = async || stage.tree.tend_once().await.unwrap();
     round().await;
     assert_eq!(count("clock").await, "clock 1");
     stage.wait(30_000);
@@ -198,7 +194,7 @@ async fn runners_go_by_the_clock_and_by_what_changed() {
 #[tokio::test(flavor = "multi_thread")]
 async fn runs_end_with_the_program() {
     let stage = Stage::new().await;
-    stage.make("/", "busy", "busy").await;
+    stage.make("/", "steady", "steady").await;
     let tree = stage.tree.clone();
     let tending = tokio::spawn(async move { tree.tend().await });
     tokio::time::sleep(Duration::from_millis(1500)).await;
