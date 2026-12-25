@@ -109,6 +109,26 @@ pub enum Tls {
     Never,
 }
 
+/// How to sign in at a server over SSH, for [`Cx::connect_ssh`]. The texts are
+/// stand-ins from [`Cx::secret`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SignIn {
+    /// The name.
+    pub user: String,
+    /// The password, if there is one. Also for a server that asks for it in words of
+    /// its own.
+    pub password: Option<String>,
+    /// A private key, in any of the usual ways to write one.
+    pub key: Option<String>,
+    /// The password that this key is locked with.
+    pub phrase: Option<String>,
+    /// The key that the server showed the first time, as `SHA256:…`. With another one,
+    /// it is not the same server, and nothing is sent. Without this, any will do.
+    pub known: Option<String>,
+    /// What to talk to there, such as `sftp`.
+    pub subsystem: String,
+}
+
 /// A connection to another server.
 ///
 /// A stand-in from [`Cx::secret`] that is written to it is replaced with the
@@ -167,6 +187,22 @@ pub trait Host: Send + Sync {
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
+    /// Signs in at another server over SSH. Also gives the key that it showed.
+    async fn connect_ssh(
+        &self,
+        node: &str,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)>;
+    /// The HMAC-SHA256 of a message, with a secret as the key.
+    async fn sign(
+        &self,
+        node: &str,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]>;
     /// Asks another server something over HTTP. With `most`, only on the public
     /// internet, and at most that many bytes.
     async fn fetch(&self, node: &str, ask: Ask, most: Option<u64>) -> Result<Answer>;
@@ -386,6 +422,34 @@ impl Cx {
     /// you read `(hidden)`. Never show a stand-in to anybody.
     pub async fn connect(&self, to: &Server) -> Result<Box<dyn Wire>> {
         self.host.connect(&self.node.id, to).await
+    }
+    /// Signs in at a server over SSH, and talks to one of its subsystems, such as
+    /// `sftp`. The core does the encryption, makes sure that it is the same server as
+    /// the last time, and fills in the secrets, so the same rules hold for them and for
+    /// the server as in [`connect`](Cx::connect). The answer has the key that the
+    /// server showed, to keep it and give it as [`SignIn::known`] from then on. What
+    /// [`Server::tls`] says does not count.
+    pub async fn connect_ssh(
+        &self,
+        to: &Server,
+        sign_in: &SignIn,
+    ) -> Result<(Box<dyn Wire>, String)> {
+        self.host.connect_ssh(&self.node.id, to, sign_in).await
+    }
+    /// Signs a message with a secret, for protocols that never send it. The key of the
+    /// HMAC-SHA256 is `before` and then the secret, which `secret` is the stand-in for.
+    /// `host` is the server that hears of it, and has to be one that the secret is for.
+    /// S3 wants `AWS4` before it and the day as the message.
+    pub async fn sign(
+        &self,
+        secret: &str,
+        host: &str,
+        before: &str,
+        message: &[u8],
+    ) -> Result<[u8; 32]> {
+        self.host
+            .sign(&self.node.id, secret, host, before, message)
+            .await
     }
     /// Asks another server something over HTTP, following redirects.
     /// [`Ask::path`] is the whole address. A stand-in for a secret may be in the

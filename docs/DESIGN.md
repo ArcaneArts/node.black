@@ -681,6 +681,10 @@ Private means everything that is not certainly public: this computer, also under
 
 It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
 
+**Proof instead of a secret.** Some protocols never send the secret and want something signed with it. The core signs, with the same rule: only for a server that the secret belongs to, because whoever has the signature can use it there. The driver gets the signature and not the secret.
+
+**Over SSH.** The core signs in, with a password or a private key, and the driver gets one channel, such as the one for SFTP. The server shows its key first. It is kept from the first time on, and with another one nothing secret is sent. That first time, nobody checks it, as with every program that uses SSH, unless somebody typed the key they expect.
+
 **Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
 
 ### What is proven and what is trusted

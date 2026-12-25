@@ -12,15 +12,19 @@ publish.workspace = true
 async-trait.workspace = true
 base64 = "0.22.1"
 bytes = "1"
+hmac = "0.13.0"
 http-body = "1"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 nbk-driver.workspace = true
+# With the encryption library that is in the program already.
+russh = { version = "0.66.1", default-features = false, features = ["aws-lc-rs", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-encryption", "key-rsa"] }
 # The same as in the apps. With the encryption that a quantum computer cannot
 # undo later, which `ring` does not have.
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 rustls-native-certs = "0.8.5"
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync", "time"] }
 tokio-rustls = { version = "0.26.6", default-features = false }
 url = "2.5.9"
@@ -28,6 +32,7 @@ zeroize.workspace = true
 
 [dev-dependencies]
 rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"] }
+russh = { version = "0.66.1", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

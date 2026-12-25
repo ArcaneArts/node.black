@@ -15,7 +15,7 @@ use nbk_core::{
 };
 use nbk_driver::{
     Answer, Ask, Blob, Body, Cx, Fields, Holds, Host, Item, Outcome, Piece, Query, Record, Server,
-    Tally, Value, Wire, async_trait,
+    SignIn, Tally, Value, Wire, async_trait,
 };
 use nbk_search::{
     Change, Gate, Index, Moved, Moves, Names, Opened, Person, Progress, Scraped, Source, Spot,
@@ -580,6 +580,17 @@ impl Host for Looks {
     }
     async fn connect(&self, _: &str, _: &Server) -> Answered<Box<dyn Wire>> {
         not_here("another server")
+    }
+    async fn connect_ssh(
+        &self,
+        _: &str,
+        _: &Server,
+        _: &SignIn,
+    ) -> Answered<(Box<dyn Wire>, String)> {
+        not_here("another server")
+    }
+    async fn sign(&self, _: &str, _: &str, _: &str, _: &str, _: &[u8]) -> Answered<[u8; 32]> {
+        not_here("a secret")
     }
     async fn fetch(&self, _: &str, _: Ask, _: Option<u64>) -> Answered<Answer> {
         not_here("another server")
