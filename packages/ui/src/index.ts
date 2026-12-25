@@ -11,7 +11,7 @@ export { travel } from './travel.ts';
 export { useWidth, type Width } from './width.ts';
 
 // A screen
-export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs } from './screen.tsx';
+export { Beside, type Panel, Screen, Section, Split, type Tab, Tabs, WithFoot } from './screen.tsx';
 export type { PathPart, Suggest, Suggested } from './path.tsx';
 export { copyText } from './copy.ts';
 export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './text.tsx';
@@ -29,6 +29,7 @@ export { type Pin, Picture, Steps } from './picture.tsx';
 
 // Talk
 export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';
+export { Poll, type PollOption } from './poll.tsx';
 export { pickSign } from './sign.tsx';
 export { Compose, type ComposeHandle, type Offer } from './compose.tsx';
 export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';

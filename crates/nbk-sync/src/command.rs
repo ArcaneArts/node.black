@@ -98,7 +98,12 @@ fn follow(
                 Heard::Online(on) => say(Line::Online(on)),
                 Heard::Trouble(e) => say(Line::Trouble(e.to_string())),
                 // Somebody has to come and sign in, so there is nothing to wait for.
-                Heard::SignedOut(true) => return Err(Error::SignedOut),
+                Heard::SignedOut(true) => {
+                    return Err(match device.status()?.cut_off {
+                        true => Error::CutOff,
+                        false => Error::SignedOut,
+                    });
+                }
                 Heard::SignedOut(false)
                 | Heard::Moving(_)
                 | Heard::Node(_)
@@ -165,7 +170,15 @@ fn follow(
 fn find_or_connect(device: &Device, what: &Sync) -> Result<i64> {
     let path = canonical(&what.folder)?;
     if let Some(known) = device.folders()?.into_iter().find(|one| one.path == path) {
-        return Ok(known.id);
+        // Its node can have another path by now, and it can be that nobody answers.
+        // Only if the path leads to something else, somebody asked for that.
+        return match device.it.learn(&what.node) {
+            Ok(node) if node != known.node => Err(Error::bad_input(
+                "folder",
+                format!("is in step with {} already", known.name),
+            )),
+            _ => Ok(known.id),
+        };
     }
     match device.connect(&what.node, &path, Connect::Existing) {
         Err(Error::NotFound { .. }) => {}

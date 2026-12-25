@@ -2,12 +2,12 @@
 //!
 //! [`Remote`] is the [`Server`] that a [`Device`](nbk_sync::Device) needs. It
 //! speaks what `docs/DESIGN.md` describes under "Over HTTP", and nothing more: it
-//! does not keep keys or look for addresses. Whoever has an app does that, and
-//! brings the client and the runtime along, so there is only one of each.
-//! [`sign_in`] gets a key for a program that has no pages to sign in with.
+//! does not sign in, keep keys or look for addresses. Whoever has an app does
+//! that, and brings the client and the runtime along, so there is only one of
+//! each.
 
 mod contents;
-mod sign_in;
+mod live;
 mod uploads;
 
 use contents::Arriving;
@@ -15,15 +15,13 @@ use nbk_core::op::{Answer, Op, Read, Watch};
 use nbk_core::{Bytes, Contents, Error, Event, Request, Result};
 use nbk_driver::Value;
 use nbk_sync::Server;
-use reqwest::{Client, Method, RequestBuilder, Response, StatusCode, header};
+use reqwest::{Client, ClientBuilder, Method, RequestBuilder, Response, StatusCode, header};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::runtime::Handle;
 use uploads::Uploads;
-
-pub use sign_in::sign_in;
 pub use url::Url;
 
 /// How much of something large is sent in one request. If the connection ends,
@@ -70,6 +68,11 @@ fn zone_here() -> Option<String> {
 /// certificates that browsers trust, and keys that a quantum computer could not
 /// guess either.
 pub fn client() -> Client {
+    // Between two pieces of an answer, and not for all of it.
+    built(Client::builder().read_timeout(Duration::from_secs(60)))
+}
+
+fn built(client: ClientBuilder) -> Client {
     let roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
     let tls = rustls::ClientConfig::builder_with_provider(provider)
@@ -77,11 +80,9 @@ pub fn client() -> Client {
         .expect("this speaks every version of TLS we allow")
         .with_root_certificates(roots)
         .with_no_client_auth();
-    Client::builder()
+    client
         .tls_backend_preconfigured(tls)
         .connect_timeout(Duration::from_secs(10))
-        // Between two pieces of an answer, and not for all of it.
-        .read_timeout(Duration::from_secs(60))
         // A server that sends us somewhere else would get our key there.
         .redirect(reqwest::redirect::Policy::none())
         .user_agent(concat!("node.black/", env!("CARGO_PKG_VERSION")))
@@ -246,8 +247,7 @@ impl Server for Remote {
         Ok((contents, bytes))
     }
 
-    /// The server has no way to listen over HTTP yet. A device asks now and then.
-    fn watch(&self, _: Watch) -> Result<Box<dyn Iterator<Item = Event> + Send>> {
-        Err(Error::unsupported("listening over HTTP"))
+    fn watch(&self, watch: Watch) -> Result<Box<dyn Iterator<Item = Option<Event>> + Send>> {
+        self.listen(watch)
     }
 }

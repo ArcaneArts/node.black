@@ -1,4 +1,4 @@
-import { ArrowUp, Paperclip, X } from 'lucide-react';
+import { ArrowUp, Clock, Paperclip, X } from 'lucide-react';
 import { type ReactNode, type Ref, useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import './compose.css';
 import { type Offer, useHost } from './host.tsx';
@@ -17,11 +17,14 @@ export interface ComposeHandle {
 
 /** A bar for writing: a comment, a reply, a chat message. For a whole document
  * use the editor. */
-export function Compose({ label, onSend, start = '', onText, onTyping, onUp, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
+export function Compose({ label, onSend, onLater, start = '', onText, onTyping, onUp, enter = 'sends', files = false, suggest, about, onNotAbout, tools, busy = false, not, ref }: {
   /** Shown while it is empty: `Write a comment`, `Message #harbor`. */
   label: string;
   /** Return false to keep what was written. */
   onSend: (text: string, files: readonly File[]) => void | boolean;
+  /** Beside Send, once something is written: asks when. Call `sent` after they
+   * said it, and the bar is empty again. */
+  onLater?: ((text: string, files: readonly File[], sent: () => void) => void) | undefined;
   /** An unfinished text from before. Only read when the bar appears. */
   start?: string;
   /** Called for every change, to keep it or to say that someone is typing. */
@@ -114,6 +117,9 @@ export function Compose({ label, onSend, start = '', onText, onTyping, onUp, ent
   const can = (text.trim() !== '' || added.length > 0) && !busy;
   const send = () => {
     if (!can || onSend(text.trim(), added) === false) return;
+    sent();
+  };
+  const sent = () => {
     write('');
     writing.current?.clear();
     // The next message says so again at once.
@@ -203,6 +209,7 @@ export function Compose({ label, onSend, start = '', onText, onTyping, onUp, ent
         />
       </div>}
       {!can && tools}
+      {can && onLater && <button type="button" className="nb-act" data-kind="icon" aria-label="Send later" title="Send later" onClick={() => onLater(text.trim(), added, sent)}><Clock size={16} /></button>}
       {can && <button type="submit" className="nb-act nb-send" data-kind="icon" data-main aria-label="Send"><ArrowUp size={16} /></button>}
       {offers.length > 0 && (
         <div className="nb-menu nb-glass nb-offers" id={list} role="listbox" aria-label="Suggestions">

@@ -50,7 +50,9 @@
 
 .nb-front { height: 100%; min-height: min(100dvh, 100%); overflow-y: auto; display: grid; padding: 32px 20px; }
 .nb-front > div { width: min(100%, 340px); margin: auto; padding-bottom: 8vh; display: grid; gap: 16px; animation: nb-fade-up 420ms var(--ease); }
+.nb-front[data-wide] > div { width: min(100%, 560px); padding-bottom: 0; }
 .nb-front h1 { font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .nb-front > div > p { color: var(--muted); }
-.nb-front .nb-form-foot > .nb-act, .nb-front > div > .nb-act:not([data-kind='plain']) { width: 100%; }
+.nb-front .nb-form-foot > .nb-act { flex: 1; }
+.nb-front > div > .nb-act:not([data-kind='plain']) { width: 100%; }
 .nb-front > div > .nb-act[data-kind='plain'] { justify-self: start; }

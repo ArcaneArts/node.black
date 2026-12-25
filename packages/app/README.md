@@ -67,7 +67,7 @@ export default function Repository({ node, at }: KindScreen) {
 
 `useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
 
-In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: the text saves itself, meets what others typed, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
+In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: several people write in it at once, it saves itself, what was typed offline goes out later, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
 
 ```tsx
 export default function Note({ node }: KindScreen) {
@@ -82,6 +82,10 @@ export default function Note({ node }: KindScreen) {
 **Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
+
+## A page of its own
+
+`pages` in a driver gives a page at an address of its own with nothing around it, for something to decide: `pages: { connect: () => import('./src/let-in.tsx') }` is `/connect`. It begins with `Front`. Whoever is not signed in does that first and then gets there.
 
 ## Also here
 

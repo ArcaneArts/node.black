@@ -276,7 +276,7 @@ pub(crate) async fn text(
     parts: Parts,
     upgrade: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Reply {
-    let key = door.key_for_live(&parts)?;
+    let key = door.key_for_live(&parts).await?;
     let get = Operation::find("get").ok_or_else(|| Error::broken("there is no get"))?;
     let input = input::from_query(get, query.as_deref().unwrap_or_default())?;
     let asked = Asked::new(get.id, input)?;

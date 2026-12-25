@@ -3,8 +3,11 @@
 // NBK is another path to it, and SHOW keeps pictures of every step there.
 
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -163,6 +166,25 @@ try {
     await sam.goto(`${origin}/at/projects/launch.md`);
     await sam.locator('.nb-canvas .cm-line', { hasText: 'That is me.' }).waitFor();
   });
+  await step('two people write in one page at the same moment', sam, async () => {
+    const line = (page: Page, text: string) => page.locator('.nb-canvas .cm-line', { hasText: text });
+    // Each sees where the other one is.
+    await line(lee, 'Ask Lee.').click();
+    await sam.locator('.ed-guest').first().waitFor();
+    await line(sam, 'We open in January.').click();
+    await Promise.all([sam.keyboard.press('End'), lee.keyboard.press('End')]);
+    await Promise.all([sam.keyboard.type(' Sam writes this here.', { delay: 25 }), lee.keyboard.type(' And Lee writes that there.', { delay: 25 })]);
+    for (const page of [sam, lee]) {
+      await line(page, 'On the 14th. Sam writes this here.').waitFor();
+      await line(page, 'That is me. And Lee writes that there.').waitFor();
+    }
+    const text = await sam.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).text());
+    if (text !== '# Launch\n\nWe open in January. On the 14th. Sam writes this here.\n\nAsk Lee. That is me. And Lee writes that there.\n') throw new Error(`it says ${JSON.stringify(text)}`);
+    // Undo takes back what one wrote, and nothing of the other.
+    await sam.keyboard.press('ControlOrMeta+z');
+    await line(lee, 'Sam writes this here.').waitFor({ state: 'detached' });
+    await line(lee, 'And Lee writes that there.').waitFor();
+  });
   await step('they hear that it was shared, and that they are mentioned', lee, async () => {
     await sam.locator('.nb-compose [contenteditable=true]').click();
     await sam.keyboard.type('Can you open that day, @le');
@@ -179,6 +201,25 @@ try {
     await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
     await lee.getByRole('button', { name: 'Sign out' }).click();
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await lee.getByRole('button', { name: 'Use a passkey' }).click();
+    await lee.locator('.nb-shell').waitFor();
+  });
+  await step('somebody is removed, and comes back', sam, async () => {
+    // Not from their folder, because that one is closed to Sam.
+    const id = await sam.evaluate(async () => ((await (await fetch('/v1/users')).json()) as { items: { id: string; name: string }[] }).items.find((one) => one.name === 'Lee')?.id);
+    await sam.goto(`${origin}/node/${id}`);
+    await sam.getByRole('button', { name: 'Remove Lee' }).click();
+    const dialog = sam.getByRole('dialog', { name: 'Remove Lee' });
+    await dialog.getByRole('button', { name: 'Who gets their things' }).click();
+    await sam.getByRole('option', { name: /Sam/ }).click();
+    await dialog.getByText('Lee loses', { exact: true }).waitFor();
+    await dialog.getByRole('button', { name: 'Remove Lee' }).click();
+    await heading(sam, 'users');
+    await sam.locator(row('sam')).waitFor();
+    await sam.locator(row('lee')).waitFor({ state: 'detached' });
+    await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
+    await sam.getByRole('button', { name: 'Undo' }).click();
+    await sam.locator(row('lee')).waitFor();
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
@@ -236,6 +277,33 @@ try {
     await said(lee, 'Bring the soup as well').waitFor();
     await list(lee).locator(row('Sam')).locator('.nb-count').waitFor({ state: 'detached' });
   });
+  await step('a program is let in through the browser', sam, async () => {
+    // What `nbk login` does: it waits on this computer, and trades the code for a key.
+    const verifier = 'a secret that only this program knows, long enough';
+    let hear: (code: string | null) => void = () => {};
+    const heard = new Promise<string | null>((done) => { hear = done; });
+    const waits = createServer((ask, answer) => { answer.end('You can close this page.'); hear(new URL(ask.url ?? '/', origin).searchParams.get('code')); });
+    await new Promise<void>((done) => waits.listen(0, '127.0.0.1', done));
+    const { port } = waits.address() as AddressInfo;
+    try {
+      const wants = new URLSearchParams({ app: 'nbk on this Mac', back: `http://127.0.0.1:${port}/done`, challenge: createHash('sha256').update(verifier).digest('base64url'), state: '7' });
+      await sam.goto(`${origin}/auth/app?${wants}`);
+      await sam.getByRole('heading', { name: 'Let nbk on this Mac in?' }).waitFor();
+      await sam.getByRole('button', { name: 'Let it in' }).click();
+      const proof = sam.getByRole('dialog', { name: 'Is it still you?' });
+      await proof.or(sam.getByText('You can close this page.')).first().waitFor();
+      if (await proof.count()) {
+        await proof.locator('input[type=password]').fill(PASSWORD);
+        await sam.keyboard.press('Enter');
+      }
+      const got = await fetch(`${origin}/auth/app_key`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: await heard, verifier }) });
+      const { key, user } = (await got.json()) as { key?: string; user?: { name: string } };
+      if (!key || user?.name !== 'Sam') throw new Error(`the program got ${got.status}`);
+    } finally {
+      waits.close();
+    }
+    await sam.goto(origin);
+  });
   await step('signing out, and in again with the password', sam, async () => {
     await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
     await sam.getByRole('button', { name: 'Sign out' }).click();
@@ -245,6 +313,7 @@ try {
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-shell').waitFor();
   });
+  const note = (name: string) => sam.locator('.nb-bar').getByRole('heading', { name, exact: true }).waitFor();
   /** What the server has in one of Sam's own files. */
   const has = (path: string, words: string) => sam.waitForFunction(async ([ref, find]) => {
     const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
@@ -263,6 +332,14 @@ try {
     await has('/users/sam/notes/Winter storage.md', '# Winter storage\n\nTwelve boats, see [launch](node:');
     await has('/users/sam/notes/Winter storage.md', 'and [Rules for guests](node:');
     await has('/users/sam/notes/Rules for guests.md', '# Rules for guests');
+  });
+  await step('the other one knows about it', sam, async () => {
+    await sam.locator(row('launch')).click();
+    await note('launch');
+    // It is found once the index has read the text.
+    if (!(await sam.locator('.nb-panel').isVisible())) await sam.locator('.nb-bar').getByRole('button', { name: /Comments/ }).click();
+    await sam.getByRole('list', { name: 'Linked from' }).getByRole('link', { name: /Winter storage/ }).click();
+    await note('Winter storage');
   });
   await step('a thought goes on the page of today, twice', sam, async () => {
     const today = await sam.evaluate(() => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((one) => String(one).padStart(2, '0')).join('-'); });
@@ -284,6 +361,31 @@ try {
     await sam.locator(row('On the train')).waitFor();
     await sam.context().setOffline(false);
     await has('/users/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+  });
+  await step('what is typed offline in a page that is closed again arrives by itself', sam, async () => {
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Twelve boats' }).click();
+    await sam.context().setOffline(true);
+    await sam.getByText('No connection.').first().waitFor();
+    await sam.keyboard.press('End');
+    await sam.keyboard.type('. Nobody saw this yet');
+    await sam.locator(row('On the train')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'No signal here.' }).waitFor();
+    // It is still there for whoever looks again without a connection.
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Nobody saw this yet' }).waitFor();
+    await sam.locator(row('On the train')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'No signal here.' }).waitFor();
+    await sam.context().setOffline(false);
+    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet');
+  });
+  await step('what is typed right before leaving arrives too', sam, async () => {
+    await sam.locator(row('Winter storage')).click();
+    await sam.locator('.nb-canvas .cm-line', { hasText: 'Twelve boats' }).click();
+    await sam.keyboard.press('End');
+    await sam.keyboard.type(', and gone.');
+    await sam.locator(row('On the train')).click();
+    await has('/users/sam/notes/Winter storage.md', 'Nobody saw this yet, and gone.');
   });
   await step('without the server it says so, and still shows what was open', sam, async () => {
     await sam.goto(`${origin}/at/projects`);

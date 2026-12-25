@@ -308,6 +308,7 @@ impl Device {
                     if self.it.live().stop {
                         return;
                     }
+                    let Some(event) = event else { continue };
                     match event {
                         nbk_core::Event::Changed { .. } => self.nudge(),
                         nbk_core::Event::Access | nbk_core::Event::Behind => {
@@ -632,7 +633,9 @@ impl Inner {
 
     /// Removes contents that nothing in the database knows of, because the
     /// program ended between storing them and writing that down.
-    fn throw_out_strays(&self) -> Result<()> {
+    ///
+    /// Nobody may be storing anything meanwhile.
+    pub fn throw_out_strays(&self) -> Result<()> {
         let known: HashSet<String> = self
             .db
             .read(|c| all(c, "SELECT hash FROM contents", &[], |r| Ok(r.get(0)?)))?

@@ -9,8 +9,6 @@ use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-const PASSWORD: &str = "a long sentence";
-
 fn nbk() -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
     command.env("NBK_ALLOW_ROOT", "1");
@@ -35,7 +33,6 @@ struct Server {
     child: Child,
     address: String,
     key: String,
-    handle: String,
     _folder: tempfile::TempDir,
 }
 
@@ -60,14 +57,24 @@ impl Server {
             child,
             address,
             key: String::new(),
-            handle: String::new(),
             _folder: folder,
         };
-        let accept = json!({ "code": code, "password": PASSWORD, "app": "A test" });
-        let got = server.ok("/auth/accept", accept);
-        server.key = got["key"].as_str().unwrap().to_owned();
-        server.handle = got["user"]["handle"].as_str().unwrap().to_owned();
+        let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
+        server.key = server.new_key("/auth/accept", accept);
         server
+    }
+
+    fn new_key(&self, path: &str, body: Value) -> String {
+        let got = self.ok(path, body);
+        got["key"].as_str().expect("a key").to_owned()
+    }
+
+    /// What `nbk login` gets for a computer, under its name.
+    fn key_for(&self, computer: &str) -> String {
+        let me = self.ok("/v1/me", json!({}));
+        let user = me["user"]["handle"].as_str().unwrap();
+        let body = json!({ "user": user, "password": "a long sentence", "app": computer });
+        self.new_key("/auth/password", body)
     }
 
     #[track_caller]
@@ -91,6 +98,7 @@ impl Drop for Server {
 /// One computer, with a folder that somebody works in.
 struct Computer {
     name: &'static str,
+    key: String,
     folder: PathBuf,
     state: PathBuf,
     runs: Option<Child>,
@@ -98,12 +106,13 @@ struct Computer {
 }
 
 impl Computer {
-    fn new(name: &'static str) -> Self {
+    fn new(name: &'static str, server: &Server) -> Self {
         let disk = tempfile::tempdir().unwrap();
         let folder = disk.path().canonicalize().unwrap().join("Work");
         std::fs::create_dir(&folder).unwrap();
         Self {
             name,
+            key: server.key_for(name),
             state: disk.path().join("state"),
             folder,
             runs: None,
@@ -113,11 +122,11 @@ impl Computer {
 
     fn command(&self, server: &Server) -> Command {
         let mut command = nbk();
-        command.arg("sync").arg(&self.folder);
-        command.arg(format!("{}/Work", server.address));
-        command.args(["--user", &server.handle, "--computer", self.name]);
+        command.arg("sync").arg(&self.folder).arg("/Work");
+        command.args(["--server", &server.address, "--computer", self.name]);
         command.arg("--state").arg(&self.state);
-        command.env("NBK_PASSWORD", PASSWORD);
+        command.env("NBK_LOGINS", self.state.with_extension("logins"));
+        command.env("NBK_KEY", &self.key);
         command
     }
 
@@ -134,6 +143,13 @@ impl Computer {
         // Somebody has to read it, or it stands still at some point.
         let _ = lines(&mut child);
         self.runs = Some(child);
+    }
+
+    #[track_caller]
+    fn runs(&mut self) -> bool {
+        let child = self.runs.as_mut().expect("it was started");
+        assert_eq!(child.try_wait().unwrap(), None, "it goes on");
+        true
     }
 
     /// Without a moment to clean up.
@@ -204,7 +220,10 @@ fn is_on_disk(folder: &Path, text: &str) -> bool {
 #[test]
 fn two_computers_and_a_server_have_the_same() {
     let server = Server::start();
-    let (mut mac, mut pc) = (Computer::new("Sam's Mac"), Computer::new("Sam's PC"));
+    let (mut mac, mut pc) = (
+        Computer::new("Sam's Mac", &server),
+        Computer::new("Sam's PC", &server),
+    );
     mac.write("plan.md", "one");
     mac.write("docs/empty.txt", "");
     // Larger than what goes up in one piece.
@@ -223,7 +242,10 @@ fn two_computers_and_a_server_have_the_same() {
 
     pc.once(&server);
     assert!(pc.all() == mac.all(), "the PC has the same");
-    assert!(!is_on_disk(&mac.state, PASSWORD), "it keeps no password");
+    assert!(
+        !is_on_disk(&mac.state, &mac.key),
+        "the key is in one place only"
+    );
 
     // Both run, and what is done on one side shows up on the other.
     mac.start(&server);
@@ -261,7 +283,7 @@ fn two_computers_and_a_server_have_the_same() {
 #[test]
 fn a_computer_that_is_cut_off_stops_and_leaves_your_files() {
     let server = Server::start();
-    let mut mac = Computer::new("Sam's Mac");
+    let mut mac = Computer::new("Sam's Mac", &server);
     mac.write("plan.md", "one");
     mac.once(&server);
     mac.start(&server);
@@ -281,7 +303,8 @@ fn a_computer_that_is_cut_off_stops_and_leaves_your_files() {
         .unwrap();
     assert!(said.contains("cut off"), "{said}");
     assert_eq!(mac.all()["plan.md"], b"one", "the folder is Sam's own");
-    // The next time it signs in again, and goes on.
+    // With a new key it goes on.
+    mac.key = server.key_for("Sam's Mac");
     mac.write("plan.md", "two");
     mac.once(&server);
     let read = server.ok("/v1/read", json!({ "ref": "/Work/plan.md" }));
@@ -291,7 +314,7 @@ fn a_computer_that_is_cut_off_stops_and_leaves_your_files() {
 #[test]
 fn it_says_what_is_wrong() {
     let server = Server::start();
-    let mac = Computer::new("Sam's Mac");
+    let mac = Computer::new("Sam's Mac", &server);
     let fails = |change: &dyn Fn(&mut Command)| {
         let mut command = mac.command(&server);
         change(command.arg("--once"));
@@ -299,15 +322,65 @@ fn it_says_what_is_wrong() {
         assert!(!done.status.success());
         String::from_utf8_lossy(&done.stderr).into_owned()
     };
-    let wrong = fails(&|command| {
-        command.env("NBK_PASSWORD", "something else");
-    });
-    assert!(wrong.contains("signing in"), "{wrong}");
     let nobody = fails(&|command| {
-        command.env_remove("NBK_PASSWORD");
+        command.env_remove("NBK_KEY");
     });
-    assert!(nobody.contains("NBK_PASSWORD"), "{nobody}");
-    std::fs::create_dir(mac.folder.join(".git")).unwrap();
-    let git = fails(&|_| {});
-    assert!(git.contains("Git"), "{git}");
+    assert!(nobody.contains("nbk login"), "{nobody}");
+    let wrong = fails(&|command| {
+        command.env("NBK_KEY", "something else");
+    });
+    assert!(wrong.contains("signed out"), "{wrong}");
+    let git = mac.folder.join(".git");
+    std::fs::create_dir(&git).unwrap();
+    let said = fails(&|_| {});
+    assert!(said.contains("Git"), "{said}");
+    std::fs::remove_dir(&git).unwrap();
+
+    // It never goes from one folder on the server to another without being asked.
+    mac.write("plan.md", "one");
+    mac.once(&server);
+    server.ok(
+        "/v1/create",
+        json!({ "in": "/", "name": "Other", "kind": "folder" }),
+    );
+    let mut command = mac.command(&server);
+    let args: Vec<_> = command.get_args().map(ToOwned::to_owned).collect();
+    let args = args.iter().map(|one| match one.to_str() {
+        Some("/Work") => "/Other".into(),
+        _ => one.clone(),
+    });
+    let mut other = nbk();
+    other.args(args).arg("--once").env("NBK_KEY", &mac.key);
+    command = other;
+    let done = command.output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert!(said.contains("in step with Work already"), "{said}");
+}
+
+#[test]
+fn several_folders_run_at_once_and_one_only_once() {
+    let server = Server::start();
+    let mut mac = Computer::new("Sam's Mac", &server);
+    let mut pictures = Computer::new("Sam's Mac", &server);
+    // The same computer and key, with another folder.
+    pictures.state = mac.state.clone();
+    pictures.key = mac.key.clone();
+    mac.write("plan.md", "one");
+    pictures.write("cat.jpg", "a cat");
+    mac.start(&server);
+    pictures.start(&server);
+    let there = |name: &str| {
+        let there = server.ok("/v1/list", json!({ "in": "/Work" }));
+        there.to_string().contains(name)
+    };
+    wait_until("both are there", || mac.runs() && pictures.runs());
+    wait_until("the files are on the server", || {
+        there("plan.md") && there("cat.jpg")
+    });
+    wait_until("each has both", || {
+        mac.all().len() == 2 && pictures.all().len() == 2
+    });
+    let again = mac.command(&server).arg("--once").output().unwrap();
+    let said = String::from_utf8_lossy(&again.stderr);
+    assert!(said.contains("in step already"), "{said}");
 }

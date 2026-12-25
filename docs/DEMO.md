@@ -1,6 +1,6 @@
 # The demo
 
-Status: `nbk demo` starts and is filled with people, access, files, chat, calendars, tables, a repository with pull requests, comments and notices. Mail follows. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
+Status: `nbk demo` starts and is filled with people, access, files, chat, calendars, tables, a repository with pull requests, comments, notices and mail. The code is [`crates/nbk-demo`](../crates/nbk-demo/src/lib.rs).
 
 ```sh
 nbk demo            # starts it, and keeps what you do there
@@ -26,6 +26,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
 | Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
 
+**Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
+
 Also in there: the code of the booking service with two pull requests that were merged and two that are open, a list of tasks where something is late, a list of bugs with a form to report one, a table with a formula and a rule, somebody who waits for access, two limited folders, a share that has ended, links from one place to another, things in the trash, a change that was taken back, a file that five people changed, and a picture folder with a quota.
 
 **Every date counts from the day it is first started.** The launch is always three weeks away, and there is always something this week. What happened before today happened on working days.
@@ -33,13 +35,26 @@ Also in there: the code of the booking service with two pull requests that were 
 ## Much more than anybody has
 
 ```sh
-nbk demo --large files,rows          # or nodes, messages
+nbk demo --large files,rows          # any of the parts below
 nbk demo --large files=1000          # with a number
 ```
 
-For measuring. It adds a folder called `large` with 2,000,000 files in many folders (`nodes`), 50,000 in one folder (`files`), a table of 100,000 rows (`rows`) or a channel with 100,000 messages (`messages`). It is kept apart from the usual demo, and says how long it took.
+For [measuring](SPEED.md). It adds a folder called `large`, is kept apart from the usual demo, and says how long each part took.
 
-It goes through the same operations, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush.
+| Part | What it makes, if no number is given |
+| --- | --- |
+| `nodes` | 2,000,000 files and folders, spread as people do it: half of the folders hold three files or fewer, and the largest thousands |
+| `files` | 50,000 files in one folder |
+| `rows` | A table with 100,000 rows and some 20 columns, with a relation, a formula and a count |
+| `messages` | A channel with 100,000 messages |
+| `events` | A calendar with 20,000 events, some repeating |
+| `mail` | An inbox with 200,000 letters, three to a conversation |
+| `commits` | A repository with 100,000 commits and 5,000 files |
+| `people` | 50 colleagues who can open some of it, and Vera, who was given some 500 small things one by one |
+
+All of it goes through the same operations as everything else, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush. Letters go in one after the other. The repository gets its history in one push. Many files share their contents, because two million blobs of their own would say nothing more about the tree.
+
+On a computer that waits for its disk this takes hours. The workflow that measures runs it without waiting, which is fine for a store that can be made again.
 
 ## How it is made
 

@@ -1,37 +1,34 @@
 //! `nbk sync`: a real folder on this computer and a folder on a server, kept in
 //! step for as long as this runs.
 //!
-//! The first time it asks who you are, and gets a key of its own from the server.
-//! That key and everything this device knows are in a folder that only you can
-//! read, one for each server and person.
+//! It uses the key that `nbk login` keeps. What it knows about a folder is in a
+//! folder of its own that only its owner can read, so that several can run at once.
 
 use crate::keep;
+use crate::there::{There, ask, runtime, shown, words};
 use clap::Args;
-use nbk_core::op::{Answer, GetMe, Op};
-use nbk_core::{Error, Request, Target, UserId};
-use nbk_remote::{How, Remote, client, sign_in};
-use nbk_sync::{Away, Decision, Folder, FolderState, Line, Note, Server, Why};
+use nbk_core::op::GetMe;
+use nbk_core::{Error, Target, UserId};
+use nbk_remote::{How, Remote, Url, client};
+use nbk_sync::{Away, Decision, Folder, FolderState, Line, Note, Why};
 use serde::{Deserialize, Serialize};
-use std::io::{BufRead, IsTerminal, Write};
-use std::net::IpAddr;
+use sha2::{Digest, Sha256};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use url::{Host, Url};
 
 type Result<T> = std::result::Result<T, String>;
 
 #[derive(Args)]
 pub struct Sync {
+    #[command(flatten)]
+    there: There,
     /// The folder on this computer
     folder: PathBuf,
-    /// Where it belongs: your server, and the path of a folder there, such as
-    /// `https://files.example.org/work/plans`. If there is no such folder yet, it
-    /// is made
-    to: Url,
-    /// Who you are there. Left out, it asks
-    #[arg(long, env = "NBK_USER")]
-    user: Option<String>,
+    /// The folder on the server, such as /work/plans. If there is none yet, it is
+    /// made
+    to: Target,
     /// Stop as soon as both sides are the same, and do not go on
     #[arg(long)]
     once: bool,
@@ -43,8 +40,8 @@ pub struct Sync {
     /// on the server too
     #[arg(long)]
     throw_away: bool,
-    /// What to call this computer, for your list of devices and in the names of
-    /// second versions. Left out, the name it has
+    /// What to call this computer in the names of second versions. Left out, the
+    /// name it has
     #[arg(long)]
     computer: Option<String>,
     /// Where it keeps what it knows. Left out, a folder for programs in your home
@@ -52,46 +49,50 @@ pub struct Sync {
     state: Option<PathBuf>,
 }
 
-/// Whose key it is, in a file next to what the device holds.
+/// Whose key it was the last time, so that it can start without the server.
 #[derive(Serialize, Deserialize)]
-struct Account {
+struct Whose {
+    /// Not the key itself, which is in one place only.
+    key_hash: String,
     user: UserId,
-    name: String,
-    key: String,
 }
 
 impl Sync {
     pub fn run(self) -> Result<()> {
-        let to = place(&self.to)?;
-        let mut server = self.to.clone();
-        server.set_path("/");
-        server.set_query(None);
-        server.set_fragment(None);
-        is_private(&server)?;
-
+        let (server, key) = self.there.login()?;
+        let folder = self.folder.canonicalize();
+        let folder = folder.map_err(|e| format!("{}: {e}", self.folder.display()))?;
         let state = match &self.state {
             Some(state) => state.clone(),
             None => crate::serve::home()?.join("sync"),
         };
         let state = state.join(folder_name(&server));
-        keep::make(&state).map_err(|e| format!("{}: {e}", state.display()))?;
-        let runtime = tokio::runtime::Runtime::new();
-        let runtime = runtime.map_err(|e| format!("it cannot start: {e}"))?;
-        let how = |notes: Option<PathBuf>| How {
-            http: client(),
-            runtime: runtime.handle().clone(),
-            notes,
+        let make = |folder: &Path| {
+            let made = keep::make(folder);
+            made.map_err(|e| format!("{}: {e}", folder.display()))
         };
-        let computer = self.computer.clone().unwrap_or_else(computer);
-        let account = self.account(&server, &state, &how, &computer)?;
-        // Each person has a device of their own, because it holds what they can open.
-        let device = state.join(account.user.as_str());
-        keep::make(&device).map_err(|e| format!("{}: {e}", device.display()))?;
-        let remote = Remote::new(server, account.key, how(Some(device.clone())));
+        make(&state)?;
+        let how = |notes: Option<PathBuf>| -> Result<How> {
+            Ok(How {
+                http: client(),
+                runtime: runtime()?,
+                notes,
+            })
+        };
+        let user = whose(&state, &key, || {
+            let me = ask(&Remote::new(server.clone(), &key, how(None)?), GetMe {});
+            me.map(|me| me.user.id).map_err(words)
+        })?;
+        // Each person has their own, because it holds what they can open. And each
+        // folder, because only one program at a time can use it.
+        let name = hash(folder.as_os_str().as_encoded_bytes());
+        let device = state.join(user.as_str()).join(&name[..16]);
+        make(&device)?;
+        let remote = Remote::new(server.clone(), key, how(Some(device.clone()))?);
 
         let stop = Arc::new(AtomicBool::new(false));
         let asked = stop.clone();
-        runtime.spawn(async move {
+        runtime()?.spawn(async move {
             // The second time it ends at once. Nothing is lost by that.
             while tokio::signal::ctrl_c().await.is_ok() {
                 if asked.swap(true, Ordering::Relaxed) {
@@ -101,101 +102,57 @@ impl Sync {
         });
         let what = nbk_sync::Sync {
             state: device,
-            folder: self.folder.clone(),
-            node: to,
+            folder,
+            node: self.to.clone(),
             once: self.once,
             decide: match (self.put_back, self.throw_away) {
                 (true, _) => Some(Decision::PutBack),
                 (_, true) => Some(Decision::ThrowAway),
                 _ => None,
             },
-            name: computer,
+            name: self.computer.clone().unwrap_or_else(computer),
         };
         say(&format!(
-            "Keeping {} in step with {} for {}. Stop with Ctrl-C.",
-            self.folder.display(),
+            "Keeping {} in step with {} at {}. Stop with Ctrl-C.",
+            what.folder.display(),
             self.to,
-            account.name
+            shown(&server),
         ));
         let mut told = Told::default();
-        let done = nbk_sync::sync(Arc::new(remote), &what, &stop, &mut |line| told.say(line));
-        match done {
-            Ok(()) => Ok(()),
-            Err(e @ (Error::SignedOut | Error::CutOff)) => {
-                // The key is of no use any more.
-                let _ = std::fs::remove_file(state.join("account.json"));
-                Err(format!("{} Start it again to sign in.", words(&e)))
+        nbk_sync::sync(Arc::new(remote), &what, &stop, &mut |line| told.say(line)).map_err(|e| {
+            match e {
+                Error::InUse { .. } => {
+                    format!("{} is kept in step already", what.folder.display())
+                }
+                e => words(e),
             }
-            Err(e) => Err(words(&e)),
-        }
-    }
-
-    /// The key to use: one that was given, the one from the last time, or a new one.
-    fn account(
-        &self,
-        server: &Url,
-        state: &Path,
-        how: &dyn Fn(Option<PathBuf>) -> How,
-        computer: &str,
-    ) -> Result<Account> {
-        let file = state.join("account.json");
-        let kept = std::fs::read(&file).ok();
-        let kept: Option<Account> = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok());
-        if let Some(key) = std::env::var("NBK_KEY").ok().filter(|key| !key.is_empty()) {
-            // Whose it is has to be known, so this needs a connection each time.
-            let remote = Remote::new(server.clone(), &key, how(None));
-            let me = remote.run(Request::from(Op::from(GetMe {})));
-            return match me {
-                Ok(Answer::GetMe(me)) => Ok(Account {
-                    user: me.user.id,
-                    name: me.user.name,
-                    key,
-                }),
-                Ok(_) => Err("the server gave the answer to something else".into()),
-                Err(e) => Err(words(&e)),
-            };
-        }
-        let same = |kept: &Account| {
-            let user = self.user.as_deref();
-            user.is_none_or(|user| user == kept.name || user == kept.user.as_str())
-        };
-        if let Some(kept) = kept.filter(same) {
-            return Ok(kept);
-        }
-        let user = match &self.user {
-            Some(user) => user.clone(),
-            None => ask("Who are you there? ", false)?,
-        };
-        let password = match std::env::var("NBK_PASSWORD") {
-            Ok(password) => password,
-            Err(_) => ask("Your password: ", true)?,
-        };
-        let (who, key) = sign_in(server, &how(None), &user, &password, computer)
-            .map_err(|e| format!("signing in: {}", words(&e)))?;
-        let account = Account {
-            user: who.id,
-            // As it was typed, to know it again.
-            name: user,
-            key,
-        };
-        write_for_me(&file, &serde_json::to_vec(&account).unwrap_or_default())
-            .map_err(|e| format!("{}: {e}", file.display()))?;
-        Ok(account)
+        })
     }
 }
 
-/// Writes a file that only its owner can read, from the first byte on.
-fn write_for_me(file: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    let new = file.with_extension("new");
-    let _ = std::fs::remove_file(&new);
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let mut to = options.open(&new)?;
-    to.write_all(bytes)?;
-    to.sync_all()?;
-    std::fs::rename(&new, file)
+/// Whose key it is. The server is only asked about one that is new here.
+fn whose(state: &Path, key: &str, ask: impl FnOnce() -> Result<UserId>) -> Result<UserId> {
+    let file = state.join("whose.json");
+    let key_hash = hash(key.as_bytes());
+    let kept = std::fs::read(&file).ok();
+    let kept: Option<Whose> = kept.and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    if let Some(kept) = kept.filter(|kept| kept.key_hash == key_hash) {
+        return Ok(kept.user);
+    }
+    let user = ask()?;
+    let whose = Whose {
+        key_hash,
+        user: user.clone(),
+    };
+    let text = serde_json::to_vec(&whose).map_err(|e| e.to_string())?;
+    // Half of a file counts as none, and then the server is asked again.
+    std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(user)
+}
+
+fn hash(bytes: &[u8]) -> String {
+    let hash = Sha256::digest(bytes);
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// A folder for everything about one server.
@@ -214,42 +171,6 @@ fn folder_name(server: &Url) -> String {
     }
 }
 
-/// The path in an address, as the path of a node.
-fn place(address: &Url) -> Result<Target> {
-    let parts = address.path_segments().into_iter().flatten();
-    let parts = parts.filter(|part| !part.is_empty()).map(|part| {
-        let part = percent_encoding::percent_decode_str(part).decode_utf8();
-        part.map(|part| part.into_owned())
-            .map_err(|_| format!("{address} is not written right"))
-    });
-    let parts = parts.collect::<Result<Vec<_>>>()?;
-    let path = format!("/{}", parts.join("/"));
-    path.parse().map_err(|e: Error| words(&e))
-}
-
-/// A key that goes over the internet has to be encrypted. In the same house it may
-/// be without, because many servers at home have no certificate.
-fn is_private(server: &Url) -> Result<()> {
-    let near = |ip: IpAddr| match ip {
-        IpAddr::V4(ip) => ip.is_loopback() || ip.is_private() || ip.is_link_local(),
-        IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local() || ip.is_unicast_link_local(),
-    };
-    let near = match server.host() {
-        Some(Host::Domain(name)) => name == "localhost" || name.ends_with(".local"),
-        Some(Host::Ipv4(ip)) => near(ip.into()),
-        Some(Host::Ipv6(ip)) => near(ip.into()),
-        None => false,
-    };
-    match server.scheme() {
-        "https" => Ok(()),
-        "http" if near => Ok(()),
-        "http" => Err(format!(
-            "{server} is not encrypted, and everybody on the way could read your password. Use https"
-        )),
-        other => Err(format!("{other} is not a way to reach a server. Use https")),
-    }
-}
-
 /// What people call this computer.
 fn computer() -> String {
     #[cfg(unix)]
@@ -263,65 +184,6 @@ fn computer() -> String {
     match name.is_empty() {
         true => "this computer".into(),
         false => name.to_owned(),
-    }
-}
-
-/// Asks for something in the terminal. A password is not shown.
-fn ask(what: &str, hidden: bool) -> Result<String> {
-    let input = std::io::stdin();
-    if !input.is_terminal() {
-        let how = match hidden {
-            true => "Put your password in NBK_PASSWORD, or a key in NBK_KEY",
-            false => "Say who you are with --user",
-        };
-        return Err(format!("nobody is here to ask. {how}"));
-    }
-    eprint!("{what}");
-    let _ = std::io::stderr().flush();
-    let _hides = if hidden { Some(Hides::new()?) } else { None };
-    let mut line = String::new();
-    input
-        .lock()
-        .read_line(&mut line)
-        .map_err(|e| e.to_string())?;
-    Ok(line.trim_end_matches(['\r', '\n']).to_owned())
-}
-
-/// While this exists, the terminal does not show what somebody types.
-struct Hides {
-    #[cfg(unix)]
-    before: rustix::termios::Termios,
-}
-
-impl Hides {
-    #[cfg(unix)]
-    fn new() -> Result<Self> {
-        use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
-        let input = std::io::stdin();
-        let before = tcgetattr(&input).map_err(|e| e.to_string())?;
-        let mut hidden = before.clone();
-        hidden.local_modes.remove(LocalModes::ECHO);
-        tcsetattr(&input, OptionalActions::Flush, &hidden).map_err(|e| e.to_string())?;
-        Ok(Self { before })
-    }
-
-    #[cfg(not(unix))]
-    fn new() -> Result<Self> {
-        Err(
-            "this system would show your password. Put it in NBK_PASSWORD, or a key in NBK_KEY"
-                .into(),
-        )
-    }
-}
-
-impl Drop for Hides {
-    fn drop(&mut self) {
-        #[cfg(unix)]
-        {
-            use rustix::termios::{OptionalActions, tcsetattr};
-            let _ = tcsetattr(std::io::stdin(), OptionalActions::Flush, &self.before);
-            eprintln!();
-        }
     }
 }
 
@@ -383,9 +245,10 @@ fn state(folder: &Folder) -> Option<String> {
         FolderState::Away(Away::NotAllowed) => {
             format!("This computer does not let nbk look into {path}.")
         }
-        FolderState::Away(Away::TakenBy(who)) => {
-            format!("{who} keeps {path} in step already. It has to stop there first.")
-        }
+        FolderState::Away(Away::TakenBy(who)) => format!(
+            "{path} is kept in step by {who} already, or was before it had this place. Nothing is \
+             changed in it."
+        ),
         FolderState::Away(Away::Broken(said)) => {
             format!("The disk with {path} does not answer the way it should: {said}")
         }
@@ -438,80 +301,35 @@ fn note(note: &Note) -> Option<String> {
             "{name} has no place on the server any more. What you wrote is kept on this computer."
         ),
         Note::Refused { name, why, .. } => {
-            format!("The server did not take a change to {name}: {}", words(why))
+            format!(
+                "The server did not take a change to {name}: {}",
+                words(why.clone())
+            )
         }
     })
-}
-
-/// An error, for the person who started this.
-fn words(e: &Error) -> String {
-    match e {
-        Error::SignedOut => "You are signed out.".into(),
-        Error::CutOff => "This computer was cut off from your account.".into(),
-        Error::Unavailable { .. } => "The server is not answering.".into(),
-        e => {
-            let text = e.to_string();
-            match text.ends_with(['.', '!', '?']) {
-                true => text,
-                false => text + ".",
-            }
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn url(text: &str) -> Url {
-        text.parse().unwrap()
+    #[test]
+    fn each_server_has_a_folder_that_any_disk_takes() {
+        let name = |text: &str| folder_name(&text.parse().unwrap());
+        assert_eq!(name("https://files.example.org"), "files.example.org");
+        assert_eq!(name("http://[::1]:4747"), "___1__4747");
     }
 
     #[test]
-    fn an_address_says_the_server_and_the_folder() {
-        let at = |text| place(&url(text)).unwrap().to_string();
-        assert_eq!(at("https://files.example.org"), "/");
-        assert_eq!(at("https://files.example.org/work/plans/"), "/work/plans");
-        assert_eq!(at("https://files.example.org/Caf%C3%A9 1"), "/Caf\u{e9} 1");
-        assert_eq!(
-            folder_name(&url("https://files.example.org")),
-            "files.example.org"
-        );
-        assert_eq!(folder_name(&url("http://[::1]:4747")), "___1__4747");
-    }
-
-    #[test]
-    fn a_password_is_never_sent_in_the_open() {
-        for fine in [
-            "https://files.example.org",
-            "http://localhost:4747",
-            "http://127.0.0.1:4747",
-            "http://192.168.1.20",
-            "http://nas.local",
-            "http://[::1]:4747",
-        ] {
-            assert_eq!(is_private(&url(fine)), Ok(()), "{fine}");
-        }
-        for open in [
-            "http://files.example.org",
-            "http://8.8.8.8",
-            "ftp://nas.local",
-        ] {
-            assert!(is_private(&url(open)).is_err(), "{open}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn nobody_else_can_read_the_key() {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = tempfile::tempdir().unwrap();
-        let file = folder.path().join("account.json");
-        for text in ["one", "two"] {
-            write_for_me(&file, text.as_bytes()).unwrap();
-            assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
-            let mode = std::fs::metadata(&file).unwrap().permissions().mode();
-            assert_eq!(mode & 0o077, 0);
-        }
+    fn the_server_is_only_asked_about_a_new_key() {
+        let state = tempfile::tempdir().unwrap();
+        let sam = || Ok(UserId::from("sam"));
+        let gone = || Err("it is not answering".to_owned());
+        assert!(whose(state.path(), "one", gone).is_err());
+        assert_eq!(whose(state.path(), "one", sam), sam());
+        assert_eq!(whose(state.path(), "one", gone), sam());
+        assert!(whose(state.path(), "two", gone).is_err());
+        let kept = std::fs::read_to_string(state.path().join("whose.json")).unwrap();
+        assert!(!kept.contains("one"), "{kept}");
     }
 }
