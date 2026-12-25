@@ -161,6 +161,42 @@ try {
     const got = await lee.evaluate(async () => (await fetch('/v1/read?ref=/projects/launch.md')).status);
     if (got === 200) throw new Error('Lee can read what was never shared');
   });
+  await step('a log opens at its end, stored and packed, follows it, and is searched', sam, async () => {
+    const refs = await sam.evaluate(async () => {
+      const lines = Array.from({ length: 300_000 }, (_, i) => `2026-12-25 14:03:01 INFO tide ${i}\n`).join('');
+      const packed = await new Response(new Blob([lines]).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+      const make = async (name: string, body: BodyInit) => ((await (await fetch(`/v1/create?in=/&name=${name}`, { method: 'POST', body })).json()) as { entry: { ref: string } }).entry.ref;
+      return [await make('tide.log', lines), await make('packed.log.gz', packed)];
+    });
+    const seen = (words: string) => sam.locator('.log-row', { hasText: words }).last().waitFor();
+    for (const name of ['tide.log', 'packed.log.gz']) {
+      await sam.goto(`${origin}/at/${name}`);
+      await seen('tide 299999');
+      await sam.getByRole('searchbox', { name: 'Find in this log' }).fill('TIDE 12345');
+      await sam.getByText('11 of 11 lines').waitFor();
+      await seen('tide 123459');
+    }
+    await sam.goto(`${origin}/at/tide.log`);
+    await seen('tide 299999');
+    await sam.evaluate(async () => {
+      const before = await (await fetch('/v1/read?ref=/tide.log')).blob();
+      await fetch('/v1/write?ref=/tide.log', { method: 'POST', body: new Blob([before, 'something new\n']) });
+    });
+    await seen('something new');
+    // Somebody who cannot open them hears what they hear about nothing at all,
+    // also now that the server knows its way through the packed one.
+    const said = await lee.evaluate(async (all) => {
+      const ask = async (ref: string) => {
+        const got = await fetch(`/v1/read?ref=${encodeURIComponent(ref)}`);
+        return `${got.status} ${(await got.text()).replaceAll(ref.split('/')[0] ?? '', '')}`;
+      };
+      const parts = ['log.json', 'log/find/0/9000000/tide', 'log/lines/0/9000000/tide', 'inside/packed.log'];
+      const out: string[] = [];
+      for (const part of parts) for (const ref of [...all, 'node:nothing']) out.push(`${part}: ${await ask(`${ref}/${part}`)}`);
+      return out;
+    }, refs);
+    if (said.some((one) => /: 2\d\d/.test(one)) || new Set(said).size !== 4) throw new Error(`Lee hears ${said.join('\n')}`);
+  });
   await step('a folder is shared with them, and they are told', sam, async () => {
     await sam.goto(`${origin}/at/projects?share=${await sam.evaluate(async () => ((await (await fetch('/v1/get?ref=/projects')).json()) as { ref: string }).ref)}`);
     await sam.getByRole('searchbox', { name: 'Add or find someone' }).fill('le');

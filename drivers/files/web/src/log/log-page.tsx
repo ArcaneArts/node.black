@@ -18,8 +18,7 @@ import { sourceOf } from './source.ts';
 const WRAPS = 'nbk.log.wraps';
 const kept = (): boolean | null => { try { const said = localStorage.getItem(WRAPS); return said === null ? null : said === 'yes'; } catch { return null; } };
 const keep = (on: boolean) => { try { localStorage.setItem(WRAPS, on ? 'yes' : 'no'); } catch { /* a private window */ } };
-/** The width of the gutter and what is left free at the end of a line. */
-const SIDE = 58;
+/** What is left free at the end of a line. The stylesheet has it too. */
 const END = 16;
 /** A pause worth pointing out. */
 const PAUSE = 10_000;
@@ -175,15 +174,18 @@ function Rows({ log, name, wraps }: { log: Log; name: string; wraps: boolean }) 
   const scroller = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLDivElement>(null);
   const letter = useRef<HTMLSpanElement>(null);
-  const [wide, setWide] = useState(8);
+  const side = useRef<HTMLSpanElement>(null);
+  /** The width of a letter, and of what stands in front of a line. */
+  const [[wide, before], setWide] = useState<readonly [number, number]>([8, 69]);
 
   useLayoutEffect(() => {
     const it = scroller.current;
     if (!it) return;
     const fit = () => {
       const each = (letter.current?.getBoundingClientRect().width ?? 800) / 100 || 8;
-      setWide(each);
-      log.fit(it.clientHeight, wraps ? Math.max(8, Math.floor((it.clientWidth - SIDE - END) / each)) : 0);
+      const gutter = side.current ? side.current.offsetWidth + Number.parseFloat(getComputedStyle(side.current).marginRight) : 69;
+      setWide([each, gutter]);
+      log.fit(it.clientHeight, wraps ? Math.max(8, Math.floor((it.clientWidth - gutter - END) / each)) : 0);
     };
     fit();
     const watch = new ResizeObserver(fit);
@@ -228,8 +230,9 @@ function Rows({ log, name, wraps }: { log: Log; name: string; wraps: boolean }) 
       onScroll={(e) => log.scroll(e.currentTarget.scrollTop)} onTouchStart={() => log.hold(true)} onTouchEnd={() => log.hold(false)} onTouchCancel={() => log.hold(false)}
     >
       <span ref={letter} className="log-letter" aria-hidden>{'0'.repeat(100)}</span>
+      <span ref={side} className="log-side log-letter" aria-hidden />
       {!log.opened && <div className="log-wait"><Loading as="page" /></div>}
-      <div className="log-all" style={{ height: sight.all, ...(width.current > 0 && { width: width.current * wide + SIDE + END }) }}>
+      <div className="log-all" style={{ height: sight.all, ...(width.current > 0 && { width: width.current * wide + before + END }) }}>
         <div className="log-rows" ref={rows} style={{ top: sight.topOf(first) }}>
           {shown.map((row, i) => (
             <Line
