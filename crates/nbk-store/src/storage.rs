@@ -200,11 +200,13 @@ pub trait Storage: Send + Sync {
     /// somebody asked for access.
     fn tell(&self, node: &str, by: By, tell: Vec<Tell>) -> Result<()>;
     /// What a user was told, newest first, starting before a number. Everything,
-    /// or only what they have not seen.
+    /// or only what they have not seen. `kinds` leaves out what happened in nodes
+    /// of any other kind, and in nodes that are gone.
     fn notices(
         &self,
         user: &str,
         unseen: bool,
+        kinds: Option<&[String]>,
         before: Option<i64>,
         limit: usize,
     ) -> Result<Vec<Notice>>;

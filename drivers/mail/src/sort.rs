@@ -1,5 +1,6 @@
 //! What people do with conversations, one or many at once.
 
+use crate::junk;
 use crate::rules::place;
 use crate::work::{Set, Work};
 use nbk_driver::*;
@@ -14,7 +15,7 @@ fn has(message: &Record, folder: &str) -> bool {
 
 /// Makes sure one of the usual folders is there. The sync makes it on the server
 /// if it is not.
-async fn need(work: &mut Work<'_>, folder: &str) -> Result<()> {
+pub(crate) async fn need(work: &mut Work<'_>, folder: &str) -> Result<()> {
     let name = match folder {
         "archive" => "Archive",
         "trash" => "Trash",
@@ -88,6 +89,8 @@ pub(crate) async fn act(work: &mut Work<'_>, call: &Call, first: &Record) -> Res
     }
     work.load("thread", ids.iter().cloned()).await?;
     let only = text("only").to_owned();
+    // Otherwise it goes once it is gone from the server as well.
+    let is_alone = work.find("account", "account").await?.is_none();
     let mut count = 0;
 
     for id in &ids {
@@ -108,6 +111,7 @@ pub(crate) async fn act(work: &mut Work<'_>, call: &Call, first: &Record) -> Res
         let newest = newest.or(all.len().checked_sub(1));
         for (i, message) in all.iter_mut().enumerate() {
             let is_newest = Some(i) == newest || !only.is_empty();
+            let was_junk = has(message, "spam");
             match action {
                 "archive" | "mute" if has(message, "inbox") => place(message, "archive"),
                 "to_inbox" | "bring_back" | "snooze" => {
@@ -141,9 +145,20 @@ pub(crate) async fn act(work: &mut Work<'_>, call: &Call, first: &Record) -> Res
                 "star" if is_newest => message.flag("starred", true),
                 "unstar" => message.flag("starred", false),
                 "delete" if has(message, "trash") || has(message, "spam") => {
+                    if is_alone {
+                        work.remove("message", &message.id);
+                        continue;
+                    }
                     message.set("folders", None::<Value>);
                 }
                 _ => {}
+            }
+            let is_junk = has(message, "spam");
+            if is_junk != was_junk && !has(message, "trash") {
+                junk::note(work, message, is_junk);
+                if !is_junk {
+                    message.set("doubt", None::<&str>);
+                }
             }
             work.put(message.clone());
         }

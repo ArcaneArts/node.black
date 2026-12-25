@@ -4,8 +4,8 @@
 use super::{Apart, wire};
 use crate::component::Components;
 use crate::{
-    Result, Source, archive, doc, export, html, ics, kind, mail, markdown, mbox, media, notebook,
-    office, pdf, photo, rtf, table, text, vcf,
+    Result, Source, archive, doc, export, html, ics, kind, lines, mail, markdown, mbox, media,
+    notebook, office, packed, pdf, photo, rtf, script, table, text, vcf,
 };
 use serde::{Deserialize, Serialize};
 
@@ -102,6 +102,8 @@ questions! {
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
     /// See [`photo::thumbnail`].
     thumbnail(side: u32) -> photo::Small { |file, _limits| photo::thumbnail(file.parts(), side) }
+    /// See [`photo::preview`].
+    preview(side: u32) -> photo::Small { |file, _limits| photo::preview(file.parts(), side) }
     /// See [`media::read`].
     media() -> media::Media { |file, _limits| media::read(file.parts()) }
 
@@ -110,6 +112,26 @@ questions! {
     /// See [`archive::one`].
     archive_one(index: usize) -> Bytes {
         |file, limits| archive::one(file.parts(), index, limits.output).map(Bytes)
+    }
+    /// See [`archive::zip_end`].
+    zip_end(long: u64) -> archive::End {
+        |file, limits| archive::zip_end(&file.bytes(limits.input)?, long)
+    }
+    /// See [`archive::zip_list`].
+    zip_list(end: archive::End) -> archive::Listing {
+        |file, limits| archive::zip_list(&file.bytes(limits.input)?, &end)
+    }
+    /// See [`packed::walk`].
+    walk(from: packed::Place, last: bool, every: u64, most: u64) -> packed::Walked {
+        |file, limits| packed::walk(&file.bytes(limits.input)?, &from, last, every, most)
+    }
+    /// See [`packed::read`].
+    unpack(from: packed::Place, at: u64, most: usize) -> Bytes {
+        |file, limits| packed::read(&file.bytes(limits.input)?, &from, at, most).map(Bytes)
+    }
+    /// See [`packed::find`].
+    find_packed(from: packed::Place, last: bool, search: lines::Search) -> lines::Found {
+        |file, limits| packed::find(&file.bytes(limits.input)?, &from, last, &search)
     }
     /// See [`export::service`].
     export_service() -> export::Service { |file, _limits| export::service(file.parts()) }
@@ -131,6 +153,10 @@ questions! {
     pdf() -> doc::Document { |file, limits| pdf::read(&file.bytes(limits.input)?) }
     /// See [`rtf::read`].
     rtf() -> doc::Document { |file, limits| rtf::read(&file.bytes(limits.input)?) }
+    /// See [`script::run`].
+    script(kit: usize) -> String {
+        |file, limits| script::run(&file.bytes(limits.input)?, kit, limits.memory / 2)
+    }
     /// See [`notebook::markdown`].
     notebook() -> String { |file, limits| notebook::markdown(&file.bytes(limits.input)?) }
     /// See [`office::read`].

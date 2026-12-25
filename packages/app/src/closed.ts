@@ -22,7 +22,7 @@ export function useClosed(target: string | null): Entry | undefined {
     if (listed && listed.level === null) return listed;
     if (!listed && (asking || (path && inside.loading))) return undefined;
     const user = users.find((one) => refOf(one.id) === target);
-    const nothing = { holds_nodes: false, level: null, rev: null, inside: null, bytes: null, total: null, made: null, changed: null, changed_by: null, hash: null, limited: false, link: null, trashed: null, facts: {} };
+    const nothing = { holds_nodes: false, level: null, rev: null, inside: null, bytes: null, total: null, made: null, changed: null, changed_by: null, hash: null, limited: false, link: null, trashed: null, away: null, facts: {} };
     if (listed) return { ...nothing, ref: listed.ref, name: listed.name, kind: listed.kind, above: listed.above };
     if (user) return { ...nothing, ref: refOf(user.id), name: user.handle, kind: 'user', above: people ? [...people.above, { ref: people.ref, name: people.name }] : [] };
     return { ...nothing, ref: target as Entry['ref'], name: path?.slice(path.lastIndexOf('/') + 1) || 'This', kind: 'file', above: [] };

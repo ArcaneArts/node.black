@@ -221,6 +221,7 @@ async fn who_may_be_in_a_call() {
         connection: stage.dana.connection.clone(),
         user: lee.user.clone(),
         zone: None,
+        proved: None,
     };
     let ai = stage.connected(&lee, None, "write", None).await;
     for who in [&as_lee, &ai] {

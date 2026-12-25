@@ -1,21 +1,13 @@
 //! Small copies that were made already. A list of photos asks for the same ones
 //! again and again, and making one takes a process and a large picture in
-//! memory.
+//! memory. Also copies of pictures that a browser cannot show.
 
-use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// How many bytes of them are kept. Most are 20 to 60 KB.
-const MOST: usize = 32 << 20;
-
-/// Which picture it is a copy of. Two with the same bytes share one, and a
-/// picture that changes gets a new one.
-pub(crate) type Of = [u8; 32];
-
-pub(crate) fn of(picture: &[u8]) -> Of {
-    Sha256::digest(picture).into()
-}
+/// How many bytes of them are kept. Most are 20 to 60 KB, and those that take the
+/// place of a picture 1 to 3 MB.
+const MOST: usize = 96 << 20;
 
 /// The copies there are. Clones share them.
 #[derive(Debug, Clone, Default)]
@@ -23,14 +15,15 @@ pub(crate) struct Kept(Arc<Mutex<Copies>>);
 
 #[derive(Debug, Default)]
 struct Copies {
-    /// Each with when it was last asked for.
-    all: HashMap<Of, (u64, Vec<u8>)>,
+    /// By the hash of the picture and the size of the copy, each with when it was
+    /// last asked for.
+    all: HashMap<String, (u64, Vec<u8>)>,
     bytes: usize,
     now: u64,
 }
 
 impl Kept {
-    pub fn get(&self, of: &Of) -> Option<Vec<u8>> {
+    pub fn get(&self, of: &str) -> Option<Vec<u8>> {
         let mut copies = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         copies.now += 1;
         let now = copies.now;
@@ -40,7 +33,7 @@ impl Kept {
     }
 
     /// Keeps one, and lets go of those that nobody asked for the longest.
-    pub fn put(&self, of: Of, small: &[u8]) {
+    pub fn put(&self, of: String, small: &[u8]) {
         if small.len() > MOST {
             return;
         }
@@ -53,7 +46,7 @@ impl Kept {
         }
         while copies.bytes > MOST {
             let oldest = copies.all.iter().min_by_key(|(_, (last, _))| *last);
-            let Some(oldest) = oldest.map(|(of, _)| *of) else {
+            let Some(oldest) = oldest.map(|(of, _)| of.clone()) else {
                 break;
             };
             if let Some((_, gone)) = copies.all.remove(&oldest) {
@@ -65,27 +58,26 @@ impl Kept {
 
 #[cfg(test)]
 mod tests {
-    use super::{Kept, MOST, of};
+    use super::{Kept, MOST};
 
     #[test]
     fn the_ones_nobody_asks_for_go_first() {
         let kept = Kept::default();
         let third = vec![0; MOST / 3];
-        let [a, b, c, d] = [b"a", b"b", b"c", b"d"].map(|name| of(name));
-        for one in [a, b, c] {
-            kept.put(one, &third);
+        for one in ["a", "b", "c"] {
+            kept.put(one.into(), &third);
         }
-        assert!(kept.get(&a).is_some());
-        kept.put(d, &third);
+        assert!(kept.get("a").is_some());
+        kept.put("d".into(), &third);
         assert_eq!(
-            [a, b, c, d].map(|one| kept.get(&one).is_some()),
+            ["a", "b", "c", "d"].map(|one| kept.get(one).is_some()),
             [true, false, true, true]
         );
         // The same one twice counts once.
-        kept.put(d, &third);
-        assert!(kept.get(&a).is_some() && kept.get(&c).is_some());
+        kept.put("d".into(), &third);
+        assert!(kept.get("a").is_some() && kept.get("c").is_some());
         // One that is larger than everything is not kept, and moves nothing.
-        kept.put(b, &vec![0; MOST + 1]);
-        assert!(kept.get(&b).is_none() && kept.get(&a).is_some());
+        kept.put("b".into(), &vec![0; MOST + 1]);
+        assert!(kept.get("b").is_none() && kept.get("a").is_some());
     }
 }

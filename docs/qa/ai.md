@@ -1,6 +1,6 @@
 # The command line, scripts and AIs
 
-Done step by step on the demo by whoever built it. Everybody's password is `low tide at six`. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for the avatar Claude. Where a step says `KEY`, put that one in.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for the avatar Claude. Where a step says `KEY`, put that one in.
 
 What a program may do, and cutting it off with a key, is also in [People, sharing and AIs](people.md), from WHO-22 on. Pushing code as Claude is in [One day of work](day.md).
 
@@ -20,6 +20,8 @@ What a program may do, and cutting it off with a key, is also in [People, sharin
 | AI-10 | `nbk do /launch/dates` | Everything a calendar can do, and what each of it asks for |
 | AI-11 | `nbk do "/booking/test rows" quick_add text="Row with Mika tomorrow at 11"` | What it understood. The event is in the calendar in the browser |
 | AI-12 | `nbk op`, and `nbk op move` | Every operation there is, in one line each. Then what `move` takes |
+| AI-34 | `nbk op set_choices`, then `nbk op set_choices values='{"open/json": "code"}'` and `nbk op get_choices`. Then `nbk op set_choices values='{"open/json": null}'` | What it takes. Then what you chose, which only you can see. Then nothing |
+
 
 ## Claude Code, on your account
 

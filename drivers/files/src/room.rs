@@ -4,7 +4,7 @@
 //! waits for it would hold a whole file while waiting, and a few hundred
 //! requests for one large archive would take all the memory of the server.
 
-use nbk_driver::{Cx, Error, Result};
+use nbk_driver::{Body, Cx, Error, Result};
 use std::sync::Arc;
 use tokio::io::AsyncReadExt;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -63,16 +63,28 @@ impl Room {
         turn.map_err(|e| Error::broken(e.to_string()))
     }
 
-    /// Reads the contents, up to `most` bytes. Waits for room before the first
-    /// byte, and without holding on to anything. Nothing in it gives an empty
-    /// one.
+    /// Reads the contents, up to `most` bytes. Nothing in it gives an empty one.
     pub async fn read(&self, cx: &Cx, most: u64) -> Result<Held> {
         let Some(body) = cx.open_contents().await? else {
             return Ok(Held::default());
         };
-        let size = body.bytes.unwrap_or(most).min(most);
+        let size = body.bytes;
         // Hundreds of open files are no better than their contents.
         drop(body);
+        let open = async || Ok(cx.open_contents().await?.unwrap_or_else(Body::empty));
+        self.fill(size, most, open).await
+    }
+
+    /// Reads whatever `open` gives, up to `most` bytes. Waits for room before the
+    /// first byte, and without holding on to anything. `size` is how long it says
+    /// it is.
+    pub async fn fill(
+        &self,
+        size: Option<u64>,
+        most: u64,
+        open: impl AsyncFnOnce() -> Result<Body>,
+    ) -> Result<Held> {
+        let size = size.unwrap_or(most).min(most);
         // Twice, since the reader gets a copy.
         let need = u32::try_from(size.div_ceil(MEGABYTE) * 2).unwrap_or(ROOM);
         let room = self
@@ -81,13 +93,11 @@ impl Room {
             .acquire_many_owned(need.clamp(1, ROOM))
             .await;
         let room = room.map_err(|e| Error::broken(e.to_string()))?;
-        let Some(body) = cx.open_contents().await? else {
-            return Ok(Held::default());
-        };
+        let body = open().await?;
         // It may have grown in the meantime. Then this is its beginning.
         let mut bytes = Vec::with_capacity(size as usize + 1);
         let read = body.from.take(size + 1).read_to_end(&mut bytes).await;
-        read.map_err(|e| Error::broken(format!("reading a file: {e}")))?;
+        read.map_err(|e| Error::bad_input("file", e.to_string()))?;
         let all = bytes.len() as u64 <= size;
         bytes.truncate(size as usize);
         Ok(Held {

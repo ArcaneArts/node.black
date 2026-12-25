@@ -179,7 +179,9 @@ impl S3<'_> {
         if !self.place.user.is_empty() {
             let secret = self.cx.secret("password").await?;
             let secret = secret.ok_or_else(|| no("password", "is missing"))?;
-            let day_key = self.cx.sign(&secret, &host, "AWS4", &stamp.as_bytes()[..8]);
+            let day_key = self
+                .cx
+                .mac_for(&secret, &host, "AWS4", &stamp.as_bytes()[..8]);
             let unsigned = Unsigned {
                 method: call.method,
                 host: &with_port,
@@ -544,19 +546,19 @@ impl S3<'_> {
                 }
                 // Somebody cleaned up what an earlier try had left.
                 Err(Error::NotFound { .. }) if same => {
-                    put.note.note(Value::Null).await?;
+                    put.progress.got(Value::Null).await?;
                     return Err(silent());
                 }
                 Err(e) => return Err(e),
             }
-            put.note.note(note(&parts)).await?;
+            put.progress.got(note(&parts)).await?;
         }
         let done = self.finish(key, &upload, &parts, &put.over).await;
         if matches!(done, Err(Error::Conflict { .. } | Error::BadInput { .. })) {
             self.give_up(key, &upload).await;
         }
         if matches!(done, Err(Error::NotFound { .. })) {
-            put.note.note(Value::Null).await?;
+            put.progress.got(Value::Null).await?;
             return Err(silent());
         }
         done

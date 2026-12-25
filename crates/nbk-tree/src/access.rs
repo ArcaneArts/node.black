@@ -80,8 +80,8 @@ impl Inner {
         let is_admin = |(user, share): (&NodeId, &Share)| {
             let person = everybody.all.get(user);
             // An avatar cannot let anybody in again, and neither can somebody
-            // who was turned off, or never came.
-            let can = person.is_some_and(|p| !p.account.avatar && p.account.state == UserState::On);
+            // who was turned off, never came or has no way to sign in.
+            let can = person.is_some_and(|p| !p.account.avatar && p.can_sign_in());
             can && is_steady_admin(*share)
         };
         let now = |(user, _): &(&NodeId, &Share)| stays(user);
@@ -145,6 +145,10 @@ impl Inner {
             kept_out,
             asked: match at.level {
                 Some(Level::Admin) => self.asked(&place.id)?,
+                _ => vec![],
+            },
+            links: match at.level {
+                Some(Level::Admin) => self.links(me, place),
                 _ => vec![],
             },
         })

@@ -75,13 +75,13 @@ export interface ClientOptions {
 
 /** What may be made without a connection and sent later. Who has access is not
  * among them: a change that arrives hours late is worse than an error. */
-const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices']);
+const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash', 'restore', 'write', 'merge', 'comment', 'set_comment', 'react', 'resolve', 'see_notices', 'set_choices']);
 /** These look at everything, so any change may matter to them. */
 const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
-const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], silence: ['get_notice_settings'], set_user: ['me'] };
+const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], silence: ['get_notice_settings'], set_user: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;
@@ -292,6 +292,14 @@ export class Client {
     this.refresh(this.hold(op, input), 0);
   }
 
+  /** Asks again for everything that is on screen, for somebody who wants to be
+   * sure. Done once all of it was answered, or could not be. */
+  async lookAgain(): Promise<void> {
+    const all = [...this.held.values()].filter((one) => one.users > 0);
+    for (const held of all) this.refresh(held, 0);
+    await Promise.allSettled(all.map((one) => one.fetching));
+  }
+
   /** Asks once. Without a connection it answers with what this device has, and
    * with what was done on it since. */
   async ask<O extends OpId>(op: O, input: Input<O>): Promise<Answer<O>> {
@@ -395,10 +403,17 @@ export class Client {
     for (const one of targets) if (this.tails.get(one) === run) this.tails.delete(one);
   }
 
+  /** Of two choices the later one stays, and this one may have waited for days
+   * while another device made one. How long ago it was holds up even if a clock is
+   * wrong. */
+  private toSend({ op, input, at, waiting, woken }: Pending): Input<OpId> {
+    return (op === 'set_choices' && (waiting || woken) ? { ...input, ago: Math.max(0, this.now() - at) } : input) as Input<OpId>;
+  }
+
   /** Sends it once. False if nobody answered. */
   private async attempt(pending: Pending): Promise<boolean> {
     try {
-      const answer = await this.wire.run(pending.op, pending.input as Input<OpId>, {
+      const answer = await this.wire.run(pending.op, this.toSend(pending), {
         request: pending.request,
         bytes: pending.bytes,
         onProgress: (sent, all) => {
@@ -599,11 +614,17 @@ export class Client {
         this.notify(held);
         return;
       }
+      case 'program':
+        for (const held of this.held.values()) if (held.op === 'programs' || held.op === 'uses') this.refresh(held, FAST);
+        return;
       case 'notice':
         for (const held of this.held.values()) if (held.op === 'notices' || held.op === 'me') this.refresh(held, FAST);
         return;
       case 'people':
         for (const held of this.held.values()) if (held.op === 'users' || held.op === 'me') this.refresh(held, FAST);
+        return;
+      case 'choices':
+        for (const held of this.held.values()) if (held.op === 'get_choices') this.refresh(held, FAST);
         return;
       case 'access':
       case 'behind':

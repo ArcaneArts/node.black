@@ -1,7 +1,7 @@
 //! Signing in over SSH, at a server on this computer.
 
 use nbk_driver::{Error, Server, SignIn, Tls};
-use nbk_reach::{Allowed, How, Limits, Nothing, Place, Reach, Secrets, sign};
+use nbk_reach::{Allowed, How, Limits, Nothing, Place, Reach, Secrets, mac_for};
 use russh::keys::ssh_key::LineEnding;
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{
@@ -371,12 +371,12 @@ fn signs_without_showing_the_secret() {
         "wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY".into(),
     )]);
     // The first step of the example in Amazon's documentation.
-    let key = sign(&pocket, "fake", "127.0.0.1", "AWS4", b"20150830").unwrap();
+    let key = mac_for(&pocket, "fake", "127.0.0.1", "AWS4", b"20150830").unwrap();
     let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
     assert_eq!(
         hex,
         "0138c7a6cbd60aa727b2f653a522567439dfb9f3e72b21f9b25941a42f04a7cd"
     );
-    assert!(sign(&pocket, "fake", "evil.test", "AWS4", b"x").is_err());
-    assert!(sign(&pocket, "other", "127.0.0.1", "AWS4", b"x").is_err());
+    assert!(mac_for(&pocket, "fake", "evil.test", "AWS4", b"x").is_err());
+    assert!(mac_for(&pocket, "other", "127.0.0.1", "AWS4", b"x").is_err());
 }

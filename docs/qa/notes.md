@@ -1,6 +1,6 @@
 # Notes
 
-Sign in as Dana. The password is printed when the demo starts. Every step here was done on 25 December 2026 on a fresh demo, in Chromium, by a script that uses the app like a person.
+Open the link of Dana, which is printed when the demo starts. Every step here was done on 25 December 2026 on a fresh demo, in Chromium, by a script that uses the app like a person.
 
 | Step | Do this | Then |
 | --- | --- | --- |

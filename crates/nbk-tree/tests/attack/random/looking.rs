@@ -76,7 +76,10 @@ impl World {
             "get" => wrong.extend(differs(&entry(model, seat, &at), answer)),
             "list" if model.holds_nodes(&at) => {
                 let items = answer["items"].as_array().unwrap();
-                let expected = model.children(&at);
+                let mut expected = model.children(&at);
+                // What is in the trash is gone for whoever cannot put it back, and
+                // they are not told that there is something either.
+                expected.retain(|id| !model.in_trash(&at) || model.sees(seat, id));
                 if items.len() != expected.len() {
                     wrong.push(format!("{} items, not {}", items.len(), expected.len()));
                 }
@@ -95,6 +98,16 @@ impl World {
                         (None, Some(level)) => kept_out.insert(user[5..].to_owned(), json!(level)),
                         _ => None,
                     };
+                }
+                // Links that anybody can use are only told to Admins.
+                let admin = model.level(seat, &at) == Some(Level::Admin);
+                let links = self.openings.iter().filter(|_| admin);
+                let links = links.filter(|one| one.counts(model) && one.shows(model, &at));
+                let links: BTreeSet<_> = links.map(|one| json!(one.id).to_string()).collect();
+                let got = answer["links"].as_array().unwrap().iter();
+                let got: BTreeSet<_> = got.map(|link| link["id"].to_string()).collect();
+                if got != links {
+                    wrong.push(format!("links: {links:?} is {got:?}"));
                 }
                 for (field, expected) in [("users", users), ("kept_out", kept_out)] {
                     let got = answer[field].as_array().unwrap().iter();
@@ -292,6 +305,7 @@ impl World {
                 | "users"
                 | "notices"
                 | "get_notice_settings"
+                | "get_choices"
                 | "imports"
                 | "get_backups"
                 | "calls" => {

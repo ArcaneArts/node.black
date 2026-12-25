@@ -1,11 +1,12 @@
 //! Zip files, by the list at their end. Also what Word, Excel and OpenDocument
 //! files are underneath.
 
-use super::{ENTRIES, Entry, Listing, limited, safe_path};
+use super::{ENTRIES, Entry, Kept, Listing, Packing, limited, safe_path};
 use crate::source::ReadSeek;
 use crate::{Error, Result, text};
 use flate2::Crc;
 use flate2::read::DeflateDecoder;
+use serde::{Deserialize, Serialize};
 use std::io::{BufReader, Read, SeekFrom};
 
 /// An open zip file.
@@ -44,13 +45,38 @@ fn eight(from: &[u8], at: usize) -> Option<u64> {
     Some(u64::from_le_bytes(bytes.try_into().ok()?))
 }
 
-/// What the end of the file says about its list.
-struct End {
-    entries: u64,
-    size: u64,
-    at: u64,
+/// How much of the end of a zip says where its list is, for [`zip_end`]. A note of
+/// up to 64 KB may stand after it.
+pub const TAIL: u64 = 66_000;
+
+/// What the end of a zip says about its list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct End {
+    /// How many files are in the list.
+    pub entries: u64,
+    /// How many bytes it takes.
+    pub long: u64,
+    /// Where it starts.
+    pub at: u64,
     /// How many bytes stand in front of the zip.
     before: u64,
+}
+
+/// Finds the list of a zip that is `long` bytes, from its last [`TAIL`] bytes or
+/// all of it.
+pub fn zip_end(tail: &[u8], long: u64) -> Result<End> {
+    let at = long.checked_sub(tail.len() as u64).ok_or_else(wrong)?;
+    end_in(tail, at, |large| {
+        let from = large.checked_sub(at).and_then(|n| usize::try_from(n).ok());
+        let from = from.and_then(|from| tail.get(from..)).ok_or_else(wrong)?;
+        Ok(from[..from.len().min(56)].to_vec())
+    })
+}
+
+/// What is in a zip, from its list alone.
+pub fn zip_list(list: &[u8], end: &End) -> Result<Listing> {
+    let (entries, cut) = read_list(list, end, ENTRIES)?;
+    Ok(listing(&entries, cut))
 }
 
 impl<R: ReadSeek> Zip<R> {
@@ -63,53 +89,19 @@ impl<R: ReadSeek> Zip<R> {
     pub fn open_large(mut from: R, most: usize) -> Result<Self> {
         let length = from.seek(SeekFrom::End(0))?;
         let end = end(&mut from, length)?;
-        from.seek(SeekFrom::Start(end.at + end.before))?;
-        let mut list = BufReader::new((&mut from).take(end.size));
-        let (mut entries, mut cut) = (Vec::new(), false);
-        for _ in 0..end.entries {
-            if entries.len() == most {
-                cut = true;
-                break;
-            }
-            let mut head = [0; 46];
-            // A list that ends early still has its first part.
-            if list.read_exact(&mut head).is_err() || !head.starts_with(b"PK\x01\x02") {
-                cut = true;
-                break;
-            }
-            let field = |at| two(&head, at).unwrap_or_default();
-            let (name, extra, note) = (field(28), field(30), field(32));
-            let mut rest = Vec::new();
-            (&mut list)
-                .take(name + extra + note)
-                .read_to_end(&mut rest)?;
-            let Some((name, rest)) = rest.split_at_checked(name as usize) else {
-                cut = true;
-                break;
-            };
-            entries.push(packed(&head, name, rest, end.before));
-        }
-        match entries.is_empty() && end.entries > 0 {
-            true => Err(Error::damaged("its list of files cannot be read")),
-            false => Ok(Self { from, entries, cut }),
-        }
+        from.seek(SeekFrom::Start(end.at))?;
+        let list = BufReader::new((&mut from).take(end.long));
+        let (entries, cut) = read_list(list, &end, most)?;
+        Ok(Self { from, entries, cut })
     }
 
     pub fn listing(&self) -> Listing {
-        let one = |(index, e): (usize, &Packed)| Entry {
-            index,
-            path: safe_path(&e.name),
-            folder: e.name.ends_with(['/', '\\']),
-            bytes: e.bytes,
-            modified: e.modified.clone(),
-            locked: e.locked,
-        };
-        let all = self.entries.iter().enumerate().map(one);
-        Listing {
-            // Nothing is left of a name such as `../`.
-            entries: all.filter(|e| !e.path.is_empty()).collect(),
-            cut: self.cut,
-        }
+        listing(&self.entries, self.cut)
+    }
+
+    /// The names of everything in it, as they are.
+    pub fn names(&self) -> impl Iterator<Item = &str> + Clone {
+        self.entries.iter().map(|e| e.name.as_str())
     }
 
     /// The number of a file, by its name in the zip.
@@ -176,6 +168,69 @@ impl<R: ReadSeek> Zip<R> {
     }
 }
 
+fn read_list(mut list: impl Read, end: &End, most: usize) -> Result<(Vec<Packed>, bool)> {
+    let (mut entries, mut cut) = (Vec::new(), false);
+    for _ in 0..end.entries {
+        let mut head = [0; 46];
+        // A list that ends early still has its first part.
+        if entries.len() == most
+            || list.read_exact(&mut head).is_err()
+            || !head.starts_with(b"PK\x01\x02")
+        {
+            cut = true;
+            break;
+        }
+        let field = |at| two(&head, at).unwrap_or_default();
+        let (name, extra, note) = (field(28), field(30), field(32));
+        let mut rest = Vec::new();
+        (&mut list)
+            .take(name + extra + note)
+            .read_to_end(&mut rest)?;
+        let Some((name, rest)) = rest.split_at_checked(name as usize) else {
+            cut = true;
+            break;
+        };
+        entries.push(packed(&head, name, rest, end.before));
+    }
+    match entries.is_empty() && end.entries > 0 {
+        true => Err(Error::damaged("its list of files cannot be read")),
+        false => Ok((entries, cut)),
+    }
+}
+
+fn listing(entries: &[Packed], cut: bool) -> Listing {
+    let mut out = Listing {
+        cut,
+        ..Listing::default()
+    };
+    for (index, e) in entries.iter().enumerate() {
+        let folder = e.name.ends_with(['/', '\\']);
+        let entry = Entry {
+            index,
+            path: safe_path(&e.name),
+            folder,
+            bytes: e.bytes,
+            modified: e.modified.clone(),
+            locked: e.locked,
+            kept: (!folder).then_some(Kept {
+                at: e.at,
+                long: e.packed,
+                sum: e.sum,
+                packing: match e.method {
+                    0 => Packing::Stored,
+                    8 => Packing::Deflate,
+                    _ => Packing::Other,
+                },
+            }),
+        };
+        // Nothing is left of a name such as `../`.
+        if !entry.path.is_empty() {
+            out.add(entry);
+        }
+    }
+    out
+}
+
 /// Counts and checks what goes through it.
 struct Checked<R> {
     from: R,
@@ -205,7 +260,18 @@ fn end<R: ReadSeek>(from: &mut R, length: u64) -> Result<End> {
     let tail_at = length.saturating_sub(65_557 + 20);
     from.seek(SeekFrom::Start(tail_at))?;
     let mut tail = Vec::new();
-    from.take(65_557 + 20).read_to_end(&mut tail)?;
+    from.by_ref().take(65_557 + 20).read_to_end(&mut tail)?;
+    end_in(&tail, tail_at, |large_at| {
+        from.seek(SeekFrom::Start(large_at))?;
+        let mut large = Vec::new();
+        from.by_ref().take(56).read_to_end(&mut large)?;
+        Ok(large)
+    })
+}
+
+/// The same from the last bytes, which start at `tail_at`. `large` gives the second
+/// end that large files have.
+fn end_in(tail: &[u8], tail_at: u64, large: impl FnOnce(u64) -> Result<Vec<u8>>) -> Result<End> {
     let at = tail
         .windows(4)
         .rposition(|w| w == b"PK\x05\x06")
@@ -219,9 +285,7 @@ fn end<R: ReadSeek>(from: &mut R, length: u64) -> Result<End> {
         let pointer = at.checked_sub(20).map(|p| &tail[p..at]);
         let pointer = pointer.filter(|p| p.starts_with(b"PK\x06\x07"));
         if let Some(large_at) = pointer.and_then(|p| eight(p, 8)) {
-            from.seek(SeekFrom::Start(large_at))?;
-            let mut large = Vec::new();
-            from.take(56).read_to_end(&mut large)?;
+            let large = large(large_at)?;
             let read = || Some((eight(&large, 32)?, eight(&large, 40)?, eight(&large, 48)?));
             if large.starts_with(b"PK\x06\x06") {
                 (entries, size, list_at) = read().ok_or_else(wrong)?;
@@ -236,8 +300,8 @@ fn end<R: ReadSeek>(from: &mut R, length: u64) -> Result<End> {
         .ok_or_else(|| Error::damaged("it stops halfway, or something is missing in the middle"))?;
     Ok(End {
         entries,
-        size,
-        at: list_at,
+        long: size,
+        at: list_at + before,
         before,
     })
 }
@@ -246,6 +310,7 @@ fn packed(head: &[u8; 46], name: &[u8], rest: &[u8], before: u64) -> Packed {
     let field = |at| two(head, at).unwrap_or_default();
     let long = |at| four(head, at).unwrap_or_default();
     let (mut packed, mut bytes, mut at) = (long(20), long(24), long(42));
+    let mut exactly = None;
     // Sizes that do not fit stand in an extra field, in this order.
     let mut extra = rest.get(..field(30) as usize).unwrap_or_default();
     while let (Some(kind), Some(size)) = (two(extra, 0), two(extra, 2)) {
@@ -262,6 +327,14 @@ fn packed(head: &[u8; 46], name: &[u8], rest: &[u8], before: u64) -> Packed {
                 }
             }
         }
+        // The time as it was everywhere, which most programs write as well.
+        if kind == 0x5455
+            && inside.first().is_some_and(|has| has & 1 != 0)
+            && let Some(at) = four(inside, 1)
+        {
+            let at = jiff::Timestamp::from_second(i64::from(at as u32 as i32)).ok();
+            exactly = at.map(|at| at.to_string());
+        }
         extra = after;
     }
     let flags = field(8);
@@ -277,7 +350,7 @@ fn packed(head: &[u8; 46], name: &[u8], rest: &[u8], before: u64) -> Packed {
         sum: long(16) as u32,
         method: field(10) as u16,
         locked: flags & 1 != 0,
-        modified: modified(field(14), field(12)),
+        modified: exactly.or_else(|| modified(field(14), field(12))),
     }
 }
 

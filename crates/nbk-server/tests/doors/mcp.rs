@@ -157,8 +157,7 @@ async fn a_key_works_at_its_own_address_and_nowhere_else() {
     let server = Server::start().await;
     let (sam, claude) = (ai(&server, "sam"), ai(&server, "claude"));
     let mut browser = server.browser();
-    let accept = json!({"code": "invite-sam", "password": "a long sentence"});
-    let got = browser.post("/auth/accept", accept).await.ok();
+    let (got, _) = crate::client::come_in(&browser, "invite-sam", None).await;
     browser.take_cookies(&got);
     let device = server.core.key("sam", ConnectionKind::Device);
     let device = server

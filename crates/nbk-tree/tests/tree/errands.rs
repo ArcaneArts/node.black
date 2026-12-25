@@ -609,6 +609,7 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
         connection: kay.connection.clone(),
         really: Some(kay.user.clone()),
         zone: None,
+        proved: None,
     };
     let refused = it.act(&as_dana, "on", places.clone()).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");

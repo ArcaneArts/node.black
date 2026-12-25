@@ -10,11 +10,15 @@ mod import;
 mod keep;
 mod limits;
 mod login;
+mod names;
+mod post;
+mod programs;
 mod reach;
 mod serve;
 mod show;
 mod sync;
 mod there;
+mod worker;
 
 use clap::{CommandFactory, Parser, Subcommand};
 use std::process::ExitCode;
@@ -29,9 +33,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum What {
-    /// Starts the server. The first time, it makes an organization and prints a
-    /// link that lets you in.
-    Serve(serve::Serve),
+    /// Starts the server. The first time, it prints a link, and whoever opens that
+    /// makes the organization.
+    Serve(Box<serve::Serve>),
     /// Starts a server on Tidewater, a made-up organization to try things on. It
     /// prints who can sign in, and keeps what you do there.
     Demo(demo::Demo),
@@ -39,6 +43,8 @@ enum What {
     Login(login::LogIn),
     /// Signs out, and forgets the key
     Logout(login::LogOut),
+    /// Shows that it is still you, for what asks for it, such as a vault
+    Prove(login::Prove),
     /// Lists a folder
     Ls(acts::Ls),
     /// Prints a file
@@ -68,11 +74,16 @@ enum What {
     Share(acts::Share),
     /// Takes that back
     Unshare(acts::Unshare),
+    /// Makes a link that shows a file or folder to anybody who has it
+    Link(acts::Link),
     /// Uses an action of a node, such as adding an event to a calendar. With only
     /// the node, it says what there is
     Do(acts::Do),
     /// Does any operation there is. Alone, it lists them
     Op(acts::Operate),
+    /// Makes this computer a part of an organization: a terminal, files, the screen
+    /// and jobs, for whom you say
+    Worker(worker::Work),
     /// Copies of the organization on another disk, always encrypted
     Backup(backup::Backups),
     /// Shows the key that opens the backups
@@ -96,6 +107,7 @@ fn main() -> ExitCode {
         What::Demo(demo) => demo.run(),
         What::Login(it) => it.run(),
         What::Logout(it) => it.run(),
+        What::Prove(it) => it.run(),
         What::Ls(it) => it.run(),
         What::Cat(it) => it.run(),
         What::Get(it) => it.run(),
@@ -109,8 +121,10 @@ fn main() -> ExitCode {
         What::Sync(it) => it.run(),
         What::Share(it) => it.run(),
         What::Unshare(it) => it.run(),
+        What::Link(it) => it.run(),
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
+        What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),
         What::Restore(restore) => restore.run(),

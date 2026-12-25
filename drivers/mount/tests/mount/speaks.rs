@@ -28,8 +28,8 @@ impl Source for Bytes {
 struct Noted(Mutex<Value>);
 
 #[async_trait]
-impl Note for Noted {
-    async fn note(&self, so_far: Value) -> Result<()> {
+impl Progress for Noted {
+    async fn got(&self, so_far: Value) -> Result<()> {
         *self.0.lock().unwrap() = so_far;
         Ok(())
     }
@@ -59,7 +59,7 @@ impl Mouth {
             sha256,
             from: Arc::new(Bytes(bytes)),
             before: note.0.lock().unwrap().clone(),
-            note: note.clone(),
+            progress: note.clone(),
         };
         self.folders.write(&self.cx, put).await
     }

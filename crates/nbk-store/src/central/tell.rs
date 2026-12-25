@@ -69,17 +69,22 @@ pub(crate) fn notices(
     conn: &Connection,
     user: &str,
     unseen: bool,
+    kinds: Option<&[String]>,
     before: Option<i64>,
     limit: usize,
 ) -> Result<Vec<Notice>> {
     let only = if unseen { "AND seen IS NULL" } else { "" };
     let sql = format!(
         "SELECT number, node, grouped, times, value, because, seen, blob, bytes FROM notices
-         WHERE user = ?1 AND number < ?2 {only} ORDER BY number DESC LIMIT ?3"
+         WHERE user = ?1 AND number < ?2 {only}
+           AND (?4 IS NULL OR EXISTS (SELECT 1 FROM nodes WHERE nodes.id = notices.node
+                AND nodes.kind IN (SELECT value FROM json_each(?4))))
+         ORDER BY number DESC LIMIT ?3"
     );
+    let kinds = kinds.map(|kinds| write_json(&kinds)).transpose()?;
     let mut find = conn.prepare_cached(&sql)?;
     let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-    let mut found = find.query(params![user, before.unwrap_or(i64::MAX), limit])?;
+    let mut found = find.query(params![user, before.unwrap_or(i64::MAX), limit, kinds])?;
     let mut out = Vec::new();
     while let Some(r) = found.next()? {
         let blob: Option<Hash> = r.get(7)?;
@@ -168,7 +173,8 @@ pub(super) fn wake(conn: &Connection, node: &str, by: &By, wakes: &Wakes) -> Res
         // there is more to do. That is not so once a runner may have been
         // started for it, because that one may have looked already.
         let user = by.user.as_ref().filter(|_| wake.mine);
-        let through = by.through.as_ref().filter(|_| wake.mine);
+        let through = wakes.way.as_ref().or(by.through.as_ref());
+        let through = through.filter(|_| wake.mine);
         let whose = "node = ?1 AND runner = ?2 AND user IS ?3 AND through IS ?4 AND handed = 0";
         let its = params![node, wake.runner, user, through, wake.at];
         let sql = format!("SELECT 1 FROM wakes WHERE {whose} AND at <= ?5");

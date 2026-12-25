@@ -32,7 +32,7 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
 async fn start(demo: &mut Demo) -> Tree {
     demo.open_disk().await.unwrap();
     let clock = demo.clock().clone();
-    let filled = demo.fill(|store| grow(store, &clock), "a hash").await;
+    let filled = demo.fill(|store| grow(store, &clock), str::to_owned).await;
     filled.unwrap_or_else(|e| panic!("{e}"));
     let store = Store::open(demo.folder()).unwrap();
     grow(Arc::new(store), demo.clock()).unwrap()

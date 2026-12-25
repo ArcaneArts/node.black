@@ -4,9 +4,11 @@ use crate::contents::WORTH_IT;
 use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{connect, kinds, left, live, mcp, operations, protocols, sign_in, texts, uploads};
+use crate::{
+    connect, kinds, left, live, mcp, open, operations, programs, protocols, sign_in, texts, uploads,
+};
 use axum::extract::{Request, State};
-use axum::http::{Extensions, HeaderMap, header};
+use axum::http::{Extensions, HeaderMap, HeaderValue, header};
 use axum::response::Response;
 use axum::routing::{any, get, post};
 use axum::{Extension, Router};
@@ -73,8 +75,11 @@ fn routes(door: Arc<Door>) -> Router {
     Router::new()
         .route("/v1/live", any(live::live))
         .route("/v1/text", any(texts::text))
+        .route("/v1/program", any(programs::open))
+        .route("/dial", any(programs::came))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
+        .route("/open/{key}/v1/{operation}", any(open::operation))
         .route("/auth/authorize", get(connect::authorize))
         .route("/auth/register", post(connect::register))
         .route("/auth/token", post(connect::token))
@@ -123,10 +128,15 @@ async fn other(State(door): State<Arc<Door>>, request: Request) -> Reply {
     {
         return Err(Error::not_found(path).into());
     }
-    door.settings
-        .web
-        .send(request.method(), request.uri(), request.headers())
-        .await
+    let web = &door.settings.web;
+    let page = web.send(request.method(), request.uri(), request.headers());
+    let mut page = page.await?;
+    if path.starts_with("/open/") {
+        // Whoever has the link may look, and no search engine is to spread it.
+        let not = HeaderValue::from_static("noindex");
+        page.headers_mut().insert("x-robots-tag", not);
+    }
+    Ok(page)
 }
 
 /// Answers whoever connects, until `end` is done. Then it finishes what it is

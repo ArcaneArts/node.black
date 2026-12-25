@@ -10,6 +10,7 @@ fn app() -> Web {
         ),
         ("assets/app-1a.js", script),
         ("icon.svg", "<svg/>".to_owned()),
+        ("frames/applet.html", "<!doctype html><p>app".to_owned()),
     ];
     Web::new(files.map(|(name, text)| (name.to_owned(), text.into())))
 }
@@ -71,6 +72,34 @@ async fn the_app_comes_from_the_program() {
     assert_eq!(anybody.get("/v1").await.status, 200, "only /v1/ is ours");
     assert_eq!(anybody.get("/v1/a/b").await.error(), "not_found");
     assert_eq!(anybody.send("POST", "/", "").await.error(), "not_found");
+}
+
+/// Code that somebody else wrote runs in these, and the browser holds it to what
+/// this header says. `drivers/applet/web/tools/check.ts` tries to get out.
+#[tokio::test]
+async fn a_frame_can_do_nothing() {
+    let server = Server::with(app(), None).await;
+    let page = server.stranger().get("/frames/applet.html").await.ok();
+    let policy = page.header("content-security-policy");
+    assert!(
+        policy.starts_with("sandbox allow-scripts allow-forms; default-src 'none';"),
+        "{policy}"
+    );
+    assert!(policy.contains("form-action 'none'"), "{policy}");
+    for open in ["allow-same-origin", "allow-top", "allow-popups"] {
+        assert!(!policy.contains(open), "{policy}");
+    }
+    // The only `'self'` says who may show it. Nothing may be loaded from here.
+    assert_eq!(policy.matches("'self'").count(), 1, "{policy}");
+    assert!(policy.contains("frame-ancestors 'self'"), "{policy}");
+    for wide in ["http", "data:", "*", "connect-src", "img-src", "frame-src"] {
+        assert!(!policy.contains(wide), "{wide} in {policy}");
+    }
+    assert_eq!(page.header("referrer-policy"), "no-referrer");
+    assert_eq!(page.header("x-content-type-options"), "nosniff");
+    // Not the app, which has another policy.
+    let gone = server.stranger().get("/frames/other.html").await;
+    assert_eq!(gone.error(), "not_found");
 }
 
 #[tokio::test]

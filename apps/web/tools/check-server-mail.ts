@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { chromium, type Page } from 'playwright';
+import { comeIn as acceptAs } from './come-in.ts';
 
 const built = (name: string) => fileURLToPath(new URL(`../../../target/debug/${name}`, import.meta.url));
 const NBK = process.env.NBK ?? built('nbk');
@@ -96,11 +97,13 @@ try {
   };
   const comeIn = async (who: Page, address: string, name: string) => {
     await who.goto(address);
-    await who.getByRole('heading', { name: `Welcome, ${name}` }).waitFor();
-    const other = who.getByRole('button', { name: 'Use a password instead' });
-    if (await other.count()) await other.click();
-    await who.locator('input[type=password]').fill('ropes and tide tables');
-    await who.getByRole('button', { name: 'Start', exact: true }).click();
+    const first = who.getByRole('heading', { name: 'Make your organization' });
+    await first.or(who.getByRole('heading', { name: `Welcome, ${name}` })).waitFor();
+    if (await first.count()) {
+      await who.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+      await who.getByRole('button', { name: 'Continue' }).click();
+    }
+    await acceptAs(who, name);
     await who.locator('.nb-shell').waitFor();
   };
   const paper = page.locator('.nb-write');
@@ -108,13 +111,15 @@ try {
 
   await step('Sam comes in', () => comeIn(page, link, 'Sam'));
   const origin = new URL(link).origin;
-  const ask = page.getByRole('dialog', { name: 'Connect an inbox' });
+  const ask = page.getByRole('dialog', { name: 'New inbox' });
   const field = (name: string) => ask.getByLabel(name, { exact: true });
   await step('a server at home has to be allowed first', async () => {
     post.tell(`${SAM} The roof`);
     post.tell(`${SAM} The crane`);
     await page.goto(`${origin}/apps/mail`);
-    await button('Connect an inbox').click();
+    await button('Make an inbox').click();
+    // There is no domain here, so this is the only way and chosen already.
+    await field('Password').waitFor();
     await field('Address').fill(SAM);
     await field('Password').fill(PASSWORD);
     await ask.getByText('Type in the servers').click();
@@ -123,12 +128,12 @@ try {
       await field(`${name} port`).fill(port as string);
       await ask.getByRole('group', { name: `${name} protection` }).or(ask.getByRole('radiogroup', { name: `${name} protection` })).getByText('None').click();
     }
-    await ask.getByRole('button', { name: 'Connect', exact: true }).click();
+    await ask.getByRole('button', { name: 'Make the inbox', exact: true }).click();
     await ask.getByText('private network').waitFor();
   });
   await step('an inbox is connected, and its mail is there', async () => {
     await op('allow_servers', { servers: [`127.0.0.1:${imap}`, `127.0.0.1:${smtp}`] });
-    await ask.getByRole('button', { name: 'Connect', exact: true }).click();
+    await ask.getByRole('button', { name: 'Make the inbox', exact: true }).click();
     await ask.waitFor({ state: 'detached' });
     await row('The roof').waitFor();
     await row('The crane').waitFor();

@@ -2,7 +2,7 @@
 
 use crate::shed::Shed;
 use crate::stage::Stage;
-use nbk_core::{Bytes, Caller, Core, Error, op};
+use nbk_core::{Accounts, Bytes, Caller, Core, Error, op};
 use nbk_driver::{Level, Value, json};
 use std::io::Read;
 use std::time::{Duration, Instant};
@@ -955,4 +955,38 @@ async fn it_goes_on_after_the_program_ended() {
     let all = yard.all();
     assert!(all.contains(&"notes.txt: before the end".into()), "{all:?}");
     assert!(all.contains(&"job/plan.txt: the plan".into()), "{all:?}");
+}
+
+/// Whoever has a link sees what is in the folder, and cannot make us ask the other
+/// server for whatever they type. Nor do they learn that something is closed.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_for_anybody_asks_the_other_server_nothing_new() {
+    let yard = Yard::new("link").await;
+    yard.names("/shed").await;
+    yard.ok("limit", json!({ "ref": "/shed/private", "on": true }))
+        .await;
+    let made = yard.ok("make_link", json!({ "ref": "/shed" })).await;
+    let key = made["key"].as_str().unwrap();
+    let anybody = yard.stage.tree.open_link(key).await.unwrap();
+    assert_eq!(yard.stage.names(&anybody, "/").await, ["notes.txt", "work"]);
+    assert_eq!(
+        yard.stage.names(&anybody, "/work").await,
+        ["deep", "plan.txt"]
+    );
+    yard.shed.now().put("late.txt", "nobody has seen this");
+    let looks = yard.shed.now().looks;
+    let get = async |who: &Caller, at: &str| {
+        let got = yard.stage.run(who, "get", json!({ "ref": at })).await;
+        got.map(|_| ()).map_err(|e| e.to_string().replace(at, "it"))
+    };
+    let nothing = get(&anybody, "/nothing.txt").await;
+    assert!(nothing.is_err());
+    for at in ["/late.txt", "/private", "/private/pay.txt", "/work/x.txt"] {
+        assert_eq!(get(&anybody, at).await, nothing, "{at}");
+    }
+    assert_eq!(yard.shed.now().looks, looks);
+    // Somebody who works here gets there by its name.
+    assert_eq!(get(yard.dana(), "/shed/late.txt").await, Ok(()));
+    assert!(yard.shed.now().looks > looks);
+    assert_eq!(get(&anybody, "/late.txt").await, Ok(()));
 }

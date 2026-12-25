@@ -1,6 +1,8 @@
 //! Mail from one end to the other: the real program, a real mail server on this
 //! computer, and the program killed at the worst moments.
 
+mod common;
+
 use nbk_mail_testserver::{Abilities, Faults, Server as MailServer};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
@@ -181,8 +183,7 @@ fn mail_works_from_one_end_to_the_other() {
         nbk: Some(nbk),
         key: String::new(),
     };
-    let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-    let accepted = sam.post("/auth/accept", &accept).unwrap();
+    let accepted = common::let_in(&sam.nbk.as_ref().unwrap().address, &code);
     sam.key = accepted["key"].as_str().unwrap().to_owned();
     sam.ok(
         "create",

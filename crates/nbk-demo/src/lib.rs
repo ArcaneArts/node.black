@@ -33,6 +33,7 @@ use nbk_tree::Tree;
 use post::Post;
 use script::{Script, Stage};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use when::When;
@@ -51,6 +52,12 @@ pub enum Error {
     /// There is something in the folder that the demo did not put there.
     #[error("{} has something in it that the demo did not make. Choose a folder that is empty or does not exist", at.display())]
     NotOurs {
+        /// The folder.
+        at: PathBuf,
+    },
+    /// It was made when people still had passwords.
+    #[error("the demo in {} was made by an older version, and nobody could sign in to it. Make it again: nbk demo --reset", at.display())]
+    Old {
         /// The folder.
         at: PathBuf,
     },
@@ -109,15 +116,22 @@ pub struct Person {
 /// Everybody who can sign in, most powerful first.
 pub const PEOPLE: &[Person] = parts::people::PEOPLE;
 
-/// The password of all of them.
-pub const PASSWORD: &str = "low tide at six";
+/// What their mail server knows them by. It never leaves this computer.
+pub(crate) const MAIL_PASSWORD: &str = "low tide at six";
 
 /// What is needed to use what was made.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Filled {
     /// The key that connects an AI to the avatar.
     pub claude: String,
+    /// The code of each person, by the name they sign in with. In a demo it works
+    /// as often as somebody likes.
+    #[serde(default)]
+    pub codes: BTreeMap<String, String>,
 }
+
+/// What the doors keep of a code, which is `nbk_server::code_hash`.
+pub type HashOf = fn(&str) -> String;
 
 /// Waits until the search index has read everything, so that the first search
 /// finds what is there. If the index has a problem it catches up later, and that
@@ -129,8 +143,8 @@ pub async fn read_for_search(tree: &Tree) {
 }
 
 /// Fills an empty organization, and adds much of something if that is asked for.
-/// `clock` has to be the clock of that tree, and `password` what the doors keep
-/// for [`PASSWORD`]. For one with mail in it, use [`Demo`].
+/// `clock` has to be the clock of that tree. For one with mail in it, use
+/// [`Demo`].
 ///
 /// If this ends in an error, there is half an organization. Throw it away.
 pub async fn fill(
@@ -138,9 +152,9 @@ pub async fn fill(
     clock: &Clock,
     size: Size,
     large: &[Large],
-    password: &str,
+    hash: HashOf,
 ) -> Result<Filled> {
-    fill_with(tree, clock, size, large, &Servers::default(), password).await
+    fill_with(tree, clock, size, large, &Servers::default(), hash).await
 }
 
 /// What runs beside the demo.
@@ -160,13 +174,13 @@ pub(crate) async fn fill_with(
     size: Size,
     large: &[Large],
     servers: &Servers,
-    password: &str,
+    hash: HashOf,
 ) -> Result<Filled> {
     let when = When::new(clock.now(), TimeZone::system());
     // The real time comes back when this ends, whether it worked or not.
     let _borrowed = clock.borrow();
     clock.set(when.at(parts::people::FOUNDED, 9, 5));
-    let mut stage = Stage::found(tree, when.clone(), password, "Tidewater", "Dana").await?;
+    let mut stage = Stage::found(tree, when.clone(), hash, "Tidewater", "Dana").await?;
     let kinds = stage.kinds("dana").await?;
     let post = servers.post.as_ref().filter(|_| kinds.contains("inbox"));
     let nas = servers.nas.as_ref().filter(|_| kinds.contains("mount"));
@@ -214,6 +228,7 @@ pub(crate) async fn fill_with(
     }
     Ok(Filled {
         claude: stage.keys.get("claude").cloned().unwrap_or_default(),
+        codes: stage.codes,
     })
 }
 

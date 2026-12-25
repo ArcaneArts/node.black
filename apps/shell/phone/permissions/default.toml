@@ -7,6 +7,8 @@ permissions = [
   "allow-tell",
   "allow-remind",
   "allow-reminders",
+  "allow-badge",
+  "allow-leave",
   "allow-register-listener",
   "allow-remove-listener",
 ]

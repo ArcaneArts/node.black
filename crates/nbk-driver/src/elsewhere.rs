@@ -151,7 +151,7 @@ pub struct Put {
     pub before: Value,
     /// Notes how far this one got, for the next try. A few times for each file, and
     /// not for every piece of it.
-    pub note: Arc<dyn Note>,
+    pub progress: Arc<dyn Progress>,
 }
 
 /// Bytes that can be read more than once.
@@ -163,9 +163,9 @@ pub trait Source: Send + Sync {
 
 /// Takes down how far something got.
 #[async_trait]
-pub trait Note: Send + Sync {
+pub trait Progress: Send + Sync {
     /// On disk when this returns.
-    async fn note(&self, so_far: Value) -> Result<()>;
+    async fn got(&self, so_far: Value) -> Result<()>;
 }
 
 impl There {

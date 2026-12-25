@@ -40,6 +40,8 @@ pub struct Inside {
     pub page: usize,
     pub reads: usize,
     pub lists: usize,
+    /// How often somebody asked about one thing.
+    pub looks: usize,
     /// Every text that was ever in here.
     pub ever: BTreeSet<String>,
     /// Every text that node.black replaced or removed.
@@ -278,7 +280,8 @@ impl Elsewhere for Sheds {
 
     async fn look(&self, cx: &Cx, at: &str) -> Did<Option<There>> {
         let shed = enter(cx).await?;
-        let shed = shed.now();
+        let mut shed = shed.now();
+        shed.looks += 1;
         Ok(shed.there(at))
     }
 

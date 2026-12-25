@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
+import { comeIn as acceptAs } from './come-in.ts';
 
 const built = (name: string) => fileURLToPath(new URL(`../../../target/debug/${name}`, import.meta.url));
 const NBK = process.env.NBK ?? built('nbk');
@@ -118,11 +119,13 @@ try {
 
   await step('Dana comes in', async () => {
     await page.goto(link);
-    await page.getByRole('heading', { name: 'Welcome, Dana' }).waitFor();
-    const other = button('Use a password instead');
-    if (await other.count()) await other.click();
-    await page.locator('input[type=password]').fill('ropes and tide tables');
-    await button('Start').click();
+    const first = page.getByRole('heading', { name: 'Make your organization' });
+    await first.or(page.getByRole('heading', { name: 'Welcome, Dana' })).waitFor();
+    if (await first.count()) {
+      await page.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
+      await button('Continue').click();
+    }
+    await acceptAs(page, 'Dana');
     await page.locator('.nb-shell').waitFor();
     await page.goto(new URL('/', link).href);
   });
@@ -179,7 +182,7 @@ try {
     await show('5 a file');
   });
   await step('both change one file, and nobody loses anything', async () => {
-    await page.goto(new URL('/Cloud', link).href);
+    await page.goto(new URL('/at/Cloud', link).href);
     await row('read me.txt').waitFor();
     await op('read', { ref: '/Cloud/read me.txt' });
     await there('PUT', 'read%20me.txt', 'theirs');
@@ -197,7 +200,7 @@ try {
   });
   await step('without room for a copy, it says so before', async () => {
     await op('set_settings', { ref: '/Cloud', own: { way: 'webdav', server: `http://127.0.0.1:${DAV}/remote/files`, user: USER, keep: 0 } });
-    await page.goto(new URL('/Cloud/from%20here.txt', link).href);
+    await page.goto(new URL('/at/Cloud/from%20here.txt', link).href);
     await page.getByText('cannot be taken back').waitFor();
     await show('6 no way back');
     await button('More').first().click();
@@ -208,7 +211,7 @@ try {
     await until('it is still there', async () => (await there('GET', 'from%20here.txt')) === '');
   });
   await step('a server that is gone holds nobody up', async () => {
-    await page.goto(new URL('/Cloud', link).href);
+    await page.goto(new URL('/at/Cloud', link).href);
     await row('plans').waitFor();
     await stop(others.child);
     await op('create', { in: '/Cloud', name: 'meanwhile.txt', text: 'Later' });
@@ -222,7 +225,7 @@ try {
     await until('it never arrived', async () => (await there('GET', 'meanwhile.txt')) === 'Later');
   });
   await step('the connection can be changed, and shows no password', async () => {
-    await page.goto(new URL('/Cloud', link).href);
+    await page.goto(new URL('/at/Cloud', link).href);
     await row('plans').waitFor();
     await button('More').first().click();
     await page.getByRole('menuitem', { name: 'Connection' }).click();

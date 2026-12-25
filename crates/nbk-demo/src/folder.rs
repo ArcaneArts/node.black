@@ -6,8 +6,9 @@
 use crate::nas::Nas;
 use crate::post::Post;
 use crate::when::When;
-use crate::{Clock, Error, Filled, Large, Result, Servers, Size, fill_with};
+use crate::{Clock, Error, Filled, HashOf, Large, Result, Servers, Size, fill_with};
 use jiff::tz::TimeZone;
+use nbk_core::{Accounts, WayIn};
 use nbk_store::Store;
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
@@ -85,6 +86,10 @@ impl Demo {
             return Err(Error::NotOurs { at: folder });
         }
         let good = found.filter(|mark| mark.filled.is_some());
+        let codes = |mark: &Mark| mark.filled.as_ref().is_some_and(|it| !it.codes.is_empty());
+        if good.as_ref().is_some_and(|mark| !codes(mark)) {
+            return Err(Error::Old { at: folder });
+        }
         let mark = match good {
             Some(mark) => mark,
             None => {
@@ -213,15 +218,14 @@ impl Demo {
     /// that the store can be opened like any other.
     ///
     /// `grow` opens a tree over the store it is given, with this
-    /// [`clock`](Self::clock). `password` is what the doors keep for
-    /// [`PASSWORD`](crate::PASSWORD).
+    /// [`clock`](Self::clock).
     ///
     /// One that was interrupted is made again anyway, so nothing waits for the
     /// disk on the way. All of it is flushed at the end.
     pub async fn fill(
         &mut self,
         grow: impl FnOnce(Arc<Store>) -> nbk_core::Result<Tree>,
-        password: &str,
+        hash: HashOf,
     ) -> Result<&Filled> {
         if self.mark.filled.is_none() {
             let (store, filling) = Store::open_to_fill(&self.folder)?;
@@ -229,7 +233,7 @@ impl Demo {
             let tree = grow(store.clone())?;
             let Mark { size, large, .. } = &self.mark;
             let servers = &self.servers;
-            let filled = fill_with(&tree, &self.clock, *size, large, servers, password).await?;
+            let filled = fill_with(&tree, &self.clock, *size, large, servers, hash).await?;
             drop(tree);
             close(store).await;
             filling.finish()?;
@@ -238,6 +242,27 @@ impl Demo {
             self.write()?;
         }
         Ok(self.mark.filled.get_or_insert_default())
+    }
+
+    /// Makes sure that everybody's code still opens the door, whatever somebody did
+    /// to their account while trying it.
+    pub async fn keep_codes(&self, tree: &Tree, hash: HashOf) -> Result<()> {
+        let codes = self.mark.filled.iter().flat_map(|filled| &filled.codes);
+        for (who, code) in codes {
+            // Somebody may have removed them, or given them another name.
+            let Ok(user) = tree.account(who).await else {
+                continue;
+            };
+            let hash = hash(code);
+            if !tree.way_in(&user.id).await?.codes.contains(&hash) {
+                let add = Box::new(move |way: &mut WayIn| {
+                    way.codes.push(hash);
+                    Ok(())
+                });
+                tree.change_way_in(&user.id, add).await?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -318,6 +343,14 @@ mod tests {
         assert_eq!(names(&folder), [MARK]);
         // Once it was, it stays.
         demo.mark.filled = Some(Filled::default());
+        demo.write().unwrap();
+        // One from when there were passwords is not opened, and not removed either.
+        let old = Demo::open(&folder, Size::Normal, &[]);
+        assert!(matches!(old, Err(Error::Old { .. })));
+        assert_eq!(names(&folder), [MARK]);
+        let mut filled = Filled::default();
+        filled.codes.insert("dana".into(), "dana-1".into());
+        demo.mark.filled = Some(filled);
         demo.write().unwrap();
         fs::write(folder.join("org.db"), "everything").unwrap();
         let again = Demo::open(&folder, Size::Normal, &[]).unwrap();

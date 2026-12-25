@@ -5,8 +5,10 @@ import { nodeOf, refOf } from '@node-black/client';
 import { type Live, size, type Sort } from '@node-black/ui';
 
 /** What a node takes up, with everything in it if that is known. A link takes up
- * nothing, and `0 B` reads as if it were empty. */
-export const bytesOf = (node: Entry): number | null => (node.kind === 'link' ? null : node.total ?? node.bytes);
+ * nothing, and `0 B` reads as if it were empty. What is on another server takes up
+ * nothing here either: a file says how long it is there, and nobody has added up a
+ * folder. */
+export const bytesOf = (node: Entry): number | null => (node.kind === 'link' ? null : node.away ? node.bytes : node.total ?? node.bytes);
 
 const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
 
@@ -23,19 +25,25 @@ export function sorted(all: readonly Entry[], { by, down }: Sort): Entry[] {
   });
 }
 
-/** Who changed something last, and when. What nobody did, node.black did. */
-export const changeOf = ({ changed, changed_by: by }: Pick<Entry, 'changed' | 'changed_by'>, ago: (at: number) => string): string => (changed ? `${by?.user?.name ?? 'node.black'}, ${ago(changed)}` : '');
+/** Who changed something last, and when. What nobody did, node.black did. Of what
+ * somebody did on another server only the time is known, and of a folder there not
+ * even that. */
+export function changeOf({ changed, changed_by: by, away, holds_nodes: holds }: Pick<Entry, 'changed' | 'changed_by' | 'away' | 'holds_nodes'>, ago: (at: number) => string): string {
+  if (!changed) return '';
+  if (away && !by?.user) return holds ? '' : ago(changed);
+  return `${by?.user?.name ?? 'node.black'}, ${ago(changed)}`;
+}
 
 /** Whether there is something inside to look at, right where it is. Comments on
  * a file or messages in a channel are not: unfolding those shows nothing, or
  * files such as `about.json` that nobody put there. */
-export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox';
+export const opens = (node: Entry): boolean => node.holds_nodes || node.kind === 'repository' || node.kind === 'inbox' || node.kind === 'form';
 
 /** Something that is not on the server yet, as the row it will be. */
 export function unmade(id: string, { name, kind, bytes = null, at = null }: { name: string; kind: string; bytes?: number | null; at?: number | null }, folder: Entry, me: User | undefined): Entry {
   return {
     ref: refOf(id), name, kind, holds_nodes: kind === 'folder', level: 'read', above: [...folder.above, { ref: folder.ref, name: folder.name }], rev: null, inside: null, bytes, hash: null, made: at, changed: at,
-    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, total: bytes, facts: {},
+    changed_by: me ? { user: { id: me.id, name: me.name, avatar: me.avatar }, through: null, really: null } : null, limited: false, link: null, trashed: null, away: null, total: bytes, facts: {},
   };
 }
 

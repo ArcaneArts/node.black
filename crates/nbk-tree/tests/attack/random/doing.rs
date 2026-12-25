@@ -13,7 +13,7 @@ impl World {
     }
 
     /// A node to do something with. Half the time one where that has a chance.
-    fn some_node(&mut self, seat: usize, needs: Level) -> Id {
+    pub(super) fn some_node(&mut self, seat: usize, needs: Level) -> Id {
         let model = &self.model;
         let mut all = model.all();
         all.retain(|id| model.level(&self.seats[seat], id) >= Some(needs));
@@ -326,12 +326,17 @@ impl World {
         let was = self.model.nodes[&place].clone();
         self.act(seat, "restore", input, say, &place, None, then)
             .await;
-        if self.model.nodes[&place] == was {
-            return;
+        let now = &self.model.nodes[&place];
+        // Back into the folder it was in is no move.
+        let moved = (&now.parent, &now.name) != (&was.parent, &was.name);
+        let back = now.trashed != was.trashed;
+        if moved {
+            let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
+            self.count(&place, &was_at);
         }
-        let was_at = Was::Place(was.parent.unwrap_or_default(), was.name);
-        self.count(&place, &was_at);
-        self.count(&place, &Was::Trashed(was.trashed));
+        if back {
+            self.count(&place, &Was::Trashed(was.trashed));
+        }
     }
 
     /// Something else changed the same, without a number that is known.
@@ -414,6 +419,7 @@ impl World {
         // an instant. The deterministic undo tests cover this rule, so the random run
         // does not race on it.
         if let Was::Place(parent, _) = &done.was
+            && self.model.nodes.contains_key(parent)
             && self.model.in_trash(parent)
         {
             return;
@@ -717,7 +723,8 @@ impl World {
             false => self.dice.below(self.seats.len()),
         };
         match self.dice.below(100) {
-            0..22 => {
+            0..6 => self.open_up(seat).await,
+            6..22 => {
                 let at = self.some_node(seat, Level::Write);
                 let kinds = [What::Folder, What::Folder, What::Text, What::Board];
                 let what = self.dice.pick(&kinds);

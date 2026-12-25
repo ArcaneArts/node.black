@@ -67,7 +67,7 @@ impl Inner {
         };
         let mut new = None;
         if !picture.is_empty() {
-            let held = self.uploads.find(me.id(), picture)?;
+            let held = self.uploads.find(me, picture)?;
             let blob = held.blob().clone();
             if blob.bytes > LARGEST || self.picture_ending(&blob.id)?.is_none() {
                 let why = "must be a PNG, JPEG, WebP or GIF of at most 5 MB";
@@ -184,7 +184,7 @@ const STATUS: &str = "status";
 
 /// An AI that may only look, or only use some folders, does not speak for whoever
 /// it belongs to.
-fn speaks_for_them(me: &Me) -> Result<()> {
+pub(crate) fn speaks_for_them(me: &Me) -> Result<()> {
     let limits = me.connection.as_ref().map(|one| &one.limits);
     if limits.is_some_and(|limits| limits.level < Level::Write || limits.only.is_some()) {
         let needs = Level::Write;

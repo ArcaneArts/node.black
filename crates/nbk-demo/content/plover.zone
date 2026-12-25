@@ -1,0 +1,12 @@
+$ORIGIN plover.example.
+$TTL 1h
+@            IN  SOA  ns.names-and-sons.example. hostmaster.names-and-sons.example. (
+                      7 7200 3600 1209600 300 )
+@            IN  NS     ns.names-and-sons.example.
+@            IN  A      192.0.2.10                 ; the page about the boat
+@            IN  AAAA   2001:db8:4::10
+www          IN  CNAME  @
+booking      IN  CNAME  boats.tidewater.example.   ; test rows
+photos  300  IN  A      192.0.2.11
+@            IN  TXT    "names-and-sons-proof=5b1c7e"
+@            IN  CAA    0 issue "letsencrypt.org"
