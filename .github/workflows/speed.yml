@@ -6,9 +6,6 @@
 name: Speed
 
 on:
-  # WHILE THIS IS BEING WRITTEN. A new workflow cannot be started by hand yet.
-  push:
-    branches: [work/speed-at-scale]
   workflow_dispatch:
     inputs:
       large:
@@ -37,7 +34,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
-  LARGE: ${{ inputs.large || 'nodes,files,rows,messages,events,mail,commits,people' }}
+  LARGE: ${{ inputs.large }}
 
 jobs:
   # Programs and the store are kept as artifacts under a name that says what they
@@ -169,7 +166,7 @@ jobs:
           STORE: ${{ needs.names.outputs.store }}
       - name: Measure
         env:
-          MINUTES: ${{ inputs.minutes || '3' }}
+          MINUTES: ${{ inputs.minutes }}
           ONLY: ${{ inputs.only }}
         run: node packages/speed/src/measure.ts --nbk ./nbk --folder store --out results --cold --minutes "$MINUTES" --only "$ONLY"
       - if: ${{ !cancelled() }}
