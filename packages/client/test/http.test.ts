@@ -221,23 +221,29 @@ test('where no lasting connection gets through, it asks', async (t) => {
   };
   const heard: string[] = [];
   const stop = httpWire({ base, socket: refused, every: 20 }).watch({ on: [], after: null }, (event) => heard.push(event.type));
-  const calm = () => new Promise((later) => setTimeout(later, 150));
+  /** Until it has asked a few times more, so whatever happened before is heard. */
+  const looked = async () => {
+    const times = () => asked.filter((one) => one.path === '/v1/changes').length;
+    const from = times();
+    await until('it asks again', () => times() >= from + 4);
+  };
   await until('it gives up on it', () => asked.some((one) => one.path === '/v1/changes'));
-  await calm();
+  await looked();
   assert.deepEqual(heard.splice(0), ['behind'], 'for what happened while it tried');
   happened = 9;
-  await calm();
+  await looked();
   assert.deepEqual(heard, ['behind']);
   // More than fits in one answer is one thing to hear.
   happened = 900;
-  await calm();
+  await looked();
   assert.equal(heard.length, 2);
   // What they may open can change without anything having happened.
   access = true;
-  await calm();
+  await looked();
   access = false;
   assert.ok(heard.length > 2);
   stop();
+  const calm = () => new Promise((later) => setTimeout(later, 150));
   await calm();
   const before = [heard.length, asked.length];
   happened = 901;
