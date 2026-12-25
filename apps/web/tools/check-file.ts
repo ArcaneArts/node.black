@@ -184,6 +184,8 @@ export const FILE: Check[] = [
         const board = (x: number, y: number) => ((x + y) % 2 ? '#fff' : '#000');
         await draw('texture.png', 16, 16, board);
         await draw('sheet.png', 256, 128, board);
+        // As large as a photo, in stripes four pixels wide.
+        await draw('photo.png', 2400, 1200, (x) => (x % 8 < 4 ? '#fff' : '#000'));
         return all;
       });
       await page.locator('[role=rowgroup]').waitFor();
@@ -213,6 +215,13 @@ export const FILE: Check[] = [
         must(part < 0.02, `${Math.round(part * 100)}% of ${name} is blurred`);
         await page.goBack();
       }
+      await page.getByRole('row').filter({ hasText: 'photo.png' }).dblclick();
+      await shown(page);
+      const way = () => picture(page).locator('img').evaluate((el) => getComputedStyle(el).imageRendering);
+      same(await way(), 'auto', 'all of a photo');
+      for (let i = 0; i < 6; i++) await page.keyboard.press('+');
+      await page.waitForTimeout(300);
+      same(await way(), 'pixelated', 'close to a photo');
     },
   })),
   {

@@ -102,6 +102,8 @@ questions! {
     photo() -> photo::Photo { |file, _limits| photo::read(file.parts()) }
     /// See [`photo::thumbnail`].
     thumbnail(side: u32) -> photo::Small { |file, _limits| photo::thumbnail(file.parts(), side) }
+    /// See [`photo::preview`].
+    preview(side: u32) -> photo::Small { |file, _limits| photo::preview(file.parts(), side) }
     /// See [`media::read`].
     media() -> media::Media { |file, _limits| media::read(file.parts()) }
 

@@ -214,3 +214,66 @@ async fn a_part_of_what_is_packed_is_read_and_searched() {
         .unwrap();
     assert_eq!(found.hits, [text.find("59999 tide").unwrap() as u64]);
 }
+
+/// Only where somebody installed ffmpeg. Our builder may not have it.
+#[tokio::test]
+async fn a_film_becomes_one_that_plays_everywhere() {
+    use nbk_formats::film::{Films, State};
+    let films = Films::default();
+    if !films.work().await {
+        eprintln!("there is no ffmpeg here, so nothing was tried");
+        return;
+    }
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc2=size=320x180:rate=25:duration=3",
+        ])
+        .args(["-c:v", "mpeg4", "-f", "avi", "pipe:1"])
+        .output()
+        .unwrap();
+    assert!(made.status.success() && made.stdout.len() > 10_000);
+    let film = std::io::Cursor::new(made.stdout);
+    let ready = async |id: &str| loop {
+        match films.state(id) {
+            Some(State::Making(_)) => tokio::time::sleep(Duration::from_millis(100)).await,
+            state => break state,
+        }
+    };
+    films.make("a", film, Some(3.0), false).await.unwrap();
+    assert_eq!(ready("a").await, Some(State::Ready));
+    let copy = std::fs::read(films.file("a").unwrap()).unwrap();
+    let about = nbk_formats::media::read(std::io::Cursor::new(copy)).unwrap();
+    assert_eq!(
+        (about.picture.as_deref(), about.width),
+        (Some("avc1"), Some(320))
+    );
+
+    // A list of other files is no film. ffmpeg would open them if it were let.
+    let secret = tempfile::NamedTempFile::new().unwrap();
+    for text in [
+        format!("ffconcat version 1.0\nfile {}\n", secret.path().display()),
+        "#EXTM3U\n#EXTINF:1,\nhttp://127.0.0.1:9/a.ts\n".to_owned(),
+        "no film at all".to_owned(),
+    ] {
+        films
+            .make(
+                &text,
+                std::io::Cursor::new(text.clone().into_bytes()),
+                None,
+                false,
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(ready(&text).await, Some(State::Failed(_))),
+            "{text}"
+        );
+        assert!(films.file(&text).is_none());
+    }
+    assert_eq!(films.state("never asked for"), None);
+}

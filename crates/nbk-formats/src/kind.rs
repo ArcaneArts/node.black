@@ -98,6 +98,8 @@ pub fn of(mut file: impl ReadSeek, name: &str) -> Result<Kind> {
     }
     match readable(&start) {
         Some(text) => Ok(written(&text, &name)),
+        // It does not say so in its first bytes, so its name has to agree.
+        None if name.ends_with(".tga") => Ok(kind(Group::Picture, "image/x-tga")),
         None => Ok(kind(Group::Other, "application/octet-stream")),
     }
 }
@@ -138,11 +140,14 @@ fn kind(group: Group, media: &str) -> Kind {
     }
 }
 
+/// What a camera keeps of a photo, with a finished picture inside.
+const RAW: &str = "image/x-raw";
+
 /// Files that say what they are in their first bytes.
 fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
     use Group::{Font, Office, Other, Pdf, Picture, Rtf, Sound, Video};
     let at = |from: usize, what: &[u8]| start.get(from..).is_some_and(|s| s.starts_with(what));
-    let first: [(&[u8], Group, &str); 29] = [
+    let first: [(&[u8], Group, &str); 35] = [
         (b"\x89PNG\r\n\x1a\n", Picture, "image/png"),
         (b"\xff\xd8\xff", Picture, "image/jpeg"),
         (b"GIF87a", Picture, "image/gif"),
@@ -154,6 +159,13 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
         (b"\0\0\0\x0cJXL ", Picture, "image/jxl"),
         (b"8BPS", Picture, "image/vnd.adobe.photoshop"),
         (b"qoif", Picture, "image/qoi"),
+        (b"DDS ", Picture, "image/vnd.ms-dds"),
+        // The files of cameras that do not begin like a TIFF.
+        (b"FUJIFILMCCD-RAW", Picture, RAW),
+        (b"IIRO", Picture, RAW),
+        (b"IIRS", Picture, RAW),
+        (b"MMOR", Picture, RAW),
+        (b"IIU\0", Picture, RAW),
         (b"{\\rtf", Rtf, "application/rtf"),
         (b"ID3", Sound, "audio/mpeg"),
         (b"fLaC", Sound, "audio/flac"),
@@ -199,6 +211,13 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
             false => (Sound, "audio/ogg"),
         });
     }
+    // The simplest pictures there are: `P6 640 480 255`.
+    if let [b'P', b'1'..=b'7', space, next, ..] = start
+        && space.is_ascii_whitespace()
+        && (next.is_ascii_digit() || matches!(next, b'#' | b'W'))
+    {
+        return Some((Picture, "image/x-portable-anymap"));
+    }
     // A few bytes may stand before it.
     if start.windows(5).take(1024).any(|w| w == b"%PDF-") {
         return Some((Pdf, "application/pdf"));
@@ -206,7 +225,10 @@ fn magic(start: &[u8]) -> Option<(Group, &'static str)> {
     if at(4, b"ftyp") {
         return Some(match start.get(8..12)? {
             b"avif" | b"avis" => (Picture, "image/avif"),
-            b"heic" | b"heix" | b"hevc" | b"mif1" | b"msf1" => (Picture, "image/heic"),
+            b"heic" | b"heix" | b"hevc" | b"hevx" | b"heim" | b"heis" | b"mif1" | b"msf1" => {
+                (Picture, "image/heic")
+            }
+            b"crx " => (Picture, RAW),
             b"M4A " | b"M4B " => (Sound, "audio/mp4"),
             b"qt  " => (Video, "video/quicktime"),
             _ => (Video, "video/mp4"),

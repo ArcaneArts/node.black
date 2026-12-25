@@ -67,6 +67,12 @@ impl Reader {
             Self::Apart(apart) => apart.thumbnail(file, side).await,
         }
     }
+    pub async fn preview(&self, file: Vec<u8>, side: u32) -> Result<Small> {
+        match self {
+            Self::Here => photo::preview(Cursor::new(file), side),
+            Self::Apart(apart) => apart.preview(file, side).await,
+        }
+    }
     pub async fn grid(
         &self,
         file: Vec<u8>,

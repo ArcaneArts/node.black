@@ -128,7 +128,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - `text.md` and `inside` of a file are worked out again each time, and only for files up to 128 MB. Search takes files apart up to 64 MB.
 - A letter that is a file never shows pictures from outside, and does not say when a link in it leads somewhere else than it says. In the Mail app it does both.
 - `text.md` is always about the newest version, also when somebody looks at an older one.
-- Photos in HEIC, as iPhones take them, have no small copy, and only Safari shows them.
+- The copy of an HDR photo of an iPhone looks a little flatter than the photo. It has the usual colors, and not the brighter ones that newer screens can show.
+- A file of a camera shows the picture the camera made of it. Some, mostly old ones, have only a small one inside.
+- An earlier version of a picture that a browser cannot draw has no copy.
+- A copy of a film is made from its first picture and its first sound. Subtitles and other languages are left out.
+- A film whose picture plays and whose sound does not is not noticed. Browsers do not say so.
+- What a browser cannot play in a text says so, and the copy is made on the page of the file.
 - The server keeps 32 MB of small copies in memory, about a thousand. The others are made again when somebody asks, and all of them after a restart.
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
@@ -190,7 +195,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
 - An older version of a page does not show what it changed. Code does.
-- A comment that is put on a picture within a third of a second after zooming lands beside the place that was pressed.
 - The line that says there is no connection scrolls away with the page.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.

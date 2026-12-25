@@ -3,6 +3,7 @@
 
 use nbk_driver::Driver;
 use nbk_formats::Apart;
+use nbk_formats::film::Films;
 use nbk_mail::{Mail, Reader};
 use nbk_tree::Kinds;
 use std::sync::Arc;
@@ -10,7 +11,11 @@ use std::sync::Arc;
 /// All of them. `formats` reads files from strangers, in a process of its own.
 pub fn all(formats: &Apart) -> Vec<Arc<dyn Driver>> {
     vec![
-        Arc::new(nbk_files::Files::default().apart(formats.clone())),
+        Arc::new(
+            nbk_files::Files::default()
+                .apart(formats.clone())
+                .films(Films::default()),
+        ),
         Arc::new(nbk_notes::Notes),
         Arc::new(nbk_users::Users),
         Arc::new(Mail::new(Reader::Apart(formats.clone()))),

@@ -276,6 +276,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A131 | A log that was replaced while somebody follows its end shows the new one at once. While they read further up, the old one stays until they ask for the new one. |
 | A132 | An archive is only looked at. Nothing in it can be changed, moved or added, and a file in it can be downloaded by itself. |
 | A133 | A path in an archive with more than 200 folders or 4,096 letters is left out, and the page says that something is missing. |
+| A134 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |
+| A135 | Files of cameras show the finished picture the camera put inside. We do not develop what the sensor saw. |
+| A136 | A copy of a film is only made when somebody presses for it, because it takes the server minutes. Read is enough, since nothing changes. |
 
 ## Open questions
 

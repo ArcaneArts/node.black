@@ -22,8 +22,11 @@ pub mod apart;
 pub mod archive;
 pub mod component;
 pub mod doc;
+mod draw;
 mod error;
 pub mod export;
+#[cfg(feature = "apart")]
+pub mod film;
 pub mod html;
 pub mod ics;
 pub mod kind;

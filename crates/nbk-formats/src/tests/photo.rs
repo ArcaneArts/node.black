@@ -1,6 +1,6 @@
 use super::archive::zip;
 use crate::media::{self, Media};
-use crate::photo::{Photo, read, thumbnail};
+use crate::photo::{Photo, preview, read, thumbnail};
 use crate::{Error, Limit};
 use exif::{Field, In, Rational, Tag, Value, experimental::Writer};
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
@@ -274,4 +274,129 @@ fn reads_what_a_web_film_says() {
         (found.picture.as_deref(), found.title.as_deref()),
         (Some("vp9"), Some("Film"))
     );
+}
+
+/// Whether it is red on the left and blue on the right, as [`painted`] is.
+fn is_painted(picture: &[u8]) -> (u32, u32) {
+    let found = image::load_from_memory(picture).unwrap().to_rgb8();
+    let (wide, high) = found.dimensions();
+    let [left, right] = [wide / 8, wide - wide / 8].map(|x| found.get_pixel(x, high / 2).0);
+    assert!(left[0] > 150 && left[2] < 90, "{left:?} on the left");
+    assert!(right[2] > 150 && right[0] < 90, "{right:?} on the right");
+    (wide, high)
+}
+
+#[test]
+fn a_photo_of_an_iphone_has_a_copy_that_every_browser_shows() {
+    // Red and blue, 192 by 64 pixels. Made by us, with libheif and with macOS.
+    let flat = include_bytes!("../../tests/two.heic");
+    let copy = preview(Cursor::new(flat), 3200).unwrap();
+    assert_eq!(copy.about.media, "image/png");
+    assert_eq!(is_painted(&copy.bytes), (192, 64));
+    assert_eq!(read(Cursor::new(flat)).unwrap().width, 192);
+    assert_eq!(thumbnail(Cursor::new(flat), 96).unwrap().about.width, 96);
+    // Turned on its side, it stands.
+    let turned = include_bytes!("../../tests/turned.heic");
+    let copy = preview(Cursor::new(turned), 3200).unwrap();
+    assert_eq!((copy.about.width, copy.about.height), (64, 192));
+    // Half of it is damaged and nothing worse.
+    for end in (0..flat.len()).step_by(13) {
+        let _ = preview(Cursor::new(&flat[..end]), 3200);
+    }
+}
+
+/// The file of a camera: a TIFF with a tiny picture first, what the sensor saw in a
+/// JPEG of its own kind, and a finished picture.
+fn raw(orientation: u16) -> Vec<u8> {
+    let entry = |tag: u16, kind: u16, value: u32| {
+        let mut out = tag.to_le_bytes().to_vec();
+        out.extend(kind.to_le_bytes());
+        out.extend(1_u32.to_le_bytes());
+        out.extend(value.to_le_bytes());
+        out
+    };
+    let list = [
+        entry(0x0112, 3, orientation.into()),
+        // The version of DNG.
+        entry(0xc612, 1, 0x0104),
+    ];
+    let mut out = b"II*\0\x08\0\0\0".to_vec();
+    out.extend((list.len() as u16).to_le_bytes());
+    out.extend(list.concat());
+    out.extend([0; 4]);
+    out.extend(saved(&painted(40, 20, false), ImageFormat::Jpeg));
+    // Larger than the finished one, and not for people.
+    out.extend(b"\xff\xd8\xff\xc3\0\x0b\x0e\x20\0\x20\0\x01\x01\x11\0");
+    out.extend(vec![7; 5000]);
+    out.extend(saved(&painted(600, 300, false), ImageFormat::Jpeg));
+    out
+}
+
+#[test]
+fn the_file_of_a_camera_shows_the_picture_it_has_inside() {
+    let copy = preview(Cursor::new(raw(1)), 3200).unwrap();
+    assert_eq!(is_painted(&copy.bytes), (600, 300));
+    let said = read(Cursor::new(raw(1))).unwrap();
+    assert_eq!((said.width, said.height), (600, 300));
+    // Held upside down, which only the outside says.
+    let turned = preview(Cursor::new(raw(6)), 3200).unwrap();
+    assert_eq!((turned.about.width, turned.about.height), (300, 600));
+    let none = preview(Cursor::new(&raw(1)[..60]), 3200);
+    assert!(matches!(none, Err(Error::Unsupported { .. })), "{none:?}");
+}
+
+#[test]
+fn other_pictures_that_browsers_do_not_know() {
+    let picture = painted(64, 32, false);
+    for format in [
+        ImageFormat::Tiff,
+        ImageFormat::Tga,
+        ImageFormat::Pnm,
+        ImageFormat::Qoi,
+    ] {
+        let picture = DynamicImage::from(picture.to_rgb8());
+        let file = saved(&picture, format);
+        let copy = preview(Cursor::new(&file), 3200).unwrap();
+        // One with so few pixels is not changed at all.
+        assert_eq!(copy.about.media, "image/png", "{format:?}");
+        let same = image::load_from_memory(&copy.bytes).unwrap().to_rgb8();
+        assert!(same == picture.to_rgb8(), "{format:?}");
+        assert_eq!(read(Cursor::new(&file)).unwrap().width, 64, "{format:?}");
+    }
+    // Photoshop: the head, no colors, notes or layers, and all of the red, the green
+    // and the blue one after the other.
+    let mut file = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\0\x20\0\0\0\x40\0\x08\0\x03".to_vec();
+    file.extend([0; 12]);
+    file.extend([0; 2]);
+    let rgb = picture.to_rgb8();
+    for color in 0..3 {
+        file.extend(rgb.pixels().map(|p| p.0[color]));
+    }
+    assert_eq!(
+        is_painted(&preview(Cursor::new(&file), 3200).unwrap().bytes),
+        (64, 32)
+    );
+    // Large ones are made smaller, and are photos.
+    let large = saved(&painted(4000, 1000, false), ImageFormat::Tiff);
+    let copy = preview(Cursor::new(large), 3200).unwrap();
+    assert_eq!(
+        (copy.about.media.as_str(), copy.about.width),
+        ("image/jpeg", 3200)
+    );
+    // One can still see through what one could see through.
+    let clear = saved(&painted(900, 900, true), ImageFormat::Tiff);
+    let copy = preview(Cursor::new(clear), 3200).unwrap();
+    assert_eq!(copy.about.media, "image/png");
+}
+
+#[test]
+fn a_picture_that_says_it_is_endless_is_not_unpacked() {
+    let mut targa = vec![
+        0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 32, 0,
+    ];
+    targa.extend([0; 100]);
+    assert!(preview(Cursor::new(targa), 3200).is_err());
+    let mut shop = b"8BPS\0\x01\0\0\0\0\0\0\0\x03\0\0\x75\x30\0\0\x75\x30\0\x08\0\x03".to_vec();
+    shop.extend([0; 14]);
+    assert!(preview(Cursor::new(shop), 3200).is_err());
 }
