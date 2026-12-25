@@ -54,13 +54,11 @@ impl Guest {
         let address = |g: &Self| g.email.as_ref().map(|e| e.to_lowercase());
         same(&self.user, &other.user) || same(&address(self), &address(other))
     }
-    /// What to call them.
+    /// What to call them, if all there is to know is on the list. Somebody here
+    /// has a name of their own, which only the core knows.
     pub fn called(&self) -> &str {
-        let all = [&self.name, &self.email, &self.user];
-        all.into_iter()
-            .flatten()
-            .next()
-            .map_or("somebody", String::as_str)
+        let known = self.name.as_ref().or(self.email.as_ref());
+        known.map_or("somebody", String::as_str)
     }
 }
 

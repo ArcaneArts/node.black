@@ -3,6 +3,20 @@
   "productName": "node.black",
   "identifier": "black.node.main",
   "version": "0.0.1",
-  "build": { "frontendDist": "../shell/page" },
-  "bundle": { "macOS": { "infoPlist": "mac.plist" } }
+  "build": {
+    "frontendDist": "../shell/dist"
+  },
+  "bundle": {
+    "macOS": {
+      "infoPlist": "mac.plist"
+    }
+  },
+  "plugins": {
+    "node-black": {
+      "takes": [
+        "*/*"
+      ],
+      "exact": true
+    }
+  }
 }
