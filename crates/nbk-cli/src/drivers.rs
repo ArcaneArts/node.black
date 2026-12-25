@@ -18,7 +18,7 @@ pub fn all(formats: &Apart) -> Vec<Arc<dyn Driver>> {
         Arc::new(nbk_chat::Chat),
         Arc::new(nbk_repository::Repositories::default()),
         Arc::new(nbk_table::Tables),
-        Arc::new(nbk_elsewhere::Folders::default()),
+        Arc::new(nbk_mount::Folders::default()),
     ]
 }
 

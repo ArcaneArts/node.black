@@ -15,7 +15,7 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
         drivers: vec![
             Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
-            Arc::new(nbk_elsewhere::Folders::default()),
+            Arc::new(nbk_mount::Folders::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),

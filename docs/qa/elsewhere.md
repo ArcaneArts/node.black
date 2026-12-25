@@ -21,7 +21,7 @@ The demo has one already: `boathouse disk`. It is on a small WebDAV server that 
 
 ## Connecting one
 
-`cargo run -p nbk-elsewhere --features stand-in --example servers` starts a server of each kind on this computer and prints how to connect to them. They forget everything when you stop them. Add `127.0.0.1` under Settings, "Servers in your own network" first.
+`cargo run -p nbk-mount --features stand-in --example servers` starts a server of each kind on this computer and prints how to connect to them. They forget everything when you stop them. Add `127.0.0.1` under Settings, "Servers in your own network" first.
 
 | Step | Do | Then |
 | --- | --- | --- |

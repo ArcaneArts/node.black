@@ -1,7 +1,7 @@
 // Connects folders on other servers in the real app, on a real server, with a small
 // server for each protocol beside it on this computer. It needs both programs:
-//   cargo build -p nbk-cli && cargo build -p nbk-elsewhere --features stand-in --example servers
-//   pnpm --dir apps/web check:elsewhere
+//   cargo build -p nbk-cli && cargo build -p nbk-mount --features stand-in --example servers
+//   pnpm --dir apps/web check:mount
 // NBK and OTHERS are other paths to them. SHOW keeps pictures of what matters, on a
 // phone and a desktop, light and dark. BROWSER=webkit tries it as in Safari.
 
@@ -45,7 +45,7 @@ async function stop(child: ChildProcess): Promise<void> {
   await once(child, 'exit');
 }
 
-const folder = mkdtempSync(join(tmpdir(), 'nbk-elsewhere-'));
+const folder = mkdtempSync(join(tmpdir(), 'nbk-mount-'));
 let others = run(OTHERS, [String(FIRST)]);
 const nbk = run(NBK, ['serve', '--listen', '127.0.0.1:0', '--folder', folder, '--person', 'Dana', '--web', fileURLToPath(new URL('../dist', import.meta.url))]);
 const browser = await (process.env.BROWSER === 'webkit' ? webkit : chromium).launch();

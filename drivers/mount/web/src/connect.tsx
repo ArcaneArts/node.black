@@ -23,7 +23,7 @@ function Connect({ folder, onClose }: { folder: Entry; onClose: () => void }) {
           const given = givenOf(values, fieldsOf());
           const name = String(values.name ?? '').trim() || nameOf(given);
           try {
-            const it = client.do('create', { in: folder.ref, name, kind: 'elsewhere', rename: true, input: given }, { quiet: true });
+            const it = client.do('create', { in: folder.ref, name, kind: 'mount', rename: true, input: given }, { quiet: true });
             const { entry } = await it.done;
             chooseIn(folder.ref, entry.ref);
             onClose();

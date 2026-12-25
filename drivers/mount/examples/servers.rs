@@ -1,13 +1,13 @@
 //! A server for each protocol on this computer, to connect to by hand:
 //!
 //! ```sh
-//! cargo run -p nbk-elsewhere --features stand-in --example servers
+//! cargo run -p nbk-mount --features stand-in --example servers
 //! ```
 //!
 //! It says how to connect to each, in the words of the form. Everything is in
 //! memory. Stop it, and those folders are on a server that is gone.
 
-use nbk_elsewhere::stand_in::*;
+use nbk_mount::stand_in::*;
 
 const FILES: &[(&str, &str)] = &[
     (

@@ -169,7 +169,7 @@ pub(crate) async fn fill_with(
     let mut stage = Stage::found(tree, when.clone(), password, "Tidewater", "Dana").await?;
     let kinds = stage.kinds("dana").await?;
     let post = servers.post.as_ref().filter(|_| kinds.contains("inbox"));
-    let nas = servers.nas.as_ref().filter(|_| kinds.contains("elsewhere"));
+    let nas = servers.nas.as_ref().filter(|_| kinds.contains("mount"));
     let mut script = Script::new(when.clone(), size, kinds.clone());
     parts::write(&mut script);
     // A server that is not on the internet has to be allowed by an Admin.

@@ -36,7 +36,7 @@ trait Speaks: Send + Sync {
     async fn remove(&self, at: &str, what: Seen<'_>) -> Result<()>;
 }
 
-/// Adds the kind `elsewhere`.
+/// Adds the kind `mount`.
 pub struct Folders {
     sftp: sftp::Pool,
     ftp: ftp::Pool,
@@ -104,7 +104,7 @@ impl Driver for Folders {
             FieldDef::new("inside", "Find words inside files", Holds::Bool),
         ];
         Manifest {
-            id: "elsewhere".into(),
+            id: "mount".into(),
             version: "0.1.0".into(),
             contract: CONTRACT,
             kinds: vec![Kind {
@@ -112,7 +112,7 @@ impl Driver for Folders {
                 elsewhere: true,
                 backing: Backing::Reference,
                 settings,
-                ..Kind::file("elsewhere", "Connected folder")
+                ..Kind::file("mount", "Connected folder")
             }],
         }
     }

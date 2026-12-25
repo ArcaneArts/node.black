@@ -9,7 +9,7 @@ pub const DISK: &str = "/boathouse disk";
 
 /// Lee connects it, and people look around in it.
 pub fn write(s: &mut Script, settings: Value) {
-    s.make(s.at(-43, 9, 0), "dana", DISK, "elsewhere", settings);
+    s.make(s.at(-43, 9, 0), "dana", DISK, "mount", settings);
     s.share(s.at(-43, 9, 5), "dana", DISK, "lee", Admin);
     // Nobody but the two of them needs to know what somebody earned.
     let wages = format!("{DISK}/wages");

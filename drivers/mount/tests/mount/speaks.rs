@@ -2,7 +2,7 @@
 
 use crate::sea::{ALL, Sea, Shelf};
 use nbk_driver::*;
-use nbk_elsewhere::Folders;
+use nbk_mount::Folders;
 use sha2::{Digest, Sha256};
 use std::sync::{Arc, Mutex};
 use tokio::io::AsyncReadExt;

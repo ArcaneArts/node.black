@@ -1,5 +1,5 @@
 [package]
-name = "nbk-elsewhere"
+name = "nbk-mount"
 description = "Folders on another server, for node.black: S3, SFTP, FTP and WebDAV"
 version.workspace = true
 edition.workspace = true
@@ -35,7 +35,7 @@ tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_
 [dev-dependencies]
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
-nbk-elsewhere = { path = ".", features = ["stand-in"] }
+nbk-mount = { path = ".", features = ["stand-in"] }
 nbk-reach.workspace = true
 nbk-store.workspace = true
 nbk-tree.workspace = true

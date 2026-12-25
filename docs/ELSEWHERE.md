@@ -79,7 +79,7 @@ Files over there take up nothing here. Only copies do, and what is on its way.
 
 ## The protocols
 
-They are in [`drivers/elsewhere`](../drivers/elsewhere/src/lib.rs), one kind for all of them, with a small client for each. It never opens a connection by itself. The core does, so the address is checked, the password is filled in on the way out, and nothing has to be installed.
+They are in [`drivers/mount`](../drivers/mount/src/lib.rs), one kind for all of them, with a small client for each. It never opens a connection by itself. The core does, so the address is checked, the password is filled in on the way out, and nothing has to be installed.
 
 | | S3 | SFTP | WebDAV | FTP, with or without TLS |
 | --- | --- | --- | --- | --- |
@@ -113,7 +113,7 @@ They are in [`drivers/elsewhere`](../drivers/elsewhere/src/lib.rs), one kind for
 - Its SFTP starts the `ssh` of the computer, which does not exist everywhere and not on Windows.
 - It hides what we need most: conditions on a write, parts that go on after a restart, versions.
 
-What we have instead is about 2,500 lines, and one library for SSH that the core uses. Another protocol means another file like [`dav.rs`](../drivers/elsewhere/src/dav.rs).
+What we have instead is about 3,000 lines, and one library for SSH that the core uses. Another protocol means another file like [`dav.rs`](../drivers/mount/src/dav.rs).
 
 ## A server that is slow or dead
 
@@ -123,4 +123,4 @@ Each connected folder has a few places for what is asked of its server: six for 
 
 [`away_random.rs`](../crates/nbk-tree/tests/tree/away_random.rs) tells random stories: people here and people there change the same few files, answers get lost after the server did what it was told, the server goes away, the program ends. In the end both sides have to be the same, every text somebody wrote here has to be somewhere, and everything we replaced has to be readable. It found thirteen mistakes while this was built, the last ones in one story of a thousand. `AWAY_SEED=17 AWAY_STEPS=80` tells one again.
 
-The protocols are tried against [servers of our own](../drivers/elsewhere/src/stand_in/mod.rs) that run in the test, a new and an old one for each: the same story on each of them, once by itself and once through the real core, with connections that break in the middle of 20 MB. They are strict where real ones are. The one for S3 works out every signature again, and the one for FTP hangs up if the second connection does not go on with the TLS of the first, as vsftpd does. **None of it has met a real provider yet.**
+The protocols are tried against [servers of our own](../drivers/mount/src/stand_in/mod.rs) that run in the test, a new and an old one for each: the same story on each of them, once by itself and once through the real core, with connections that break in the middle of 20 MB. They are strict where real ones are. The one for S3 works out every signature again, and the one for FTP hangs up if the second connection does not go on with the TLS of the first, as vsftpd does. **None of it has met a real provider yet.**

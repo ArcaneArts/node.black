@@ -2,7 +2,7 @@
 
 use nbk_core::{Accounts, Admit, Caller, ConnectionKind, Core, Limits, Op, Request, Result};
 use nbk_driver::*;
-use nbk_elsewhere::Folders;
+use nbk_mount::Folders;
 use nbk_reach::{Reach, Roots};
 use nbk_store::Store;
 use nbk_tree::{Kinds, Setup, Tree};
@@ -180,7 +180,7 @@ impl World {
     }
 
     pub async fn connect(&self, settings: Value) -> Result<Value> {
-        let new = json!({ "in": "/", "name": "far", "kind": "elsewhere", "input": settings });
+        let new = json!({ "in": "/", "name": "far", "kind": "mount", "input": settings });
         self.run(&self.dana, "create", new).await
     }
 
