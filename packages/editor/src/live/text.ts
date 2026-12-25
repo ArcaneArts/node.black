@@ -15,6 +15,9 @@ interface Mine {
 
 export interface Shared {
   client: string;
+  /** What the server calls this editor. Others hear `client` too, so the server
+   * adds the account to it. */
+  knownAs: string;
   /** This time of working on the text, once the server said so. */
   session: string | null;
   version: number;
@@ -86,7 +89,7 @@ export function take(state: Shared, updates: readonly Update[]): TransactionSpec
     const change = ChangeSet.fromJSON(json);
     known = applied(change, known);
     version += 1;
-    if (client === state.client && mine.length > 0) {
+    if (client === state.knownAs && mine.length > 0) {
       mine = mine.slice(1);
       confirmed += 1;
       continue;
@@ -124,6 +127,7 @@ export function toSend(state: Shared): { changes: ChangeJson[]; spec: Transactio
 /** What survives closing the page, or losing the connection for a week. */
 export interface Kept {
   client: string;
+  knownAs: string;
   session: string | null;
   version: number;
   known: string;
@@ -140,7 +144,7 @@ export function unkeep({ known, mine, ...rest }: Kept): { state: Shared; text: s
 }
 
 /** For a text nobody has been in yet. The server compares it with its own. */
-export const fresh = (text: string): Shared => ({ client: name(), session: null, version: 0, known: Text.of(text.split('\n')), mine: [], confirmed: 0 });
+export const fresh = (text: string): Shared => ({ client: name(), knownAs: '', session: null, version: 0, known: Text.of(text.split('\n')), mine: [], confirmed: 0 });
 
 /** `randomUUID` is missing on plain HTTP, which is how a server at home is often
  * reached. */

@@ -1,0 +1,7 @@
+-19 17:10 dana How do you know what Claude looks at?
+-19 17:14 sam Open its folder in users. Everything it opened is listed there, and you can take back anything it did.
+-19 17:15 dana Good. Then I do not have to read along
+-2 09:20 dana Can you make the test rows page work by {{day 7}}? One day before, so that I can sleep.
+-2 09:26 sam Yes
+-2 09:27 dana That was a short answer
+-2 09:28 sam It is a good kind of answer

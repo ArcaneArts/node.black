@@ -67,7 +67,7 @@ export default function Repository({ node, at }: KindScreen) {
 
 `useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
 
-`panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
+In an app, `title` and `back` take the place of the path. `panel` replaces the comments beside it, and `null` leaves the panel out. `Lately`, `WhoHas`, `KeepHere` and `NodeComments` are the parts of that panel, for a panel of your own.
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
 
@@ -118,14 +118,20 @@ It begins with that app instead of the tree. Everything else still opens by its 
 
 ## Signing in
 
-`Start` is `App` with what comes before it: signing in with a password or a passkey, and accepting an invitation at `/invite/<code>`. It takes an `auth`, which is `httpAuth()` for a server. `proven(auth, does)` does something that needs a password or a passkey from the last ten minutes, and asks for it if need be.
+`Start` is `App` with what comes before it: signing in with a password or a passkey, and accepting an invitation at `/invite/<code>`. It takes an `auth`, which is `signIn()` from `@node-black/client` for a server. `proven(auth, does)` does something that needs a password or a passkey from the last ten minutes, and asks for it if need be.
 
 ## Trying it
 
 ```sh
-pnpm --dir apps/web dev                # http://localhost:5182, made-up data
+pnpm --dir apps/web dev                # http://localhost:5182, a made-up organization in memory
 pnpm --dir apps/web check sharing      # uses it like a person, only checks with this word
 pnpm --dir apps/web pictures tree      # into apps/web/pictures, light and dark, both widths
+
+cargo run -p nbk-cli -- serve          # a real server, at http://localhost:4747
+pnpm --dir apps/web dev:server         # http://localhost:5182, on that server, and shows a change at once
+pnpm --dir apps/web check:server       # uses the app on a new server of its own, from the first link on
 ```
 
-There is no server behind it yet. The address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the password is `harbor`), `/invite/welcome`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.
+`check:server` needs `cargo build -p nbk-cli` first. The build without `--mode made-up` has nothing made up in it. It is the one that goes into the program.
+
+In the made-up organization the address can ask for an awkward case: `?me=dana`, `?me=claude`, `?plug=off`, `?slow`, `?out` (the password is `harbor`), `/invite/welcome`. In the console, `wire.plug(false)` pulls the plug, and `wire.other('dana', 'create', {…})` acts as somebody else.

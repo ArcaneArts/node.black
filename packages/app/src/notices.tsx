@@ -8,8 +8,21 @@ import { Suspense, useCallback, useEffect, useMemo } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
 import { load, useSetup } from './setup.tsx';
+import { plainly } from './text.tsx';
 
 const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
+
+/** What happened, where, when, and how it begins. */
+export function aboutOf(one: Notice, said: string, when: string): string {
+  const { text } = one.said.values;
+  return [
+    `${said}${one.times > 1 ? `, ${one.times} times` : ''}`,
+    // Often the words name it already, or the line begins with it.
+    one.name && one.who?.user && !said.includes(one.name) ? one.name : undefined,
+    when,
+    typeof text === 'string' && text.trim() && !said.includes(text) ? `"${plainly(text)}"` : undefined,
+  ].filter(Boolean).join(' · ');
+}
 
 export function Notices() {
   const act = useDo();
@@ -21,7 +34,7 @@ export function Notices() {
   const fresh = items.some((one) => !one.seen);
   const see = useCallback((ids: string[] | null) => { act('see_notices', ids ? { ids } : {}); }, [act]);
   const draw = useCallback((one: Notice): Thing => ({
-    id: one.id, name: one.who?.user?.name ?? one.name ?? 'node.black', note: `${said(one.said)}${one.times > 1 ? `, ${one.times} times` : ''} · ${clock(one.at)}`, fresh: !one.seen,
+    id: one.id, name: one.who?.user?.name ?? one.name ?? 'node.black', note: aboutOf(one, said(one.said), clock(one.at)), fresh: !one.seen,
     ...(one.who?.user ? { face: one.who.user.id } : { icon: ICONS[one.what] }),
     ...(one.what === 'stuck' && { live: { tone: 'trouble', text: `${said(one.said)} · ${clock(one.at)}` } as const }),
   }), [said, clock]);

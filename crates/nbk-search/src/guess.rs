@@ -12,6 +12,8 @@ use crate::expr::Expr;
 use crate::find::Look;
 use rusqlite::Connection;
 
+/// Words with more letters than this are not guessed.
+pub(crate) const LONGEST: usize = 24;
 /// The most guesses for one word, of those that lead somewhere.
 const MOST: usize = 24;
 
@@ -20,7 +22,7 @@ pub(crate) fn guess(look: &mut Look<'_, '_>, terms: &mut [Term]) -> Result<()> {
     for term in terms.iter_mut().filter(|term| !term.quoted && !term.wide) {
         let word = &term.joined;
         let long = word.chars().count();
-        if !(4..=24).contains(&long) || !word.chars().all(char::is_alphabetic) {
+        if !(4..=LONGEST).contains(&long) || !word.chars().all(char::is_alphabetic) {
             continue;
         }
         let mut all = near(look.conn(), word, term.open)?;
@@ -70,7 +72,9 @@ fn near(conn: &Connection, word: &str, open: bool) -> Result<Vec<Guess>> {
             let text = row.get_ref(0)?.as_str().map_err(rusqlite::Error::from)?;
             other.clear();
             other.extend(text.chars());
-            if !open && other.len() > want.len() + most {
+            let fits = other.len() <= if open { LONGEST } else { want.len() + most };
+            // Facts and numbers are in the same list.
+            if !fits || !other.iter().all(|c| c.is_alphabetic()) {
                 continue;
             }
             let whole = distance(&want, &other, most);

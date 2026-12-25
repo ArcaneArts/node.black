@@ -7,6 +7,7 @@ use nbk_driver::{Blob, Value, async_trait};
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read as _};
 use std::sync::{Arc, Mutex, MutexGuard};
+use tokio::sync::broadcast;
 
 struct Node {
     name: String,
@@ -49,11 +50,16 @@ struct State {
     /// Requests that were done, with who sent them.
     done: BTreeMap<(NodeId, String), Answer>,
     last: u64,
+    /// Which node each change was about. The first one is number 1.
+    happened: Vec<NodeId>,
 }
 
 /// The core that is not one.
-#[derive(Default)]
-pub struct StandIn(Mutex<State>);
+pub struct StandIn {
+    state: Arc<Mutex<State>>,
+    /// Rings when something may have happened.
+    bells: broadcast::Sender<()>,
+}
 
 pub fn id(text: &str) -> NodeId {
     text.parse().expect("an ID")
@@ -321,6 +327,7 @@ impl State {
                     let node = self.nodes.get_mut(&new).expect("just made");
                     node.versions.push(bytes.unwrap_or_default().into());
                 }
+                self.happened.push(new.clone());
                 let entry = self.entry(caller, &new);
                 let reply = Value::Null;
                 Answer::Create(Made { entry, reply })
@@ -336,6 +343,7 @@ impl State {
                 }
                 node.versions.push(bytes.into());
                 node.rev += 1;
+                self.happened.push(at.clone());
                 Answer::Write(self.entry(caller, &at))
             }
             Op::Upload(_) => Answer::Upload(self.keep(sent.unwrap_or_default())),
@@ -431,7 +439,7 @@ fn hash(bytes: &[u8]) -> String {
 
 impl StandIn {
     fn state(&self) -> MutexGuard<'_, State> {
-        self.0.lock().expect("nobody panicked")
+        self.state.lock().expect("nobody panicked")
     }
 
     /// Sam runs it. Dana can write in `/projects`. Claude is an avatar that can
@@ -468,7 +476,10 @@ impl StandIn {
             let node = state.nodes.get_mut(&id(at)).expect("just made");
             node.versions.push(bytes.to_vec().into());
         }
-        Self(Mutex::new(state))
+        Self {
+            state: Arc::new(Mutex::new(state)),
+            bells: broadcast::Sender::new(16),
+        }
     }
 
     /// A key for a user, without signing in.
@@ -528,8 +539,18 @@ impl Core for StandIn {
         Err(Error::unsupported(format!("requests to {node}")))
     }
 
-    async fn watch(&self, _: &Caller, _: Watch) -> Result<Box<dyn Events>> {
-        Err(Error::unsupported("watching here"))
+    async fn watch(&self, caller: &Caller, watch: Watch) -> Result<Box<dyn Events>> {
+        let state = self.state();
+        for at in &watch.on {
+            state.find(caller, at, Level::Read)?;
+        }
+        let newest = state.happened.len() as i64;
+        Ok(Box::new(Watching {
+            state: self.state.clone(),
+            caller: caller.clone(),
+            bells: self.bells.subscribe(),
+            told: watch.after.unwrap_or(newest),
+        }))
     }
 }
 
@@ -546,11 +567,75 @@ impl StandIn {
             return Ok(before.clone());
         }
         let answer = state.act(caller, request.op, sent)?;
+        let _ = self.bells.send(());
         if let Some(once) = once {
             state.done.insert(once, answer.clone());
         }
         Ok(answer)
     }
+}
+
+/// Somebody who watches everything they can open.
+struct Watching {
+    state: Arc<Mutex<State>>,
+    caller: Caller,
+    bells: broadcast::Receiver<()>,
+    told: i64,
+}
+
+/// Whoever missed more than this has to ask again for everything.
+pub const CATCH_UP: i64 = 100;
+
+#[async_trait]
+impl Events for Watching {
+    async fn next(&mut self) -> Option<Event> {
+        loop {
+            {
+                let state = self.state.lock().expect("nobody panicked");
+                let mut all = state.connections.iter();
+                let on = |c: &Held| Some(&c.it.id) == self.caller.connection.as_ref() && c.it.on;
+                if !all.any(on) {
+                    return None;
+                }
+                let newest = state.happened.len() as i64;
+                if newest - self.told > CATCH_UP {
+                    self.told = newest;
+                    return Some(Event::Behind);
+                }
+                while self.told < newest {
+                    let at = &state.happened[self.told as usize];
+                    self.told += 1;
+                    if state.level(&self.caller, at).is_some() {
+                        return Some(changed(self.told, at, &state.nodes[at]));
+                    }
+                }
+            }
+            if let Err(broadcast::error::RecvError::Closed) = self.bells.recv().await {
+                return None;
+            }
+        }
+    }
+}
+
+fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
+    let it = Happened {
+        change: Some(number),
+        r#ref: at.clone().into(),
+        name: node.name.clone(),
+        who: Who {
+            user: None,
+            through: None,
+            really: None,
+        },
+        at: 0,
+        what: What::Contents,
+        rev: Some(node.rev),
+        said: Vec::new(),
+        can_undo: false,
+    };
+    let parent = node.parent.clone();
+    let it = Box::new(it);
+    Event::Changed { it, parent }
 }
 
 #[async_trait]

@@ -3,6 +3,8 @@
 use nbk_formats::archive::{self, Listing};
 use nbk_formats::kind::{self, Kind};
 use nbk_formats::markdown::{self, Found};
+use nbk_formats::media::{self, Media};
+use nbk_formats::photo::{self, Photo, Small};
 use nbk_formats::{Apart, Result, Source};
 use std::io::Cursor;
 
@@ -35,6 +37,24 @@ impl Reader {
         match self {
             Self::Here => markdown::read(Source::from(file), name),
             Self::Apart(apart) => apart.markdown(file, name.into()).await,
+        }
+    }
+    pub async fn photo(&self, file: Vec<u8>) -> Result<Photo> {
+        match self {
+            Self::Here => photo::read(Cursor::new(file)),
+            Self::Apart(apart) => apart.photo(file).await,
+        }
+    }
+    pub async fn media(&self, file: Vec<u8>) -> Result<Media> {
+        match self {
+            Self::Here => media::read(Cursor::new(file)),
+            Self::Apart(apart) => apart.media(file).await,
+        }
+    }
+    pub async fn small(&self, file: Vec<u8>, side: u32) -> Result<Small> {
+        match self {
+            Self::Here => photo::thumbnail(Cursor::new(file), side),
+            Self::Apart(apart) => apart.thumbnail(file, side).await,
         }
     }
     pub async fn archive(&self, file: Vec<u8>) -> Result<Listing> {

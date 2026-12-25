@@ -12,9 +12,13 @@ use rusqlite::{Connection, OptionalExtension};
 /// This file is the older one. It counts on from where the other is, or its next
 /// notes would look like repeats and be dropped, and nobody could change it
 /// based on the revision they were shown.
+///
+/// Notes that were heard go now and not with the next save. Otherwise there
+/// would be a gap after them, see [`untold`].
 pub(super) fn count_on(conn: &Connection, heard: Heard) -> Result<()> {
     let sql = "UPDATE about SET rev = max(rev, ?1), noted = max(noted, ?2)";
     conn.execute(sql, [heard.inside, heard.told])?;
+    conn.execute("DELETE FROM outbox WHERE number <= ?1", [heard.told])?;
     Ok(())
 }
 
@@ -26,7 +30,8 @@ pub(super) fn count_on(conn: &Connection, heard: Heard) -> Result<()> {
 /// notices, and when a runner asked to run again.
 pub(super) fn untold(conn: &Connection, heard: Heard) -> Result<Option<Note>> {
     let (rev, noted) = about(conn)?;
-    // The waiting ones have no gaps: they are thrown away from the front.
+    // The waiting ones have no gaps and end with the last note there was,
+    // because they are only ever thrown away from the front.
     let sql = "SELECT number, note FROM outbox WHERE number > ?1 ORDER BY number LIMIT 1";
     let first = conn
         .query_row(sql, [heard.told], |r| {

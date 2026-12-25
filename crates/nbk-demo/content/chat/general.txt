@@ -1,0 +1,34 @@
+# When, who, what. `[id]` names a message, `>id` answers in its thread, `+` reacts.
+# A line that starts with spaces goes on with the message above.
+
+-58 09:12 dana [hello] Morning. This is where we talk from now on, so please stop putting notes on the coffee machine.
+-58 09:15 lee But the notes on the coffee machine work
+-58 09:16 +😄 hello sam
+-58 09:40 ines I put everybody's number in the who does what page. If yours is wrong, change it there and not here.
+-47 08:55 jo Harbor Office was here. The water is off tomorrow from 8 to 11.
+-47 08:58 +👍 mika
+-33 13:20 dana Heating stays at 14 now, not 12. Lee's epoxy caught a cold.
+-33 13:22 lee It did
+-20 10:05 sam [claude] New here: Claude. It works on the booking service with me, and it can read and write in the launch folder. Not in legal, not in money. Ask it things.
+-20 10:07 claude Hello. I read the handbook first. The spare key is on hook 7 there and on hook 4 in the note on the door. Which one is right?
+-20 10:09 lee 7. I moved it and the note did not move
+-20 10:10 +😂 claude dana
+-20 10:10 +😂 claude ines
+-13 11:30 dana [date] It is decided: orders open on {{day launch}}, {{date launch}}, at ten. Notes are in the company folder. Please tell me now if that is a stupid date.
+-13 11:41 ines >date It is the week after the invoices. Fine for me.
+-13 11:48 lee >date Ask me again when the spruce is here
+-13 12:02 jo >date Tide is good that morning
+-13 12:03 +❤️ date mika
+-8 09:02 lee [seven] Hull 7: 39.2
+-8 09:03 +🎉 seven dana
+-8 09:03 +🎉 seven sam
+-8 09:04 +🎉 seven mika
+-8 09:06 mika FINALLY. I can put the number on the poster
+-8 09:07 +🎉 seven jo
+-3 16:45 dana Floor gets oiled on {{day 6}}. If you need something from the workshop, take it out before.
+~210 jo Somebody left the small window open. It was 11 degrees in here at seven.
+~204 lee That was me. Sorry. The glue is fine, I checked
+~52 dana [cake] There is cake. Ines turned something this week and only told me now.
+~49 +🎂 cake mika
+~48 +🎂 cake sam
+~47 lee How many pieces per person

@@ -1,9 +1,12 @@
-import { type ComponentType, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { type ComponentType, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { openText, open } from './bytes.ts';
 import { Editor, type EditorOptions, type Kind } from './editor.ts';
 import { alone, type Keep } from './live/alone.ts';
+import { KeysBar } from './keysbar.tsx';
+import { changedSince } from './markdown/changes.ts';
 import { Live, type LiveNow, type LiveOptions } from './live/live.ts';
+import type { Quote, Talk } from './talks.ts';
 
 export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' | 'onSave'> {
   show: Kind extends infer One ? (One extends { kind: 'page' } ? Omit<One, 'card'> : One) : never;
@@ -21,6 +24,16 @@ export interface TextEditorProps extends Pick<EditorOptions, 'file' | 'locked' |
    * was typed without a connection, for when the page is closed meanwhile. */
   live?: Pick<LiveOptions, 'connect'> & { keep?: Keep };
   onLive?: (now: LiveNow) => void;
+  /** An older version of this page. What changed since is marked. */
+  was?: string;
+  /** Comments on words of this text. They are marked, and stay with the words. */
+  talks?: readonly Talk[];
+  /** The one that is open beside the text. */
+  chosenTalk?: string | null;
+  /** Somebody pressed marked words. */
+  onTalk?: ((id: string) => void) | undefined;
+  /** Offers a comment on what is selected. */
+  onQuote?: ((it: Quote) => void) | undefined;
 }
 
 interface Drawn {
@@ -31,14 +44,15 @@ interface Drawn {
 }
 
 let next = 0;
+const NONE: readonly Talk[] = [];
 
-export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive }: TextEditorProps) {
+export function TextEditor({ file, id, show, locked = false, onChange, onSave, Card, ref, onReady, focus = false, live, onLive, was, talks = NONE, chosenTalk = null, onTalk, onQuote }: TextEditorProps) {
   const parent = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [cards, setCards] = useState<Drawn[]>([]);
   // The editor is made once for a file, so it asks for these when it needs them.
-  const latest = useRef({ show, onChange, onSave, onLive });
-  latest.current = { show, onChange, onSave, onLive };
+  const latest = useRef({ show, onChange, onSave, onLive, onTalk, onQuote });
+  latest.current = { show, onChange, onSave, onLive, onTalk, onQuote };
   /** What the server says about writing. */
   const [barred, setBarred] = useState(false);
 
@@ -79,7 +93,8 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
         },
         onChange: () => latest.current.onChange?.(editor),
         onSave: () => latest.current.onSave?.(),
-        ...(begun ? { extra: begun.extension } : {}),
+        talking: () => latest.current,
+        extra: [begun ? begun.extension : [], was !== undefined && options.kind === 'page' ? changedSince(openText(was).text) : []],
       });
       made = editor;
       performance.measure('opened', { start });
@@ -108,12 +123,28 @@ export function TextEditor({ file, id, show, locked = false, onChange, onSave, C
   useEffect(() => {
     if (editor) editor.locked = locked || barred;
   }, [editor, locked, barred]);
+  useEffect(() => editor?.talks(talks, chosenTalk), [editor, talks, chosenTalk]);
   useEffect(() => onReady?.(editor), [editor]);
   useImperativeHandle<Editor | null, Editor | null>(ref, () => editor, [editor]);
 
   return (
     <div ref={parent} style={show.kind === 'page' ? undefined : { height: '100%' }}>
+      {editor && !locked && !barred && <KeysBar editor={editor} />}
       {Card && cards.map(({ key, address, words, dom }) => createPortal(<Card address={address} words={words} />, dom, key))}
     </div>
   );
+}
+
+export interface PageChangesProps extends Pick<TextEditorProps, 'Card'> {
+  before: string;
+  after: string;
+  /** What the page may ask of the program around it, as in `TextEditor`. */
+  show?: Omit<Extract<TextEditorProps['show'], { kind: 'page' }>, 'kind'>;
+}
+
+/** What one version of a page changed, in the page as it looks when it is done. */
+export function PageChanges({ before, after, show, Card }: PageChangesProps) {
+  const id = useMemo(() => `changes ${next++}`, [before, after]);
+  const page = useMemo(() => ({ kind: 'page' as const, ...show }), [show]);
+  return <TextEditor id={id} file={after} was={before} show={page} locked {...(Card ? { Card } : {})} />;
 }

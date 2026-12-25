@@ -1,14 +1,14 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations, and
-// ?large for a channel with 100,000 messages. ?events for that many in a year,
-// or ?events=none for nobody with a calendar. ?invited brings an invitation and
-// an answer to one.
+// ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
+// inbox with that many conversations, and ?large for a channel with 100,000
+// messages. ?events for that many in a year, or ?events=none for nobody with a
+// calendar. ?invited brings an invitation and an answer to one.
 // Never part of what a server sends.
 
-import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
+import { type Auth, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
-import { memoryKeep, nodeOf, Problem, refOf, type Wire } from '@node-black/client';
+import { memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
@@ -20,7 +20,8 @@ const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
 const filled = (world: World): World => {
   const events = asked.get('events');
-  const all = withCalendars(withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0) })), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const others = withChannels(THEN, asked.has('large'))(withMail(world, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
+  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
@@ -30,25 +31,30 @@ const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, inp
 
 /** Any name and `harbor` as the password. The code `welcome` is for Lee. */
 function auth(): Auth {
-  let ways: SignInWays = { password: true, passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }] };
+  let ways: Ways = { password: true, passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }] };
   let proven = false;
-  const enter = (user: string) => { played.as(user); isOut = false; };
+  const enter = async (id: string): Promise<SignedIn> => {
+    played.as(id);
+    isOut = false;
+    return { user: (await played.run('me', {})).user, connection: { id: 'here', name: 'This browser', kind: 'browser', user: { id, name: id, avatar: false }, made: THEN, made_by: { id, name: id, avatar: false }, used: THEN, until: null, on: true, limits: { level: 'admin', only: null } } };
+  };
   const sure = () => { if (!proven) throw new Problem({ error: 'refused', why: 'show that it is you first' }, undefined, true); };
   const isHarbor = (password: string) => { if (password !== 'harbor') throw new Problem({ error: 'refused', why: 'the name or the password is wrong' }); };
   return {
-    password: async (user, password) => { isHarbor(password); enter(user); },
-    passkey: async () => enter('sam'),
+    password: async (user, password) => { isHarbor(password); return enter(user); },
+    passkey: () => enter('sam'),
+    passkeysWork: () => true,
     invitation: async (code) => {
       if (code !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' });
-      return { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN };
+      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, made: THEN } };
     },
-    accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); enter('lee'); },
-    acceptWithPasskey: async () => enter('lee'),
+    accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); return enter('lee'); },
+    acceptWithPasskey: () => enter('lee'),
     ways: async () => ways,
     prove: async (password) => { isHarbor(password); proven = true; },
-    provePasskey: async () => { proven = true; },
+    proveWithPasskey: async () => { proven = true; },
     setPassword: async () => { sure(); ways = { ...ways, password: true }; },
-    addPasskey: async (name) => { sure(); ways = { ...ways, passkeys: [...ways.passkeys, { id: `k${ways.passkeys.length + 1}`, name: name || 'This browser', made: THEN }] }; },
+    addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
     signOut: async () => { isOut = true; },
   };

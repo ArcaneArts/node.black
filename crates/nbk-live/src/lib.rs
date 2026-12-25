@@ -18,6 +18,9 @@
 //!
 //! 1. The first message of a connection is a [`Join`]. Check that this person may
 //!    read the file, and pass it to [`Live::join`] with whether they may write.
+//!    [`Who`] has to come from their session and never from the message. An editor
+//!    is the account and the name it gives itself together, because everybody in
+//!    a text hears those names.
 //! 2. Every message after that goes to [`Seat::ask`]. It checks nothing but the
 //!    form, so tell [`Seat::allow`] when their access changes, and drop the seat
 //!    when they may not read any more or the connection ends.
