@@ -230,7 +230,9 @@ mod tests {
             "\u{feff}# A\r\n\r\n- [x] one\r\n"
         );
         assert_eq!(
-            after(text, |note| note.replace("A\n\n- [ ] one", "B", false).unwrap()),
+            after(text, |note| note
+                .replace("A\n\n- [ ] one", "B", false)
+                .unwrap()),
             "\u{feff}# B\r\n"
         );
     }
