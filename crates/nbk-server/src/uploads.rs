@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
 use tokio::sync::watch;
+use tokio::time::Instant;
 
 const OFFSET: HeaderName = HeaderName::from_static("upload-offset");
 const COMPLETE: HeaderName = HeaderName::from_static("upload-complete");
@@ -39,6 +40,12 @@ const PART: &str = "application/partial-upload";
 
 /// How long an upload that nobody goes on with is kept.
 const KEPT: Duration = Duration::from_secs(7 * 24 * 3600);
+/// A new request waits this long for more of the part before it, once nothing is
+/// arriving any more. Somebody who comes back after a break may be faster than the
+/// last bytes they had sent before it.
+const SETTLE: Duration = Duration::from_millis(500);
+/// And this long in all, if the one before is still sending.
+const MAKE_ROOM: Duration = Duration::from_secs(2);
 /// How much can be lost if the power goes in the middle of one long part.
 const FLUSH_EVERY: u64 = 32 << 20;
 
@@ -240,7 +247,11 @@ pub(crate) async fn begin(
         .await?
         .map_err(disk)?;
     door.uploads.write(&id, &note).await?;
-    let part = Part { body, last };
+    let part = Part {
+        body,
+        last,
+        turn: 0,
+    };
     let work = (door.clone(), caller.clone(), id.clone());
     let done = crate::see_through(async move {
         let (door, caller, id) = work;
@@ -273,14 +284,19 @@ pub(crate) async fn upload(
     if !is_id(&id) {
         return Err(Error::not_found("this upload").into());
     }
+    // Looked at before anything else, so nobody can stop somebody else's upload.
+    if door.uploads.read(&id).await?.user != caller.user {
+        return Err(Error::not_found("this upload").into());
+    }
     let live = door.uploads.live(&id);
-    live.turn.send_modify(|turn| *turn += 1);
+    let mut turn = 0;
+    live.turn.send_modify(|now| {
+        *now += 1;
+        turn = *now;
+    });
     let alone = live.lock.clone().lock_owned().await;
 
     let note = door.uploads.read(&id).await?;
-    if note.user != caller.user {
-        return Err(Error::not_found("this upload").into());
-    }
     match parts.method {
         Method::HEAD | Method::GET => Ok(state(StatusCode::NO_CONTENT, &note)),
         Method::DELETE => {
@@ -307,7 +323,7 @@ pub(crate) async fn upload(
                 return Ok(done(answer));
             }
             let body = Arriving(body);
-            let part = Part { body, last };
+            let part = Part { body, last, turn };
             // Whoever sent it may be gone before it is on disk. It gets there
             // anyway, and nobody else touches the file until then.
             crate::see_through(async move {
@@ -328,6 +344,8 @@ struct Part {
     body: Arriving,
     /// Whether nothing comes after them.
     last: bool,
+    /// The turn of the request that brings them. A higher one is waiting.
+    turn: u64,
 }
 
 /// What the first request would have been answered.
@@ -336,6 +354,10 @@ fn done(answer: &Value) -> Response {
     let headers = out.headers_mut();
     headers.insert(COMPLETE, HeaderValue::from_static("?1"));
     out
+}
+
+fn made_room() -> Fail {
+    Error::refused("another request went on with this upload").into()
 }
 
 /// Takes in one part, and does the operation if it was the last one.
@@ -356,14 +378,18 @@ async fn go_on(
     let end = io::SeekFrom::Start(note.offset);
     file.seek(end).await.map_err(disk)?;
     let (mut at, mut broke) = (note.offset, None);
+    // Until when this can go on, once somebody is waiting for it to end.
+    let mut until = None;
     loop {
-        // Only waiting is cut short. What has arrived is written to the end.
+        // What is here already always comes first. Only waiting is cut short.
         let piece = tokio::select! {
+            biased;
             piece = part.body.next() => piece,
-            Ok(()) = turn.changed() => {
-                let why = "another request went on with this upload";
-                Err(Error::refused(why).into())
+            _ = turn.wait_for(|now| *now > part.turn), if until.is_none() => {
+                until = Some(Instant::now() + MAKE_ROOM);
+                continue;
             }
+            () = tokio::time::sleep(SETTLE), if until.is_some() => Err(made_room()),
         };
         match piece {
             Ok(Some(piece)) => {
@@ -374,6 +400,14 @@ async fn go_on(
                 file.write_all(&piece).await.map_err(disk)?;
                 if at - note.offset >= FLUSH_EVERY {
                     keep(&door, &id, &mut file, &mut note, at).await?;
+                }
+                // Whoever sends without a pause would never get to wait above.
+                if *turn.borrow() > part.turn {
+                    let until = *until.get_or_insert_with(|| Instant::now() + MAKE_ROOM);
+                    if Instant::now() > until {
+                        broke = Some(made_room());
+                        break;
+                    }
                 }
             }
             Ok(None) => break,
