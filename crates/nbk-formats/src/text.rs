@@ -95,20 +95,28 @@ pub fn seen(text: &str) -> (String, String) {
                 let letter = char::from_u32(c as u32 - 0xe0000);
                 smuggled.extend(letter.filter(|l| !l.is_control()));
             }
-            '\u{ad}'
+            c if hidden(c) => {}
+            c => seen.push(c),
+        }
+    }
+    (seen, smuggled)
+}
+
+/// Whether a character shows nothing and only changes what is around it.
+pub(crate) fn hidden(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
             | '\u{34f}'
             | '\u{115f}'
             | '\u{1160}'
             | '\u{180e}'
             | '\u{200b}'
             | '\u{202a}'..='\u{202e}'
-            | '\u{2060}'..='\u{2064}'
+            | '\u{2060}'..='\u{206f}'
             | '\u{3164}'
             | '\u{feff}'
             | '\u{fff9}'..='\u{fffb}'
-            | '\u{e0100}'..='\u{e01ef}' => {}
-            c => seen.push(c),
-        }
-    }
-    (seen, smuggled)
+            | '\u{e0000}'..='\u{e01ef}'
+    )
 }

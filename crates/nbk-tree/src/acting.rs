@@ -61,6 +61,8 @@ pub(crate) struct Vetted {
     pub personal: bool,
     /// Whom the driver wants to tell.
     pub notices: Vec<Notice>,
+    /// Whom the core itself has something to tell.
+    pub also: Vec<nbk_store::Tell>,
     /// How it can be taken back.
     pub undo: Undo,
 }
@@ -182,9 +184,10 @@ impl Inner {
                 && eyes.typed().is_empty()
             {
                 // Nothing to keep, so the disk has nothing to do.
+                let of_a_file = self.drivers.get(&at.entry.kind)?.kind.sync == SyncWay::File;
                 return vetted.map(|vetted| Saved {
                     node: node.to_string(),
-                    rev: records,
+                    rev: if of_a_file { contents } else { records },
                     change: None,
                     reply: vetted.outcome.reply,
                     repeated: false,
@@ -205,20 +208,21 @@ impl Inner {
                 kind,
                 personal,
                 notices,
+                also,
                 undo,
             } = vetted.map_err(trouble)?;
             let known = self.drivers.get(&at.entry.kind)?;
             let doer = (!me.ai).then(|| me.id());
-            let tell = self
+            let mut tell = self
                 .tells(doer, &at.place, &cx.node, known, &kind, &notices, work)
                 .map_err(trouble)?;
+            tell.extend(also);
             let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
-            let writes = |c: &Change| matches!(c, Change::Contents(_));
-            let rev = if outcome.changes.iter().any(writes) {
-                contents
-            } else {
-                records
-            };
+            // What changes no record of a file is saved with its contents, also if
+            // it changes nothing at all.
+            let inside = known.kind.sync != SyncWay::File
+                || outcome.changes.iter().any(|c| record_of(c).is_some());
+            let rev = if inside { records } else { contents };
             self.has_room(&at.place, weight(&outcome, &eyes.held()))
                 .map_err(trouble)?;
             let saved = self.storage.save(Save {
@@ -478,6 +482,7 @@ impl Inner {
             kind,
             personal,
             notices,
+            also: vec![],
             undo: Undo::Automatic,
         })
     }
@@ -500,7 +505,10 @@ impl Inner {
         };
         let nobody = nbk_driver::Caller::nobody();
         let cx = Cx::new(node, nobody, (self.clock)(), eyes.clone());
-        let is_own = |change: &Change| kind_of(change).is_some_and(|of| eyes.is_personal(of));
+        let is_own = |change: &Change| {
+            // The core's own records are no business of the driver either.
+            kind_of(change).is_some_and(|of| eyes.is_personal(of) || crate::talks::is_ours(of))
+        };
         let changes = std::mem::take(&mut outcome.changes);
         let (own, shared): (Vec<_>, Vec<_>) = changes.into_iter().partition(is_own);
         outcome.changes = shared;

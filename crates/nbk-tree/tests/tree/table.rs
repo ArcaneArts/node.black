@@ -166,6 +166,11 @@ fn rows(list: &str, thing: &str, n: usize) -> Vec<(&'static str, Lowest, Value)>
             json!({ "ref": list, "id": "1", "text": "hello" }),
         ),
         (
+            "react",
+            Write,
+            json!({ "ref": list, "id": "1", "emoji": "👍", "on": true }),
+        ),
+        (
             "resolve",
             Write,
             json!({ "ref": list, "thread": "1", "on": true }),

@@ -7,10 +7,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 async fn list() -> (Stage, String) {
-    on(Stage::new().await).await
-}
-
-async fn on(stage: Stage) -> (Stage, String) {
+    let stage = Stage::new().await;
     let list = stage.make("/", "things", "list").await;
     (stage, list)
 }
@@ -27,7 +24,7 @@ async fn things(stage: &Stage, list: &str) -> Vec<Value> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bad_driver_hurts_only_its_own_call() {
-    let (stage, list) = on(Stage::impatient().await).await;
+    let (stage, list) = list().await;
     for (how, expected) in [
         ("panic", "panicked: on purpose"),
         ("wait forever", "is not answering"),
@@ -44,8 +41,7 @@ async fn a_bad_driver_hurts_only_its_own_call() {
         let start = Instant::now();
         let answer = stage.run(&stage.dana, "call", input).await;
         assert!(
-            // Before the one that never pauses is done.
-            start.elapsed() < Duration::from_millis(3900),
+            start.elapsed() < Duration::from_secs(2),
             "{how} took {:?}",
             start.elapsed()
         );
@@ -75,7 +71,7 @@ async fn a_bad_driver_hurts_only_its_own_call() {
 /// Whoever asked was told that it did not work. So it must not happen after all.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_comes_too_late_is_not_saved() {
-    let (stage, list) = on(Stage::impatient().await).await;
+    let (stage, list) = list().await;
     let late = call(
         &list,
         "misbehave",
@@ -84,7 +80,7 @@ async fn what_comes_too_late_is_not_saved() {
     );
     assert!(stage.run(&stage.dana, "call", late).await.is_err());
     // Nothing else happens, so nothing else is in the way of saving it.
-    tokio::time::sleep(Duration::from_millis(4500)).await;
+    tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(things(&stage, &list).await, Vec::<Value>::new());
 }
 

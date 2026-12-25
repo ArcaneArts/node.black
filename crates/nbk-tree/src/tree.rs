@@ -36,6 +36,7 @@ impl Tree {
             runs: Default::default(),
             salt: Default::default(),
             turns: Default::default(),
+            passages: Default::default(),
             index: Default::default(),
             this: Default::default(),
         };
@@ -299,9 +300,13 @@ impl Inner {
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
             Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
             Op::RemoveUser(_) => return not_yet("removing a user"),
-            Op::Comments(_) | Op::Comment(_) | Op::SetComment(_) | Op::Resolve(_) => {
-                return not_yet("comments");
+            Op::Comments(it) => Answer::Comments(self.comments(me, &at()?, &it, work)?),
+            Op::Comment(it) => Answer::Comment(self.comment(me, by, &at()?, it, work)?),
+            Op::SetComment(it) => {
+                Answer::SetComment(self.set_comment(me, by, &at()?, &it, work)?)
             }
+            Op::React(it) => Answer::React(self.react(me, by, &at()?, &it, work)?),
+            Op::Resolve(it) => Answer::Resolve(self.resolve(me, by, &at()?, &it, work)?),
             Op::Notices(it) => Answer::Notices(self.notices(me, &it)?),
             Op::SeeNotices(it) => Answer::SeeNotices(self.see_notices(me, it.ids)?),
             Op::ReadNotice(it) => Answer::ReadNotice(self.read_notice(me, &it.id)?),

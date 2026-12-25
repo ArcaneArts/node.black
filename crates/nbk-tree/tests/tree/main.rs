@@ -12,3 +12,4 @@ mod runs;
 mod search;
 mod stage;
 mod table;
+mod talks;

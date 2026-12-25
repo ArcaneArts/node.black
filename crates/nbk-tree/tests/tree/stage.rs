@@ -18,14 +18,12 @@ pub struct Stage {
     pub clock: Arc<AtomicI64>,
     pub trouble: Arc<Mutex<Vec<String>>>,
     folder: tempfile::TempDir,
-    patience: Duration,
 }
 
 fn open(
     folder: &std::path::Path,
     clock: &Arc<AtomicI64>,
     trouble: &Arc<Mutex<Vec<String>>>,
-    patience: Duration,
 ) -> Tree {
     let (clock, trouble) = (clock.clone(), trouble.clone());
     Tree::open(Setup {
@@ -44,7 +42,7 @@ fn open(
             file: "file".into(),
         },
         clock: Arc::new(move || clock.load(Ordering::SeqCst)),
-        patience,
+        patience: Duration::from_millis(700),
         trouble: Arc::new(move |text| trouble.lock().unwrap().push(text.into())),
     })
     .unwrap()
@@ -61,20 +59,10 @@ pub fn browser() -> Admit {
 
 impl Stage {
     pub async fn new() -> Self {
-        // Enough for a computer that is busy with something else.
-        Self::with(Duration::from_secs(20)).await
-    }
-
-    /// One that soon gives up on a driver.
-    pub async fn impatient() -> Self {
-        Self::with(Duration::from_millis(1500)).await
-    }
-
-    async fn with(patience: Duration) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let clock = Arc::new(AtomicI64::new(1_798_128_000_000));
         let trouble = Arc::default();
-        let tree = open(folder.path(), &clock, &trouble, patience);
+        let tree = open(folder.path(), &clock, &trouble);
         assert!(tree.is_new());
         let code = tree.found("Tidewater", "Dana").await.unwrap().code;
         let dana = enter(&tree, &code).await;
@@ -84,7 +72,6 @@ impl Stage {
             clock,
             trouble,
             folder,
-            patience,
         }
     }
 
@@ -96,17 +83,15 @@ impl Stage {
             clock,
             trouble,
             folder,
-            patience,
         } = self;
         drop(tree);
-        let tree = open(folder.path(), &clock, &trouble, patience);
+        let tree = open(folder.path(), &clock, &trouble);
         Self {
             tree,
             dana,
             clock,
             trouble,
             folder,
-            patience,
         }
     }
 
@@ -329,7 +314,7 @@ impl Driver for Lists {
             id: "lists".into(),
             version: "0".into(),
             contract: CONTRACT,
-            kinds: vec![list, grid, busy(), steady()],
+            kinds: vec![list, grid, busy()],
         }
     }
 
@@ -503,6 +488,13 @@ impl Driver for Lists {
         Ok(out)
     }
 
+    /// Every thing is also a file, with its title as the text.
+    async fn read(&self, cx: &Cx, at: &str) -> Did<Body> {
+        let thing = cx.find("thing", at).await?;
+        let thing = thing.ok_or_else(|| nbk_driver::Error::not_found(at))?;
+        Ok(Body::of(thing.text("title")))
+    }
+
     async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
         let title = match item {
             Item::Record(it) if it.kind == "thing" => it.text("title").to_owned(),
@@ -547,20 +539,9 @@ fn busy() -> Kind {
         runners: vec![
             runner("clock", When::Every(60)),
             runner("after", When::Changed),
+            runner("always", When::Always),
         ],
         ..Kind::records("busy", "Busy list")
-    }
-}
-
-/// One with a runner that never ends.
-fn steady() -> Kind {
-    Kind {
-        id: "steady".into(),
-        runners: vec![RunnerDef {
-            id: "always".into(),
-            when: When::Always,
-        }],
-        ..busy()
     }
 }
 
@@ -570,7 +551,7 @@ async fn misbehave(how: &str) -> Did<Outcome> {
         "panic" => panic!("on purpose"),
         "wait forever" => std::future::pending().await,
         "never pause" => {
-            std::thread::sleep(Duration::from_millis(4000));
+            std::thread::sleep(Duration::from_millis(2500));
             Outcome::default().put(thing("too late"))
         }
         "change with read" => Outcome::default().put(thing("sneaky")),

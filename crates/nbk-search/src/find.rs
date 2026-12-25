@@ -14,13 +14,13 @@ use crate::ask::{Around, Table, Term, Typed, by, read};
 use crate::db::{Fault, Result, fact};
 use crate::expr::Expr;
 use crate::feed::{find_part, node_id, num_in_file};
-use crate::map::{DEEP, HOLDS, Num, Sight};
+use crate::map::{DEEP, HOLDS, Mark, Num, Sight};
 use crate::place::{self, Place, minute};
 use crate::rank::{Doc, Whom, score};
-use crate::source::{Person, Source, Viewer};
+use crate::source::{Moved, Person, Source, Viewer};
 use crate::used::Uses;
 use crate::words::{Words, tidy};
-use crate::{Index, guess, hold, show, tags};
+use crate::{Index, feed, guess, hold, show, tags};
 use nbk_core::{NodeId, Page, Ref, Time, UserId};
 use rusqlite::{Connection, OptionalExtension};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -131,8 +131,8 @@ impl Index {
         let map = self.map();
         let done = self.db().read(|conn| {
             let sight = Sight::new(&map, viewer, None, None);
-            let look = Look::new(self, conn, sight, viewer, far)?;
-            look.page(source, ask, &people)
+            let look = Look::new(self, conn, source, sight, viewer, far)?;
+            look.page(ask, &people)
         });
         self.noticed(done)
     }
@@ -177,12 +177,17 @@ impl Scored {
 /// Everything that is needed while one question is answered.
 pub(crate) struct Look<'a, 'c> {
     conn: &'c Connection,
+    source: &'c dyn Source,
     sight: Sight<'a>,
     viewer: &'c Viewer,
     far: Far,
     unsettled: Vec<Num>,
     /// Nodes that are not in the file yet.
     new: HashMap<NodeId, Num>,
+    /// What nodes are called now, where the file may have an old name.
+    names: HashMap<Num, String>,
+    /// Nodes with something in them that changed and was not read again yet.
+    late: HashSet<Num>,
     uses: Uses,
     /// A part of every question: where to look, and facts.
     always: Vec<Expr>,
@@ -190,34 +195,42 @@ pub(crate) struct Look<'a, 'c> {
     from: Option<Time>,
     to: Option<Time>,
     /// How many minutes later than it happened something can be in the index.
-    late: i64,
+    minutes_late: i64,
 }
 
 impl<'a, 'c> Look<'a, 'c> {
     pub fn new(
         index: &Index,
         conn: &'c Connection,
+        source: &'c dyn Source,
         sight: Sight<'a>,
         viewer: &'c Viewer,
         far: Far,
     ) -> Result<Self> {
-        let (unsettled, new) = {
+        // First what is in memory, then the file. Something moves from one to the
+        // other, and this way it is seen in at least one of them.
+        let (unsettled, new, names, mut late) = {
             let new = hold(&index.new);
-            (new.unsettled().collect(), new.nums())
+            let unsettled = new.unsettled().collect();
+            (unsettled, new.nums(), new.names(), new.late())
         };
+        late.extend(feed::late(conn)?);
         let mut look = Self {
             conn,
+            source,
             sight,
             viewer,
             far,
             unsettled,
             new,
+            names,
+            late,
             uses: index.used.of(conn, &viewer.user, viewer.now, &find_part)?,
             always: vec![],
             not: vec![],
             from: None,
             to: None,
-            late: fact(conn, "late")?.unwrap_or(0),
+            minutes_late: fact(conn, "late")?.unwrap_or(0),
         };
         let only = match &viewer.only {
             Some(only) => {
@@ -272,7 +285,7 @@ impl<'a, 'c> Look<'a, 'c> {
         self.always.push(expr);
     }
 
-    fn page(mut self, source: &dyn Source, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
+    fn page(mut self, ask: &Ask, people: &[Person]) -> Result<Page<Found>> {
         let (now, skip) = cursor(ask.after.as_deref(), self.viewer.now)?;
         let limit = ask.limit.clamp(1, LONGEST);
         let nothing = Page {
@@ -314,7 +327,7 @@ impl<'a, 'c> Look<'a, 'c> {
             };
             // What the map says is as new as the list of changes. This is asked
             // anyway, because it has to be right.
-            if !source.opens(self.viewer, &id)? {
+            if !self.source.opens(self.viewer, &id)? {
                 continue;
             }
             if items.len() == limit {
@@ -454,11 +467,7 @@ impl<'a, 'c> Look<'a, 'c> {
                 return Ok(false);
             }
             if self.sight.opens(at) {
-                let mut ask = self
-                    .conn
-                    .prepare_cached("SELECT name FROM nodes WHERE num = ?1")?;
-                let name: Option<String> = ask.query_row([at], |row| row.get(0)).optional()?;
-                let name = Words::of(&name.unwrap_or_default());
+                let name = Words::of(&self.name(at)?);
                 let has = |word: &str| name.iter().any(|it| it.starts_with(word));
                 if want.iter().all(has) {
                     names.next();
@@ -467,6 +476,73 @@ impl<'a, 'c> Look<'a, 'c> {
             at = self.sight.map().node(at).parent;
         }
         Ok(true)
+    }
+
+    /// What a node is called now.
+    fn name(&self, num: Num) -> Result<String> {
+        if let Some(name) = self.names.get(&num) {
+            return Ok(name.clone());
+        }
+        let mut ask = self
+            .conn
+            .prepare_cached("SELECT name FROM nodes WHERE num = ?1")?;
+        let name: Option<String> = ask.query_row([num], |row| row.get(0)).optional()?;
+        Ok(name.unwrap_or_default())
+    }
+
+    /// Whether something still is what it was when it was read. If it is not,
+    /// nobody finds it until it was read again: not by what it says now, and
+    /// above all not by what it said before. It may have been cleaned up for
+    /// somebody who can open it since.
+    pub fn is_true(&self, place: Place) -> Result<bool> {
+        let (num, own) = place::node(place);
+        let map = self.sight.map();
+        // One person's own part of a node is read with the node.
+        let owner = match map.mark(num) {
+            Some(Mark::Of(user)) => Some(user.clone()),
+            _ => None,
+        };
+        let home = if owner.is_some() {
+            map.node(num).parent
+        } else {
+            num
+        };
+        let renamed = own && self.names.contains_key(&num);
+        let late = self.late.contains(&home);
+        if !renamed && !late {
+            return Ok(true);
+        }
+        let Some(id) = node_id(self.conn, num)? else {
+            return Ok(false);
+        };
+        if own {
+            let mut ask = self
+                .conn
+                .prepare_cached("SELECT name, stamp FROM nodes WHERE num = ?1")?;
+            let row = ask.query_row([num], |row| Ok((row.get(0)?, row.get(1)?)));
+            let (name, stamp): (String, String) = row?;
+            if renamed && name != self.name(num)? {
+                return Ok(false);
+            }
+            // With nothing read from its contents yet, there is nothing old.
+            return Ok(!late || stamp.is_empty() || self.source.stamp(&id, None)? == Some(stamp));
+        }
+        let mut ask = self
+            .conn
+            .prepare_cached("SELECT part, stamp FROM texts WHERE place = ?1")?;
+        let row = ask.query_row([place], |row| Ok((row.get(0)?, row.get(1)?)));
+        let Some((part, stamp)): Option<(String, String)> = row.optional()? else {
+            return Ok(false);
+        };
+        let at: Ref = format!("node:{id}{part}")
+            .parse()
+            .map_err(|_| Fault::Damaged)?;
+        let thing = Moved {
+            part: at.part.ok_or(Fault::Damaged)?,
+            owner,
+            gone: false,
+        };
+        Ok(self.source.stamp(&id, Some(&thing))? == Some(stamp))
     }
 
     /// If there are few enough folders in which anything can be found, those, as
@@ -582,10 +658,12 @@ impl<'a, 'c> Look<'a, 'c> {
         while let Some(row) = rows.next()? {
             let place: Place = row.get(0)?;
             let node = place::node(place);
-            if !self.sight.finds(node.0, node.1)
-                || !self.is_in_time(place)?
-                || self.is_unwanted(place)?
-            {
+            // Before anything is counted: what they cannot open, and what is not
+            // true any more.
+            if !self.sight.finds(node.0, node.1) || !self.is_true(place)? {
+                continue;
+            }
+            if !self.is_in_time(place)? || self.is_unwanted(place)? {
                 continue;
             }
             if !each(place, node)? {
@@ -597,7 +675,9 @@ impl<'a, 'c> Look<'a, 'c> {
 
     /// The part of the index where something of the right time can be.
     fn range(&self) -> (Place, Place) {
-        let to = self.to.map(|to| to.saturating_add(self.late * 60_000));
+        let to = self
+            .to
+            .map(|to| to.saturating_add(self.minutes_late * 60_000));
         place::range(self.from, to)
     }
 

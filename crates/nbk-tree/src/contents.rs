@@ -280,7 +280,7 @@ impl Inner {
                     .is_some_and(|(def, r)| def.blobs(&r.fields).contains(blob)))
             }
             Some(Part::Path(_)) => Ok(false),
-            None if at.entry.inside.is_none() => {
+            None if at.entry.bytes.is_some() => {
                 let all = self.storage.versions(&at.entry.id);
                 let mut all = all.map_err(|e| self.wrong(e))?.into_iter();
                 Ok(all.any(|version| version.blob.id == blob))

@@ -16,6 +16,7 @@ apart = ["dep:nix", "dep:rustix", "dep:tokio"]
 
 [dependencies]
 nbk-driver.workspace = true
+base64 = "0.22.1"
 chardetng = "1.0.0"
 encoding_rs = "0.8.44"
 flate2 = "1.1.11"

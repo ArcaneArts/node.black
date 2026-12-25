@@ -346,6 +346,8 @@ impl Inner {
         let node = at.entry.id.as_str();
         let mut puts = Vec::new();
         let mut base = None;
+        let mut gone = Vec::new();
+        let said = records.iter().any(|(kind, _)| crate::talks::is_ours(kind));
         for (kind, id) in records {
             let now = self.storage.record(node, &kind, &id);
             let now = now.map_err(|e| self.wrong(e))?;
@@ -362,8 +364,19 @@ impl Inner {
             }
             puts.push(match then {
                 Some(fields) => Change::Put(Record { kind, id, fields }),
-                None => Change::Remove { kind, id },
+                None => {
+                    gone.push((kind.clone(), id.clone()));
+                    Change::Remove { kind, id }
+                }
             });
+        }
+        if said {
+            let by: Vec<_> = changes.iter().map(|changed| &changed.by).collect();
+            match self.may_unsay(me, at, &by, &gone)? {
+                Ok(true) => {}
+                Ok(false) => return Ok(Some(Err(Skip::NoAccess))),
+                Err(other) => return Ok(Some(Err(self.changed_since(&other)))),
+            }
         }
         if !puts.is_empty() && !personal && !self.may_put_back(me, at, &puts, work)? {
             return Ok(Some(Err(Skip::NoAccess)));
@@ -409,6 +422,10 @@ impl Inner {
                 Change::Remove { kind, id } => (kind, id, None),
                 _ => continue,
             };
+            // What people said is not the driver's to decide about.
+            if crate::talks::is_ours(kind) {
+                continue;
+            }
             let before = self.storage.record(&at.entry.id, kind, id);
             let before = before.map_err(|e| self.wrong(e))?.it;
             edits.push(nbk_driver::Edit { before, after });
@@ -452,8 +469,14 @@ impl Inner {
                     current: None,
                 });
             }
-            let undo = known.driver.undo(cx, puts.clone());
-            let outcome = work.ask(self.patience_with(known), &known.kind.name, undo)?;
+            let said = |change: &Change| {
+                matches!(change, Change::Put(Record { kind, .. }) | Change::Remove { kind, .. }
+                    if crate::talks::is_ours(kind))
+            };
+            let (said, theirs): (Vec<_>, Vec<_>) = puts.iter().cloned().partition(said);
+            let undo = known.driver.undo(cx, theirs);
+            let mut outcome = work.ask(self.patience_with(known), &known.kind.name, undo)?;
+            outcome.changes.extend(said);
             // Who may do this was asked before. Here it is only about whether it
             // makes sense, as for every other undo.
             let vetted = self.vet_undo(now, known, outcome, work)?;

@@ -58,6 +58,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## File formats
 
+- A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
+- What we say about hidden text was compared with the pixels for some 80 tricks. There may be others. Never let an AI do something only because a mail says so.
 - On Windows, the process that reads files has no limit on memory yet and can still open files. Nothing was tried there.
 - Mail that wraps its lines for old programs (`format=flowed`) keeps those line breaks in its text.
 - An attachment that Outlook packed into `winmail.dat` is shown as that one file.
@@ -104,6 +106,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
+- How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
+- Something that was just changed or renamed is not found until it was read again, which is usually a moment later.
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
@@ -113,9 +117,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, comments, removing a user, and connecting to other servers.
+- Not built yet, and says so: what points at a node, removing a user, and connecting to other servers.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
+- A comment on a file in a repository does not follow the file when that gets another name.
+- What people say in comments is not found by the search yet.
+- Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
 - A runner in a node with a folder of its own keeps everybody else from changing it until it is done.
 - What a folder takes up is broken down by label only for the folder itself, and not for what is in it.
@@ -169,3 +176,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Undoing something does not run rules, and neither does taking it back again.
 - A status stays a status. Turning another column into one means adding a status and moving the values.
 - Commas in the name of somebody break the name in two when it is pasted.
+
+## Sync
+
+- A folder you may not open shows the name it had when the folder around it was last looked at.
+- Fields that are worked out, such as formulas, show what they were when the record was last fetched.
+- Which records an action will change is not known without a connection, so it only shows once it was sent.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- What was chosen to be always synced has to be chosen again if access was taken away and given back.
+- Large uploads go in one piece until the server takes parts.

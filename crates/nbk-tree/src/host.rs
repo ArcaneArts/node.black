@@ -7,6 +7,7 @@ use crate::find::Found;
 use crate::own::Typed;
 use crate::people::Me;
 use crate::runs::Run;
+use crate::talks::is_ours;
 use crate::{Inner, hold, ids, not_yet};
 use nbk_core::{ConnectionKind, Hidden, Level, Result};
 use nbk_driver::{
@@ -142,6 +143,9 @@ impl Eyes {
     /// Only the caller's own, if the records are personal. `None` if there can
     /// be none.
     fn narrowed(&self, query: &Query) -> Option<Query> {
+        if is_ours(&query.kind) {
+            return None;
+        }
         let mut query = query.clone();
         if self.is_personal(&query.kind) {
             let user = self.user.as_ref()?;
@@ -166,7 +170,9 @@ impl Eyes {
 
     /// One record, and the revision it was read at.
     pub fn one(&self, kind: &str, id: &str) -> Result<(i64, Option<Record>)> {
-        let Some(id) = self.stored_id(kind, id).filter(|_| !self.new) else {
+        // What the core keeps in here is not for drivers.
+        let there = !self.new && !is_ours(kind);
+        let Some(id) = self.stored_id(kind, id).filter(|_| there) else {
             return Ok((0, None));
         };
         match self.tree.storage.record(&self.node, kind, &id) {
@@ -295,6 +301,9 @@ impl Host for Eyes {
     }
 
     async fn everyones(&self, _node: &str, query: &Query) -> Answered<Vec<(String, Record)>> {
+        if is_ours(&query.kind) {
+            return Ok(vec![]);
+        }
         let found = self.tree.storage.records(&self.node, query);
         let found = found.map_err(|e| for_driver(self.tree.wrong(e)))?.it;
         let whose = |record: Record| {
