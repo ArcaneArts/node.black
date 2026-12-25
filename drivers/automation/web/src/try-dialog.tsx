@@ -55,6 +55,8 @@ function Try({ client, node, plan, names, close }: { client: Client; node: strin
   );
 }
 
+const short = (text: string): string => (text.length > 120 ? `${text.slice(0, 119)}…` : text);
+
 /** The values a step would use, in a line. */
 function sayWould(would: Record<string, unknown>): string {
   if (would.does === 'only_if') return would.goes_on ? 'It goes on' : 'It ends here';
@@ -62,5 +64,8 @@ function sayWould(would: Record<string, unknown>): string {
   if (would.does === 'tell') return String(would.text);
   const input = (would.input ?? {}) as Record<string, unknown>;
   const inner = (would.does === 'call' ? input.input : input) as Record<string, unknown> | undefined;
-  return Object.entries(inner ?? {}).filter(([id, value]) => !['ref', 'in', 'rename'].includes(id) && value !== null && typeof value !== 'object').map(([id, value]) => `${id.replaceAll('_', ' ')}: ${String(value)}`).join(' · ').slice(0, 300);
+  const shown = Object.entries(inner ?? {}).filter(([id, value]) => !['ref', 'in', 'rename'].includes(id) && value !== null && typeof value !== 'object');
+  // What it is called comes first, and a long letter leaves room for the rest.
+  const isName = ([id]: [string, unknown]) => id !== 'text' && NAMED.includes(id);
+  return [...shown.filter(isName), ...shown.filter((one) => !isName(one))].map(([id, value]) => `${id.replaceAll('_', ' ')}: ${short(String(value))}`).join(' · ');
 }

@@ -14,8 +14,15 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
 fn command(folder: &Path, more: &[&str]) -> Command {
+    let mut command = whole(folder, more);
+    command.arg("--tiny");
+    command
+}
+
+/// All of Tidewater. Only this one has mail.
+fn whole(folder: &Path, more: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_nbk"));
-    command.args(["demo", "--tiny", "--listen", "127.0.0.1:0", "--folder"]);
+    command.args(["demo", "--listen", "127.0.0.1:0", "--folder"]);
     command.arg(folder).args(more).stdin(Stdio::null());
     command.stdout(Stdio::piped()).stderr(Stdio::piped());
     // A test is a place where running as root is nobody's mistake.
@@ -33,7 +40,11 @@ struct Demo {
 
 impl Demo {
     fn start(folder: &Path, more: &[&str]) -> Self {
-        let mut child = command(folder, more).spawn().expect("nbk starts");
+        Self::of(command(folder, more))
+    }
+
+    fn of(mut command: Command) -> Self {
+        let mut child = command.spawn().expect("nbk starts");
         let out = BufReader::new(child.stdout.take().expect("piped"));
         let (to, said) = channel();
         std::thread::spawn(move || {

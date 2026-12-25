@@ -10,6 +10,8 @@ export default driver({
       icon: Workflow,
       screen: () => import('./src/screen.tsx'),
       adds: { label: 'Automation', name: 'new automation' },
+      // The page has better buttons for all of them.
+      menu: [],
     },
   },
 });

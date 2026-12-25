@@ -1,7 +1,8 @@
 // Goes through docs/qa/automations.md in the app, on the demo and a real server.
 // Each step here has the number it has there. It needs the program:
 //   cargo build -p nbk-cli && pnpm --dir apps/web check:automation
-// NBK is another path to it, and SHOW keeps a picture of every step there.
+// NBK is another path to it, SHOW keeps a picture of every step there, and ONLY
+// does some of them: ONLY=AUTO-8,AUTO-9
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -14,7 +15,7 @@ import { chromium, type Page } from 'playwright';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
-const { SHOW } = process.env;
+const { SHOW, ONLY } = process.env;
 let origin = '';
 let password = '';
 const folder = mkdtempSync(join(tmpdir(), 'nbk-automation-'));
@@ -49,6 +50,7 @@ async function as(who: string): Promise<Page> {
 /** One step. The next ones are tried as well, so that one run finds all there is
  * to find. */
 async function step(id: string, page: Page, does: () => Promise<unknown>): Promise<void> {
+  if (ONLY && !ONLY.split(',').includes(id)) return;
   const start = Date.now();
   try {
     await does();
@@ -133,8 +135,19 @@ try {
 
   const sam = await as('sam');
   await step('AUTO-8', sam, async () => {
+    await dana.goto(origin + LETTERS);
+    await dana.getByRole('button', { name: 'Add a step' }).click();
+    await dana.getByRole('menuitem', { name: 'Keep the files that came with it' }).click();
+    await dana.getByRole('dialog').getByRole('button', { name: 'Choose a folder' }).click();
+    const picker = dana.getByRole('dialog', { name: 'Which folder?' });
+    await picker.getByRole('button', { name: 'legal', exact: true }).click();
+    await picker.getByRole('button', { name: 'Here' }).click();
+    await dana.getByRole('dialog').getByRole('button', { name: 'Add', exact: true }).click();
+    await says(dana, 'The step is added');
+    must(await isOn(dana), 'Dana changed it, and it stopped acting for Dana');
     await sam.goto(origin + LETTERS);
-    await says(sam, /arrives in a place you cannot open/);
+    await says(sam, /in a place you cannot open/);
+    must(!/legal/.test(await sam.locator('main').innerText()), 'Sam reads the name of a folder that is closed to Sam');
   });
   await step('AUTO-9', sam, async () => {
     await menu(sam, 'Tell the booking chat', 'Change');
@@ -145,7 +158,7 @@ try {
   });
   await step('AUTO-10', sam, async () => {
     await menu(sam, 'Say so in the chat', 'Change');
-    await sam.getByRole('dialog').getByRole('textbox', { name: 'Message' }).fill('A letter: {bug|link}');
+    await sam.getByRole('dialog').getByRole('textbox', { name: 'Message', exact: true }).fill('A letter: {bug|link}');
     await sam.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await says(sam, 'It was changed, and does nothing until somebody turns it on again.');
     must(!(await isOn(sam)), 'it is still on');
@@ -153,7 +166,7 @@ try {
   await step('AUTO-11', sam, async () => {
     await sam.getByRole('button', { name: 'Turn on' }).click();
     await says(sam, /It cannot act for you/);
-    must(!(await isOn(sam)), 'Sam turned it on, for an inbox that is closed to Sam');
+    must(!(await isOn(sam)), 'Sam turned it on, for a folder that is closed to Sam');
   });
   await step('AUTO-12', dana, async () => {
     await until('the notice', async () => JSON.stringify((await ask(dana, 'notices', { unseen: true })).answer).includes('since it was changed'), 330);
@@ -207,10 +220,10 @@ try {
     const dialog = mika.getByRole('dialog', { name: 'Do something' });
     await dialog.getByRole('button', { name: 'What to do' }).click();
     await mika.getByRole('option', { name: 'Send', exact: true }).click();
-    await dialog.getByRole('textbox', { name: 'Message' }).fill('Good work: ');
+    await dialog.getByRole('textbox', { name: 'Message', exact: true }).fill('Good work: ');
     await dialog.locator('[data-field="text"]').getByRole('button', { name: 'Put in' }).click();
     await mika.getByRole('menuitem', { name: 'A link to it' }).click();
-    await until('the value', async () => (await dialog.getByRole('textbox', { name: 'Message' }).inputValue()) === 'Good work: {start|link}', 5);
+    await until('the value', async () => (await dialog.getByRole('textbox', { name: 'Message', exact: true }).inputValue()) === 'Good work: {start|link}', 5);
     await dialog.getByRole('button', { name: 'Add', exact: true }).click();
     await says(mika, 'The step is added');
     await mika.getByRole('switch', { name: /^On / }).click();

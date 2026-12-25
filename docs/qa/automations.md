@@ -4,7 +4,7 @@
 
 Status: `apps/web/tools/check-automation-demo.ts` goes through these steps in the real app, on a real `nbk demo`, with the same numbers. Whoever wrote them has not done them by hand yet.
 
-Begin with `nbk demo --reset`. Open a private window for each person: Dana, Sam and Mika.
+Begin with `nbk demo --reset`. Open a private window for each person: Dana, Sam, Mika and Noor.
 
 ## One that works already
 
@@ -20,11 +20,11 @@ Begin with `nbk demo --reset`. Open a private window for each person: Dana, Sam 
 
 ## Nobody gets anything through it
 
-Sam runs the folder this is in, and cannot open the inbox of support.
+Sam runs the folder this is in, and cannot open `legal`.
 
 | Step | Do | Then |
 | --- | --- | --- |
-| AUTO-8 | As Sam, open `/booking/letters to bugs` | "in a place you cannot open". Not even the name of the inbox |
+| AUTO-8 | As Dana, "Add a step", "Keep the files that came with it". Choose `legal` and add it. Then open the same automation as Sam | It is still on. Sam reads "in a place you cannot open", and not the name of the folder |
 | AUTO-9 | In the menu of "Tell the booking chat", "Change". Give the step another name and save | It has the new name and is still on |
 | AUTO-10 | "Change" the same step again, write another message and save | "It was changed, and does nothing until somebody turns it on again" |
 | AUTO-11 | Press "Turn on" | "It cannot act for you", because Sam cannot open one of its places |
@@ -44,6 +44,7 @@ Sam runs the folder this is in, and cannot open the inbox of support.
 ## What to know
 
 - Any change to what an automation does stops it, until somebody turns it on again. Another name for a step does not.
+- Undo never turns one on. Taking back that somebody turned it on turns it off.
 - It never has more than whoever turned it on, never more than Write, and only the places it names.
 - Two that start each other stop after 4 rounds, and more than 500 runs in an hour are left out. Both are told once.
 

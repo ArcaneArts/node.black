@@ -1,7 +1,7 @@
 //! A mail that goes out over the mail server of the demo becomes a row and a
 //! message in a channel, on the real server and by itself.
 
-use super::Demo;
+use super::{Demo, whole};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
@@ -53,7 +53,7 @@ impl Scene {
 #[test]
 fn a_mail_becomes_a_row_and_a_message() {
     let folder = tempfile::tempdir().unwrap();
-    let demo = Demo::start(&folder.path().join("demo"), &[]);
+    let demo = Demo::of(whole(&folder.path().join("demo"), &[]));
     let dana = demo.sign_in("dana");
     let it = Scene { demo, dana };
     it.make("/", "work", "folder", json!({}));
