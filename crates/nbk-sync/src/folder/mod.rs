@@ -15,6 +15,8 @@ pub(crate) mod names;
 pub(crate) mod put;
 pub(crate) mod take_in;
 
+pub(crate) use put::is_version;
+
 use crate::db::{Tx, all, id, maybe_id, one, run};
 use crate::device::{Device, Inner};
 use crate::nodes::{self, find};
@@ -432,9 +434,29 @@ pub(crate) fn store(tx: &Tx<'_>, folder: i64, row: &Row) -> Result<()> {
 }
 
 pub(crate) fn forget(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
-    let sql = "DELETE FROM files WHERE folder = ?1 AND node = ?2";
-    run(tx, sql, &[&folder, &node.as_str()])?;
+    let sql = "DELETE FROM files WHERE folder = ?1 AND node = ?2 RETURNING node";
+    forget_files(tx, sql, &[&folder, &node.as_str()])?;
     Ok(())
+}
+
+/// Every file of a folder, for [`forget_files`].
+const ALL_FILES: &str = "DELETE FROM files WHERE folder = ?1 RETURNING node";
+
+/// Forgets files, and says how many. One of them may have been the only copy on this
+/// device of something that has to be here. Then it has to come again.
+fn forget_files(tx: &Tx<'_>, sql: &str, values: &[&dyn rusqlite::ToSql]) -> Result<usize> {
+    let gone = all(tx, sql, values, |r| crate::db::id(r, 0))?;
+    if broken!("does not get again what went with a folder") {
+        return Ok(gone.len());
+    }
+    for id in &gone {
+        if let Some(node) = find(tx, id)?
+            && nodes::is_live(tx, id)?
+        {
+            nodes::want(tx, &node)?;
+        }
+    }
+    Ok(gone.len())
 }
 
 /// Forgets what is written down as being in a folder that is not. It has no place on
@@ -443,8 +465,9 @@ pub(crate) fn forget(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()> {
 fn forget_lost(tx: &Tx<'_>, root: &Root) -> Result<()> {
     let sql = "DELETE FROM files WHERE folder = ?1 AND parent IS NOT NULL AND parent <> ?2
                AND NOT EXISTS (SELECT 1 FROM files AS above
-                 WHERE above.folder = ?1 AND above.node = files.parent)";
-    while run(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
+                 WHERE above.folder = ?1 AND above.node = files.parent)
+               RETURNING node";
+    while forget_files(tx, sql, &[&root.id, &root.node.as_str()])? > 0 {}
     Ok(())
 }
 
@@ -835,7 +858,7 @@ impl Inner {
     /// Stops keeping a folder in step, and says why.
     fn let_folder_go(&self, root: &Root, state: FolderState) -> Result<()> {
         self.save(|tx| {
-            run(tx, "DELETE FROM files WHERE folder = ?1", &[&root.id])?;
+            forget_files(tx, ALL_FILES, &[&root.id])?;
             run(tx, "DELETE FROM problems WHERE folder = ?1", &[&root.id])?;
             set_state(tx, root.id, &state)
         })?;
@@ -1044,14 +1067,9 @@ impl Device {
         let it = &self.it;
         let root = it.db.read(|c| root(c, folder))?;
         it.save(|tx| {
-            for sql in [
-                "DELETE FROM folders WHERE id = ?1",
-                "DELETE FROM files WHERE folder = ?1",
-                "DELETE FROM problems WHERE folder = ?1",
-            ] {
-                run(tx, sql, &[&folder])?;
-            }
-            Ok(())
+            run(tx, "DELETE FROM folders WHERE id = ?1", &[&folder])?;
+            run(tx, "DELETE FROM problems WHERE folder = ?1", &[&folder])?;
+            forget_files(tx, ALL_FILES, &[&folder]).map(|_| ())
         })?;
         it.tended().remove(&folder);
         // It may belong into another folder now.

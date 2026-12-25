@@ -875,7 +875,9 @@ impl Play {
                         .skip(1)
                         .all(|up| world.level(&user, up).is_some());
                     if listed && within && !world.is_trashed(id) && !here.contains_key(id) {
-                        wrong.push(format!("{id} is missing"));
+                        let way = world.way(id);
+                        let held = way.get(1).and_then(|up| here.get(up));
+                        wrong.push(format!("{id} is missing, in {way:?}, which is {held:?}"));
                     }
                 }
             }
