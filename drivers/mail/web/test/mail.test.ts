@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Only } from '@node-black/client';
 import { frameOf, inWords, quoteAt, textPage } from '../src/page.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
 import { passes } from '../src/views.ts';
@@ -54,9 +55,12 @@ test('slices of time touch and do not overlap', () => {
 
 test('tests on fields hold as they do on the server', () => {
   const fields = { inbox: 5, folders: ['inbox', 'sent'], subject: 'Big Plans', unread: null };
-  const holds = (field: string, is: Parameters<typeof passes>[0][number]['is'], value: unknown) => passes([{ field, is, value }], fields);
+  const holds = (field: string, is: Only['is'], value: unknown) => passes([{ field, is, value }], fields);
   assert.ok(holds('inbox', 'there', null) && holds('unread', 'missing', null) && holds('snoozed', 'missing', null));
   assert.ok(holds('folders', 'has', 'sent') && !holds('folders', 'has', 'sen'));
+  const [yes, no] = [{ field: 'inbox', is: 'there' as const, value: null }, { field: 'unread', is: 'there' as const, value: null }];
+  assert.ok(passes([{ any: [no, yes] }, { none: [no] }, { all: [] }], fields));
+  assert.ok(!passes([{ all: [yes, no] }], fields) && !passes([{ any: [] }], fields) && !passes([{ none: [yes] }], fields));
   assert.ok(holds('subject', 'has', 'plans') && !holds('inbox', 'below', 5) && holds('inbox', 'at_least', 5));
 });
 

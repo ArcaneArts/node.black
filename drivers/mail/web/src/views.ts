@@ -1,6 +1,6 @@
 // The parts of a mailbox: what each shows, and in what order.
 
-import type { Only } from '@node-black/client';
+import type { Only, Test } from '@node-black/client';
 import type { Icon } from '@node-black/ui';
 import { Archive, Clock, Folder as FolderIcon, Hourglass, Inbox, Layers, Send, ShieldAlert, Star, Tag, Trash2 } from 'lucide-react';
 import type { Folder } from './model.ts';
@@ -62,8 +62,12 @@ export const NOT_READ_LATER: Only = missing('snoozed');
 
 /** Whether a record passes these tests. The same rules as on the server, for
  * showing a change before the server has answered. */
-export function passes(only: readonly Only[], fields: Readonly<Record<string, unknown>>): boolean {
-  return only.every(({ field, is, value }) => {
+export function passes(tests: readonly Test[], fields: Readonly<Record<string, unknown>>): boolean {
+  return tests.every((test) => {
+    if ('all' in test) return passes(test.all, fields);
+    if ('any' in test) return test.any.some((one) => passes([one], fields));
+    if ('none' in test) return !test.none.some((one) => passes([one], fields));
+    const { field, is, value } = test;
     const found = fields[field] ?? null;
     switch (is) {
       case 'there': return found !== null;
