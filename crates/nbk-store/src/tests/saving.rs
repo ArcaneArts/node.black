@@ -556,6 +556,18 @@ fn an_indexed_field_is_looked_up_and_not_searched_for() {
     // Nor does the next page start by going over the ones before it.
     query.after = Some(query.place(&thing("a", json!({ "rank": 3 }))));
     assert_eq!(store.plan("list", &query).unwrap(), expected);
+    // Records without the field are skipped, from either end.
+    for (query, more) in [
+        (all().only("rank", Is::There, ()).up("rank"), ""),
+        (
+            all().only("rank", Is::There, ()).down("rank"),
+            "; USE TEMP B-TREE FOR LAST TERM OF ORDER BY",
+        ),
+    ] {
+        let expected = "SEARCH records USING INDEX records by rank (kind=? AND <expr>>?)";
+        let plan = store.plan("list", &query).unwrap();
+        assert_eq!(plan, format!("{expected}{more}"));
+    }
     query.sort.clear();
     query.only.clear();
     let expected = "SEARCH records USING INDEX sqlite_autoindex_records_1 (kind=? AND id>?)";

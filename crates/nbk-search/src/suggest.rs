@@ -298,7 +298,7 @@ fn persons(
     whom: &Whom,
 ) -> Result<Vec<(f64, Time, Suggestion)>> {
     let mut out = Vec::new();
-    for person in people {
+    for person in people.iter().filter(|person| !person.off) {
         let (name, handle) = (tidy(&person.name), tidy(&person.handle));
         let by = [Words::of(&name), Words::of(&handle)];
         let fits = |term: &Term| {

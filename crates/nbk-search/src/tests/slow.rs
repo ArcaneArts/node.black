@@ -90,12 +90,11 @@ pub fn search(state: &State, viewer: &Viewer, ask: &Ask) -> BTreeSet<String> {
         "this does not know folders by name"
     );
     let mut facts = typed.facts.clone();
-    if let Some(user) = &ask.person {
-        let them: Vec<_> = state.people.iter().filter(|p| p.id == *user).collect();
-        facts.push(Expr::Any(vec![
-            Expr::Word(tags::user(user.as_str())),
-            crate::ask::person(&them),
-        ]));
+    if let Some(user) = &ask.by {
+        facts.push(crate::ask::by(user, &state.people));
+    }
+    if let Some(what) = &ask.has {
+        facts.push(Expr::Word(format!("has={what}")));
     }
     let kinds = |kind: &str| {
         ask.kind.as_deref().is_none_or(|want| want == kind)

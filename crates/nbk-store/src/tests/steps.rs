@@ -690,12 +690,6 @@ pub fn check(folder: &Path) {
     assert_eq!(recount(&folder), Vec::<String>::new());
 }
 
-/// Leaves out the 2nd to 256th time of the step that makes 256 folders.
-fn no_repeats(mut places: Vec<String>) -> Vec<String> {
-    places.retain(|p| !p.starts_with("make a folder for blobs#") || p.ends_with("#1"));
-    places
-}
-
 fn names(places: &[String]) -> Vec<String> {
     places
         .iter()
@@ -741,13 +735,13 @@ fn kill_everywhere(flaw: Option<Flaw>) -> Vec<String> {
         let passed = std::fs::read_to_string(trace).unwrap_or_default();
         let passed = passed.lines().map(str::to_owned);
         let picking_up = passed.take_while(|p| !p.starts_with("the store is open"));
-        no_repeats(picking_up.collect())
+        picking_up.collect()
     };
 
     let mut all: Vec<(usize, String)> = Vec::new();
     for start in CHAPTERS {
         let whole = begin(*start);
-        let passed = no_repeats(places("store", whole.path(), &about(*start)));
+        let passed = places("store", whole.path(), &about(*start));
         all.extend(passed.into_iter().map(|place| (*start, place)));
         if flaw.is_none() {
             check(*start, whole.path(), "without dying");
@@ -985,7 +979,7 @@ fn an_older_store_is_upgraded_even_if_it_dies() {
         folder
     };
     let whole = begin();
-    let all = no_repeats(places("store: open", whole.path(), &how));
+    let all = places("store: open", whole.path(), &how);
     let upgrades = all
         .iter()
         .filter(|p| p.starts_with("a file is one version further"));
@@ -1064,8 +1058,7 @@ fn a_full_disk_confirms_nothing_and_breaks_nothing() {
         about.push((faults::STEPS, steps.to_str().unwrap()));
         run("store", folder.path(), &about).unwrap();
         let steps = std::fs::read_to_string(steps).unwrap();
-        let steps = no_repeats(steps.lines().map(str::to_owned).collect());
-        all.extend(steps.into_iter().map(|step| (chapter, step)));
+        all.extend(steps.lines().map(|step| (chapter, step.to_owned())));
     }
     assert!(all.len() > 100, "{all:?}");
     side_by_side(&all, |(chapter, step)| {
