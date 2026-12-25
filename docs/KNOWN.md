@@ -71,6 +71,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
 
+## Desktop
+
+- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
+- On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
+- On Windows and Linux the tray, notices and links were built and never tried.
+- Only one server at a time.
+- There is no switch for where the folder with what is always synced stands. `root` in `desktop.json` moves it.
+
 ## File formats
 
 - A picture that somebody puts in a folder is shown however large it says it is. One of 48 KB can take gigabytes in the browser of whoever opens it. In mail such pictures are left out.
