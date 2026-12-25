@@ -43,7 +43,7 @@ If you have a real file from one of them, try that one too. We never had one.
 
 ## In a terminal
 
-First `nbk login` with the address that the demo printed.
+Make a key on your account's page first, and put it in `NBK_KEY`. `NBK_SERVER` is the address the demo printed.
 
 | | Do | Then |
 | --- | --- | --- |
