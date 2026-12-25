@@ -5,12 +5,12 @@ import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useL
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
 import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';
 import { addressOf, Connect } from './connect.tsx';
 import { Reach } from './map.tsx';
 import { whatHappens } from './removing.ts';
-import { called, covers, flat, insideOf, isLoose, keptOut, type Spot, used, wayTo, without, withIt } from './reach.ts';
+import { called, covers, flat, insideOf, isLoose, keptOut, type Spot, toSay, used, wayTo, without, withIt } from './reach.ts';
 import { SigningIn } from './signing-in.tsx';
 import { Zone } from './zone.tsx';
 import { UndoLine } from './undo-line.tsx';
@@ -117,16 +117,23 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
       </>
     );
   }
-  const writes = given.filter((spot) => own(spot.id).given?.level !== 'read');
-  const reads = given.filter((spot) => own(spot.id).given?.level === 'read');
+  const { change, open, only, decide } = toSay(given, map, own);
   const names = (all: Spot[]) => listed(all.map((spot) => {
     const until = own(spot.id).given?.until;
     // Said once, for the outermost folder that was given.
     const inner = given.some((up) => up.id !== spot.id && wayTo(map, spot.id).includes(up));
     const out = inner ? [] : keptOut(spot, (id) => own(id).level !== null || id === who);
     const except = out.length === 0 ? '' : ` except ${out.length > 2 ? count(out.length, 'folder') : listed(out.map((one) => called(map, one.id, who)))}`;
-    return `${spot.id === map.id ? `everything in ${map.name}` : called(map, spot.id, who)}${except}${until ? ` until ${day(until)}` : ''}`;
-  }), { most: 4 });
+    return { except: except !== '', text: `${spot.id === map.id ? `everything in ${map.name}` : called(map, spot.id, who)}${except}${until ? ` until ${day(until)}` : ''}` };
+    // An "except" comes last, or what follows it would sound left out as well.
+  }).toSorted((a, b) => Number(a.except) - Number(b.except)).map((one) => one.text), { most: 4 });
+  const same = decide.length === change.length && decide.every((spot) => change.includes(spot));
+  const can = [
+    ...(change.length > 0 ? [<Fragment key="change">open and change <Mark>{names(change)}</Mark></Fragment>] : []),
+    ...(open.length > 0 ? [<Fragment key="open">open <Mark>{names(open)}</Mark></Fragment>] : []),
+    ...(only.length > 0 ? [<Fragment key="only">only open <Mark>{names(only)}</Mark></Fragment>] : []),
+    ...(decide.length > 0 ? [<Fragment key="decide">decide who gets in{same ? '' : <>to <Mark>{listed(decide.map((spot) => called(map, spot.id, who)), { most: 4 })}</Mark></>}</Fragment>] : []),
+  ];
   const gaps = avatar && !isOff ? flat(map).flatMap((spot) => own(spot.id).through.map((id) => ({ spot, id }))) : [];
   const did = times > 0 && <> In 30 days it <Mark full>opened things {count(times, 'time')}{opened?.more && ' or more'}</Mark>{opened?.by && `, in ${count(opened.by.size, 'folder')}`}.</>;
   return (
@@ -142,7 +149,7 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
           : one && !one.on ? <><Strong>{one.name}</Strong> is cut off, and can reach nothing.</>
           : one ? <><Strong>{one.name}</Strong> can {one.limits.level === 'read' ? 'open' : 'open and change'} <Mark>{said(one.limits.only)}</Mark>{one.until && ` until ${day(one.until)}`}.{did || (isIdle(one, now) ? ` It has opened nothing since ${day(one.used ?? one.made)}.` : ' It has not opened anything yet.')}</>
           : given.length === 0 ? <><Strong>{user.name}</Strong> can reach <Mark>nothing but {avatar ? 'its' : 'their'} own folder</Mark>.{avatar && ' It starts that way.'}</>
-          : <><Strong>{user.name}</Strong> can {writes.length > 0 && <>open and change <Mark>{names(writes)}</Mark></>}{writes.length > 0 && reads.length > 0 && ', and '}{reads.length > 0 && <>open <Mark>{names(reads)}</Mark></>}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
+          : <><Strong>{user.name}</Strong> can {can.map((one, at) => <Fragment key={one.key}>{at === 0 ? '' : at < can.length - 1 ? ', ' : can.length > 2 ? ', and ' : ' and '}{one}</Fragment>)}.{avatar ? did : ` What ${user.name} opens is in each folder's own log.`}</>}
       </Headline>
       {avatar && given.length === 0 && <Text quiet>Open a folder you decide about, press Share, and add {user.name} the way you would add a person.</Text>}
       {gaps.map(({ spot, id }) => (
@@ -158,7 +165,8 @@ function Account({ page, onConnect }: { page: AccountPage; onConnect: () => void
         } }} />}
         {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
         {avatar && given[0] && own(given[0].id).level && <Act do={{ label: `Change access to ${given[0].name}`, icon: SlidersHorizontal, not, does: () => go(withQuery(query, { share: refOf(given[0]?.id ?? '') })) }} />}
-        {avatar && keeps && <Turn page={page} />}
+        {avatar && manages && <Turn page={page} />}
+        {avatar && keeps && !manages && <CutAll page={page} />}
       </ActRow>
       <Reach map={map} look={look(one)} label={`What ${one?.name ?? user.name} can reach`} onPress={press} />
       {(keeps || manages) && <Undoing key={one?.id ?? 'self'} page={page} through={one?.id} />}
@@ -177,8 +185,21 @@ function Turn({ page: { user, online } }: { page: AccountPage }) {
   if (!user) return null;
   const off = user.state === 'off';
   return <Act do={{
-    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk users ${off ? '--on' : '--off'} ${user.handle}`,
+    label: off ? `Turn ${user.name} on` : `Turn ${user.name} off`, icon: Power, not: () => (online ? undefined : OFFLINE), command: () => `nbk op turn_user user=${quoted(user.handle)} on=${off}`,
     does: () => { act('turn_user', { user: user.id, on: off }).done.then(() => say(off ? `${user.name} is on again` : `${user.name} is signed out everywhere, and nothing is deleted`, () => { act('turn_user', { user: user.id, on: !off }); }), () => {}); },
+  }} />;
+}
+
+/** For whoever looks after an avatar and not after accounts: nothing acts as it
+ * any more, at one press. */
+function CutAll({ page: { user, ais, online } }: { page: AccountPage }) {
+  const act = useDo();
+  const on = ais.filter((one) => one.on);
+  if (!user || user.state === 'off' || on.length === 0) return null;
+  const set = (to: boolean) => Promise.all(on.map((one) => act('set_connection', { id: one.id, on: to }).done));
+  return <Act do={{
+    label: `Cut off ${user.name}`, icon: Unplug, not: () => (online ? undefined : OFFLINE),
+    does: () => { set(false).then(() => say(`Nothing can act as ${user.name} any more`, () => { set(true).catch(() => {}); }), () => {}); },
   }} />;
 }
 
@@ -188,18 +209,33 @@ function Undoing({ page: { who, avatar, online, now, today }, through }: { page:
   const by = { user: who, ...(through && { through }) };
   // Only an AI: a person has "Undo" for what they do themselves.
   const asks = avatar || through !== undefined;
+  // Only when it did something. How much of that can be taken back, and what
+  // others changed since, is for the server to say.
   const { data } = useAsk('activity', asks ? { ...by, limit: 500 } : null);
-  const { data: preview } = useAsk('undo_since', asks ? { ...by, since: today, preview: true } : null);
+  const times = useMemo(() => (data?.items ?? []).map((one) => one.at).filter((at) => at >= today).toReversed(), [data, today]);
+  const [picked, setPicked] = useState<number | null>(null);
+  const first = data?.next || times[0] === undefined ? today : times[0];
+  const { data: whole, error } = useAsk('undo_since', asks && times.length > 0 ? { ...by, since: today, preview: true } : null);
   const [undone, setUndone] = useState<{ from: number; many: number; by: number[] } | null>(null);
-  const changes = useMemo(() => (data?.items ?? []).filter((one) => one.at >= today && one.change !== null && (one.can_undo || undone !== null) && one.what !== 'nothing').toReversed(), [data, today, undone]);
-  if (changes.length === 0) return null;
+  const from = undone?.from ?? picked ?? first;
+  // Once the hand that pulls it rests.
+  const [rests, setRests] = useState(from);
+  useEffect(() => {
+    const timer = setTimeout(() => setRests(from), 200);
+    return () => clearTimeout(timer);
+  }, [from]);
+  const { data: part } = useAsk('undo_since', whole && picked !== null && !undone ? { ...by, since: rests, preview: true } : null);
+  const plan = part ?? whole;
+  const all = whole ? whole.changes.length + whole.skipped.length : 0;
+  if (times.length === 0 || (!undone && all === 0 && !error)) return null;
   return (
     <UndoLine
-      changes={changes} stays={preview?.skipped ?? []} end={now} undone={undone} not={online ? undefined : OFFLINE} to={(ref) => toRef(ref)}
-      onUndo={(from) => {
-        act('undo_since', { ...by, since: from }).done.then((all) => {
-          setUndone({ from, many: all.changes.length, by: all.by });
-          say(`${count(all.changes.length, 'change')} undone${all.skipped.length > 0 ? `, ${all.skipped.length} left alone` : ''}`);
+      times={times} all={all} from={from} many={undone?.many ?? plan?.changes.length ?? 0} stays={plan?.skipped ?? []} end={now} undone={undone}
+      not={online ? error?.message : OFFLINE} to={(ref) => toRef(ref)} onPick={setPicked}
+      onUndo={() => {
+        act('undo_since', { ...by, since: from }).done.then((did) => {
+          setUndone({ from, many: did.changes.length, by: did.by });
+          say(`${count(did.changes.length, 'change')} undone${did.skipped.length > 0 ? `, ${did.skipped.length} left alone` : ''}`);
         }, () => {});
       }}
       onPutBack={() => { if (undone) act('undo', { changes: undone.by }).done.then(() => { setUndone(null); say('Everything is back as it was'); }, () => {}); }}
@@ -252,7 +288,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
   const nameOf = (one: { id: string; name: string }) => (one.id === me?.user.id ? 'You' : one.name);
   const row = (one: Connection): Row & Connection => ({
     ...one, icon: one.kind === 'key' ? KeyRound : one.kind === 'ai' ? Plug : Laptop, dim: !one.on,
-    note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? 'not used yet' : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
+    note: !one.on ? (one.kind === 'device' ? 'Signed out' : 'Cut off') : `${one.made_by.id !== who ? `Made by ${nameOf(one.made_by)}, ` : ''}${one.used === null ? (one.kind === 'browser' ? `signed in ${ago(one.made)}` : 'not used yet') : now - one.used < 120_000 ? 'in use now' : `used ${ago(one.used)}`}`,
   });
   const parts = usage ? [
     ...usage.inside.map((one) => ({ id: one.ref, name: one.name, size: one.bytes, to: toRef(one.ref) })),
@@ -280,7 +316,7 @@ function Side({ page, home, quota }: { page: AccountPage; home: string; quota: b
           <ActRow>
             {!avatar && <Turn page={page} />}
             <Act do={{ label: 'Quota', icon: SlidersHorizontal, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Quota name={user.name} home={home} onClose={close} />); } }} />
-            <Act do={{ label: `Remove ${user.name}`, icon: UserRoundX, not: () => (page.online ? undefined : OFFLINE), does: () => { show((close) => <Remove page={page} onClose={close} />); } }} />
+            <Act do={{ label: `Remove ${user.name}`, icon: UserRoundX, not: () => (!page.online ? OFFLINE : me?.level === 'admin' ? undefined : `Needs an Admin of ${me?.top.name ?? 'the top'}`), does: () => { show((close) => <Remove page={page} onClose={close} />); } }} />
           </ActRow>
         </Section>
       )}
