@@ -156,7 +156,7 @@ fn a_pull_request(day: &Day, talk: &str, task: &str) -> String {
     let (status, why) = on(&day.claude, &pull, "merge_pull", json!({ "how": "merge" }));
     assert_ne!(status, 200, "Claude merged by itself: {why}");
     let why = code.no(&["push", "origin", "flags:main"]);
-    assert!(why.contains("remote: "), "{why}");
+    assert!(why.contains("main changes through a pull request"), "{why}");
     // It cannot take the rule away either, or approve its own work.
     let rules = json!({ "ref": repo, "query": { "kind": "rule", "limit": 9 } });
     let rules = day.demo.ok("/v1/query", &day.claude, rules);
