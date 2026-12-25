@@ -224,6 +224,8 @@ impl Driver for Basics {
 struct Lists;
 
 pub static CALLS: AtomicU32 = AtomicU32::new(0);
+/// Whom a runner has worked for.
+pub static RAN_FOR: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 #[async_trait]
 impl Driver for Lists {
@@ -382,11 +384,14 @@ impl Driver for Lists {
                         .map(str::to_owned),
                     file: outside.then(|| file.clone()),
                 };
-                let mut out = Outcome::default();
-                out.notices = vec![notice(to), notice(To::Everyone)];
-                if call.input.get("about").is_none() {
-                    out.notices.pop();
+                let mut notices = vec![notice(to)];
+                if call.input.contains_key("about") {
+                    notices.push(notice(To::Everyone));
                 }
+                let out = Outcome {
+                    notices,
+                    ..Outcome::default()
+                };
                 let said = Record::new("thing", cx.new_id()).with("title", "told");
                 Ok(out.say("added", &said).put(said.with("file", file.id)))
             }
@@ -416,6 +421,7 @@ impl Driver for Lists {
                 let mark = cx.find("mark", "here").await?;
                 let mark = mark.and_then(|mark| mark.number("at"));
                 let who = &cx.caller.name;
+                RAN_FOR.lock().unwrap().push(who.clone());
                 let new = thing(format!("{who} {mark:?} {times}"));
                 Outcome::default()
                     .tell(To::Everyone, "new", &new)
