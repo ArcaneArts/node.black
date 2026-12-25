@@ -191,6 +191,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `get`, `describe`, `list`, `find`, `search`, `suggest`, `backlinks`, `kinds` | Look around. `describe` says which actions there are and what you may do. `find` gives every node of one kind, for apps. `suggest` gives names while somebody types. |
 | `create`, `link`, `move`, `trash`, `restore`, `delete` | Change the tree. `delete` is for good, and only works on what is in the trash. |
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
+| `read_export`, `imports`, `run_import`, `stop_import` | Bring in what another service gave somebody. [IMPORT.md](IMPORT.md) says what comes over. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
 | `allow_servers` | Say which servers in your own network may be reached |
@@ -282,6 +283,7 @@ nbk ls /projects
 nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
+nbk import "Slack export.zip" /projects  # what another service gave you
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"
 nbk op                                 # every operation there is
@@ -935,7 +937,7 @@ The tests kill the server before and after every step it takes on its disk, and 
 - **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
 - **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
 
-Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
+**Rich text** keeps the file of the program that made it. The editor knows for each letter on the page where it is in the file, and changes only that place. What it does not know, such as the styles of Word, stays in the file.
 
 [Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
 
@@ -1115,6 +1117,7 @@ crates/
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files, records and real folders exist.
   nbk-remote      How a device reaches its server over HTTP. Exists.
+  nbk-import      Brings in exports of other services, with the operations above. Exists.
   nbk-server      Doors. HTTP and signing in exist.
   nbk-cli         The nbk program. `nbk serve` exists.
 drivers/          One folder per driver, screens included. Two examples exist.

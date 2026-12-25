@@ -347,7 +347,7 @@ fn ticks(text: &str) -> String {
 
 /// Only what would really mean something. Text full of backslashes is no good
 /// to anybody.
-fn escape(text: &str, in_table: bool) -> String {
+pub(crate) fn escape(text: &str, in_table: bool) -> String {
     let mut out = String::with_capacity(text.len());
     let mut last = ' ';
     let mut all = text.chars().peekable();

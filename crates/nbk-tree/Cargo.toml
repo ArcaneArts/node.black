@@ -25,6 +25,8 @@ tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
 [dev-dependencies]
 nbk-example-calendar = { path = "../../drivers/example-calendar" }
 nbk-example-note = { path = "../../drivers/example-note" }
+nbk-formats.workspace = true
+nbk-import.workspace = true
 nbk-sync.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -538,7 +538,6 @@ impl Inner {
         };
         let node = &at.place.id;
         let id = self.talk(me, by, at, work, |now| {
-            let remark_id = ids::record(by.at)?;
             let mut changes = Vec::new();
             let (talk, others) = match &thread {
                 Some(id) => {
@@ -562,6 +561,9 @@ impl Inner {
                     (id, vec![])
                 }
             };
+            // They are shown in the order of their IDs.
+            let last = others.iter().map(|one| one.id.as_str()).max();
+            let remark_id = ids::record_after(by.at, last)?;
             let mut remark = Record::new(REMARK, remark_id.clone())
                 .with("talk", talk.clone())
                 .with("at", by.at)

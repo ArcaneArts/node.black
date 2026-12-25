@@ -3,7 +3,7 @@
 
 import { go, type KindScreen, NodeScreen, replace, toPath, toRef, useKinds, useLinks, useRoute, withQuery } from '@node-black/app';
 import { type Connection, type Entry, refOf, type Removal, useAsk, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
+import { Act, ActRow, type Acts, acts, Browse, Copy, count, Dialog, Facts, Form, Go, Heading, Headline, List, listed, Loading, Mark, Nothing, openMenu, PickPerson, quoted, type Row, say, Section, show, size, Strip, Strong, Text, Used, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, KeyRound, Laptop, Lock, Plug, Plus, Power, SlidersHorizontal, Unplug, UserRoundPlus, UserRoundX } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { type AccountPage, useAccount } from './account.ts';

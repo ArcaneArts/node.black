@@ -1,7 +1,7 @@
 // The Notes app: every note somebody can open in one calm list, the latest
 // first, and the page of one beside it. On a phone it is one or the other.
 
-import { type AppScreen, replace, toApp, useNodeActs, useOfflineStrip, useRoute } from '@node-black/app';
+import { type AppScreen, replace, toApp, useNodeActs, useOfflineStrip, useRoute, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, useClient, useGoing, useList, useNode } from '@node-black/client';
 import { Act, type Action, type Acts, acts, Browse, Compose, count, Dialog, Find, Loading, Nothing, NotHere, say, show as open, Split, Tabs, type Thing, useOffer, useWidth, useWords } from '@node-black/ui';
 import { CalendarDays, Feather, NotebookPen, SquarePen, Trash2 } from 'lucide-react';
@@ -62,6 +62,15 @@ export default function NotesApp({ at, open: came }: AppScreen) {
   // The list has a bar of its own, so its keys work on every note too.
   useOffer<void>([all.make, all.today, all.write], undefined, 'Notes');
 
+  // `?new` is what a phone offers when somebody holds the icon of the app. With a
+  // note in the address, it says that this one is new.
+  const begins = query.has('new') && !at && !came;
+  useEffect(() => {
+    if (!begins) return;
+    replace(withQuery(query, { new: null }));
+    all.make.does(undefined);
+  }, [begins]);
+
   // The one that is open. In the address, so that Back and links work.
   const ref = at ? `node:${at.split('/')[0]}` : came;
   const { data: node, error: missing } = useNode(ref ?? null);
@@ -69,7 +78,7 @@ export default function NotesApp({ at, open: came }: AppScreen) {
   // With room beside the list, the latest one is there from the start.
   const latest = notes.find((one) => !isTemplate(one) && dayOfNote(one) === null)?.id;
   useEffect(() => {
-    if (gone || (!ref && !phone && latest)) replace(toApp('notes', !phone && latest && latest !== ref ? nodeOf(latest) : ''));
+    if (gone || (!ref && !phone && latest && !begins)) replace(toApp('notes', !phone && latest && latest !== ref ? nodeOf(latest) : ''));
   }, [ref, phone, latest, gone]);
 
   const searching = text.trim() !== '';

@@ -302,6 +302,32 @@ const CHECKS: Check[] = [
     },
   },
   {
+    name: 'organization: a server in the own network is let in, and taken back', at: '/at?me=dana', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'More for Tidewater', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
+      await page.getByRole('heading', { name: 'What it takes up' }).waitFor();
+      await page.getByRole('list', { name: 'Who decides about everything' }).getByText('Dana').waitFor();
+      await page.getByRole('button', { name: 'Add a server' }).click();
+      await dialog(page).getByRole('textbox', { name: 'Name or address' }).fill('nas.home.arpa');
+      await page.keyboard.press('Enter');
+      const list = page.getByRole('list', { name: 'Servers in your own network' });
+      await list.getByText('nas.home.arpa').waitFor();
+      await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+      await list.waitFor({ state: 'detached' });
+    },
+  },
+  {
+    name: 'organization: whoever is no Admin of everything finds no settings', at: '/settings?me=lee', on: desktop,
+    async run(page) {
+      await page.getByText('Only an Admin of everything can open this').waitFor();
+      await page.goto(new URL('/at?me=lee', page.url()).href);
+      await page.getByRole('button', { name: 'More for Tidewater', exact: true }).click();
+      await page.getByRole('menuitem').first().waitFor();
+      same(await page.getByRole('menuitem', { name: 'Settings', exact: true }).count(), 0, 'Settings in the menu');
+    },
+  },
+  {
     name: 'sharing: adding, changing and removing somebody, and one undo for all', at: '/at/projects/boathouse?share=node:boathouse', on: desktop,
     async run(page) {
       await page.getByRole('searchbox', { name: 'Add or find someone' }).fill('cl');

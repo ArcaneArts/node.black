@@ -1,8 +1,8 @@
 // What can be done to every node, whatever its kind, because the core does it.
 
 import { type Entry, targetOf, TOP, useClient } from '@node-black/client';
-import { type Acts, acts, quoted, rename, say } from '@node-black/ui';
-import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Share, Trash2, UserRoundPlus } from 'lucide-react';
+import { type Action, type Acts, acts, quoted, rename, say } from '@node-black/ui';
+import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
@@ -18,7 +18,7 @@ export function useNodeActs(): Acts<Entry> {
   const client = useClient();
   const device = useDevice();
   const address = useAddress();
-  const { leadOf } = useKinds();
+  const { leadOf, offersOf } = useKinds();
   const { drivers } = useSetup();
   const links = useLinks();
   const calls = useCallActs();
@@ -28,6 +28,7 @@ export function useNodeActs(): Acts<Entry> {
     const all = acts<Entry>()('node', {
       open: { label: 'Open', icon: ArrowRight, keys: 'Enter', fits: (on) => on.level !== null, command: (on) => `nbk ${on.holds_nodes ? 'ls' : on.bytes === null ? 'do' : 'cat'} ${quoted(targetOf(on))}`, does: (on) => go(address(on), on.ref) },
       share: { label: 'Share', icon: UserRoundPlus, fits: (on) => on.level !== null, command: (on) => `nbk share ${quoted(targetOf(on))}`, does: (on) => go(withQuery(route.query, { share: on.ref })) },
+      settings: { label: 'Settings', icon: Settings2, fits: (on) => on.ref === TOP && on.level === 'admin', does: () => go('/settings') },
       search: { label: 'Search inside', icon: Search, keys: 'Mod+Shift+F', fits: (on) => on.level !== null && (on.holds_nodes || on.bytes === null), command: (on) => `nbk find … --under ${quoted(targetOf(on))}`, does: (on) => go(toSearch('', on.ref)) },
       ask: {
         label: 'Ask for access', icon: KeyRound, fits: (on) => on.level === null, command: (on) => `nbk op ask_access ref=${quoted(targetOf(on))}`,
@@ -102,8 +103,11 @@ export function useNodeActs(): Acts<Entry> {
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
-    return [all.open, all.search, all.share, all.ask, '-', all.always, all.bring, all.files, all.clear, '-', ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
-  }, [client, device, device.round(), address, drivers, calls, leadOf, me?.top.ref, route]);
+    const offers = drivers.flatMap((one) => one.offers ?? []).map((one): Action<Entry> => ({
+      id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
+    }));
+    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
+  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route]);
 }
 
 /** Has the browser keep a file. */
