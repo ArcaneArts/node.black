@@ -22,7 +22,7 @@ use nbk_core::{
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -206,6 +206,45 @@ fn wrong() -> Fail {
     Fail::with(error, StatusCode::UNAUTHORIZED)
 }
 
+fn damaged(e: serde_json::Error) -> Error {
+    Error::broken(format!("how a user signs in: {e}"))
+}
+
+/// Uses an invitation up, with a new way to sign in. The only place that does.
+///
+/// Two people can have the same link open. The one who comes second must leave
+/// nothing behind, or they could sign in as the first one later. So finding out
+/// whether it still counts, storing the new way in and using the invitation up
+/// are one step here, and it is finished even if the browser is gone.
+async fn use_up(
+    door: Arc<Door>,
+    code: Hidden,
+    what: &'static str,
+    change: impl FnOnce(Value) -> serde_json::Result<Value> + Send + 'static,
+) -> Reply<User> {
+    let done = crate::see_through(async move {
+        let _alone = door.changing.lock().await;
+        let accounts = &door.accounts;
+        let user = accounts.invited(code.reveal()).await?;
+        if user.state == UserState::New {
+            // Nobody has been in this account, so nobody can have a way in. What
+            // is there was left by a server that died in the middle of this.
+            for left in [PASSWORD, PASSKEYS] {
+                accounts.set_secret(&user.id, left, Value::Null).await?;
+            }
+        }
+        let before = accounts.secret(&user.id, what).await?;
+        let after = change(before.clone()).map_err(damaged)?;
+        accounts.set_secret(&user.id, what, after).await?;
+        let accepted = accounts.accept(code.reveal()).await;
+        if accepted.is_err() {
+            accounts.set_secret(&user.id, what, before).await?;
+        }
+        accepted
+    });
+    Ok(done.await?.map_err(old_invitation)?)
+}
+
 /// A code nobody knows is a sign-in that failed, for the core. For whoever opens
 /// an old link, "you have to sign in" would make no sense.
 fn old_invitation(e: Error) -> Error {
@@ -283,7 +322,7 @@ impl Visit {
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
         let hash = match &user {
-            Some(user) if user.state != UserState::Off && !user.avatar => {
+            Some(user) if user.state == UserState::On && !user.avatar => {
                 self.kept(&user.id, PASSWORD).await?
             }
             _ => None,
@@ -384,7 +423,7 @@ impl Visit {
         let page = self.page()?;
         let whose = self.door.passkeys.whose(page, &it.answer)?;
         let user = match self.door.accounts.account(whose.as_str()).await {
-            Ok(user) if user.state != UserState::Off => user,
+            Ok(user) if user.state == UserState::On => user,
             Ok(_) | Err(Error::NotFound { .. }) => {
                 return Err(Error::refused("this passkey was removed").into());
             }
@@ -416,11 +455,11 @@ impl Visit {
 
     async fn accept(&self, it: Accept) -> Reply {
         password::check_new(it.password.reveal())?;
-        let user = self.invited(&it.code).await?;
+        // Says no before the long work, if it is a no already.
+        self.invited(&it.code).await?;
         let hash = self.door.passwords.hash(it.password.reveal()).await?;
-        self.keep(&user.id, PASSWORD, &hash).await?;
-        let user = self.door.accounts.accept(it.code.reveal()).await;
-        let user = user.map_err(old_invitation)?;
+        let new = |_| Ok(hash.into());
+        let user = use_up(self.door.clone(), it.code, PASSWORD, new).await?;
         self.let_in(user, it.app).await
     }
 
@@ -479,7 +518,10 @@ impl Visit {
         let person = self.fresh().await?;
         password::check_new(it.password.reveal())?;
         let hash = self.door.passwords.hash(it.password.reveal()).await?;
-        self.keep(&person.user.id, PASSWORD, &hash).await?;
+        {
+            let _alone = self.door.changing.lock().await;
+            self.keep(&person.user.id, PASSWORD, &hash).await?;
+        }
         if it.sign_out_others {
             self.sign_out_others(&person).await?;
         }
@@ -537,20 +579,21 @@ impl Visit {
             key,
         };
         let id = kept.id();
-        {
-            let _alone = self.door.changing.lock().await;
-            let mut have = self.passkeys(&user.id).await?;
+        let add = move |before| {
+            let have: Option<Vec<Kept>> = serde_json::from_value(before)?;
+            let mut have = have.unwrap_or_default();
             have.push(kept);
-            self.keep(&user.id, PASSKEYS, &have).await?;
+            serde_json::to_value(have)
+        };
+        if let Some(code) = it.code {
+            let user = use_up(self.door.clone(), code, PASSKEYS, add).await?;
+            return self.let_in(user, None).await;
         }
-        match &it.code {
-            Some(code) => {
-                let user = self.door.accounts.accept(code.reveal()).await;
-                let user = user.map_err(old_invitation)?;
-                self.let_in(user, None).await
-            }
-            None => Ok(ok(&json!({"id": id}))),
-        }
+        let _alone = self.door.changing.lock().await;
+        let before = self.door.accounts.secret(&user.id, PASSKEYS).await?;
+        let have = add(before).map_err(damaged)?;
+        self.keep(&user.id, PASSKEYS, &have).await?;
+        Ok(ok(&json!({"id": id})))
     }
 
     async fn remove_passkey(&self, it: RemovePasskey) -> Reply {
