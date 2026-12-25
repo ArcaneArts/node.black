@@ -311,7 +311,15 @@ fn furnish(sam: &Person, dana: &Person) -> Closed {
     let all = sam.ok("connections", json!({}));
     let all = all.as_array().unwrap().iter();
     ids.extend(all.map(|one| one["id"].as_str().unwrap().to_owned()));
-    let paths = ["/shut", "/shut/secret.md", "/shut/okapi-room"].map(str::to_owned);
+    let paths = [
+        "/",
+        "/users",
+        "/users/dana",
+        "/shut",
+        "/shut/secret.md",
+        "/shut/okapi-room",
+    ];
+    let paths = paths.map(str::to_owned);
     let mut things = vec![shut, secret, deep, inside, old];
     for (at, kind, id) in [(days, "event", event), (talk, "message", said)] {
         if let Some(id) = id.as_str() {
