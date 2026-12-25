@@ -2,11 +2,36 @@
 
 How node.black behaves with a very large organization, measured from the outside: through HTTP and the WebSocket of a running `nbk serve`, the way a browser uses it.
 
-**There are no numbers here yet.** They come from the first run on `main`.
+**In short.** With 2 million files and folders, 200,000 letters and 50 people at once, nearly everything answers within a few hundredths of a second. NUMBERS-FOLLOW
 
 ## What a person notices
 
-About 0.1 seconds for something they press, and 1 second for opening something large. The tables mark whatever is over that.
+About 0.1 seconds for something they press, and 1 second for opening something large. Whatever is over that is **bold** in the table.
+
+## The numbers
+
+TABLE
+
+## What is slow, and why
+
+| What | How long | Why |
+| --- | --- | --- |
+| Sorting a folder of 50,000 by date or size | SORT | The app brings the whole folder and sorts it. The server can only list by name. |
+| Asking for every file, for somebody with one folder | FIND | The server goes through all files there are and leaves out what is closed. No app asks this. A program or an AI could. |
+| The first look at a large folder after a start | FIRST | It comes from the disk. The next one is quick. |
+
+## What was repaired on the way
+
+| What | Before | After |
+| --- | --- | --- |
+| The newest things that happened, for somebody with one folder (#191) | 5.2 s with 250,000 nodes, and more with everything that ever happens | 17 ms with 2 million |
+| A letter that arrives, or is archived (#197) | 47 ms in an inbox of 20,000, and twice that in one of 40,000 | 2 ms in one of 200,000 |
+| Making the search index, after a store with 22,000 files was filled (#238) | 31 s | 9 s |
+| Going through everything in a folder of 50,000, as deleting and the search index do (#179) | 12.4 s | 0.09 s |
+
+The last one was measured with SQLite alone, on a stand-in with the same table. The others are from the server on GitHub's Linux machines.
+
+One of these repairs made a test of access fail now and then. Behind that was [a leak that had been there before](https://github.com/ArcaneArts/node.black/pull/263): a folder that was limited in the very moment in which somebody listed it stayed open.
 
 ## How it is measured
 
