@@ -196,7 +196,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - There is one error list across all doors.
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
-MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
+MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
 ### Over HTTP
 
@@ -239,6 +239,23 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 3. The app's own pages only run scripts from the server, and no file counts as one.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### Over MCP
+
+[`crates/nbk-server/src/mcp`](../crates/nbk-server/src/mcp/mod.rs) follows the [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28), where every message stands alone. Programs that begin with `initialize`, as before, are answered too.
+
+An AI gets ten tools, whatever drivers there are:
+
+| Tool | Does |
+| --- | --- |
+| `node_list`, `node_search`, `node_read` | Looks around. Long text comes in pieces, and small pictures as pictures |
+| `node_write`, `node_edit`, `node_create` | Changes files. `node_edit` replaces a part of a text and leaves the rest alone |
+| `node_describe`, `node_query`, `node_call` | Finds out what a kind of node holds and can do, and does it |
+| `node_do` | Every other operation there is, by name. Without input it says what one takes |
+
+- **An answer is made to be read.** It leaves out what is empty and what only a program can use, and says who did something as "Sam, through Claude". Times are written as `2026-12-24T08:00:00Z`, and an AI can send them like that.
+- **An error says what to do next.** A name that is taken comes with the way to get a free one, and a folder that is closed with "go on without it". Whoever can open that folder for it hears about it once.
+- **A key works at its own address only.** The one of an avatar is refused at `/mcp` and at the address of any other. A browser's cookie counts at none of them.
 
 ## Access
 
