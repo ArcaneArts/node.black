@@ -120,6 +120,9 @@ importers:
       '@node-black/mail-web':
         specifier: workspace:*
         version: link:../../drivers/mail/web
+      '@node-black/table-web':
+        specifier: workspace:*
+        version: link:../../drivers/table/web
       '@node-black/ui':
         specifier: workspace:*
         version: link:../../packages/ui

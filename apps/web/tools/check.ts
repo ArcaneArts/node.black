@@ -7,6 +7,7 @@ import type { Page } from 'playwright';
 import { FILE } from './check-file.ts';
 import { MAIL } from './check-mail.ts';
 import { SIGN_IN } from './check-sign-in.ts';
+import { TABLE } from './check-table.ts';
 import { USER } from './check-user.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
@@ -378,4 +379,4 @@ const CHECKS: Check[] = [
   },
 ];
 
-await runChecks([...CHECKS, ...FILE, ...MAIL, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));
+await runChecks([...CHECKS, ...FILE, ...MAIL, ...TABLE, ...USER, ...SIGN_IN], await start((to) => to.slice(1), { mode: 'made-up' }));

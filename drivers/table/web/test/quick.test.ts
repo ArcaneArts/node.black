@@ -25,7 +25,7 @@ test('a task with a day, a person and a priority', () => {
 
 test('the ways people write a day', () => {
   for (const [text, day] of [
-    ['today', '2026-12-24'], ['fri', '2026-12-25'], ['on Thursday', '2026-12-31'], ['next monday', '2026-12-28'],
+    ['today', '2026-12-24'], ['the day after tomorrow', '2026-12-26'], ['day after tomorrow', '2026-12-26'], ['fri', '2026-12-25'], ['on Thursday', '2026-12-31'], ['next monday', '2026-12-28'],
     ['next week', '2026-12-31'], ['in 3 days', '2026-12-27'], ['in a month', '2027-01-24'], ['24 dec', '2026-12-24'],
     ['1 Jan', '2027-01-01'], ['Jan 1st, 2028', '2028-01-01'], ['1.2.', '2027-02-01'], ['24.12.2027', '2027-12-24'],
     ['2027-03-04', '2027-03-04'], ['tonight at 20:30', '2026-12-24 20.5'], ['9am', '2026-12-25 9'], ['at 13:00', '2026-12-24 13'],

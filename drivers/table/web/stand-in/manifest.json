@@ -1,0 +1,3709 @@
+{
+  "id": "table",
+  "version": "0.1.0",
+  "contract": 0,
+  "kinds": [
+    {
+      "id": "table",
+      "name": "Table",
+      "backing": "owned",
+      "sync": "records",
+      "extensions": [],
+      "records": [
+        {
+          "id": "row",
+          "fields": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place in the order made by hand",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "parent",
+              "name": "Row this is a subtask of",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "done",
+              "name": "Done",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "status",
+              "name": "Status",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats, as an RRULE",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Archived",
+              "holds": "bool",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "made_by",
+              "name": "Made by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "made_at",
+              "name": "Made",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed_by",
+              "name": "Changed by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "changed_at",
+              "name": "Changed",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "field",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "money",
+                  "percent",
+                  "date",
+                  "person",
+                  "status",
+                  "one_of",
+                  "several_of",
+                  "checkbox",
+                  "link",
+                  "relation",
+                  "rollup",
+                  "formula",
+                  "files",
+                  "web",
+                  "email",
+                  "phone",
+                  "progress",
+                  "rating",
+                  "made_by",
+                  "made_at",
+                  "changed_by",
+                  "changed_at",
+                  "counter"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place among the columns",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "removed",
+              "name": "Removed. Its values are kept",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "was",
+              "name": "Some rows still have a text that did not fit",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "What it is for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices: names, or { name, color, group }. The groups of a status are todo, doing, done, or your own",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "Holds several people or rows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The one that counts: the date a calendar shows, or the person a row is for",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "time",
+              "name": "Dates have a time",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "range",
+              "name": "Dates have a start and an end",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency, such as EUR",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "digits",
+              "name": "Digits after the point",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Table a relation leads to. Left out, this one",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Shows which rows of the other table lead here, through this field of theirs",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "formula",
+              "name": "Formula, such as {Price} * {Quantity}",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "over",
+              "name": "Relation to count over, or subtasks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "Field to look at in those rows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "What to do with them",
+              "holds": {
+                "one_of": [
+                  "count",
+                  "filled",
+                  "empty",
+                  "unique",
+                  "sum",
+                  "average",
+                  "lowest",
+                  "highest",
+                  "earliest",
+                  "latest",
+                  "list",
+                  "done"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "How a result that is a number looks",
+              "holds": {
+                "one_of": [
+                  "money",
+                  "number",
+                  "percent",
+                  "progress"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "max",
+              "name": "Highest rating",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "prefix",
+              "name": "Text before a running number",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "default",
+              "name": "What a new row starts with",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "view",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place among the views",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "my_view",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place among the views",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "rule",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "when",
+              "name": "When",
+              "holds": {
+                "one_of": [
+                  "added",
+                  "changed",
+                  "date",
+                  "enters"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pos",
+              "name": "Place among the rules",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "since",
+              "name": "On since",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "trouble",
+              "name": "What went wrong the last time",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "field",
+              "name": "Field that changes, or the date to wait for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Only if it changes to this",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "days",
+              "name": "Days after the date, or before it with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "minutes",
+              "name": "Minutes after, or before with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Time of day for a date without one, such as 09:00",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone of that time. Left out, yours",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "View a row enters, by ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "do",
+              "name": "What to do: { set, to }, { tell: \"who\" or \"everyone\" or \"admins\", text } or { add: values, under }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "template",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "row",
+              "name": "What is in it",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        }
+      ],
+      "actions": [
+        {
+          "id": "add",
+          "name": "Add",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats: daily, weekly, monthly, yearly, weekdays or an RRULE",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Row to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Row to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "parent",
+              "name": "Row this is a subtask of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "template",
+              "name": "Template to start from, by ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "id",
+              "name": "ID for the new row, if whoever adds it wants to know it at once",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_many",
+          "name": "Add several",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "Rows, each with values by field, and parent if it is a subtask",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "parent",
+              "name": "Row they are subtasks of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Row to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Row to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "set",
+          "name": "Change",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "row",
+          "below": false,
+          "input": [
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "text",
+              "name": "Text, in Markdown",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "repeats",
+              "name": "Repeats: daily, weekly, monthly, yearly, weekdays or an RRULE",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Archived",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change",
+          "name": "Change several",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "Every row in this view",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "set",
+              "name": "Values by field",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cells",
+              "name": "Something else for each row: { row, set }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "move",
+          "name": "Move",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "parent",
+              "name": "Row to put them in, or empty for none",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "set",
+              "name": "Values to change at the same time",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Row to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Row to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "done",
+          "name": "Done",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "row",
+          "below": false,
+          "input": [
+            {
+              "id": "done",
+              "name": "Done, or the opposite of now",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "copy",
+          "name": "Copy",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "archive",
+          "name": "Archive",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Bring them back",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "paste",
+          "name": "Paste",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "Cells, with tabs between them",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fields",
+              "name": "Fields to paste into, from left to right",
+              "holds": {
+                "many": "text"
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "parent",
+              "name": "Row that new rows are subtasks of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fill",
+              "name": "One cell fills all of it",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "save_template",
+          "name": "Save as a template",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "row",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_template",
+          "name": "Remove template",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "template",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "show_form",
+          "name": "Open form",
+          "needs": "read",
+          "anyone": true,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "view",
+              "name": "The form, by ID or name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "fill_in",
+          "name": "Fill in",
+          "needs": "write",
+          "anyone": true,
+          "adds": "row",
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "view",
+              "name": "The form, by ID or name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "values",
+              "name": "Answers by field. A range is { start, end }",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_field",
+          "name": "Add field",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "money",
+                  "percent",
+                  "date",
+                  "person",
+                  "status",
+                  "one_of",
+                  "several_of",
+                  "checkbox",
+                  "link",
+                  "relation",
+                  "rollup",
+                  "formula",
+                  "files",
+                  "web",
+                  "email",
+                  "phone",
+                  "progress",
+                  "rating",
+                  "made_by",
+                  "made_at",
+                  "changed_by",
+                  "changed_at",
+                  "counter"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back_name",
+              "name": "Name of the relation on the other side",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mutual",
+              "name": "The same relation on both sides",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "What it is for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices: names, or { name, color, group }. The groups of a status are todo, doing, done, or your own",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "Holds several people or rows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The one that counts: the date a calendar shows, or the person a row is for",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "time",
+              "name": "Dates have a time",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "range",
+              "name": "Dates have a start and an end",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency, such as EUR",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "digits",
+              "name": "Digits after the point",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Table a relation leads to. Left out, this one",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Shows which rows of the other table lead here, through this field of theirs",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "formula",
+              "name": "Formula, such as {Price} * {Quantity}",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "over",
+              "name": "Relation to count over, or subtasks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "Field to look at in those rows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "What to do with them",
+              "holds": {
+                "one_of": [
+                  "count",
+                  "filled",
+                  "empty",
+                  "unique",
+                  "sum",
+                  "average",
+                  "lowest",
+                  "highest",
+                  "earliest",
+                  "latest",
+                  "list",
+                  "done"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "How a result that is a number looks",
+              "holds": {
+                "one_of": [
+                  "money",
+                  "number",
+                  "percent",
+                  "progress"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "max",
+              "name": "Highest rating",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "prefix",
+              "name": "Text before a running number",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "default",
+              "name": "What a new row starts with",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Field to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Field to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_field",
+          "name": "Change field",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "note",
+              "name": "What it is for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "Holds several people or rows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The one that counts: the date a calendar shows, or the person a row is for",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "time",
+              "name": "Dates have a time",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "range",
+              "name": "Dates have a start and an end",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency, such as EUR",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "digits",
+              "name": "Digits after the point",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "formula",
+              "name": "Formula, such as {Price} * {Quantity}",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "over",
+              "name": "Relation to count over, or subtasks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "Field to look at in those rows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "What to do with them",
+              "holds": {
+                "one_of": [
+                  "count",
+                  "filled",
+                  "empty",
+                  "unique",
+                  "sum",
+                  "average",
+                  "lowest",
+                  "highest",
+                  "earliest",
+                  "latest",
+                  "list",
+                  "done"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "How a result that is a number looks",
+              "holds": {
+                "one_of": [
+                  "money",
+                  "number",
+                  "percent",
+                  "progress"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "max",
+              "name": "Highest rating",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "prefix",
+              "name": "Text before a running number",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "default",
+              "name": "What a new row starts with",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Field to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "Field to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_type",
+          "name": "Change type",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "text",
+                  "long_text",
+                  "number",
+                  "money",
+                  "percent",
+                  "date",
+                  "person",
+                  "status",
+                  "one_of",
+                  "several_of",
+                  "checkbox",
+                  "link",
+                  "relation",
+                  "rollup",
+                  "formula",
+                  "files",
+                  "web",
+                  "email",
+                  "phone",
+                  "progress",
+                  "rating",
+                  "made_by",
+                  "made_at",
+                  "changed_by",
+                  "changed_at",
+                  "counter"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "options",
+              "name": "Choices: names, or { name, color, group }. The groups of a status are todo, doing, done, or your own",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "many",
+              "name": "Holds several people or rows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "main",
+              "name": "The one that counts: the date a calendar shows, or the person a row is for",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "time",
+              "name": "Dates have a time",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "range",
+              "name": "Dates have a start and an end",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "currency",
+              "name": "Currency, such as EUR",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "digits",
+              "name": "Digits after the point",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Table a relation leads to. Left out, this one",
+              "holds": "node",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "back",
+              "name": "Shows which rows of the other table lead here, through this field of theirs",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "formula",
+              "name": "Formula, such as {Price} * {Quantity}",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "over",
+              "name": "Relation to count over, or subtasks",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "what",
+              "name": "Field to look at in those rows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "how",
+              "name": "What to do with them",
+              "holds": {
+                "one_of": [
+                  "count",
+                  "filled",
+                  "empty",
+                  "unique",
+                  "sum",
+                  "average",
+                  "lowest",
+                  "highest",
+                  "earliest",
+                  "latest",
+                  "list",
+                  "done"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "show",
+              "name": "How a result that is a number looks",
+              "holds": {
+                "one_of": [
+                  "money",
+                  "number",
+                  "percent",
+                  "progress"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "max",
+              "name": "Highest rating",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "prefix",
+              "name": "Text before a running number",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "default",
+              "name": "What a new row starts with",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "preview",
+              "name": "Only say what would be kept and lost",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_field",
+          "name": "Remove field",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "restore_field",
+          "name": "Bring field back",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_option",
+          "name": "Add choice",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Group: todo, doing, done, or your own",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Choice to put it after, or empty for the start",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_option",
+          "name": "Change choice",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [
+            {
+              "id": "option",
+              "name": "Which one",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Group: todo, doing, done, or your own",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Choice to put it after, or empty for the start",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_option",
+          "name": "Remove choice",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "field",
+          "below": false,
+          "input": [
+            {
+              "id": "option",
+              "name": "Which one",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "to",
+              "name": "Choice its rows get instead",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_view",
+          "name": "Add view",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "View to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "View to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_view",
+          "name": "Change view",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "view",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "View to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "View to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_view",
+          "name": "Remove view",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "view",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_my_view",
+          "name": "Add own view",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "View to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "View to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_my_view",
+          "name": "Change own view",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "my_view",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "type",
+              "name": "Type",
+              "holds": {
+                "one_of": [
+                  "grid",
+                  "board",
+                  "list",
+                  "calendar",
+                  "timeline",
+                  "gallery",
+                  "form"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group_down",
+              "name": "Groups in the opposite order",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "Columns in their order: { field, width, hidden }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to show below a column, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "frozen",
+              "name": "How many columns stay in view",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "height",
+              "name": "Height of a row",
+              "holds": {
+                "one_of": [
+                  "short",
+                  "medium",
+                  "tall"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "subtasks",
+              "name": "Where subtasks go",
+              "holds": {
+                "one_of": [
+                  "nested",
+                  "flat",
+                  "hidden"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Shows archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "date",
+              "name": "Date a calendar or timeline goes by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cover",
+              "name": "Files a gallery shows",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "color",
+              "name": "Field that gives the color",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "intro",
+              "name": "Text above a form",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "questions",
+              "name": "What a form asks: { field, label, help, must }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "thanks",
+              "name": "Text after a form was filled in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "closed",
+              "name": "The form takes no more answers",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "View to put it after",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "before",
+              "name": "View to put it before",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_my_view",
+          "name": "Remove own view",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": "my_view",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "add_rule",
+          "name": "Add rule",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "when",
+              "name": "When",
+              "holds": {
+                "one_of": [
+                  "added",
+                  "changed",
+                  "date",
+                  "enters"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "field",
+              "name": "Field that changes, or the date to wait for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Only if it changes to this",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "days",
+              "name": "Days after the date, or before it with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "minutes",
+              "name": "Minutes after, or before with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Time of day for a date without one, such as 09:00",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone of that time. Left out, yours",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "View a row enters, by ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "do",
+              "name": "What to do: { set, to }, { tell: \"who\" or \"everyone\" or \"admins\", text } or { add: values, under }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "change_rule",
+          "name": "Change rule",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "when",
+              "name": "When",
+              "holds": {
+                "one_of": [
+                  "added",
+                  "changed",
+                  "date",
+                  "enters"
+                ]
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "on",
+              "name": "On",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "field",
+              "name": "Field that changes, or the date to wait for",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Only if it changes to this",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "days",
+              "name": "Days after the date, or before it with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "minutes",
+              "name": "Minutes after, or before with a minus",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Time of day for a date without one, such as 09:00",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "zone",
+              "name": "Time zone of that time. Left out, yours",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "view",
+              "name": "View a row enters, by ID",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "only",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "do",
+              "name": "What to do: { set, to }, { tell: \"who\" or \"everyone\" or \"admins\", text } or { add: values, under }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_rule",
+          "name": "Remove rule",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "rule",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "look",
+          "name": "Show rows",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "view",
+              "name": "View to start from, by ID or name",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "filter",
+              "name": "Filter: {\"all\": [...]}, {\"any\": [...]}, {\"not\": ...} or {\"field\", \"is\", \"value\"}. \"is\" can be is, is_not, any_of, none_of, has, has_not, empty, filled, above, at_least, below, at_most, before, after, on, in (week, month+1)",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "sort",
+              "name": "Fields to sort by: names, or { field, down }",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "Field to group by",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "fields",
+              "name": "Fields to give. Left out, those of the view",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "totals",
+              "name": "What to add up, by field: sum, average, filled and so on",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "search",
+              "name": "Only rows with this text in them",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "archived",
+              "name": "Archived rows too",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "order",
+              "name": "Only the IDs of all rows in order, with subtasks under their task",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "rows",
+              "name": "IDs of rows",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "after",
+              "name": "Where the last page ended: its next",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "How many at most, up to 1000",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "as_text",
+              "name": "Values the way people read them",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "read_csv",
+          "name": "Look at a CSV file",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "The file as text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "The file, uploaded",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "delimiter",
+              "name": "What is between two cells. Left out, it is guessed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "header",
+              "name": "Whether the first line has names. Left out, it does",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "import_csv",
+          "name": "Import a CSV file",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "text",
+              "name": "The file as text",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "The file, uploaded",
+              "holds": "blob",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "delimiter",
+              "name": "What is between two cells. Left out, it is guessed",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "header",
+              "name": "Whether the first line has names. Left out, it does",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "columns",
+              "name": "What to make of each column, as read_csv gives it. Change type, name or field, or say skip",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        }
+      ],
+      "activity": [
+        {
+          "id": "added",
+          "text": "added {title}"
+        },
+        {
+          "id": "added_many",
+          "text": "added {count} rows"
+        },
+        {
+          "id": "changed",
+          "text": "changed {title}"
+        },
+        {
+          "id": "changed_many",
+          "text": "changed {count} rows"
+        },
+        {
+          "id": "set",
+          "text": "changed {field} of {title}"
+        },
+        {
+          "id": "set_to",
+          "text": "set {field} of {title} to {value}"
+        },
+        {
+          "id": "cleared",
+          "text": "cleared {field} of {title}"
+        },
+        {
+          "id": "finished",
+          "text": "finished {title}"
+        },
+        {
+          "id": "reopened",
+          "text": "reopened {title}"
+        },
+        {
+          "id": "moved",
+          "text": "moved {title}"
+        },
+        {
+          "id": "moved_many",
+          "text": "moved {count} rows"
+        },
+        {
+          "id": "removed",
+          "text": "removed {title}"
+        },
+        {
+          "id": "removed_many",
+          "text": "removed {count} rows"
+        },
+        {
+          "id": "archived",
+          "text": "archived {title}"
+        },
+        {
+          "id": "archived_many",
+          "text": "archived {count} rows"
+        },
+        {
+          "id": "unarchived",
+          "text": "brought back {title}"
+        },
+        {
+          "id": "unarchived_many",
+          "text": "brought back {count} rows"
+        },
+        {
+          "id": "copied",
+          "text": "copied {count} rows"
+        },
+        {
+          "id": "pasted",
+          "text": "pasted {count} cells"
+        },
+        {
+          "id": "imported",
+          "text": "imported {count} rows"
+        },
+        {
+          "id": "filled_in",
+          "text": "filled in {form}: {title}"
+        },
+        {
+          "id": "added_template",
+          "text": "made the template {name}"
+        },
+        {
+          "id": "removed_template",
+          "text": "removed the template {name}"
+        },
+        {
+          "id": "added_field",
+          "text": "added the field {name}"
+        },
+        {
+          "id": "changed_field",
+          "text": "changed the field {name}"
+        },
+        {
+          "id": "renamed_field",
+          "text": "renamed the field {name} to {to}"
+        },
+        {
+          "id": "retyped_field",
+          "text": "made the field {name} a {type}"
+        },
+        {
+          "id": "removed_field",
+          "text": "removed the field {name}"
+        },
+        {
+          "id": "restored_field",
+          "text": "brought back the field {name}"
+        },
+        {
+          "id": "added_option",
+          "text": "added {option} to {name}"
+        },
+        {
+          "id": "changed_option",
+          "text": "changed {option} in {name}"
+        },
+        {
+          "id": "removed_option",
+          "text": "removed {option} from {name}"
+        },
+        {
+          "id": "added_view",
+          "text": "added the view {name}"
+        },
+        {
+          "id": "changed_view",
+          "text": "changed the view {name}"
+        },
+        {
+          "id": "removed_view",
+          "text": "removed the view {name}"
+        },
+        {
+          "id": "added_rule",
+          "text": "added the rule {name}"
+        },
+        {
+          "id": "changed_rule",
+          "text": "changed the rule {name}"
+        },
+        {
+          "id": "removed_rule",
+          "text": "removed the rule {name}"
+        }
+      ],
+      "runners": [
+        {
+          "id": "dates",
+          "when": "asked"
+        }
+      ],
+      "provides": [],
+      "notices": [
+        {
+          "id": "yours",
+          "text": "{title} is yours now",
+          "reaches": false
+        },
+        {
+          "id": "yours_many",
+          "text": "{count} rows are yours now",
+          "reaches": false
+        },
+        {
+          "id": "unblocked",
+          "text": "Nothing is in the way of {title} any more",
+          "reaches": false
+        },
+        {
+          "id": "rule",
+          "text": "{text}",
+          "reaches": false
+        }
+      ],
+      "live": [],
+      "defined_by": "field",
+      "holds_nodes": false,
+      "settings": [],
+      "tucked": false,
+      "copy_last": []
+    }
+  ]
+}

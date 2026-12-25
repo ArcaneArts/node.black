@@ -19,8 +19,6 @@ interface Part {
   read: () => void;
 }
 
-const NONE: ReadonlyMap<string, string> = new Map();
-
 export class RowStore {
   private readonly rows = new Map<string, Row>();
   /** What rows are called that a relation leads to. */
@@ -32,8 +30,14 @@ export class RowStore {
   private told = false;
   private next = 0;
 
+  private readonly client: Client;
+  private readonly ref: string;
+  private readonly look: Readonly<Record<string, unknown>>;
+
   /** @param look What every question about these rows says, such as the view. */
-  constructor(private readonly client: Client, private readonly ref: string, private readonly look: Readonly<Record<string, unknown>>) {}
+  constructor(client: Client, ref: string, look: Readonly<Record<string, unknown>>) {
+    [this.client, this.ref, this.look] = [client, ref, look];
+  }
 
   subscribe = (tell: () => void): (() => void) => {
     this.tell.add(tell);
@@ -110,5 +114,3 @@ export class RowStore {
     });
   }
 }
-
-export const NO_TITLES = NONE;

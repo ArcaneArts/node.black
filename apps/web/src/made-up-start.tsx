@@ -1,19 +1,21 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, and ?big for an inbox with that many conversations.
+// ?plug=off, ?slow, ?out, ?big for an inbox with that many conversations, and
+// ?rows for a table with that many rows.
 // Never part of what a server sends.
 
 import { type Auth, madeUpDevice, type SignInWays, Start } from '@node-black/app';
 import { memoryKeep, nodeOf, Problem, refOf, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
+import { withTables } from '@node-black/table-web/stand-in';
 import type { Sync } from '@node-black/ui';
 import { DRIVERS } from './drivers.ts';
 import { madeUp } from './made-up.ts';
 
 const asked = new URLSearchParams(location.search);
 /** What drivers bring to the made-up organization. */
-const filled = (all: World): World => withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0) });
+const filled = (all: World): World => withTables(withMail(all, { now: THEN, big: Number(asked.get('big') ?? 0) }), { now: THEN, rows: Number(asked.get('rows') ?? 0) });
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
 let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });

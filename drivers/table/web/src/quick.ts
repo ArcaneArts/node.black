@@ -49,6 +49,7 @@ const END = String.raw`(?![\p{L}\p{N}/:-])`;
 const WAYS: readonly [pattern: string, means: (found: string[], today: Date) => Date | undefined][] = [
   ['(today|tonight)', (_, today) => today],
   ['(tomorrow|tmr)', (_, today) => plus(today, 1)],
+  [String.raw`((?:the\s+)?day\s+after\s+tomorrow)`, (_, today) => plus(today, 2)],
   [String.raw`(?:on\s+)?(?:(next|this)\s+)?(${day})`, ([, name = ''], today) => {
     const to = DAYS.findIndex((one) => one.startsWith(name.slice(0, 3).toLowerCase()));
     return plus(today, (to - today.getDay() + 7) % 7 || 7);

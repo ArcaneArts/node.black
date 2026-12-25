@@ -3,6 +3,7 @@
 
 import type { Client, Doing, Guess } from '@node-black/client';
 import type { Choice, Field, Looked, Row, Value } from './model.ts';
+import { readBlock } from './block.ts';
 
 /** A new value for one cell: the way it is kept, or what somebody typed. */
 export interface Cell {
@@ -94,7 +95,7 @@ export function setCells(table: Table, cells: readonly Cell[]): Did {
 
 /** A block that was copied somewhere. Lines past the last row become new ones. */
 export function pasteCells(table: Table, input: { text: string; fields: readonly Field[]; rows: readonly string[]; fill: boolean }): Did {
-  const lines = input.text.replace(/\r?\n$/, '').split(/\r?\n/).map((line) => line.split('\t'));
+  const lines = readBlock(input.text);
   const cells = input.rows.flatMap((row, i) => input.fields.flatMap((field, j): Cell[] => {
     const text = input.fill && lines.length === 1 && lines[0]?.length === 1 ? lines[0][0] : lines[i]?.[j];
     return text === undefined ? [] : [{ row, field, value: text }];
