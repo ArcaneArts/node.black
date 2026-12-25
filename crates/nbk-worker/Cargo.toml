@@ -25,6 +25,9 @@ url = "2"
 webpki-roots = "1.0"
 zeroize = { workspace = true, features = ["serde"] }
 
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true, features = ["fs", "process"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }

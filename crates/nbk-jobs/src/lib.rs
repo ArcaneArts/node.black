@@ -1,0 +1,111 @@
+//! Jobs: something to run on whichever computer is free. `docs/COMPUTERS.md` says
+//! how all of it works.
+//!
+//! [`Jobs`] stands around the tree and around `nbk-dial`, which holds the
+//! connections. It is a [`Core`] like they are, does the operations about jobs, and
+//! hands on everything else.
+//!
+//! - A job belongs to a node, such as a folder, a computer or a repository. Read
+//!   there sees it, with all it printed. Write starts and stops it.
+//! - It goes to a computer that has its tags and room for it, where whoever started
+//!   it has Write. The computer looks again itself, and can say no.
+//! - It is written down that a computer has a job before that computer hears of
+//!   it. If the computer vanishes, nobody else gets the job until it is certain
+//!   that it does not run there any more. See [`attend`].
+//! - Secrets are encrypted here, go to the computer that runs the job, and are gone
+//!   once it is over.
+
+mod attend;
+mod clean;
+mod core;
+mod engine;
+mod seal;
+mod store;
+
+use nbk_core::{Core, Error, Result, Time};
+use nbk_dial::Dials;
+use nbk_tree::Tree;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use store::Store;
+use tokio::sync::{Notify, OnceCell, Semaphore};
+
+/// What this is made of.
+pub struct Setup {
+    /// What does everything else.
+    pub core: Arc<dyn Core>,
+    /// Holds the connections to computers.
+    pub dials: Dials,
+    /// The time.
+    pub clock: Arc<dyn Fn() -> Time + Send + Sync>,
+    /// Hears about problems that whoever runs the server should know.
+    pub trouble: Arc<dyn Fn(&str) + Send + Sync>,
+    /// How long to wait for a computer that vanished, in milliseconds. Left out,
+    /// [`GRACE`]. Only a test may want less.
+    pub grace: Option<Time>,
+}
+
+/// How long to wait for a computer that vanished before another one may try. It has
+/// ended the job itself by then: it does that when it has not heard of us for a
+/// minute.
+pub const GRACE: Time = 90 * 1000;
+
+/// The tree, with jobs. Cheap to clone.
+#[derive(Clone)]
+pub struct Jobs(pub(crate) Arc<Inner>);
+
+pub(crate) struct Inner {
+    core: Arc<dyn Core>,
+    dials: Dials,
+    clock: Arc<dyn Fn() -> Time + Send + Sync>,
+    trouble: Arc<dyn Fn(&str) + Send + Sync>,
+    grace: Time,
+    store: Store,
+    /// Jobs that a computer has right now.
+    live: Mutex<HashMap<String, Arc<engine::Live>>>,
+    /// Computers that did not want a job, and until when not to ask them again.
+    refused: Mutex<HashMap<(String, String), Time>>,
+    /// Something is different, and it is worth looking.
+    bell: Notify,
+    key: OnceCell<seal::Key>,
+    /// How many files are taken in at once.
+    taking: Semaphore,
+}
+
+fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn wrong(e: impl std::fmt::Display) -> Error {
+    Error::broken(format!("jobs: {e}"))
+}
+
+impl Jobs {
+    /// Stands around `setup.core`. `folder` belongs to jobs alone.
+    pub fn open(setup: Setup, folder: &Path) -> Result<Self> {
+        Ok(Self(Arc::new(Inner {
+            core: setup.core,
+            dials: setup.dials,
+            clock: setup.clock,
+            trouble: setup.trouble,
+            grace: setup.grace.unwrap_or(GRACE),
+            store: Store::open(folder)?,
+            live: Mutex::default(),
+            refused: Mutex::default(),
+            bell: Notify::new(),
+            key: OnceCell::new(),
+            taking: Semaphore::new(4),
+        })))
+    }
+}
+
+impl Inner {
+    fn now(&self) -> Time {
+        (self.clock)()
+    }
+
+    fn tree(&self) -> &Tree {
+        self.dials.tree()
+    }
+}

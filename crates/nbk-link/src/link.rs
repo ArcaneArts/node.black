@@ -206,6 +206,7 @@ impl Shared {
                 unread,
                 owed: 0,
                 over: None,
+                waits: None,
             },
         }
     }
@@ -557,6 +558,8 @@ pub struct In {
     unread: Arc<AtomicUsize>,
     owed: usize,
     over: Option<Result<Piece>>,
+    /// The next piece, if somebody looked at it before its time.
+    waits: Option<Result<Piece>>,
 }
 
 impl std::fmt::Debug for Out {
@@ -617,6 +620,13 @@ impl In {
         if let Some(over) = &self.over {
             return over.clone();
         }
+        match self.waits.take() {
+            Some(waits) => waits,
+            None => self.take().await,
+        }
+    }
+
+    async fn take(&mut self) -> Result<Piece> {
         let gone = || (0, Err(self.open.shared.why()));
         let (size, next) = self.from.recv().await.unwrap_or_else(gone);
         if !matches!(next, Ok(Piece::Bytes(_) | Piece::Note(_))) {
@@ -636,6 +646,19 @@ impl In {
             let _ = urgent.send(frame(MORE, self.open.id, &more));
         }
         next
+    }
+
+    /// Waits until the other side stops it or the line ends, and says why. What
+    /// comes before that stays where it is, for [`next`](In::next). Comes back
+    /// without an error if there is something to read.
+    pub async fn over_early(&mut self) -> Result<()> {
+        if self.over.is_none() && self.waits.is_none() {
+            self.waits = Some(self.take().await);
+        }
+        match (&self.over, &self.waits) {
+            (Some(Err(e)), _) | (None, Some(Err(e))) => Err(e.clone()),
+            _ => Ok(()),
+        }
     }
 
     /// Every byte until the end, but no more than `most`.
