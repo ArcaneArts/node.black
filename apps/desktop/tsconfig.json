@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "types": ["node", "vite/client"], "resolveJsonModule": true },
+  "include": ["web", "tools", "vite.config.ts"]
+}

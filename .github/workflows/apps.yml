@@ -7,6 +7,7 @@ on:
     paths: &paths
       - apps/Cargo.*
       - apps/shell/**
+      - apps/desktop/**
       - apps/*/Cargo.toml
       - apps/*/tauri.conf.json
       - apps/*/icon.svg
@@ -119,3 +120,7 @@ jobs:
         name: Format and lint
         working-directory: apps
         run: cargo fmt --all --check && cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: matrix.platform == 'desktop'
+        name: Test what the desktop app does without a window
+        working-directory: apps
+        run: cargo test -p nbk-desktop --locked
