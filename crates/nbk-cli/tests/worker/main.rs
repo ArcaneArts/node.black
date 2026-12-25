@@ -4,4 +4,6 @@
 #[cfg(unix)]
 mod jobs;
 mod joining;
+#[cfg(unix)]
+mod terminal;
 mod working;

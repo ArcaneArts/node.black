@@ -4,10 +4,11 @@
 use nbk_core::{Caller, Error, Target};
 use nbk_dial::Dials;
 use nbk_driver::{Value, async_trait};
+use nbk_hands::Hands;
 use nbk_link::Pipe;
 use nbk_server::{Opened, Programs};
 
-pub struct Between(pub Dials);
+pub struct Between(pub Dials, pub Hands);
 
 #[async_trait]
 impl Programs for Between {
@@ -22,7 +23,7 @@ impl Programs for Between {
         what: &str,
         ask: Value,
     ) -> Result<Opened, Error> {
-        let session = self.0.open_to(caller, node, what, ask).await?;
+        let session = self.1.open(caller, node, what, ask).await?;
         Ok(Opened {
             id: session.id,
             ready: session.ready,

@@ -75,6 +75,10 @@ pub enum Tell {
     Seen(u64),
     /// Nobody looks at it any more. It goes on.
     Away {},
+    /// End it, with everything it started.
+    End {},
+    /// Say the same back, so that they know that all of the way works.
+    Echo(u64),
 }
 
 /// What a terminal tells in between.
@@ -101,6 +105,8 @@ pub enum Said {
     Title(String),
     /// Whether the bytes that follow are complaints. Only without a terminal.
     Errors(bool),
+    /// What they said to say back.
+    Echo(u64),
     /// They look from another device now, and here it is over.
     Taken {},
     /// The program is over.

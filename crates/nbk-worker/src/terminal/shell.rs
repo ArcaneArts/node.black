@@ -293,7 +293,7 @@ impl Shell {
         Ok(match out.note(&open).await {
             Ok(()) => tokio::select! {
                 left = self.prints(out, view, have) => left,
-                left = self.hears(into, view) => left,
+                left = self.hears(out, into, view) => left,
             },
             Err(e) => left(e),
         })
@@ -370,7 +370,7 @@ impl Shell {
     }
 
     /// Takes in what is typed, and what they say about their side.
-    async fn hears(&self, into: &mut In, view: u64) -> Left {
+    async fn hears(&self, out: &Out, into: &mut In, view: u64) -> Left {
         loop {
             match into.next().await {
                 Ok(Piece::Bytes(bytes)) => {
@@ -384,11 +384,19 @@ impl Shell {
                         // A newer program may say more than we know.
                         continue;
                     };
+                    if let Tell::Echo(what) = tell {
+                        if let Err(e) = out.note(&Said::Echo(what)).await {
+                            return left(e);
+                        }
+                        continue;
+                    }
                     let mut state = hold(&self.state);
                     if state.view != view {
                         return Left::Taken;
                     }
                     match tell {
+                        Tell::Echo(_) => {}
+                        Tell::End {} => return Left::Ended("they ended it".into()),
                         Tell::Seen(seen) => {
                             // Nobody has seen what was not printed yet.
                             state.seen = state.seen.max(seen.min(state.past.end()));
