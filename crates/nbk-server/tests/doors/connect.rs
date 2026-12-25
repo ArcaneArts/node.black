@@ -136,7 +136,7 @@ async fn a_program_finds_its_own_way_in() {
         .await;
     assert_eq!(got.error(), "signed_out");
     let got = sam.post("/auth/connect_request", ask).await.ok().json();
-    let want = json!({"kind": "ai", "app": "Claude", "avatar": null, "goes_to": "ai.example"});
+    let want = json!({"kind": "key", "app": "Claude", "avatar": null, "goes_to": "ai.example"});
     assert_eq!(got, want);
 
     let go = yes(&sam, &id).await;

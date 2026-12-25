@@ -199,7 +199,7 @@ async fn a_visit_is_listed_once() {
 async fn a_quota_does_not_bring_back_an_account_as_it_was() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let connection = ai.connection.clone().unwrap();
     // Somebody looked at it before, so it is remembered.
     let folder = json!({ "ref": "/avatars/sam" });

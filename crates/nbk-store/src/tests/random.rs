@@ -817,9 +817,8 @@ impl Model {
                 (was != *level).then_some(("share", was_json))
             }
             Set::Account(new) => {
-                let account = |avatar| Account {
-                    avatar,
-                    disabled: None,
+                let account = |off: bool| Account {
+                    disabled: off.then_some(1),
                 };
                 let was = std::mem::replace(&mut node.account, *new);
                 let was_json = json!({ "account": was.map(account) });
@@ -993,7 +992,7 @@ fn found(store: &Store, folder: &Path) -> Model {
             link: entry.link,
             settings: store.settings(&id).unwrap(),
             shares: shares.map(|(user, share)| (user, share.level)).collect(),
-            account: accounts.get(&id).map(|a| a.avatar),
+            account: accounts.get(&id).map(|a| a.disabled.is_some()),
             secrets: secrets.collect(),
             versions,
             records,
@@ -1456,9 +1455,8 @@ fn act(
                         user,
                         share: level.map(share),
                     },
-                    Set::Account(avatar) => To::Account(avatar.map(|avatar| Account {
-                        avatar,
-                        disabled: None,
+                    Set::Account(off) => To::Account(off.map(|off| Account {
+                        disabled: off.then_some(1),
                     })),
                     Set::Trashed(it) => To::Trashed(it),
                     Set::Limited(it) => To::Limited(it),

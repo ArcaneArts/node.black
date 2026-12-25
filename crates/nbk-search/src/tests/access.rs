@@ -53,11 +53,7 @@ impl Game {
     pub fn new(seed: u64) -> Self {
         let world = World::new();
         for user in USERS {
-            world.user(
-                user,
-                &format!("{} Reyes", user.to_uppercase()),
-                user == "claude",
-            );
+            world.user(user, &format!("{} Reyes", user.to_uppercase()));
         }
         world.share("top", "dana", Some(share(Level::Admin)));
         world.share("top", "mia", Some(share(Level::Read)));

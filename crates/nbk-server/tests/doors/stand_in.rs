@@ -75,7 +75,6 @@ fn name_of(user: &User) -> UserName {
     UserName {
         id: user.id.clone(),
         name: user.name.clone(),
-        avatar: user.avatar,
     }
 }
 
@@ -100,19 +99,16 @@ impl State {
         id(at)
     }
 
-    fn add_avatar(&mut self, handle: &str, name: &str, avatar: bool) -> NodeId {
+    fn add_avatar(&mut self, handle: &str, name: &str, on: bool) -> NodeId {
         let user = self.put(&format!("u-{handle}"), Some("users"), handle, true);
         self.nodes.get_mut(&user).expect("just made").owner = Some(user.clone());
         let new = User {
             id: user.clone(),
             handle: handle.into(),
             name: name.into(),
-            avatar,
-            state: if avatar {
-                UserState::On
-            } else {
-                UserState::New
-            },
+            person: false,
+            mcp: false,
+            state: if on { UserState::On } else { UserState::New },
             picture: None,
             status: None,
             quiet: false,
@@ -139,10 +135,7 @@ impl State {
         let spots = way.iter().map(|one| {
             let node = &self.nodes[one];
             let gate = match &node.owner {
-                Some(owner) => Gate::Personal {
-                    owner,
-                    avatar: self.users[owner].avatar,
-                },
+                Some(owner) => Gate::Personal { owner },
                 None => Gate::Open,
             };
             let (shares, holds_nodes) = (&node.shares, node.folder);
@@ -156,10 +149,7 @@ impl State {
         let through = caller.connection.as_ref();
         let through = through.and_then(|id| self.connections.iter().find(|c| c.it.id == *id));
         match through {
-            Some(c) => {
-                c.it.limits
-                    .cap(level, c.it.kind == ConnectionKind::Ai, &way)
-            }
+            Some(c) => c.it.limits.cap(level, &way),
             None => level,
         }
     }
@@ -432,7 +422,7 @@ impl State {
                     name: it.name,
                     kind: it.kind,
                     limits: Limits {
-                        level: it.level,
+                        level: it.level.unwrap_or(Level::Admin),
                         only: None,
                     },
                     until: it.until,
@@ -776,7 +766,7 @@ impl Accounts for StandIn {
             proved: None,
         };
         if let Some(other) = act_as {
-            let ai = found.it.kind == ConnectionKind::Ai;
+            let ai = found.it.kind == ConnectionKind::Mcp;
             if ai || state.level(&caller, &id("top")) != Some(Level::Admin) {
                 let needs = Level::Admin;
                 return Err(Error::NoAccess { needs });

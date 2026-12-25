@@ -76,7 +76,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {

@@ -682,7 +682,9 @@ impl World {
         let who = &self.seats[seat];
         let model = &self.model;
         let theirs = who.user == other.user || model.nodes[&other.user].what == What::Avatar;
+        // Cutting off is easy. Letting back in takes somebody who showed who they are.
         let free = who.only.is_none() && who.really.is_none();
+        let free = free && (!on || who.connection.is_none());
         let say = if !model.works(who) {
             gone(model, who)
         } else if theirs && free && model.level(who, &other.user) == Some(Level::Admin) {

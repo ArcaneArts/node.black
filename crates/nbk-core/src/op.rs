@@ -777,7 +777,8 @@ operations! {
     }
 
     /// Changes a connection, cuts it off, or lets it back in. What is left out
-    /// stays.
+    /// stays. Letting it back in or changing what it may do asks for proof that it
+    /// is you. Cutting it off does not.
     SetConnection "set_connection" (Changes, Needs::Account) -> Connection {
         /// Its ID.
         id: String,

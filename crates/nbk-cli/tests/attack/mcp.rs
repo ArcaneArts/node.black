@@ -34,7 +34,7 @@ impl Ai {
     /// Connects one. `more` says to what.
     #[track_caller]
     fn new(sam: &Person, at: &'static str, more: Value) -> Self {
-        let mut new = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+        let mut new = json!({ "name": "Claude", "kind": "key", "level": "write" });
         let more = more.as_object().unwrap().clone();
         new.as_object_mut().unwrap().extend(more);
         let made = sam.ok("connect", new);

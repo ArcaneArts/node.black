@@ -228,12 +228,12 @@ async fn comments_go_by_the_access_of_what_they_are_about() {
     assert_eq!(may(&bot).await, "rrr-");
     stage.share("/work", "bot", "write").await;
     assert_eq!(may(&bot).await, "www-");
-    // An AI on somebody's account has no more than was chosen for it.
+    // A key has no more than was chosen for it.
     let limited = stage
-        .connected(&stage.dana, None, "write", Some(&["/work/legal"]))
+        .key(&stage.dana, "write", Some(&["/work/legal"]))
         .await;
     assert_eq!(may(&limited).await, "--w-");
-    let reads = stage.connected(&stage.dana, None, "read", None).await;
+    let reads = stage.key(&stage.dana, "read", None).await;
     assert_eq!(may(&reads).await, "rrr-");
 
     let limit = json!({ "ref": "/work/legal", "on": true });
@@ -374,15 +374,19 @@ async fn whoever_is_mentioned_hears_of_it_if_they_can_look() {
     assert_eq!(told(&stage, &ada).await.len(), 1);
 }
 
-/// An AI on your account is not you, so you hear what it writes.
+/// What an AI writes as you is what you wrote, so nobody tells you about it.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_that_mentions_you_is_heard() {
+async fn an_ai_that_is_you_mentions_nobody() {
     let stage = office().await;
-    let ai = stage.connected(&stage.dana, None, "write", None).await;
+    let ai = stage.ai(&stage.dana, None).await;
     let mention = format!("Look, node:{}", stage.dana.user);
     let thread = say(&stage, &ai, "/work/plan.txt", &mention).await;
-    assert_eq!(thread["remarks"][0]["who"]["through"]["name"], "Claude");
-    assert_eq!(told(&stage, &stage.dana).await.len(), 1);
+    let who = &thread["remarks"][0]["who"];
+    assert_eq!(
+        (&who["user"]["name"], &who["through"]),
+        (&json!("Dana"), &Value::Null)
+    );
+    assert_eq!(told(&stage, &stage.dana).await.len(), 0);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -131,10 +131,8 @@ async fn a_status_is_for_everybody_and_ends_by_itself() {
         assert!(matches!(answer, Err(Error::BadInput { .. })), "{wrong}");
     }
     // An AI that may only look, or only use one folder, speaks for nobody.
-    let reads = stage.connected(&sam, None, "read", None).await;
-    let small = stage
-        .connected(&sam, None, "write", Some(&["/avatars/sam"]))
-        .await;
+    let reads = stage.key(&sam, "read", None).await;
+    let small = stage.key(&sam, "write", Some(&["/avatars/sam"])).await;
     let until = stage.now() + DAY;
     for ai in [reads, small] {
         for (op, input) in [
@@ -249,7 +247,7 @@ async fn the_map_counts_what_was_opened_where() {
     stage.share("/work", "sam", "read").await;
     let diary = json!({ "in": "/avatars/sam", "name": "diary.txt", "text": "x" });
     stage.ok(&sam, "create", diary).await;
-    let ai = stage.connected(&sam, None, "read", None).await;
+    let ai = stage.key(&sam, "read", None).await;
     let through = stage.ok(&sam, "connections", json!({})).await;
     let through = through[1]["id"].clone();
     let read = async |who: &Caller, at: &str, times: usize| {
@@ -298,7 +296,7 @@ async fn the_map_counts_what_was_opened_where() {
     // An AI that was given one folder hears of nothing else, and not of what that
     // folder is in.
     let only: &[&str] = &["/work/legal"];
-    let narrow = stage.connected(&sam, None, "read", Some(only)).await;
+    let narrow = stage.key(&sam, "read", Some(only)).await;
     assert_eq!(map(&narrow, json!({})).await, ["deal.txt 3", "legal 3"]);
     // Max looks after the accounts, and can open nothing of this.
     assert_eq!(map(&max, json!({})).await, [""; 0]);

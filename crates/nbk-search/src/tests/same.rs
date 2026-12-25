@@ -72,7 +72,7 @@ fn piece(chance: &mut Chance, words: &[&str], now: Time, from: &str) -> Piece {
 fn make(seed: u64, more: bool) -> World {
     let world = World::new();
     for user in ["dana", "sam", "lee"] {
-        world.user(user, &format!("{user} Reyes"), false);
+        world.user(user, &format!("{user} Reyes"));
     }
     world.share("top", "dana", Some(share(Level::Admin)));
     world.node("work", Some("top"), "work harbor", "folder");

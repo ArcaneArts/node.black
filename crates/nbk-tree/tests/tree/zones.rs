@@ -98,7 +98,7 @@ async fn the_account_follows_the_device_somebody_uses() {
     assert_eq!(zone(&stage, &sam).await, (EAST.into(), false));
 
     // Nobody else moves it: not an AI, not a script, not Dana as Sam.
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let script = json!({ "name": "Script", "kind": "key", "level": "write" });
     let script = stage.ok(&sam, "connect", script).await["key"].clone();
     let script = stage

@@ -37,7 +37,7 @@ async fn a_small_ai_does_not_hear_what_its_owner_opened() {
     ground.ok(&sam, "create", new).await;
     let read = json!({ "ref": "/avatars/sam/my divorce.txt" });
     ground.ok(&sam, "read", read).await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/avatars/sam/for the AI"] });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "read", "only": ["/avatars/sam/for the AI"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let told = ground.run(&ai, "opened_by", json!({})).await;
     let told = format!("{told:?}");
@@ -540,7 +540,7 @@ async fn the_list_of_what_was_opened_ends() {
     ground.unshare("/work", "sam").await;
     let away = json!({ "ref": file, "to": "/avatars/dana" });
     ground.ok(&ground.dana, "move", away).await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/avatars/sam"] });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "read", "only": ["/avatars/sam"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let asked = ground.run(&ai, "opened_by", json!({}));
     let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;

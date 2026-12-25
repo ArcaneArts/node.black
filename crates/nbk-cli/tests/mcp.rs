@@ -134,7 +134,7 @@ async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
         "share",
         json!({"ref": "/booking", "user": "claude", "level": "write"}),
     );
-    let new = json!({"user": "claude", "name": "Claude", "kind": "ai", "level": "write"});
+    let new = json!({"user": "claude", "name": "Claude", "kind": "mcp"});
     let key = server.sam("connect", new)["key"]
         .as_str()
         .expect("a key")
@@ -231,7 +231,7 @@ async fn an_avatar_works_where_it_was_let_in_and_nowhere_else() {
 async fn an_ai_on_an_account_has_what_was_picked_and_signs_as_itself() {
     let server = Server::start();
     server.furnish();
-    let new = json!({"name": "Claude", "kind": "ai", "level": "write", "only": ["/booking"]});
+    let new = json!({"name": "Claude", "kind": "key", "level": "write", "only": ["/booking"]});
     let made = server.sam("connect", new);
     let key = made["key"].as_str().expect("a key");
     // This one begins the way programs did before.

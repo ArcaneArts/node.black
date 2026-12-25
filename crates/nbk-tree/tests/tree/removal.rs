@@ -104,12 +104,14 @@ async fn what_they_had_goes_to_somebody_and_nothing_is_lost() {
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_is_removed_is_out_at_once() {
     let Office { stage, sam, .. } = office().await;
-    let key = stage.connected(&sam, None, "write", None).await;
-    let bot = stage.avatar("Bot").await;
+    let key = stage.key(&sam, "write", None).await;
+    stage.avatar("Bot").await;
+    let new = json!({ "user": "bot", "name": "x", "kind": "key" });
+    let bot = stage.connect(&stage.dana, new).await;
     let share = json!({ "ref": "/avatars/bot", "user": "sam", "level": "admin" });
     stage.ok(&stage.dana, "share", share).await;
     // Sam still has the key of this one.
-    let sams_bot = stage.connected(&sam, Some("bot"), "write", None).await;
+    let sams_bot = stage.ai(&sam, Some("bot")).await;
     let door = json!({ "ref": "/avatars/bot" });
     stage.ok(&sams_bot, "get", door.clone()).await;
     let mut watching = stage
@@ -196,6 +198,8 @@ async fn some_people_cannot_be_removed_or_given_things() {
     let dana = &stage.dana;
     refused(dana, json!({ "user": "dana", "to": "lee" })).await;
     refused(dana, json!({ "user": "sam", "to": "sam" })).await;
+    let off = json!({ "user": "bot", "on": false });
+    stage.ok(dana, "turn_avatar", off).await;
     refused(dana, json!({ "user": "sam", "to": "bot" })).await;
     refused(dana, json!({ "user": "sam", "to": "nobody" })).await;
     let no = refused(&sam, json!({ "user": "lee", "to": "sam" })).await;
@@ -205,8 +209,8 @@ async fn some_people_cannot_be_removed_or_given_things() {
             needs: Level::Admin
         }
     );
-    // Not even an AI of somebody who may.
-    let ai = stage.connected(dana, None, "write", None).await;
+    // Not even a key of somebody who may, if it has less.
+    let ai = stage.key(dana, "write", None).await;
     let no = refused(&ai, json!({ "user": "sam", "to": "lee" })).await;
     assert_eq!(
         no,
@@ -317,7 +321,7 @@ async fn removing_somebody_can_be_taken_back() {
 #[tokio::test(flavor = "multi_thread")]
 async fn what_they_connected_is_cut_off_and_keeps_its_name() {
     let Office { stage, sam, .. } = office().await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "write" });
     let made = stage.ok(&sam, "connect", new).await;
     let key = text(&made["key"]);
     let ai = stage.tree.enter(&key, None).await.unwrap();

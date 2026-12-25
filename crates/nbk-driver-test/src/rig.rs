@@ -1161,19 +1161,13 @@ impl Host for Eyes {
 
     async fn people(&self, text: &str) -> Result<Vec<Person>> {
         // Everybody in the made-up organization.
-        let all = [
-            ("sam", false),
-            ("dana", false),
-            ("lee", false),
-            ("claude", true),
-        ];
+        let all = ["sam", "dana", "lee", "claude"];
         let text = text.to_lowercase();
-        let found = all.into_iter().filter(|(id, _)| id.contains(&text));
-        let found = found.map(|(id, ai)| Person {
+        let found = all.into_iter().filter(|id| id.contains(&text));
+        let found = found.map(|id| Person {
             id: id.into(),
             name: id[..1].to_uppercase() + &id[1..],
             email: format!("{id}@example.com"),
-            ai,
             zone: self.of.zone(id),
         });
         Ok(found.collect())

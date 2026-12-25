@@ -70,7 +70,7 @@ pub fn write(s: &mut Script) {
     // An avatar belongs to whoever is Admin of it. Dana makes it and hands it
     // over, because Sam does not manage users.
     let at = s.at(-20, 9, 30);
-    let avatar = json!({ "name": "Claude", "avatar": true });
+    let avatar = json!({ "name": "Claude" });
     s.run(at, "dana", "add_avatar", avatar);
     s.share(
         s.at(-20, 9, 32),
@@ -84,16 +84,13 @@ pub fn write(s: &mut Script) {
     let avatar = Ai {
         user: Some("claude"),
         name: "Claude Code on Sam's laptop",
-        level: Level::Admin,
-        only: None,
     };
     s.connect(s.at(-20, 9, 48), "sam", "claude", avatar);
-    // The other way: an AI on somebody's own account, for one folder.
+    // The other way: the same avatar for a person and an AI. It can do what Lee can,
+    // and history says Lee.
     let own = Ai {
         user: None,
         name: "Claude on the workshop tablet",
-        level: Level::Write,
-        only: Some(&["/workshop"]),
     };
     s.connect(s.at(-7, 8, 0), "lee", "lee's ai", own);
 }

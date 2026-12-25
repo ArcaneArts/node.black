@@ -340,7 +340,6 @@ impl World {
             name,
             caller: caller.clone(),
             user: id(&caller.user),
-            ai: false,
             most: Level::Admin,
             only: None,
             connection: None,
@@ -384,23 +383,22 @@ impl World {
             made.push(new.unwrap());
         }
         let connections = [
-            ("Claude", 0, Some(&claude), "ai", Level::Admin, None),
-            ("Sam's AI", 1, None, "ai", Level::Admin, None),
-            ("Sam's small AI", 1, None, "ai", Level::Read, Some(2)),
+            ("Claude", 0, Some(&claude), "mcp", Level::Admin, None),
+            ("Sam's AI", 1, None, "mcp", Level::Admin, None),
+            ("Sam's small key", 1, None, "key", Level::Read, Some(2)),
             ("Lee's script", 2, None, "key", Level::Write, None),
             ("Dana's script", 0, None, "key", Level::Admin, Some(0)),
         ];
         for (name, by, user, kind, most, only) in connections {
             let only = only.map(|n: usize| vec![made[n].clone(), world.pulse.clone()]);
             let new = json!({
-                "user": user.map(|user| &user[5..]), "name": name, "kind": kind, "level": most,
-                "only": only,
+                "user": user.map(|user| &user[5..]), "name": name, "kind": kind, "only": only,
+                "level": (kind == "key").then_some(most),
             });
             let made = ground.ok(&world.seats[by].caller, "connect", new).await;
             let key = made["key"].as_str().unwrap();
             let caller = ground.tree.enter(key, None).await.unwrap();
             world.seats.push(Seat {
-                ai: kind == "ai",
                 most,
                 only: only.map(BTreeSet::from_iter),
                 connection: made["connection"]["id"].as_str().map(str::to_owned),

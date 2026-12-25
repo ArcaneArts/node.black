@@ -190,7 +190,7 @@ async fn drafts_and_closed_folders_are_found_by_nobody_else() {
         .make_as(&sam, "/avatars/sam", "for the AI", "folder")
         .await;
     let new =
-        json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/avatars/sam/for the AI"] });
+        json!({ "name": "x", "kind": "key", "level": "read", "only": ["/avatars/sam/for the AI"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     ground.settle().await;
     assert!(told(&ground, &sam, "zebra").await.contains("of my own"));

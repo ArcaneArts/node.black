@@ -107,7 +107,7 @@ async fn a_small_ai_does_not_hear_who_is_there() {
     let board = ground.make("/two", "board", "board").await;
     ground.share("/one", "sam", "read").await;
     ground.share("/two", "sam", "read").await;
-    let only = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/one"] });
+    let only = json!({ "name": "x", "kind": "key", "level": "read", "only": ["/one"] });
     let (_, ai) = ground.connect(&sam, only).await.unwrap();
     let missing = "node:nqqqqqqqqqqqqqqq";
     let mut answers = Vec::new();
@@ -167,7 +167,7 @@ async fn nobody_hears_of_a_folder_in_the_trash_that_is_closed_to_them() {
         let trash = ground.ok(who, "list_trash", json!({})).await.to_string();
         assert_eq!(trash.contains("zebra"), sees, "{trash}");
     }
-    let small = json!({ "name": "x", "kind": "ai", "level": "write" });
+    let small = json!({ "name": "x", "kind": "key", "level": "write" });
     let (_, ai) = ground.connect(&sam, small).await.unwrap();
     let mut all = Vec::new();
     for (name, who) in [("Sam", &sam), ("Sam's AI", &ai), ("Lee", &lee)] {

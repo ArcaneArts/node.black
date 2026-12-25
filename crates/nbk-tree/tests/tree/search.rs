@@ -146,10 +146,8 @@ async fn nobody_finds_what_they_cannot_open() {
 async fn a_connection_finds_only_what_it_may_use() {
     let (stage, _folder) = stage().await;
     stage.make("/", "Harbor", "folder").await;
-    let all = stage.connected(&stage.dana, None, "read", None).await;
-    let some = stage
-        .connected(&stage.dana, None, "read", Some(&["/Projects"]))
-        .await;
+    let all = stage.key(&stage.dana, "read", None).await;
+    let some = stage.key(&stage.dana, "read", Some(&["/Projects"])).await;
     let claude = stage.avatar("Claude").await;
     settle(&stage).await;
     assert_eq!(find(&stage, &all, "harbor").await.len(), 2);

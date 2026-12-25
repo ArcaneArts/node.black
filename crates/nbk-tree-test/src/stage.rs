@@ -95,7 +95,11 @@ async fn come_in(tree: &Tree, code: &str) -> Result<Caller> {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await?;
-    tree.enter(&key, None).await
+    Ok(Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await?
+    })
 }
 
 impl Stage {

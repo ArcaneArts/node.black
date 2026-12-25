@@ -1481,6 +1481,11 @@ impl Inner {
             return Err(missing());
         }
         self.as_themselves(me)?;
+        // Cutting something off never waits. Letting it back in, or giving it more, is
+        // like making it: a key that was cut off could come back through another one.
+        if ask.on == Some(true) || ask.level.is_some() || ask.only.is_some() {
+            me.is_really_them()?;
+        }
         let name = ask.name.as_deref().map(said_name).transpose()?;
         let only = match ask.only {
             None => None,

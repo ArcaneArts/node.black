@@ -25,7 +25,7 @@ async fn whoever_was_removed_has_no_way_in() {
     ground.share("/work", "claude", "read").await;
     let script = json!({ "name": "x", "kind": "key", "level": "write" });
     let (script_key, script) = ground.connect(&sam, script).await.unwrap();
-    let ai = json!({ "name": "y", "kind": "ai", "level": "write", "user": "claude" });
+    let ai = json!({ "name": "y", "kind": "mcp", "user": "claude" });
     let (ai_key, ai) = ground.connect(&sam, ai).await.unwrap();
     let on = op::Watch {
         on: vec![],

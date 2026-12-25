@@ -153,7 +153,7 @@ async fn what_one_browser_tells_another_reaches_nobody_else() {
         stage.share(&list, who, "write").await;
     }
     // An AI on Sam's account can open it as well, and is somebody else here.
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     stage
         .ok(&stage.dana, "join_call", screen(&list, "d1"))
         .await;
@@ -223,7 +223,7 @@ async fn who_may_be_in_a_call() {
         zone: None,
         proved: None,
     };
-    let ai = stage.connected(&lee, None, "write", None).await;
+    let ai = stage.ai(&lee, None).await;
     for who in [&as_lee, &ai] {
         for op in ["join_call", "leave_call"] {
             let answer = stage.run(who, op, screen_only(&list, op)).await;

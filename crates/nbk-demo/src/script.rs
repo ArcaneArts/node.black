@@ -36,15 +36,11 @@ struct Step {
     keep: Vec<(String, &'static str)>,
 }
 
-/// An AI, and what it may do.
+/// An AI that connects over MCP.
 pub(crate) struct Ai {
-    /// The avatar it acts as. Left out, it works on the account of whoever
-    /// connects it.
+    /// The avatar it acts as. Left out, the one of whoever connects it.
     pub user: Option<&'static str>,
     pub name: &'static str,
-    pub level: Level,
-    /// The folders it may use, if not everything.
-    pub only: Option<&'static [&'static str]>,
 }
 
 enum What {
@@ -469,11 +465,7 @@ impl Stage {
     async fn play(&mut self, who: &str, what: What) -> Did<Value> {
         let answer = match what {
             What::Join { by, name, browser } => {
-                let new = op::AddAvatar {
-                    name,
-                    handle: None,
-                    avatar: false,
-                };
+                let new = op::AddAvatar { name, handle: None };
                 let user = self.ask(&by, new).await?;
                 let invite = op::Invite {
                     user: user.handle,
@@ -484,15 +476,12 @@ impl Stage {
                 Value::Null
             }
             What::Connect { by, ai } => {
-                let only = ai
-                    .only
-                    .map(|all| all.iter().map(|one| one.parse()).collect::<Did<_>>());
                 let connect = op::Connect {
                     user: ai.user.map(str::to_owned),
                     name: ai.name.into(),
-                    kind: ConnectionKind::Ai,
-                    level: ai.level,
-                    only: only.transpose()?,
+                    kind: ConnectionKind::Mcp,
+                    level: None,
+                    only: None,
                     until: None,
                 };
                 let connected = self.ask(&by, connect).await?;
@@ -554,7 +543,11 @@ impl Stage {
             until: None,
         };
         let (_, key) = self.tree.admit(&user.id, browser).await?;
-        let caller = self.tree.enter(&key, None).await?;
+        // They are there all day, so whatever asks for them gets an answer.
+        let caller = Caller {
+            proved: Some(std::time::Duration::ZERO),
+            ..self.tree.enter(&key, None).await?
+        };
         self.callers.insert(who.into(), caller);
         self.refs.insert(
             format!("/avatars/{}", user.handle),

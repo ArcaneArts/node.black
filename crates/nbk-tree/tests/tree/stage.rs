@@ -123,7 +123,7 @@ impl Stage {
     }
 
     /// The same organization the way it was kept when somebody had a password.
-    pub fn with_a_password(self, user: &nbk_core::UserId) -> Self {
+    pub fn with_a_password(self, user: &nbk_core::UserId, more: impl FnOnce(&mut Value)) -> Self {
         let path = self.folder.path().to_owned();
         let Self {
             tree,
@@ -141,6 +141,7 @@ impl Stage {
             let account = kept["user"].as_object_mut().unwrap();
             account.remove("way_in").expect("there is one now");
             account.insert("secrets".into(), json!({ "password": "a hash" }));
+            more(&mut kept["user"]);
             let edit = Edit {
                 node: user.to_string(),
                 by: By::default(),
@@ -197,24 +198,27 @@ impl Stage {
         enter(&self.tree, code.as_str().unwrap()).await
     }
 
-    /// Adds an avatar with an AI connected to it.
+    /// Adds an avatar that nobody signs in to, with an AI connected to it.
     pub async fn avatar(&self, name: &str) -> Caller {
-        let new = json!({ "name": name, "avatar": true });
-        self.ok(&self.dana, "add_avatar", new).await;
-        self.connected(&self.dana, Some(&name.to_lowercase()), "admin", None)
-            .await
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
+            .await;
+        self.ai(&self.dana, Some(&name.to_lowercase())).await
     }
 
-    /// Connects an AI, and is that AI.
-    pub async fn connected(
-        &self,
-        who: &Caller,
-        user: Option<&str>,
-        level: &str,
-        only: Option<&[&str]>,
-    ) -> Caller {
-        let new =
-            json!({ "user": user, "name": "Claude", "kind": "ai", "level": level, "only": only });
+    /// Connects an AI over MCP, and is that AI.
+    pub async fn ai(&self, who: &Caller, user: Option<&str>) -> Caller {
+        let new = json!({ "user": user, "name": "Claude", "kind": "mcp" });
+        self.connect(who, new).await
+    }
+
+    /// Makes a key for a script with limits of its own, and is that script.
+    pub async fn key(&self, who: &Caller, level: &str, only: Option<&[&str]>) -> Caller {
+        let new = json!({ "name": "A script", "kind": "key", "level": level, "only": only });
+        self.connect(who, new).await
+    }
+
+    /// Connects something, and is that.
+    pub async fn connect(&self, who: &Caller, new: Value) -> Caller {
         let made = self.ok(who, "connect", new).await;
         let key = made["key"].as_str().unwrap();
         self.tree.enter(key, None).await.unwrap()
@@ -258,13 +262,17 @@ impl Stage {
 }
 
 /// Uses an invitation, and signs in.
-async fn enter(tree: &Tree, code: &str) -> Caller {
+pub async fn enter(tree: &Tree, code: &str) -> Caller {
     let user = tree
         .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
         .await
         .unwrap();
     let (_, key) = tree.admit(&user.id, browser()).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 /// Folders, people and files.

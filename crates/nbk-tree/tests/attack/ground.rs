@@ -180,7 +180,7 @@ impl Ground {
 
     /// Adds an avatar.
     pub async fn avatar(&self, name: &str) {
-        let new = json!({ "name": name, "avatar": true });
+        let new = json!({ "name": name });
         self.ok(&self.dana, "add_avatar", new).await;
     }
 
@@ -256,7 +256,11 @@ pub async fn come_in(tree: &Tree, code: &str) -> Caller {
 
 pub async fn sign_in(tree: &Tree, user: &nbk_core::UserId) -> Caller {
     let (_, key) = tree.admit(user, browser()).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    Caller {
+        // They showed who they are a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 /// Folders, people and files.

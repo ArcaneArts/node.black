@@ -160,7 +160,7 @@ const PASSWORD: &str = "hunter22 of course";
 async fn a_private_server_takes_an_admin_of_everything() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
-    let claude = stage.connected(&stage.dana, None, "admin", None).await;
+    let claude = stage.avatar("Claude").await;
     let (port, heard) = server().await;
     // Sam is Admin of a phone, and still cannot look around in the network.
     let new = json!({ "in": "/avatars/sam", "name": "phone", "kind": "phone" });
@@ -337,10 +337,10 @@ async fn a_password_only_goes_where_it_was_given_for() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_does_not_bring_a_server_back_with_undo() {
+async fn nobody_who_is_no_admin_brings_a_server_back_with_undo() {
     let stage = Stage::new().await;
     let claude = stage.avatar("Claude").await;
-    stage.share("/", "claude", "admin").await;
+    stage.share("/", "claude", "write").await;
     allow(&stage, json!(["10.9.9.9"])).await;
     allow(&stage, json!([])).await;
     let lines = stage

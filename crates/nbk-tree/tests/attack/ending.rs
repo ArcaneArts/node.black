@@ -188,7 +188,7 @@ async fn whoever_loses_an_avatar_loses_what_it_sees() {
         ground.make("/", "legal", "folder").await;
         ground.share("/legal", "claude", "read").await;
         ground.share("/avatars/claude", "eve", "admin").await;
-        let new = json!({ "user": "claude", "name": "x", "kind": "ai", "level": "read" });
+        let new = json!({ "user": "claude", "name": "x", "kind": "mcp" });
         let (_, ai) = ground.connect(&eve, new).await.unwrap();
         assert!(ground.level(&ai, "/legal").await.is_some());
         if how == "unshare" {

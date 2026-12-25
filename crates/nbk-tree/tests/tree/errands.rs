@@ -571,21 +571,15 @@ async fn it_ends_when_they_do() {
     assert_eq!(it.stopped().await, "gone");
     it.does_nothing().await;
 
-    // An AI on somebody's account has only some folders, and can be cut off.
+    // A key has only some folders, and can be cut off.
     let only = ["/shared", it.support.as_str()];
-    let ai = it
-        .stage
-        .connected(&it.stage.dana, None, "write", Some(&only))
-        .await;
+    let ai = it.stage.key(&it.stage.dana, "write", Some(&only)).await;
     let refused = it.act(&ai, "on", places.clone()).await;
     assert!(
         matches!(refused, Err(Error::NoAccess { .. })),
         "{refused:?}"
     );
-    let ai = it
-        .stage
-        .connected(&it.stage.dana, None, "write", None)
-        .await;
+    let ai = it.stage.key(&it.stage.dana, "write", None).await;
     it.act(&ai, "on", places).await.unwrap();
     let now = it.count(&it.bugs).await;
     it.mail().await;
@@ -614,7 +608,7 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     let refused = it.act(&as_dana, "on", places.clone()).await;
     assert!(matches!(refused, Err(Error::Refused { .. })), "{refused:?}");
 
-    // An avatar only for its Admins, as long as they are.
+    // Another avatar only for whoever looks after it, as long as they do.
     it.stage.avatar("Post").await;
     for at in ["/shared", &it.support, &it.bugs] {
         it.stage.share(at, "post", "write").await;
@@ -647,11 +641,9 @@ async fn nobody_lends_what_belongs_to_somebody_else() {
     it.does_nothing().await;
 
     with["avatar"] = json!("jo");
+    // Jo signs in, so nobody else does anything as Jo.
     let refused = it.act(&it.stage.dana, "on", with).await;
-    assert!(
-        matches!(refused, Err(Error::BadInput { .. })),
-        "{refused:?}"
-    );
+    assert_eq!(refused, Err(Error::NoAccess { needs }));
 }
 
 /// Pressing a button on it gives nobody what Dana has either.

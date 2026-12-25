@@ -126,9 +126,9 @@ impl World {
         });
     }
 
-    pub fn user(&self, user: &str, name: &str, avatar: bool) {
+    pub fn user(&self, user: &str, name: &str) {
         self.node(user, Some("users"), user, "user");
-        self.edit(user, |node| node.spot.gate = Gate::Personal { avatar });
+        self.edit(user, |node| node.spot.gate = Gate::Personal);
         let person = Person {
             id: id(user),
             handle: user.into(),
@@ -336,10 +336,7 @@ impl State {
             match above.spot.gate {
                 Gate::Open => {}
                 Gate::Limited => admins_only = true,
-                Gate::Personal { avatar } => {
-                    // A person is Admin of their own folder, and an avatar is not.
-                    return above.spot.id == *user && !(admins_only && avatar);
-                }
+                Gate::Personal => return above.spot.id == *user,
             }
         }
         false

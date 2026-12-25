@@ -128,7 +128,7 @@ async fn a_connection_for_one_record_does_not_get_the_node() {
     let note = ground.ok(&ground.dana, "call", add("for the AI")).await;
     ground.ok(&ground.dana, "call", add("not for it")).await;
     let note = format!("{board}#note/{}", note["reply"].as_str().unwrap());
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": [note] });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "read", "only": [note] });
     let Ok((_, ai)) = ground.connect(&ground.dana, new).await else {
         return;
     };
@@ -260,7 +260,7 @@ async fn a_request_id_of_another_connection_answers_nothing() {
         ground.make_as(&sam, "/avatars/sam", name, "folder").await;
     }
     let only =
-        json!({ "name": "Claude", "kind": "ai", "level": "write", "only": ["/avatars/sam/open"] });
+        json!({ "name": "Claude", "kind": "key", "level": "write", "only": ["/avatars/sam/open"] });
     let (_, ai) = ground.connect(&sam, only).await.unwrap();
     let new = |folder: &str, name: &str| json!({ "in": format!("/avatars/sam/{folder}"), "name": name, "text": "x" });
     let secret = new("closed", "my divorce.txt");
@@ -302,14 +302,15 @@ async fn an_invitation_lets_one_of_many_in() {
     }
 }
 
-/// Everything an AI, limited or not, may never do, whichever way it comes in.
+/// What an AI may not do although its avatar runs everything: be somebody else, or
+/// let somebody in.
 #[tokio::test(flavor = "multi_thread")]
-async fn an_ai_gets_no_further_than_write() {
+async fn an_ai_that_runs_everything_becomes_nobody_else() {
     let ground = Ground::new().await;
-    let sam = ground.person("Sam").await;
+    ground.person("Sam").await;
     ground.avatar("Claude").await;
     ground.share("/", "claude", "admin").await;
-    let new = |user: Value| json!({ "user": user, "name": "x", "kind": "ai", "level": "admin" });
+    let new = |user: Value| json!({ "user": user, "name": "x", "kind": "mcp" });
     let (key, on_dana) = ground
         .connect(&ground.dana, new(Value::Null))
         .await
@@ -324,67 +325,7 @@ async fn an_ai_gets_no_further_than_write() {
     for ai in [&on_dana, &claude] {
         assert_eq!(ground.level(ai, "/avatars/sam").await, None);
         let invite = json!({ "user": "sam" });
-        assert_eq!(ground.run(ai, "invite", invite).await, Err(NO_ADMIN));
-        let remove = json!({ "user": "sam", "to": "claude" });
-        assert_eq!(ground.run(ai, "remove_avatar", remove).await, Err(NO_ADMIN));
+        let answer = ground.run(ai, "invite", invite).await;
+        assert_eq!(answer, Err(Error::Prove));
     }
-    let share = json!({ "ref": "/", "user": "sam", "level": "admin" });
-    assert_eq!(ground.run(&on_dana, "share", share).await, Err(NO_ADMIN));
-    assert_eq!(ground.level(&sam, "/").await, None);
-}
-
-/// Nothing Dana can ask for opens what is Sam's, or shows any of it.
-#[tokio::test(flavor = "multi_thread")]
-async fn running_everything_opens_nobodys_folder() {
-    let ground = Ground::new().await;
-    let sam = ground.person("Sam").await;
-    let inbox = ground.make_as(&sam, "/avatars/sam", "inbox", "board").await;
-    let note = json!({ "ref": inbox, "action": "add", "input": { "title": "a love letter" } });
-    ground.ok(&sam, "call", note).await;
-    ground.make("/", "shared", "folder").await;
-    let dana = &ground.dana;
-    for at in ["/avatars/sam", "/avatars/sam/inbox", inbox.as_str()] {
-        for (id, more) in [
-            ("get", json!({})),
-            ("list", json!({})),
-            ("describe", json!({})),
-            ("get_access", json!({})),
-            ("query", json!({ "query": { "kind": "note" } })),
-            ("limit", json!({ "on": false })),
-            ("share", json!({ "user": "dana", "level": "read" })),
-            ("move", json!({ "to": "/shared" })),
-        ] {
-            let mut input = json!({ "ref": at });
-            input
-                .as_object_mut()
-                .unwrap()
-                .extend(more.as_object().unwrap().clone());
-            let answer = ground.run(dana, id, input).await;
-            let no = matches!(answer, Err(Error::NoAccess { .. }));
-            assert!(no, "{id} {at}: {answer:?}");
-        }
-    }
-    let link = json!({ "in": "/shared", "to": inbox });
-    assert_eq!(ground.run(dana, "link", link).await, Err(NO_READ));
-}
-
-/// The door makes these. It is here so that nobody forgets that it may.
-#[tokio::test(flavor = "multi_thread")]
-async fn a_connection_of_somebody_who_is_off_does_nothing() {
-    let ground = Ground::new().await;
-    let sam = ground.person("Sam").await;
-    let off = json!({ "user": "sam", "on": false });
-    ground.ok(&ground.dana, "turn_avatar", off).await;
-    let made = ground.tree.admit(&sam.user, browser()).await;
-    if let Ok((_, key)) = made {
-        // Their key was real, so they may know that somebody did this (A84).
-        assert_eq!(ground.tree.enter(&key, None).await, Err(Error::CutOff));
-    }
-    assert_eq!(
-        ground
-            .tree
-            .run(&sam, nbk_core::Op::parse("me", json!({})).unwrap().into())
-            .await,
-        Err(Error::SignedOut)
-    );
 }

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 const NEWEST: &str = "2026-07-28";
 
 fn ai<'a>(server: &'a Server, handle: &str) -> Client<'a> {
-    let key = server.core.key(handle, ConnectionKind::Ai);
+    let key = server.core.key(handle, ConnectionKind::Mcp);
     let client = server.stranger();
     client.with("authorization", &format!("Bearer {key}"))
 }

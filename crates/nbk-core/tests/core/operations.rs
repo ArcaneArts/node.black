@@ -155,7 +155,7 @@ fn a_mistake_names_the_field() {
         (field.as_str(), why.as_str()),
         ("hours[0].to", "is required")
     );
-    let input = json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/", "api"] });
+    let input = json!({ "name": "x", "kind": "key", "level": "read", "only": ["/", "api"] });
     let (field, _) = wrong("connect", input);
     assert_eq!(field, "only[1]");
     let (field, _) = wrong("get", json!("/"));

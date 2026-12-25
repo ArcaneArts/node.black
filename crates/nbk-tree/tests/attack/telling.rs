@@ -114,7 +114,7 @@ fn questions(at: &str) -> Vec<(&'static str, Value)> {
         ("refuse_access", with(json!({ "user": "nora" }))),
         (
             "connect",
-            json!({ "name": "x", "kind": "ai", "level": "read", "only": [at] }),
+            json!({ "name": "x", "kind": "key", "level": "read", "only": [at] }),
         ),
         ("find", json!({ "under": at })),
         ("search", json!({ "text": "x", "under": at })),

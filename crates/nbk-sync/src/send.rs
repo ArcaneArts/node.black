@@ -316,7 +316,6 @@ impl Inner {
                             user: me.map(|me| nbk_core::UserName {
                                 id: me.user.id,
                                 name: me.user.name,
-                                avatar: me.user.avatar,
                             }),
                             through: None,
                             really: None,
