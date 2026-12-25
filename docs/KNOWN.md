@@ -27,6 +27,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A thread shows its latest 1,000 replies.
 - A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
 - A message has cards for the first three things it leads to.
+- There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
+- A poll shows its first 1,000 answers.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -141,6 +143,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Quiet hours are sent as the clock of this device shows them. The core does not say yet by which clock it reads them.
 - The page of an account shows how often an AI opened things in each folder only once the core says in which folder a thing was opened.
 - A folder on that map shows at most twelve folders in it, and three levels.
+- Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - Connecting an AI from its own app needs a page that asks which folders it may use. Only keys can be made so far.
 - There is no preview for PDFs and office documents. They can be downloaded.
 - An older version of a page does not show what it changed. Code does.
@@ -217,11 +220,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Notes
 
-- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
 - A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
 - `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
 - A tag is plain text on the page. `tag:boats` in the search finds it.
-- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- Where no lasting connection gets through, such as behind some company networks, two people who type at the same time have their words put together when each one saves.
+- What was typed offline in a page is not counted in "changes go out when you are back". It goes out too.
+- The search on a device without a connection does not see words that were typed offline in a page that existed before.
 - A PDF is made by the print window of the browser. Nothing makes one without that window.
 - "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
 - Offline, search looks at titles and the first words of the latest 200 notes.
@@ -257,6 +261,14 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
+## Command line
+
+- The key is in a file for its owner alone, and not in the keychain of the computer.
+- A shell completes commands and options, but not paths on the server.
+- `nbk do` takes a password for an action as text, so it stays in the history of the shell.
+- `nbk put` and `nbk get` take one file, not a whole folder. The desktop app keeps folders in step.
+- Never tried on Windows.
+
 ## Tables
 
 - Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.
@@ -271,7 +283,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
 - A row on the screen has no history of its own yet, and its links, files and relations are changed in the grid or by the command line.
-- On the screen there are the grid, the board and the row so far, and a list or a calendar is drawn as a grid. Adding a column or a view, filters, rules and importing need the command line or an AI.
+- A list, a calendar, a timeline, a gallery and a form have a tab on the screen, and are drawn as a grid until their own screens are there.
+- A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.
+- A filter with groups in groups is shown as "written by hand" and changed by the command line or an AI.
+- A column cannot be made a relation, a sum, a formula or a status afterwards. A new column can.
 
 ## Sync
 
@@ -293,7 +308,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
-- A device hears of a change within five seconds, because it asks. The server has no way to say so over HTTP yet, and notices do not arrive that way either.
+- Behind a proxy that lets no WebSocket through, a device hears of a change within five seconds, because it asks. Notices do not arrive that way.
 - A server with a certificate of its own, or one from a company, is not trusted. Only the usual authorities are.
 - A device uses a proxy only if the environment names one, as in `HTTPS_PROXY`, and none was tried. The proxy in the settings of the system is not used.
 - `create` that is sent twice without an ID for the new node says that the name is taken. Devices always send one.

@@ -33,13 +33,26 @@ Also in there: the code of the booking service with two pull requests that were 
 ## Much more than anybody has
 
 ```sh
-nbk demo --large files,rows          # or nodes, messages
+nbk demo --large files,rows          # any of the parts below
 nbk demo --large files=1000          # with a number
 ```
 
-For measuring. It adds a folder called `large` with 2,000,000 files in many folders (`nodes`), 50,000 in one folder (`files`), a table of 100,000 rows (`rows`) or a channel with 100,000 messages (`messages`). It is kept apart from the usual demo, and says how long it took.
+For [measuring](SPEED.md). It adds a folder called `large`, is kept apart from the usual demo, and says how long each part took.
 
-It goes through the same operations, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush.
+| Part | What it makes, if no number is given |
+| --- | --- |
+| `nodes` | 2,000,000 files and folders, spread as people do it: half of the folders hold three files or fewer, and the largest thousands |
+| `files` | 50,000 files in one folder |
+| `rows` | A table with 100,000 rows and some 20 columns, with a relation, a formula and a count |
+| `messages` | A channel with 100,000 messages |
+| `events` | A calendar with 20,000 events, some repeating |
+| `mail` | An inbox with 200,000 letters, three to a conversation |
+| `commits` | A repository with 100,000 commits and 5,000 files |
+| `people` | 50 colleagues who can open some of it, and Vera, who was given some 500 small things one by one |
+
+All of it goes through the same operations as everything else, in steps as large as they allow. Files have no large step, so 64 callers make them side by side, and their saves share a flush. Letters go in one after the other. The repository gets its history in one push. Many files share their contents, because two million blobs of their own would say nothing more about the tree.
+
+On a computer that waits for its disk this takes hours. The workflow that measures runs it without waiting, which is fine for a store that can be made again.
 
 ## How it is made
 
