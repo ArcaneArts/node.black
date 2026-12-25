@@ -24,6 +24,7 @@ Open `launch/tasks`, and the view **Table**.
 | TAB-8 | Copy three rows with two columns out of Excel or Numbers. Click the name of the last task and paste. | The last task is written over, and two new rows are added. A line says so, and its Undo takes all of it back. |
 | TAB-9 | Click a cell under **Priority** and pull its corner two rows down. | All three have the same. |
 | TAB-10 | Click a name and press Space. Add a subtask, tick it off, and write a comment. | The row opens at the side. Everything is kept at once, without a Save button. |
+| TAB-30 | Look at the bottom of the same row, under **History**. | What you just did, and before that what Mika did when the task was made. |
 
 ## The same tasks, seen in other ways
 
@@ -65,7 +66,7 @@ In the view **Table** again. The sign with the sliders, behind the last view, ha
 - **Only the last change of a row can be undone.** Change three cells of one task, and Command+Z brings back one. The core has to learn this first.
 - Undo can fail while others work in the same table.
 - On a phone, tasks in the calendar and on the timeline are not dragged.
-- A row has no history of its own, and its links are not changed in the row.
+- The links and relations of a row are not changed in the row itself.
 - A form asks for no files.
 
 More is in [what we know](../KNOWN.md), under Tables.

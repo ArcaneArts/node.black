@@ -291,7 +291,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After every change, the grid asks for the order of all rows again. With 100,000 rows that is 0.9 MB each time.
 - Copying rows that were never in sight brings them first, and has to be done a second time.
 - A board draws the first 100 cards of a lane and does not say that there are more.
-- A row on the screen has no history of its own yet, and its links and relations are changed in the grid or by the command line.
+- The links and relations of a row are changed in the grid or by the command line, and only shown in the row itself.
 - On a phone, a calendar and a timeline show rows and open them. Moving them to another day is done in the row itself.
 - A form asks for no files and for no rows of other tables.
 - A rule with several steps, or one that is only for some rows, is shown and can be switched off. The form cannot change it.

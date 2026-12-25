@@ -1,9 +1,9 @@
 // One row with everything in it: its name, its fields, its subtasks and what
 // people say about it. Every change is kept at once, like in the grid.
 
-import { NodeComments } from '@node-black/app';
-import { type Entry, refToRecord, useAsk, useRecords } from '@node-black/client';
-import { Canvas, Checklist, count, Loading, Nothing, PickOne, PickPerson, PickTime, say as tell, Section, size, SomeOf, Switch, useWords } from '@node-black/ui';
+import { NodeComments, useSaid } from '@node-black/app';
+import { type Entry, refToRecord, useAsk, useList, useRecords } from '@node-black/client';
+import { Act, ActRow, Canvas, Checklist, count, Feed, Loading, Nothing, PickOne, PickPerson, PickTime, say as tell, Section, size, SomeOf, Switch, useWords } from '@node-black/ui';
 import { Paperclip, X } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { CellView } from './cell.tsx';
@@ -71,7 +71,22 @@ export function RowView({ node, id, table, fields, names: known, people, steps, 
         </Section>
       )}
       <Section title="Comments"><NodeComments node={node} about={itself} /></Section>
+      <Past of={itself} />
     </>
+  );
+}
+
+/** Everything that happened to this row, the newest first. */
+function Past({ of }: { of: Entry['ref'] }) {
+  const said = useSaid();
+  const { items, more, bringMore, error } = useList('history', { ref: of, limit: 20 });
+  const happened = useMemo(() => items.map((one, i) => ({ id: `${one.change ?? 'made'} ${i}`, who: one.who.user?.id ?? '', did: one.said.map(said).join(', '), at: one.at })), [items]);
+  if (error || happened.length === 0) return null;
+  return (
+    <Section title="History" quiet>
+      <Feed happened={happened} />
+      {more && <ActRow><Act do={{ label: 'What was before', does: bringMore }} /></ActRow>}
+    </Section>
   );
 }
 
