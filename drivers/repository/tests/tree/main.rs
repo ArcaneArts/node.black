@@ -35,7 +35,7 @@ fn open(folder: &Path, trouble: &Arc<Mutex<Vec<String>>>) -> Tree {
     Tree::open(Setup {
         storage: Arc::new(Store::open(folder).unwrap()),
         drivers: vec![
-            Arc::new(nbk_files::Files),
+            Arc::new(nbk_files::Files::default()),
             Arc::new(nbk_users::Users),
             Arc::new(Repositories::default()),
         ],
