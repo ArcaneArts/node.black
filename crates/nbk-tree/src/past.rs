@@ -27,7 +27,7 @@ impl Inner {
     pub fn activity(&self, me: &Me, ask: &op::Activity) -> Result<Page<Happened>> {
         let below = self.under(me, ask.under.as_ref())?;
         let user = match &ask.user {
-            Some(user) => Some(self.person(user)?.id.to_string()),
+            Some(user) => Some(self.anybody(user)?.id.to_string()),
             None => None,
         };
         let limit = limit(ask.limit);

@@ -430,6 +430,35 @@ answers! {
         On,
         /// It was turned off.
         Off,
+        /// They were removed. Their name is kept for history.
+        Gone,
+    }
+
+    /// What removing a user did, or would do.
+    struct Removal {
+        /// Who was removed.
+        pub user: UserName,
+        /// Who has their things now.
+        pub to: UserName,
+        /// The folder with their things. Null if there were none, and in a
+        /// preview.
+        pub folder: Option<Entry>,
+        /// How many things are straight in it.
+        pub things: u64,
+        /// What all of it takes up.
+        pub bytes: u64,
+        /// Where they were Admin, and the other person is now. Not at the top and
+        /// not in the folders of other people.
+        pub admin_of: Vec<Crumb>,
+        /// How many more of those there are that you cannot open.
+        pub closed: u64,
+        /// How many things had been shared with them. All of that has ended.
+        pub shares: u64,
+        /// How many browsers, devices, keys and AIs were cut off. Also the AIs
+        /// they had connected to avatars, because they still have those keys.
+        pub connections: u64,
+        /// The avatars that lost an AI that way.
+        pub avatars: Vec<UserName>,
     }
 
     /// Who you are here.
