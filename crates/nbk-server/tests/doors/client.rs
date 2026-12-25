@@ -34,6 +34,7 @@ impl Server {
             texts: texts.path().to_owned(),
             web,
             relay: None,
+            ..Settings::default()
         };
         let door = Door::new(core.clone(), core.clone(), settings).expect("doors");
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("a port");

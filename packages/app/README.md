@@ -30,6 +30,7 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 - **Words come from the manifest.** The name of the kind, its actions and their forms are in the driver already. They show up in the menu, in the command bar and as a dialog with a form, with nothing written here.
 - **A kind without a screen still works.** With other nodes in it, it opens as a folder. Otherwise the page says that there is no preview, and has its comments, its people and its history of what happened.
+- **`menu` names the actions that belong in the menu.** Without it, all of them are there, also those that only answer a question for a screen.
 - **`screen` and `look` load when they are needed.** Each is the default export of its file.
 - **An app owns nothing.** It finds every node of a kind or a shape, wherever it lives. `finds: { shape: 'events' }` also finds calendars from a driver nobody has written yet.
 
@@ -65,7 +66,7 @@ export default function Repository({ node, at }: KindScreen) {
 }
 ```
 
-`useRoute().query` has the rest of the address, such as the line. [`made-up-repository.tsx`](../../apps/web/src/made-up-repository.tsx) is a whole one.
+`useRoute().query` has the rest of the address, such as the line. [The page of a repository](../../drivers/repository/web/src/repository.tsx) is a whole one.
 
 In an app, `title` and `back` take the place of the path. **A node that is one text** has its whole page in `TextPage`: several people write in it at once, it saves itself, what was typed offline goes out later, has comments on its words, and its history at the bottom. `beside` adds to the panel, and `title` with `back` fits it next to a list.
 
@@ -82,6 +83,10 @@ export default function Note({ node }: KindScreen) {
 **Where a search leads.** A result opens with the words that were found in the address: `?find=harbor&near=1240&page=4`. `useFoundAt()` gives them to a screen, and `placeOf(text, words, near)` finds them in a text. `TextPage` marks them and scrolls there by itself. A record comes as `at`, like any other.
 
 A comment can point at a place in the contents. `NodeComments` takes it as `place`, the core keeps it without knowing what it means, and [the page of a file](../../drivers/files/web/src/file.tsx) shows how to draw it.
+
+## A page of its own
+
+`pages` in a driver gives a page at an address of its own with nothing around it, for something to decide: `pages: { connect: () => import('./src/let-in.tsx') }` is `/connect`. It begins with `Front`. Whoever is not signed in does that first and then gets there.
 
 ## Also here
 

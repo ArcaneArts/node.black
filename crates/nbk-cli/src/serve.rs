@@ -209,6 +209,7 @@ impl House {
                 texts: folder.join("texts"),
                 web,
                 relay: None,
+                connections: limits::connections(),
             },
         })
     }

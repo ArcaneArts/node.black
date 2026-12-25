@@ -16,11 +16,13 @@
 //! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `guard` slows down guessing.
 //! - `relay` passes calls on between people in different networks.
+//! - `crowd` decides who leaves when too many are connected.
 
 mod arriving;
 mod connect;
 mod contents;
 mod cookies;
+mod crowd;
 mod door;
 mod guard;
 mod input;
