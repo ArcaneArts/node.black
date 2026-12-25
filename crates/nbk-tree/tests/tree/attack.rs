@@ -191,3 +191,44 @@ async fn a_visit_is_listed_once() {
     let lines = opened["items"].as_array().unwrap().len();
     assert_eq!(lines, 1, "opened twice within minutes is one line");
 }
+
+/// Dana cuts off an AI on Sam's account. At the very moment that is saved,
+/// somebody sets a quota on Sam's folder, from what was remembered about it. The
+/// AI must stay cut off.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_quota_does_not_bring_back_an_account_as_it_was() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let ai = stage.connected(&sam, None, "write", None).await;
+    let connection = ai.connection.clone().unwrap();
+    // Somebody looked at it before, so it is remembered.
+    let folder = json!({ "ref": "/users/sam" });
+    stage.ok(&sam, "get", folder).await;
+
+    let (tree, dana) = (stage.tree.clone(), stage.dana.clone());
+    let runtime = tokio::runtime::Handle::current();
+    let hook = move || {
+        let op = Op::parse(
+            "set_quota",
+            json!({ "ref": "/users/sam", "bytes": 1_000_000 }),
+        );
+        let quota = std::thread::spawn(move || {
+            runtime.block_on(async { tree.run(&dana, op.unwrap().into()).await })
+        });
+        // It may be refused, because somebody else was first.
+        let _ = quota.join().unwrap();
+    };
+    *stage.after_edit.lock().unwrap() = Some(Box::new(hook));
+    let off = json!({ "id": connection, "on": false });
+    stage.ok(&sam, "set_connection", off).await;
+    assert!(stage.after_edit.lock().unwrap().is_none());
+
+    let stage = stage.again();
+    let all = stage.ok(&sam, "connections", json!({})).await;
+    let one = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == *connection);
+    assert_eq!(one.unwrap()["on"], false, "the AI is back in: {one:#?}");
+}
