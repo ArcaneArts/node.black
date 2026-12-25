@@ -1,0 +1,43 @@
+From piet@noordzij.example {{from -61}} 09:12:00 {{year -61}}
+From: Piet Noordzij <piet@noordzij.example>
+To: Tidewater <hello@tidewater.example>
+Subject: Do you build boats?
+Date: {{sent -61}} 09:12:00 +0100
+Message-ID: <1@noordzij.example>
+Content-Type: text/plain; charset=utf-8
+
+Good morning,
+
+my neighbor says somebody at the old slip builds rowing boats now.
+Is that you? I am looking for one that my wife and I can lift.
+
+Piet Noordzij
+
+From hello@tidewater.example {{from -60}} 10:40:00 {{year -60}}
+From: Dana <hello@tidewater.example>
+To: Piet Noordzij <piet@noordzij.example>
+Subject: Re: Do you build boats?
+Date: {{sent -60}} 10:40:00 +0100
+Message-ID: <2@tidewater.example>
+In-Reply-To: <1@noordzij.example>
+Content-Type: text/plain; charset=utf-8
+
+Dear Piet,
+
+yes, that is us, since last week. The first hull is on the bench.
+It should weigh about 40 kilos. Come and lift it when it is done.
+
+Dana
+
+From piet@noordzij.example {{from -45}} 17:05:00 {{year -45}}
+From: Piet Noordzij <piet@noordzij.example>
+To: Dana <hello@tidewater.example>
+Subject: Re: Do you build boats?
+Date: {{sent -45}} 17:05:00 +0100
+Message-ID: <3@noordzij.example>
+In-Reply-To: <2@tidewater.example>
+Content-Type: text/html; charset=utf-8
+
+<p>We lifted it. <b>We want one.</b></p>
+<p>Which color do we get if we ask nicely? My wife says <i>dark green</i>.</p>
+<p>Piet and Anneke</p>
