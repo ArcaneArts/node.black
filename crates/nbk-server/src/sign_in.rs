@@ -200,6 +200,15 @@ struct Person {
     through: Connection,
 }
 
+/// How somebody showed who they are. It can be taken away while they are on
+/// their way in, so it is looked at again when they are let in.
+enum Shown {
+    /// A password, by the hash it was compared with.
+    Password(String),
+    /// A passkey, by its ID.
+    Passkey(String),
+}
+
 /// The same words whatever was wrong, so nobody learns who has an account.
 fn wrong() -> Fail {
     let error = Error::refused("the name or the password is wrong");
@@ -312,7 +321,7 @@ impl Visit {
 
     /// Checks a password. Takes the same time and says the same whether the
     /// name, the password or the account is wrong.
-    async fn check(&self, name: &str, password: &Hidden) -> Reply<User> {
+    async fn check(&self, name: &str, password: &Hidden) -> Reply<(User, Shown)> {
         let user = match self.door.accounts.account(name).await {
             Ok(user) => Some(user),
             Err(Error::NotFound { .. } | Error::BadInput { .. }) => None,
@@ -321,16 +330,20 @@ impl Visit {
         let counted = self.counted(name, user.as_ref()).await?;
         let try_it = self.door.guard.may_try(&counted, Instant::now());
         try_it.map_err(Fail::wait)?;
-        let hash = match &user {
+        let hash: Option<String> = match &user {
             Some(user) if user.state == UserState::On && !user.avatar => {
                 self.kept(&user.id, PASSWORD).await?
             }
             _ => None,
         };
-        let right = self.door.passwords.check(password.reveal(), hash).await?;
-        let user = user.filter(|_| right).ok_or_else(wrong)?;
-        self.door.guard.was_right(&counted);
-        Ok(user)
+        let checked = self.door.passwords.check(password.reveal(), hash.clone());
+        match (user, hash, checked.await?) {
+            (Some(user), Some(hash), true) => {
+                self.door.guard.was_right(&counted);
+                Ok((user, Shown::Password(hash)))
+            }
+            _ => Err(wrong()),
+        }
     }
 
     /// Codes are long, and still nobody gets to try them all day.
@@ -344,10 +357,28 @@ impl Visit {
         Ok(user)
     }
 
+    /// Whether what somebody showed still counts. Only means something to whoever
+    /// holds `changing`, and until they let go of it.
+    async fn still_counts(&self, user: &UserId, shown: &Shown) -> Reply<()> {
+        let counts = match shown {
+            Shown::Password(hash) => {
+                let now: Option<String> = self.kept(user, PASSWORD).await?;
+                now.as_ref() == Some(hash)
+            }
+            Shown::Passkey(id) => {
+                let have = self.passkeys(user).await?;
+                have.iter().any(|one| one.id() == *id)
+            }
+        };
+        if counts { Ok(()) } else { Err(wrong()) }
+    }
+
     // Letting in.
 
-    /// Makes the connection. Whoever calls this has checked who it is.
-    async fn let_in(&self, user: User, app: Option<String>) -> Reply {
+    /// Makes the connection, if what they showed still counts at that moment.
+    /// Otherwise somebody who signs in with an old password over and over would
+    /// get past whoever is just changing it.
+    async fn let_in(&self, user: User, shown: &Shown, app: Option<String>) -> Reply {
         let (name, kind, until) = match (app, &self.page) {
             (Some(app), _) => (app, ConnectionKind::Device, None),
             (None, Some(_)) => {
@@ -365,8 +396,13 @@ impl Visit {
             limits: Limits::NONE,
             until,
         };
-        let (connection, key) = self.door.accounts.admit(&user.id, new).await?;
-        self.door.proofs.mark(&connection.id);
+        let (connection, key) = {
+            let _alone = self.door.changing.lock().await;
+            self.still_counts(&user.id, shown).await?;
+            let made = self.door.accounts.admit(&user.id, new).await?;
+            self.door.proofs.mark(&made.0.id);
+            made
+        };
         let page = match (&self.page, kind) {
             (Some(page), ConnectionKind::Browser) => page,
             _ => {
@@ -410,8 +446,8 @@ impl Visit {
     // The steps.
 
     async fn password(&self, it: WithPassword) -> Reply {
-        let user = self.check(&it.user, &it.password).await?;
-        self.let_in(user, it.app).await
+        let (user, shown) = self.check(&it.user, &it.password).await?;
+        self.let_in(user, &shown, it.app).await
     }
 
     async fn passkey(&self, _: Nothing) -> Reply {
@@ -429,22 +465,23 @@ impl Visit {
             }
             Err(e) => return Err(e.into()),
         };
-        {
+        let shown = {
             let _alone = self.door.changing.lock().await;
             let mut have = self.passkeys(&user.id).await?;
             let passkeys = &self.door.passkeys;
             let (at, key) = passkeys.finish_use(page, &it.id, &it.answer, &have)?;
             have[at].key = key;
             self.keep(&user.id, PASSKEYS, &have).await?;
-        }
+            Shown::Passkey(have[at].id())
+        };
         if !it.prove {
-            return self.let_in(user, None).await;
+            return self.let_in(user, &shown, None).await;
         }
         let person = self.person().await?;
         if person.user.id != user.id {
             return Err(Error::refused("this passkey belongs to somebody else").into());
         }
-        self.door.proofs.mark(&person.through.id);
+        self.is_fresh(&person, &shown).await?;
         Ok(ok(&json!({})))
     }
 
@@ -458,9 +495,10 @@ impl Visit {
         // Says no before the long work, if it is a no already.
         self.invited(&it.code).await?;
         let hash = self.door.passwords.hash(it.password.reveal()).await?;
+        let shown = Shown::Password(hash.clone());
         let new = |_| Ok(hash.into());
         let user = use_up(self.door.clone(), it.code, PASSWORD, new).await?;
-        self.let_in(user, it.app).await
+        self.let_in(user, &shown, it.app).await
     }
 
     /// Who is signed in, if they may look after the account. An AI and a script
@@ -507,10 +545,19 @@ impl Visit {
         ))
     }
 
+    /// Notes that somebody showed again who they are, if that still counts.
+    async fn is_fresh(&self, person: &Person, shown: &Shown) -> Reply<()> {
+        let _alone = self.door.changing.lock().await;
+        self.still_counts(&person.user.id, shown).await?;
+        self.door.proofs.mark(&person.through.id);
+        Ok(())
+    }
+
     async fn prove(&self, it: Prove) -> Reply {
         let person = self.person().await?;
-        self.check(person.user.id.as_str(), &it.password).await?;
-        self.door.proofs.mark(&person.through.id);
+        let checked = self.check(person.user.id.as_str(), &it.password);
+        let (_, shown) = checked.await?;
+        self.is_fresh(&person, &shown).await?;
         Ok(ok(&json!({})))
     }
 
@@ -518,10 +565,11 @@ impl Visit {
         let person = self.fresh().await?;
         password::check_new(it.password.reveal())?;
         let hash = self.door.passwords.hash(it.password.reveal()).await?;
-        {
-            let _alone = self.door.changing.lock().await;
-            self.keep(&person.user.id, PASSWORD, &hash).await?;
-        }
+        // Until everybody else is out, so that nobody comes in between.
+        let _alone = self.door.changing.lock().await;
+        // Somebody may have cut this one off while it waited.
+        self.fresh().await?;
+        self.keep(&person.user.id, PASSWORD, &hash).await?;
         if it.sign_out_others {
             self.sign_out_others(&person).await?;
         }
@@ -587,9 +635,10 @@ impl Visit {
         };
         if let Some(code) = it.code {
             let user = use_up(self.door.clone(), code, PASSKEYS, add).await?;
-            return self.let_in(user, None).await;
+            return self.let_in(user, &Shown::Passkey(id), None).await;
         }
         let _alone = self.door.changing.lock().await;
+        self.fresh().await?;
         let before = self.door.accounts.secret(&user.id, PASSKEYS).await?;
         let have = add(before).map_err(damaged)?;
         self.keep(&user.id, PASSKEYS, &have).await?;
@@ -597,9 +646,9 @@ impl Visit {
     }
 
     async fn remove_passkey(&self, it: RemovePasskey) -> Reply {
+        let _alone = self.door.changing.lock().await;
         let person = self.fresh().await?;
         let user = &person.user.id;
-        let _alone = self.door.changing.lock().await;
         let password: Option<String> = self.kept(user, PASSWORD).await?;
         let mut have = self.passkeys(user).await?;
         let before = have.len();
