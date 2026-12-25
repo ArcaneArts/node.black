@@ -129,6 +129,8 @@ pub(crate) async fn connect(mail: &Mail, work: &mut Work<'_>, input: &Fields) ->
             Trouble::SignIn(_) => {
                 Error::bad_input("password", format!("{}{hint}", trouble.words()))
             }
+            // The core says why it does not go there.
+            Trouble::Ours(Error::BadInput { why, .. }) => Error::bad_input(field, why.as_str()),
             Trouble::Ours(e) => e.clone(),
             _ => Error::bad_input(field, trouble.words()),
         }
