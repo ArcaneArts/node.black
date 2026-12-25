@@ -174,6 +174,9 @@ impl Inner {
                     if only_a_name && !gone {
                         return Ok(None);
                     }
+                    if !gone {
+                        clash::spare_closed(tx, &here, node)?;
+                    }
                     clash::let_go(tx, &here, node)?;
                     // Its name may still be there to see.
                     if let Some(parent) = old.as_ref().and_then(|node| node.told_parent())
@@ -582,9 +585,22 @@ impl Inner {
         if self.live().out != Out::Cut || broken!("keeps its copies after it was cut off") {
             return Ok(());
         }
+        self.leave_folders()?;
         // Whoever is in the middle of storing something ends first.
         let _alone = self.storing.write();
         let gone = self.save(|tx| {
+            // A folder that was thrown away stays. By the time we are back, nobody could
+            // tell what others put in it meanwhile, and that would go with it.
+            for wait in crate::waiting::everything(tx)? {
+                let folder = match &wait.node {
+                    Some(id) => find(tx, id)?.is_some_and(|node| node.holds),
+                    None => false,
+                };
+                let blind = !broken!("throws away what it does not know any more");
+                if folder && blind && matches!(wait.what, What::Trash { .. }) {
+                    crate::waiting::remove(tx, wait.seq)?;
+                }
+            }
             let mut needed = HashSet::new();
             let waits = crate::waiting::everything(tx)?;
             for wait in &waits {
@@ -649,9 +665,17 @@ impl Inner {
         self.live().clear_at = now + Duration::from_secs(10 * 60);
         let gone = self.note(|tx| {
             let needed = self.only_here(tx)?;
-            let sql = "SELECT hash FROM contents WHERE hash NOT IN
-                         (SELECT hash FROM nodes WHERE hash IS NOT NULL)";
-            let mut gone: Vec<String> = all(tx, sql, &[], |r| Ok(r.get(0)?))?;
+            // Where a copy takes no room, it stays, because it is safer than a file
+            // that anybody can change.
+            let near = match cfg!(target_vendor = "apple") {
+                true => "AND hash NOT IN (SELECT hash FROM files WHERE hash IS NOT NULL)",
+                false => "OR hash IN (SELECT hash FROM files WHERE parent IS NOT NULL)",
+            };
+            let sql = format!(
+                "SELECT hash FROM contents WHERE hash NOT IN
+                   (SELECT hash FROM nodes WHERE hash IS NOT NULL) {near}"
+            );
+            let mut gone: Vec<String> = all(tx, &sql, &[], |r| Ok(r.get(0)?))?;
             gone.retain(|hash| !needed.contains(hash));
             for hash in &gone {
                 run(tx, "DELETE FROM contents WHERE hash = ?1", &[hash])?;

@@ -266,6 +266,22 @@ export const FILE: Check[] = [
     },
   },
   {
+    name: 'file: after a look at an older version, what was just written is still there', at: BRIEF, on: desktop,
+    async run(page) {
+      await writeAfter(page, 'Payments. Dana still', ' Mine.');
+      await until(page, async () => (await textOf(page)).includes('one season. Mine.'), 'it was not saved');
+      const slider = page.getByRole('slider').first();
+      await slider.focus();
+      await page.keyboard.press('ArrowLeft');
+      await page.waitForURL(/rev=/);
+      await page.keyboard.press('End');
+      await page.waitForURL((url) => !url.search.includes('rev='));
+      await page.locator('.nb-canvas .cm-content', { hasText: 'one season. Mine.' }).waitFor();
+      await writeAfter(page, 'Payments. Dana still', ' More.');
+      await until(page, async () => (await textOf(page)).includes('one season. Mine. More.'), 'the older text was saved over it');
+    },
+  },
+  {
     name: 'file: typing without a connection arrives later, all of it', at: BRIEF, on: desktop,
     async run(page) {
       await page.locator('.nb-canvas .cm-content').waitFor();
