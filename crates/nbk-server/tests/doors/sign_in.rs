@@ -335,27 +335,30 @@ async fn before_signing_in_a_server_says_what_it_speaks_and_not_whose_it_is() {
     assert_eq!(got.json(), answer(&["password", "passkey"]));
 }
 
-/// How somebody spells a name must not tell whether it is one. A letter with an
-/// accent can be one character or two, and both are the same name.
+/// A letter with an accent can be one character or two. Both are the same name,
+/// so the two spellings must share one count of wrong tries. Otherwise someone
+/// who alternates them buys twice the guesses, and the server tells, by whether
+/// the second spelling is fresh, whether the two are one account.
 #[tokio::test]
-async fn guessing_under_two_spellings_tells_nothing() {
+async fn two_spellings_of_a_name_share_one_count() {
     let server = Server::start().await;
-    server.core.person("andr\u{e9}", "andre");
-    let mut told = Vec::new();
-    for (name, from) in [("andr", "10.1.1.1"), ("ren", "10.1.1.2")] {
-        let guess = server.browser().with("x-forwarded-for", from);
-        let mut statuses = Vec::new();
-        for n in 0..8 {
-            let accent = ["\u{e9}", "e\u{301}"][n % 2];
-            let ask = password(&format!("{name}{accent}"), "wrong wrong");
-            statuses.push(guess.post("/auth/password", ask).await.status.as_u16());
+    let guess = server.browser().with("x-forwarded-for", "10.1.1.1");
+    let nfc = password("caf\u{e9}", "wrong wrong");
+    let nfd = password("cafe\u{301}", "wrong wrong");
+    // One spelling, until it is told to wait.
+    let mut tried = 0;
+    loop {
+        let got = guess.post("/auth/password", nfc.clone()).await;
+        if got.status == 429 {
+            break;
         }
-        told.push(statuses);
+        assert_eq!(got.status, 401, "a wrong password");
+        tried += 1;
+        assert!(tried < 30, "never slowed down");
     }
-    assert_eq!(
-        told[0], told[1],
-        "somebody who is there, and somebody who is not"
-    );
+    // The other spelling of the same name is in the same count: also waiting.
+    let other = guess.post("/auth/password", nfd).await;
+    assert_eq!(other.status, 429, "a second spelling got fresh guesses");
 }
 
 /// Strangers from many networks guess at once. Each guess takes a while, and

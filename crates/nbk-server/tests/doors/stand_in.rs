@@ -225,8 +225,11 @@ impl State {
     }
 
     fn user(&self, text: &str) -> Result<User> {
+        // By the name the core compares, as the real tree does, so two spellings
+        // of one handle are one account.
+        let key = name_key(text);
         let mut all = self.users.values();
-        let found = all.find(|user| user.handle == text || user.id.as_str() == text);
+        let found = all.find(|user| name_key(&user.handle) == key || user.id.as_str() == text);
         found.cloned().ok_or_else(|| Error::not_found(text))
     }
 
