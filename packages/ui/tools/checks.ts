@@ -281,7 +281,7 @@ export const CHECKS: Check[] = [
   {
     name: 'thread: starts at the newest message', at: '/screen/chat', on: { ...desktop, viewport: { width: 1200, height: 420 } },
     async run(page) {
-      const gap = await page.locator('.nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
+      const gap = await page.locator('.nb-split-page .nb-scroll').evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight);
       must(gap < 2, `${gap} pixels from the end`);
     },
   },
@@ -538,7 +538,25 @@ export const CHECKS: Check[] = [
       must(send.y + send.height <= (size?.height ?? 0), 'Send is out of sight');
     },
   },
-  ...['tree', 'letter', 'writing', 'chat', 'board', 'note', 'code', 'settings'].map((id): Check => ({
+  {
+    name: 'split: a list beside a whole screen, or one of the two', at: '/screen/chat', on: desktop,
+    async run(page) {
+      const list = page.getByRole('region', { name: 'Channels' });
+      const back = page.getByRole('link', { name: 'Back to Chat' });
+      const sees = async () => ({ list: await list.isVisible(), page: await page.getByRole('textbox', { name: 'Message #harbor' }).isVisible(), back: await back.isVisible() });
+      same(await sees(), { list: true, page: true, back: false }, 'a wide window');
+      same(await page.locator('h1:visible').allInnerTexts(), ['harbor'], 'the name of the page');
+      await page.setViewportSize({ width: 900, height: 800 });
+      same(await sees(), { list: false, page: true, back: true }, 'a narrow window');
+      await page.setViewportSize({ width: 390, height: 800 });
+      same(await sees(), { list: false, page: true, back: true }, 'a phone');
+      await page.evaluate(() => { location.hash = '/screen/chats'; });
+      await list.waitFor();
+      same(await sees(), { list: true, page: false, back: false }, 'nothing chosen on a phone');
+      same(await page.locator('h1:visible').allInnerTexts(), ['Chat'], 'the name of the list');
+    },
+  },
+  ...['tree', 'letter', 'writing', 'chat', 'chats', 'board', 'note', 'code', 'settings'].map((id): Check => ({
     name: `${id}: fits a small phone`, at: `/screen/${id}`, on: { ...phone, viewport: { width: 320, height: 568 } },
     async run(page) {
       same(await page.evaluate(() => document.documentElement.scrollWidth), 320, 'width');

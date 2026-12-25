@@ -29,9 +29,19 @@ One page. The bar at the top says where you are, and everything scrolls under it
 
 A list with what is chosen from it beside it: mail, notes, chat. On a phone it is one or the other. Give the `Screen` around it `room="full"`, and set `back` while something is open, so a phone can return. When the chosen thing deserves a whole page, use a `panel` instead.
 
+With a `title` it is the other way round: it stands around the `Screen`. The list gets a bar of its own, with one or two `tools`, and what is chosen brings its own bar, `panel` and `foot`, such as a channel with a writing bar. Give that `Screen` a `title` and a `back` to the list. The arrow only shows where the list does not. A panel opens beside it only when there is room for all of it.
+
 ```tsx
 <Split label="Messages" list={<Text>The list</Text>}>
   {file.open ? <Text>The message</Text> : null}
+</Split>
+```
+
+```tsx
+<Split label="Channels" title="Chat" tools={<Act quiet do={{ label: 'New message', icon: Pencil, does: () => {} }} />} list={<Text>The channels</Text>}>
+  <Screen title="harbor" back={{ to: '/apps/chat', name: 'Chat' }} foot={<Compose label="Message #harbor" onSend={() => {}} />}>
+    <Text>The messages</Text>
+  </Screen>
 </Split>
 ```
 
