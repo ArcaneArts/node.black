@@ -134,10 +134,10 @@ The buttons of a call, large, for the `foot` of the page with the `CallStage`.
 
 ## Ringing
 
-Somebody calls. It stands above every page until it is answered or declined. The app draws it, and only for conversations between a few people.
+Somebody calls. It stands above every page until it is answered or declined. The app draws it, and only for conversations between a few people. While it is there, the title of the page says it too. `note` is what answering does besides.
 
 ```tsx
-<Ringing who="dana" onAnswer={() => {}} onDecline={() => {}} />
+<Ringing who="dana" note="Answering leaves the call in harbor" onAnswer={() => {}} onDecline={() => {}} />
 ```
 
 ## pickSign

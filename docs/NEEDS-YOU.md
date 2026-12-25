@@ -30,7 +30,7 @@ Begin with a domain that does not matter, and leave your old address running bes
 
 - **HTTPS.** Browsers open a microphone only on a page that came over HTTPS, or on the computer the server runs on. At home that takes a name and a certificate: a proxy such as Caddy in front, and `nbk serve --address https://home.example.org`.
 - **Between different networks.** Start with `--relay home.example.org:3478`, and open UDP port 3478 in the router. *Ready:* the relay is in `nbk`. *Never tried:* over the real internet.
-- **With real devices.** Every test used made-up microphones and cameras. Two people have to talk once, best on a laptop and a phone, and listen for an echo.
+- **With real devices.** Every test used made-up microphones and cameras. Two people have to talk once, best on a laptop and a phone, and listen for an echo. Then once more in the apps, with the phone locked for a while.
 - **Ringing on a locked phone.** It needs push from Apple and Google, see below.
 
 ## A domain of your own

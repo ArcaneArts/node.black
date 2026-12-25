@@ -52,9 +52,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Calls
 
-- They work in a browser. The phone and desktop apps do not ask for the microphone yet.
-- People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in.
-- A phone that is locked does not ring, and neither does an app that is closed.
+- They were tried in browsers. The main app and the Chat app may ask for the microphone and the camera, and nobody has made a call in one. An Android phone that is locked may end it, because that needs a service of its own.
+- What a real iPhone does with a call in the background was never tried.
+- People in different networks need `nbk serve --relay`. It passes on over UDP only, so a network that allows nothing but web pages has no way in. It listens on IPv4 only.
+- Somebody who floods the relay with made-up addresses while there is a call can keep others from getting in through it. Whoever is in stays in, and the server is not hurt.
+- The relay does not limit how much somebody in a call sends through it.
+- A phone that is locked does not ring, and neither does an app that is closed. In a browser it makes a sound once somebody has pressed something on the page. Until then only the card and the title of the page say it.
 - Not every browser lets a page choose the speaker. Then the sound comes out where the device plays everything else.
 - A shared screen comes without its sound.
 - node.black does not know who is from outside the organization, so it does not hide their address by itself. Everybody can do that for themselves, if the server passes calls on.

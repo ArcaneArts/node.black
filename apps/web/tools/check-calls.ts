@@ -110,4 +110,29 @@ export const CALLS: Check[] = [
       same(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'width');
     },
   },
+  {
+    name: 'calls: in the app for chat alone the bar covers nothing', at: '/?only=chat', on: { ...phone, ...still },
+    async run(page) {
+      await quiet(page);
+      await page.getByRole('heading', { name: 'Chat', level: 1, exact: true }).waitFor();
+      const go = (to: string) => page.evaluate((at) => (window as unknown as { go: (to: string) => void }).go(at), to);
+      await go(HARBOR);
+      await button(page, 'Start a call').click();
+      await bar(page).waitFor();
+      const boxes = (...all: string[]) => Promise.all(all.map(async (one) => {
+        const box = await page.locator(one).first().boundingBox();
+        if (!box) throw new Error(`${one} is not there`);
+        return box;
+      }));
+      const [call, write] = await boxes('.nb-during', '.nb-foot .nb-compose, .nb-foot form');
+      if (!call || !write) return;
+      must(write.y + write.height <= call.y + 1, `the bar for writing ends at ${write.y + write.height}, and the call begins at ${call.y}`);
+      must(call.y + call.height <= 844 && call.y + call.height > 820, `the call ends at ${call.y + call.height}`);
+      await go('/');
+      await page.getByRole('heading', { name: 'Chat', level: 1, exact: true }).waitFor();
+      const [below, add] = await boxes('.nb-during', '.nb-float');
+      if (!below || !add) return;
+      must(add.y + add.height <= below.y + 1, `the button for a new one ends at ${add.y + add.height}, and the call begins at ${below.y}`);
+    },
+  },
 ];

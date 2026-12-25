@@ -339,6 +339,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A199 | Two letters with the same Message-ID (or, lacking one, the same date, sender and subject) but a different body or different headers are kept apart, not merged. So a letter sent ahead with a copied ID cannot take the place of the real one, and a real one that was passed on into spam before its sender brought it is brought back to the inbox when it arrives for real. |
 | A200 | A letter that comes to the mail door in the name of one of our own domains, and that nothing aligned (SPF or DKIM) proves, goes to spam, even if that domain says nothing about its mail. People here never write to each other through that door, so a name from here at the door has to be proven. A relay that legitimately uses such a name without a signature lands in spam; whoever gets it moves it back, and the inbox learns. |
 | A201 | When the check of the sender's domain cannot be carried out — a temporary or permanent DNS error, such as the one a malformed `From` (a trailing dot, a space) causes — a letter that is otherwise unproven goes to spam, the same as one that failed the check. |
+| A202 | Joining a call needs Read, and starting one needs Write, because speaking in a channel does. So whoever may only read a channel can still talk in a call there. |
+| A203 | Six people is the most in a call, since everybody sends to everybody else. Somebody is in one call, with one screen. |
+| A204 | Joining a call turns the microphone on and leaves the camera off. A second call rings without a sound, and answering it leaves the first. |
+| A205 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
 
 ## Open questions
 
