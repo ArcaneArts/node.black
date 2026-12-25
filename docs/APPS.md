@@ -205,6 +205,7 @@ Certificates are checked against the list Mozilla keeps, which is built in, and 
 | Calendar | Every calendar in one | Calendar files | New event |
 | Notes | Every note you can open | Text and pictures | New note |
 | Mail | Your inboxes | Anything | New mail |
+| Code | Repositories, changes and issues | Not offered | Nothing |
 
 ### The phone plugin
 
