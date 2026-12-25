@@ -579,12 +579,40 @@ impl Inner {
             Some(request) => self.storage.changed_by_request(request),
             None => Ok(vec![]),
         };
+        let changes = changes.map_err(|e| self.wrong(e))?;
         let wrong = |e| Error::broken(format!("an answer cannot be written: {e}"));
         Ok(Ran {
             answer: serde_json::to_value(&answer).map_err(wrong)?,
-            changes: changes.map_err(|e| self.wrong(e))?,
+            made: self.made_by(&changes)?,
+            changes,
             refused: None,
         })
+    }
+
+    /// The nodes and records that some changes added.
+    fn made_by(&self, changes: &[i64]) -> Result<Vec<String>> {
+        let mut out = Vec::new();
+        for number in changes {
+            let changed = self.storage.change(*number);
+            let Some(changed) = changed.map_err(|e| self.wrong(e))? else {
+                continue;
+            };
+            let id = stored::id(&changed.node)?;
+            if changed.what == "made" {
+                out.push(Ref::from(id).to_string());
+            } else if changed.what == "inside" && changed.only_for.is_none() {
+                let (place, entry) = self.place(&id)?;
+                let kind = self.kind_of(&place, &entry)?;
+                let touched = self.storage.changed_in(&entry.id, changed.after);
+                for (of, record, was) in touched.map_err(|e| self.wrong(e))? {
+                    let open = kind.record(&of).is_some_and(|def| !def.personal);
+                    if open && was.did == Store::Added {
+                        out.push(Ref::record(id.clone(), of, record).to_string());
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Reads a file where it is, so that it can be used in something else, and

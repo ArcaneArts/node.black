@@ -110,6 +110,8 @@ pub struct Ran {
     pub answer: Value,
     /// The numbers of the changes it made, to take them back.
     pub changes: Vec<i64>,
+    /// The nodes and records it added, as refs.
+    pub made: Vec<String>,
     /// Why nothing was done, if nothing was. Asking again would not help.
     pub refused: Option<Refused>,
 }

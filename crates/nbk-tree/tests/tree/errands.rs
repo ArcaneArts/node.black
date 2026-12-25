@@ -277,6 +277,9 @@ async fn it_does_what_it_was_told_and_signs_it() {
     // One request takes it back, by the numbers it wrote down.
     let notes = it.records(&it.robot, "note").await;
     let changes = notes[0]["fields"]["ran"]["changes"].clone();
+    let made = &notes[0]["fields"]["ran"]["made"][0];
+    let made = made.as_str().unwrap().to_owned();
+    assert!(made.starts_with(&format!("{}#thing/", it.bugs)), "{made}");
     assert_eq!(changes.as_array().unwrap().len(), 1);
     it.stage
         .ok(&it.stage.dana, "undo", json!({ "changes": changes }))
