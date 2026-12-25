@@ -104,6 +104,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 
 **Quiet hours** are days and times by the clock where somebody lives, or simply "until eight". A notice still arrives and is listed, and says that it should make no sound. Others see that you are quiet now, and never the hours.
 
+**What somebody chose for themselves**, such as their colors or how they like to open a format, is a set of small values by name. It goes with the account, so every device has it, and nobody else sees it: it is in no history, no list of changes and no log. An AI or a script with everything the account has can read and change it, like the person. One that was given some folders cannot, because a choice can name things outside of them. Each name is a choice of its own. A device that had no connection says how long ago each was made, so for the same name the later one stays, whoever arrives first. `get_choices` and `set_choices` are the operations, and `useChoice` is the hook for a screen. Quiet hours, the time zone and the name are not among them: the server itself goes by those, or others see them.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -202,6 +204,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
+| `get_choices`, `set_choices` | What somebody chose for themselves, on all of their devices |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
 | `calls`, `join_call`, `leave_call`, `signal_call` | Call each other. Sound and pictures go from browser to browser, and these are how they find each other. |
 

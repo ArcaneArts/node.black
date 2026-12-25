@@ -203,6 +203,14 @@ export function guessFor<C extends OpId>(change: C, sent: Input<C>, known: Known
       const seen = (one: Notice) => (!ids || ids.includes(one.id) ? { ...one, seen: true } : one);
       return only((op, _, answer) => (op === 'notices' ? { ...(answer as Page<Notice>), items: (answer as Page<Notice>).items.map(seen) } : op === 'me' ? { ...(answer as Answer<'me'>), unseen: ids ? Math.max(0, (answer as Answer<'me'>).unseen - ids.length) : 0 } : answer));
     }
+    case 'set_choices': {
+      const { values } = all.input;
+      return only((op, _, answer) => {
+        if (op !== 'get_choices') return answer;
+        const now = { ...(answer as Answer<'get_choices'>).values, ...values };
+        return { values: Object.fromEntries(Object.entries(now).filter(([, value]) => value !== null)) };
+      });
+    }
     default:
       return undefined;
   }

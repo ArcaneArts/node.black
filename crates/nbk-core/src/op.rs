@@ -1005,6 +1005,21 @@ operations! {
         tell: Option<Tell>,
     }
 
+    /// What you chose for yourself, by name, the same on every device you use.
+    /// Nobody else can see it.
+    GetChoices "get_choices" (Looks, Needs::SignIn) -> Choices {}
+
+    /// Chooses something for yourself. Every name is a choice of its own, and the
+    /// ones you leave out stay as they are.
+    SetChoices "set_choices" (Changes, Needs::SignIn) -> Choices {
+        /// The new values, by name. Null takes a choice back. A name is made of
+        /// lowercase letters, digits and `-_./`, such as `open/json`.
+        values: Fields,
+        /// How long ago you chose this, in milliseconds, if it had to wait for a
+        /// connection. What was chosen after that on another device stays.
+        ago: Option<u64>,
+    }
+
     // Right now.
 
     /// Who is looking at a node right now.

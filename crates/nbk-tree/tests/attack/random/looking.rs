@@ -292,6 +292,7 @@ impl World {
                 | "users"
                 | "notices"
                 | "get_notice_settings"
+                | "get_choices"
                 | "imports"
                 | "get_backups"
                 | "calls" => {

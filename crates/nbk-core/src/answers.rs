@@ -1041,6 +1041,12 @@ answers! {
         pub nodes: Vec<Silenced>,
     }
 
+    /// What somebody chose for themselves.
+    struct Choices {
+        /// The values, by name. What was never chosen is not in here.
+        pub values: Fields,
+    }
+
     /// Hours that are quiet every week.
     #[derive(Eq)]
     struct QuietHours {
@@ -1239,6 +1245,9 @@ answers! {
         /// A user has another name, picture or status, came or left. Ask again for
         /// `users`.
         People,
+        /// You chose something for yourself, on this device or another one. Ask
+        /// again for `get_choices`.
+        Choices,
         /// Too much happened at once and some of it was left out. Ask again for
         /// everything you show.
         Behind,

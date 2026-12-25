@@ -5,6 +5,7 @@ mod accounts;
 mod attack;
 mod beside;
 mod calls;
+mod choices;
 mod drivers;
 mod faces;
 mod forms;
