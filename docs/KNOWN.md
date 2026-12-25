@@ -223,6 +223,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
 - Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
 - Nobody can stop something that is on its way over there, other than by taking it back.
+- The protocols were only tried against servers of our own, never against Amazon, Nextcloud, vsftpd or OpenSSH. Expect small surprises in the first hour with each.
+- S3 with temporary keys (a session token), and a WebDAV server that wants Digest or a bearer token, cannot sign in. Google Drive, Dropbox and OneDrive are other protocols.
+- A certificate that the computer does not trust is refused, as for mail. A box at home with one of its own needs its authority added to the computer.
+- The rights of a file over there are kept when it is written over with SFTP. A new file gets whatever the server gives.
+- A bucket with a file `a` and something in `a/` shows only the folder.
+- The first time, nobody checks the key of an SSH server, unless somebody typed the one they expect.
 
 ## The tree
 

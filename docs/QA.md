@@ -26,6 +26,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [The tree and the first day](qa/tree.md) | `TREE-` | Signing in, moving around, adding, naming, moving, the trash, undo, history |
 | [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars, notices, your account |
 | [Files](qa/files.md) | `FILE-` | Opening every format, thumbnails, archives, editing text and tables |
+| [A folder on another server](qa/elsewhere.md) | `AWAY-` | Connecting S3, SFTP, WebDAV or FTP, both sides changing things, a server that is gone |
 | [Word files](qa/word.md) | `WORD-` | Changing a Word file on its pages, versions, two people, what is kept |
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
@@ -62,6 +63,8 @@ These were made without you. Each can still be changed, and the third column say
 | A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
 | A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
 | A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an account of its own from the start |
+| A131 | If both sides changed a file on another server, theirs keeps the name and ours stands beside it | Ours keeps the name, and theirs stands beside it |
+| A133 | Words inside files on another server are only found if an Admin of the folder says so | Always, and some providers charge for that |
 
 ## Never tested
 
@@ -69,6 +72,7 @@ Nobody has tried any of this on:
 
 - a real iPhone, iPad or Android phone. Simulators and emulators only
 - a real mail account, or a mail server that is not ours
+- a real S3 bucket, or an SFTP, WebDAV or FTP server that is not ours
 - Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
 - a real passkey or security key. The browser played one
 - a real microphone or camera

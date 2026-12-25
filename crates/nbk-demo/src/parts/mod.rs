@@ -10,6 +10,7 @@ mod comments;
 mod files;
 mod formats;
 pub mod mail;
+pub mod nas;
 mod notices;
 pub mod people;
 mod places;

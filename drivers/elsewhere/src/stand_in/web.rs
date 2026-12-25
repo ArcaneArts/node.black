@@ -19,6 +19,7 @@ pub struct Asked {
     pub method: String,
     /// As it was sent, written for an address.
     pub path: String,
+    #[cfg_attr(not(feature = "stand-in"), expect(dead_code, reason = "for S3"))]
     pub query: String,
     pub headers: Vec<(String, String)>,
     pub body: Vec<u8>,
@@ -107,10 +108,11 @@ pub fn part(asked: &Asked, bytes: &[u8]) -> Says {
 
 /// Answers every request with what this function says.
 pub async fn web(
+    port: u16,
     answer: impl Fn(Asked) -> Says + Send + Sync + 'static,
 ) -> std::io::Result<Running> {
     let answer = Arc::new(answer);
-    Running::start(move |stream| {
+    Running::start_at(port, move |stream| {
         let answer = answer.clone();
         async move {
             let service = service_fn(move |request: Request<Incoming>| {

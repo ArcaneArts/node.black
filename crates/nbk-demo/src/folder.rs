@@ -3,8 +3,11 @@
 //! Clearing removes everything in a folder, so it only ever happens to one that
 //! was empty when the demo took it, and that has our mark in it.
 
+use crate::nas::Nas;
 use crate::post::Post;
-use crate::{Clock, Error, Filled, Large, Result, Size, fill_with};
+use crate::when::When;
+use crate::{Clock, Error, Filled, Large, Result, Servers, Size, fill_with};
+use jiff::tz::TimeZone;
 use nbk_store::Store;
 use nbk_tree::Tree;
 use serde::{Deserialize, Serialize};
@@ -30,14 +33,17 @@ struct Mark {
     /// The ports of the mail server, which every inbox remembers.
     #[serde(default)]
     mail: Option<(u16, u16)>,
+    /// The port of the disk in the boathouse.
+    #[serde(default)]
+    nas: Option<u16>,
     /// Null until it was filled to the end.
     filled: Option<Filled>,
 }
 
 /// The demo, in its folder.
 pub struct Demo {
-    /// Runs for as long as this is here.
-    post: Option<Post>,
+    /// They run for as long as this is here.
+    servers: Servers,
     folder: PathBuf,
     mark: Mark,
     clock: Clock,
@@ -90,12 +96,13 @@ impl Demo {
                     size,
                     large: large.to_vec(),
                     mail: None,
+                    nas: None,
                     filled: None,
                 }
             }
         };
         let demo = Self {
-            post: None,
+            servers: Servers::default(),
             folder,
             mark,
             clock: Clock::new(),
@@ -171,13 +178,35 @@ impl Demo {
         }
         let post = Post::open(&self.folder.join("mail"), self.mark.mail).await?;
         self.mark.mail = Some(post.ports());
-        self.post = Some(post);
+        self.servers.post = Some(post);
         self.write()
+    }
+
+    /// Starts the disk in the boathouse, with the files that are in its folder. The
+    /// same as with [`open_mail`](Self::open_mail): before filling, or never.
+    pub async fn open_disk(&mut self) -> Result<()> {
+        if self.mark.filled.is_some() && self.mark.nas.is_none() {
+            return Ok(());
+        }
+        let folder = self.folder.join("boathouse disk");
+        if self.mark.filled.is_none() {
+            Nas::gather(&folder, &When::new(self.clock.now(), TimeZone::system()))?;
+        }
+        let nas = Nas::open(&folder, self.mark.nas).await?;
+        self.mark.nas = Some(nas.port());
+        self.servers.nas = Some(nas);
+        self.write()
+    }
+
+    /// The folder of that disk, if it runs.
+    pub fn disk(&self) -> Option<PathBuf> {
+        let there = self.servers.nas.is_some();
+        there.then(|| self.folder.join("boathouse disk"))
     }
 
     /// Whether there is a mail server.
     pub fn has_mail(&self) -> bool {
-        self.post.is_some()
+        self.servers.post.is_some()
     }
 
     /// Makes the organization in this folder, unless that was done before. After
@@ -199,8 +228,8 @@ impl Demo {
             let store = Arc::new(store);
             let tree = grow(store.clone())?;
             let Mark { size, large, .. } = &self.mark;
-            let post = self.post.as_ref();
-            let filled = fill_with(&tree, &self.clock, *size, large, post, password).await?;
+            let servers = &self.servers;
+            let filled = fill_with(&tree, &self.clock, *size, large, servers, password).await?;
             drop(tree);
             close(store).await;
             filling.finish()?;

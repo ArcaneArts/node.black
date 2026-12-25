@@ -158,6 +158,28 @@ pub(crate) async fn open(
     Ok((Box::new(line), key.unwrap_or_default()))
 }
 
+/// A key that was pasted into a field for one line, or typed into a command, lost the
+/// breaks between its lines. They are needed after the first one and before the last.
+fn in_lines(key: &str) -> Zeroizing<String> {
+    let key = key.trim();
+    let parts = || {
+        let rest = key.strip_prefix("-----BEGIN ")?;
+        let (name, rest) = rest.split_once("-----")?;
+        let (inside, end) = rest.split_once("-----END ")?;
+        Some((name, inside, end))
+    };
+    match parts().filter(|_| !key.contains('\n')) {
+        Some((name, inside, end)) => {
+            let inside = Zeroizing::new(inside.split_whitespace().collect::<Vec<_>>().join("\n"));
+            let inside = inside.as_str();
+            Zeroizing::new(format!(
+                "-----BEGIN {name}-----\n{inside}\n-----END {end}\n"
+            ))
+        }
+        None => Zeroizing::new(format!("{key}\n")),
+    }
+}
+
 fn hung_up(_: russh::Error) -> Error {
     Error::Unavailable {
         what: "the server".into(),
@@ -170,7 +192,8 @@ async fn with_key(
     key: &str,
     phrase: Option<&Zeroizing<String>>,
 ) -> Result<bool> {
-    let key = decode_secret_key(key, phrase.map(|phrase| phrase.as_str()));
+    let key = in_lines(key);
+    let key = decode_secret_key(&key, phrase.map(|phrase| phrase.as_str()));
     let key = key.map_err(|_| {
         let why = match phrase {
             None => "cannot be read. Is it locked with a password of its own?",

@@ -76,10 +76,6 @@ pub fn enclosed(letter: &Letter, when: &When) -> Vec<(String, Vec<u8>)> {
 /// program has time for it.
 pub fn write(s: &mut Script, (imap, smtp): (u16, u16)) {
     let host = "127.0.0.1";
-    let servers = json!([format!("{host}:{imap}"), format!("{host}:{smtp}")]);
-    // A server that is not on the internet has to be allowed by an Admin.
-    let allow = json!({ "servers": servers });
-    s.run(s.at(-57, 9, 0), "dana", "allow_servers", allow);
     for (n, (who, path, name, called)) in INBOXES.into_iter().enumerate() {
         let at = s.at(-57, 9, 10 + n as i8 * 5);
         s.make(at, who, path, "inbox", json!({}));

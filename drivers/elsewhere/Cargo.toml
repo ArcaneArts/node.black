@@ -9,8 +9,10 @@ repository.workspace = true
 publish.workspace = true
 
 [features]
-# Small servers that speak each protocol, for tests and for the demo.
-stand-in = ["dep:bytes", "dep:http-body", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rcgen", "dep:russh", "dep:tokio-rustls", "tokio/net"]
+# A small server with a real folder behind it, for the demo.
+demo = ["dep:bytes", "dep:http-body", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "tokio/net"]
+# One that speaks each protocol, for tests.
+stand-in = ["demo", "dep:rcgen", "dep:russh", "dep:tokio-rustls"]
 
 [dependencies]
 bytes = { version = "1", optional = true }
@@ -40,6 +42,10 @@ nbk-tree.workspace = true
 serde_json.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[[example]]
+name = "servers"
+required-features = ["stand-in"]
 
 [lints]
 workspace = true

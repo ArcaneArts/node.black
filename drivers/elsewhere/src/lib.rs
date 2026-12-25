@@ -16,7 +16,7 @@ mod pool;
 mod s3;
 mod settings;
 mod sftp;
-#[cfg(feature = "stand-in")]
+#[cfg(feature = "demo")]
 pub mod stand_in;
 mod words;
 

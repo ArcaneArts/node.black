@@ -487,5 +487,10 @@ fn is_signed(asked: &Asked) -> Result<(), Says> {
 
 /// Starts a server with this bucket.
 pub async fn s3(bucket: Bucket) -> std::io::Result<Running> {
-    web(move |asked| bucket.now().answer(&asked)).await
+    s3_at(bucket, 0).await
+}
+
+/// The same on a port of one's own.
+pub async fn s3_at(bucket: Bucket, port: u16) -> std::io::Result<Running> {
+    web(port, move |asked| bucket.now().answer(&asked)).await
 }

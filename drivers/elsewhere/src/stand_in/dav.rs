@@ -10,7 +10,12 @@ pub const BASE: &str = "remote/files";
 
 /// Starts a server with this disk.
 pub async fn dav(disk: Disk) -> std::io::Result<Running> {
-    web(move |asked| disk.now().answer(&asked)).await
+    dav_at(disk, 0).await
+}
+
+/// The same on a port of one's own.
+pub async fn dav_at(disk: Disk, port: u16) -> std::io::Result<Running> {
+    web(port, move |asked| disk.now().answer(&asked)).await
 }
 
 fn why(no: No) -> Says {
@@ -58,6 +63,8 @@ impl Inside {
             return says;
         }
         match (&*asked.method, now) {
+            // Not the top itself, which may be a real folder.
+            ("DELETE" | "MOVE", _) if at.is_empty() => Says::only(403),
             ("PROPFIND", None) => Says::only(404),
             ("PROPFIND", Some(thing)) => {
                 self.describe(&at, &thing, asked.header("depth") == Some("1"))

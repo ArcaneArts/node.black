@@ -14,6 +14,7 @@ jiff = "1.1.1"
 jpeg-encoder = "0.7.1"
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-elsewhere = { path = "../../drivers/elsewhere", features = ["demo"] }
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 nbk-store.workspace = true
 nbk-tree.workspace = true

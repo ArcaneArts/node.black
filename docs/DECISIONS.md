@@ -277,6 +277,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A132 | Of what is replaced or removed over there, copies are kept here, 1,024 MB for each connected folder unless an Admin chooses. What is larger cannot go to the trash. An Admin can delete it for good, and writing over it is allowed. |
 | A133 | Words inside files on another server are only searched if an Admin of the folder says so, because reading them can cost money. Names always are. |
 | A134 | Letting go of a connection never removes anything over there. |
+| A135 | The protocols for folders on another server are small clients of our own and not OpenDAL, because that one opens its own connections and has to be given the real passwords. [ELSEWHERE.md](ELSEWHERE.md#why-not-opendal) weighs them. |
+| A136 | Whoever can open a connected folder uses it with the one account that was typed in when it was connected. Who may open which folder in it is decided here. |
 
 ## Open questions
 

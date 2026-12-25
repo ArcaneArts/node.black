@@ -1,7 +1,12 @@
-//! A disk in memory, for the servers that have one behind them.
+//! A disk in memory, for the servers that have one behind them. For the demo it is a
+//! real folder, and whatever somebody does in there counts.
 
 use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// Files and folders by their path, without a `/` in front.
 #[derive(Clone, Default)]
@@ -10,6 +15,8 @@ pub struct Disk(Arc<Mutex<Inside>>);
 #[derive(Default)]
 pub struct Inside {
     things: BTreeMap<String, Thing>,
+    /// Where it is, if it is a real folder.
+    kept: Option<PathBuf>,
     /// Goes up with every change, and is the time as well.
     clock: u32,
     /// Hangs up after so many bytes of a file went out or came in. Once.
@@ -62,9 +69,26 @@ impl Disk {
         disk
     }
 
+    /// A real folder. It is read again before every question, so this is only for a
+    /// few small files.
+    pub fn kept(folder: &Path) -> io::Result<Self> {
+        fs::create_dir_all(folder)?;
+        let inside = Inside {
+            kept: Some(folder.to_owned()),
+            ..Inside::default()
+        };
+        Ok(Self(Arc::new(Mutex::new(inside))))
+    }
+
     /// What is on it at this moment, to look at and to change.
     pub fn now(&self) -> MutexGuard<'_, Inside> {
-        self.0.lock().unwrap_or_else(|broken| broken.into_inner())
+        let mut inside = self.0.lock().unwrap_or_else(|broken| broken.into_inner());
+        if let Some(folder) = inside.kept.clone() {
+            let mut now = BTreeMap::new();
+            inside.read_again(&folder, "", &mut now);
+            inside.things = now;
+        }
+        inside
     }
 
     /// Writes a file, as somebody at that computer would.
@@ -100,6 +124,72 @@ impl Disk {
         };
         self.now().things.iter().map(one).collect()
     }
+}
+
+fn seconds(at: SystemTime) -> u32 {
+    let since = at.duration_since(UNIX_EPOCH).unwrap_or_default();
+    since.as_secs().try_into().unwrap_or(u32::MAX)
+}
+
+/// The real folder. Something in it that cannot be read is not there.
+impl Inside {
+    fn read_again(&mut self, folder: &Path, at: &str, now: &mut BTreeMap<String, Thing>) {
+        for one in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let (Ok(about), Ok(name)) = (one.metadata(), one.file_name().into_string()) else {
+                continue;
+            };
+            if name.starts_with('.') || about.is_symlink() {
+                continue;
+            }
+            let path = crate::words::join(at, &name);
+            let written = about.modified().map_or(0, seconds);
+            let had = self.things.remove(&path);
+            let same = |had: &Thing| {
+                let long = had.bytes.as_ref().map(Vec::len);
+                had.written == written && long == Some(about.len() as usize)
+            };
+            let bytes = match had.filter(same) {
+                _ if about.is_dir() => None,
+                Some(had) => had.bytes,
+                None => match fs::read(one.path()) {
+                    Ok(bytes) => Some(bytes),
+                    Err(_) => continue,
+                },
+            };
+            if about.is_dir() {
+                self.read_again(&one.path(), &path, now);
+            }
+            let mode = 0o644;
+            now.insert(
+                path,
+                Thing {
+                    bytes,
+                    written,
+                    mode,
+                },
+            );
+        }
+    }
+
+    /// Does the same in the real folder, if there is one.
+    fn also(&self, path: &str, does: impl FnOnce(&Path) -> io::Result<()>) -> Result<(), No> {
+        match &self.kept {
+            Some(folder) => does(&folder.join(path)).map_err(|_| No::There),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Writes a real file all at once, with the time it was written.
+fn put_real(at: &Path, bytes: &[u8], written: u32) -> io::Result<()> {
+    let half = at.with_file_name(".half");
+    fs::write(&half, bytes)?;
+    let time = UNIX_EPOCH + Duration::from_secs(written.into());
+    fs::File::options()
+        .write(true)
+        .open(&half)?
+        .set_modified(time)?;
+    fs::rename(&half, at)
 }
 
 impl Inside {
@@ -143,7 +233,14 @@ impl Inside {
 
     fn tick(&mut self) -> u32 {
         self.clock += 1;
-        1_700_000_000 + self.clock
+        match self.kept {
+            // Never the same twice, or a change could go unnoticed.
+            Some(_) => {
+                let last = self.things.values().map(|it| it.written).max();
+                seconds(SystemTime::now()).max(last.unwrap_or(0) + 1)
+            }
+            None => 1_700_000_000 + self.clock,
+        }
     }
 
     pub fn write(&mut self, path: &str, bytes: Vec<u8>) -> Result<(), No> {
@@ -153,6 +250,7 @@ impl Inside {
         }
         let mode = self.things.get(path).map_or(0o644, |it| it.mode);
         let written = self.tick();
+        self.also(path, |at| put_real(at, &bytes, written))?;
         let bytes = Some(bytes);
         self.things.insert(
             path.into(),
@@ -190,6 +288,7 @@ impl Inside {
             return Err(No::There);
         }
         let written = self.tick();
+        self.also(path, |at| fs::create_dir(at))?;
         let folder = Thing {
             bytes: None,
             written,
@@ -228,6 +327,9 @@ impl Inside {
             }
             _ => {}
         }
+        if let Some(folder) = self.kept.clone() {
+            self.also(from, |at| fs::rename(at, folder.join(to)))?;
+        }
         let below = format!("{from}/");
         let all = std::mem::take(&mut self.things);
         for (path, thing) in all {
@@ -248,13 +350,21 @@ impl Inside {
         if self.things.keys().any(|it| it.starts_with(&below)) {
             return Err(No::NotEmpty);
         }
-        self.things.remove(path).map(|_| ()).ok_or(No::Missing)
+        self.things.remove(path).ok_or(No::Missing)?;
+        self.also(path, |at| match at.is_dir() {
+            true => fs::remove_dir(at),
+            false => fs::remove_file(at),
+        })
     }
 
     pub fn remove_all(&mut self, path: &str) {
         let below = format!("{path}/");
         self.things
             .retain(|it, _| it != path && !it.starts_with(&below));
+        let _ = self.also(path, |at| match at.is_dir() {
+            true => fs::remove_dir_all(at),
+            false => fs::remove_file(at),
+        });
     }
 
     /// Whether the connection should break now, after so many bytes more.

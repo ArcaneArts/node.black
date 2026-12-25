@@ -1,5 +1,5 @@
 //! Small servers that speak each protocol, for tests and for the demo. They keep
-//! everything in memory, and wait on this computer only.
+//! everything in memory, apart from the one of the demo, and wait on this computer only.
 //!
 //! They are strict where a real server is, so that a mistake of ours does not go
 //! unnoticed: a signature is worked out again, a folder that is not empty stays, and
@@ -7,15 +7,21 @@
 
 mod dav;
 mod disk;
+#[cfg(feature = "stand-in")]
 mod ftp;
+#[cfg(feature = "stand-in")]
 mod s3;
+#[cfg(feature = "stand-in")]
 mod sftp;
 mod web;
 
-pub use dav::{BASE, dav};
+pub use dav::{BASE, dav, dav_at};
 pub use disk::Disk;
-pub use ftp::{Certificate, ftp};
-pub use s3::{Bucket, NAME, REGION, s3};
+#[cfg(feature = "stand-in")]
+pub use ftp::{Certificate, ftp, ftp_at};
+#[cfg(feature = "stand-in")]
+pub use s3::{Bucket, NAME, REGION, s3, s3_at};
+#[cfg(feature = "stand-in")]
 pub use sftp::{new_key, sftp, sftp_at};
 
 use std::net::SocketAddr;
@@ -46,17 +52,8 @@ impl Running {
         self.at.to_string()
     }
 
-    /// Waits for connections, and lets each have a task of its own.
-    async fn start<F>(
-        each: impl Fn(tokio::net::TcpStream) -> F + Send + 'static,
-    ) -> std::io::Result<Self>
-    where
-        F: Future<Output = ()> + Send + 'static,
-    {
-        Self::start_at(0, each).await
-    }
-
-    /// The same on a port of one's own.
+    /// Waits for connections on a port, or any with 0, and lets each have a task of
+    /// its own.
     async fn start_at<F>(
         port: u16,
         each: impl Fn(tokio::net::TcpStream) -> F + Send + 'static,

@@ -46,8 +46,17 @@ impl Certificate {
 
 /// Starts a server with this disk.
 pub async fn ftp(disk: Disk, certificate: Option<&Certificate>) -> io::Result<Running> {
+    ftp_at(disk, certificate, 0).await
+}
+
+/// The same on a port of one's own.
+pub async fn ftp_at(
+    disk: Disk,
+    certificate: Option<&Certificate>,
+    port: u16,
+) -> io::Result<Running> {
     let tls = certificate.map(|it| TlsAcceptor::from(it.config.clone()));
-    Running::start(move |stream| {
+    Running::start_at(port, move |stream| {
         let visit = Visit {
             disk: disk.clone(),
             tls: tls.clone(),

@@ -12,6 +12,7 @@
     "check": "vite build --logLevel warn --mode made-up && node tools/check.ts",
     "dev:server": "vite --port 5182",
     "check:server": "vite build --logLevel warn && node tools/check-server.ts && node tools/check-word.ts",
+    "check:elsewhere": "vite build --logLevel warn && node tools/check-elsewhere.ts",
     "check:server-mail": "vite build --logLevel warn && node tools/check-server-mail.ts",
     "check:word": "vite build --logLevel warn && node tools/check-word.ts"
   },
