@@ -440,6 +440,14 @@ impl Talk<'_> {
         self.deliver(&from, envelope.to, bytes).await
     }
 
+    /// Whether mail for this domain comes here. What people here write to each other
+    /// never comes through this door, so whoever stands at it with a name from here
+    /// has to prove it, also if the domain says nothing about that.
+    async fn is_ours(&self, domain: &str) -> bool {
+        let anybody = format!("postmaster@{}", domain.to_lowercase());
+        self.shared.office.whose(&anybody).await != Whose::Nobodys
+    }
+
     async fn deliver(
         &mut self,
         from: &str,
@@ -463,6 +471,12 @@ impl Talk<'_> {
                 .go("550 5.7.1 The domain it is from does not allow this")
                 .await;
         }
+        let junk = match (verdict.junk, verdict.unproven) {
+            (None, Some(domain)) if self.is_ours(&domain).await => Some(format!(
+                "It says that it is from {domain}, and it is not from here"
+            )),
+            (junk, _) => junk,
+        };
         let mut top = format!("Return-Path: <{from}>\r\n{}", verdict.header);
         let how = match (&self.way, self.extended) {
             (Way::Safe(_), _) => "ESMTPS",
@@ -485,7 +499,7 @@ impl Talk<'_> {
                 from: from.to_owned(),
                 to: address,
                 bytes: bytes.clone(),
-                junk: verdict.junk.clone(),
+                junk: junk.clone(),
             };
             match self.shared.office.take(&inbox, letter).await {
                 Ok(()) => done.push(inbox),

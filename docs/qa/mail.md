@@ -95,6 +95,8 @@ As **Jo**, who can write in `launch`.
 
 Two servers that write to each other, with one that is gone for a while, somebody who does not exist, and somebody who pretends: `cargo test -p nbk-cli --test post`.
 
+Somebody who pretends, at the door: `cargo test -p nbk-mail --lib door::`. A letter in the name of one of our own domains without proof, a sender that only a trailing dot or a space tells apart from a trusted one, and a copy of a letter sent ahead of the real one are each tried, and go to spam or are kept apart (`drivers/mail/src/door/check.rs`, `drivers/mail/src/arrive.rs`).
+
 ## What does not work yet
 
 - A Microsoft account cannot be connected, because it needs more than a password.
