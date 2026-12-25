@@ -421,12 +421,7 @@ pub(crate) fn thrown_away(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()>
     }
     // What we had moved out of it before we heard. It went with the rest on the
     // server, so our copy becomes a new one.
-    let sql = "WITH RECURSIVE below (id) AS (
-                 SELECT ?1 UNION
-                 SELECT nodes.id FROM nodes JOIN below ON nodes.told_parent = below.id)
-               SELECT id FROM below";
-    let was_in = all(tx, sql, &[&node.as_str()], |r| crate::db::id(r, 0))?;
-    for id in was_in {
+    for id in nodes::told_below(tx, node)? {
         if id != *node && was_moved(tx, &id)? && is_live(tx, &id)? {
             copy_out(tx, here, &id)?;
         }
@@ -692,6 +687,18 @@ pub(crate) fn spare(tx: &Tx<'_>, here: &Here, node: &NodeId, itself: bool) -> Re
         nodes::refresh(tx, &id)?;
     }
     Ok(())
+}
+
+/// Something in a folder that was thrown away here is closed to us by now. The
+/// folder stays with it, unless it was this very thing.
+pub(crate) fn spare_closed(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
+    let Some(node) = find(tx, id)? else {
+        return Ok(());
+    };
+    if node.gone || is_live(tx, id)? {
+        return Ok(());
+    }
+    spare(tx, here, id, true)
 }
 
 /// We cannot open something any more, or it is gone for good. The device lets go

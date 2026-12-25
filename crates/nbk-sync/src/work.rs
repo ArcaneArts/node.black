@@ -174,6 +174,9 @@ impl Inner {
                     if only_a_name && !gone {
                         return Ok(None);
                     }
+                    if !gone {
+                        clash::spare_closed(tx, &here, node)?;
+                    }
                     clash::let_go(tx, &here, node)?;
                     // Its name may still be there to see.
                     if let Some(parent) = old.as_ref().and_then(|node| node.told_parent())
