@@ -434,7 +434,7 @@ impl Driver for Careless {
     }
 
     /// Everything in a record can be found. One that says so takes its time.
-    async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
+    async fn scrape(&self, cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
         let Item::Record(record) = item else {
             return Ok(vec![]);
         };
@@ -442,9 +442,17 @@ impl Driver for Careless {
             self.0.arrived.add_permits(1);
             self.0.open.acquire().await.unwrap().forget();
         }
+        let mut text = record.text("text").to_owned();
+        // What is signed goes under a heading that all of them share, the way a
+        // table's rows have the names of its options in them.
+        if record.kind == "signed"
+            && let Some(heading) = cx.find("note", "heading").await?
+        {
+            text = format!("{}: {text}", heading.text("title"));
+        }
         Ok(vec![Piece {
             title: record.text("title").to_owned(),
-            text: record.text("text").to_owned(),
+            text,
             ..Piece::default()
         }])
     }

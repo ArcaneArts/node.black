@@ -86,6 +86,33 @@ async fn what_was_cleaned_up_before_sharing_is_not_found() {
     assert!(leaks.is_empty(), "{}", leaks.join("\n"));
 }
 
+/// The text of one record can have words of another one in it, such as the name of
+/// a status in a table's row. Dana gives that status another name and then shares
+/// the table. The index has had all the time it needs.
+#[tokio::test(flavor = "multi_thread")]
+async fn words_from_another_record_are_not_found_either() {
+    let ground = Ground::new().await.with_search().await;
+    let lee = ground.person("Lee").await;
+    let board = ground.make("/", "board", "board").await;
+    let heading = |title: &str| {
+        let put = json!({ "kind": "note", "id": "heading", "fields": { "title": title } });
+        json!({ "ref": board, "base": 0, "changes": [{ "put": put }] })
+    };
+    ground
+        .ok(&ground.dana, "merge", heading("to be fired"))
+        .await;
+    let sign = json!({ "ref": board, "action": "sign", "input": { "text": "Lee" } });
+    ground.ok(&ground.dana, "call", sign).await;
+    ground.settle().await;
+    let before = told(&ground, &ground.dana, "fired lee").await;
+    assert!(before.contains("to be fired: Lee"), "{before}");
+    ground.ok(&ground.dana, "merge", heading("done")).await;
+    ground.settle().await;
+    ground.share(&board, "lee", "read").await;
+    let told = told(&ground, &lee, "fired").await;
+    assert_eq!(told, "[[],[]]");
+}
+
 /// The other way around: something was open, is closed, and says something new.
 #[tokio::test(flavor = "multi_thread")]
 async fn what_was_just_closed_is_not_found() {
