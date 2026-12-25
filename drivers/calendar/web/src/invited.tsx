@@ -3,7 +3,7 @@
 
 import { go, type NoticeBody, toRef } from '@node-black/app';
 import { refOf, refToRecord, useAskAll, useClient, useList } from '@node-black/client';
-import { Act, ActRow, Facts, Loading, Nothing, PickOne, say, Text, useClock } from '@node-black/ui';
+import { Act, ActRow, Facts, Loading, Nothing, PickOne, say, Section, Text, useClock } from '@node-black/ui';
 import { CalendarDays, CalendarX } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { zoneClock } from './days.ts';
@@ -71,7 +71,7 @@ function Invitation({ text, uid, off, onClose }: { text: string; uid: string; of
         ...(one.place ? [{ name: 'Place', value: one.place }] : []),
       ] : []} />
       {known ? <Text quiet>It is in {known.name} already.</Text>
-        : mine.length > 1 && <PickOne label="Put it in" value={into.ref} onPick={setPicked} options={mine.map((it) => ({ id: it.ref, name: it.name }))} />}
+        : mine.length > 1 && <Section title="Put it in" quiet><PickOne label="Put it in" value={into.ref} onPick={setPicked} options={mine.map((it) => ({ id: it.ref, name: it.name }))} /></Section>}
       <ActRow>
         {off ? <Act main do={{ label: 'Cross it out', icon: CalendarX, not, does: () => void take(null) }} /> : (
           <>
