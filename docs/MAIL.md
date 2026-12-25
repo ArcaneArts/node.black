@@ -1,10 +1,10 @@
 # Mail
 
-Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens are written and tested with made-up mail, not yet with the driver behind them. The code is [`drivers/mail`](../drivers/mail/src/lib.rs), with the screens in [`web`](../drivers/mail/web/index.ts).
+Status: the driver is written and tested against servers on the same computer. It has never talked to a real provider. The screens are tested with made-up mail, and the main things on the real program with a mail server beside it. The code is [`drivers/mail`](../drivers/mail/src/lib.rs), with the screens in [`web`](../drivers/mail/web/index.ts).
 
 An inbox is a node. It belongs to an account somewhere else, so the truth is on that server. We keep a copy of everything and send changes back. Deleting the node only lets go of the account.
 
-Share an inbox with Write and it is a shared address. Nothing else has to be set up for that.
+Share an inbox with Write and it is a shared address. Nothing else has to be set up for that. A conversation can be given to one of the people who can open it. They are told, and the others see whose it is.
 
 ## Connecting
 
@@ -81,16 +81,16 @@ Everything that arrives is read [in a process of its own](FORMATS.md#reading-a-f
 
 Text aimed at an AI is only text. Nothing in a message is ever carried out.
 
-**Notes between colleagues are comments on a message.** Comments belong to the core, and the driver cannot read them. So there is no way for one to end up in a mail.
+**Notes between colleagues are comments on a message.** They stand below the conversation, in an inbox that more than one person can open. Comments belong to the core, and the driver cannot read them. So there is no way for one to end up in a mail.
 
 ## The screens
 
 The Mail app shows every inbox you can open, together or one at a time. A click on an inbox in the tree opens the same app with only that one.
 
-- **The list** says who, what and when, and is bold if something is new. Behind the inbox are what waits for an answer, what you put off, and the rest.
+- **The list** says who, what and when, and is bold if something is new. Among several inboxes, a shared one is named. Behind the inbox are what waits for an answer, what you put off, and the rest.
 - **A long list** is read in slices of time. New mail only changes the first slice, so nothing moves under somebody who has scrolled down.
 - **Sorting shows at once**, for one or for many, and one Undo takes all of it back. It also works without a connection.
-- **Writing** happens under the conversation, in a corner, or as the whole page. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
+- **Writing** happens under the conversation, in a corner, or as the whole page. A new letter comes from your own address, and "From" offers every other one you may write from. Every pause in typing saves it. Without a connection you can still answer, and it goes out when there is one again.
 - **A message is shown in a frame of its own.** Nothing in it can run, and it cannot ask any other server for anything.
 - **Reading marks it as read for everyone** who shares the inbox, because the server only knows one state. Whoever may only read changes nothing.
 - **A message becomes a task or an event** in any table or calendar you can write in. It asks for a day where a table keeps days. A comment leads back to the message.
@@ -146,3 +146,4 @@ The list was scrolled in a browser with 100,000 made-up conversations. 32 rows a
 - Four messages of one conversation, arriving in each of the 24 possible orders.
 - A newsletter with scripts, a hidden picture, a lying link, hidden orders for an AI, and a file that claims to be a picture. Reading it loads nothing.
 - The screens, in Chromium, used the way a person would: only with the keyboard, with a finger, without a connection, with Read only, and on a screen 320 pixels wide. `pnpm --dir apps/web check mail` does it.
+- Two people in one inbox, in Chromium, on the real program with the mail server beside it: connecting, answering, a mail as a task and as an event, giving a mail to somebody, talking about it, a rule, and the mail server gone and back. `pnpm --dir apps/web check:server-mail` does it.

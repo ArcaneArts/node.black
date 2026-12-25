@@ -96,6 +96,37 @@ export const MAIL: Check[] = [
       same([await field.inputValue(), await field.evaluate((el) => el === document.activeElement)], [`Re: ${FRIDAY}`, true], 'the field');
     },
   },
+  ...[desktop, phone].map((on): Check => ({
+    name: `mail: ?new begins a letter, once, on a ${on === phone ? 'phone' : 'desktop'}`, at: '/apps/mail?new', on,
+    async run(page) {
+      await paper(page).waitFor();
+      must(!page.url().includes('new'), `it stays in the address: ${page.url()}`);
+      // With the signature, which is asked for at the same time.
+      const text = paper(page).getByRole('textbox', { name: 'Text' });
+      await until(page, 'there is no signature in it', async () => (await text.innerText()).includes('sam@sams.example'));
+      await paper(page).getByRole('button', { name: 'Close' }).click();
+      await paper(page).waitFor({ state: 'detached' });
+      await page.reload();
+      await row(page, FRIDAY).waitFor();
+      must(await paper(page).count() === 0, 'it began another one after loading the page again');
+    },
+  })),
+  {
+    name: 'mail: a new letter comes from your own address, unless you choose another', at: '/apps/mail', on: desktop,
+    async run(page) {
+      const drafts = async (inbox: string) => ((await run(page, 'query', { ref: `node:${inbox}`, query: { kind: 'draft', limit: 100 } })) as { items: Rec[] }).items.filter((one) => one.fields.subject === 'Ropes');
+      await row(page, FRIDAY).getByText(/^support: /).waitFor();
+      await page.getByRole('button', { name: 'Write' }).first().click();
+      const from = paper(page).getByRole('button', { name: /^From/ });
+      await from.getByText('sam@sams.example').waitFor();
+      await paper(page).getByRole('textbox', { name: 'Subject' }).fill('Ropes');
+      await until(page, 'it is not kept in the own inbox', async () => (await drafts('sams-mail')).length === 1);
+      await from.click();
+      await page.getByRole('option').getByText('support@tidewater.example').click();
+      await until(page, 'it did not move to the other inbox', async () => (await drafts('support')).length === 1 && (await drafts('sams-mail')).length === 0);
+      same(await paper(page).getByRole('textbox', { name: 'Subject' }).inputValue(), 'Ropes', 'subject');
+    },
+  },
   {
     name: 'mail: what is not finished is kept, and goes on where it was', at: '/apps/mail', on: desktop,
     async run(page) {
@@ -143,6 +174,40 @@ export const MAIL: Check[] = [
       same((await thread()).folders, ['f-storage'], 'folders');
       await undo(page);
       await row(page, 'Crane on Friday').waitFor();
+    },
+  },
+  {
+    name: 'mail: a conversation is given to somebody who can open it, and back to nobody', at: '/apps/mail', on: desktop,
+    async run(page) {
+      const ask = async () => {
+        await row(page, 'Crane on Friday').click({ button: 'right' });
+        await page.getByRole('menuitem', { name: /^Assign/ }).click();
+        return page.getByRole('dialog', { name: 'Who answers this?' });
+      };
+      const who = async () => (await kept(page, 'thread')).find((one) => one.id === 't3')?.fields.assigned ?? null;
+      // The list is there at once, and says who could not answer.
+      const first = await ask();
+      await first.getByText('Cannot open this inbox').first().waitFor();
+      must(await first.getByRole('button', { name: 'Nobody' }).count() === 0, 'it is nobody\'s already');
+      await first.getByRole('option').getByText('Lee', { exact: true }).click();
+      await row(page, 'Crane on Friday').getByText('for Lee').waitFor();
+      same(await who(), 'lee', 'who answers');
+      await (await ask()).getByRole('button', { name: 'Nobody' }).click();
+      await until(page, 'it still belongs to somebody', async () => (await who()) === null);
+    },
+  },
+  {
+    name: 'mail: colleagues talk below a conversation, and nothing of it is sent', at: '/apps/mail/inbox/support/t1', on: desktop,
+    async run(page) {
+      const sent = (await kept(page, 'outgoing')).length;
+      await page.locator('.nb-compose [contenteditable=true]').click();
+      await page.keyboard.type('Are ten people too many?');
+      await page.keyboard.press('Enter');
+      const talk = page.locator('.nb-talk', { hasText: 'Are ten people too many?' });
+      await talk.waitFor();
+      // This conversation has several messages, and it is about one of them.
+      same(await talk.count(), 1, 'times it is there');
+      same((await kept(page, 'outgoing')).length, sent, 'mail on its way');
     },
   },
   {

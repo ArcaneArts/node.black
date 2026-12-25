@@ -23,6 +23,8 @@ export interface WritingProps {
   /** Read only when it appears. Another `key` for another text. */
   start: string;
   enter: 'sends' | 'breaks';
+  /** Writing begins above the text that is there, such as a signature. */
+  above?: boolean | undefined;
   suggest?: Readonly<Record<string, (typed: string) => readonly Offer[]>> | undefined;
   /** Markdown, after every change. */
   onText: (text: string) => void;
