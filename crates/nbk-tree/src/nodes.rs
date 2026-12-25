@@ -539,7 +539,7 @@ impl Inner {
     /// already count it.
     fn has_room_for(&self, me: &Me, place: &Place, to: &Place) -> Result<()> {
         let new = |folder: &&Place| folder.bag.quota.is_some() && !place.is_in(&folder.id);
-        if to.up().find(new).is_none() {
+        if !to.up().any(|folder| new(&folder)) {
             return Ok(());
         }
         let total = self.storage.total(place.id.as_str());

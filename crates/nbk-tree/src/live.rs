@@ -241,15 +241,16 @@ impl Inner {
         } else if what == What::Place
             && let Some(from) = &from
         {
-            // It went somewhere they cannot follow. If it came out of the trash,
-            // only people who could see it in there knew of it.
+            // It went somewhere they cannot follow. If it was in the trash, only
+            // people who could see it in there knew of it.
             let next = self.storage.change(changed.number + 1);
             let next = next.map_err(|e| self.wrong(e))?;
-            let thrown = next.is_some_and(|next| {
+            let taken_out = next.is_some_and(|next| {
                 next.node == changed.node
                     && next.what == "trashed"
                     && !next.was["trashed"].is_null()
             });
+            let thrown = taken_out || place.trashed.is_some();
             if (!thrown || me.level(from) >= Some(Level::Write)) && knew()? {
                 out.push(self.changed(changed, id.into(), old_name(), what, None));
             }
