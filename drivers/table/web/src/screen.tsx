@@ -1,16 +1,18 @@
 // The page of a table: its views, and the rows of the one that is chosen.
 
-import { KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
+import { go, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, replace, useRoute, useTalks, WhoHas, withQuery } from '@node-black/app';
 import { type Entry, newId, useClient } from '@node-black/client';
 import { Act, type Action, Canvas, Find, Loading, Nothing, openMenu, say, Strip, Tabs, useWidth, useWords } from '@node-black/ui';
-import { MessageSquare, Plus, Search } from 'lucide-react';
+import { MessageSquare, PanelRight, Plus, Search } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { changeView, columnActs, keptColumns, rowActs } from './acts.tsx';
 import { startsIn } from './adds.ts';
 import { addRow, dropRows } from './change.ts';
+import { BoardView } from './board-view.tsx';
 import { Grid } from './grid.tsx';
 import type { Field, Value } from './model.ts';
 import { QuickAdd, type QuickHandle } from './quick-add.tsx';
+import { RowView } from './row-view.tsx';
 import type { Names } from './say.ts';
 import { Steps } from './undo.ts';
 import { useLines, useRows, useTable } from './use-table.ts';
@@ -22,9 +24,10 @@ export default function TableScreen({ node }: KindScreen) {
   const client = useClient();
   const { query } = useRoute();
   const wanted = new URLSearchParams(query).get('view') ?? undefined;
+  const opened = new URLSearchParams(query).get('row');
   const { table, fields, views, view, columns, may, loading, error } = useTable(node, wanted);
   const [search, setSearch] = useState<string | null>(null);
-  const { store, looked, loading: waits, error: failed } = useRows(node.ref, loading ? undefined : view, { ...(search && { search }) });
+  const { store, looked, loading: waits, error: failed } = useRows(node.ref, loading ? undefined : view, { ...(search && { search }), ...(view?.type === 'board' && !view.fields.group && table.status && { group: table.status.id }) });
   const { lines, fold } = useLines(`${node.ref} ${view?.id ?? ''}`, looked, may && !search);
   const words = useWords();
   const people = usePeople(node);
@@ -32,9 +35,10 @@ export default function TableScreen({ node }: KindScreen) {
   const steps = useRef(new Steps()).current;
   const quick = useRef<QuickHandle>(null);
   const phone = useWidth() === 'phone';
-  const grouped = fields.find((one) => one.id === view?.fields.group);
+  const board = view?.type === 'board';
+  const grouped = fields.find((one) => one.id === view?.fields.group) ?? (board ? table.status : undefined);
 
-  const add = useCallback((values: Record<string, Value>, where: { group?: number; after?: string } = {}) => {
+  const add = useCallback((values: Record<string, Value>, where: { group?: number; after?: string; parent?: string } = {}) => {
     const id = newId();
     const starts = where.group === undefined ? {} : startsIn(grouped, looked?.groups?.[where.group]?.value);
     const all = { ...starts, ...values };
@@ -54,13 +58,20 @@ export default function TableScreen({ node }: KindScreen) {
   // The browser only finds what is drawn, and that is forty rows of them all.
   const toSearch: Action<Entry> = { id: 'table.search', label: 'Search', icon: Search, keys: 'Mod+F', does: () => setSearch(search === null ? '' : null) };
   const talks = useTalks(node.ref);
+  const open = (id: string | null) => (id === null ? replace : go)(withQuery(query, { row: id }));
+  const beside = opened === null ? {
+    // A grid needs the width. The comments wait behind their button.
+    name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></>,
+  } : {
+    name: 'Row', icon: PanelRight, open: true, onOpen: (to: boolean) => { if (!to) open(null); },
+    children: <RowView key={opened} node={node} id={opened} table={table} fields={fields} names={names} people={people} steps={steps} may={may} onAdd={add} />,
+  };
   const problem = error ?? failed;
   const total = looked?.count ?? 0;
   return (
     <NodeScreen
       node={node} room="full"
-      // A grid needs the width. The comments wait behind their button.
-      panel={{ name: 'Comments', icon: MessageSquare, count: talks.length, closed: true, children: <><NodeComments node={node} /><Lately node={node} most={4} /><KeepHere node={node} /><WhoHas node={node} /></> }}
+      panel={beside}
       acts={may ? [toAdd, toSearch] : [toSearch]}
       main={may ? <Act main do={toAdd} on={node} /> : undefined}
       tools={<Act quiet do={toSearch} on={node} />}
@@ -74,7 +85,12 @@ export default function TableScreen({ node }: KindScreen) {
           </div>
         </Canvas>
       )}
-      {loading || waits ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : (
+      {loading || waits ? <Loading /> : total === 0 && search ? <Nothing title="Nothing found" /> : board && looked ? (
+        <BoardView
+          key={view.id} label={node.name} table={table} fields={fields} columns={columns} view={view} grouped={grouped} looked={looked} store={store} names={names} steps={steps}
+          people={people.all} now={people.now} may={may} onOpen={open} onAdd={add} drop={drop}
+        />
+      ) : (
         <Grid
           key={view?.id ?? ''} label={node.name} table={table} columns={columns} frozen={phone ? 1 : Number(view?.fields.frozen ?? 1)} height={HEIGHTS[(view?.fields.height as keyof typeof HEIGHTS | undefined) ?? 'short']}
           lines={lines} store={store} names={names} steps={steps} people={people.ids} now={people.now} may={may} grouped={grouped}

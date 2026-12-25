@@ -1,0 +1,130 @@
+// One row with everything in it: its name, its fields, its subtasks and what
+// people say about it. Every change is kept at once, like in the grid.
+
+import { Lately, NodeComments } from '@node-black/app';
+import { type Entry, refToRecord, useAsk, useRecords } from '@node-black/client';
+import { Canvas, Checklist, Loading, Nothing, PickOne, PickPerson, PickTime, Section, SomeOf, Switch, useWords } from '@node-black/ui';
+import { useMemo, useState } from 'react';
+import { CellView } from './cell.tsx';
+import { setCells, type Table } from './change.ts';
+import { type Field, type Looked, type Row, typed, type Value } from './model.ts';
+import type { People } from './people.ts';
+import { QuickAdd } from './quick-add.tsx';
+import { listOf, type Names, say, sayToEdit } from './say.ts';
+import type { Steps } from './undo.ts';
+import './table.css';
+
+interface About {
+  table: Table;
+  row: Row;
+  names: Names;
+  people: People;
+  steps: Steps;
+  may: boolean;
+}
+
+/** One row, asked for by itself, so it can be opened from anywhere. */
+export function useRow(ref: string, id: string | null): { row: Row | undefined; titles: Looked['titles']; loading: boolean } {
+  const { data, loading } = useAsk('call', id === null ? null : { ref: ref as Entry['ref'], action: 'look', input: { rows: [id] } });
+  const looked = data?.reply as Looked | undefined;
+  return { row: looked?.rows?.[0], titles: looked?.titles, loading };
+}
+
+export function RowView({ node, id, table, fields, names: known, people, steps, may, onAdd }: Omit<About, 'row'> & {
+  node: Entry;
+  id: string;
+  fields: readonly Field[];
+  onAdd: (values: Record<string, Value>, where: { parent: string }) => void;
+}) {
+  const { row, titles, loading } = useRow(node.ref, id);
+  const { records: below } = useRecords(node.ref, { kind: 'row', only: [{ field: 'parent', is: 'equal', value: id }], sort: [{ field: 'pos' }] });
+  const names = useMemo((): Names => ({ ...known, title: (ref) => titles?.[ref] ?? known.title(ref) }), [known, titles]);
+  if (!row) return loading ? <Loading as="page" /> : <Nothing title="This row is gone">Somebody removed it. Undo brings it back.</Nothing>;
+  const about: About = { table, row, names, people, steps, may };
+  const title = fields.find((one) => one.id === 'title');
+  const itself = refToRecord(node.ref, 'row', id);
+  const subtasks = below.filter((one) => one.fields.archived !== true).map((one) => ({ id: one.id, name: String(one.fields.title ?? '') || 'No name', done: one.fields.done === true }));
+  const tick = (one: { id: string }, done: boolean) => {
+    const status = table.status;
+    const to = status?.options.find((each) => (each.group === 'done') === done);
+    if (status && to) steps.do(() => setCells(table, [{ row: one.id, field: status, value: to.id }]));
+  };
+  return (
+    <>
+      <Canvas reason="The name and the fields of a row, changed where they stand" label={String(row.values.title ?? 'Row')}>
+        <div className="tb-one">
+          {title && <LineField key={`${id} title`} field={title} about={about} large />}
+          {fields.filter((one) => one.id !== 'title').map((field) => (
+            <div key={`${id} ${field.id}`} className="tb-fact">
+              <span title={field.note || undefined}>{field.name}</span>
+              <div><Editor field={field} about={about} /></div>
+            </div>
+          ))}
+        </div>
+      </Canvas>
+      {(subtasks.length > 0 || may) && (
+        <Section title="Subtasks">
+          {subtasks.length > 0 && <Checklist label="Subtasks" items={subtasks} {...(may && table.status && { onTick: tick })} />}
+          {may && <QuickAdd label="Add a subtask" fields={fields} people={people.all} now={people.now} onAdd={(values) => onAdd(values, { parent: id })} />}
+        </Section>
+      )}
+      <Section title="Comments"><NodeComments node={node} about={itself} /></Section>
+      <Lately node={node} most={3} />
+    </>
+  );
+}
+
+function Editor({ field, about }: { field: Field; about: About }) {
+  const { table, row, names, people, steps, may } = about;
+  const words = useWords();
+  const value = row.values[field.id];
+  const keep = (next: Value) => { steps.do(() => setCells(table, [{ row: row.id, field, value: next }])); };
+  if (!typed(field) || ['relation', 'link', 'files'].includes(field.type)) return <CellView field={field} row={row} names={names} />;
+  const not = may ? {} : { not: 'Needs Write' };
+  switch (field.type) {
+    case 'status': case 'one_of':
+      return <PickOne label={field.name} options={field.options.map(({ id, name, tint }) => ({ id, name, ...(tint && { tint }) }))} value={typeof value === 'string' ? value : null} onPick={keep} clears={field.type === 'one_of'} none={`No ${field.name.toLowerCase()}`} {...not} />;
+    case 'several_of':
+      return may ? <SomeOf label={field.name} options={field.options.map(({ id, name, tint }) => ({ id, name, ...(tint && { tint }) }))} value={listOf(value)} onPick={keep} /> : <CellView field={field} row={row} names={names} />;
+    case 'person':
+      return <PickPerson label={field.name} people={people.ids} value={listOf(value)} several={field.many} onPick={(ids) => keep(field.many ? ids : (ids[0] ?? null))} {...not} />;
+    case 'checkbox':
+      return <Switch name={field.name} on={value === true} onSwitch={keep} {...not} />;
+    case 'date': {
+      const at = (one: Value) => (typeof one === 'number' ? one : typeof one === 'string' ? words.fromDate(one) : null);
+      const back = (one: number | null): Value => (one === null ? null : field.time ? one : words.date(one));
+      const [start, end] = [at(value), at(row.values[`${field.id}__end`])];
+      return (
+        <>
+          <PickTime label={field.name} value={start} clock={field.time} clears onPick={(one) => keep(one !== null && end !== null && end >= one ? { start: back(one), end: back(end) } : back(one))} {...not} />
+          {field.range && start !== null && <PickTime label={`${field.name}, end`} value={end} clock={field.time} clears min={start} onPick={(one) => keep(one === null ? back(start) : { start: back(start), end: back(one) })} {...not} />}
+        </>
+      );
+    }
+    default: return <LineField field={field} about={about} />;
+  }
+}
+
+// inside a canvas: a text or a number that is changed where it stands
+function LineField({ field, about: { table, row, names, steps, may }, large = false }: { field: Field; about: About; large?: boolean }) {
+  const [text, setText] = useState<string | null>(null);
+  const now = sayToEdit(field, row, names);
+  const many = field.type === 'long_text' || large;
+  const keep = () => {
+    if (text !== null && text !== now) steps.do(() => setCells(table, [{ row: row.id, field, value: text }]));
+    setText(null);
+  };
+  return (
+    <textarea
+      className="tb-line" data-large={large || undefined} rows={1} aria-label={field.name} readOnly={!may} placeholder={large ? 'No name' : 'Empty'}
+      value={text ?? (field.type === 'long_text' || large ? now : say(field, row, names))}
+      onFocus={() => { if (may) setText(now); }}
+      onChange={(e) => setText(e.target.value)} onBlur={keep}
+      onKeyDown={(e) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === 'Enter' && !(many && !large) && !e.shiftKey) { e.preventDefault(); e.currentTarget.blur(); }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(null); requestAnimationFrame(() => (e.target as HTMLElement).blur()); }
+      }}
+    />
+  );
+}

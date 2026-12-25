@@ -15,13 +15,15 @@ export interface QuickHandle { focus: () => void }
 
 const NOT: ReadonlySet<string> = new Set();
 
-export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a row', ref }: {
+export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a row', starts = false, ref }: {
   fields: readonly Field[];
   people: readonly { id: string; name: string }[];
   now: number;
   onAdd: (values: Record<string, Value>) => void;
   onLeave?: () => void;
   label?: string;
+  /** Has the keyboard as soon as it is there. */
+  starts?: boolean;
   ref?: Ref<QuickHandle>;
 }) {
   const [text, setText] = useState('');
@@ -45,7 +47,7 @@ export function QuickAdd({ fields, people, now, onAdd, onLeave, label = 'Add a r
       <div className="tb-quick">
         <Plus size={15} aria-hidden />
         <input
-          ref={field} value={text} placeholder={label} aria-label={label} autoComplete="off" enterKeyHint="done"
+          ref={field} value={text} placeholder={label} aria-label={label} data-autofocus={starts ? '' : undefined} autoComplete="off" enterKeyHint="done"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             // While Japanese or Chinese is put together, Enter belongs to that.

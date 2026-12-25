@@ -82,7 +82,17 @@
 .tb-marks { display: flex; gap: 6px; min-width: 0; overflow: hidden; }
 .tb-marks > button { display: inline-flex; align-items: center; gap: 3px; min-width: 0; }
 
+.tb-one { display: grid; gap: 4px; padding-bottom: 12px; }
+.tb-fact { display: grid; grid-template-columns: minmax(84px, 32%) minmax(0, 1fr); align-items: center; gap: 10px; min-height: 40px; }
+.tb-fact > span { align-self: start; padding-top: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.tb-fact > div { display: grid; gap: 6px; min-width: 0; padding: 2px 0; }
+.tb-line { width: 100%; min-height: 36px; padding: 7px 11px; border: 0; border-radius: 9px; outline: none; background: none; resize: none; overflow: hidden; field-sizing: content; overflow-wrap: anywhere; }
+.tb-line::placeholder { color: var(--faint); opacity: 1; }
+.tb-line[data-large] { padding-left: 0; font-size: 19px; font-weight: 600; line-height: 1.3; }
+.tb-line:focus:not([readonly]) { background: var(--fill-1); padding-left: 11px; }
+
 @media (hover: hover) {
+  .tb-line:not([data-large], [readonly], :focus):hover { background: var(--fill-1); }
   .tb-name:hover > i::after { opacity: 1; }
   .tb-name:hover > button { color: var(--text); }
   .tb-fold:hover { background: var(--fill-2); color: var(--text); }
