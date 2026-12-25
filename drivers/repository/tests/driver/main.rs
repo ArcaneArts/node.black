@@ -760,3 +760,16 @@ async fn an_empty_repository_starts_with_an_edit() {
     // From now on the rule holds.
     assert!(act_at(&rig, "write_file", "main/a", input).await.is_err());
 }
+
+/// The screens are tried on made-up data with this manifest.
+#[test]
+fn the_manifest_for_the_web_is_this_one() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/web/stand-in/manifest.json");
+    let mine = serde_json::to_string_pretty(&driver().manifest()).unwrap() + "\n";
+    if std::env::var_os("WRITE_MANIFEST").is_some() {
+        std::fs::write(path, &mine).unwrap();
+    }
+    let there = std::fs::read_to_string(path).unwrap_or_default();
+    let how = "run WRITE_MANIFEST=1 cargo test -p nbk-repository --test driver manifest";
+    assert!(there == mine, "it is out of date: {how}");
+}
