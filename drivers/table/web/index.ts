@@ -10,6 +10,9 @@ export default driver({
     table: {
       icon: Table2,
       screen: () => import('./src/screen.tsx'),
+      // Each of its actions has a better place on its own screens: in the
+      // sliders beside the views, in the head of a column, on a row.
+      menu: [],
       adds: { label: 'Table', does: newTable },
     },
   },

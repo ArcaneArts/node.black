@@ -264,6 +264,16 @@ export const TABLE: Check[] = [
     },
   },
   {
+    name: 'table: the menu of a table is short, and what programs do is not in it', at: TASKS, on: desktop,
+    async run(page) {
+      await ready(page);
+      await page.getByRole('button', { name: 'More' }).first().click();
+      const all = await menu(page);
+      must(all.length > 3 && all.length < 13, `${all.length} entries: ${all.join(', ')}`);
+      same(all.filter((one) => ['Add several', 'Change several', 'Paste', 'Show rows', 'Look at a CSV file', 'Fill in'].includes(one)), [], 'entries for programs');
+    },
+  },
+  {
     name: 'table: columns are sorted, hidden, made wider and moved', at: TASKS, on: desktop,
     async run(page) {
       await ready(page);

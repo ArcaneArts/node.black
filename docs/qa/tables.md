@@ -18,7 +18,7 @@ Open `launch/tasks`, and the view **Table**.
 | --- | --- | --- |
 | TAB-3 | Click a cell under **Status**, type `doi` and press Enter. Click one under **Due**, type `in 9 days`, Enter. | The list under the cell gets shorter while you type. The date says the day, and a month shows it before you press Enter. |
 | TAB-4 | Under **Who**, type `mi`, Enter, `le`, Enter, and Enter once more. | Mika and Lee are on it. Whoever was there stays. The last Enter closes the list. |
-| TAB-5 | Change a date, press Command+Z, then Shift+Command+Z. | The old date is back, and then the new one. |
+| TAB-5 | Change the status, the date and the priority of one task. Press Command+Z three times, then Shift+Command+Z. | One after the other is as it was. The last keys bring the first change back. |
 | TAB-6 | Press Command+Enter, type `Call the printer tomorrow @lee !high`, Enter. | Beside the field stands what was understood: Tomorrow, Lee, High. The new task has all three, and its name is only "Call the printer". The field is ready for the next one. |
 | TAB-7 | Type `Watch Tomorrow Never Dies`, press **Tomorrow** beside the field, then Enter. | The word stays in the name, and the task has no date. |
 | TAB-8 | Copy three rows with two columns out of Excel or Numbers. Click the name of the last task and paste. | The last task is written over, and two new rows are added. A line says so, and its Undo takes all of it back. |
@@ -63,8 +63,6 @@ In the view **Table** again. The sign with the sliders, behind the last view, ha
 
 ## What does not work yet
 
-- **Only the last change of a row can be undone.** Change three cells of one task, and Command+Z brings back one. The core has to learn this first.
-- Undo can fail while others work in the same table.
 - On a phone, tasks in the calendar and on the timeline are not dragged.
 - The links and relations of a row are not changed in the row itself.
 - A form asks for no files.
