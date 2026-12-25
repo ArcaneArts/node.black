@@ -330,6 +330,10 @@ impl Storage for Store {
             .read(|conn| central::changes(conn, after, limit))
     }
 
+    fn last_change(&self) -> Result<i64> {
+        self.central.read(central::last_change)
+    }
+
     fn contents(&self, node: &str) -> Result<Seen<Option<Blob>>> {
         self.central.read(|conn| central::contents(conn, node))
     }

@@ -3,10 +3,10 @@
 /** What the driver gives for one message, at `…/page.json`. */
 export interface Page {
   text: string;
-  /** Cleaned by the server. Nothing in it loads by itself. */
+  /** Cleaned by the server. Nothing in it loads by itself. `data-picture` and
+   * `data-outside` say where a picture is, below the message. */
   html?: string | null;
-  /** How many outside pictures were taken out. They can be fetched through our
-   * server, at `…/outside/3`. */
+  /** How many pictures from outside it would like to show. */
   outside?: number;
   broken?: boolean;
   warnings?: readonly Warning[];
@@ -92,13 +92,47 @@ export function textPage(text: string): string {
  * only come from our own server. */
 const POLICY = "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'";
 
-/** The whole document for the frame. `address` is where the outside pictures can
- * be fetched, if somebody asked for them. */
-export function frameOf(page: Page, colors: string, address?: (path: string) => string): string {
-  const html = page.html ? page.html.replace(/<img\b[^>]*\bdata-outside="(\d+)"[^>]*>/g, (tag, n: string) => (address ? tag.replace(/^<img/, `<img src="${escaped(address(`outside/${n}`))}"`) : `<span class="gone" title="A picture from outside"></span>`)) : undefined;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><base target="_blank">`
-    + `<style>${colors}${STYLE}</style></head><body class="${html ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
+/** Whether a page brings looks of its own. If not, it can look like ours. */
+const isPainted = (html: string): boolean => /<table|\b(?:background|bgcolor|color)\b[^;"]*[:=]/i.test(html);
+
+/** Puts the pictures in. The ones that came with the message always, and the
+ * ones from outside only if `outside` says so. `address` is where the server has
+ * what is below the message. */
+function pictured(html: string, address: (path: string) => string, outside: boolean): string {
+  const at = (path: string) => escaped(address(path));
+  const own = html.replace(/\bdata-picture="([^"]+)"/g, (_, path: string) => `src="${at(path)}"`);
+  if (!outside) return own.replace(/<img\b[^>]*\bdata-outside="[^"]+"[^>]*>/g, '<span class="gone" title="A picture from outside"></span>');
+  return own.replace(/\bdata-outside="([^"]+)"/g, (_, path: string) => `src="${at(path)}"`).replace(/\bdata-outside-background="([^"]+)"/g, (_, path: string) => `background="${at(path)}"`);
 }
+
+/** Folds away what a page quotes at its end, with the line that says who wrote
+ * it. Needs a browser, and gives the page back as it was without one. */
+export function folded(html: string): string {
+  if (typeof DOMParser === 'undefined' || !html.includes('<blockquote')) return html;
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const last = [...page.querySelectorAll('blockquote')].findLast((one) => !one.parentElement?.closest('blockquote'));
+  if (!last) return html;
+  const words = (from: (range: Range) => void) => { const range = page.createRange(); range.selectNodeContents(page.body); from(range); return range.toString().trim(); };
+  // Somebody who answers below a quote wants both to be seen.
+  if (words((range) => range.setStartAfter(last)) !== '' || words((range) => range.setEndBefore(last)) === '') return html;
+  const box = page.createElement('details');
+  box.innerHTML = '<summary aria-label="What it answers">…</summary>';
+  const intro = last.previousElementSibling;
+  last.before(box);
+  if (intro && /[:\uff1a]\s*$/.test(intro.textContent ?? '') && (intro.textContent ?? '').length < 300) box.append(intro);
+  box.append(last);
+  return page.body.innerHTML;
+}
+
+/** The whole document for the frame. */
+export function frameOf(page: Page, colors: string, address: (path: string) => string = () => '', outside = false): string {
+  const html = page.html ? folded(pictured(page.html, address, outside)) : undefined;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><base target="_blank">`
+    + `<style>${colors}${STYLE}</style></head><body class="${page.html && isPainted(page.html) ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
+}
+
+/** Whether it is shown on white paper of its own. */
+export const isRich = (page: Page): boolean => Boolean(page.html && isPainted(page.html));
 
 const STYLE = `
 html{overflow:hidden;color-scheme:light dark}

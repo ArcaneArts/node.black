@@ -1,6 +1,6 @@
 # File formats
 
-Status: mail, mailboxes, calendars, contacts, HTML and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
+Status: mail, mailboxes, calendars, contacts, HTML, office files, tables, archives and plain text are read. The rest is next. The code is [`crates/nbk-formats`](../crates/nbk-formats/src/lib.rs).
 
 Each reader turns the bytes of a file into plain data. A screen, the search index and an AI all use the same answer.
 
@@ -14,6 +14,13 @@ Each reader turns the bytes of a file into plain data. A screen, the search inde
 | `.ics` | Components, properties and parameters, with times, lengths, lists and rules made easy to read | Yes |
 | `.vcf`, versions 2.1, 3.0 and 4.0 | The same, and a plain card with names, numbers and addresses | Yes |
 | HTML | A copy that is safe to show, the text a person would see, the text that is hidden from people, every link, and every picture from outside | |
+| `.docx`, `.xlsx`, `.pptx`, `.odt`, `.ods`, `.odp` | Headings, paragraphs, lists, tables, links, notes and the words for pictures, in the order they are read | |
+| `.csv`, `.tsv` | Any rows of a table. What stands between the cells, the encoding and whether there is a head are found out. | |
+| `.zip`, `.tar`, `.tar.gz`, `.gz` | A list, and one file from it, without unpacking the rest | |
+
+**What a file is** comes from its contents. `kind` looks at the first bytes, and into a zip. The name decides only where the contents cannot, such as between Rust and Go.
+
+**Everything gives Markdown.** `markdown` turns any of these into text for an AI, or for somebody who only wants to read. Word, a web page and a mail all go through one simple model of a document, in `doc.rs`, so the result looks the same whatever it came from. A format we cannot read this way gives an error that says so.
 
 **Nothing is dropped from `.ics` and `.vcf`.** Properties we do not know stay where they are. So a file can be read, changed in one place and written again.
 
@@ -36,9 +43,27 @@ A page is built anew out of what is on a list of elements, attributes and styles
 
 37 pages made to run or load something were opened in headless Chromium with scripts allowed. As sent, 7 ran a script and they made 19 requests. Cleaned, none did either.
 
-Show the result in a frame with an empty `sandbox` all the same. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
+Show the result in a frame from `srcdoc`, with an empty `sandbox` all the same. What we say is hidden is worked out for such a frame. Give it a policy that loads nothing: `default-src 'none'; style-src 'unsafe-inline'; img-src data:`, plus our own address once somebody asks for the pictures.
 
 What this cannot tell: words in a picture, text that is only white on a dark picture that was not loaded, and text that is plain to see and lies.
+
+## Office files
+
+They are zip files with XML inside, and we read that ourselves. This is for reading and searching, and it is not a picture of the page: fonts, colors, page breaks and charts are left out. Editing happens in the program that made the file.
+
+- Numbers in a sheet look as they do in Excel where it matters: days, times and percent. Other formats, such as money, show the plain number. Formulas show their last result.
+- A sheet gives at most 20,000 rows and 200 columns, and the document says that there was more.
+- Text that is hidden in Word, or white, or tiny, comes apart from the rest, as it does for HTML. Hidden sheets and slides are kept, and say that they are hidden.
+- Deleted text that Word still keeps is left out. Added text is there.
+
+## What we do not read, and why
+
+| Format | Why not |
+| --- | --- |
+| `.doc`, `.xls`, `.ppt` | From before 2007. Each is a small file system with its own binary format. Good readers are entire office suites. |
+| `.pages`, `.numbers`, `.key` | Apple does not describe them, and they change. Most have a picture of the first page inside. |
+| `.rar`, `.7z`, `.xz` | A large library or a restrictive license, for something few people send. |
+| Files with a password | We would have to ask for it and handle it. |
 
 ## Reading a file from somebody else
 
@@ -82,4 +107,6 @@ So a process for each file costs a few milliseconds. An import of 200,000 messag
 
 `html5ever`, from the Servo browser, reads HTML. Being safe depends on seeing a page exactly as a browser does, so this is no place for our own parser. The list of what may stay is ours. The usual library for that, `ammonia`, brings 57 packages, and cannot tell hidden text or mark pictures.
 
-`mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. Calendar and contact files are read by our own code. They share one simple form, and this way we keep everything in them.
+`mail-parser` reads mail, because MIME and forty text encodings are hard to get right. It stays at version 0.11, since 1.0 needs a newer Rust than ours. `quick-xml` and `flate2` take apart the XML and the compression of office files, and what the pieces mean is our own code. So are zip and tar, which are a few hundred lines.
+
+Calendar and contact files are read by our own code. They share one simple form, and this way we keep everything in them.
