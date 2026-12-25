@@ -99,8 +99,12 @@ impl Repo {
                 } else {
                     std::fs::remove_file(path)
                 };
-                removed.map_err(|e| Error::disk(path, &e))?;
-                gone.push(inside.to_owned());
+                match removed {
+                    Ok(()) => gone.push(inside.to_owned()),
+                    // Whoever it belonged to was still there, and is done.
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(Error::disk(path, &e)),
+                }
             }
             Ok(false)
         })?;
