@@ -482,7 +482,11 @@ impl crate::Source for Yes<'_> {
     ) -> nbk_core::Result<Option<crate::Scraped>> {
         self.0.scrape(node, thing)
     }
-    fn names(&self, node: &nbk_core::NodeId, stamp: &str) -> nbk_core::Result<Option<crate::Names>> {
+    fn names(
+        &self,
+        node: &nbk_core::NodeId,
+        stamp: &str,
+    ) -> nbk_core::Result<Option<crate::Names>> {
         self.0.names(node, stamp)
     }
     fn still(

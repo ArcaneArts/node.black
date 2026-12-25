@@ -506,6 +506,15 @@ impl Driver for Lists {
         Ok(out)
     }
 
+    /// Whatever is called `file: plan.txt` stands for a file.
+    async fn names(&self, cx: &Cx) -> Did<Vec<String>> {
+        let all = cx.all(Query::of("thing", 0)).await?;
+        let names = all
+            .iter()
+            .filter_map(|it| it.text("title").strip_prefix("file: "));
+        Ok(names.map(|name| format!("old/years/{name}")).collect())
+    }
+
     /// A folder in a folder, with more in it than fits on a page.
     async fn list(&self, _cx: &Cx, at: &str, after: Option<&str>, limit: usize) -> Did<Vec<Thing>> {
         let thing = |path: String, what| Thing {

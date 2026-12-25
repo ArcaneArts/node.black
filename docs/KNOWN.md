@@ -170,7 +170,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Words that nothing has anymore stay in the list for typing mistakes until the index is made again. They lead nowhere and cost a little time.
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
-- What a driver lists and does not store, such as the files in a repository, is not in the index. A repository has its own search for code.
+- Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out.
 - If somebody's account is turned off while the index is being made, their personal records are read after the next start.
 
 ## The tree

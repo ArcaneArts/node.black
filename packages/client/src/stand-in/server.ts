@@ -455,6 +455,11 @@ export function play(world: World, options: { me: string; now?: () => number; wa
         const has = [...(Array.isArray(fields.has) ? fields.has.map(String) : []), ...(Array.isArray(fields.files) && fields.files.length > 0 ? ['file'] : [])];
         yield { ref: refToRecord(node.id, one.kind, one.id), entry, title, text: words, when: when ?? null, changed: when ?? node.changed, by: nodes.has(from) ? userName(from) : null, from: from && !nodes.has(from) ? `${str(fields.name)} <${from}>`.trim() : null, facts: { ...fields, has }, above: inside };
       }
+      for (const path of Object.keys(node.lists ?? {})) {
+        const folders = path.split('/');
+        const name = folders.pop() ?? '';
+        if (folders[0] === 'main') yield { ref: refInto(node.id, path), entry, title: name, text: '', when: null, changed: 0, by: null, from: null, facts: {}, above: [...inside, ...folders] };
+      }
       for (const thread of threads.get(node.id) ?? []) for (const one of thread.remarks) {
         yield { ref: refToRecord(node.id, '_talk', thread.id), entry, title: `Comment on ${node.name}`, untitled: true, text: one.text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1'), when: one.at, changed: one.at, by: one.who.user, from: null, facts: { comment: true }, above: inside };
       }
