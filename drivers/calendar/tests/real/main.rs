@@ -1,5 +1,6 @@
 //! The calendar on the real tree, with real storage.
 
+mod caldav;
 mod stage;
 
 use nbk_driver::{Value, json};
