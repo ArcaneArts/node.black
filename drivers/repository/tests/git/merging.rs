@@ -11,9 +11,11 @@ fn merge<'a>(repo: &Repo, from: &str, how: How, by: &'a Person, solved: &'a [Sol
         seen: repo.find("main").unwrap(),
         from: repo.find(from).unwrap(),
         how,
+        author: by,
         by,
         message: "Bring it in\n\nBody",
         solved,
+        why: "test",
     }
 }
 
@@ -53,7 +55,10 @@ fn the_same_result_as_in_a_checkout() {
         let repo = lab.import("code", &work);
         let (main, side) = (repo.find("main").unwrap(), repo.find("side").unwrap());
         let before = repo.bytes().unwrap();
-        assert_eq!(repo.check_merge(main, side, how).unwrap(), Check::Clean);
+        assert_eq!(
+            repo.check_merge(main, side, how, &[]).unwrap(),
+            Check::Clean
+        );
         assert_eq!(
             repo.bytes().unwrap(),
             before,
@@ -136,7 +141,10 @@ fn a_branch_that_is_ahead() {
             How::Rebase => assert_eq!(done, three),
         }
         assert_eq!(folder(&repo, "main"), folder(&repo, "side"));
-        assert_eq!(repo.check_merge(three, one, how).unwrap(), Check::Nothing);
+        assert_eq!(
+            repo.check_merge(three, one, how, &[]).unwrap(),
+            Check::Nothing
+        );
     }
 }
 
@@ -207,7 +215,7 @@ fn conflicts_say_what_to_choose_from() {
     let repo = lab.import("code", &work);
     let (main, side) = (repo.find("main").unwrap(), repo.find("side").unwrap());
     let before = repo.bytes().unwrap();
-    let Check::Conflicts(found) = repo.check_merge(main, side, How::Merge).unwrap() else {
+    let Check::Conflicts(found) = repo.check_merge(main, side, How::Merge, &[]).unwrap() else {
         panic!()
     };
     assert_eq!(repo.bytes().unwrap(), before);
