@@ -98,6 +98,8 @@ The core keeps the list of accounts, because access checks need it. The users dr
 - The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
 - **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
+**What time it is for somebody.** Each call says the time zone of the device it comes from, so "tomorrow" is the day after the one that device shows. An account keeps one as well, for what happens while nobody is there: a reminder, a rule at nine. It follows the device on which a person last did something, until they choose one. Looking at something, a screen that was left open, an AI, a script and somebody who acts as them do not move it. A zone that nobody knows is refused when it is set, and does not count in a call.
+
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
 ## Nodes
@@ -191,6 +193,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `read`, `write`, `upload`, `upload_part`, `query`, `tally`, `get_record`, `record_changes`, `merge`, `call`, `set_secret` | Use what is in a node. `merge` takes changes that were made offline, `record_changes` is how a device catches up, and `call` uses an action. |
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared` | Decide who can open what |
 | `me`, `users`, `add_user`, `invite`, `turn_user`, `remove_user`, `connections`, `connect` and a few more | Look after accounts and what is connected to them |
+| `allow_servers` | Say which servers in your own network may be reached |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told |
 | `here`, `arrive`, `leave`, `signal`, `watch` | Follow what happens right now |
@@ -219,6 +222,7 @@ POST /v1/read                              {"ref": "/notes.md"}, answers with na
 ```
 
 - Anything that changes something is a `POST`. Its input is in the body, because addresses end up in logs. Only where contents take the body does the input go in the address. A short text can also go in the input, and then nothing is in the address.
+- The header `nbk-zone` says the time zone of the device, such as `Europe/Berlin`. The connection that stays open takes it once, as in `/v1/live?zone=Europe/Berlin`.
 - `request` is the request ID, and `act_as` is somebody to act as. Both go beside the input, everywhere.
 - An error has the fields from the one list and a `message` in words. The HTTP status follows from the error.
 - Contents come with their hash as `ETag`, their revision as `nbk-rev`, and in parts if asked. They are asked for again every time, which is cheap with the hash, because access can end.
@@ -343,6 +347,12 @@ Search results are filtered by access before they are counted. A count is a leak
 - **An invitation** can reach somebody who cannot open the node. They get the sentence and the file in it, and not even the name of the node.
 - **Asking for access** answers the same whether or not there is something. The Admins get one notice for each person who asks, however often. An AI that runs into something closed asks by itself. If it is on your account and you could open the thing, you are the one who is asked, because it is your limit.
 
+### What points at something
+
+- `backlinks` gives every link, every field that holds a node, every text that mentions it, and every comment. Only from places you can open, and what is personal only to whoever it belongs to.
+- Asked about a node, it leaves out what points there from inside that node. Asked about one record in it, only refs to exactly that record count.
+- Links and fields are known the moment they are saved. Refs in a text are found when the search index reads it.
+
 ### Runners
 
 - A runner runs by the clock, soon after its node changed, all the time, or at a moment somebody asked for. One runner of a node never runs twice at once, and what is asked for during a run leads to another.
@@ -380,6 +390,7 @@ With a password or a passkey. Whoever is in becomes a **connection**: a browser,
 - A passkey is enough by itself, and nobody types a name. It belongs to the name of the server, so there are none at an address made of numbers.
 - Passwords have at least 10 characters and no other rules. They are kept as Argon2id hashes, with 48 MB of memory for each check.
 - A browser gets its key in a cookie that no page can read. A request with a cookie has to come from a page of ours, or it is refused. Apps and scripts send a key instead.
+- Our own apps and `nbk` never see a password. They open the browser at `/auth/app`, somebody says yes there, and the app gets a code that works once and for a minute. It trades the code for its key at `/auth/app_key` and has to know a secret for that which it never sent through the browser. The answer only goes to one of our apps or to a program on the same computer.
 - Changing how you sign in needs a password or passkey from the last ten minutes. A script or an AI can never do it. So a stolen key does not become a stolen account.
 
 **Guessing gets slow, and nobody can be locked out by it.** After a few wrong passwords the next try has to wait, longer each time. Tries are counted apart for each network, and a browser that signed in before has a count of its own. So a stranger who guesses your password all day does not slow down your own computer. On a new one you wait half a minute at most, or up to 15 minutes if the guessing comes from your own network. A passkey never waits.
@@ -406,6 +417,13 @@ Both are MCP. They differ in whose access is used.
 An avatar's node in `/users` has its own access list. Whoever is Admin there can connect AIs to it, and so can see what it sees. The sharing dialog names them.
 
 Scripts work both ways too. A program that cannot open a browser uses a key made on the account's page.
+
+**How an AI program gets its key.** It is told the address and nothing else. The server answers that it needs a key and where to get one, and the program opens your browser. This is OAuth 2.1, as the MCP standard asks for it.
+
+- The page says what wants in and where the answer goes. Anybody can call their program "Claude". Nobody can make up `claude.ai`, so that is what the page shows, or that it is a program on your own computer.
+- Yes needs a password or passkey from the last ten minutes. The program then has a minute to fetch its key. A key that nobody fetched, or that the wrong program asked for, is cut off again.
+- What it gets is a connection like any other, on the list of your account.
+- A program says who it is with a page of its own on the web. The server fetches that page only once you are signed in, only over HTTPS, and never from an address inside your network. Older programs register here first. The server keeps nothing for that: what they said is their ID.
 
 The MCP standard supports this directly: a server's address [may include a path](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) that tells one server from another, and a token only works at the address it was made for.
 
@@ -550,6 +568,28 @@ A node that syncs in its own way, such as a repository, gets a real folder. The 
 
 Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
+### Other servers
+
+A mail server, a calendar somebody follows, a picture in a mail: every connection to somewhere else goes through [`nbk-reach`](../crates/nbk-reach/src/lib.rs).
+
+**Where it may go.** A name is looked up once, each address is checked, and the connection goes to one that was checked. So a name cannot lead somewhere else a moment later.
+
+| Who chose the address | Public internet | Private network, or this computer |
+| --- | --- | --- |
+| A stranger, such as in a mail | Yes, with a limit of bytes and time | Never |
+| Somebody with Admin on the node | Yes, encrypted | Only a server that is on the list |
+| Another server that sends us on | Checked again each time | Never from the internet into a private network |
+
+The list belongs to the organization. Only an Admin of all of it can change it, as a person and not through an AI, because it decides what everybody's drivers can reach around the server. An entry is a name or an address, with a port if only one service is meant.
+
+Private means everything that is not certainly public: this computer, also under its public address, networks at home, what a cloud tells its own machines, and every range that is kept for something else.
+
+**Where a secret may go.** A password belongs to the servers it was tried with while somebody typed it. After that it goes nowhere else. Somebody with Write can use the inbox, and cannot point it at a server of theirs to get the password. If it was not tried right away, it belongs to the first server it goes to. An address that is secret itself, such as a private calendar's, says by itself where it belongs.
+
+It goes out only once the connection is encrypted, or if it stays in a private network that was allowed. If a server repeats a password in its answer, the driver reads `(hidden)`. It must not be the stand-in: people may read that text, and whoever knows a stand-in could write it in a mail and have it filled in.
+
+**Who is there.** Certificates are checked against the authorities the computer trusts. For a mail server at home with a certificate of its own, add its authority to the computer. There is no switch to look away.
+
 ### What is proven and what is trusted
 
 Killing a program does not imitate losing power, because the operating system still finishes its writes. So these are separate claims.
@@ -630,6 +670,8 @@ With Read, changes only flow to you. If you edit your copy anyway, yours is kept
 A driver picks one. The core does the queueing, retrying, progress and "Always sync" for all three, so those behave the same everywhere.
 
 Changes made offline wait. Actions do not, unless the driver says it is safe. An email can wait in the outbox. A server restart that arrives six hours late is worse than an error.
+
+What somebody wrote offline must not end with a no. Hours later the folder may be in the trash, the name taken, or somebody else may have saved the same file. The app in a browser then puts it beside the other version, as `plan (from sam).md`, or into that person's own folder, and says where. If the server is full or broken, it stays on the device and is sent again with the next connection.
 
 ### What a device holds
 
@@ -814,6 +856,14 @@ The server holds a text while somebody has it open, in [`nbk-live`](../crates/nb
 
 The tests kill the server before and after every step it takes on its disk, and at random moments under four people who type. Every word is in the file once.
 
+**Notes** are Markdown files, and [`drivers/notes`](../drivers/notes/src/lib.rs) makes every new one a note. The Notes app shows all that somebody can open, wherever they are in the tree, with the latest first.
+
+- **The title is the name.** A new note is saved as `Winter storage.md` once somebody has written that at the top. It follows the title until a person gives the file another name.
+- **Links** are made by typing `[[` and a name. If nothing is called that, a note can be made on the spot. Each note lists what links to it.
+- **The journal** has one page for each day, such as `journal/2026-12-24.md`. "Write something down" adds a line to it without opening it.
+- **Templates** are the notes in a folder called `templates`. `{{day}}`, `{{date}}`, `{{time}}` and `{{title}}` are filled in.
+- **An AI or a script** can add a line, under a heading if it wants, tick a box, or replace some words. The rest of the file stays as it is.
+
 Existing Rust code [reads RTF](https://docs.rs/rtf-parser). We expect to write the saving half ourselves.
 
 [Word files](LATER.md#word-files) and [our own document format](LATER.md#our-own-document-format), with live embeds, come after this. What was learned about both is written down.
@@ -856,7 +906,7 @@ kind:calendar in:projects before:2026-12-01 after:2026-11 on:yesterday
 - **Mistakes** are forgiven when there are fewer than five results: a wrong, missing or swapped letter, the second half of a compound such as `plan` in `Hafenplan`, two words written as one. If there is nothing at all, one word may be missing.
 - **The order** comes from where the words are, how close together, how new it is, and how often you opened it. Names count about three times as much as text. What you open is only ever used for you.
 - **Long texts** are kept in sections of 32 KB. A result says how many characters into the text it is, and on which page, slide or sheet.
-- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those.
+- **Comments** are found like everything else, by whoever can open what they are about. `is:comment` finds only those, and `kind:` leaves them out.
 - **Not read yet** is said and not hidden. While something you can open still waits to be read, the answer says so, because then "nothing found" may be wrong. What you cannot open does not count, or this would tell you that something is going on there.
 
 Nothing typed is an error. What makes no sense is looked for as text.
@@ -988,6 +1038,7 @@ crates/
   nbk-core        Refs, operations, access rules, errors. No I/O. Exists.
   nbk-search      The index over everything. Exists.
   nbk-store       The central database, node files, blobs, logs. Exists.
+  nbk-reach       Connections to other servers. Exists.
   nbk-tree        Does the operations: the tree, accounts, access, drivers. Partly built.
   nbk-live        Several people in one text at the same time. Exists.
   nbk-sync        What a device holds, and the three ways to sync. Files and records exist.

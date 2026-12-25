@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Only } from '@node-black/client';
-import { BLOCK, blockOf, blockQuery, blocksIn, kept, MOST, newer, older, readSaid, readSigns, shows, startAt, type Stretch } from '../src/model.ts';
+import { BLOCK, blockOf, blockQuery, blocksIn, inShort, kept, linkedIn, MOST, newer, older, readSaid, readSigns, shows, startAt, type Stretch } from '../src/model.ts';
 
 const LAST = 100_000;
 
@@ -59,4 +59,24 @@ test('signs keep the order they were first used in', () => {
   const sign = (id: string, emoji: string, user: string, at: number) => ({ kind: 'reaction', id, fields: { message: 'm1', emoji, user, at, n: 1 } });
   const signs = readSigns([sign('c', '🎉', 'lee', 3), sign('a', '👍', 'dana', 2), sign('b', '🎉', 'sam', 1)]);
   assert.deepEqual(signs.get('m1'), [{ sign: '🎉', who: ['sam', 'lee'] }, { sign: '👍', who: ['dana'] }]);
+});
+
+test('cards are for things in this organization, and for nothing else', () => {
+  const here = 'https://boats.example';
+  const of = (text: string) => linkedIn(text, here);
+  assert.deepEqual(of('[launch](node:launch) and [@Dana](node:dana) and ![boat](node:boat)'), ['node:launch']);
+  assert.deepEqual(of(`Look at ${here}/node/k29x, or (${here}/at/projects/low%20tide.jpg?as=rows).`), ['node:k29x', '/projects/low tide.jpg']);
+  assert.deepEqual(of(`[there](${here}/at/projects)`), ['/projects']);
+  assert.deepEqual(of('https://boats.example.evil/node/k29x https://elsewhere.example/at/x'), []);
+  assert.deepEqual(of('`[code](node:a)` and\n```\n[more](node:b)\n```\n[real](node:c)'), ['node:c']);
+  assert.deepEqual(of('[a](node:a) [b](node:b) [a](node:a) [c](node:c) [d](node:d)'), ['node:a', 'node:b', 'node:c']);
+  assert.deepEqual(of(`${here}/at/%E0%A4%A ${here}/apps/chat [m](node:harbor#message/m5)`), []);
+});
+
+test('files of a message, also when somebody wrote nonsense', () => {
+  const said = readSaid({ kind: 'message', id: 'm', fields: { files: ['node:a', 3], blobs: ['b1', 'b2'], attached: [{ name: 'plan.png', bytes: 9, width: 4, height: 3 }], pinned: 5, pinned_by: 'lee' } });
+  assert.deepEqual(said.files, ['node:a']);
+  assert.deepEqual(said.attached.map((one) => [one.blob, one.name, one.width]), [['b1', 'plan.png', 4], ['b2', 'A file', undefined]]);
+  assert.equal(said.pinnedBy, 'lee');
+  assert.deepEqual([inShort({ ...said, text: '**Yes**' }), inShort({ ...said, files: [], attached: said.attached.slice(0, 1) }), inShort(said)], ['Yes', 'plan.png', '3 files']);
 });

@@ -7,6 +7,7 @@ export type { Keep } from './live/alone.ts';
 export type { LiveNow, LiveOptions, Wire } from './live/live.ts';
 export type { Guest } from './live/say.ts';
 export type { Added, Found, Hosts } from './markdown/hosts.ts';
+export { type PaperOptions, printPaper, toPaper } from './markdown/paper.ts';
 export type { Quote, Talk, Talking } from './talks.ts';
 export { weave } from './weave.ts';
 export { PageChanges, type PageChangesProps, TextEditor, type TextEditorProps } from './react.tsx';

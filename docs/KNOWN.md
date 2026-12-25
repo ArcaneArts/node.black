@@ -25,6 +25,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - For somebody who never opened a channel of 100,000 messages, the first count of what is unread takes about a second.
 - Emoji of your own are not there yet.
 - A thread shows its latest 1,000 replies.
+- A message whose files were still on their way when the app was closed keeps its text and asks for the files again. Without a connection, files between two people wait only as long as the app is open.
+- A message has cards for the first three things it leads to.
 - A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 - The menu of a channel lists everything its driver can do, also what the page does by itself.
@@ -66,10 +68,19 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Apps
 
-- On the Android emulator a long list scrolled at about 20 frames a second. The Mac was too busy for a fair test. Try it on a real phone first.
-- The page of a phone app on Android runs under the clock, and in dark mode the clock is black on black. The phone plugin in [APPS.md](APPS.md#the-plugins-we-write) fixes both and is not written yet.
+- Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
+- Every app asks for the server and the password by itself, also when another one of ours on the same phone is signed in.
+- An app signs in with a password only. Passkeys need the system's browser, and the server has no page for that yet.
+- An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
+- On an iPhone, a link that *starts* the app opens its first page and not the place it leads to. Tauri's window library gets the link and loses it. A link into the app while it runs works, and so does a tapped notice.
+- A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
+- When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
+- What another app shares before anybody has signed in waits only until the app is closed.
+- A shared thing is always saved in a folder. It cannot go straight into a message, a mail or a table yet.
+- Leaving the folder picker throws away what was shared.
+- On an iPhone, work in the background was seen on leaving the app. The regular look for news was not, because a simulator never starts it.
 
 ## Desktop
 
@@ -144,6 +155,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
+- What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
 
 ## Search
@@ -162,7 +175,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## The tree
 
-- Not built yet, and says so: what points at a node, and connecting to other servers.
+- What points at something from inside a text is found when the search index reads that text, so it can be a moment late, and is missing for texts above 8 MB.
+- Allowing a server in your own network has no button yet. It takes `allow_servers` over HTTP.
+- A server that reaches itself through its router, by the router's public address, is not recognized as this computer.
+- Connections to other servers do not go through a proxy.
+- If a password is refused by one server and taken by another while it is typed, it belongs to both.
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
@@ -198,6 +215,18 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Somebody who comes back to a file after 2,000 other editors changed it may send words again that had arrived without an answer.
 - The time a letter takes grows with the size of a page, to about 11 ms at the end of 1 MB. A phone will be slower.
 
+## Notes
+
+- "Linked from" stays empty on a real server until the core says what points at a node. The store has it already.
+- A Markdown file that was there before this driver stays a plain file. It opens and edits the same, and is not in the Notes app.
+- `[[Name]]` and links with a path, such as `../plan.md`, open and do not count as "Linked from". Links made here do.
+- A tag is plain text on the page. `tag:boats` in the search finds it.
+- Several people in one note at once waits for the server to have that connection. Until then, two people who type at the same time have their words put together when each one saves.
+- A PDF is made by the print window of the browser. Nothing makes one without that window.
+- "Save as a web page" was not tried with a page of hundreds of pictures. They are all in the one file.
+- Offline, search looks at titles and the first words of the latest 200 notes.
+- The list reads all notes somebody can open. With 5,000 of them it scrolls without a stutter in Chromium. More were not tried.
+
 ## Repositories
 
 - More than 500,000 files that differ are not compared, merged or put in an archive.
@@ -227,6 +256,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
+- The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - While the disk cannot be written, an AI and a person who take turns in one text can end up in one version, in the name of the last one.
 
 ## Tables
