@@ -172,7 +172,8 @@ pub struct Edit {
 pub enum To {
     /// Its name, the node it is in, or both.
     Place {
-        /// The node it goes in.
+        /// The node it goes in. Empty for the top, which is in nothing and can only
+        /// get another name.
         parent: String,
         /// Its name there.
         name: String,

@@ -8,7 +8,7 @@ const pages = process.env['NBK_TRY'] ? ['index.html', 'try.html', 'lists.html'] 
 
 export default defineConfig({
   root: 'web',
-  plugins: [react(), early(), wordFrame()],
+  plugins: [react(), early({ plain: ['invite', 'in'] }), wordFrame()],
   base: '/',
   clearScreen: false,
   // An app for ourselves loads its pages from here: `src/vite.rs`.

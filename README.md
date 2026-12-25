@@ -12,8 +12,8 @@ Open source and self-hostable, including on a machine that never touches the int
 
 ```text
 pnpm install && pnpm --filter @node-black/web build     the web app, which goes into the program
-cargo run --release -p nbk-cli -- serve                 prints an address, and a link that lets you in
-cargo run --release -p nbk-cli -- demo                  the same on a made-up organization, with people to sign in as
+cargo run --release -p nbk-cli -- serve                 prints a link. Whoever opens it makes the organization
+cargo run --release -p nbk-cli -- demo                  a made-up organization, with a link for each person in it
 ```
 
 With `--lan` phones and other computers in the same network can reach it, and it says at which addresses.

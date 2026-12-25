@@ -156,7 +156,7 @@ Everybody can choose light or dark, high contrast, and a hue and a saturation fo
 - **Every color comes from `base.css` or follows from there.** A style sheet that writes a gray of its own stays gray when everything around it is blue. Mix it from `--ground` and `--text`.
 - **What means something stays as it is**: trouble, attention, somebody else's cursor, the colors of calendars and labels, and code.
 - **High contrast is pure black or pure white**, whatever hue somebody chose. What floats has a thin edge there (`--rim`), because black on black has none.
-- **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one account, and is forgotten when that signs out. Before signing in there are no colors, because they would say whose server it is.
+- **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one account, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
 - **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
 
 ### Ideas

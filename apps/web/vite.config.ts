@@ -42,8 +42,8 @@ addEventListener('fetch', (e) => {
 // `--mode made-up` is the app without a server, for trying it, for the checks
 // and for the pictures. It goes in a folder of its own, so it is never sent by
 // a server by mistake.
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), early(), wordFrame(), offline()],
+export default defineConfig(({ command, mode }) => ({
+  plugins: [react(), early({ plain: ['open', 'invite', 'in'], cookie: command === 'build' && mode !== 'made-up' }), wordFrame(), offline()],
   // The made-up organization is large, and nobody downloads it. In the real one, a
   // warning mostly means that something came in which only one page needs.
   build: mode === 'made-up' ? { chunkSizeWarningLimit: 2000, outDir: 'dist-made-up' } : { chunkSizeWarningLimit: 600, outDir: 'dist' },

@@ -43,6 +43,10 @@ pub enum Error {
         /// What did not answer.
         what: String,
     },
+    /// Whoever is asking has to show first who they are. A screen asks them, and
+    /// then the same call works. See [`Cx::proved`](crate::Cx::proved).
+    #[error("show that it is you first, with a passkey or a code from your app")]
+    Prove,
     /// A bug in the driver.
     #[error("driver bug: {why}")]
     Broken {

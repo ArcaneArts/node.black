@@ -5,7 +5,7 @@
 // Around the app
 export { tryColors, Ui } from './ui.tsx';
 export { type Colors, PLAIN, type Shade, shadeOf, type Worn } from './colors.ts';
-export { keep as keepColors, kept as keptColors } from './wear.ts';
+export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
 export { Shell, type Place, type PlaceGroup } from './shell.tsx';
@@ -57,6 +57,7 @@ export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx
 
 // Tell
 export { Front, Loading, NoAccess, NotHere, Nothing, Offline, say, Strip } from './tell.tsx';
+export { Codes, Scan } from './scan.tsx';
 
 // Words
 export { type Words, count, listed, quoted, size } from './words.ts';

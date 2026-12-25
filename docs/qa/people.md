@@ -1,6 +1,6 @@
 # People, sharing and AIs
 
-Done step by step on the demo by whoever built it. Everybody's password is `low tide at six`. Two people at once need two browsers, or a window that remembers nothing.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. Two people at once need two browsers, or a window that remembers nothing.
 
 What the people are allowed to do matters here: Dana is Admin of everything, Ines only of the accounts, Sam looks after an AI called Claude, Jo reads most things, and Noor is a guest with one folder.
 
@@ -42,13 +42,13 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | Step | Do | Then |
 | --- | --- | --- |
 | WHO-12 | As Ines, open "users", press Add, then "Person or AI". Type `Rosa Blum`, press "Make a link" | A link that works once, for a week |
-| WHO-13 | Open the link in another browser. Press "Use a password instead" and choose one | Rosa is in, in an empty folder of their own |
+| WHO-13 | Open the link in another browser. Press "Make a passkey" | Ten codes to keep, once. After "I have them" Rosa is in, in an empty folder of their own |
 | WHO-14 | Open the link again | "This link does not work" |
 | WHO-15 | As Dana, share "launch" and type `rosa` in the field. Press the word "Add" at the end of the line. Under Ends choose "In a month", press Share | Rosa finds "launch" under "Shared with me", and has a notice |
 | WHO-16 | As Ines, open Rosa's page and press "Turn Rosa Blum off" | Rosa's window is signed out at once. Nothing is deleted. Undo turns the account on, and Rosa signs in again |
 | WHO-17 | As Ines, look at "Remove Rosa Blum" | It is dimmed: "Needs an Admin of Tidewater" |
 | WHO-18 | As Dana, press it, and choose Mika | What Mika gets, what Rosa loses and what is cut off, before anything happens |
-| WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, with the same password |
+| WHO-19 | Press "Remove Rosa Blum", and then Undo | Rosa is gone from the list, and back, and the same passkey works |
 | WHO-20 | As Ines, open Lee's page | What Lee can reach, in one sentence and on a map. Not what is in Lee's own folder |
 | WHO-21 | As Sam, open Lee's page | Only who Lee is, and what the two of them share |
 
@@ -70,16 +70,36 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 
 | Step | Do | Then |
 | --- | --- | --- |
-| WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in without a password |
-| WHO-32 | Sign in with a second browser. In the first, open the menu of Password, press Change, type a new one, and switch on that everything else is signed out | The second browser is signed out by itself |
+| WHO-31 | On your own page press "Add a passkey". Sign out, and press "Use a passkey" | You are in, and nobody asked for a name |
+| WHO-32 | Open the same link in a second browser. In the first, press "Sign out everywhere else" | The second browser is signed out by itself |
 | WHO-33 | Press "Time zone", type `Lisbon`, press Enter. Then press the cross in it | The zone of your account. Without one it follows your device |
-| WHO-38 | On your own page, at the bottom of the panel, switch on "High contrast". Then open the command bar and type `contrast` | Pure white, or pure black in the dark. The command bar has "Turn high contrast off" |
-| WHO-39 | Press "Dark", then "System" | It is dark, whatever your computer does. Then it follows your computer again |
-| WHO-40 | Under Background, move the first line, then the second | The page changes while you move. The first is the hue, the second how much of it. Everything can still be read |
-| WHO-41 | Load the page again | It opens in your colors at once, and never in others first |
-| WHO-42 | Open your page in a second browser, and change a color in the first | The second follows by itself |
-| WHO-43 | Sign out, and sign in as Lee | The page to sign in has no color, and Lee sees nothing of yours |
+| WHO-50 | On your own page, at the bottom of the panel, switch on "High contrast". Then open the command bar and type `contrast` | Pure white, or pure black in the dark. The command bar has "Turn high contrast off" |
+| WHO-51 | Press "Dark", then "System" | It is dark, whatever your computer does. Then it follows your computer again |
+| WHO-52 | Under Background, move the first line, then the second | The page changes while you move. The first is the hue, the second how much of it. Everything can still be read |
+| WHO-53 | Load the page again | It opens in your colors at once, and never in others first |
+| WHO-54 | Open your page in a second browser, and change a color in the first | The second follows by itself |
+| WHO-55 | Sign out, and sign in as Lee | The page to sign in is plain, and Lee sees nothing of yours |
+| WHO-59 | With a color of your own, open the link for anybody from LINK-1, and then `/invite/abc` | Both are plain, and your own pages still have your color |
 | WHO-34 | As Dana, open Notices and press "Mark all as seen" | The number at the left goes away |
+
+## Signing in
+
+Without a password anywhere. For a new organization start `nbk serve --folder /tmp/first --listen 127.0.0.1:4796`, which has nothing to do with the demo. An authenticator app is on every iPhone, in Passwords, and in most password managers.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| WHO-38 | Open `http://localhost:4796` without the rest of the link | "Set up node.black", and nothing but a field for the code from the terminal |
+| WHO-39 | Type `nonsense`. Then type the code from the terminal, in small letters and without the lines between | "This code does not work". Then it asks what the organization and you are called |
+| WHO-40 | Go on, press "Use an authenticator app instead", scan the picture, and type what the app shows | Ten codes to keep. Save them as a file. After "I have them" you are in, and the name is at the top |
+| WHO-41 | Open the link from the terminal again | "This code does not work" |
+| WHO-42 | Sign out. Press "Use an authenticator app" and type your name and the code. Sign out and type the same code again within half a minute | You are in. The second time the code is wrong, because it was used. There is room for the next code now |
+| WHO-43 | In another browser press "Use a phone that is signed in". On a phone or in the first browser, open the address in the picture, or press "Let a device in" on your page and type the code | It says which browser asks, and from which network. After "Sign it in" the other browser is in by itself |
+| WHO-44 | Open the same address again | "This code was used, or is too old" |
+| WHO-45 | Sign out, press "Use a code I kept", and type one. Sign out and type it again | You are in, once |
+| WHO-46 | On your page, open the menu of "Authenticator app" and look at Remove | It is dimmed: "This is your only way in" |
+| WHO-47 | Press "Add a passkey". Leave the page alone for eleven minutes, and remove the authenticator app | "Is it still you?" asks for the passkey first |
+| WHO-48 | Stop the server and start it again with `--let-in` and your name at the end | It prints a link that lets you in and works once, for whoever lost everything |
+| WHO-49 | In a terminal: `nbk login localhost:4796 --phone`, and then `nbk prove --no-browser` | A picture each time. Say yes in the browser. The first signs the terminal in, the second shows that it is you |
 
 ## The whole organization
 
@@ -87,9 +107,9 @@ What the people are allowed to do matters here: Dana is Admin of everything, Ine
 | --- | --- | --- |
 | WHO-35 | As Dana, at the top, press the three dots, then Settings | What everything takes up, with the largest folders, and who decides about everything |
 | WHO-36 | Press "Add a server", type `http://nas`, press Enter. Then type `nas.home.arpa` instead | The first is not a server, and it says how to write one. The second is on the list, and Undo takes it off |
-| WHO-44 | As Dana, under Colors, move the accent. Look at Mika in another browser | Mika's buttons have that color at once. There is no switch for light, dark or contrast here |
-| WHO-45 | As Mika, choose an accent of your own. As Dana, change the default again. As Mika, press "Back to the default" | Mika's own stays when Dana changes it, and then the new default is there |
-| WHO-46 | As Dana, move the background, and press Undo in the message | Everybody has the background they had before |
+| WHO-56 | As Dana, under Colors, move the accent. Look at Mika in another browser | Mika's buttons have that color at once. There is no switch for light, dark or contrast here |
+| WHO-57 | As Mika, choose an accent of your own. As Dana, change the default again. As Mika, press "Back to the default" | Mika's own stays when Dana changes it, and then the new default is there |
+| WHO-58 | As Dana, move the background, and press Undo in the message | Everybody has the background they had before |
 | WHO-37 | As Ines, open the address with `/settings` at its end | "Only an Admin of everything can open this" |
 
 ## What does not work yet

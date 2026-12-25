@@ -1,6 +1,8 @@
 //! An AI at work: the official client library for MCP, against the real program.
 //! The AI here never saw node.black before. It only uses what the tools tell it.
 
+mod common;
+
 use rmcp::model::{CallToolRequestParams, ProtocolVersion};
 use rmcp::service::{RunningService, serve_client_with_lifecycle};
 use rmcp::transport::StreamableHttpClientTransport;
@@ -47,8 +49,7 @@ impl Server {
             sam: String::new(),
             _folder: folder,
         };
-        let accept = json!({"code": code, "password": "a long sentence", "app": "A test"});
-        let got = server.post("/auth/accept", &accept);
+        let got = common::let_in(&server.address, code);
         server.sam = got["key"].as_str().expect("a key").to_owned();
         server
     }

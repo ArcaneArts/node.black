@@ -9,6 +9,30 @@ import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
 import { type Findable, search } from './search.ts';
 
+/** Some bytes of a text. They may begin or end in the middle of a letter. */
+function partAddress(text: string, from: number, to: number | undefined): string {
+  const bytes = new TextEncoder().encode(text).subarray(from, to);
+  return `data:application/octet-stream,${Array.from(bytes, (byte) => `%${byte.toString(16).padStart(2, '0')}`).join('')}`;
+}
+
+/** What the driver of files says about a log, see `drivers/files/src/log.rs`. */
+function logBelow(path: string, text: string): string | undefined {
+  const long = (part: string) => new TextEncoder().encode(part).length;
+  if (path === 'log.json') return JSON.stringify({ bytes: long(text), done: true, packed: null, wrong: null });
+  const found = /^log\/find(-exact)?\/(\d+)\/(\d+)\/(.+)$/.exec(path);
+  if (!found) return undefined;
+  const words = decodeURIComponent(found[4] ?? '');
+  const as = (part: string) => (found[1] ? part : part.toLowerCase());
+  const hits: number[] = [];
+  let at = 0;
+  for (const line of text.split('\n')) {
+    const hit = as(line).indexOf(as(words));
+    if (hit >= 0 && at >= Number(found[2]) && at < Number(found[3])) hits.push(at + long(line.slice(0, hit)));
+    at += long(line) + 1;
+  }
+  return JSON.stringify({ hits, looked: Number(found[3]) });
+}
+
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
 export interface Seed {
@@ -289,7 +313,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (part.kind === 'path') into = part.path;
     }
     // A driver that is played with `read` says itself what it has.
-    const reads = node !== undefined && kinds.get(node.kind)?.driver.read !== undefined;
+    const reads = node !== undefined && (kinds.get(node.kind)?.driver.read !== undefined || (node.kind === 'file' && /^log(?:\.json$|\/)/.test(into)));
     if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };
@@ -743,6 +767,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       if (file !== undefined) return { name: into.split('/').at(-1) ?? '', rev: 1, blob: { id: `${node.id}-${into}`, bytes: file.length }, bytes: file.length, text: file.slice(from ?? 0, to ?? undefined) };
       const played = into ? kinds.get(node.kind)?.driver.read?.(into, acting(node)) : undefined;
       if (played !== undefined) return { name: into.split('/').at(-1) ?? '', rev: null, blob: null, bytes: played.length, text: played };
+      const log = into && node.kind === 'file' ? logBelow(into, node.versions.at(-1)?.text ?? '') : undefined;
+      if (log !== undefined) return { name: into.split('/').at(-1) ?? '', rev: null, blob: null, bytes: log.length, text: log };
       if (into || (isRef(ref) && partOf(ref).kind === 'record')) fail({ error: 'unsupported', what: 'reading a part of something here' });
       const version = rev ? node.versions.findLast((one) => one.rev <= rev) : node.versions.at(-1);
       if (!version) return fail({ error: 'not_found', what: `revision ${rev} of ${node.name}` });
@@ -803,6 +829,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const own = out.changes.every((one) => isPersonal(node, 'put' in one ? one.put.kind : 'patch' in one ? one.patch.kind : 'remove' in one ? one.remove.kind : ''));
       const number = did(node, 'records', out.said ?? def.name.toLowerCase(), out.values, def.undo === 'automatic' ? undo : undefined, on && def.on ? refToRecord(node.id, def.on, on) : refOf(node.id), own);
       return { reply: out.reply ?? null, rev: node.inside, change: number };
+    },
+    // One after the other. One request takes all of them back, as with a real one.
+    // It knows nothing of `@name`, and one that fails leaves the ones before it.
+    call_all: ({ ref, calls }, options, bytes) => {
+      const all = calls.map(({ action, on, input }) => does.call!({ ref, action, on, input }, options, bytes));
+      return { replies: all.map((one) => one.reply), rev: need(ref, 'read').inside, change: all.findLast((one) => one.change !== null)?.change ?? null };
     },
     merge: ({ ref, changes }) => {
       const node = need(ref, 'write');
@@ -1218,7 +1250,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       await wait();
       return answer(user, op, input, {}, undefined);
     },
-    address({ ref, rev, blob }) {
+    address({ ref, rev, blob, from, to }) {
       const below = isRef(ref) ? partOf(ref) : undefined;
       const holder = below?.kind === 'path' ? nodes.get(nodeOf(ref)) : undefined;
       if (holder && below?.kind === 'path') blob ??= kinds.get(holder.kind)?.driver.blobAt?.(below.path, acting(holder));
@@ -1228,6 +1260,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       let node = isRef(ref) ? nodes.get(nodeOf(ref)) : undefined;
       if (!isRef(ref)) try { node = find1(ref); } catch { /* a picture that is not there */ }
       const version = rev ? node?.versions.findLast((one) => one.rev <= rev) : node?.versions.at(-1);
+      if (from !== undefined || to !== undefined) return partAddress(version?.text ?? '', from ?? 0, to ?? undefined);
       return version?.picture ?? `data:text/plain;charset=utf-8,${encodeURIComponent(version?.text ?? '')}`;
     },
     watch(input, hear) {

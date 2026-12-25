@@ -1,5 +1,8 @@
 //! A server and computers for it, each a program of its own.
 
+#[path = "../common/mod.rs"]
+mod common;
+
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -103,9 +106,8 @@ impl House {
             key: String::new(),
             _folder: folder,
         };
-        let accept = json!({ "code": code, "password": "a long sentence", "app": "A test" });
-        let let_in = house.post("/auth/accept", &accept);
-        house.key = let_in["key"].as_str().expect("a key").to_owned();
+        let came = common::let_in(&house.address, code);
+        house.key = came["key"].as_str().expect("a key").to_owned();
         house
     }
 

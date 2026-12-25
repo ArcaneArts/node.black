@@ -4,7 +4,9 @@
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
-// for nobody with a calendar. ?invited brings an invitation and an answer to
+// for nobody with a calendar. ?out is nobody signed in, ?new a server that
+// nobody has been to, ?number an address that passkeys do not work at, and
+// ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?only=chat is the app that is only that one, and ?app what every app for a
 // phone has. ?told brings a notice for each of several apps, and ?beside-us=chat+main
@@ -13,9 +15,10 @@
 
 import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
 import { withChannels } from '@node-black/chat-web/stand-in';
-import { type Asking, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
+import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
 import { standIn, THEN, tidewater, type World } from '@node-black/client/stand-in';
 import { withCalendars } from '@node-black/calendar-web/stand-in';
+import { withDomains } from '@node-black/domain-web/stand-in';
 import { withMail } from '@node-black/mail-web/stand-in';
 import { withNotes } from '@node-black/notes-web/stand-in';
 import { withRepositories } from '@node-black/repository-web/stand-in';
@@ -30,7 +33,7 @@ const filled = (world: World): World => {
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(noted, { now: THEN, rows: Number(asked.get('rows') ?? 0) });
   const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks') }));
-  const all = withCalendars(others, { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
+  const all = withCalendars(withDomains(THEN)(others), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   const told: World['notices'] = [
     { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },
     { to: 'sam', what: 'commented', on: 'launch', about: '#event/call', who: 'dana', at: THEN - 90_000, said: 'commented on Launch call' },
@@ -39,7 +42,7 @@ const filled = (world: World): World => {
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
-let isOut = asked.has('out') || location.pathname.startsWith('/invite/');
+let isOut = asked.has('out') || asked.has('new') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
 
@@ -53,33 +56,56 @@ const tooOld = (): never => { throw new Problem({ error: 'refused', why: 'this r
 /** Where the program would wait. Here it is only a picture, so nothing leaves. */
 const back = (said: Record<string, string>) => ({ go: new URL(`/icon.svg?${new URLSearchParams(said)}`, location.href).href });
 
-/** Any name and `harbor` as the password. The code `welcome` is for Lee. */
+/** Only looks like a picture for a camera. */
+const PICTURE = Array.from({ length: 29 }, (_, y) => Array.from({ length: 29 }, (_, x) => {
+  const corner = (ox: number, oy: number) => {
+    const far = Math.max(Math.abs(x - ox), Math.abs(y - oy));
+    return far > 4 ? undefined : far === 4 || far === 2 ? '0' : '1';
+  };
+  return corner(3, 3) ?? corner(25, 3) ?? corner(3, 25) ?? ((x * 7 + y * 13 + x * y) % 5 < 2 ? '1' : '0');
+}).join(''));
+const CODES = ['K7QF-93MD-XWPT-2HVA', '8RTC-0N5E-JQ4B-YS6G', 'M3ZD-V1KA-7T9P-E0WH', '5CXR-GQ82-NB6J-F4TY', 'W9HS-3E7D-KM1V-A8QZ', 'P2BN-6YJ0-TR5C-XG4F', 'D8VK-Q1WM-93HE-7SZA', 'J4GT-ZC6P-0FNB-R2XY', '7AEH-5KSD-8WQV-M1T3', 'C0YR-B9JX-4PGN-6EDK'];
+
+/** Any name and `123456` as the code of an app, or `harbor` as one that somebody
+ * kept. The invitation `welcome` is for Lee, and is the code from the terminal. */
 function auth(): Auth {
-  let ways: Ways = { password: true, passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }] };
+  let ways: Ways = { passkeys: [{ id: 'k1', name: 'MacBook', made: THEN - 400 * 86_400_000 }, { id: 'k2', name: 'Phone', made: THEN - 35 * 86_400_000 }], authenticator: { made: THEN - 34 * 86_400_000 }, codes: 9 };
   let proven = false;
+  let fresh = asked.has('new');
+  const named = !asked.has('number');
+  const lee = { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new' as const, picture: null, status: null, quiet: false, connects: [], made: THEN };
   const enter = async (id: string): Promise<SignedIn> => {
     played.as(id);
     isOut = false;
     return { user: (await played.run('me', {})).user, connection: { id: 'here', name: 'This browser', kind: 'browser', user: { id, name: id, avatar: false }, made: THEN, made_by: { id, name: id, avatar: false }, used: THEN, until: null, on: true, limits: { level: 'admin', only: null } } };
   };
+  const refuse = (why: string): never => { throw new Problem({ error: 'refused', why }); };
   const sure = () => { if (!proven) throw new Problem({ error: 'refused', why: 'show that it is you first' }, undefined, true); };
-  const isHarbor = (password: string) => { if (password !== 'harbor') throw new Problem({ error: 'refused', why: 'the name or the password is wrong' }); };
+  const isApp = (digits: string) => { if (digits.replace(/\s/g, '') !== '123456') refuse('the name or the code is wrong'); };
+  const isWelcome = (code: string) => { if (code.toLowerCase() !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' }); };
   return {
-    password: async (user, password) => { isHarbor(password); return enter(user); },
+    about: async (): Promise<AboutServer> => ({ ways: [...(named ? ['passkey'] : []), 'authenticator', 'code', 'phone'], ...(fresh && { new: true }), ...(asked.has('made-up') && { demo: true }) }),
+    authenticator: async (user, digits) => { isApp(digits); return enter(user); },
+    code: async (code) => { if (code !== 'harbor' && !code.startsWith('sam')) refuse('this code is wrong, or was used already'); return enter('sam'); },
     passkey: () => enter('sam'),
-    passkeysWork: () => true,
-    invitation: async (code) => {
-      if (code !== 'welcome') throw new Problem({ error: 'not_found', what: 'this invitation' });
-      return { user: { id: 'lee', handle: 'lee', name: 'Lee', avatar: false, state: 'new', picture: null, status: null, quiet: false, connects: [], made: THEN } };
-    },
-    accept: async (_, password) => { if (password.length < 10) throw new Problem({ error: 'bad_input', field: 'password', why: 'needs at least 10 letters' }); return enter('lee'); },
-    acceptWithPasskey: () => enter('lee'),
+    passkeysWork: () => named,
+    ask: async (): Promise<Beside> => ({ code: 'K7QF-93MD', secret: 'x', link: 'https://files.example.org/let-in?code=K7QF-93MD', picture: PICTURE, lasts: 300 }),
+    answer: async (_, stop) => new Promise((_done, fail) => { stop.addEventListener('abort', () => fail(new DOMException('over', 'AbortError'))); }),
+    asked: async (code) => (code === 'far' ? { name: 'Firefox on Windows', proof: false, from: '203.0.113.9', near: false } : code === 'proof' ? { name: 'node.black on iPhone', proof: true, from: '192.168.1.31', near: true } : code.length > 5 ? { name: 'Safari on a Mac', proof: false, from: '192.168.1.20', near: true } : refuse('this code was used, or is too old. Get a new one')),
+    say: async (_, yes) => { if (yes) sure(); },
+    invitation: async (code) => { isWelcome(code); return { user: lee, first: fresh }; },
+    begin: async (code, _, name) => { isWelcome(code); fresh = false; return { user: { ...lee, name } }; },
+    acceptWithPasskey: async () => ({ ...(await enter('lee')), codes: CODES }),
+    newAuthenticator: async (code) => { if (!code) sure(); return { id: 'a1', secret: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', link: 'otpauth://totp/x', picture: PICTURE }; },
+    addAuthenticator: async (_, digits, code) => { isApp(digits); if (code) return { ...(await enter('lee')), codes: CODES }; ways = { ...ways, authenticator: { made: THEN } }; return {}; },
     ways: async () => ways,
-    prove: async (password) => { isHarbor(password); proven = true; },
+    prove: async (proof) => { if ('digits' in proof) isApp(String(proof.digits)); proven = true; },
     proveWithPasskey: async () => { proven = true; },
-    setPassword: async () => { sure(); ways = { ...ways, password: true }; },
     addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
+    removeAuthenticator: async () => { sure(); ways = { ...ways, authenticator: null }; },
+    newCodes: async () => { sure(); ways = { ...ways, codes: 10 }; return { codes: CODES }; },
+    signOutOthers: async () => { sure(); },
     // `?request=claude` is an AI, `claude-here` one on this device, `as-claude` one
     // that wants to be the avatar, and `phone` an app of ours.
     asking: async (id) => ASKING[id] ?? tooOld(),

@@ -1,6 +1,6 @@
 # The command line, scripts and AIs
 
-Done step by step on the demo by whoever built it. Everybody's password is `low tide at six`. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for the avatar Claude. Where a step says `KEY`, put that one in.
+Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. The steps are for a terminal, beside a browser where Sam is signed in. `nbk demo` prints a key for the avatar Claude. Where a step says `KEY`, put that one in.
 
 What a program may do, and cutting it off with a key, is also in [People, sharing and AIs](people.md), from WHO-22 on. Pushing code as Claude is in [One day of work](day.md).
 

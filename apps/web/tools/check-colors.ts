@@ -19,6 +19,19 @@ const PLAIN = 'rgb(251, 251, 250)';
 const [BLUE, RED] = [{ hue: 250, saturation: 100 }, { hue: 25, saturation: 100 }];
 const kept = (page: Page) => page.evaluate(() => (JSON.parse(localStorage.getItem('colors') ?? 'null') as { who: string } | null)?.who ?? null);
 
+/** Keeps every color that the pages after this have, from the first frame on. */
+const watch = (page: Page) => page.addInitScript(() => {
+  const seen = new Set<string>();
+  const look = () => {
+    const [behind, body] = [document.documentElement, document.body].map((one) => one && getComputedStyle(one).backgroundColor);
+    if (behind) seen.add(!body || body === 'rgba(0, 0, 0, 0)' ? behind : body);
+    requestAnimationFrame(look);
+  };
+  look();
+  Object.assign(window, { seen });
+});
+const seen = (page: Page) => page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+
 export const COLORS: Check[] = [
   {
     name: 'colors: high contrast is one switch, and one line in the command bar', at: '/at/users/dana?me=dana', on: desktop,
@@ -140,7 +153,7 @@ export const COLORS: Check[] = [
     },
   })),
   {
-    name: 'colors: nobody sees the colors of whoever was here before', at: '/at/users/sam', on: desktop,
+    name: 'colors: nobody sees the colors of whoever was here before', at: '/at/users/sam?number', on: desktop,
     async run(page) {
       await run(page, 'set_choices', { values: { 'colors/surface': RED, 'colors/contrast': true, 'colors/brightness': 'dark' } });
       await until(page, (now) => now === 'rgb(0, 0, 0)', 'not dark');
@@ -155,10 +168,25 @@ export const COLORS: Check[] = [
         Object.assign(window, { seen });
       });
       await page.getByRole('textbox', { name: 'Name' }).fill('lee');
-      await page.locator('input[type=password]').fill('harbor');
+      await page.getByRole('textbox', { name: 'Code', exact: true }).fill('123456');
       await page.keyboard.press('Enter');
       await page.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
       same(await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]), [PLAIN], 'what Lee saw');
+    },
+  },
+  {
+    name: 'colors: whoever comes with an invitation or a code gets plain ones, whoever was here before', at: '/at/projects', on: desktop,
+    async run(page) {
+      await run(page, 'set_choices', { values: { 'colors/surface': RED } });
+      await until(page, (now) => now !== PLAIN, 'no color');
+      await watch(page);
+      for (const [to, title] of [['/invite/welcome', 'Welcome, Lee'], ['/in/sam-k7qf93?out', 'Sign in with this code?']] as const) {
+        must((await kept(page)) !== null || to !== '/invite/welcome', 'nothing was kept, so this shows nothing');
+        await page.goto(new URL(to, page.url()).href);
+        await page.getByRole('heading', { name: title }).waitFor();
+        await page.waitForTimeout(200);
+        same(await seen(page), [PLAIN], to);
+      }
     },
   },
 ];
