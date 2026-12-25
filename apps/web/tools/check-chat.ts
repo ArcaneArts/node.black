@@ -598,7 +598,34 @@ export const CHAT: Check[] = [
       must(await wire(page, 'get', { ref: `node:${id}` }, 'dana').then(() => false, () => true), 'Dana can open it');
       await pick('Lee');
       await open1(page, 'Lee');
-      same((await names(page)).filter((one) => one === 'Lee').length, 1, 'conversations with Lee');
+      same(new URL(page.url()).pathname.split('/').at(-1), id, 'the conversation with Lee');
+      const { items: talks } = await wire<{ items: { ref: string }[] }>(page, 'find', { kind: 'direct' });
+      same(talks.length, 4, 'conversations');
+    },
+  },
+  {
+    name: 'chats: nobody gets a second conversation because the first is not loaded yet', at: APP, on: { ...desktop, ...still },
+    async run(page) {
+      await row(page, 'Dana').waitFor();
+      // Who is in a conversation takes its time, as on a slow connection.
+      await page.evaluate(() => {
+        const line = (window as unknown as { wire: Wire }).wire;
+        const run = line.run.bind(line) as (op: string, input: { ref?: string }) => Promise<unknown>;
+        const slow = async (op: string, input: { ref?: string }) => {
+          if (op === 'get_record' && input.ref?.endsWith('#about/about')) await new Promise((later) => setTimeout(later, 1500));
+          return run(op, input);
+        };
+        Object.assign(line, { run: slow });
+      });
+      const pick = async () => {
+        await page.getByRole('button', { name: 'New message' }).click();
+        await page.getByRole('option', { name: 'Lee' }).click();
+        await page.getByRole('button', { name: 'Write', exact: true }).click();
+        await page.getByRole('dialog').waitFor({ state: 'detached' });
+        return new URL(page.url()).pathname;
+      };
+      const first = await pick();
+      same(await pick(), first, 'the second time');
     },
   },
   {
