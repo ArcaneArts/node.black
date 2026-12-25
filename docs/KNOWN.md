@@ -113,6 +113,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Searching code without minding capital letters works for English. For other alphabets it depends on how the server's Git was built.
 - Repositories with SHA-256 IDs cannot be imported. The import says so.
 - Files kept with Git LFS show up as the small text files that stand for them.
+- A link in a repository, or a file from another repository in it, is listed below a branch as something of its own and cannot be opened there.
+- Notes in Git can be pushed and fetched, and nothing shows them.
 
 ## Server
 
