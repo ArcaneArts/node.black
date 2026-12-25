@@ -11,7 +11,7 @@
 //!   it has Write. The computer looks again itself, and can say no.
 //! - It is written down that a computer has a job before that computer hears of
 //!   it. If the computer vanishes, nobody else gets the job until it is certain
-//!   that it does not run there any more. See [`attend`].
+//!   that it does not run there any more. See `attend.rs`.
 //! - Secrets are encrypted here, go to the computer that runs the job, and are gone
 //!   once it is over.
 

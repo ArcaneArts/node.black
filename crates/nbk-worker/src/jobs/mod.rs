@@ -7,7 +7,7 @@
 //! before it lets another computer try. So one job never runs twice at once, and
 //! nobody has to know what the other side is thinking.
 //!
-//! Each job is held by a [`keeper`], a process of its own, so it also ends
+//! Each job is held by a keeper (`keeper.rs`), a process of its own, so it also ends
 //! when this program does.
 
 #[cfg(target_os = "linux")]
