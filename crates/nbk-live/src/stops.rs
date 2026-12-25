@@ -91,6 +91,7 @@ impl Person {
             version: self.editor.version,
         };
         let who = Who {
+            apart: false,
             id: join.client.clone(),
             name: join.client.clone(),
         };

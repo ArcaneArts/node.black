@@ -9,6 +9,8 @@
 //! - `contents` sends files, in a way that they cannot act as the app.
 //! - `uploads` lets a large one go on after a break.
 //! - `sign_in` has passwords, passkeys, invitations and cookies.
+//! - `live` is a connection that stays open, and `texts` one for each text that
+//!   several people write in.
 //! - `guard` slows down guessing.
 //! - `crowd` decides who leaves when too many are connected.
 
@@ -28,6 +30,7 @@ mod password;
 mod reply;
 mod serve;
 mod sign_in;
+mod texts;
 mod uploads;
 mod web;
 

@@ -54,6 +54,7 @@ fn start(folder: &Path, at: SocketAddr) -> (Runtime, Tree, SocketAddr) {
     let settings = DoorSettings {
         address: None,
         uploads: folder.join("uploads"),
+        texts: folder.join("texts"),
         web: Web::default(),
         ..DoorSettings::default()
     };

@@ -50,8 +50,11 @@ struct State {
     /// Requests that were done, with who sent them.
     done: BTreeMap<(NodeId, String), Answer>,
     last: u64,
-    /// Which node each change was about. The first one is number 1.
-    happened: Vec<NodeId>,
+    /// Which node each change was about, or none if it was about who may do
+    /// what. The first one is number 1.
+    happened: Vec<Option<NodeId>>,
+    /// Who saved something a moment after typing it.
+    late: Vec<Caller>,
 }
 
 /// The core that is not one.
@@ -327,7 +330,7 @@ impl State {
                     let node = self.nodes.get_mut(&new).expect("just made");
                     node.versions.push(bytes.unwrap_or_default().into());
                 }
-                self.happened.push(new.clone());
+                self.happened.push(Some(new.clone()));
                 let entry = self.entry(caller, &new);
                 let reply = Value::Null;
                 Answer::Create(Made { entry, reply })
@@ -343,7 +346,7 @@ impl State {
                 }
                 node.versions.push(bytes.into());
                 node.rev += 1;
-                self.happened.push(at.clone());
+                self.happened.push(Some(at.clone()));
                 Answer::Write(self.entry(caller, &at))
             }
             Op::Upload(_) => Answer::Upload(self.keep(sent.unwrap_or_default())),
@@ -369,6 +372,8 @@ impl State {
                 };
                 let node = self.nodes.get_mut(&at).expect("found");
                 node.shares.insert(user, share);
+                self.happened.push(None);
+                let node = &self.nodes[&at];
                 Answer::Share(Access {
                     r#ref: at.into(),
                     rev: node.rev,
@@ -512,6 +517,28 @@ impl StandIn {
         new
     }
 
+    /// Gives somebody another level on a node, or none, and tells nobody. This is
+    /// how it looks when access ends by the clock.
+    pub fn quietly(&self, node: &str, user: &str, level: Option<Level>) {
+        let mut state = self.state();
+        let user = id(&format!("u-{user}"));
+        let shares = &mut state.nodes.get_mut(&id(node)).expect("a node").shares;
+        shares.remove(&user);
+        if let Some(level) = level {
+            let share = Share {
+                level,
+                only_here: false,
+                until: None,
+            };
+            shares.insert(user, share);
+        }
+    }
+
+    /// Who saved something a moment after typing it, one after the other.
+    pub fn late(&self) -> Vec<Caller> {
+        self.state().late.clone()
+    }
+
     /// How often anything with this name was made.
     pub fn count(&self, name: &str) -> usize {
         let state = self.state();
@@ -531,6 +558,24 @@ impl Core for StandIn {
             .read_to_end(&mut all)
             .map_err(|e| Error::broken(e.to_string()))?;
         self.send_or_run(caller, request, Some(all))
+    }
+
+    async fn write_late(
+        &self,
+        caller: &Caller,
+        write: op::Write,
+        id: String,
+        bytes: Bytes,
+    ) -> Result<Entry> {
+        let request = Request {
+            op: write.into(),
+            id: Some(id),
+        };
+        let Answer::Write(entry) = self.send(caller, request, bytes).await? else {
+            panic!("the answer of something else");
+        };
+        self.state().late.push(caller.clone());
+        Ok(entry)
     }
 
     async fn open(&self, caller: &Caller, read: Read) -> Result<(Contents, Bytes)> {
@@ -612,6 +657,9 @@ impl Events for Watching {
                 while self.told < newest {
                     let at = &state.happened[self.told as usize];
                     self.told += 1;
+                    let Some(at) = at else {
+                        return Some(Event::Access);
+                    };
                     if state.level(&self.caller, at).is_some() {
                         return Some(changed(self.told, at, &state.nodes[at]));
                     }

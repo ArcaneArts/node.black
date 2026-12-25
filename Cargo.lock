@@ -2691,6 +2691,7 @@ dependencies = [
  "hyper-util",
  "nbk-core",
  "nbk-driver",
+ "nbk-live",
  "p256",
  "percent-encoding",
  "serde",

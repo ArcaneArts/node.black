@@ -61,6 +61,7 @@ impl Stage {
             let _ = send.send(serde_json::from_str(text).unwrap());
         });
         let who = Who {
+            apart: false,
             id: user.into(),
             name: user.into(),
         };

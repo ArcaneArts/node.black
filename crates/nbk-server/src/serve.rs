@@ -4,7 +4,7 @@ use crate::contents::WORTH_IT;
 use crate::crowd::{Crowd, Seated};
 use crate::door::Door;
 use crate::reply::Reply;
-use crate::{kinds, live, operations, sign_in, uploads};
+use crate::{kinds, live, operations, sign_in, texts, uploads};
 use axum::extract::{Request, State};
 use axum::http::{Extensions, HeaderMap, header};
 use axum::response::Response;
@@ -66,6 +66,7 @@ impl Predicate for WorthIt {
 fn routes(door: Arc<Door>) -> Router {
     Router::new()
         .route("/v1/live", any(live::live))
+        .route("/v1/text", any(texts::text))
         .route("/v1/{operation}", any(operations::operation))
         .route("/uploads/{id}", any(uploads::upload))
         .route("/auth/about", get(sign_in::about))
@@ -153,5 +154,8 @@ pub async fn serve(
     }
     drop(listener);
     let _ = tokio::time::timeout(ENDING, ending.shutdown()).await;
+    // What somebody is typing goes into its file now. If this is killed instead,
+    // it goes there at the next start.
+    let _ = crate::wait(move || door.texts.stop()).await;
     Ok(())
 }

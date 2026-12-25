@@ -8,11 +8,13 @@ use crate::passkeys::Passkeys;
 use crate::password::Passwords;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
+use crate::texts::Texts;
 use crate::uploads::Uploads;
 use crate::web::Web;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
-use nbk_core::{Accounts, Answer, Bytes, Caller, Core, Error, Request};
+use nbk_core::op::Read;
+use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Request};
 use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -27,6 +29,9 @@ pub struct Settings {
     /// A folder for uploads that are not finished. It belongs to the server
     /// alone.
     pub uploads: PathBuf,
+    /// A folder for what people are typing together and is not in its file yet. It
+    /// belongs to the server alone.
+    pub texts: PathBuf,
     /// The web app.
     pub web: Web,
     /// How many can be connected at once. Each takes up an open file, and the
@@ -41,6 +46,7 @@ pub struct Door {
     pub(crate) accounts: Arc<dyn Accounts>,
     pub(crate) settings: Settings,
     pub(crate) uploads: Uploads,
+    pub(crate) texts: Texts,
     pub(crate) guard: Guard,
     pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
@@ -58,13 +64,14 @@ enum Key {
 }
 
 impl Door {
-    /// Opens the doors of an organization.
+    /// Opens the doors of an organization. Has to be called inside a runtime.
     pub fn new(
         core: Arc<dyn Core>,
         accounts: Arc<dyn Accounts>,
         settings: Settings,
     ) -> io::Result<Arc<Self>> {
         Ok(Arc::new(Self {
+            texts: Texts::open(&settings.texts, core.clone())?,
             core,
             accounts,
             uploads: Uploads::open(settings.uploads.clone())?,
@@ -146,6 +153,7 @@ impl Door {
 
     /// Does an operation to the end, even if the caller hangs up.
     pub(crate) async fn run(&self, caller: &Caller, request: Request) -> Result<Answer, Error> {
+        self.texts.settle(&*self.core, caller, &request.op).await;
         let (core, caller) = (self.core.clone(), caller.clone());
         crate::see_through(async move { core.run(&caller, request).await }).await?
     }
@@ -157,8 +165,20 @@ impl Door {
         request: Request,
         bytes: Bytes,
     ) -> Result<Answer, Error> {
+        self.texts.settle(&*self.core, caller, &request.op).await;
         let (core, caller) = (self.core.clone(), caller.clone());
         crate::see_through(async move { core.send(&caller, request, bytes).await }).await?
+    }
+
+    /// Opens contents, with what somebody is typing in them right now.
+    pub(crate) async fn open(
+        &self,
+        caller: &Caller,
+        read: Read,
+    ) -> Result<(Contents, Bytes), Error> {
+        let op = read.clone().into();
+        self.texts.settle(&*self.core, caller, &op).await;
+        self.core.open(caller, read).await
     }
 }
 

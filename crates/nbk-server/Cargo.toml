@@ -21,6 +21,7 @@ hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
 nbk-core.workspace = true
 nbk-driver.workspace = true
+nbk-live.workspace = true
 percent-encoding = "2"
 serde.workspace = true
 serde_json.workspace = true
