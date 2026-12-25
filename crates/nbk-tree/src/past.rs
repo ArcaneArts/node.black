@@ -51,7 +51,7 @@ impl Inner {
                 let Some((place, entry)) = self.still_open(me, &logged.node)? else {
                     continue;
                 };
-                items.push(self.said(&place, entry, logged));
+                items.push(self.said(me, &place, &entry, logged));
                 if items.len() == limit {
                     let next = Some(format!("{}/{}", logged.by.at, logged.number));
                     return Ok(Page { items, next });
@@ -69,11 +69,11 @@ impl Inner {
         }
     }
 
-    fn said(&self, place: &Place, entry: Entry, logged: &Logged) -> Happened {
+    fn said(&self, me: &Me, place: &Place, entry: &Entry, logged: &Logged) -> Happened {
         Happened {
             change: None,
             r#ref: place.id.clone().into(),
-            name: entry.name,
+            name: self.called(me, place, entry),
             who: self.who_said(logged),
             at: logged.by.at,
             what: What::Nothing,
@@ -156,7 +156,7 @@ impl Inner {
                 if !only.as_ref().is_none_or(touched) {
                     continue;
                 }
-                let mut it = self.happened(me, changed, at.entry.name.clone())?;
+                let mut it = self.happened(me, changed, self.called(me, &at.place, &at.entry))?;
                 it.r#ref = at.at();
                 items.push(it);
                 if items.len() == limit {
@@ -387,7 +387,7 @@ impl Inner {
         let id = stored::id(&it.node)?;
         let name = match self.place(&id) {
             Ok((place, _)) if !all && me.level(&place).is_none() => return Ok(None),
-            Ok((_, entry)) => entry.name,
+            Ok((place, entry)) => self.called(me, &place, &entry),
             Err(Error::NotFound { .. }) if all => "Something that is gone".into(),
             Err(Error::NotFound { .. }) => return Ok(None),
             Err(e) => return Err(e),
