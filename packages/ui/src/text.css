@@ -6,6 +6,7 @@
 .nb-headline { font-size: 21px; line-height: 1.5; letter-spacing: -0.012em; max-width: 780px; text-wrap: pretty; }
 .nb-headline b { font-weight: 600; overflow-wrap: anywhere; }
 .nb-headline + .nb-act-row { margin-top: 16px; }
+.nb-headline + .nb-browse { margin-top: 14px; }
 .nb-mark { color: inherit; background: light-dark(rgb(0 0 0 / 18%), rgb(255 255 255 / 25%)); border-radius: 6px; padding: 1px 6px 2px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .nb-mark[data-full] { background: var(--strong); color: var(--on-strong); }
 .nb-code { font: 0.86em/1.5 var(--mono); overflow-wrap: anywhere; }

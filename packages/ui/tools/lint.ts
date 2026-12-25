@@ -13,7 +13,7 @@ import { parseSync } from 'vite';
 
 const ROOT = new URL('../../../', import.meta.url).pathname;
 /** Everything that is made of screens. The components themselves are not. */
-const SCREENS = ['packages/app/{index.ts,src/**/*.{ts,tsx}}', 'packages/users/{index.ts,src/**/*.{ts,tsx}}', 'drivers/*/web/{index.ts,src/**/*.{ts,tsx}}', 'apps/web/src/**/*.{ts,tsx}'];
+const SCREENS = ['packages/app/{index.ts,src/**/*.{ts,tsx}}', 'packages/users/{index.ts,src/**/*.{ts,tsx}}', 'drivers/*/web/{index.ts,src/**/*.{ts,tsx}}', 'apps/web/src/**/*.{ts,tsx}', 'packages/ui/workbench/screens/briefs.tsx'];
 
 const INSTEAD: Readonly<Record<string, string>> = {
   a: 'Go, or `to` on a row', button: 'Act', input: 'Form, Find or Switch', textarea: 'Compose, or a Form field with `long`', select: 'PickOne or OneOf', form: 'Form', label: 'Form',

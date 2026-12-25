@@ -138,7 +138,7 @@ export function Browse<T>(props: BrowseProps<T>) {
   const long = kept.some((one) => one.size === 'long');
   const grid = [
     `minmax(0, ${long && width <= 800 ? 1.5 : 1}fr)`,
-    ...kept.map((one) => (one.size === 'long' ? (width > 800 ? 'minmax(0, 236px)' : 'minmax(0, 1fr)') : `${WIDE[one.size ?? 'normal']}px`)),
+    ...kept.map((one) => (one.size === 'long' ? (width > 800 ? 'minmax(236px, 0.62fr)' : 'minmax(0, 1fr)') : `${WIDE[one.size ?? 'normal']}px`)),
     ...(hasSync ? ['14px'] : []),
     ...(hasMenu ? [phone ? '40px' : '30px'] : []),
   ].join(' ');
