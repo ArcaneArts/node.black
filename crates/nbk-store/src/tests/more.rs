@@ -137,7 +137,7 @@ fn a_runner_that_was_asked_to_run_is_never_forgotten() {
         let run = |now: i64, number: i64, again: Option<i64>| {
             on(&store, node, now, |save| {
                 save.runner = Some("send".into());
-                save.woken = Some(number);
+                save.woken = Some(("send".into(), number));
                 save.outcome.memo = json!(now);
                 let again = again.map(|at| Wake {
                     runner: "send".into(),
@@ -562,8 +562,8 @@ fn a_wake_can_be_somebodys_own() {
         };
         let run = |number: i64| {
             on(&store, node, 1000, |save| {
-                save.runner = Some("send".into());
-                save.woken = Some(number);
+                // A run as somebody keeps no memo, and is used up all the same.
+                save.woken = Some(("send".into(), number));
             });
         };
         ask("sam", 100, true);
@@ -626,13 +626,13 @@ fn a_wake_remembers_through_what_it_was_asked_for() {
         assert_eq!(who, [(claude, 50), (None, 200), (None, 300)]);
         on(&store, node, 1000, |save| {
             save.runner = Some("send".into());
-            save.woken = Some(found[0].1);
+            save.woken = Some(("send".into(), found[0].1));
         });
         assert_eq!(due(), found[1..]);
         for (_, number) in &found[1..] {
             on(&store, node, 1000, |save| {
                 save.runner = Some("send".into());
-                save.woken = Some(*number);
+                save.woken = Some(("send".into(), *number));
             });
         }
     }

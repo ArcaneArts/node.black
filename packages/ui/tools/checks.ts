@@ -504,7 +504,8 @@ export const CHECKS: Check[] = [
       same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'Mika Holm', 'second');
       await page.keyboard.press('ArrowUp');
       same(await page.evaluate(() => document.activeElement?.querySelector('b')?.textContent), 'harbor plan.pdf', 'first');
-      same(await list.locator('mark').allInnerTexts(), ['harbor', 'harbor', 'harbor', 'harbor', 'harbor'], 'marked');
+      // What is out of view has text, and draws none.
+      same(await list.locator('mark').allTextContents(), ['harbor', 'harbor', 'harbor', 'harbor', 'harbor'], 'marked');
       await list.getByRole('link').first().click({ button: 'right' });
       same(await menu(page), ['Open'], 'menu');
     },

@@ -132,7 +132,8 @@ macro_rules! operations {
 operations! {
     // Looking around.
 
-    /// One node: what it is, where it is, and what you may do with it.
+    /// One node, or something a driver lists in one: what it is, where it is, and
+    /// what you may do with it.
     Get "get" (Looks, Needs::Level(Level::Read), of r#ref) -> Entry {
         /// The node.
         r#ref: Target,
@@ -480,6 +481,10 @@ operations! {
         r#ref: Target,
         /// The revision the device had when it made them.
         base: Rev,
+        /// Later revisions that this same device made, from the answers it got
+        /// since. Whatever else changed after `base` is news to it. Left out,
+        /// everything you did yourself counts as known.
+        mine: Option<Vec<Rev>>,
         /// The changes, in order.
         changes: Vec<Change>,
         /// When they were made by the clock of the device, in milliseconds since

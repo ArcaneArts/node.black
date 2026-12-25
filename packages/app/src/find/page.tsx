@@ -11,7 +11,7 @@ import { useAddress, useMe } from '../setup.tsx';
 import { chooseIn } from '../tree/tree.tsx';
 import { NOT_YET } from './bar.tsx';
 import { useChoices } from './choices.tsx';
-import { ahead, type Lines, useLines } from './lines.ts';
+import { ahead, type Lines, once, useLines } from './lines.ts';
 import { readTyped, type Typed, writeTyped } from './typed.ts';
 
 /** How long somebody rests before the server is asked. */
@@ -74,7 +74,7 @@ export function SearchPage() {
   }, [reading, input, client]);
 
   const { data: lately } = useAsk('suggest', input ? null : { text: '', limit: 8, ...(inside && { under: inside }) });
-  const lines = useMemo(() => (shown?.items ?? []).map(line), [shown, line]);
+  const lines = useMemo(() => once(shown?.items ?? []).map(line), [shown, line]);
   const here = toSearch(q, inside);
   const doing = useMemo(() => acts<Line>()('found', {
     open: { label: 'Open', icon: ArrowRight, keys: 'Enter', does: (on) => go(on.to) },

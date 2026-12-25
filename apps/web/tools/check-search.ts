@@ -7,6 +7,8 @@ const wire = <T>(page: Page, run: string) => page.evaluate(run) as Promise<T>;
 const field = (page: Page) => page.getByRole('searchbox');
 const results = (page: Page) => page.getByRole('list', { name: 'Results' }).locator('b');
 const bar = (page: Page) => page.getByRole('combobox', { name: 'Search, or do something' });
+/** Waits until exactly these are there. Older ones stay until the answer comes. */
+const only = (page: Page, names: readonly string[]) => page.waitForFunction((want) => JSON.stringify([...document.querySelectorAll('[aria-label=Results] b')].map((one) => one.textContent)) === want, JSON.stringify(names));
 const query = (page: Page) => Object.fromEntries(new URL(page.url()).searchParams);
 const choose = async (page: Page, ...names: string[]) => {
   await page.getByRole('button', { name: 'Filter' }).click();
@@ -64,15 +66,15 @@ export const SEARCH: Check[] = [
       same(await field(page).inputValue(), 'boats ', 'field');
       await choose(page, 'Kind', 'File');
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats kind:file from:dana');
-      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found');
+      await only(page, ['handbook.md', 'lease 2026.pdf']);
       // The address is all of it.
       await page.goto(page.url());
       await page.getByRole('button', { name: 'Kind File' }).waitFor();
-      same(await results(page).allInnerTexts(), ['handbook.md', 'lease 2026.pdf'], 'found again');
+      await only(page, ['handbook.md', 'lease 2026.pdf']);
       await page.getByRole('button', { name: 'Any from' }).click();
       await page.getByRole('button', { name: 'Any kind' }).click();
       await page.waitForFunction(() => new URLSearchParams(location.search).get('q') === 'boats');
-      must((await results(page).count()) > 2, 'the choices still count');
+      await page.waitForFunction(() => document.querySelectorAll('[aria-label=Results] b').length > 2);
     },
   },
   {
@@ -119,7 +121,7 @@ export const SEARCH: Check[] = [
       await wire(page, "wire.other('dana', 'create', { in: 'node:api', name: 'tides.md', text: 'The lighthouse is on again.' })");
       await wire(page, 'wire.behind(false)');
       await results(page).getByText('tides.md').waitFor();
-      same(await page.getByText('so more may turn up').count(), 0, 'it still says so');
+      await page.getByText('so more may turn up').waitFor({ state: 'detached' });
     },
   },
   {

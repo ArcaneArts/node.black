@@ -1,12 +1,13 @@
 //! `nbk demo`: the same server, on a made-up organization.
 
-use crate::limits;
 use crate::serve::{House, home};
+use crate::{keep, limits};
 use clap::Args;
-use nbk_demo::{Filled, PASSWORD, PEOPLE, Size};
+use nbk_demo::{Filled, Large, PASSWORD, PEOPLE, Size};
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::path::PathBuf;
+use std::time::Instant;
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -24,6 +25,11 @@ pub struct Demo {
     /// Use the web app in this folder, and not the one in the program
     #[arg(long)]
     web: Option<PathBuf>,
+    /// Also makes far more than anybody has, to measure with: nodes, files, rows
+    /// and messages, or some of them. A number can follow, as in files=1000. It
+    /// takes a while, and is kept apart from the usual demo
+    #[arg(long, value_delimiter = ',', value_name = "WHAT")]
+    large: Vec<Large>,
     /// Only the people and a few files, for tests
     #[arg(long, hide = true)]
     tiny: bool,
@@ -41,13 +47,15 @@ impl Demo {
     async fn serve(self) -> Result<()> {
         let folder = match &self.folder {
             Some(folder) => folder.clone(),
-            None => home()?.with_file_name("node.black demo"),
+            None if self.large.is_empty() => home()?.with_file_name("node.black demo"),
+            None => home()?.with_file_name("node.black demo large"),
         };
         if self.reset {
             nbk_demo::Demo::reset(&folder).map_err(|e| e.to_string())?;
         }
+        keep::make(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let size = if self.tiny { Size::Tiny } else { Size::Normal };
-        let demo = nbk_demo::Demo::open(&folder, size);
+        let demo = nbk_demo::Demo::open(&folder, size, &self.large);
         let mut demo = demo.map_err(|e| e.to_string())?;
         let clock = demo.clock().tells();
         let web = self.web.as_deref();
@@ -57,8 +65,17 @@ impl Demo {
         }
         let hash = nbk_server::password_hash(PASSWORD).await;
         let hash = hash.map_err(|e| e.to_string())?;
+        let (new, began) = (demo.filled().is_none(), Instant::now());
         let filled = demo.fill(&house.tree, &hash).await;
         let filled = filled.map_err(|e| e.to_string())?.clone();
+        let made = began.elapsed().as_secs_f32();
+        nbk_demo::read_for_search(&house.tree).await;
+        if new && !self.large.is_empty() {
+            let read = began.elapsed().as_secs_f32() - made;
+            say(&format!(
+                "Made in {made:.0} s, and read for the search in another {read:.0} s."
+            ))?;
+        }
         let told = tell(&house, &filled);
         house.serve(|| say(&told)).await
     }

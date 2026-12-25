@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { partFor, partsOf, readTyped, writeTyped } = await load<typeof import('../src/find/typed.ts')>('/src/find/typed.ts');
-const { saidBy, wordsIn } = await load<typeof import('../src/find/lines.ts')>('/src/find/lines.ts');
+const { once, saidBy, wordsIn } = await load<typeof import('../src/find/lines.ts')>('/src/find/lines.ts');
 const { placeOf } = await load<typeof import('../src/find/place.ts')>('/src/find/place.ts');
 const { readRoute, toSearch } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 
@@ -50,6 +50,11 @@ test('the words are found again where they were, also across the end of a line',
   assert.deepEqual(at('harbor master', 40), [23, 'harbor\nmaster']);
   assert.deepEqual(at('harbor', 1000), [text.lastIndexOf('harbor'), 'harbor']);
   assert.deepEqual([at('(again)', 0)?.[1], at('lighthouse', 0), at('  ', 0)], ['(again)', null, null]);
+});
+
+test('two comments in one conversation are one result', () => {
+  const hits = ['node:a#_talk/t1', 'node:b', 'node:a#_talk/t1', 'node:a#_talk/t2'].map((ref, i) => ({ ref, title: String(i) })) as unknown as Hit[];
+  assert.deepEqual(once(hits).map((one) => one.title), ['0', '1', '3']);
 });
 
 test('a message is shown as what somebody said, and a mail by its subject', () => {

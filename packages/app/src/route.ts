@@ -55,8 +55,23 @@ function arrive() {
 }
 if (typeof window !== 'undefined') {
   now = { address: here(), route: readRoute(here()) };
-  addEventListener('popstate', () => travel(arrive));
+  addEventListener('popstate', (e) => {
+    // After a swipe, the browser or the app around us has moved the page already.
+    travel(arrive, { still: still !== undefined || e.hasUAVisualTransition });
+    still?.();
+  });
 }
+
+let still: (() => void) | undefined;
+/** Goes back a page without moving anything, for an app where a finger has moved
+ * it away already. Done once the page before it is drawn. */
+export const backStill = (): Promise<void> => new Promise((done) => {
+  still = () => {
+    still = undefined;
+    done();
+  };
+  history.back();
+});
 
 /** Goes somewhere. `from` is the node to grow out of, or to shrink back into. */
 export function go(to: string, from?: string): void {

@@ -5,7 +5,10 @@ use crate::component::Component;
 use crate::doc::{Block, Document, Span, Table};
 use crate::kind::{self, Group, Kind};
 use crate::source::ReadSeek;
-use crate::{Error, Result, Source, archive, html, ics, mail, mbox, office, pdf, table, text, vcf};
+use crate::{
+    Error, Result, Source, archive, html, ics, mail, mbox, notebook, office, pdf, rtf, table, text,
+    vcf,
+};
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Seek};
 
@@ -127,7 +130,7 @@ fn open(mut parts: Box<dyn ReadSeek>, kind: &Kind) -> Result<Opened> {
         Group::Office => return Ok(plain(office::read(parts)?)),
         Group::Archive => return Ok(plain(listing(archive::list(parts)?))),
         Group::Mailbox => return Ok(plain(mailbox(mbox::list(parts, 0, ROWS)?))),
-        Group::Rtf | Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other => {
+        Group::Picture | Group::Sound | Group::Video | Group::Font | Group::Other => {
             let what = format!("text in a file of type {}", kind.media);
             return Err(Error::unsupported(what));
         }
@@ -141,6 +144,8 @@ fn open(mut parts: Box<dyn ReadSeek>, kind: &Kind) -> Result<Opened> {
     }
     Ok(match kind.group {
         Group::Pdf => plain(pdf::read(&bytes)?),
+        Group::Rtf => plain(rtf::read(&bytes)?),
+        Group::Notebook => Opened::Text(notebook::markdown(&bytes)?),
         Group::Table => plain(table::document(&bytes, ROWS)?),
         Group::Web => plain(html::document(&html::decode(&bytes), WIDTH)?),
         Group::Mail => {

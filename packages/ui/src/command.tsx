@@ -173,8 +173,8 @@ function Bar({ names, inside, all, always = [], onClose }: Finds & { onClose: ()
           <div className="nb-command-lines" id={list} role="listbox" aria-label="Found" ref={box}>
             <div className="nb-command-list" role="presentation">
               {nothing && <p>{says ?? `Nothing found for "${asked}"`}</p>}
-              {groups.map((group) => (
-                <div key={group.name} role="group" aria-label={group.name || 'Names'}>
+              {groups.map((group, i) => (
+                <div key={`${i} ${group.name}`} role="group" aria-label={group.name || 'Names'}>
                   {group.name && <h3>{group.name}</h3>}
                   {group.lines.map(drawn)}
                 </div>

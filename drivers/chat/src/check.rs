@@ -245,9 +245,12 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
         asking.is(before.text("from")),
         after.fields.contains_key("gone"),
     );
+    let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
+    let reworded = changed.iter().any(|f| says(f) && !SIGNED.contains(f));
     // Who wrote it changes only when an AI puts it in other words. What an AI
     // wrote stays marked, whoever changes it.
-    let may_sign = asking.user.is_none() || (asking.ai.is_some() && own && !gone);
+    let ai = asking.ai.is_some() && own && reworded && !gone;
+    let may_sign = asking.user.is_none() || ai;
     if let Some(field) = SIGNED.iter().find(|f| !may_sign && changed.contains(*f)) {
         return wrong(field, "cannot change");
     }
@@ -260,8 +263,7 @@ fn change(asking: &Asking<'_>, before: &Record, after: &Record) -> Result<()> {
             return wrong("edited", "must say when");
         }
         // Closing a poll and deleting say nothing for anybody.
-        let says = |f: &&str| !SHARED.contains(f) && !SILENT.contains(f);
-        if !gone && changed.iter().any(says) {
+        if !gone && reworded {
             asking.signed(after)?;
         }
         return Ok(());

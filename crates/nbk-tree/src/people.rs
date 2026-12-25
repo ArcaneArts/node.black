@@ -108,6 +108,8 @@ pub(crate) struct Me {
     pub caller: Caller,
     pub person: Arc<Person>,
     pub connection: Option<Conn>,
+    /// Whether that may have ended since they did this.
+    pub late: bool,
     pub really: Option<NodeId>,
     /// Whether an AI is doing this.
     pub ai: bool,
@@ -129,6 +131,7 @@ impl Me {
             ai: person.account.avatar,
             person,
             connection: None,
+            late: false,
             really: None,
             now,
             hidden: OnceLock::new(),
@@ -354,21 +357,40 @@ impl Inner {
     /// Looks a caller up. This happens at every call, so it ends the moment
     /// somebody is turned off or cut off.
     pub fn me(&self, caller: &Caller) -> Result<Me> {
+        self.whoever(caller, false)
+    }
+
+    /// The same for something they did a moment ago, when their connection still
+    /// worked.
+    pub fn me_late(&self, caller: &Caller) -> Result<Me> {
+        self.whoever(caller, true)
+    }
+
+    /// Looks them up again after something slow.
+    pub fn me_again(&self, me: &Me) -> Result<Me> {
+        self.whoever(&me.caller, me.late)
+    }
+
+    fn whoever(&self, caller: &Caller, late: bool) -> Result<Me> {
         let connection = caller.connection.as_deref();
         let Some(really) = &caller.really else {
-            return self.myself(&caller.user, connection);
+            return self.as_known(&caller.user, connection, late);
         };
         // Admin at the top means that their connection has no limits either.
-        self.needs_top(&self.myself(really, connection)?)?;
+        self.needs_top(&self.as_known(really, connection, late)?)?;
         Ok(Me {
             caller: caller.clone(),
             really: Some(really.clone()),
-            ..self.myself(&caller.user, None)?
+            ..self.as_known(&caller.user, None, late)?
         })
     }
 
     /// Somebody who is not acting as anybody else.
     pub fn myself(&self, user: &NodeId, connection: Option<&str>) -> Result<Me> {
+        self.as_known(user, connection, false)
+    }
+
+    fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
         let now = (self.clock)();
         let everybody = self.everybody();
         let person = everybody.all.get(user);
@@ -377,9 +399,10 @@ impl Inner {
         let connection = match connection {
             None => None,
             Some(id) => {
-                let found = person.connection(id).filter(|c| works(c, now));
+                let found = person.connection(id);
+                let found = found.filter(|c| late || works(c, now));
                 let found = found.ok_or(Error::SignedOut)?;
-                if !self.may_still_connect(&person, &found.made_by, now)? {
+                if !late && !self.may_still_connect(&person, &found.made_by, now)? {
                     return Err(Error::SignedOut);
                 }
                 Some(found.clone())
@@ -395,6 +418,7 @@ impl Inner {
             ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
             person,
             connection,
+            late,
             really: None,
             now,
             hidden: OnceLock::new(),

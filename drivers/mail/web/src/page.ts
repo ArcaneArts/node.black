@@ -92,10 +92,18 @@ export function textPage(text: string): string {
   return `<div class="text">${linked(said)}</div>${old}`;
 }
 
+/** Where our server's files come from. In an app for a phone that is a scheme of
+ * its own, such as `nbk:`, and not where the page is from. */
+function sourceOf(address: (path: string) => string): string {
+  if (typeof location === 'undefined') return '';
+  const { origin, protocol } = new URL(address(''), location.href);
+  return origin === 'null' ? protocol : origin;
+}
+
 /** Everything the frame may do: show, and open a link in a new tab. Pictures
  * only come from our own server, by its name: to Firefox, nothing is "self" in a
  * frame like ours. */
-const policy = (): string => `default-src 'none'; img-src ${typeof location === 'undefined' ? '' : location.origin} 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'`;
+const policy = (address: (path: string) => string): string => `default-src 'none'; img-src ${sourceOf(address)} 'self' data: blob:; style-src 'unsafe-inline'; font-src 'none'; form-action 'none'; base-uri 'none'`;
 
 /** Whether a page brings looks of its own. If not, it can look like ours. */
 const isPainted = (html: string): boolean => /<table|\b(?:background|bgcolor|color)\b[^;"]*[:=]/i.test(html);
@@ -132,7 +140,7 @@ export function folded(html: string): string {
 /** The whole document for the frame. */
 export function frameOf(page: Page, colors: string, address: (path: string) => string = () => '', outside = false): string {
   const html = page.html ? folded(pictured(page.html, address, outside)) : undefined;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy()}"><meta name="referrer" content="no-referrer"><base target="_blank">`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(address)}"><meta name="referrer" content="no-referrer"><base target="_blank">`
     + `<style>${colors}${STYLE}</style></head><body class="${page.html && isPainted(page.html) ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
 }
 

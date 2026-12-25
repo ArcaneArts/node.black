@@ -677,6 +677,12 @@ export type Me = {
 /** What came of changes that were made somewhere else. */
 export type Merged = {
   /**
+   * Records that were to be removed and are still there, because somebody
+   * had changed them since. An edit is worth more than a removal by a
+   * device that did not know of it.
+   */
+  kept: Ref[];
+  /**
    * Values that somebody else had changed in the meantime. The ones that
    * were sent took their place, because they came last.
    */
@@ -986,6 +992,20 @@ export type Resolved = {
 
 /** Work a node does by itself. */
 export type RunnerDef = {
+  /**
+   * For `SyncWay::Own`: runs beside everything else on the folder, in place
+   * of keeping everybody waiting until it is done. For something long that
+   * only reads the folder, such as copying it to another server.
+   *
+   * It must not change anything in the folder. What it returns, or saves on
+   * the way, is saved between two turns, and refused if somebody changed one
+   * of those records since the run began. Then it is asked again.
+   *
+   * It is cut off wherever it is, and asked again soon, when the node is
+   * settled. In the trash it rests. For any other way of syncing this changes
+   * nothing, because nobody takes turns there.
+   */
+  beside?: boolean | undefined;
   /** Unique inside the kind, such as `fetch`. */
   id: string;
   /** When it runs. */
@@ -1407,7 +1427,7 @@ export type Wrong = {
 
 /** Every operation, with what it takes and what it answers. */
 export interface Operations {
-  /** One node: what it is, where it is, and what you may do with it. */
+  /** One node, or something a driver lists in one: what it is, where it is, and what you may do with it. */
   get: {
     input: {
       /** The node. */
@@ -1805,6 +1825,12 @@ export interface Operations {
       base: number;
       /** The changes, in order. */
       changes: Change[];
+      /**
+       * Later revisions that this same device made, from the answers it got
+       * since. Whatever else changed after `base` is news to it. Left out,
+       * everything you did yourself counts as known.
+       */
+      mine?: number[] | null | undefined;
       /** The node. */
       ref: Target;
     };

@@ -75,6 +75,8 @@ One of a list that is too long to show, with a field to find it.
 
 One or several people or avatars. `why` keeps someone in the list with the reason they cannot be picked.
 
+- In a dialog that asks for nothing else, give `onDone`. Then the list is there at once, without a button to open it, and Enter after the last one goes on.
+
 ```tsx
 <PickPerson label="Owner" people={['dana', 'lee']} value={['dana']} onPick={() => {}} why={(id) => (id === 'lee' ? 'Cannot open this' : undefined)} />
 ```

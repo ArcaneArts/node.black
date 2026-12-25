@@ -42,6 +42,13 @@ export function wordsIn({ text, marks, at, page }: Pick<Found, 'text' | 'marks' 
   return new URLSearchParams({ find: text.slice(from, to), ...(at + from > 0 && { near: String(at + from) }), ...(page && { page: String(page.number) }) }).toString();
 }
 
+/** Each place once. Two things that were said in the same conversation lead to
+ * the same place, and the better one stands for both. */
+export function once(hits: readonly Found[]): readonly Found[] {
+  const seen = new Set<string>();
+  return hits.filter(({ ref }) => !seen.has(ref) && seen.add(ref));
+}
+
 export interface Lines {
   suggested: (one: Suggestion) => Hit;
   /** For the command bar. */

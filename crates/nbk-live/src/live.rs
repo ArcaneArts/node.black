@@ -4,7 +4,7 @@
 use crate::journal::{self, Journal, Steps, Unsure};
 use crate::room::{Refused, Room, State, editor_of};
 use crate::say::{Ask, Join, Tell, Update, Who, Why};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -61,7 +61,12 @@ pub enum Trouble {
     /// It is not there any more.
     #[error("the file is gone")]
     Gone,
-    /// Something that may work later, in words for people.
+    /// None of the people who changed it may save it any more, so nothing was
+    /// saved. It is, once somebody else changes something.
+    #[error("{0}")]
+    Refused(String),
+    /// Something that may work later, in words for people. It may have been saved
+    /// all the same.
     #[error("{0}")]
     Other(String),
 }
@@ -198,6 +203,15 @@ impl Live {
         self.tell(node, false, Note::Changed(revision));
     }
 
+    /// Whether a text is open right now, or any at all.
+    pub fn is_open(&self, node: Option<&str>) -> bool {
+        let rooms = hold(&self.0.rooms);
+        match node {
+            Some(node) => rooms.open.contains_key(node),
+            None => !rooms.open.is_empty(),
+        }
+    }
+
     /// Saves a text now if somebody has it open, and waits for that. Call it
     /// before anybody else reads or writes the file, so that they see what is
     /// being typed.
@@ -245,6 +259,7 @@ impl Live {
             inner: self.0.clone(),
             node: node.to_owned(),
             receive,
+            notes: VecDeque::new(),
             sends: BTreeMap::new(),
         };
         rooms.threads.push(std::thread::spawn(move || keeper.run()));
@@ -320,6 +335,8 @@ struct Keeper {
     inner: Arc<Inner>,
     node: String,
     receive: Receiver<Note>,
+    /// What arrived, and has not been looked at yet.
+    notes: VecDeque<Note>,
     sends: BTreeMap<u64, Reply>,
 }
 
@@ -357,10 +374,10 @@ impl Keeper {
         // From here on somebody who joins opens it again.
         let mut rooms = hold(&self.inner.rooms);
         rooms.open.remove(&self.node);
-        let late: Vec<Note> = self.receive.try_iter().collect();
+        self.notes.extend(self.receive.try_iter());
         drop(rooms);
         self.all(&Tell::Closed { why });
-        for note in late {
+        for note in self.notes.drain(..) {
             if let Note::Join { send, .. } = note {
                 say(&send, &Tell::Closed { why: Why::Stopped });
             }
@@ -400,7 +417,7 @@ impl Keeper {
         let stopped = |_| Why::Stopped;
         let gone = |trouble| match trouble {
             Trouble::Gone => Why::Gone,
-            Trouble::Stale | Trouble::Other(_) => Why::Stopped,
+            Trouble::Stale | Trouble::Refused(_) | Trouble::Other(_) => Why::Stopped,
         };
         if let Some(found) = journal::read(&path).map_err(stopped)? {
             // The server died, or its disk did.
@@ -409,7 +426,7 @@ impl Keeper {
                 let save = save_of(&unsure.state, unsure.request);
                 match self.inner.files.write(&self.node, &save) {
                     Ok(revision) => room.saved(&unsure.state, revision),
-                    Err(Trouble::Stale) => {}
+                    Err(Trouble::Stale | Trouble::Refused(_)) => {}
                     Err(trouble) => return Err(gone(trouble)),
                 }
             }
@@ -450,8 +467,11 @@ impl Keeper {
             newer: false,
         };
         loop {
-            let wait = self.wait(&clock);
-            let mut notes = Vec::new();
+            // Some may be left from the round before.
+            let wait = match self.notes.is_empty() {
+                true => self.wait(&clock),
+                false => Some(Duration::ZERO),
+            };
             match wait.map_or_else(
                 || {
                     self.receive
@@ -460,13 +480,13 @@ impl Keeper {
                 },
                 |wait| self.receive.recv_timeout(wait),
             ) {
-                Ok(note) => notes.push(note),
+                Ok(note) => self.notes.push_back(note),
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => notes.push(Note::Stop),
+                Err(RecvTimeoutError::Disconnected) => self.notes.push_back(Note::Stop),
             }
             // Whatever arrived meanwhile shares one trip to the disk.
-            notes.extend(self.receive.try_iter());
-            match self.round(room, &mut journal, &mut clock, notes) {
+            self.notes.extend(self.receive.try_iter());
+            match self.round(room, &mut journal, &mut clock) {
                 Ok(false) => {}
                 Ok(true) => {
                     // Everything is in the file, so the journal has done its work.
@@ -493,13 +513,13 @@ impl Keeper {
         Some(due.saturating_duration_since(Instant::now()))
     }
 
-    /// Goes through what arrived. True when the text can be closed.
+    /// Goes through what arrived, up to where a version has to be saved before the
+    /// text can change any further. True when the text can be closed.
     fn round(
         &mut self,
         room: &mut Room,
         journal: &mut Journal,
         clock: &mut Clock,
-        notes: Vec<Note>,
     ) -> Result<bool, Why> {
         let start = room.state.version;
         let mut fresh = Vec::new();
@@ -507,7 +527,17 @@ impl Keeper {
         let mut lost = Vec::new();
         let mut settle = Vec::new();
         let (mut moved, mut stop, mut newer) = (false, false, false);
-        for note in notes {
+        let mut hands = false;
+        while let Some(note) = self.notes.pop_front() {
+            // Nobody waits for a disk that is away. Then what was there before is
+            // saved first as well, but not what follows.
+            if let (Note::Ask(seat, Ask::Push { .. }), None) = (&note, clock.not_before)
+                && room.changes_hands(*seat)
+            {
+                self.notes.push_front(note);
+                hands = true;
+                break;
+            }
             match note {
                 Note::Join {
                     seat,
@@ -627,6 +657,7 @@ impl Keeper {
                     .is_some_and(|first| now >= clock.last + pace.quiet || now >= first + pace.most)
         };
         if stop
+            || hands
             || !settle.is_empty()
             || due(clock)
             || (clock.newer && clock.not_before.is_none())
@@ -729,6 +760,10 @@ impl Keeper {
                     }
                 }
                 Err(Trouble::Gone) => return Err(Why::Gone),
+                Err(trouble @ Trouble::Refused(_)) => {
+                    self.later(clock, &trouble);
+                    return Ok(());
+                }
                 Err(trouble) => {
                     clock.unsure = Some(Unsure {
                         state: was,

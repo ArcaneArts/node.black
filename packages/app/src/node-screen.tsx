@@ -1,8 +1,8 @@
 // The frame around any node: its path, who has it, what can be done, comments,
 // and what to show when it cannot be opened. A driver fills the middle.
 
-import { type Entry, type Part, refInto, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
-import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
+import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
+import { type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, say, Screen, Strip, type Talk, Text, Act, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
 import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { TALK } from './find/lines.ts';
@@ -35,10 +35,14 @@ export function useSaid(): (said: Said) => string {
   }, [moment, users]);
 }
 
-/** What happened to a node lately, and everything in it. */
+/** Whoever has a node has everything its driver lists in it. */
+const homeOf = (node: Entry) => refOf(nodeOf(node.ref));
+
+/** What happened to a node lately, and everything in it. Of one thing that a
+ * driver lists, nobody keeps that. */
 export function Lately({ node, most }: { node: Entry; most?: number }) {
   const said = useSaid();
-  const { items } = useList('activity', { under: node.ref, limit: 20 });
+  const { items } = useList('activity', partOf(node.ref).kind === 'node' ? { under: node.ref, limit: 20 } : null);
   const me = useMe();
   // One line for each person, however many windows they have open.
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one, i, all) => one.user.id !== me?.user.id && all.findIndex((each) => each.user.id === one.user.id) === i);
@@ -51,11 +55,11 @@ export function Lately({ node, most }: { node: Entry; most?: number }) {
 
 /** Who has a node, by face and name. Opens sharing. */
 export function WhoHas({ node }: { node: Entry }) {
-  const { data } = useAsk('get_access', { ref: node.ref });
+  const { data } = useAsk('get_access', { ref: homeOf(node) });
   const me = useMe();
   const here = (useAsk('here', { ref: node.ref }).data ?? []).filter((one) => one.user.id !== me?.user.id);
   const { query } = useRoute();
-  return <People who={(data?.users ?? []).map((one) => one.user.id)} here={here.map((one) => one.user.id)} none="Only its owner" onPress={() => go(withQuery(query, { share: node.ref }))} />;
+  return <People who={(data?.users ?? []).map((one) => one.user.id)} here={here.map((one) => one.user.id)} none="Only its owner" onPress={() => go(withQuery(query, { share: homeOf(node) }))} />;
 }
 
 /** Where a node is on this device, and the switch that keeps it. Nothing where
@@ -128,7 +132,7 @@ export function NodeComments({ node, about = node.ref, talks: given, chosen: hel
 }
 
 export function useAdmins(node: Entry): { admins: readonly string[] } {
-  const { data } = useAsk('get_access', node.level === null ? null : { ref: node.ref });
+  const { data } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
   return { admins: (data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id) };
 }
 
@@ -142,7 +146,7 @@ export function useOfflineStrip(): ReactNode {
 
 /** A page for one node. Start every kind's screen from this:
  * `<NodeScreen node={node} main={…}>…</NodeScreen>` */
-export function NodeScreen({ node, at, title, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
+export function NodeScreen({ node, at, title, lead, back, main, tools, acts, panel, foot, strip, room = 'normal', here = true, people = true, children }: {
   node: Entry;
   /** Which part of it, as the screen of the kind got it. A path is shown after
    * the path of the node, and Back goes up in it. */
@@ -150,6 +154,8 @@ export function NodeScreen({ node, at, title, back, main, tools, acts, panel, fo
   /** Shown instead of the path, in an app where the way to it is a list. Give it
    * a `back` to that list. */
   title?: string;
+  /** What stands before the title. */
+  lead?: Lead;
   back?: { to: string; name: string };
   /** The one thing people come here to do. */
   main?: ReactNode;
@@ -175,7 +181,7 @@ export function NodeScreen({ node, at, title, back, main, tools, acts, panel, fo
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
-  const { data: access } = useAsk('get_access', node.level === null ? null : { ref: node.ref });
+  const { data: access } = useAsk('get_access', node.level === null ? null : { ref: homeOf(node) });
   const others = useHere(here && node.level !== null ? node.ref : null);
   const talks = useTalks(node.ref);
   const address = useAddress();
@@ -191,7 +197,7 @@ export function NodeScreen({ node, at, title, back, main, tools, acts, panel, fo
   });
   return (
     <Screen
-      path={path} suggest={suggest} {...(title !== undefined && { title })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
+      path={path} suggest={suggest} {...(title !== undefined && { title })} {...(lead && { lead })} back={back ?? (up ? { to: up.to, name: up.name } : undefined)}
       who={closed || !people || node.level === null ? undefined : { ids: (access?.users ?? []).map((one) => one.user.id), here: online ? [...new Set(others.map((one) => one.user.id).filter((id) => id !== me?.user.id))] : [], onPress: () => go(withQuery(query, { share: node.ref })) }}
       acts={[...(acts ?? []), ...(acts?.length ? ['-' as const] : []), ...all.filter((one) => one === '-' || (one.id !== 'node.open' && !(at?.kind === 'path' && one.id === 'node.rename')))]} on={node}
       {...(tools !== undefined && { tools })} {...(main !== undefined && !closed && { main })}
