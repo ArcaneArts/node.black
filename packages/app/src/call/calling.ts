@@ -17,7 +17,7 @@ const SOON = 1000;
  * go on for long. */
 const ALONE = 2 * 60_000;
 /** After a break the others come back one by one. */
-const COMING_BACK = 15_000;
+const COMING_BACK = 10_000;
 /** From which level on somebody speaks, and how long it shows after a word. */
 const LOUD = 0.015;
 const HOLDS = 700;
@@ -63,8 +63,10 @@ interface Talk {
   /** When the server last answered. */
   answered: number;
   broke: boolean;
-  /** Until when somebody who is missing may still come back. */
+  /** Until when somebody who is missing may still come back, and who that is.
+   * Whoever has come back and is missing again was sent away, or left. */
   grace: number;
+  awaited: Set<string>;
   spoke: Map<string, number>;
   meter: { level: () => number; close: () => void } | undefined;
   stops: (() => void)[];
@@ -131,7 +133,7 @@ export class Calling {
         return;
       }
       const talk: Talk = {
-        ref, screen, call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), broke: false, grace: 0, spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
+        ref, screen, call, relay: relay ?? undefined, players: new Map(), mine: { camera: undefined, screen: undefined }, answered: Date.now(), broke: false, grace: 0, awaited: new Set(), spoke: new Map(), meter: undefined, stops: [stop], beat: undefined,
         mesh: new Mesh({
           me: screen,
           tell: (to, values) => void this.client.wire.run('signal_call', { ref, screen, to, values: { ...values } }).catch(() => {}),
@@ -188,10 +190,10 @@ export class Calling {
     const { ref, screen, call } = talk;
     const { sound, camera, screen: shown } = talk.mesh.tracks;
     try {
-      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null });
+      const joined = await this.client.wire.run('join_call', { ref, screen, id: call.id, since: call.started, began: call.by === this.client.me, sound: sound?.enabled ?? false, camera: camera !== null, sharing: shown !== null });
       if (this.talk !== talk) return;
       talk.relay = joined.relay ?? undefined;
-      if (talk.broke) talk.grace = Date.now() + COMING_BACK;
+      if (talk.broke) [talk.grace, talk.awaited] = [Date.now() + COMING_BACK, new Set(talk.call.who.map((one) => one.screen))];
       [talk.broke, talk.answered] = [false, Date.now()];
       this.heard(talk, joined.call);
       this.soon(talk, BEAT);
@@ -214,9 +216,10 @@ export class Calling {
     if (call.id === talk.call.id && call.turn < talk.call.turn) return;
     const now = Date.now();
     const others = call.who.filter((one) => one.screen !== talk.screen).map((one) => one.screen);
-    const missing = talk.call.who.filter((one) => one.screen !== talk.screen && !others.includes(one.screen));
+    for (const one of others) talk.awaited.delete(one);
     // The server was started again, and not everybody has said so yet.
-    if (now < talk.grace && missing.length > 0) {
+    const missing = now < talk.grace ? talk.call.who.filter((one) => one.screen !== talk.screen && talk.awaited.has(one.screen)) : [];
+    if (missing.length > 0) {
       call = { ...call, who: [...call.who, ...missing] };
       others.push(...missing.map((one) => one.screen));
       this.soon(talk, SOON);

@@ -55,6 +55,8 @@ struct Going {
     turn: i64,
     by: NodeId,
     started: Time,
+    /// Whether it began before the server was started again.
+    from_before: bool,
     rings: Option<Time>,
     guests: Vec<Guest>,
     /// Everybody who was in it, in the order they came, and for how long. Not
@@ -206,6 +208,7 @@ impl Inner {
                 id,
                 turn: now,
                 started,
+                from_before: ask.id.is_some(),
                 by: mine.clone(),
                 guests: vec![],
                 were: vec![],
@@ -215,6 +218,11 @@ impl Inner {
             news = true;
         }
         let call = all.get_mut(node).ok_or_else(gone)?;
+        // After a restart it was taken for the one who came back first. Everybody
+        // says this only about themselves.
+        if call.from_before && ask.began && ask.id.as_ref() == Some(&call.id) {
+            call.by = mine.clone();
+        }
         if ask.id.as_ref().is_some_and(|id| *id != call.id) {
             return Err(gone());
         }

@@ -9,6 +9,7 @@
 // in the picture. A connection that only says it is there does not count.
 
 import { type ChildProcess, spawn } from 'node:child_process';
+import { createSocket, type Socket } from 'node:dgram';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -78,6 +79,35 @@ async function serve(listen: string): Promise<void> {
   throw new Error('nbk ended before it gave an address');
 }
 
+// The network between the browsers. Everything they send each other goes through
+// here, so it can be cut like a cable: a browser's own way of being offline does
+// not reach this. For each place somebody can be reached at there is a second one
+// here, and nobody ever learns the real one.
+
+const doors = new Map<string, Promise<{ socket: Socket; port: number }>>();
+let isCut = false;
+let passed = 0;
+function doorOf(address: string, port: number): Promise<{ socket: Socket; port: number }> {
+  const key = `${address}:${port}`;
+  const had = doors.get(key);
+  if (had) return had;
+  const made = new Promise<{ socket: Socket; port: number }>((done, fail) => {
+    const socket = createSocket('udp4');
+    socket.on('message', (bytes, from) => {
+      if (isCut) return;
+      // Whoever sent this is known to the other one by a door as well.
+      void doorOf(from.address, from.port).then((back) => {
+        passed += 1;
+        back.socket.send(bytes, port, address);
+      });
+    });
+    socket.on('error', fail);
+    socket.bind(0, '0.0.0.0', () => done({ socket, port: socket.address().port }));
+  });
+  doors.set(key, made);
+  return made;
+}
+
 // The people.
 
 const wrong: string[] = [];
@@ -89,10 +119,28 @@ interface Here { who: Who; browser: Browser; page: Page }
 function watchful(): void {
   const all: RTCPeerConnection[] = [];
   const Real = RTCPeerConnection;
+  const { door } = window as unknown as { door: (address: string, port: number) => Promise<number> };
+  /** Leads to the door in place of the real address. Nothing for what cannot go
+   * through one. */
+  const through = async (line: string): Promise<string | undefined> => {
+    const parts = line.split(' ');
+    const [address, port] = [parts[4] ?? '', Number(parts[5])];
+    if (parts[2]?.toLowerCase() !== 'udp' || !/^[\d.]+$/.test(address)) return undefined;
+    parts[5] = String(await door(address, port));
+    return parts.join(' ');
+  };
   window.RTCPeerConnection = class extends Real {
     constructor(config?: RTCConfiguration) {
       super(config);
       all.push(this);
+    }
+    override async addIceCandidate(one?: RTCIceCandidateInit | null): Promise<void> {
+      const candidate = one?.candidate && (await through(one.candidate));
+      if (candidate) await super.addIceCandidate({ ...one, candidate });
+    }
+    override async setRemoteDescription(one: RTCSessionDescriptionInit): Promise<void> {
+      const lines = await Promise.all((one.sdp ?? '').split('\r\n').map(async (line) => (line.startsWith('a=candidate:') ? (await through(line.slice(2)).then((it) => it && `a=${it}`)) : line)));
+      await super.setRemoteDescription({ type: one.type, sdp: lines.filter((line) => line !== undefined).join('\r\n') });
     }
   };
   const paper = document.createElement('canvas');
@@ -117,10 +165,13 @@ async function come(who: Who): Promise<Here> {
   const [wav, y4m] = [join(folder, `${who.id}.wav`), join(folder, `${who.id}.y4m`)];
   writeFileSync(wav, sound(who));
   writeFileSync(y4m, picture(who));
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, `--use-file-for-fake-video-capture=${y4m}`, '--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`, `--use-file-for-fake-video-capture=${y4m}`, '--autoplay-policy=no-user-gesture-required',
+    // Or it gives a made-up name in place of its address, and no door leads there.
+    '--disable-features=WebRtcHideLocalIpsWithMdns'] });
   const context = await browser.newContext(who.phone ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
   page.setDefaultTimeout(60_000);
+  await page.exposeFunction('door', async (address: string, port: number) => (await doorOf(address, port)).port);
   await page.addInitScript(watchful);
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_|WebSocket/.test(m.text()) && wrong.push(`${at}, ${who.name}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}, ${who.name}: ${e.message}`));
@@ -318,14 +369,14 @@ try {
     await show(mika, 'on another page');
   });
   await step('a cut connection comes back', async () => {
-    const line = await mika.page.context().newCDPSession(mika.page);
-    await line.send('Network.enable');
-    const lose = (packetLoss: number) => line.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1, packetLoss });
-    await lose(100);
-    await until(async () => { const got = await received(mika); return got.heard.some((one) => one.energy > LOUD) ? 'Mika still hears somebody' : undefined; }, 'the cut', 15_000);
+    if (passed === 0) throw new Error('nothing went through the doors, so a cut would cut nothing');
+    isCut = true;
+    await until(async () => ((await received(mika)).heard.some((one) => one.energy > LOUD) ? 'Mika still hears somebody' : undefined), 'the cut', 15_000);
     await mika.page.locator('.nb-during').getByText(/Connecting|No connection/).waitFor();
     await show(mika, 'a cut connection');
-    await lose(0);
+    // Long enough that it does not mend by itself.
+    await mika.page.locator('.nb-during').getByText(/No connection/).waitFor();
+    isCut = false;
     return `sound again after ${await everybody(people, hears, 'sound after the cut', 40_000)} ms`;
   });
   await step('it goes on while the server is started again', async () => {
@@ -343,8 +394,11 @@ try {
     await everybody(people, hears, 'sound after the server came back', 10_000);
   });
   await step('whoever loses access is out, everywhere', async () => {
-    const start = Date.now();
+    // Jo can also read what is at the top. Whoever has something from there stays
+    // in, until the folder is only for the people on its own list.
     await run(dana, 'unshare', { ref: '/launch', user: 'jo' });
+    const start = Date.now();
+    await run(dana, 'limit', { ref: '/launch', on: true });
     await Promise.all([
       until(async () => ((await inCall(mika))?.who.includes('Jo') ? 'the server still names Jo' : undefined), 'the server', 5000),
       ...[mika, dana].map((one) => until(async () => {
@@ -398,6 +452,7 @@ try {
   process.exitCode = 1;
 } finally {
   nbk?.kill('SIGKILL');
+  for (const one of doors.values()) await one.then(({ socket }) => socket.close(), () => {});
   rmSync(folder, { recursive: true, force: true });
 }
 process.exit();

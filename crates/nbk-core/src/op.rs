@@ -969,6 +969,9 @@ operations! {
         /// When the call you are in started, in milliseconds since 1970. With it a
         /// call goes on after the server was started again.
         since: Option<Time>,
+        /// Whether you started it. Only heard together with `since`.
+        #[serde(default)]
+        began: bool,
         /// Whether others can hear you.
         #[serde(default)]
         sound: bool,

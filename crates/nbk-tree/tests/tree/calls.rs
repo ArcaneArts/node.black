@@ -343,7 +343,11 @@ async fn a_call_goes_on_after_the_server_was_started_again() {
     let call = stage
         .ok(&stage.dana, "join_call", screen(&list, "d1"))
         .await;
-    stage.ok(&sam, "join_call", screen(&list, "s1")).await;
+    let mut sams = screen(&list, "s1");
+    sams["began"] = json!(true);
+    // Nobody can say so while the server knows better.
+    let sams = stage.ok(&sam, "join_call", sams).await;
+    assert_eq!(sams["call"]["by"], json!(stage.dana.user));
     let started = call["call"]["started"].as_i64().unwrap();
     stage.wait(60_000);
     let stage = stage.again();
@@ -358,7 +362,10 @@ async fn a_call_goes_on_after_the_server_was_started_again() {
     let again = stage.ok(&sam, "join_call", back("s1")).await;
     assert_eq!(again["call"]["started"], json!(started));
     assert_eq!(again["call"]["rings"], Value::Null);
-    stage.ok(&stage.dana, "join_call", back("d1")).await;
+    let mut danas = back("d1");
+    danas["began"] = json!(true);
+    let danas = stage.ok(&stage.dana, "join_call", danas).await;
+    assert_eq!(danas["call"]["by"], json!(stage.dana.user));
     assert_eq!(calls(&stage, &stage.dana).await, ["Sam, Dana"]);
     // Later on nobody can say that there was a call.
     for (who, name) in [(&sam, "s1"), (&stage.dana, "d1")] {
