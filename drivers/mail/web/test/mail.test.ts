@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Only } from '@node-black/client';
+import type { Entry, Level, NodeRecord, Only } from '@node-black/client';
 import type { Field } from '@node-black/ui';
 import { givenOf, startOf, wrongIn } from '../src/given.ts';
 import { frameOf, inWords, isRich, quoteAt, textPage } from '../src/page.ts';
+import { sendersOf, signedBy, writesFrom } from '../src/senders.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
 import { passes } from '../src/views.ts';
 import { answerHere } from '../src/answer.ts';
@@ -142,4 +143,25 @@ test('signs in again with the servers that were typed in', () => {
   assert.deepEqual(startOf(account), { address: 'a@b.example', imap_host: 'mail.b.example', imap_port: 1143, imap_tls: 'later' });
   assert.deepEqual(startOf(undefined), {});
   assert.deepEqual(givenOf({ address: 'a@b.example', servers: false, name: '', imap_port: 1143, smtp_port: undefined }), { address: 'a@b.example', imap_port: 1143 });
+});
+
+test('a new letter comes from your own address, and not from a shared one', () => {
+  const inbox = (ref: string, home: string, level: Level) => ({ ref, name: ref, level, above: [{ name: 'Home', ref: 'node:top' }, { name: home, ref: `node:${home}` }] }) as unknown as Entry;
+  const [shared, own, look] = [inbox('node:support', 'office', 'write'), inbox('node:mail', 'sam', 'admin'), inbox('node:look', 'sam', 'read')];
+  assert.equal(writesFrom([shared, own], 'node:sam'), own);
+  assert.equal(writesFrom([shared, look], 'node:sam'), shared, 'one for reading only is no place to write from');
+  assert.equal(writesFrom([look], 'node:sam'), undefined);
+  const identity = (address: string, fields = {}): NodeRecord => ({ kind: 'identity', id: address, fields: { address, ...fields } });
+  const all = sendersOf(own, [identity('b@x.example'), identity('a@x.example', { first: true, name: 'Sam' })], { kind: 'choices', id: 'c', fields: { signature: 'Sam' } });
+  assert.deepEqual(all.map((one) => [one.name, one.signature]), [['Sam <a@x.example>', 'Sam'], ['b@x.example', 'Sam']], 'the one it uses by itself comes first');
+  const [signed] = sendersOf(own, [identity('a@x.example', { signature: 'The office' })], undefined);
+  assert.equal(signed?.signature, 'The office', 'without one of their own it is the one of the address');
+  assert.deepEqual(sendersOf(look, [identity('c@x.example')], undefined), []);
+});
+
+test('another sender brings another signature, and leaves the words alone', () => {
+  assert.equal(signedBy('Hello\n\nSam', 'Sam', 'Tidewater'), 'Hello\n\nTidewater');
+  assert.equal(signedBy('Hello', '', 'Tidewater'), 'Hello\n\nTidewater');
+  assert.equal(signedBy('Hello\n\nSam', 'Sam', ''), 'Hello');
+  assert.equal(signedBy('Hello\n\nYour Sam', 'Sam', 'Tidewater'), 'Hello\n\nYour Sam', 'somebody changed it');
 });

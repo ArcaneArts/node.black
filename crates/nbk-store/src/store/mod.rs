@@ -3,6 +3,7 @@
 mod fill;
 mod folders;
 mod handoff;
+mod moment;
 mod nodes;
 mod reached;
 mod unfinished;
@@ -20,8 +21,11 @@ use crate::logs::Logs;
 use crate::seal::Seal;
 use crate::types::*;
 use crate::{Error, Held, Result, Secret, Storage, hold};
+use moment::Looks;
+pub use moment::{Database, Moment};
 use nbk_driver::{Blob, Change, Kind, Moved, Query, Record, SyncWay, Tally, Time, Value};
 use nodes::let_go;
+pub use reached::say_restored;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::{ErrorKind, Read};
@@ -51,6 +55,8 @@ pub struct Store {
     /// Node files whose blobs the central database is known to have heard of,
     /// since the store was opened.
     met: Mutex<HashSet<String>>,
+    /// Who looks at everything, and what has to wait for them.
+    looks: Looks,
     /// A change that the central database is known to have had, on disk outside
     /// of it.
     reached: Mutex<i64>,
@@ -143,11 +149,13 @@ impl Store {
         if let Some(above) = folder.parent() {
             flush.folder(above)?;
         }
+        let looks = Looks::default();
         let store = Self {
             folder: folder.clone(),
             flush,
             central,
-            files: Files::new(nodes, limits.node_files, flush),
+            files: Files::new(nodes, limits.node_files, flush, looks.count.clone()),
+            looks,
             folders,
             seal: Arc::new(Seal::new(key.to_owned(), flush)),
             blobs: Blobs::open(flush.disk(), &folder.join("blobs"))?,
@@ -161,6 +169,7 @@ impl Store {
             in_doubt: Mutex::default(),
             _lock: lock,
         };
+        store.look_for_restored()?;
         store.look_for_older()?;
         store.pick_up()?;
         // If this does not work now, the lines wait where they are.

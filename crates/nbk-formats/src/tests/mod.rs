@@ -1,6 +1,7 @@
 mod archive;
 mod calendar;
 mod contact;
+mod export;
 mod html;
 mod kind;
 mod mail;

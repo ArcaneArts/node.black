@@ -189,10 +189,7 @@ pub async fn ahead(book: &Book<'_>, given: &Fields) -> Result<Outcome> {
         .into_iter()
         .map(|record| (me.clone(), record))
         .collect();
-    let mut people = wants(book, mine).await?;
-    if let (Some(person), Some(_)) = (people.first_mut(), input.text("zone")) {
-        person.zone = asked.viewer.clone();
-    }
+    let people = wants(book, mine).await?;
     let room = people.iter().map(Wants::longest).max().unwrap_or(0) * 60_000 + DAY * 1000;
     let window = Window {
         from: asked.from - room,
@@ -212,13 +209,13 @@ pub async fn ahead(book: &Book<'_>, given: &Fields) -> Result<Outcome> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
         };
-        let zone = &it.person.zone;
         let starts = match it.one.timing.is_days() {
-            true => zone
+            true => (it.person.zone)
                 .clock(it.start)
                 .strftime("Is on %a %-d %b %Y")
                 .to_string(),
-            false => zone
+            // Read off the clock of the device that shows it.
+            false => (asked.viewer)
                 .clock(it.start)
                 .strftime("Starts at %-H:%M")
                 .to_string(),
@@ -302,21 +299,28 @@ async fn titles(
     Ok(out)
 }
 
-/// What each person wants, from their own records.
+/// What each person wants, from their own records. A whole day begins where they
+/// are, which is the zone of their account at this moment and not the one they had
+/// when they asked to be reminded.
 async fn wants(book: &Book<'_>, all: Vec<(String, Record)>) -> Result<Vec<Wants>> {
     let calendar = book.zone(None).await?;
     let mut out: BTreeMap<String, Wants> = BTreeMap::new();
     for (user, record) in all {
-        let wants = out.entry(user.clone()).or_insert_with(|| Wants {
-            user,
-            zone: calendar.clone(),
-            all: Fields::new(),
-            one: BTreeMap::new(),
-        });
+        if !out.contains_key(&user) {
+            let person = book.cx.person(&user).await?;
+            let zone = person.and_then(|person| book.zones.find(&person.zone));
+            let wants = Wants {
+                user: user.clone(),
+                zone: zone.unwrap_or_else(|| calendar.clone()),
+                all: Fields::new(),
+                one: BTreeMap::new(),
+            };
+            out.insert(user.clone(), wants);
+        }
+        let Some(wants) = out.get_mut(&user) else {
+            continue;
+        };
         if record.id == "all" {
-            if let Some(zone) = book.zones.find(record.text("zone")) {
-                wants.zone = zone;
-            }
             wants.all = record.fields;
         } else {
             wants.one.insert(record.id, record.fields);

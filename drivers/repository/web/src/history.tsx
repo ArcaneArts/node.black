@@ -30,7 +30,7 @@ export function History({ node, place }: { node: Entry; place: Place }) {
   if (error) return <Nothing title="Its history cannot be read">{error.message}</Nothing>;
   if (loading) return <Loading />;
   if (commits.length === 0) return <Nothing title="Nothing happened to it yet" />;
-  return <Browse label="Commits" things={commits} draw={draw} columns={COLUMNS} group={group} onOpen={(one) => go(toCommit(one.id), one.id)} onEnd={onEnd} />;
+  return <Browse label="Commits" things={commits} draw={draw} columns={COLUMNS} group={group} onOpen={(one) => go(toCommit(one.id))} onEnd={onEnd} />;
 }
 
 /** One commit in one line, such as the last one that changed a folder. */

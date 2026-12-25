@@ -50,8 +50,10 @@ pub(crate) fn row_fields() -> Vec<FieldDef> {
         yes("archived", "Archived").indexed(),
         def("made_by", "Made by", Holds::User),
         def("made_at", "Made", Holds::Time),
-        def("changed_by", "Changed by", Holds::User),
-        def("changed_at", "Changed", Holds::Time),
+        // Set with every change. Without this, only the last change of a row
+        // could be undone.
+        def("changed_by", "Changed by", Holds::User).keeps_count(),
+        def("changed_at", "Changed", Holds::Time).keeps_count(),
     ]
 }
 

@@ -182,6 +182,13 @@ pub struct FieldDef {
     /// it.
     #[serde(default)]
     pub worked_out: bool,
+    /// Whether the driver sets it by itself with every change, such as when a
+    /// record was last changed. It only keeps count, so undoing an older change
+    /// does not stop because it was set again since, and does not put it back.
+    /// Never for something people set, because undo would write over it without
+    /// a word.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_count: bool,
 }
 
 /// What a field can hold.
@@ -581,11 +588,30 @@ impl FieldDef {
             required: false,
             indexed: false,
             worked_out: false,
+            keeps_count: false,
         }
     }
     /// Is worked out and not stored.
     pub fn worked_out(mut self) -> Self {
         self.worked_out = true;
+        self
+    }
+
+    /// The driver sets it by itself with every change, and undo looks past it.
+    ///
+    /// ```
+    /// use nbk_driver::{FieldDef, Holds, RecordDef};
+    ///
+    /// // Whoever changes three things in a task can take all three back, one
+    /// // after the other, although each of them set `changed_at` again.
+    /// let task = RecordDef::new("task", vec![
+    ///     FieldDef::new("title", "Title", Holds::Text).required(),
+    ///     FieldDef::new("changed_at", "Changed", Holds::Time).keeps_count(),
+    /// ]);
+    /// assert!(task.fields[1].keeps_count);
+    /// ```
+    pub fn keeps_count(mut self) -> Self {
+        self.keeps_count = true;
         self
     }
     /// Must be there.
@@ -801,6 +827,24 @@ impl Kind {
             }
         }
         for r in &self.records {
+            for field in r.fields.iter().filter(|f| f.keeps_count) {
+                let id = &field.id;
+                if field.worked_out {
+                    out.push(format!(
+                        "{me}: {}.{id} is worked out, so there is nothing to keep count in",
+                        r.id
+                    ));
+                }
+                // Whoever sets it by hand could lose that to an undo of
+                // somebody else, and nobody would hear of it.
+                let asks = |a: &&ActionDef| a.input.iter().any(|f| f.id == *id);
+                if let Some(action) = self.actions.iter().find(asks) {
+                    out.push(format!(
+                        "{me}: {}.{id} keeps count, and action {} takes it from people",
+                        r.id, action.id
+                    ));
+                }
+            }
             if let Some(of) = &r.of {
                 let user = |f: &FieldDef| f.id == *of && f.holds == Holds::User && f.required;
                 if !r.fields.iter().any(user) {

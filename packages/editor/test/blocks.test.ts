@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { EditorState, TransactionSpec } from '@codemirror/state';
-import { enter, indent, insertBlock, insertMarkdown, linkAt, setHeading, setLink, softBreak, toggleCodeBlock, toggleList, toggleLook, toggleQuote } from '../src/markdown/blocks.ts';
+import { enter, indent, insertBlock, insertMarkdown, linkAlone, linkAt, setHeading, setLink, softBreak, toggleCodeBlock, toggleList, toggleLook, toggleQuote } from '../src/markdown/blocks.ts';
 import { Page } from './page.ts';
 
 const after = (marked: string, command: (state: EditorState) => TransactionSpec | null) => {
@@ -179,6 +179,13 @@ test('bold and links', () => {
   assert.equal(after('see [th|is](/a)', (state) => setLink(state, '/b')), 'see [th|is](/b)');
   assert.equal(after('see [th|is](/a)', (state) => setLink(state, null)), 'see th|is');
   assert.equal(linkAt(new Page('see [th|is](</a b> "t")').state)?.address, '/a b');
+  const alone = (marked: string) => linkAlone(new Page(marked).state);
+  assert.equal(alone('a\n\n[Ta|sks](node:t)\n\nb'), 3);
+  assert.equal(alone('- [Ta|sks](node:t)'), 2);
+  assert.equal(alone('see [Ta|sks](node:t)'), null);
+  assert.equal(alone('[Ta|sks](node:t) [b](node:b)'), null);
+  assert.equal(alone('# [Ta|sks](node:t)'), null);
+  assert.equal(alone('<https://exam|ple.org>'), null);
 });
 
 test('putting blocks in', () => {

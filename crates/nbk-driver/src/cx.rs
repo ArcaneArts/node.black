@@ -81,6 +81,9 @@ pub struct Person {
     pub email: String,
     /// Whether it is an avatar, the account of an AI.
     pub ai: bool,
+    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// works for everybody and does something at an hour of their day.
+    pub zone: String,
 }
 
 /// Another server, for [`Cx::connect`].

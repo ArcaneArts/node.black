@@ -12,14 +12,17 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util`, `tokio-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, and the names and keys of Git and calendar apps |
-| [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
+| [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets and backups |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap), with clap_complete | MIT or Apache-2.0 | Reading what somebody typed after `nbk`, and completing it in a shell |
+| [emojis](https://github.com/rossmacarthur/emojis), with names from Unicode inside | MIT or Apache-2.0, and Unicode-3.0 | What `:tada:` means in an export of Slack |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
-| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, and packing the ones in the demo |
+| [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, packing the ones in the demo, and making backups smaller |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
+| [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, and naming the pieces of a backup |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
+| [if-addrs](https://github.com/messense/if-addrs) | MIT or BSD-3-Clause | The addresses of this computer, to say where a phone finds the server |
 | [image](https://github.com/image-rs/image) | MIT or Apache-2.0 | Small copies of pictures. We do not write our own picture decoders. |
 | [imagesize](https://github.com/Roughsketch/imagesize) | MIT | How large a picture is, without unpacking it |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
@@ -30,7 +33,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [lofty](https://github.com/Serial-ATA/lofty-rs) | MIT or Apache-2.0 | The title, the length and the cover of a song |
 | [mail-parser](https://github.com/stalwartlabs/mail-parser) | MIT or Apache-2.0 | Reading mail |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
-| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, and links, tags and boxes to tick in a note |
+| [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [quick-xml](https://github.com/tafia/quick-xml) | MIT | The XML inside office files |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
@@ -64,6 +67,10 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 
 | Library | License | For |
 | --- | --- | --- |
+| [docx-editor](https://github.com/eigenpal/docx-editor) by EigenPal: `core`, `fonts` and `i18n`, and nothing else from there. `pro`, `editor-api`, `docx-to-pdf` and `telemetry` need a paid license and must not come in, not even as something optional. | Apache-2.0 | Word files on their pages. It loads when one is opened, in a frame. |
+| What it brings: `prosemirror-*`, `orderedmap`, `fast-xml-parser` and its small parts, `bidi-js`, `utif2`, `pako`, `harfbuzzjs` with [HarfBuzz](https://harfbuzz.github.io) inside, `emf-converter` | MIT. `pako` also Zlib, `emf-converter` Apache-2.0 | Editing, right-to-left text, old pictures and the shapes of letters |
+| Fonts from its package: Carlito, Liberation, Selawik, Noto Sans Arabic, Math and Symbols 2, and Caladea. TeX Gyre is left out. | OFL-1.1, Caladea Apache-2.0 | As wide as the fonts of Word, so that lines and pages break where they do there. Their licenses go along, in `assets/word-frame/licenses`. |
+| [fflate](https://github.com/101arrowz/fflate) | MIT | The zip that a Word file is |
 | [CodeMirror](https://codemirror.net), with its parsers ([Lezer](https://lezer.codemirror.net)) and languages | MIT | The text editor, and the colors in code |
 | [Lucide](https://lucide.dev) | ISC | Icons |
 | [Radix](https://www.radix-ui.com/primitives) | MIT | Focus, menus and dialogs under our components |
@@ -76,6 +83,7 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | --- | --- |
 | [base64](https://github.com/marshallpierce/rust-base64), [p256](https://github.com/RustCrypto/elliptic-curves), for a passkey in software, and [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite), as a client in tests | MIT or Apache-2.0, MIT |
 | [CommonMark's test suite](https://github.com/commonmark/commonmark-spec), read by a test and not copied here | CC-BY-SA-4.0 |
+| Nine Word files from the tests of [Apache POI](https://github.com/apache/poi) and one from [python-docx](https://github.com/python-openxml/python-docx), in `packages/word/test/public` | Apache-2.0, MIT |
 | [Playwright](https://playwright.dev) | Apache-2.0 |
 | [rmcp](https://github.com/modelcontextprotocol/rust-sdk), the official client library for MCP | Apache-2.0 |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |

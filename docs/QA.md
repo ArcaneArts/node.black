@@ -1,14 +1,19 @@
 # The QA guide
 
-Status: being put together. Each part is written by whoever built it, from steps they did themselves. It is finished when somebody has gone through all of it on a fresh copy.
+Status: all parts are written but the desktop app, each from steps that whoever wrote them did. The phone apps only have their start. Nobody has gone through all of it on a fresh copy. Search and backup were.
 
 Everything there is to try, by app. Each step has an ID, so a list of problems can say `CAL-12` and nothing more. A step says what to do, and then what should happen.
 
 ## Start
 
+From a fresh copy, with Rust, Node 24 and pnpm there:
+
 ```sh
-nbk demo --reset
+pnpm install && pnpm --filter @node-black/web build
+cargo run --release -p nbk-cli -- demo --reset
 ```
+
+Add `--lan` to try it on a phone as well. It says at which addresses the phone finds it. Building takes a few minutes the first time. After that the program is `target/release/nbk`, and the steps in here call it `nbk`.
 
 It prints the address, who can sign in, and the password they all share. [The demo](DEMO.md) says who the people are. Nothing in it reaches a real account.
 
@@ -21,6 +26,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [The tree and the first day](qa/tree.md) | `TREE-` | Signing in, moving around, adding, naming, moving, the trash, undo, history |
 | [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars, notices, your account |
 | [Files](qa/files.md) | `FILE-` | Opening every format, thumbnails, archives, editing text and tables |
+| [Word files](qa/word.md) | `WORD-` | Changing a Word file on its pages, versions, two people, what is kept |
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
 | [Mail](qa/mail.md) | `MAIL-` | Reading, writing, rules, a shared inbox, all on a mail server of the demo's own |
@@ -66,7 +72,7 @@ Nobody has tried any of this on:
 - Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
 - a real passkey or security key. The browser played one
 - a real microphone or camera
-- Windows and Linux on a desk. GitHub builds them, starts them and takes pictures
+- Windows and Linux on a desk. GitHub built them once and took pictures, and nothing builds them any more since our checks run on one machine of our own
 - Firefox, a screen reader, and text that runs from right to left
 - a computer that loses power. Killing the program at every step stood in for that
 - a team. The most at once were scripts that acted as people

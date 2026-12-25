@@ -299,6 +299,21 @@ CREATE INDEX changes_of_place ON changes (node, number) WHERE what = 'place';
 CREATE INDEX nodes_by_parent ON nodes (parent, id, kind);
 ",
         ),
+        Step::Sql(
+            "
+-- How many of the bytes in total_now are in the trash, for whoever is not to know
+-- of it. What is in the trash itself does not count that way for itself.
+ALTER TABLE nodes ADD COLUMN total_trash INTEGER NOT NULL DEFAULT 0;
+",
+        ),
+        Step::Code(super::total::count_trash),
+        Step::Sql(
+            "
+-- The level that somebody needed for a change, if the action that made it says
+-- so. Taking it back needs the same. NULL for what came before this was known.
+ALTER TABLE changes ADD COLUMN needs TEXT;
+",
+        ),
     ],
 };
 

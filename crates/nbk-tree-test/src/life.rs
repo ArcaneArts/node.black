@@ -98,12 +98,21 @@ impl Life {
         let kind = &described["kind"];
         for def in kind["records"].as_array().into_iter().flatten() {
             let kind = def["id"].as_str().unwrap_or_default();
+            // Undo leaves what only keeps count as it is.
+            let fields = def["fields"].as_array().into_iter().flatten();
+            let counts = fields.filter(|field| field["keeps_count"] == json!(true));
+            let counts: Vec<_> = counts.filter_map(|field| field["id"].as_str()).collect();
             let mut all = Vec::new();
             let mut after = Value::Null;
             loop {
                 let query = json!({ "kind": kind, "limit": 200, "after": after });
                 let page = self.ask(who, "query", json!({ "query": query })).await?;
-                let items = page["items"].as_array().cloned().unwrap_or_default();
+                let mut items = page["items"].as_array().cloned().unwrap_or_default();
+                for item in &mut items {
+                    if let Some(fields) = item["fields"].as_object_mut() {
+                        fields.retain(|field, _| !counts.contains(&field.as_str()));
+                    }
+                }
                 after = match items.last().filter(|_| page["more"] == json!(true)) {
                     Some(last) => json!({ "values": [], "id": last["id"] }),
                     None => Value::Null,
@@ -308,8 +317,17 @@ impl Life {
         if undo == Undo::Never {
             self.stays(action, &change, &who, &after).await;
         } else {
-            self.back_and_forth(action, &change, &who, &before, &after)
+            let done = self
+                .back_and_forth(action, &change, &who, &before, &after)
                 .await;
+            if undo == Undo::Driver
+                && let Some(done) = done
+            {
+                // As in the other half, the next step begins where this one did.
+                self.undo(&who, &done).await;
+                let when = format!("after undoing action {action} twice");
+                self.is_like(&who, &before, &when).await;
+            }
         }
         self.look().await;
         self.quiet(&format!("with action {action}"));
@@ -366,7 +384,7 @@ impl Life {
         }
     }
 
-    /// Takes a change back, and that back as well.
+    /// Takes a change back, and that back as well. Returns what did the last.
     async fn back_and_forth(
         &mut self,
         action: &str,
@@ -374,16 +392,18 @@ impl Life {
         who: &Caller,
         before: &State,
         after: &State,
-    ) {
+    ) -> Option<Value> {
         let undone = self.undo(who, &json!([change])).await;
         if undone["changes"] != json!([change]) {
-            return self.wrong(format!("action {action} cannot be taken back: {undone}"));
+            self.wrong(format!("action {action} cannot be taken back: {undone}"));
+            return None;
         }
         self.is_like(who, before, &format!("after undoing action {action}"))
             .await;
         let again = self.undo(who, &undone["by"]).await;
         if again["changes"] != undone["by"] {
-            return self.wrong(format!("undoing action {action} cannot be undone: {again}"));
+            self.wrong(format!("undoing action {action} cannot be undone: {again}"));
+            return None;
         }
         self.is_like(
             who,
@@ -391,6 +411,7 @@ impl Life {
             &format!("after undoing the undo of action {action}"),
         )
         .await;
+        Some(again["by"].clone())
     }
 
     async fn is_like(&mut self, who: &Caller, expected: &State, when: &str) {

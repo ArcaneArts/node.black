@@ -116,6 +116,12 @@ export function readField({ id, fields }: NodeRecord, said?: { gives?: string; e
 
 export const readView = ({ id, kind, fields }: NodeRecord): View => ({ id, name: text(fields.name), type: (text(fields.type) || 'grid') as ViewType, mine: kind === 'my_view', fields });
 
+/** What a relation keeps for a row: in the same table only its ID, and in
+ * another one the whole ref. */
+export const keptAs = (field: Field, id: string): string => (field.to === '' ? id : `${field.to}#row/${id}`);
+/** And the ref of what it keeps, for a link that leads there. */
+export const refOfKept = (table: string, kept: string): string => (kept.startsWith('node:') ? kept : `${table}#row/${kept}`);
+
 const WORKED_OUT: ReadonlySet<FieldType> = new Set(['rollup', 'formula', 'made_by', 'made_at', 'changed_by', 'changed_at', 'counter']);
 /** Whether people can change its cells. */
 export const typed = (field: Field): boolean => !WORKED_OUT.has(field.type) && !field.mirror;

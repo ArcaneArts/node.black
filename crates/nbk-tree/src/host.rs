@@ -1,6 +1,7 @@
 //! What a driver can reach during one call: one node, through the eyes of one
 //! person.
 
+use crate::ahead::Ahead;
 use crate::contents::{Slowly, Waiting};
 use crate::drivers::{Known, OWNER};
 use crate::find::Found;
@@ -37,6 +38,8 @@ pub(crate) struct Eyes {
     brought_by: String,
     /// The node is only being made, so there is nothing in it yet.
     new: bool,
+    /// What earlier calls of the same step have changed.
+    ahead: Mutex<Ahead>,
     /// Blobs that were stored for this call.
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
@@ -106,6 +109,15 @@ impl Eyes {
         self.looks_around.store(may, Ordering::Release);
     }
 
+    /// For what lasts, or goes somewhere else. An action that looks around only
+    /// replies, or others could find out there what it saw.
+    fn only_replies(&self) -> Answered<()> {
+        match self.looks_around.load(Ordering::Acquire) {
+            false => Ok(()),
+            true => Err(Error::broken("an action that looks around may only reply")),
+        }
+    }
+
     pub fn is_typed(&self, name: &str) -> bool {
         hold(&self.typed).iter().any(|known| known.name == name)
     }
@@ -154,6 +166,25 @@ impl Eyes {
 
     pub fn is_personal(&self, kind: &str) -> bool {
         self.personal.contains(kind)
+    }
+
+    /// Shows the calls that follow in the same step what this one changes. The
+    /// changes are the way storage gets them.
+    pub fn go_ahead(&self, changes: &[Change]) {
+        let mut ahead = hold(&self.ahead);
+        for change in changes {
+            ahead.take(change, || {
+                let (Change::Patch(record) | Change::Put(record)) = change else {
+                    return None;
+                };
+                let there = self
+                    .tree
+                    .storage
+                    .record(&self.node, &record.kind, &record.id);
+                // Whatever is wrong with it, saving says so.
+                there.ok()?.it
+            });
+        }
     }
 
     /// The ID a record has in storage. A personal one starts with whose it is.
@@ -234,6 +265,10 @@ impl Eyes {
         let Some(id) = self.stored_id(kind, id).filter(|_| there) else {
             return Ok((0, None));
         };
+        let ahead = hold(&self.ahead).one(kind, &id);
+        if let Some(record) = ahead {
+            return Ok((0, record.map(|record| self.shown(record))));
+        }
         match self.tree.storage.record(&self.node, kind, &id) {
             Ok(seen) => Ok((seen.rev, seen.it.map(|record| self.shown(record)))),
             Err(e) => Err(self.tree.wrong(e)),
@@ -244,8 +279,13 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok((0, vec![]));
         };
-        let seen = self.tree.storage.records(&self.node, &query);
-        let seen = seen.map_err(|e| self.tree.wrong(e))?;
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.records(&self.node, asked);
+        let mut seen = seen.map_err(|e| self.tree.wrong(e))?;
+        if others.is_some() {
+            seen.it = hold(&self.ahead).among(&query, seen.it);
+        }
         let all = seen.it.into_iter().map(|record| self.shown(record));
         Ok((seen.rev, all.collect()))
     }
@@ -262,8 +302,14 @@ impl Eyes {
         let Some(query) = self.narrowed(query).filter(|_| !self.new) else {
             return Ok(nothing());
         };
-        let seen = self.tree.storage.tally(&self.node, &query, by, sums);
-        Ok(seen.map_err(|e| self.tree.wrong(e))?.it)
+        let others = hold(&self.ahead).others(&query);
+        let asked = others.as_ref().unwrap_or(&query);
+        let seen = self.tree.storage.tally(&self.node, asked, by, sums);
+        let seen = seen.map_err(|e| self.tree.wrong(e))?.it;
+        Ok(match others {
+            None => seen,
+            Some(_) => hold(&self.ahead).counted(&query, by, sums, seen),
+        })
     }
 
     fn body(&self, id: &str, bytes: Option<u64>) -> Result<Body> {
@@ -410,6 +456,7 @@ impl Host for Eyes {
             name: person.account.name.clone(),
             email: person.email(),
             ai: person.account.avatar,
+            zone: person.zone(),
         });
         Ok(shown.collect())
     }
@@ -502,6 +549,7 @@ impl Host for Eyes {
     }
 
     async fn folder(&self, _node: &str) -> Answered<PathBuf> {
+        self.only_replies()?;
         let entry = self.tree.storage.entry(&self.node);
         let entry = entry.map_err(|e| for_driver(self.tree.wrong(e)))?;
         if !self.tree.is_own(&entry.kind) {
@@ -525,12 +573,14 @@ impl Host for Eyes {
     }
 
     async fn connect(&self, _node: &str, to: &Server) -> Answered<Box<dyn Wire>> {
+        self.only_replies()?;
         let allowed = self.tree.allowed().map_err(for_driver)?;
         let secrets = Mine::of(self.whole()?).map_err(for_driver)?;
         self.tree.reach().connect(to, &allowed, secrets).await
     }
 
     async fn fetch(&self, _node: &str, ask: Ask, most: Option<u64>) -> Answered<Answer> {
+        self.only_replies()?;
         let reach = self.tree.reach();
         if let Some(most) = most {
             return reach.fetch_public(ask, most).await;
@@ -575,6 +625,7 @@ impl Inner {
             brought_by: known.brought_by.clone(),
             personal: personal.map(|r| r.id.clone()).collect(),
             new,
+            ahead: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),
             at_folder: AtomicBool::new(false),

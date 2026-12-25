@@ -9,14 +9,19 @@
 //! | `about.json` | What it is, by its contents, and what a picture or a song says about itself |
 //! | `small.jpg` | A small copy of a picture, the cover of a song, or the picture some documents bring |
 //! | `inside/…` | The files in an archive |
+//! | `parts/…` | The files that came with a letter |
+//! | `mails/…` | The letters in a mailbox, each like a `.eml` |
 //!
-//! A file in an archive has the same things below it.
+//! A file in an archive, a letter or a mailbox has the same things below it.
 //!
 //! `table/0/100` is a hundred rows of the first sheet of a table, from row 100
-//! on, as JSON. It is for a screen and is not listed.
+//! on, as JSON. `letter.json` is a letter with its page made safe, and
+//! `people.json` everybody in a file with contacts. They are for a screen and are
+//! not listed.
 
 mod below;
 mod kept;
+mod letters;
 mod reader;
 mod room;
 
@@ -119,7 +124,9 @@ impl Driver for Files {
             Ok(found) => {
                 // The title inside is worth finding, and people know a file by
                 // its name.
-                let title = found.title.filter(|t| *t != piece.title);
+                let begins: String = found.text.chars().take(400).collect();
+                let title = found.title;
+                let title = title.filter(|t| *t != piece.title && !begins.contains(t.as_str()));
                 piece.text = title
                     .into_iter()
                     .chain([found.text])

@@ -1,6 +1,6 @@
 // Where things go when several happen at once.
 
-import { DAY, type DayNumber } from './days.ts';
+import { DAY, type DayNumber, HOUR } from './days.ts';
 import { daysOf, type Placed } from './events.ts';
 
 /** An event in a column of hours. */
@@ -15,6 +15,14 @@ export interface Block {
   /** Whether it goes on in the day before or after. */
   before: boolean;
   after: boolean;
+}
+
+/** The hour at the top when days are opened: the one before now if today is among
+ * them, or else the morning. At night that is the morning too, or the whole day
+ * would be below. */
+export function opensAt(now: number, day: DayNumber, count: number): number {
+  const [today, clock] = [Math.floor(now / DAY), (now % DAY) / HOUR];
+  return today >= day && today < day + count && clock >= 6 ? clock - 1.5 : 7.5;
 }
 
 /** Short things are drawn as long as this, or nobody could read or hold them. */

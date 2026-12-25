@@ -22,7 +22,8 @@ export interface Narrowed {
   under: { ref: string; name: string } | null;
 }
 
-/** The filters for `Find`, and what is on, by the ID of each. */
+/** The filters for `Find`, and what is on, by the ID of each. A page of one kind
+ * of thing takes the ones it needs by their `id`. */
 export function useChoices({ on, under }: Narrowed, change: (to: { on?: Typed['on']; under?: string | null }) => void): { filters: readonly Filter[]; chosen: Readonly<Record<string, string>> } {
   const client = useClient();
   const { drivers } = useSetup();
