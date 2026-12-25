@@ -18,6 +18,7 @@ getrandom.workspace = true
 http-body-util = "0.1"
 hyper = { version = "1", features = ["http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["server-auto", "server-graceful", "service", "tokio"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 nbk-calendar = { path = "../../drivers/calendar" }
 nbk-core.workspace = true
 nbk-driver.workspace = true

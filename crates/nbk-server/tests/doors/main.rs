@@ -4,6 +4,7 @@
 mod client;
 mod contents;
 mod live;
+mod mcp;
 mod operations;
 mod passkeys;
 mod protocols;

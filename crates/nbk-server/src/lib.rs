@@ -12,6 +12,7 @@
 //! - `protocols` lets in Git and calendar apps, with a key for each.
 //! - `live` is a connection that stays open, and `texts` one for each text that
 //!   several people write in.
+//! - `mcp` is the way in for an AI, with a few tools made from the same list.
 //! - `guard` slows down guessing.
 
 mod arriving;
@@ -22,6 +23,7 @@ mod guard;
 mod input;
 mod kinds;
 mod live;
+mod mcp;
 mod operations;
 mod origin;
 mod passkeys;

@@ -88,7 +88,15 @@ The core keeps the list of accounts, because access checks need it. The users dr
 **Personal folders are the one exception to inheriting.** Someone who runs the organization cannot see into other people's folders or inboxes. They have two tools instead:
 
 - **Impersonate.** Act as that person, for example to add yourself to something or to sort out what they left. History says "Dana, as Sam", and Sam can see it. An AI can never do this.
-- **Transfer.** When you remove someone, choose who gets their things. Their folder moves into the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+- **Transfer.** When you remove someone, choose who gets their things. They arrive in the new person's folder as "From Sam", and wherever Sam was Admin the new person becomes Admin. Links keep working. You can also disable the account and decide later.
+
+**Removing somebody** happens in one step, and the preview says what will:
+
+- "From Sam" is limited, so it does not open to those with whom the new person shares their own folder. Whoever could open all of Sam's folder still can.
+- Everything that was shared with Sam ends. Browsers, devices, keys and AIs are cut off at once, also AIs that Sam connected to an avatar, because Sam still has those keys. What Sam asked to run later does not run.
+- The new person does not become Admin at the top or of `/users`. Who runs the organization is decided by sharing it. In the folder of another person nothing is passed on either, since that person is its Admin.
+- The account stays in the trash of `/users`, where nobody can open it. That is where history gets the name from. `users` lists it if asked for those who are gone.
+- **Undo** brings all of it back that nobody has changed since. It lets nothing in by itself: Sam signs in again, and AIs are switched on again one by one.
 
 **You see what you can reach.** If someone shares one deep folder with you, it appears under "Shared with me", and the names of the folders above it stay hidden.
 
@@ -196,7 +204,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 - There is one error list across all doors.
 - The same node can be read in several formats, requested with `Accept` over HTTP or `--as` in the CLI. A document gives Markdown, HTML or RTF.
 
-MCP gets about eight general tools (`node_get`, `node_list`, `node_read`, `node_call` and so on), not one tool per kind of node. An AI calls `describe` to learn a new kind. The tool list stays the same size as drivers are added.
+MCP gets ten general tools, not one tool per kind of node. An AI calls `node_describe` to learn a new kind. The tool list stays the same size as drivers are added.
 
 ### Over HTTP
 
@@ -258,6 +266,23 @@ A calendar app usually needs only the name of the server. It finds the rest thro
 - **Nothing is held in memory.** Pushing and cloning a repository with a 200 MB file in it adds less than 80 MB to the server, which a test checks. A push that breaks off leaves the branches as they were.
 
 The CLI is `nbk`. `node` belongs to Node.js, `black` is a Python formatter and `nb` is a note-taking tool.
+
+### Over MCP
+
+[`crates/nbk-server/src/mcp`](../crates/nbk-server/src/mcp/mod.rs) follows the [2026-07-28 version](https://modelcontextprotocol.io/specification/2026-07-28), where every message stands alone. Programs that begin with `initialize`, as before, are answered too.
+
+An AI gets ten tools, whatever drivers there are:
+
+| Tool | Does |
+| --- | --- |
+| `node_list`, `node_search`, `node_read` | Looks around. Long text comes in pieces, and small pictures as pictures |
+| `node_write`, `node_edit`, `node_create` | Changes files. `node_edit` replaces a part of a text and leaves the rest alone |
+| `node_describe`, `node_query`, `node_call` | Finds out what a kind of node holds and can do, and does it |
+| `node_do` | Every other operation there is, by name. Without input it says what one takes |
+
+- **An answer is made to be read.** It leaves out what is empty and what only a program can use, and says who did something as "Sam, through Claude". Times are written as `2026-12-24T08:00:00Z`, and an AI can send them like that.
+- **An error says what to do next.** A name that is taken comes with the way to get a free one, and a folder that is closed with "go on without it". Whoever can open that folder for it hears about it once.
+- **A key works at its own address only.** The one of an avatar is refused at `/mcp` and at the address of any other. A browser's cookie counts at none of them.
 
 ## Access
 

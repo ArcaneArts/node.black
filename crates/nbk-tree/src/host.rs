@@ -329,10 +329,12 @@ impl Host for Eyes {
         let everybody = self.tree.everybody();
         let text = text.to_lowercase();
         let has = |name: &str| name.to_lowercase().contains(&text);
+        // Those who left are found by their ID, so that they can still be named.
+        let left = everybody.left.values().filter(|p| p.id.as_str() == text);
         let found = everybody.all.values().filter(|person| {
             person.id.as_str() == text || has(&person.account.name) || has(&person.email())
         });
-        let shown = found.map(|person| Person {
+        let shown = found.chain(left).map(|person| Person {
             id: person.id.to_string(),
             name: person.account.name.clone(),
             email: person.email(),
