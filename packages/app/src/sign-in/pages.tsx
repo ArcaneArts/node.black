@@ -7,13 +7,13 @@ import { useEffect, useState } from 'react';
 import { type Auth, hasPasskeys, whyNot } from './auth.ts';
 
 /** A button for a passkey, with what went wrong under it. */
-function WithPasskey({ label, run }: { label: string; run: () => Promise<void> }) {
+function WithPasskey({ label, run, main = false }: { label: string; run: () => Promise<void>; main?: boolean }) {
   const [wrong, setWrong] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   if (!hasPasskeys()) return null;
   return (
     <>
-      <Act busy={busy} do={{ label, icon: Fingerprint, does: () => { setBusy(true); setWrong(null); run().catch((e: unknown) => setWrong(whyNot(e))).finally(() => setBusy(false)); } }} />
+      <Act busy={busy} main={main} do={{ label, icon: Fingerprint, does: () => { setBusy(true); setWrong(null); run().catch((e: unknown) => setWrong(whyNot(e))).finally(() => setBusy(false)); } }} />
       {wrong && <Strip tone="attention">{wrong}</Strip>}
     </>
   );
@@ -68,7 +68,7 @@ export function Accept({ auth, code, onIn }: { auth: Auth; code: string; onIn: (
             onIn();
           }}
         />
-      ) : <WithPasskey label="Make a passkey" run={async () => { await auth.acceptWithPasskey(code); onIn(); }} />}
+      ) : <WithPasskey main label="Make a passkey" run={async () => { await auth.acceptWithPasskey(code); onIn(); }} />}
       {hasPasskeys() && <Act plain do={{ label: withPassword ? 'Use a passkey instead' : 'Use a password instead', icon: withPassword ? Fingerprint : KeyRound, does: () => setWithPassword(!withPassword) }} />}
     </Front>
   );

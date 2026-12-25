@@ -4,11 +4,12 @@
 import { browserKeep, Client, ClientProvider, type Entry, type Keep, nodeOf, type Part, partOf, pathOf, Problem, refOf, Unreachable, useAskAll, useClient, useGoing, useList, useNode, type Wire } from '@node-black/client';
 import { writing } from '@node-black/editor/small';
 import { CommandBar, type Hit, type Host, List, Loading, NotHere, Nothing, type Person, type Place, type PlaceGroup, say, Screen, Shell, type Theme, Ui } from '@node-black/ui';
-import { LayoutGrid, Share2, Waves } from 'lucide-react';
+import { Bell, LayoutGrid, Share2, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import type { Auth } from './sign-in/auth.ts';
+import { Notices } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
 import { below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { load, SetupProvider, useAddress, useDevice, useKinds, useMe, useSetup } from './setup.tsx';
@@ -87,15 +88,16 @@ function Window({ titlebar }: { titlebar: 'browser' | 'mac' }) {
 
   const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: toPath(usersFolder ? `${pathOf(usersFolder)}/${me.user.handle}` : '/') };
   const top: Place | undefined = me && { id: 'tree', name: me.top.name, to: toPath('/'), icon: Waves };
+  const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: me?.unseen ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
   const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
   const kept = useKept();
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: mine ? [mine] : [] }] : [
-    { places: [top, shared, mine].filter((one) => one !== undefined) },
+  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : [])] }] : [
+    { places: [top, shared, notices, mine].filter((one) => one !== undefined) },
     { name: 'Apps', places: appPlaces },
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
-  const tabs = only ? appPlaces.filter((one) => one.id === `app-${only}`) : [top, { ...shared, name: 'Shared' }, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
+  const tabs = only ? appPlaces.filter((one) => one.id === `app-${only}`) : [top, { ...shared, name: 'Shared' }, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
   const at = route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && route.is === 'tree' && toPath(route.path).startsWith(mine.to) ? 'me' : 'tree';
 
   const search = useMemo(() => async (text: string): Promise<readonly Hit[]> => {
@@ -155,6 +157,7 @@ function Page() {
   }
   if (route.is === 'app') return <AppPage key={route.app} id={route.app} at={route.at} open={route.query.get('open') ?? undefined} />;
   if (route.page === 'shared') return <Shared />;
+  if (route.page === 'notices') return <Notices />;
   if (route.page === 'apps') return <Screen title="Apps"><List label="Apps" rows={apps.map((one) => ({ id: one.id, name: one.name, icon: one.icon, to: toApp(one.id) }))} /></Screen>;
   return <Lost what={`/${route.page}`} />;
 }

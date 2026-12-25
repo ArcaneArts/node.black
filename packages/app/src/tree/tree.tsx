@@ -69,7 +69,7 @@ export function Tree({ node }: { node: Entry }) {
     const bytes = bytesOf(one);
     return {
       id: one.ref, name: one.name, ...leadOf(one), cover: coverOf(one), live: liveOf(one), sync, holds: opens(one) && one.level !== null,
-      note: `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
+      note: one.level === null ? undefined : `${one.changed_by?.user?.name ?? ''}${one.changed ? `, ${ago(one.changed)}` : ''}${bytes ? ` · ${size(bytes)}` : one.holds_nodes ? ' · Empty' : ''}`,
       dim: shut(one) || (!online && sync === 'online'),
     };
   }, [leadOf, coverOf, liveOf, shut, device, round, online, ago]);

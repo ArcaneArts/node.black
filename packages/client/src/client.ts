@@ -76,6 +76,8 @@ const WAITS: ReadonlySet<OpId> = new Set<OpId>(['create', 'link', 'move', 'trash
 const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'backlinks', 'activity', 'changes', 'shared', 'list_trash', 'opened', 'opened_by', 'get_usage', 'users', 'connections', 'undo_since']);
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'search', 'opened', 'opened_by', 'changes', 'connections']);
+/** What is about no node, and what it changes. */
+const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], silence: ['get_notice_settings'], set_user: ['me'] };
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;
@@ -347,7 +349,7 @@ export class Client {
     this.collect(answer, nodes);
     for (const held of this.held.values()) {
       const next = pending.guess && held.base !== undefined ? pending.guess(held.op, held.input as Input<OpId>, held.base as Answer<OpId>) : held.base;
-      const touched = next !== held.base || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
+      const touched = next !== held.base || AFTER[pending.op]?.includes(held.op) || this.matters(held, nodes, OPERATIONS[pending.op].does === 'changes');
       if (next !== held.base) held.base = next;
       if (touched) {
         // An answer that is on its way may be from before.

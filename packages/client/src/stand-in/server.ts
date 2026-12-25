@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -61,6 +61,7 @@ export interface World {
   happened?: readonly { on: string; who: string; through?: string; at: number; said: string }[];
   threads?: readonly { on: string; id: string; place?: unknown; rev?: number; remarks: readonly { who: string; at: number; text: string }[] }[];
   here?: readonly { on: string; who: string; place?: unknown }[];
+  notices?: readonly { to: string; what: Notice['what']; on?: string; who?: string; at: number; said: string; times?: number; seen?: boolean }[];
   /** What acts as somebody: AIs, scripts and devices. */
   connections?: readonly PlayedConnection[];
   /** Makes what is in a node when somebody first looks, for very large ones. */
@@ -133,6 +134,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   const present = new Map<string, Present[]>();
   const watchers = new Set<{ who: () => string; on: readonly string[]; hear: (event: Event) => void }>();
   const onlineTells = new Set<() => void>();
+  const settings = new Map<string, NoticeSettings>();
+  const listens = (who: string): NoticeSettings => settings.get(who) ?? { hours: null, until: null, nodes: [] };
   const askedAccess = new Map<string, Access['asked']>();
   const connections = (world.connections ?? []).map((one) => ({ ...one }));
   /** Through which connection a change was made, by its number. */
@@ -767,7 +770,15 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       for (const one of notices) if (one.to === caller && (!ids || ids.includes(one.id))) one.seen = true;
       return {};
     },
-    get_notice_settings: () => ({ hours: null, until: null, nodes: [] }),
+    get_notice_settings: () => listens(caller),
+    set_quiet: ({ hours, until }) => { settings.set(caller, { ...listens(caller), hours: hours ?? null, until: until ?? null }); did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about'); return listens(caller); },
+    silence: ({ ref, tell }) => {
+      const node = need(ref, 'read');
+      const now = listens(caller);
+      settings.set(caller, { ...now, nodes: [...now.nodes.filter((one) => one.node.ref !== refOf(node.id)), ...(tell ? [{ node: crumb(node), tell }] : [])] });
+      did(nodes.get(caller) as Node, 'nothing', 'changed what they hear about');
+      return listens(caller);
+    },
     here: ({ ref }) => present.get(need(ref, 'read').id) ?? [],
     arrive: ({ ref, screen, place: where }) => {
       const node = need(ref, 'read');
@@ -793,6 +804,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
 
   for (const one of world.nodes) add(one);
   for (const one of world.happened ?? []) log.push({ it: { change: null, ref: refOf(one.on), name: nodes.get(one.on)?.name ?? one.on, who: whoIs(one.who, one.through), at: one.at, what: 'nothing', rev: null, said: [{ id: 'seed', text: one.said, values: {}, holds: {} }], can_undo: false }, request: undefined, undo: undefined, touches: one.on, who: one.who });
+  for (const [i, one] of (world.notices ?? []).entries()) notices.push({ to: one.to, id: `seed${i}`, who: one.who ? whoIs(one.who) : null, ref: one.on ? refOf(one.on) : null, name: one.on ? (nodes.get(one.on)?.name ?? null) : null, what: one.what, said: { id: one.what, text: one.said, values: {}, holds: {} }, at: one.at, times: one.times ?? 1, seen: one.seen ?? false });
   for (const one of world.threads ?? []) {
     threads.set(one.on, [...(threads.get(one.on) ?? []), { id: one.id, ref: refOf(one.on), place: one.place ?? null, rev: one.rev ?? null, remarks: one.remarks.map((each, i) => ({ id: `${one.id}-${i}`, who: whoIs(each.who), at: each.at, edited: null, text: each.text })), resolved: null }]);
   }
