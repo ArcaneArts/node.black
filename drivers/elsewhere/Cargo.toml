@@ -1,0 +1,34 @@
+[package]
+name = "nbk-elsewhere"
+description = "Folders on another server, for node.black: S3, SFTP, FTP and WebDAV"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[features]
+# Small servers that speak each protocol, for tests and for the demo.
+stand-in = ["dep:bytes", "dep:http-body", "dep:http-body-util", "dep:hyper", "dep:hyper-util", "dep:rcgen", "dep:russh", "dep:tokio-rustls", "tokio/net"]
+
+[dependencies]
+bytes = { version = "1", optional = true }
+hmac = "0.13.0"
+http-body = { version = "1", optional = true }
+http-body-util = { version = "0.1", optional = true }
+hyper = { version = "1", features = ["http1", "server"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
+nbk-driver.workspace = true
+rcgen = { version = "0.14.12", default-features = false, features = ["aws_lc_rs", "pem"], optional = true }
+# Refuses definitions, which can blow up.
+roxmltree = "0.21.3"
+russh = { version = "0.66.1", default-features = false, features = ["aws-lc-rs"], optional = true }
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["io-util", "rt", "sync", "time"] }
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws_lc_rs"], optional = true }
+
+[lints]
+workspace = true

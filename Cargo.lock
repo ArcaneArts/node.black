@@ -2811,6 +2811,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "nbk-elsewhere"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "hmac",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff 1.1.1",
+ "nbk-driver",
+ "rcgen",
+ "roxmltree",
+ "russh",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "nbk-example-calendar"
 version = "0.0.0"
 dependencies = [
