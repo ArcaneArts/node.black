@@ -13,6 +13,9 @@
 use super::crowd::{WRITERS, look_between, prepare};
 use super::faults::BROKEN;
 use super::kill::{chance, start};
+use super::kinds::*;
+use crate::types::*;
+use crate::{Secret, Storage, Store};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -117,6 +120,43 @@ fn cut(times: usize, flaw: &str) -> Vec<String> {
     child.kill().unwrap();
     child.wait().unwrap();
     wrong
+}
+
+/// A secret is confirmed, and the power goes right then. The key was made for it
+/// a moment before.
+#[test]
+fn a_power_cut_after_the_first_secret_keeps_the_key() {
+    let home = tempfile::tempdir().unwrap();
+    let image = home.path().join("disk.dmg");
+    let on = image.to_str().unwrap();
+    hdiutil(&[
+        "create", "-size", "100m", "-fs", "APFS", "-volname", "small", on,
+    ]);
+    let disk = SmallDisk::mount(&image, home.path().join("disk"));
+    let folder = disk.0.join("store");
+    let store = Store::open(&folder).unwrap();
+    store
+        .create(create("top", None, page(), by(1, "")))
+        .unwrap();
+    std::fs::File::open(&disk.0).unwrap().sync_all().unwrap();
+    let edit = Edit {
+        node: "top".into(),
+        by: by(2, ""),
+        base: 1,
+        to: To::Secret {
+            name: "mail".into(),
+            secret: Some(Secret::new("a password")),
+        },
+        said: vec![],
+        tell: vec![],
+    };
+    store.edit(edit).unwrap();
+    let copy = home.path().join("cut.dmg");
+    std::fs::copy(&image, &copy).unwrap();
+    let left = SmallDisk::mount(&copy, home.path().join("cut"));
+    let after = Store::open(&left.0.join("store")).unwrap();
+    let secret = after.secret("top", "mail").unwrap().unwrap();
+    assert_eq!(secret.reveal(), b"a password");
 }
 
 #[test]
