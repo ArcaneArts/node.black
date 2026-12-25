@@ -6,6 +6,7 @@ import { type Acts, type LetterFile, Letter as Paper, type LetterSize, type Lett
 import { Clock, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { askWhen } from './ask.tsx';
+import { orWaits } from './do.ts';
 import { personOf } from './model.ts';
 import { textPage } from './page.ts';
 import { soon } from './when.ts';
@@ -21,6 +22,8 @@ export interface Draft {
   how?: 'reply' | 'all' | 'forward' | undefined;
   thread?: string | undefined;
   files: readonly (LetterFile & { blob?: string })[];
+  /** Made on this device, so the server does not have it yet. */
+  fresh?: true;
 }
 
 const texts = (value: unknown): string[] => (Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []);
@@ -60,7 +63,9 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
   const [busy, setBusy] = useState(false);
   const now = useRef(draft);
   now.current = draft;
-  const saved = useRef(JSON.stringify(fieldsOf(start)));
+  const saved = useRef(start.fresh ? '' : JSON.stringify(fieldsOf(start)));
+  /** What waits for a connection. The next one takes its place. */
+  const waits = useRef<(() => void) | undefined>(undefined);
   const { inbox } = draft;
   const { records: identities } = useRecords(inbox.ref, { kind: 'identity', limit: 50 });
   const { records: known } = useRecords(inbox.ref, { kind: 'person', only: [{ field: 'written', is: 'there', value: null }], sort: [{ field: 'written', down: true }], limit: 500 });
@@ -73,10 +78,12 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
     const fields = JSON.stringify(fieldsOf(now.current));
     if (fields === saved.current || (isEmpty(now.current) && saved.current === JSON.stringify(fieldsOf(start)))) return true;
     try {
+      const away = !client.wire.online.get();
+      if (away) waits.current?.();
       const it = save(client, now.current);
+      waits.current = away ? it.undo : undefined;
       saved.current = fields;
-      await it.done;
-      setState({ tone: 'quiet', text: 'Saved' });
+      setState({ tone: 'quiet', text: (await orWaits(client, it.done)) === null ? 'Kept on this device' : 'Saved' });
       return true;
     } catch (e) {
       saved.current = '';
@@ -129,11 +136,16 @@ export function Write({ draft: start, as, onSize, onClose }: { draft: Draft; as:
     setBusy(true);
     try {
       if (!(await keep())) return;
-      const it = client.do('call', { ref: inbox.ref, action: 'send_draft', on: draft.id, input: at === undefined ? {} : { at } }, { quiet: true });
-      const { reply } = await it.done;
+      const it = client.do('call', { ref: inbox.ref, action: 'send_draft', on: draft.id, input: at === undefined ? {} : { at } }, { waits: true, quiet: true });
+      const answer = await orWaits(client, it.done);
       saved.current = JSON.stringify(fieldsOf(now.current));
-      const goes = Number((reply as { at?: number } | null)?.at ?? 0);
       onClose();
+      if (answer === null) {
+        it.done.catch((e: Error) => { if (e instanceof Problem) say(`"${now.current.text.subject}" was not sent: ${e.message}`); });
+        say('Goes out when you are back online', it.undo);
+        return;
+      }
+      const goes = Number((answer.reply as { at?: number } | null)?.at ?? 0);
       say(at === undefined ? 'Sending' : `Goes out ${words.moment(goes)}`, it.undo);
     } catch (e) {
       setState({ tone: 'trouble', text: e instanceof Problem || e instanceof Error ? e.message : 'It was not sent' });

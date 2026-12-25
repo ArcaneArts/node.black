@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { frameOf, inWords, quoteAt, textPage } from '../src/page.ts';
 import { borderOf, slicesOf } from '../src/slices.ts';
 import { passes } from '../src/views.ts';
-import { personOf } from '../src/model.ts';
+import { answerHere } from '../src/answer.ts';
+import { type Letter, personOf } from '../src/model.ts';
 import { soon } from '../src/when.ts';
 import { wordsFor } from '../../../../packages/ui/src/words.ts';
 
@@ -79,4 +80,16 @@ test('later means a time on the clock of whoever says it', () => {
   // The clocks change on the Sunday between.
   assert.equal(at('Europe/Berlin', '2027-03-27T12:00:00Z')['Next week'], 'Mon 29 Mar, 08:00');
   assert.equal(at('Europe/Berlin', '2026-12-24T18:00:00Z')['This evening'], undefined, 'it is evening already');
+});
+
+test('an answer made here is the one the driver would make', () => {
+  const own = [{ address: 'sam@x.org', signature: 'Sam' }, { address: 'support@x.org', signature: 'Support' }];
+  const letter = { id: 'm1', from: 'dana@y.org', name: 'Dana', to: ['Sam <Support@x.org>', 'lee@y.org'], cc: ['Sam <sam@x.org>', 'LEE@y.org'], replyTo: [], subject: 'Plans', mine: false } as unknown as Letter;
+  assert.deepEqual(answerHere(letter, 'reply', own), { answers: 'm1', how: 'reply', quote: true, to: ['Dana <dana@y.org>'], cc: [], from: 'support@x.org', text: '\n\nSupport', subject: 'Re: Plans' });
+  assert.deepEqual(answerHere(letter, 'all', own).cc, ['lee@y.org'], 'everybody once, and never ourselves');
+  assert.deepEqual(answerHere({ ...letter, replyTo: ['list@y.org'] }, 'reply', own).to, ['list@y.org']);
+  assert.deepEqual(answerHere({ ...letter, mine: true, from: 'sam@x.org', to: ['dana@y.org'] }, 'reply', own).to, ['dana@y.org'], 'writing again to whoever did not answer');
+  const forward = answerHere({ ...letter, subject: 'fwd: Plans' }, 'forward', own);
+  assert.deepEqual([forward.to, forward.subject], [[], 'fwd: Plans']);
+  assert.equal(answerHere(letter, 'reply', []).text, undefined);
 });

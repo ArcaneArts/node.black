@@ -2394,7 +2394,7 @@
             }
           ],
           "undo": "automatic",
-          "can_wait": false
+          "can_wait": true
         },
         {
           "id": "send",

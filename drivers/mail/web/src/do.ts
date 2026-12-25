@@ -94,3 +94,13 @@ export function sort(client: Client, talks: readonly Talk[], { action, input = {
   const [one] = talks;
   say(talks.length === 1 && one ? `${says}: ${one.subject}` : `${says}: ${count(talks.length, 'conversation')}`, () => { for (const undo of undos) undo(); });
 }
+
+/** The answer, or `null` as soon as it has to wait for a connection. */
+export function orWaits<T>(client: Client, done: Promise<T>): Promise<T | null> {
+  const { online } = client.wire;
+  if (!online.get()) return Promise.resolve(null);
+  return new Promise((resolve, reject) => {
+    const stop = online.subscribe(() => { if (!online.get()) { stop(); resolve(null); } });
+    done.then((answer) => { stop(); resolve(answer); }, (e: Error) => { stop(); reject(e); });
+  });
+}

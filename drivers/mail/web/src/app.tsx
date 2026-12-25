@@ -1,11 +1,12 @@
 // The Mail app: every inbox somebody can open, together or one by one.
 
 import { type AppScreen, go, replace, toApp, useKinds, useOfflineStrip } from '@node-black/app';
-import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useRecords } from '@node-black/client';
+import { type Entry, newId, nodeOf, partOf, refOf, Unreachable, useAskAll, useClient, useList, useRecords } from '@node-black/client';
 import { Act, type Action, type Acts, Browse, Find, type LetterSize, Loading, Nothing, NotHere, openMenu, Screen, Split, Strip, Tabs, type Thing, useWidth, useWords } from '@node-black/ui';
 import { Mail, Pencil, Settings } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { talkActs } from './acts.ts';
+import { answerHere } from './answer.ts';
 import { askFolder, askLabels, askPerson, askTurn, askWhen } from './ask.tsx';
 import { sort } from './do.ts';
 import { Letters } from './letters.tsx';
@@ -79,13 +80,20 @@ export default function MailApp({ at, open }: AppScreen) {
     if (!to) return;
     void client.ask('query', { ref: to.ref, query: { kind: 'choices', limit: 1 } }).then(({ items }) => begin(emptyDraft(to, String(items[0]?.fields.signature ?? '')), 'corner')).catch(() => begin(emptyDraft(to), 'corner'));
   };
-  const answer = useCallback((inbox: Entry, thread: string, letter: string, how: 'reply' | 'all' | 'forward') => {
+  // Known before they are needed, for answering without a connection.
+  const identities = useAskAll('query', inboxes.map((one) => ({ ref: one.ref, query: { kind: 'identity', limit: 50 } })));
+  const answer = useCallback((inbox: Entry, thread: string, letter: Letter, how: 'reply' | 'all' | 'forward') => {
     // The driver knows who an answer goes to, and from which address.
-    void client.do('call', { ref: inbox.ref, action: 'answer', on: letter, input: { how } }).done.then(({ reply }) => {
+    const here = () => {
+      const own = (identities[inboxes.indexOf(inbox)]?.data?.items ?? []).map((one) => ({ address: String(one.fields.address ?? ''), signature: String(one.fields.signature ?? '') }));
+      begin({ ...draftOf(inbox, newId(), answerHere(letter, how, own), thread), fresh: true }, 'under');
+    };
+    if (!client.wire.online.get()) { here(); return; }
+    client.do('call', { ref: inbox.ref, action: 'answer', on: letter.id, input: { how } }).done.then(({ reply }) => {
       const { id, draft } = reply as { id: string; draft: Record<string, unknown> };
       begin(draftOf(inbox, id, draft, thread), 'under');
-    }).catch(() => {});
-  }, [client, begin]);
+    }).catch((e) => { if (e instanceof Unreachable) here(); });
+  }, [client, begin, inboxes, identities]);
   const edit = useCallback((inbox: Entry, out: Out) => {
     void client.do('call', { ref: inbox.ref, action: 'edit', on: out.id, input: {} }).done.then(async ({ reply }) => {
       const { id } = reply as { id: string };
@@ -103,7 +111,7 @@ export default function MailApp({ at, open }: AppScreen) {
       void client.ask('query', { ref: talk.inbox.ref, query: { kind: 'message', only: [{ field: 'thread', is: 'equal', value: talk.id }], sort: [{ field: 'at', down: true }], limit: 20 } }).then(({ items }) => {
         const letters = items.map((one) => letterOf(talk.inbox, one));
         const latest = letters.find((one) => !one.mine) ?? letters[0];
-        if (latest) { show(talk); answer(talk.inbox, talk.id, latest.id, 'reply'); }
+        if (latest) { show(talk); answer(talk.inbox, talk.id, latest, 'reply'); }
       }).catch(() => {});
     },
     snooze: (some) => askWhen({ title: 'Snooze', quick: soon(words, client.now()), onPick: (until) => sort(client, some, { action: 'snooze', input: { until }, says: `Back ${words.moment(until)}` }) }),
@@ -190,7 +198,7 @@ export default function MailApp({ at, open }: AppScreen) {
       >
         {chosen ? (
           <>
-            <Letters key={chosen.key} talk={chosen} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter.id, how)} onEdit={(out) => edit(chosen.inbox, out)} writing={under === true} />
+            <Letters key={chosen.key} talk={chosen} folders={foldersOf([chosen], folders)} onAnswer={(letter: Letter, how) => answer(chosen.inbox, chosen.id, letter, how)} onEdit={(out) => edit(chosen.inbox, out)} writing={under === true} />
             {under ? paper : null}
           </>
         ) : null}

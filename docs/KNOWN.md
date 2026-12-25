@@ -20,6 +20,10 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A domain that keeps its mail at Google or Microsoft is not recognized, because we cannot ask for `MX` records. The servers have to be typed in.
 - Each message is held in memory once while it is fetched or sent. More than 100 MB is not fetched, and more than 25 MB of files is not sent.
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
+- HTML mail is shown as its text. The screens can show cleaned HTML and ask for outside pictures, but the driver does not deliver either yet.
+- The screens were only tried with made-up mail, and only in Chromium.
+- Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
+- A draft that was written without a connection is not in the list of drafts until there is one again.
 
 ## Drafts
 

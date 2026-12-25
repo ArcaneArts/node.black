@@ -217,7 +217,9 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const part = partOf(target);
       if (part.kind === 'path') into = part.path;
     }
-    if (!node || !seen(node) || (into && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
+    // A driver that is played with `read` says itself what it has.
+    const reads = node !== undefined && kinds.get(node.kind)?.driver.read !== undefined;
+    if (!node || !seen(node) || (into && !reads && !(node.lists && Object.keys(node.lists).some((path) => path === into || path.startsWith(`${into}/`))))) return fail({ error: 'not_found', what: target });
     return { node, into };
   };
   const find1 = (target: string): Node => aim(target).node;

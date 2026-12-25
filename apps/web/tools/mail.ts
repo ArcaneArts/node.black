@@ -108,7 +108,7 @@ export const MAIL: Check[] = [
     async run(page) {
       const ask = async (what: string) => {
         await row(page, 'Crane on Friday').click({ button: 'right' });
-        await page.getByRole('menuitem', { name: new RegExp(`^${what}`) }).click();
+        await page.getByRole('menuitem', { name: new RegExp(`^${what}(?! to)`) }).click();
         return page.getByRole('dialog');
       };
       const thread = async () => (await kept(page, 'thread')).find((one) => one.id === 't3')?.fields ?? {};
@@ -153,6 +153,31 @@ export const MAIL: Check[] = [
       await plug(page, true);
       await until(page, 'the server never heard of it', async () => (await kept(page, 'thread')).find((one) => one.id === 't3')?.fields.inbox === undefined);
       same(await row(page, 'Crane on Friday').count(), 0, 'it came back');
+    },
+  },
+  {
+    name: 'mail: an answer written without a connection goes out later, once', at: '/apps/mail/inbox/support/t1', on: desktop,
+    async run(page) {
+      await page.getByRole('button', { name: 'Reply', exact: true }).last().waitFor();
+      // Opening it marks it as read, which would otherwise wait as well.
+      await until(page, 'it was never marked as read', async () => !(await kept(page, 'message')).some((one) => one.fields.thread === 't1' && one.fields.unread));
+      await plug(page, false);
+      await page.getByText('No connection.').waitFor();
+      await page.getByRole('button', { name: 'Reply', exact: true }).last().click();
+      await paper(page).getByText('Noor Aziz').first().waitFor();
+      await page.keyboard.type('Written on a train.');
+      await paper(page).getByText('Kept on this device').waitFor();
+      await page.keyboard.type(' Twice.');
+      await page.waitForTimeout(900);
+      await paper(page).getByRole('button', { name: 'Send', exact: true }).click();
+      await paper(page).waitFor({ state: 'detached' });
+      await page.getByText('Goes out when you are back online').waitFor();
+      await page.getByText('2 changes go out when you are back.').waitFor();
+      await plug(page, true);
+      await until(page, 'it never arrived', async () => (await kept(page, 'outgoing')).some((one) => String(one.fields.text).startsWith('Written on a train. Twice.')));
+      const out = (await kept(page, 'outgoing')).filter((one) => String(one.fields.text).startsWith('Written on a train.'));
+      same([out.length, out[0]?.fields.to, out[0]?.fields.answers], [1, ['Noor Aziz <noor@aziz.example>'], 'm3'], 'outbox');
+      same((await kept(page, 'draft')).length, 0, 'drafts left');
     },
   },
   {

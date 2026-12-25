@@ -76,6 +76,8 @@ export interface Letter {
   name: string;
   to: readonly string[];
   cc: readonly string[];
+  /** Where answers should go, if not to who wrote it. */
+  replyTo: readonly string[];
   subject: string;
   start: string;
   folders: readonly string[];
@@ -99,6 +101,7 @@ export const letterOf = (inbox: Entry, record: NodeRecord): Letter => ({
   name: text(record, 'name') || text(record, 'from') || 'Somebody',
   to: texts(record, 'to'),
   cc: texts(record, 'cc'),
+  replyTo: texts(record, 'reply_to'),
   subject: text(record, 'subject') || NO_SUBJECT,
   start: text(record, 'start'),
   folders: texts(record, 'folders'),
