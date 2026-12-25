@@ -1,0 +1,57 @@
+# Runs one command on a branch, with what earlier builds left in the cache. For a
+# single test while you work, so that no computer of ours has to compile it:
+#   gh workflow run Try --ref your/branch -f run='cargo test -p nbk-tree --test tree links'
+#   gh workflow run Try --ref your/branch -f run='pnpm --dir apps/web check files:' -f web=true
+#   gh workflow run Try --ref your/branch -f run='cargo test -p nbk-store' -f os=macos-latest
+name: Try
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: The command
+        required: true
+      os:
+        description: ubuntu-latest or macos-latest
+        default: ubuntu-latest
+      web:
+        description: Install what the web packages and the browsers need
+        type: boolean
+        default: false
+
+run-name: "${{ inputs.run }}"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  try:
+    name: Try
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.93.0 --profile minimal --component clippy,rustfmt && rustup default 1.93.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: rust-${{ inputs.os }}-1.93.0-${{ hashFiles('Cargo.lock') }}
+          restore-keys: rust-${{ inputs.os }}-1.93.0-
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - if: inputs.web
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: inputs.web
+        run: pnpm install --frozen-lockfile && pnpm exec playwright install --with-deps chromium webkit
+      - name: The command
+        env:
+          RUN: ${{ inputs.run }}
+        run: bash -c "$RUN"
