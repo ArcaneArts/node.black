@@ -303,7 +303,14 @@ fn a_domain_is_answered_for_from_two_servers() {
     until("home is back", || {
         home.asks(www.0, www.1).1 == ["192.0.2.1"]
     });
-    assert_eq!(soa(&home), before);
+    // It noted whom it told of the change, perhaps after we looked. So the number may
+    // be higher, and never lower, or the other one would think it has all of it.
+    let number = |soa: &[String]| -> u64 {
+        let number = soa[0].split(' ').nth(2).unwrap();
+        number.parse().unwrap()
+    };
+    let now = soa(&home);
+    assert!(number(&now) >= number(&before), "{now:?} after {before:?}");
 
     // The secret is nowhere to be read.
     let said = home
