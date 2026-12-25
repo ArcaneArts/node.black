@@ -81,11 +81,9 @@ svg { flex: none; display: block; }
 @keyframes nb-breathe { to { opacity: 0.4; } }
 @keyframes nb-beat { to { opacity: 0.35; } }
 
-/* Something growing out of its row into a page, and back. */
+/* Crossfade the page as a whole. */
 ::view-transition-group(*) { animation-duration: 380ms; animation-timing-function: var(--ease); }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 240ms; animation-timing-function: var(--ease); }
-::view-transition-old(grows), ::view-transition-new(grows) { height: 100%; width: auto; object-fit: contain; object-position: left center; }
-::view-transition-old(grows-picture), ::view-transition-new(grows-picture) { height: 100%; width: 100%; object-fit: cover; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

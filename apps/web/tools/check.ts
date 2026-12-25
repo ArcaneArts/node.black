@@ -484,7 +484,12 @@ const CHECKS: Check[] = [
       await page.evaluate(() => {
         const real = document.startViewTransition.bind(document);
         Object.assign(window, { moves: 0 });
-        document.startViewTransition = ((change: () => void) => { (window as unknown as { moves: number }).moves += 1; return real(change); }) as typeof document.startViewTransition;
+        // A page may crossfade, but rows and pictures must not move into the title.
+        document.startViewTransition = ((change: () => void) => {
+          if (document.querySelector('[style*="view-transition-name"]')) throw new Error('shared transition on navigation');
+          (window as unknown as { moves: number }).moves += 1;
+          return real(change);
+        }) as typeof document.startViewTransition;
       });
       const moves = () => page.evaluate(() => (window as unknown as { moves: number }).moves);
       const into = async () => { await page.locator(row('contracts')).dblclick(); await heading(page, 'contracts'); };

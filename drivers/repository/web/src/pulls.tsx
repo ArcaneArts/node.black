@@ -45,7 +45,7 @@ export function Pulls({ node, branches, main }: { node: Entry; branches: readonl
         <Act do={add} />
       </ActRow>
       {loading ? <Loading /> : pulls.length === 0 ? <Nothing title={which === 'open' ? 'Nothing is waiting' : 'Nothing was merged or closed yet'}>A pull request asks others to look at a branch before it goes into {main}.</Nothing>
-        : <Browse label="Pull requests" things={pulls} draw={draw} columns={COLUMNS} onOpen={(one) => go(places.toPull(one.id), one.id)} {...(more && { onEnd: () => setLimit(limit + PAGE) })} />}
+        : <Browse label="Pull requests" things={pulls} draw={draw} columns={COLUMNS} onOpen={(one) => go(places.toPull(one.id))} {...(more && { onEnd: () => setLimit(limit + PAGE) })} />}
     </>
   );
 }

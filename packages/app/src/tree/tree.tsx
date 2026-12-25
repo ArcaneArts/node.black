@@ -159,7 +159,7 @@ export function Tree({ node }: { node: Entry }) {
           <Browse
             label="Contents" things={things} draw={draw} columns={columns} as={pictures ? 'pictures' : 'rows'} looks
             acts={nodeActs} many={[{ id: 'nodes.trash', label: 'Move to trash', keys: 'Backspace', does: (all) => { const its = all.map((each) => client.do('trash', { ref: each.ref })); say(`${all.length} things are in the trash`, () => { for (const it of its) it.undo(); }); } }]}
-            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => { if (isMade(each)) go(address(each), each.ref); }}
+            chosen={chosen} onChoose={(each) => set({ chosen: each.ref })} onOpen={(each) => { if (isMade(each)) go(address(each)); }}
             inside={inside} open={open} onOpenInside={(each, to) => { const next = new Set(open); if (to) next.add(each.ref); else next.delete(each.ref); set({ open: next }); }}
             {...(!more && { sort })} onSort={(to) => set({ sort: to })} onEnd={bringMore} swipe={{ left: 'node.trash', right: 'node.share' }}
           />

@@ -4,7 +4,6 @@ import { useWho } from './host.tsx';
 import { bare, FaceAt, LeadMark, type Lead, Shot, Status, SyncMark, useBroken, useSyncWords, People } from './marks.tsx';
 import { Switch } from './choose.tsx';
 import type { Live, Sync, Tone } from './types.ts';
-import { grows, growsPicture } from './travel.ts';
 
 /** What a thing looks like, small enough for a panel. `Summary` draws it. */
 export type LookAt =
@@ -92,20 +91,18 @@ export function Keep({ sync, onKeep, not }: { sync: Sync; onKeep: (always: boole
 
 /** The top of a page about one thing or person: its face or icon, its name, and
  * what matters about it. */
-export function Heading({ lead, name, children, grow }: {
+export function Heading({ lead, name, children }: {
   lead?: Lead;
   name: string;
   /** One or two quiet lines. */
   children?: ReactNode;
-  /** Its ID, so it grows out of the row it was opened from. */
-  grow?: string;
 }) {
   const who = useWho();
   return (
     <header className="nb-heading">
-      {lead && (lead.face ? <FaceAt who={lead.face} px={56} /> : <span className="nb-heading-lead" style={grow ? growsPicture(grow) : undefined}><LeadMark lead={lead} size={26} /></span>)}
+      {lead && (lead.face ? <FaceAt who={lead.face} px={56} /> : <span className="nb-heading-lead"><LeadMark lead={lead} size={26} /></span>)}
       <div>
-        <h2 style={grow ? grows(grow) : undefined}>{name || (lead?.face && who(lead.face).name)}</h2>
+        <h2>{name || (lead?.face && who(lead.face).name)}</h2>
         {children && <div>{children}</div>}
       </div>
     </header>

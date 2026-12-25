@@ -4,7 +4,6 @@ import './picture.css';
 import { isFromEdge } from './swipe.tsx';
 import { useHost } from './host.tsx';
 import { FaceAt } from './marks.tsx';
-import { growsPicture } from './travel.ts';
 import { isCalm, useWidth } from './width.ts';
 import { type Point, useZoom, type Zoom } from './zoom.ts';
 
@@ -25,13 +24,11 @@ type Hand =
 /** One picture, as large as there is room, with the comments on it. It zooms
  * with a wheel, two fingers, two taps or the keyboard. On a phone the next one
  * follows the finger. */
-export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, placing = false, draft = null, onPlace, before, after, onStep, start }: {
+export function Picture({ src, name, pins = [], chosen = null, onChoose, placing = false, draft = null, onPlace, before, after, onStep, start }: {
   /** Its address. Another version of the same picture keeps the same part in
    * sight. */
   src: string;
   name: string;
-  /** Its ID, so it grows out of the row it was opened from. */
-  grow?: string;
   pins?: readonly Pin[];
   chosen?: string | null;
   onChoose?: (id: string) => void;
@@ -228,7 +225,7 @@ export function Picture({ src, name, grow, pins = [], chosen = null, onChoose, p
           role="img"
           aria-label={name}
           aria-busy={(!shape && !broken) || undefined}
-          style={{ ...(grow && growsPicture(grow)), ...(inside && { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }) }}
+          style={{ ...(inside && { transform: `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }) }}
         >
           <img
             src={src} alt="" draggable={false} decoding="async"

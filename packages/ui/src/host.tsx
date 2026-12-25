@@ -49,9 +49,8 @@ export interface Host extends Clock {
   Writing?: ComponentType<WritingProps> | undefined;
   /** Draws what somebody wrote. `Prose` without it. */
   Said?: ComponentType<{ text: string }> | undefined;
-  /** Goes to an address in the app. `from` is the ID of the thing to grow out
-   * of, or to shrink back into. */
-  go: (to: string, from?: string) => void;
+  /** Goes to an address in the app. */
+  go: (to: string) => void;
   /** Turns an address in the app into one a browser can open. */
   href: (to: string) => string;
   person: (id: string) => Person;
@@ -102,14 +101,14 @@ export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${w
 
 /** What a link needs: a real address to copy or open in a new tab, and a click
  * that stays in the app. */
-export function useLink(): (to: string, from?: string) => { href: string; onClick: (e: MouseEvent) => void } {
+export function useLink(): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
   const { go, href } = useHost();
-  return (to, from) => ({
+  return (to) => ({
     href: href(to),
     onClick: (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       e.preventDefault();
-      go(to, from);
+      go(to);
     },
   });
 }

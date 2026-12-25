@@ -154,7 +154,7 @@ export function Screen<T = void>(props: {
           <header className="nb-bar" ref={bar}>
             <div className="nb-feather" aria-hidden><i /><i /><i /></div>
             {back && (
-              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to, path?.at(-1)?.id)} aria-label={`Back to ${back.name}`}><ArrowLeft size={18} /></a>
+              <a className="nb-act nb-back" data-kind="icon" data-always={title !== undefined || undefined} {...link(back.to)} aria-label={`Back to ${back.name}`}><ArrowLeft size={18} /></a>
             )}
             {lead && <LeadMark lead={lead} />}
             {path && title === undefined ? <PathBar path={path} {...(suggest && { suggest })} /> : <h1 className="nb-title" title={name.length > 40 ? name : undefined}>{name}</h1>}
