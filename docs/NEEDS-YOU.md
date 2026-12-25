@@ -24,7 +24,7 @@ Things that stop at an account, a signature, money or a real address. Each says 
 
 Everything builds without an account. [APPS.md](APPS.md#real-phones) has the details.
 
-- **Your iPhone.** Ask for the `ota` skill with `apps/main/gen/apple/nbk-main.xcodeproj`, after `node apps/shell/app.ts main iphone --device --release`. Not tried yet.
+- **Your iPhone.** Done on 25 December for six apps, without the share sheet. Again with the `ota` skill: `node apps/shell/app.ts main iphone --device --release --no-share`, and then the skill with the `.app` it names. The first build needs `rustup component add llvm-tools`, because of Xcode 27.
 - **An Android phone.** A signing key has to be made once and kept safe. Every update needs the same one.
 - **Sharing into an app, widgets and push on an iPhone.** One explicit profile per app, made once.
 - **Push**, so that a phone hears about news at once. See [below](#push).

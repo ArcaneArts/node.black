@@ -1,7 +1,7 @@
 //! `nbk serve`: the store, the tree, every driver and the doors, in one process.
 
 use crate::backup::Keeping;
-use crate::{drivers, keep, limits};
+use crate::{drivers, keep, limits, reach};
 use bytes::Bytes;
 use clap::Args;
 use nbk_core::Error;
@@ -11,8 +11,9 @@ use nbk_search::Index;
 use nbk_server::{Door, Settings, Web};
 use nbk_store::Store;
 use nbk_tree::{Setup, Tree};
+use std::collections::BTreeSet;
 use std::io::Write as _;
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -21,6 +22,9 @@ use url::Url;
 
 /// The web app, if there was one when this was built.
 const WEB: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
+
+/// How many devices are said to have come, so that nobody can fill the terminal.
+const MANY: usize = 50;
 
 /// How long a driver may think about one question.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -36,6 +40,10 @@ pub struct Serve {
     /// for everybody who can reach it
     #[arg(long, default_value = "127.0.0.1:4747", env = "NBK_LISTEN")]
     listen: SocketAddr,
+    /// Let phones and other computers in the same network in, and say at which
+    /// addresses they find it
+    #[arg(long)]
+    lan: bool,
     /// The address people use, such as `https://files.example.org`, if there is a
     /// proxy in front
     #[arg(long, env = "NBK_ADDRESS")]
@@ -97,11 +105,13 @@ impl Serve {
             None => home()?,
         };
         let (address, web) = (self.address.clone(), self.web.as_deref());
-        let house = House::open(&folder, self.listen, address, web, Arc::new(now)).await?;
+        let listen = for_whom(self.listen, self.lan);
+        let house = House::open(&folder, listen, address, web, Arc::new(now)).await?;
         let first = self.first(&house.tree).await?;
         let (address, folder) = (house.address(), house.folder().to_owned());
+        let others = house.others().await;
         house
-            .serve(|| greet(&address, &folder, first.as_deref()))
+            .serve(|| greet(&address, &folder, first.as_deref(), &others))
             .await
     }
 
@@ -122,7 +132,15 @@ impl Serve {
     }
 }
 
-fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
+/// Where to listen, for this computer alone or for everybody in its network.
+pub(crate) fn for_whom(listen: SocketAddr, lan: bool) -> SocketAddr {
+    match lan && listen.ip().is_loopback() {
+        true => SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), listen.port()),
+        false => listen,
+    }
+}
+
+fn greet(address: &str, folder: &Path, first: Option<&str>, others: &str) -> Result<()> {
     let mut out = std::io::stdout().lock();
     let mut say = || {
         writeln!(out, "node.black is at {address}")?;
@@ -142,6 +160,7 @@ fn greet(address: &str, folder: &Path, first: Option<&str>) -> Result<()> {
             )?;
             writeln!(out, "{address}/invite/{code}")?;
         }
+        write!(out, "{others}")?;
         out.flush()
     };
     // Started without a terminal, there is nobody to tell.
@@ -235,6 +254,15 @@ impl House {
         address
     }
 
+    /// How phones and other computers get here, as something to read. Nothing if there
+    /// is a proxy in front, because then only that matters.
+    pub async fn others(&self) -> String {
+        match self.settings.address {
+            Some(_) => String::new(),
+            None => reach::tell(self.at).await,
+        }
+    }
+
     /// Opens the doors, says so, and answers until the program has to end.
     pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
         let tended = self.tree.clone();
@@ -248,7 +276,14 @@ impl House {
         // open.
         let keeping = Keeping::begin(&self.folder, self.store, tended.clone());
         let tending = tokio::spawn(async move { tended.tend().await });
-        let served = nbk_server::serve(self.listener, door, end()).await;
+        // Only a device that gets through proves that others can.
+        let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
+        let served = nbk_server::serve_and_tell(self.listener, door, end(), |ip| {
+            if !alone && came.len() < MANY && came.insert(ip) && !reach::is_ours(ip) {
+                got_through(ip);
+            }
+        });
+        let served = served.await;
         tending.abort();
         // Off this thread, because it waits for the end of a piece.
         let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
@@ -256,6 +291,12 @@ impl House {
         let _ = tending.await;
         served.map_err(|e| e.to_string())
     }
+}
+
+/// Says that another device is here.
+fn got_through(ip: IpAddr) {
+    // Started without a terminal, there is nobody to tell.
+    let _ = writeln!(std::io::stdout(), "A device at {ip} got through.");
 }
 
 /// Waits until somebody wants the program to end.

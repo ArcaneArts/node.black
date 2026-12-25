@@ -343,11 +343,11 @@ What follows for sync: it has to survive being stopped at any point, do the newe
 | Macs of other people | Sign and notarize with an Apple developer account. Without it macOS warns. |
 | Windows | Buy a certificate, or live with a warning |
 
-`ota` takes an Xcode project and calls `xcodebuild`. Tauri's own project cannot be built that way, because it asks a running `tauri` command for its settings. Ours can, and GitHub built it for a real phone without signing. `ota` itself was not run:
+Six apps went to real phones this way on 25 December. `--no-share` leaves out the share sheet, which is the one thing that needs a profile per app:
 
 ```sh
-node apps/shell/app.ts main iphone --device --release   # makes the project
-<ota>/scripts/deploy-ota.sh apps/main/gen/apple/nbk-main.xcodeproj --name "node.black"
+node apps/shell/app.ts main iphone --device --release --no-share   # prints the .app it made
+<ota>/scripts/deploy-ota.sh <that .app> --name "node.black" --slug nodeblack-main
 ```
 
 It chooses its own identifier for the app, so links and shared folders that depend on ours have to follow it.

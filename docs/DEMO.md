@@ -5,6 +5,7 @@ Status: `nbk demo` starts and is filled with people, access, files, chat, calend
 ```sh
 nbk demo            # starts it, and keeps what you do there
 nbk demo --reset    # starts over
+nbk demo --lan      # also for phones and computers in the same network, and says where
 ```
 
 It prints the address, who can sign in, and a key for the avatar. Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.

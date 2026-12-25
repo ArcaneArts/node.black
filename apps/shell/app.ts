@@ -7,6 +7,9 @@
 //   node apps/shell/app.ts main android --x86     also for an emulator on a computer with another chip
 //   node apps/shell/app.ts main icons             only its icons, which Cargo wants to see
 //
+// Add --no-share to an iPhone build to leave out what takes things from the share sheet. That needs a
+// group which has to be made by hand on Apple's site, once for each app.
+//
 // Add --release for a small and fast build. The last line it prints is the file it made.
 
 import { spawnSync } from 'node:child_process';
@@ -101,11 +104,11 @@ function iphone(): string {
   pretend();
   tauri('ios', 'init', '--skip-targets-install', ...shared, '--config', JSON.stringify({ bundle: { iOS: { template: template() } } }));
   icons();
-  const project = `nbk-${name}`;
+  const named = `nbk-${name}`;
   const out = join(target, 'xcode', name);
   run('xcodebuild', [
-    '-project', join('gen', 'apple', `${project}.xcodeproj`),
-    '-scheme', `${project}_iOS`,
+    '-project', join('gen', 'apple', `${named}.xcodeproj`),
+    '-scheme', `${named}_iOS`,
     '-configuration', profile,
     '-destination', device ? 'generic/platform=iOS' : 'generic/platform=iOS Simulator',
     '-derivedDataPath', out,
@@ -130,6 +133,18 @@ function android(): string {
   return newestFile(join(app, 'gen', 'android', 'app', 'build', 'outputs', 'apk'), '.apk');
 }
 
+/** The Xcode project of every app, whole or without its share sheet. */
+function project(): string {
+  const whole = readFileSync(join(shell, 'ios', 'project.yml'), 'utf8');
+  if (!flags.includes('--no-share')) return whole;
+  // The extension is the last target, and the group of the app is only there for it.
+  const parts = [/ {2}\{\{app\.name\}\}_Share:\n[^]*$/, / {6}- target: \{\{app\.name\}\}_Share\n/, / {4}entitlements:\n(?: {6}.*\n)+/];
+  return parts.reduce((text, part) => {
+    if (!part.test(text)) throw new Error('project.yml has changed, so --no-share has to change with it');
+    return text.replace(part, '');
+  }, whole);
+}
+
 /** The Xcode project of this app: the one for all apps, with what the share sheet offers to it. */
 function template(): string {
   const any = takes.includes('*/*');
@@ -141,7 +156,7 @@ function template(): string {
   ];
   const file = join(target, 'xcode', `${name}.yml`);
   mkdirSync(join(target, 'xcode'), { recursive: true });
-  writeFileSync(file, readFileSync(join(shell, 'ios', 'project.yml'), 'utf8').replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
+  writeFileSync(file, project().replace('[SCHEMES]', () => `[${schemes.join(', ')}]`).replace('{ TAKES }', () => `{ ${rules.join(', ')} }`).replace('[ADDS]', () => JSON.stringify(
     adds.map(({ name: title, link }) => ({ UIApplicationShortcutItemType: link, UIApplicationShortcutItemTitle: title, UIApplicationShortcutItemIconSymbolName: link.includes('search') ? 'magnifyingglass' : 'plus' })),
   )));
   return file;
@@ -229,7 +244,7 @@ if (platform === 'icons') {
 }
 const build = { desktop, iphone, android }[platform];
 if (!build) {
-  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release]');
+  console.error('Usage: node apps/shell/app.ts <app> <desktop | iphone | android | icons> [--device] [--release] [--no-share]');
   process.exit(2);
 }
 page();
