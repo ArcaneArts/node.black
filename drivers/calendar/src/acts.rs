@@ -498,13 +498,10 @@ pub async fn invite(book: &Book<'_>, event: &Record, given: &Fields) -> Result<O
         .series
         .first()
         .ok_or_else(|| Error::not_found("this event"))?;
-    let mut values = tell::sentence(&whole, &one);
-    let names: Vec<_> = new.iter().map(Guest::called).collect();
-    values.insert("who".into(), names.join(", ").into());
-    out.activity.push(Activity::new("invited", values));
+    let values = tell::sentence(&whole, &one);
+    tell::note(&mut out, &tell::INVITED, &new, &values);
     out.changes = changes;
     let sheets = all_sheets(&whole);
-    let values = tell::sentence(&whole, &one);
     tell::guests(
         cx,
         out,
@@ -555,11 +552,8 @@ pub async fn uninvite(book: &Book<'_>, event: &Record, given: &Fields) -> Result
         .series
         .first()
         .ok_or_else(|| Error::not_found("this event"))?;
-    let mut values = tell::sentence(&whole, &one);
-    let names: Vec<_> = gone.iter().map(Guest::called).collect();
-    values.insert("who".into(), names.join(", ").into());
-    out.activity.push(Activity::new("uninvited", values));
     let values = tell::sentence(&whole, &one);
+    tell::note(&mut out, &tell::UNINVITED, &gone, &values);
     tell::guests(
         cx,
         out,
