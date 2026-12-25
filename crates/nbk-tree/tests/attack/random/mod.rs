@@ -257,6 +257,8 @@ fn bare(parent: Option<&str>, name: &str, what: What) -> Node {
         bytes: 0,
         words: BTreeSet::new(),
         drafts: BTreeMap::new(),
+        says: vec![],
+        drafting: BTreeMap::new(),
     }
 }
 
@@ -273,7 +275,7 @@ fn size_of(field: &str, text: &str) -> u64 {
 
 impl World {
     async fn new(seed: u64) -> Self {
-        let ground = Arc::new(Ground::new().await);
+        let ground = Arc::new(Ground::new().await.with_search().await);
         let me = ground.ok(&ground.dana, "me", json!({})).await;
         let top = me["top"]["ref"].as_str().unwrap().to_owned();
         let users = me["users"].as_str().unwrap().to_owned();
@@ -594,6 +596,7 @@ impl World {
         let number = said["change"].as_i64();
         let heart = self.model.nodes.get_mut(&self.pulse).unwrap();
         heart.bytes += size_of("title", &word);
+        heart.says.push(word.clone());
         heart.words.insert(word);
         for ear in &mut self.ears {
             ear.known.extend(heart.words.iter().cloned());
@@ -691,6 +694,7 @@ async fn nobody_is_told_more_than_the_rules_say() {
         if step % 20 == 0 {
             world.compare_all().await;
             world.compare_lists().await;
+            world.compare_searches().await;
         }
         let known = |wrong: &String| skip.split('|').any(|one| wrong.contains(one));
         world.wrong.retain(|wrong| skip.is_empty() || !known(wrong));

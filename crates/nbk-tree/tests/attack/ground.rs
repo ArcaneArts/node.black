@@ -88,6 +88,21 @@ impl Ground {
         }
     }
 
+    /// Turns on searching, and waits until everything there is can be found.
+    pub async fn with_search(self) -> Self {
+        let index = nbk_search::Index::open(&self.folder.path().join("search.db")).unwrap();
+        self.tree.search_with(index).unwrap();
+        self.settle().await;
+        self
+    }
+
+    /// Waits until the index knows everything.
+    pub async fn settle(&self) {
+        while self.tree.indexed().await.unwrap().unwrap().waiting > 0 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
     /// Ends the program and starts it again.
     pub fn again(self) -> Self {
         let Self {
@@ -245,6 +260,7 @@ pub async fn sign_in(tree: &Tree, user: &nbk_core::UserId) -> Caller {
 /// Folders, people and files.
 struct Basics;
 
+#[async_trait]
 impl Driver for Basics {
     fn manifest(&self) -> Manifest {
         let holds = |kind: Kind| Kind {
@@ -265,6 +281,15 @@ impl Driver for Basics {
                 Kind::file("file", "File"),
             ],
         }
+    }
+
+    async fn scrape(&self, cx: &Cx, _item: &Item) -> Did<Vec<Piece>> {
+        let text = cx.contents().await?.unwrap_or_default();
+        Ok(vec![Piece {
+            title: cx.node.name.clone(),
+            text: String::from_utf8_lossy(&text).into_owned(),
+            ..Piece::default()
+        }])
     }
 }
 
@@ -406,6 +431,22 @@ impl Driver for Careless {
         }
         let note = Record::new("note", cx.new_id()).with("title", draft.text("text"));
         Ok(Outcome::default().put(note).remove(&draft))
+    }
+
+    /// Everything in a record can be found. One that says so takes its time.
+    async fn scrape(&self, _cx: &Cx, item: &Item) -> Did<Vec<Piece>> {
+        let Item::Record(record) = item else {
+            return Ok(vec![]);
+        };
+        if record.text("title") == "a long one" {
+            self.0.arrived.add_permits(1);
+            self.0.open.acquire().await.unwrap().forget();
+        }
+        Ok(vec![Piece {
+            title: record.text("title").to_owned(),
+            text: record.text("text").to_owned(),
+            ..Piece::default()
+        }])
     }
 
     /// What is signed is only for whoever signed it, and for Admins.

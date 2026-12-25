@@ -2,7 +2,7 @@
 
 use super::Say::{Cannot, Yes};
 use super::{World, differs, entry, gone, has, how, resolve};
-use crate::model::{Id, Model, What};
+use crate::model::{Id, Model, Node, What, refs_in, words_in};
 use nbk_core::{Does, Error, Level, Needs, OPERATIONS};
 use nbk_driver::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -169,6 +169,60 @@ impl World {
                         seat.name
                     ));
                 }
+            }
+        }
+    }
+
+    /// Searches for words that are somewhere, and compares what is found with
+    /// what the model says can be.
+    pub(super) async fn compare_searches(&mut self) {
+        self.ground.settle().await;
+        for _ in 0..25 {
+            let id = self.any_node();
+            let node = &self.model.nodes[&id];
+            let mut words: Vec<_> = words_in(&node.name).into_iter().collect();
+            words.extend(node.says.iter().cloned());
+            words.extend(node.drafting.values().cloned());
+            if words.is_empty() {
+                continue;
+            }
+            let word = self.dice.pick(&words);
+            let n = self.dice.below(self.seats.len());
+            let ask = json!({ "text": word, "limit": 200 });
+            let caller = &self.seats[n].caller;
+            let answer = self.ground.run(caller, "search", ask).await;
+            let told = format!("{answer:?}");
+            self.scan(n, &format!("search for {word}"), &told);
+            let (model, seat) = (&self.model, &self.seats[n]);
+            let there = |id: &str| {
+                let node = model.nodes.get(id);
+                node.is_some() && model.opens(seat, id) && !model.in_trash(id)
+            };
+            let has = |(id, node): &(&Id, &Node)| {
+                let named = words_in(&node.name).contains(&word);
+                let own = node.drafting.get(&seat.user) == Some(&word);
+                let says = named || own || node.says.contains(&word);
+                says && there(id) && node.link.as_ref().is_none_or(|to| there(to))
+            };
+            let expected: BTreeSet<_> = match model.works(seat) {
+                true => model.nodes.iter().filter(has).map(|(id, _)| id.clone()),
+                false => continue,
+            }
+            .collect();
+            let Ok(answer) = &answer else {
+                self.wrong
+                    .push(format!("SEARCH {word} by {}: {told}", seat.name));
+                continue;
+            };
+            let items = answer["items"].as_array().unwrap().iter();
+            let got = items.flat_map(|it| refs_in(it["ref"].as_str().unwrap()));
+            let got: BTreeSet<_> = got.collect();
+            if got != expected {
+                let place = model.path(&id);
+                self.wrong.push(format!(
+                    "SEARCH {word} at {place} by {}: {expected:?} is {got:?}",
+                    seat.name
+                ));
             }
         }
     }

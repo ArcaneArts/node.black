@@ -8,5 +8,6 @@ mod limits;
 mod model;
 mod past;
 mod random;
+mod search;
 mod taking;
 mod telling;

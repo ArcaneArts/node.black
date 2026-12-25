@@ -43,6 +43,10 @@ pub struct Node {
     pub words: BTreeSet<String>,
     /// The words only one user may know, by user.
     pub drafts: BTreeMap<Id, BTreeSet<String>>,
+    /// What is in it right now: its text, or its notes.
+    pub says: Vec<String>,
+    /// And the draft of each user.
+    pub drafting: BTreeMap<Id, String>,
 }
 
 /// Something that acts as a user, the way it was made.

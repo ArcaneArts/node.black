@@ -84,6 +84,7 @@ impl World {
                 let text = self.word();
                 new["text"] = json!(text);
                 node.bytes = text.len() as u64;
+                node.says = vec![text.clone()];
                 node.words.insert(text);
             }
             What::Board => new["kind"] = json!("board"),
@@ -574,9 +575,16 @@ impl World {
         let then = |model: &mut Model, _: &Value| {
             let node = model.nodes.get_mut(&id).unwrap();
             match which {
-                "write" => node.bytes = word.len() as u64,
-                "add" => node.bytes += size_of("title", &word),
+                "write" => {
+                    node.bytes = word.len() as u64;
+                    node.says = vec![word.clone()];
+                }
+                "add" => {
+                    node.bytes += size_of("title", &word);
+                    node.says.push(word.clone());
+                }
                 _ => {
+                    node.drafting.insert(user.clone(), word.clone());
                     node.drafts.entry(user).or_default().insert(word);
                     return;
                 }
