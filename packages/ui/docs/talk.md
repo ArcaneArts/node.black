@@ -4,6 +4,8 @@
 
 Remarks about a thing, with the bar to add one. Goes in the `panel` of a `Screen`. The core keeps comments on every node, so every kind has them. For a conversation of its own use `Thread`.
 
+`through` on a remark is the name of an AI or a script that wrote it on that person's account. It stands beside the name. `Feed` has the same.
+
 ```tsx
 <Comments
   talks={[{ id: 't1', quote: 'about 140 of them', remarks: [{ id: 'r1', who: 'sam', at: 0, text: 'People or boats?' }] }]}

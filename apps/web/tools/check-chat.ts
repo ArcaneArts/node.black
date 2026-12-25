@@ -396,6 +396,20 @@ export const CHAT: Check[] = [
     },
   },
   {
+    name: 'chat: the bar for a reply stays where it is while the thread scrolls', at: `${HARBOR}?thread=heavy`, on: { viewport: { width: 1280, height: 380 }, ...still },
+    async run(page) {
+      const bar = page.locator('.nb-panel').getByRole('textbox', { name: 'Reply' }).or(page.locator('.nb-footed-foot .nb-compose')).first();
+      await bar.waitFor();
+      const scroller = page.locator('.nb-footed > [data-scroll]');
+      must(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight + 40), 'there is nothing to scroll');
+      for (const to of [0, 9999]) {
+        await scroller.evaluate((el, top) => { el.scrollTop = top; }, to);
+        const box = await bar.boundingBox();
+        must(box !== null && box.y > 200 && box.y + box.height <= 380, `scrolled to ${to}, the bar is at ${JSON.stringify(box)}`);
+      }
+    },
+  },
+  {
     name: 'chat: on a phone a thread is a page, and back is where somebody was', at: HARBOR, on: { ...phone, ...still },
     async run(page) {
       await open(page);

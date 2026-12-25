@@ -6,7 +6,7 @@ import { ago, EVERYONE, HOURS, host } from '../sample.tsx';
 import { reach } from './ask.tsx';
 
 const TALKS = [
-  { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }] as const },
+  { id: 'boats', remarks: [{ id: 'r1', who: 'lee', at: ago(4, HOURS), text: 'Can we lose these two? They are not our boats.' }, { id: 'r2', who: 'dana', at: ago(3, HOURS), text: 'They were there. I would leave them.' }, { id: 'r5', who: 'sam', through: 'Claude on my laptop', at: ago(2, HOURS), text: 'The harbor office says they leave in March.' }] as const },
   { id: 'count', quote: 'about 140 of them', remarks: [{ id: 'r3', who: 'sam', at: ago(48), text: 'Is that people or boats? I count 128 people.', waiting: true }] as const },
   { id: 'mast', note: 'On the version from 12 Dec', remarks: [{ id: 'r4', who: 'claude', at: ago(260, HOURS), text: 'On a phone the headline runs into this mast.' }] as const },
 ];

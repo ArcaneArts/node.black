@@ -40,7 +40,7 @@
 .nb-thread-down > .nb-act { flex: none; border-radius: 16px; pointer-events: auto; animation: nb-notice 260ms var(--ease); }
 .nb-said-in { min-width: 0; }
 .nb-said-head { display: flex; align-items: baseline; gap: 7px; line-height: 20px; }
-.nb-said-head i { padding: 0 5px; border-radius: 5px; background: var(--fill-2); font-style: normal; font-size: 11px; line-height: 16px; color: var(--muted); }
+.nb-said-head i, .nb-remark-head i { padding: 0 5px; border-radius: 5px; background: var(--fill-2); font-style: normal; font-size: 11px; line-height: 16px; color: var(--muted); }
 .nb-said-head small { font-size: 12px; color: var(--muted); }
 .nb-said time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .nb-said-time { justify-self: end; line-height: 21px; opacity: 0; font-size: 11px !important; }
