@@ -28,16 +28,19 @@ pub(crate) fn plugins(builder: Builder<Wry>) -> Builder<Wry> {
     // Started with the computer, it leaves in front whatever is there.
     #[cfg(target_os = "macos")]
     let builder = builder.activate_ignoring_other_apps(!is_quiet() && !driven::is());
-    builder
-        // Has to be the first plugin. Opening the app twice shows the window that is there, and on
-        // Windows and Linux a link arrives as a second start.
-        .plugin(tauri_plugin_single_instance::init(
+    // Has to be the first plugin. Opening the app twice shows the window that is there, and on
+    // Windows and Linux a link arrives as a second start. One that a script uses is not that app.
+    let builder = match driven::is() {
+        true => builder,
+        false => builder.plugin(tauri_plugin_single_instance::init(
             |app, args, _| match args.iter().skip(1).find(|arg| arg.contains(':')) {
                 Some(link) => open(app, link),
                 None if args.iter().any(|arg| arg == QUIET) => {}
                 None => show(app),
             },
-        ))
+        )),
+    };
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::Builder::new().arg(QUIET).build())
         .plugin(commands::plugin())
