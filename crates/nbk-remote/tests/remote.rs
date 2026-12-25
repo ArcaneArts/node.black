@@ -83,7 +83,10 @@ impl Office {
         let (runtime, tree, at) = start(folder.path(), any);
         let key = runtime.block_on(async {
             let code = tree.found("Tidewater", "Dana").await.unwrap().code;
-            let user = tree.accept(&code).await.unwrap();
+            let user = tree
+                .accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+                .await
+                .unwrap();
             let new = Admit {
                 name: "Dana's Mac".into(),
                 kind: ConnectionKind::Device,

@@ -224,14 +224,26 @@ async fn an_invitation_works_once_and_not_forever() {
     let second = second["code"].as_str().unwrap();
     // The second replaced the first.
     assert_eq!(
-        stage.tree.accept(&first).await.unwrap_err(),
+        stage
+            .tree
+            .accept(&first, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+            .await
+            .unwrap_err(),
         Error::SignedOut
     );
     assert_eq!(stage.tree.invited(second).await.unwrap().name, "Mika Holm");
-    let mika = stage.tree.accept(second).await.unwrap();
+    let mika = stage
+        .tree
+        .accept(second, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     assert_eq!(mika.state, UserState::On);
     assert_eq!(
-        stage.tree.accept(second).await.unwrap_err(),
+        stage
+            .tree
+            .accept(second, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+            .await
+            .unwrap_err(),
         Error::SignedOut
     );
 
@@ -246,7 +258,11 @@ async fn an_invitation_works_once_and_not_forever() {
     stage.wait(24 * 60 * 60 * 1000);
     let third = third["code"].as_str().unwrap();
     assert_eq!(
-        stage.tree.accept(third).await.unwrap_err(),
+        stage
+            .tree
+            .accept(third, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+            .await
+            .unwrap_err(),
         Error::SignedOut
     );
 }

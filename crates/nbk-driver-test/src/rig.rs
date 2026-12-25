@@ -39,6 +39,8 @@ struct Memory {
     here: Mutex<BTreeSet<String>>,
     /// The time zones of people who are not in UTC.
     zones: Mutex<BTreeMap<String, String>>,
+    /// When somebody last showed who they are.
+    proved: Mutex<BTreeMap<String, Time>>,
     /// By runner, and by the person it runs as.
     wakes: Mutex<BTreeMap<(String, Option<String>), Time>>,
     /// The revision that last touched each record, and whether it is gone.
@@ -134,8 +136,16 @@ impl Rig {
             email: format!("{user}@example.com"),
             level,
             zone: self.host.zone(user),
+            proved: hold(&self.host.proved).get(user).copied(),
             ..Caller::nobody()
         })
+    }
+
+    /// Somebody shows who they are now, with a passkey or a code. Until then they
+    /// have not, and what asks for [`Cx::proved`] says no.
+    pub fn proves(&self, user: &str) {
+        let now = *hold(&self.now);
+        hold(&self.host.proved).insert(user.into(), now);
     }
 
     /// Sets the time zone of somebody's account. It is UTC until then.

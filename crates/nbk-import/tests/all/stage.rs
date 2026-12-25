@@ -94,7 +94,10 @@ pub async fn live(folder: &Path, user: &str, connection: &str, id: &str) {
 }
 
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let browser = Admit {
         name: "A browser".into(),
         kind: ConnectionKind::Browser,

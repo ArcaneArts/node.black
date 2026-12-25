@@ -204,7 +204,10 @@ impl Stage {
 
 /// Uses an invitation, and signs in.
 async fn enter(tree: &Tree, code: &str) -> Caller {
-    let user = tree.accept(code).await.unwrap();
+    let user = tree
+        .accept(code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+        .await
+        .unwrap();
     let (_, key) = tree.admit(&user.id, browser()).await.unwrap();
     tree.enter(&key, None).await.unwrap()
 }

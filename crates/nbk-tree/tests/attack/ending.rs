@@ -137,7 +137,12 @@ async fn an_old_invitation_does_not_turn_an_account_back_on() {
         let code = ground.code(&ground.dana, user).await.unwrap();
         let off = json!({ "user": user, "on": false });
         ground.ok(&ground.dana, "turn_user", off).await;
-        if ground.tree.accept(&code).await.is_ok() {
+        if ground
+            .tree
+            .accept(&code, nbk_core::WayIn::with_codes(vec!["kept".into()]))
+            .await
+            .is_ok()
+        {
             back.push(user);
         }
     }

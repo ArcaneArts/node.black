@@ -1,7 +1,9 @@
 //! What the core keeps about a node, inside the settings that storage keeps for
 //! it.
 
-use nbk_core::{ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState};
+use nbk_core::{
+    ConnectionKind, Error, Limits, NodeId, Result, Rev, Settings, Time, UserState, WayIn,
+};
 use nbk_driver::Value;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -55,6 +57,9 @@ pub(crate) struct Account {
     pub invited: Option<(String, Time)>,
     #[serde(default)]
     pub connections: Vec<Conn>,
+    /// How a person signs in to it. Never shown.
+    #[serde(default)]
+    pub way_in: WayIn,
     /// What doors remember about them. Never shown.
     #[serde(default)]
     pub secrets: BTreeMap<String, Value>,

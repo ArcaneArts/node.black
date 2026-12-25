@@ -134,9 +134,10 @@ async fn a_passkey_is_enough_and_nobody_types_a_name() {
     let sam = sam(&server, &mut phone).await;
     assert_eq!(sam.get("/v1/me").await.ok().json()["user"]["handle"], "sam");
     let ways = sam.post("/auth/ways", json!({})).await.ok().json();
+    assert_eq!(ways["passkeys"][0]["name"], "Phone");
     assert_eq!(
-        (&ways["password"], &ways["passkeys"][0]["name"]),
-        (&json!(false), &json!("Phone"))
+        (&ways["authenticator"], &ways["codes"]),
+        (&json!(null), &json!(10))
     );
 
     let mut other = server.browser();
@@ -216,29 +217,66 @@ async fn a_passkey_that_was_too_late_opens_nothing() {
     }
 }
 
-/// The server died after it had kept a password, and before the invitation was
-/// used. Then somebody else comes with the link.
+/// A passkey opens the one account it was made for. It does not say which: only
+/// the way in it belongs to, which is not the ID of the account.
 #[tokio::test]
-async fn what_a_crash_left_behind_opens_nothing() {
-    use crate::stand_in::id;
-    use nbk_core::Accounts;
+async fn a_passkey_does_not_say_whose_it_is() {
     let server = Server::start().await;
-    let accept = json!({"code": "invite-dana", "password": "the words of Eve"});
-    server.browser().post("/auth/accept", accept).await.ok();
-    let hash = server.core.secret(&id("u-dana"), "password").await.unwrap();
-    assert!(hash.is_string(), "this is where it is kept");
-    let (user, name) = (id("u-sam"), "password");
-    server.core.set_secret(&user, name, hash).await.unwrap();
+    let mut phone = Phone::new(&server);
+    sam(&server, &mut phone).await;
+    let user = phone.user.clone().unwrap();
+    let user = URL_SAFE_NO_PAD.decode(user.as_str().unwrap()).unwrap();
+    assert_eq!(user.len(), 16);
+    assert!(!String::from_utf8_lossy(&user).contains("sam"));
+}
 
+/// Sam lends out a computer, and somebody else tries to stay in with a passkey of
+/// their own, or to take away the one that Sam has.
+#[tokio::test]
+async fn changing_ways_in_takes_somebody_who_just_showed_who_they_are() {
+    let server = Server::start().await;
     let mut phone = Phone::new(&server);
     let sam = sam(&server, &mut phone).await;
     let ways = sam.post("/auth/ways", json!({})).await.ok().json();
-    assert_eq!(ways["password"], false);
-    let eve = json!({"user": "sam", "password": "the words of Eve"});
-    assert_eq!(
-        server.browser().post("/auth/password", eve).await.status,
-        401
-    );
+    let id = ways["passkeys"][0]["id"].clone();
+    let old = server.core.key("sam", nbk_core::ConnectionKind::Browser);
+    let old = server
+        .browser()
+        .with("authorization", &format!("Bearer {old}"));
+    for (step, body) in [
+        ("new_passkey", json!({})),
+        ("remove_passkey", json!({"id": id})),
+    ] {
+        let got = old.post(&format!("/auth/{step}"), body).await;
+        assert_eq!(got.error(), "prove", "{step}");
+    }
+    // A passkey is a way to show it.
+    let asked = old.post("/auth/passkey", json!({})).await.ok().json();
+    let answer = phone.touch(&asked["ask"]);
+    let answer = json!({"id": asked["id"], "answer": answer, "prove": true});
+    let got = old.post("/auth/passkey_answer", answer).await.ok();
+    assert!(!got.headers.contains_key("set-cookie"));
+    // The last one stays, although there are codes on paper.
+    let got = old.post("/auth/remove_passkey", json!({"id": id})).await;
+    assert_eq!(got.error(), "refused");
+    // With an app beside it, it can go, and opens nothing after that.
+    let new = old
+        .post("/auth/new_authenticator", json!({}))
+        .await
+        .ok()
+        .json();
+    let digits = nbk_server::code_at(new["secret"].as_str().unwrap(), {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        now.unwrap().as_millis() as i64
+    });
+    let answer = json!({"id": new["id"], "digits": digits});
+    old.post("/auth/new_authenticator_answer", answer)
+        .await
+        .ok();
+    old.post("/auth/remove_passkey", json!({"id": id}))
+        .await
+        .ok();
+    assert_eq!(phone.sign_in(&server.browser()).await.error(), "refused");
 }
 
 /// Everybody can read whose passkey it is. Only the phone has the key.

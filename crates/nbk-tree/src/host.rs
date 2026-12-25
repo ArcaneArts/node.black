@@ -65,6 +65,7 @@ fn for_driver(e: nbk_core::Error) -> Error {
         Core::Conflict { what, .. } => Error::Conflict { what },
         Core::Unsupported { what } => Error::Unsupported { what },
         Core::Unavailable { what } => Error::Unavailable { what },
+        Core::Prove => Error::Prove,
         other => Error::Broken {
             why: other.to_string(),
         },
@@ -622,6 +623,7 @@ impl Inner {
             through: connection.as_ref().filter(named).map(|c| c.name.clone()),
             ai: me.ai,
             level,
+            proved: me.proved(),
         }
     }
 

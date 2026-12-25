@@ -1,12 +1,13 @@
 //! What every request passes first: who is calling?
 
+use crate::authenticator::Adding;
+use crate::beside::Beside;
 use crate::connect::Connecting;
 use crate::cookies;
 use crate::crowd::Seat;
-use crate::guard::Guard;
+use crate::guard::{Guard, fill};
 use crate::origin;
 use crate::passkeys::Passkeys;
-use crate::password::Passwords;
 use crate::protocols::Keys;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
@@ -40,6 +41,10 @@ pub struct Settings {
     /// store needs some too, so this has to be well below what the system
     /// allows. Left out, there is no end.
     pub connections: Option<usize>,
+    /// Whether everybody here is made up. Then the codes that the terminal printed
+    /// work as often as somebody likes, and nobody has to show who they are again.
+    /// Only `nbk demo` sets this.
+    pub demo: bool,
 }
 
 /// Everything the doors share.
@@ -51,8 +56,9 @@ pub struct Door {
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
     pub(crate) keys: Keys,
-    pub(crate) passwords: Passwords,
     pub(crate) passkeys: Passkeys,
+    pub(crate) adding: Adding,
+    pub(crate) beside: Beside,
     pub(crate) proofs: Proofs,
     pub(crate) connecting: Connecting,
     /// Held while the ways somebody signs in are read, changed and written.
@@ -91,8 +97,9 @@ impl Door {
             settings,
             guard: Guard::default(),
             keys: Keys::default(),
-            passwords: Passwords::default(),
             passkeys: Passkeys::default(),
+            adding: Adding::default(),
+            beside: Beside::default(),
             proofs: Proofs::default(),
             connecting: Connecting::default(),
             changing: tokio::sync::Mutex::default(),
@@ -128,12 +135,27 @@ impl Door {
     /// Finds out whose key it is. A connection with one that works belongs here,
     /// and does not have to make room for anybody.
     async fn let_in(&self, parts: &Parts, key: &str, act_as: Option<&str>) -> Reply<Caller> {
-        let mut caller = self.accounts.enter(key, act_as).await?;
+        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
+        let caller = self.caller(key, act_as, zone.and_then(short)).await?;
         if let Some(seat) = parts.extensions.get::<Seat>() {
             seat.belongs();
         }
-        let zone = parts.headers.get(ZONE).and_then(|zone| zone.to_str().ok());
-        caller.zone = zone.and_then(short);
+        Ok(caller)
+    }
+
+    /// Whoever has this key, with everything we know about them.
+    pub(crate) async fn caller(
+        &self,
+        key: &str,
+        act_as: Option<&str>,
+        zone: Option<String>,
+    ) -> Result<Caller, Error> {
+        let mut caller = self.accounts.enter(key, act_as).await?;
+        let through = caller.connection.as_deref();
+        let proved = through.and_then(|through| self.proofs.ago(through));
+        // Whoever acts as somebody else is not them.
+        caller.proved = proved.filter(|_| caller.really.is_none());
+        caller.zone = zone;
         Ok(caller)
     }
 
@@ -202,8 +224,7 @@ impl Door {
 /// 128 bits nobody can guess, as 32 letters and digits.
 pub(crate) fn random_id() -> Result<String, Error> {
     let mut bytes = [0; 16];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| Error::broken(format!("the system gave no random numbers: {e}")))?;
+    fill(&mut bytes)?;
     Ok(hex(&bytes))
 }
 

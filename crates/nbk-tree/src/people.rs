@@ -61,6 +61,11 @@ impl Person {
             .unwrap_or_else(|| crate::zones::UTC.into())
     }
 
+    /// Whether they can come in by themselves, today and tomorrow.
+    pub fn can_sign_in(&self) -> bool {
+        self.account.state == UserState::On && self.account.way_in.opens()
+    }
+
     fn connection(&self, id: &str) -> Option<&Conn> {
         self.account.connections.iter().find(|c| c.id == id)
     }
@@ -149,6 +154,7 @@ impl Me {
                 connection: None,
                 really: None,
                 zone: None,
+                proved: None,
             },
             ai: person.account.avatar,
             person,
@@ -223,6 +229,16 @@ impl Me {
     pub fn only_looks(&self) -> bool {
         let connection = self.connection.as_ref();
         connection.is_some_and(|c| c.limits.level < Level::Write)
+    }
+
+    /// When they last showed who they are, through what they are using now. Only
+    /// a person can, and only as themselves.
+    pub fn proved(&self) -> Option<Time> {
+        let kinds = [ConnectionKind::Browser, ConnectionKind::Device];
+        let theirs = |c: &&Conn| kinds.contains(&c.kind) && !self.ai && self.really.is_none();
+        self.connection.as_ref().filter(theirs)?;
+        let ago = Time::try_from(self.caller.proved?.as_millis()).ok()?;
+        self.now.checked_sub(ago)
     }
 
     /// For what is only about the caller's own account, and changes it.
@@ -351,7 +367,9 @@ impl Inner {
         let mut bag = place.bag.clone();
         let account = bag.user.as_mut();
         let done = change(account.ok_or_else(|| Error::not_found("that user"))?)?;
-        self.set_bag(&place, by, entry.rev, &bag)?;
+        if bag != place.bag {
+            self.set_bag(&place, by, entry.rev, &bag)?;
+        }
         Ok((self.meet_again(id)?, done))
     }
 
@@ -423,6 +441,7 @@ impl Inner {
         let Some(really) = &caller.really else {
             let mut me = self.as_known(&caller.user, connection, late)?;
             me.caller.zone = caller.zone.clone();
+            me.caller.proved = caller.proved;
             return Ok(me);
         };
         // Admin at the top means that their connection has no limits either.
@@ -464,6 +483,7 @@ impl Inner {
                 connection: connection.as_ref().map(|c| c.id.clone()),
                 really: None,
                 zone: None,
+                proved: None,
             },
             ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
             person,
@@ -630,6 +650,7 @@ impl Inner {
             connection: Some(connection.clone()),
             really: None,
             zone: None,
+            proved: None,
         };
         let me = match self.me(&caller) {
             // They have a real key, so they may know that it is no accident.
@@ -659,7 +680,7 @@ impl Inner {
         Ok(caller)
     }
 
-    fn invited(&self, code: &str) -> Result<Arc<Person>> {
+    pub fn invited(&self, code: &str) -> Result<Arc<Person>> {
         let (hash, now) = (ids::hash(code), (self.clock)());
         let everybody = self.everybody();
         let mut all = everybody.all.values();
@@ -669,6 +690,59 @@ impl Inner {
             on && invited.is_some_and(|(code, until)| *code == hash && now < *until)
         });
         found.cloned().ok_or(Error::SignedOut)
+    }
+}
+
+/// How people sign in.
+impl Inner {
+    /// Whether nobody has signed in here yet.
+    pub fn nobody_came(&self) -> bool {
+        let everybody = self.everybody();
+        let new = |p: &Arc<Person>| p.account.state == UserState::New;
+        everybody.left.is_empty() && everybody.all.values().all(new)
+    }
+
+    fn whose(&self, has: impl Fn(&WayIn) -> bool) -> Result<User> {
+        let everybody = self.everybody();
+        let mut all = everybody.all.values();
+        let found = all.find(|p| has(&p.account.way_in));
+        found.map(|p| p.user()).ok_or(Error::SignedOut)
+    }
+
+    /// An error if a passkey in here opens somebody else's account.
+    fn opens_one_account(&self, user: &NodeId, way: &WayIn) -> Result<()> {
+        let everybody = self.everybody();
+        let mut others = everybody.all.values().filter(|p| p.id != *user);
+        let theirs = |p: &Arc<Person>| {
+            let other = &p.account.way_in;
+            let same = |one: &Passkey| other.passkeys.iter().any(|theirs| theirs.id == one.id);
+            way.passkeys.iter().any(same) || (!way.id.is_empty() && way.id == other.id)
+        };
+        match others.any(theirs) {
+            false => Ok(()),
+            true => {
+                let why = "this passkey opens another account. Each needs one of its own";
+                Err(Error::refused(why))
+            }
+        }
+    }
+
+    fn change_way_in(&self, user: &NodeId, change: ChangeWayIn) -> Result<()> {
+        let alone = self.alone();
+        let person = self.person(user.as_str())?;
+        let before = &person.account.way_in;
+        let mut way = before.clone();
+        change(&mut way)?;
+        self.opens_one_account(user, &way)?;
+        if before.opens() && !way.opens() {
+            self.keeps_an_admin(&*self.top()?, |other| other != user)?;
+        }
+        let set = |account: &mut Account| {
+            account.way_in = way;
+            Ok(())
+        };
+        self.change_account_alone(&alone, user, &self.nobody(), set)
+            .map(drop)
     }
 }
 
@@ -701,23 +775,37 @@ impl Accounts for Tree {
         Ok(self.0.invited(code)?.user())
     }
 
-    async fn accept(&self, code: &str) -> Result<User> {
+    async fn is_new(&self) -> bool {
+        self.0.nobody_came()
+    }
+
+    async fn begin(&self, code: &str, organization: &str, person: &str) -> Result<User> {
+        let code = code.to_owned();
+        let (organization, person) = (organization.to_owned(), person.to_owned());
+        self.wait(move |tree, _| tree.begin(&code, &organization, &person))
+            .await
+    }
+
+    async fn accept(&self, code: &str, change: ChangeWayIn) -> Result<User> {
         let code = code.to_owned();
         self.wait(move |tree, _| {
-            let id = tree.invited(&code)?.id.clone();
+            let alone = tree.alone();
+            // Looked up when nobody else can use it any more.
+            let person = tree.invited(&code)?;
+            let mut way = match person.account.state {
+                UserState::New => WayIn::default(),
+                _ => person.account.way_in.clone(),
+            };
+            change(&mut way)?;
+            tree.opens_one_account(&person.id, &way)?;
             let by = tree.nobody();
-            let (person, ()) = tree.change_account(&id, &by, |account| {
-                // Looked at again, because two may use it at the same moment.
-                let hash = ids::hash(&code);
-                let invited = account.invited.take();
-                // Or they may have been turned off a moment ago.
-                let off = account.state == UserState::Off;
-                if off || invited.is_none_or(|(code, _)| code != hash) {
-                    return Err(Error::SignedOut);
-                }
+            let done = tree.change_account_alone(&alone, &person.id, &by, |account| {
+                account.invited = None;
                 account.state = UserState::On;
+                account.way_in = way;
                 Ok(())
-            })?;
+            });
+            let (person, ()) = done?;
             Ok(person.user())
         })
         .await
@@ -727,6 +815,26 @@ impl Accounts for Tree {
         let user = user.clone();
         self.wait(move |tree, _| tree.connect(&user, &tree.nobody(), &user, new))
             .await
+    }
+
+    async fn way_in(&self, user: &UserId) -> Result<WayIn> {
+        Ok(self.0.person(user.as_str())?.account.way_in.clone())
+    }
+
+    async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()> {
+        let user = user.clone();
+        self.wait(move |tree, _| tree.change_way_in(&user, change))
+            .await
+    }
+
+    async fn with_way_in(&self, id: &str) -> Result<User> {
+        let has = |way: &WayIn| !id.is_empty() && way.id == id;
+        self.0.whose(has)
+    }
+
+    async fn with_code(&self, hash: &str) -> Result<User> {
+        self.0
+            .whose(|way| way.codes.iter().any(|code| code == hash))
     }
 
     async fn secret(&self, user: &UserId, name: &str) -> Result<Value> {
@@ -814,6 +922,7 @@ impl Inner {
             zone_chosen: false,
             invited: None,
             connections: vec![],
+            way_in: WayIn::default(),
             secrets: BTreeMap::new(),
         };
         let admin = new.avatar.then(|| me.id().clone());
@@ -1111,7 +1220,7 @@ impl Inner {
 }
 
 /// A name for people, not for a folder.
-fn said_name(name: &str) -> Result<String> {
+pub(crate) fn said_name(name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 200 {
         return Err(Error::bad_input("name", "must have 1 to 200 characters"));
