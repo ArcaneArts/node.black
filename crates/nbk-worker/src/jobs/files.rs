@@ -7,10 +7,71 @@
 use nbk_link::words::jobs::is_below;
 use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// How many files one job can give back.
 const MOST: usize = 10_000;
+
+/// Makes a file for writing, truncating one that is there, and never through a link
+/// at its name. The job runs as the same account for a plain command, and could
+/// plant a link where this program writes, such as to the key of the computer.
+#[cfg(unix)]
+pub(crate) fn make(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, open};
+    let how = OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    Ok(File::from(open(path, how, Mode::RUSR | Mode::WUSR)?))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn make(path: &Path) -> io::Result<File> {
+    let _ = std::fs::remove_file(path);
+    File::create(path)
+}
+
+/// Opens a file for reading, without going through a link at its name.
+#[cfg(unix)]
+pub(crate) fn read(path: &Path) -> io::Result<File> {
+    use rustix::fs::{Mode, OFlags, open};
+    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    Ok(File::from(open(path, how, Mode::empty())?))
+}
+
+#[cfg(not(unix))]
+pub(crate) fn read(path: &Path) -> io::Result<File> {
+    File::open(path)
+}
+
+/// Makes the folders of a path below a base, never stepping through a link. A job
+/// can leave a link in what it gives back, and following it would let what is
+/// copied out land somewhere else on the computer.
+#[cfg(unix)]
+pub(crate) fn make_dirs(base: &Path, rel: &Path) -> io::Result<()> {
+    use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, statat};
+    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::DIRECTORY;
+    std::fs::create_dir_all(base)?;
+    let mut at = openat(CWD, base, how, Mode::empty())?;
+    for step in rel.components() {
+        let Component::Normal(step) = step else {
+            continue;
+        };
+        // One that is there already must be a real folder, and no link.
+        if statat(&at, step, AtFlags::SYMLINK_NOFOLLOW).is_err() {
+            mkdirat(&at, step, Mode::from_raw_mode(0o700))?;
+        }
+        at = openat(&at, step, how, Mode::empty())?;
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+pub(crate) fn make_dirs(base: &Path, rel: &Path) -> io::Result<()> {
+    let whole = base.join(rel);
+    std::fs::create_dir_all(&whole)?;
+    match whole.canonicalize()?.starts_with(base.canonicalize()?) {
+        true => Ok(()),
+        false => Err(io::Error::other("leads out of the folder")),
+    }
+}
 
 /// Opens an ordinary file below a folder, without going through any link.
 #[cfg(unix)]

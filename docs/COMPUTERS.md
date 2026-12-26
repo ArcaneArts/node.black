@@ -353,7 +353,11 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
 | Loses access with a job running | The job is ended within a few seconds |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
+| Plants a link where the program writes what a job printed, or in what a container leaves, so that it leads to the key or its settings | Nothing. The program never writes or reads a job's files through a link, in no part of a path |
 | Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |
+| Is killed together with its keeper, the hard way, with a command still running | The command is ended at the next start, before the computer takes anything new, so the server's second try does not run next to it |
+| Opens many streams it may not, and reads none of the refusals | Thrown off the line, so the refusals it is owed cannot pile up |
+| Says a job left thousands of files, or a page of a list is asked for again after access is lost | Thousands of empty files are refused; the list shows nothing of a job that cannot be seen, whatever mark is sent |
 | Prints signs that a terminal obeys | Colors |
 
 A server that was taken over can say that Sam is asking when it is not Sam. The computer cannot know. So what nobody should ever get from a computer has to be off in its file, and not only be missing for some names.

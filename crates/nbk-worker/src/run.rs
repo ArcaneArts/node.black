@@ -168,6 +168,13 @@ impl Worker {
             "this computer has not joined yet. Get a code from its page, and then: \
              nbk worker join <address> <code>",
         )?;
+        if let Some(open) = home.open_to_others() {
+            say(&format!(
+                "Warning: {} can be changed by others on this computer, who could then \
+                 open it to themselves. Close it to your account alone.",
+                open.display()
+            ));
+        }
         Ok(Self {
             rules: Arc::new(Rules::open(home)?),
             home: home.clone(),

@@ -375,6 +375,21 @@ async fn whoever_is_cut_off_leaves_nothing_behind() {
     assert!(!ran.exists());
 }
 
+/// Ending one terminal is about that one. Somebody has others open next to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn ending_one_terminal_leaves_the_others_alone() {
+    let rig = Rig::new(SETTINGS);
+    let at = rig.dial().await;
+    let mut other = at.shell("sam").await;
+    other.types("X=kept; echo one-$X\n").await;
+    other.sees("one-kept").await;
+    let mut it = at.shell("sam").await;
+    it.tells(Tell::End {}).await;
+    let _ = it.ends().await;
+    other.types("echo two-$X\n").await;
+    other.sees("two-kept").await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_does_not_look_does_not_get_everything_at_once() {
     let rig = Rig::new(SETTINGS);

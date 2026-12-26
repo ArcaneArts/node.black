@@ -2,6 +2,8 @@
 //! they join and come back, and what runs on them.
 
 #[cfg(unix)]
+mod attack;
+#[cfg(unix)]
 mod jobs;
 mod joining;
 #[cfg(unix)]

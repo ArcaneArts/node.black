@@ -166,6 +166,10 @@ impl Here {
         while let Some(Ok(entry)) = found.next() {
             let folder = entry.path();
             self.free(&folder).await?;
+            // A keeper that was killed the hard way could not end a command it ran.
+            // Its processes would go on, and the server would give the job to another
+            // computer: so end them before this one takes anything new.
+            end_leftover_group(&folder);
             match Self::left_before(&folder) {
                 Some(one) => {
                     hold(&self.all).insert(one.which.clone(), Arc::new(one));
@@ -296,6 +300,27 @@ fn remove(folder: &Path) {
     // Something a container left can belong to root. It is in the way of nobody,
     // and is tried again at the next start.
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// Ends what a command left running when its keeper could not. The group is the one
+/// the keeper wrote down; a job can only ever point this at its own processes.
+fn end_leftover_group(folder: &Path) {
+    #[cfg(unix)]
+    {
+        use rustix::process::{Pid, Signal, kill_process_group};
+        let Ok(mut file) = files::read(&folder.join(keeper::GROUP)) else {
+            return;
+        };
+        let mut text = String::new();
+        if file.read_to_string(&mut text).is_err() {
+            return;
+        }
+        if let Some(group) = text.trim().parse().ok().and_then(Pid::from_raw) {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
 }
 
 /// What to start for a job, or why it cannot be started here.
@@ -622,7 +647,9 @@ impl One {
         let mut pipe = keeper.stdin.take().ok_or("the keeper has no pipe")?;
         pipe.write_all(line.as_bytes()).await.map_err(words)?;
 
-        let mut file = File::create(self.folder.join(PRINTED)).map_err(words)?;
+        // Not through a link: a plain command runs as the same account and could
+        // point this at the key of the computer.
+        let mut file = files::make(&self.folder.join(PRINTED)).map_err(words)?;
         let printed = self.printed.clone();
         let (done, mut all) = tokio::sync::oneshot::channel();
         std::thread::spawn(move || {
@@ -761,7 +788,7 @@ impl One {
             let size = *printed.borrow_and_update();
             while have < size {
                 if file.is_none() {
-                    let mut opened = File::open(self.folder.join(PRINTED)).map_err(gone)?;
+                    let mut opened = files::read(&self.folder.join(PRINTED)).map_err(gone)?;
                     opened.seek(SeekFrom::Start(have)).map_err(gone)?;
                     file = Some(opened);
                 }
