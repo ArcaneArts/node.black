@@ -98,6 +98,8 @@ try {
     await sam.getByRole('menuitem', { name: 'Computer', exact: true }).click();
     await sam.getByRole('textbox', { name: 'Name' }).fill('workshop');
     await sam.keyboard.press('Enter');
+    // Beside the list, once the server has it. Before that there is nothing to open.
+    await sam.getByText('Nothing joined yet').waitFor();
     await sam.locator('[role=row]:has(b:text-is("workshop"))').dblclick();
     await sam.getByText('No computer here yet').waitFor();
   });
