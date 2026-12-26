@@ -93,6 +93,8 @@ test('a notice says who did what, and then where, when and in which words', () =
   assert.deepEqual(lines(from('boathouse', '{who} asks you to review {title}', { who: 'sam', title: 'Low tide' })), { name: 'Sam asks you to review Low tide', note: 'boathouse · 9:59 pm' });
   // A letter that an AI sends says which one it is.
   assert.deepEqual(lines(from('support', '{by} sends {subject} later, unless you stop it', { by: "Claude Code on Sam's laptop", subject: 'Re: Mud' })), { name: "Claude Code on Sam's laptop sends Re: Mud later, unless you stop it", note: 'support · 9:59 pm' });
+  // It speaks to whoever reads it. The name is of who wrote the message.
+  assert.deepEqual(lines(from('lunch', 'You wanted to come back to this: {text}', { text: 'Soup is ready' })), { name: 'You wanted to come back to this', note: 'lunch · Sam · 9:59 pm · "Soup is ready"' });
   // It begins with the thing, so who it was stands below.
   assert.deepEqual(lines(from('bugs', '{title} is yours now', { title: 'Times are cut off' })), { name: 'Times are cut off is yours now', note: 'bugs · Sam · 9:59 pm' });
   assert.deepEqual(lines(from('answers.md', 'shared {name} with you', { name: 'answers.md' }, { times: 3 })), { name: 'Sam shared answers.md with you, 3 times', note: '9:59 pm' });
