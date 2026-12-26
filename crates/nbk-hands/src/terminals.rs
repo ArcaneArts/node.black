@@ -226,6 +226,7 @@ impl Holding {
             to,
             mut from,
         } = session;
+        let link = self.hands.0.link_of(&self.node);
         let there = async {
             while let Some(piece) = theirs.recv().await {
                 if matches!(piece, Piece::Bytes(_)) {
@@ -251,7 +252,7 @@ impl Holding {
                     break;
                 }
             }
-            self.why(over)
+            self.why(over, link.as_deref())
         };
         let done = tokio::select! {
             done = there => done,
@@ -276,6 +277,7 @@ impl Holding {
     /// Goes on with it while nobody looks.
     async fn keep(&self, session: Session) -> Done {
         let Session { to, mut from, .. } = session;
+        let link = self.hands.0.link_of(&self.node);
         self.change(|one| one.looking = false);
         let away = async {
             let away = json!(Tell::Away {});
@@ -288,7 +290,7 @@ impl Holding {
             while let Some(Ok(piece)) = from.recv().await {
                 over |= self.heard(&piece);
             }
-            self.why(over)
+            self.why(over, link.as_deref())
         };
         tokio::select! {
             done = away => done,
@@ -297,8 +299,8 @@ impl Holding {
     }
 
     /// Why nothing more comes.
-    fn why(&self, over: bool) -> Done {
-        match self.hands.0.is_gone(&self.node) && !over {
+    fn why(&self, over: bool, link: Option<&str>) -> Done {
+        match self.hands.0.has_lost(&self.node, link) && !over {
             true => Done::Lost,
             false => Done::Over,
         }

@@ -125,9 +125,16 @@ impl Inner {
         }
     }
 
-    /// Whether the program of a node is not there right now.
-    fn is_gone(&self, node: &NodeId) -> bool {
-        let here = self.dials.here(node);
-        here.is_none_or(|here| here.link.is_over().is_some())
+    /// The connection that the program of a node has right now, if it is there.
+    fn link_of(&self, node: &NodeId) -> Option<String> {
+        let here = self.dials.here(node)?;
+        let is_there = here.link.is_over().is_none();
+        is_there.then(|| here.link.id().to_owned())
+    }
+
+    /// Whether the program of a node lost its connection since it had this one. It may
+    /// be back already, and what went on over the old one is over all the same.
+    fn has_lost(&self, node: &NodeId, link: Option<&str>) -> bool {
+        link.is_none() || self.link_of(node).as_deref() != link
     }
 }

@@ -342,7 +342,17 @@ impl Hands {
     ) -> Result<Said> {
         let until = Instant::now() + BACK;
         loop {
-            let mut line = self.line(caller, node, true).await?;
+            let link = self.0.link_of(node);
+            let lost = || self.0.has_lost(node, link.as_deref()) && Instant::now() < until;
+            let mut line = match self.line(caller, node, true).await {
+                Ok(line) => line,
+                Err(Error::Refused { .. } | Error::Unavailable { .. })
+                    if lost() && self.0.wait_for(node, until).await =>
+                {
+                    continue;
+                }
+                Err(e) => return Err(e),
+            };
             let put = Do::Put {
                 at: at.to_owned(),
                 id: id.to_owned(),
@@ -374,7 +384,7 @@ impl Hands {
                     line.done();
                     return Ok(said);
                 }
-                Err(Not::Over(_)) if self.0.is_gone(node) => {
+                Err(Not::Over(_)) if lost() => {
                     drop(line);
                     if !self.0.wait_for(node, until).await {
                         return Err(Not::Over(String::new()).told(at));
@@ -554,6 +564,7 @@ impl Fetching {
         let mut until = Instant::now() + BACK;
         while self.from < self.to {
             let before = self.from;
+            let link = self.hands.0.link_of(&self.node);
             let no = match self.once().await {
                 Ok(()) => return,
                 Err(Some(no)) => no,
@@ -563,8 +574,12 @@ impl Fetching {
             if self.from > before {
                 until = Instant::now() + BACK;
             }
-            let lost = matches!(&no, Fail::Not(Not::Over(_))) && self.hands.0.is_gone(&self.node);
-            if !lost || !self.hands.0.wait_for(&self.node, until).await {
+            let broke = match &no {
+                Fail::Not(no) => matches!(no, Not::Over(_)),
+                Fail::Error(e) => matches!(e, Error::Refused { .. } | Error::Unavailable { .. }),
+            };
+            let lost = broke && self.hands.0.has_lost(&self.node, link.as_deref());
+            if !lost || Instant::now() >= until || !self.hands.0.wait_for(&self.node, until).await {
                 let e = match no {
                     Fail::Not(no) => no.told(&self.at),
                     Fail::Error(e) => e,
