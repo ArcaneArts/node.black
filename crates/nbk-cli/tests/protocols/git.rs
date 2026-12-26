@@ -190,7 +190,7 @@ fn an_ai_comes_in_with_its_limits_and_by_its_name() {
     let folder = server.folder.path();
     let (work, node) = boathouse(&server, &sam);
     let ai = |name: &str, more: Value| {
-        let mut new = json!({ "name": name, "kind": "ai" });
+        let mut new = json!({ "name": name, "kind": "key" });
         let more = more.as_object().unwrap().clone();
         new.as_object_mut().unwrap().extend(more);
         at(&sam.connect(new), "/booking/boathouse")

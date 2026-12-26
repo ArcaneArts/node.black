@@ -169,12 +169,12 @@ pub struct RecordDef {
     /// mentioned in the activity list.
     #[serde(default)]
     pub personal: bool,
-    /// The field with the user that each of these is about, for what everyone
-    /// sees and only that user says: whether they come, a vote, a reaction, a
-    /// review. That user may add, change and remove it with no more than Read,
+    /// The field with the avatar that each of these is about, for what everyone
+    /// sees and only that avatar says: whether they come, a vote, a reaction, a
+    /// review. That avatar may add, change and remove it with no more than Read,
     /// as long as the field names them before and after. It has to be filled in,
     /// unless this is what an action [adds by link](ActionDef::by_link): what came
-    /// from somebody without an account is of nobody.
+    /// from somebody without an avatar here is of nobody.
     #[serde(default)]
     pub of: Option<String>,
     /// The ending of the file that stands for one of these on disk, such as
@@ -236,7 +236,7 @@ pub enum Holds {
     Time,
     /// A day with no time, as `2026-12-24`.
     Date,
-    /// The ID of a user.
+    /// The ID of an avatar.
     User,
     /// A ref to any node, or to something in one: `node:k29x`,
     /// `node:k29x#event/ev1`, `node:k29x/src/main.rs`. The core knows what
@@ -428,7 +428,7 @@ pub struct NoticeDef {
     /// Unique inside the kind, such as `mentioned`.
     pub id: String,
     /// What people see: `{who} mentioned you: {text}`. A value that holds a
-    /// user is shown as their name.
+    /// avatar is shown as their name.
     pub text: String,
     /// Whether it also reaches somebody who cannot open the node, such as an
     /// invitation. They get what is in the notice and nothing else.
@@ -521,7 +521,7 @@ impl CallOver {
 /// Somebody who was in a call.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CallPerson {
-    /// The user.
+    /// The avatar.
     pub user: String,
     /// How long they were in it, in milliseconds.
     pub time: Time,
@@ -568,7 +568,7 @@ impl RecordDef {
             ..Self::default()
         }
     }
-    /// Each is about the user in this field, who may change it with Read.
+    /// Each is about the avatar in this field, who may change it with Read.
     pub fn of(mut self, field: &str) -> Self {
         self.of = Some(field.into());
         self

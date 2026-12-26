@@ -15,17 +15,18 @@ const MONTH = 30 * 86_400_000;
 const NOW = 2 * 60_000;
 export const isIdle = (one: Connection, now: number): boolean => one.on && now - (one.used ?? one.made) > MONTH;
 
-/** Every way into the account side by side, with what each may do and where. */
+/** Everything that works as an avatar side by side, with what each may do and where. */
 export function Ways({ ways, chosen, now, acts, onChoose }: { ways: readonly Way[]; chosen: string; now: number; acts: Acts<Connection>; onChoose: (id: string) => void }) {
   const { ago } = useWords();
   const said = ({ of }: Way) => {
     if (!of.on) return { tone: 'quiet' as const, text: 'Cut off' };
-    const may = of.limits.level === 'read' ? 'Read' : 'Write';
-    if (isIdle(of, now)) return { tone: 'attention' as const, text: `${may}, ${of.used ? `unused since ${ago(of.used)}` : 'never used'}` };
-    return of.used && now - of.used < NOW ? { tone: 'moving' as const, text: `${may}, working now` } : { tone: 'quiet' as const, text: `${may}, ${of.used ? ago(of.used) : 'not used yet'}` };
+    // An AI has all of it, and that is said above.
+    const may = (when: string) => (of.kind === 'mcp' ? when.replace(/^./, (first) => first.toUpperCase()) : `${of.limits.level === 'read' ? 'Read' : of.limits.level === 'write' ? 'Write' : 'Admin'}, ${when}`);
+    if (isIdle(of, now)) return { tone: 'attention' as const, text: may(of.used ? `unused since ${ago(of.used)}` : 'never used') };
+    return of.used && now - of.used < NOW ? { tone: 'moving' as const, text: may('working now') } : { tone: 'quiet' as const, text: may(of.used ? ago(of.used) : 'not used yet') };
   };
   return (
-    <Canvas reason="Tiles side by side, to choose the one to look at" label="What can act on this account">
+    <Canvas reason="Tiles side by side, to choose the one to look at" label="What works as this avatar">
       <div className="usr-ways">
         {ways.map((one) => {
           const { of } = one;

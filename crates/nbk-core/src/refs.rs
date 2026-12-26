@@ -17,7 +17,7 @@ const SCHEME: &str = "node:";
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct NodeId(String);
 
-/// A user is a node, so this is the ID of the node that is their account and
+/// An avatar is a node, so this is the ID of the node that it is and
 /// their folder.
 pub type UserId = NodeId;
 
@@ -335,7 +335,7 @@ macro_rules! as_text {
 }
 
 as_text! {
-    NodeId: "The permanent ID of a node or a user.", "k29x";
+    NodeId: "The permanent ID of a node or an avatar.", "k29x";
     Ref: "A stable pointer to a node, or to something in it. Survives renaming and moving.", "node:k29x";
     TreePath: "A place in the tree.", "/projects/api";
     Target: "A ref, such as node:k29x, or a path, such as /projects/api.", "/projects/api";

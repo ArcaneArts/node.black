@@ -101,7 +101,7 @@ try {
   });
   await step('AUTO-5', dana, async () => {
     const letter = { to: ['support@tidewater.example'], subject: 'I cannot book for Sunday', text: 'The page says that Sunday is over.' };
-    await ask(dana, 'call', { ref: '/users/dana/mail', action: 'send', input: letter });
+    await ask(dana, 'call', { ref: '/avatars/dana/mail', action: 'send', input: letter });
     await dana.goto(origin + LETTERS);
     await until('the second run', async () => (await records(dana, '/booking/bugs', 'row')).some((one) => one.fields.title === letter.subject), 150);
     await until('two runs on the page', async () => (await dana.getByRole('button', { name: /^Done/ }).count()) === 2, 20);

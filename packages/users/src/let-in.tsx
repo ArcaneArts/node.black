@@ -1,15 +1,21 @@
-// A program sent somebody here to be let in: an AI that wants to use their
-// account, or an app of ours that signs in as them. Anybody can make such a
+// A program sent somebody here to be let in: an AI that becomes one of their
+// avatars, or an app of ours that signs in as them. Anybody can make such a
 // request and write any name into it. So this page says what is claimed and what
 // is known, and no is as easy as yes.
 
 import { proven, toPath, toRef, useMe, useRoute, useSetup, whyNot } from '@node-black/app';
-import { type Asking, type Entry, Problem, refOf, useList, useNode } from '@node-black/client';
-import { Act, ActRow, Facts, Front, Go, Loading, Strip, Text } from '@node-black/ui';
+import { type Asking, Problem, refOf, useList } from '@node-black/client';
+import { Act, ActRow, Facts, Form, Front, Go, Loading, show, Strip, Text } from '@node-black/ui';
+import { UserRoundPlus } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
-import { useAccount } from './account.ts';
-import { type Choice, Choose } from './connect.tsx';
-import { insideOf } from './reach.ts';
+import { looksAfter } from './account.ts';
+import { Invite } from './invite.tsx';
+
+/** What an AI becomes. */
+interface Choice {
+  avatar: string;
+  name: string;
+}
 
 interface Answers {
   /** Who asks and where the answer goes, for both kinds. */
@@ -24,6 +30,7 @@ export default function LetIn() {
   const id = useRoute().query.get('request') ?? '';
   const [asking, setAsking] = useState<Asking | Error | null>(null);
   const [done, setDone] = useState<'in' | 'out' | null>(null);
+  const [as, setAs] = useState('');
   useEffect(() => {
     let wanted = true;
     auth?.asking(id).then((it) => { if (wanted) setAsking(it); }, (e: Error) => { if (wanted) setAsking(e); });
@@ -41,7 +48,7 @@ export default function LetIn() {
   if (done) {
     return (
       <Front title={done === 'in' ? `${asking.app} is in` : `${asking.app} stays out`} note="You can close this page.">
-        {done === 'in' && <Text>It is on the page of <Go to={toRef(refOf(me.user.id))}>your account</Go>. You can cut it off there.</Text>}
+        {done === 'in' && <Text>You find it on <Go to={toRef(refOf(as))}>the page of the avatar</Go>, and can cut it off there.</Text>}
       </Front>
     );
   }
@@ -66,8 +73,10 @@ export default function LetIn() {
     ),
     no: () => { auth.turnAway(id).then((it) => leave('out', it), (e: Error) => setAsking(e)); },
     yes: async (choice) => {
-      const it = await proven(auth, () => auth.letIn(id, choice && { name: choice.name, ...choice.limits }));
-      if (it) leave('in', it);
+      const it = await proven(auth, () => auth.letIn(id, choice));
+      if (!it) return;
+      setAs(choice?.avatar ?? me.user.id);
+      leave('in', it);
     },
   };
   if (asking.kind === 'device') return <OurApp name={asking.app} me={me.user.name} {...answers} />;
@@ -92,47 +101,40 @@ function OurApp({ name, me, known, no, yes }: Answers & { name: string; me: stri
   );
 }
 
-/** An AI uses the account of the person, or it is an avatar. */
-function Ai({ asking, me, ...answers }: Answers & { asking: Asking; me: string }) {
-  const { items: users, loading } = useList('users', {});
-  const avatar = users.find((one) => one.avatar && (one.handle === asking.avatar || one.id === asking.avatar));
-  const { data: node, error } = useNode(asking.avatar === null ? refOf(me) : avatar ? refOf(avatar.id) : null);
-  if (asking.avatar !== null && !loading && !avatar) {
-    return <Refused asking={asking} no={answers.no}>There is no avatar called {asking.avatar} here.</Refused>;
-  }
-  if (error || (avatar && node && node.level !== 'admin')) {
-    return <Refused asking={asking} no={answers.no}>Only somebody who is Admin of {avatar?.name ?? 'this account'} can let an AI in as {avatar?.name ?? 'it'}.</Refused>;
-  }
-  if (!node) return <Front title={`Let ${asking.app} in?`} wide><Loading /></Front>;
-  return <Limits asking={asking} node={node} {...answers} />;
-}
-
-function Refused({ asking, no, children }: { asking: Asking; no: () => void; children: ReactNode }) {
-  return <Front title={`${asking.app} cannot come in`} note={children}><ActRow><Act main do={{ label: 'Tell it so', does: no }} /></ActRow></Front>;
-}
-
-function Limits({ asking, node, known, no, yes }: Answers & { asking: Asking; node: Entry }) {
-  const { user, map, own, said, who } = useAccount(node);
-  const as = user?.avatar ? user : undefined;
+/** An AI becomes one avatar, and can do what that can. Which one is for the person to
+ * say, and not for the program. */
+function Ai({ asking, me, known, no, yes }: Answers & { asking: Asking; me: string }) {
+  const { items: users, loading } = useList('avatars', {});
+  const [picked, setPicked] = useState<string | null>(null);
+  // Themselves last: that gives away the most.
+  const mine = users.filter((one) => looksAfter(me, one)).toSorted((a, b) => Number(a.id === me) - Number(b.id === me));
+  const user = mine.find((one) => one.id === picked);
+  const options = Object.fromEntries(mine.map((one) => [one.id, { name: one.id === me ? `${one.name}, which is you` : one.name, note: one.id === me ? 'Everything you can do' : one.mcp ? 'What is shared with it. Has an AI already' : 'What is shared with it' }]));
   return (
-    <Front
-      wide title={as ? `Let ${asking.app} in as ${as.name}?` : `Let ${asking.app} in?`}
-      note={as ? `It becomes ${as.name}, and can use everything that is shared with ${as.name}.` : 'It uses your account, as far as you allow it here. You can change that later, and cut it off at any time.'}
-    >
+    <Front wide title={`Let ${asking.app} in?`} note="It becomes one of your avatars, and can do what that avatar can.">
       {known}
-      {!user || !map ? <Loading /> : (
-        <Choose
-          account={{ user, map, own: (id) => own(id).level, said, holds: insideOf(map, who) }} start={{ name: asking.app, level: 'read', only: [] }} does="Let it in" no="No" onCancel={no}
-          onSave={async (choice) => {
+      {loading ? <Loading /> : (
+        <Form
+          key={mine.length}
+          fields={[
+            { id: 'avatar', name: 'Which avatar does it become?', holds: { one_of: mine.map((one) => one.id) }, options, required: true },
+            { id: 'name', name: 'Name of the connection', holds: 'text', required: true, help: 'To recognize it by on the page of the avatar.' },
+          ]}
+          start={{ avatar: picked, name: asking.app }} does="Let it in" no="No" onCancel={no} onChange={(now) => setPicked(typeof now.avatar === 'string' ? now.avatar : null)}
+          onSave={async (now) => {
             try {
-              await yes({ ...choice, limits: choice.limits ?? { level: 'write', only: null } });
+              await yes({ avatar: String(now.avatar), name: String(now.name ?? '').trim() });
               return undefined;
             } catch (e) {
               if (e instanceof Problem) return { name: e.message };
               throw e;
             }
           }}
-        />
+        >
+          <ActRow><Act do={{ label: 'Make a new avatar for it', icon: UserRoundPlus, does: () => { show((close) => <Invite onClose={close} onMade={(made) => setPicked(made.id)} />); } }} /></ActRow>
+          {user?.id === me && <Strip tone="attention">History shows what it does as yours. For an AI that should have less, make an avatar.</Strip>}
+          {user?.mcp && <Strip tone="attention" title={`Something is connected to ${user.name} now.`}>An avatar has one AI at a time, so it stops when this one comes in.</Strip>}
+        </Form>
       )}
     </Front>
   );

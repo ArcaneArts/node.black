@@ -336,9 +336,11 @@ mod tests {
                 who: Asker {
                     user: "sam".parse().unwrap(),
                     through: None,
+                    way: None,
                     really: None,
                     handle: "sam".into(),
                     name: "Sam".into(),
+                    person: None,
                 },
                 title: String::new(),
                 spec: Spec::default(),

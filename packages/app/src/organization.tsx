@@ -1,5 +1,5 @@
 // Settings of the whole organization, for its Admins. What belongs to one folder
-// or one account is on the page of that.
+// or one avatar is on the page of that.
 
 import { useAsk, useDo, useGoing } from '@node-black/client';
 import { Act, ActRow, type Acts, Dialog, Form, Go, List, Loading, Nothing, type Row, say, Screen, Section, show, size, Switch, Text, Used, useWords } from '@node-black/ui';

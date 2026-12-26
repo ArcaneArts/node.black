@@ -73,9 +73,10 @@ clipboard = true      # whether a copied text goes both ways
 - A computer that just joined gives everything to whoever made the code, and jobs in containers to everybody else with Write.
 - What is not in the file is not given. A word nobody knows is a mistake, and while there is one, nobody gets anything. A typing mistake must not leave something open.
 - The file is read again every second. Closing something also ends what is open.
-- A name is the handle of an avatar. The first time one asks, the computer remembers the ID behind the handle. Somebody else who gets that handle later is refused. An ID works as well.
+- A name is the handle of an avatar. The first time one asks, the computer remembers which avatar that is and which person signs in to it. Another avatar that gets the handle later is refused, and so is whoever comes to the same avatar after that person. Otherwise somebody new would have a shell on the laptop of the one who left.
+- An ID works as well. It means the avatar, whoever signs in to it. That is what to write if the new person is right, and for an avatar that only an AI works as.
 
-**In the middle of it**, the server looks at everybody who uses a computer once a second. Whoever lost Write, was signed out, or was turned off is cut off, and so is everybody when the computer goes to the trash.
+**In the middle of it**, the server looks at everybody who uses a computer once a second. Whoever lost Write, was signed out, left the avatar, or was turned off is cut off, and so is everybody when the computer goes to the trash.
 
 ## Who is who
 
@@ -133,7 +134,7 @@ A job is an image or a command that runs on whichever computer is free, a bit li
 
 **It belongs to a node**: a folder, a computer, a repository. Whoever can read that sees the job with all it printed, and whoever can write there starts and stops it. Moving the node takes its jobs along. In the trash they end, and when it is gone for good they are gone as well. There is no queue to make first, and no other access to think about.
 
-**It runs for whoever started it.** A computer gets it if
+**It runs for whoever started it, for as long as they are that avatar.** If the person signs in to another one, or the AI or the key is cut off, the job ends. Whoever comes to the avatar later can start it again, and it is theirs then. A computer gets it if
 
 - that person has Write there,
 - it has all of the tags, and enough room,
@@ -251,9 +252,9 @@ The shell is on the computer, and the last 2 MB it printed are kept there. Every
 | The server is started again, or stays away | Stays for 10 minutes after the line broke, for whoever comes back |
 | The same person opens it on another device | Goes there. The older one says so, and can take it back |
 | Somebody types `exit` | Ends. What they left running on purpose, with `nohup` or `tmux`, goes on, as with SSH |
-| They lose access, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
+| They lose access, leave the avatar, sign out on that device, somebody ends it, or the settings close it | Ends within seconds, with everything it started, and with what that person left running before |
 
-Only who opened it can come back to it. Not somebody else with Write, and not an Admin.
+Only who opened it can come back to it. Not somebody else with Write, not an Admin, and not whoever signs in to the same avatar later. An AI on the avatar can, because it can do what the avatar can.
 
 A program that ends right after its last words loses none of them. The computer keeps what it printed and how it ended until the other side has said that it knows, for as long as it would have kept the shell.
 
@@ -402,9 +403,9 @@ This decides nearly everything else, so it comes first.
 | What may somebody with Read start? | Nothing. They cannot push, open a pull request or press the button. A run is made when its time has come, with the access that person has then, so somebody who pushed and lost Write starts nothing either. |
 | And somebody with Write? | Everything a workflow can do here, because they can push one. Write uses all of a repository, as everywhere. |
 | May somebody else let a run go on? | Yes, by pressing "Run again". From then on it is theirs, with their access. That is all there is to approving. |
-| Who does a schedule run for? | Whoever last changed the file with it on the main branch. The page says who that is. When they lose access it stops, the page says so, and somebody else can take it over. |
+| Who does a schedule run for? | Whoever last changed the file with it on the main branch. The page says who that is. When they lose access or leave the avatar it stops, the page says so, and somebody else can take it over. |
 | And a pull request that somebody changes? | Whoever did that: gave it a title or a label, or opened it again. If nobody knows who it was, nothing runs. |
-| What happens when that person loses access in the middle? | Its jobs end within seconds, and the run says why. |
+| What happens when that person loses access in the middle, or signs in to another avatar? | Its jobs end within seconds, and the run says why. Whoever comes to the avatar later does not go on with it, unless they press "Run again". |
 
 A computer in somebody's own folder takes no job of a repository that is elsewhere, unless the job names it. So nobody's laptop runs what others wrote because it happens to be connected.
 
@@ -616,6 +617,7 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Changes the program on their own computer to send odd pictures to whoever looks at its screen | A page that says so. A pointer that is no picture and a picture of another size than it says are not drawn |
 | Calls themselves `-e` and a script, and looks at the screen of a Mac | Their name in the bar |
 | Loses access with a job running | The job is ended within a few seconds |
+| Signs in to an avatar after somebody else | Nothing on the computers that trusted that person by name, and none of their terminals and jobs |
 | Has a job in a container whose programs never answer, or say far too much | The end of it, within a minute, and no more memory of the computer than 32 MB for what they say |
 | Writes in the records of a repository that somebody else pushed, or that a branch is somewhere else | Nothing. Only Git says that. So no workflow runs in somebody's name, and none gets the secrets of the main branch |
 | Takes back what the server wrote down about a run | Nothing. A check that failed stays |

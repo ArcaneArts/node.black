@@ -1,7 +1,7 @@
 // The places an app asks for, as they are for whoever opens it.
 
 import type { Entry } from '@node-black/client';
-import { type Place, whyNot } from '../kit/plan.ts';
+import { type Known, type Place, whyNot } from '../kit/plan.ts';
 import type { Use } from '../kit/read.ts';
 
 export interface Found {
@@ -13,7 +13,7 @@ export interface Found {
   not: string | undefined;
 }
 
-export function placeOf(use: Use, entry: Entry | undefined, known: { me: string; users: ReadonlySet<string>; top: string | undefined }): Found {
+export function placeOf(use: Use, entry: Entry | undefined, known: Known): Found {
   const not = whyNot(entry, known);
   if (!entry || not) return { use, entry, place: undefined, not };
   return { use, entry, place: { ref: entry.ref, kind: entry.kind, may: use.may }, not: use.may === 'write' && entry.level === 'read' ? 'You can only read this, so the app can too' : undefined };

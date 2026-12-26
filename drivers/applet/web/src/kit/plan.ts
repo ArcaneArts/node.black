@@ -37,11 +37,20 @@ const NEVER: Readonly<Record<string, string>> = {
   user: "somebody's own folder", inbox: 'mail', direct: 'private messages', applet: 'another app', automation: 'an automation',
 };
 
+/** Who is here, to keep an app out of what is not for it. */
+export interface Known {
+  me: string;
+  users: ReadonlySet<string>;
+  /** The top, and the folder with everybody in it. */
+  top: string | undefined;
+  avatars: string | undefined;
+}
+
 /** Why an app cannot use a place, whoever agrees, or nothing if it can. */
-export function whyNot(entry: Entry | undefined, { me, users, top }: { me: string; users: ReadonlySet<string>; top: string | undefined }): string | undefined {
+export function whyNot(entry: Entry | undefined, { me, users, top, avatars }: Known): string | undefined {
   if (!entry || entry.level === null || entry.trashed) return 'Not here, or closed to you';
   if (!(USABLE as readonly string[]).includes(entry.kind)) return `An app cannot use ${Object.hasOwn(NEVER, entry.kind) ? NEVER[entry.kind] : 'this'}`;
-  if (entry.ref === top || (entry.name === 'users' && entry.above.length === 1)) return 'An app cannot use everything at once';
+  if (entry.ref === top || entry.ref === avatars) return 'An app cannot use everything at once';
   // The ID of somebody's own folder is their ID.
   if (entry.above.some((one) => one.ref !== `node:${me}` && users.has(one.ref.replace(/^node:/, '')))) return "An app cannot use somebody else's folder";
   return undefined;

@@ -237,21 +237,16 @@ async fn all_of(
 /// Brings everything that the runs of whoever is asking need, and lets them go on.
 pub async fn run(cx: &Cx) -> Result<Outcome> {
     let settings = Settings::of(cx).await?;
-    let Some(me) = cx
-        .caller
-        .user
-        .clone()
-        .filter(|_| cx.caller.level >= Level::Write)
-    else {
+    if cx.caller.user.is_none() || cx.caller.level < Level::Write {
         return Ok(Outcome::default());
-    };
+    }
     let repo = open(cx).await?;
     let waiting = cx
         .all(Query::of(RUN, 0).only("state", Is::Equal, WAITING))
         .await?;
     for run in waiting
         .into_iter()
-        .filter(|run| run.text("who") == me && !run.yes("ready"))
+        .filter(|run| cx.caller.asked_for(run, "who") && !run.yes("ready"))
     {
         let done = one(cx, &repo, &settings, &run).await;
         let now = run.clone();

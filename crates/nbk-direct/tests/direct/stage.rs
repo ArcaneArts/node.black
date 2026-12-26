@@ -111,7 +111,7 @@ impl Office {
             connection: None,
             really: None,
             zone: None,
-            proved: None,
+            proved: Some(Duration::ZERO),
         };
         let op = Op::parse(id, input).unwrap();
         let done = self.run.block_on(self.nears.run(&who, op.into()));
@@ -120,7 +120,7 @@ impl Office {
 
     /// Somebody new, who can read what is in `/Work`.
     pub fn person(&self, name: &str) -> NodeId {
-        let user = self.ok("add_user", json!({ "name": name }));
+        let user = self.ok("add_avatar", json!({ "name": name }));
         let code = self.ok("invite", json!({ "user": user["id"] }));
         let code = code["code"].as_str().unwrap().to_owned();
         let way = WayIn::with_codes(vec![name.to_owned()]);

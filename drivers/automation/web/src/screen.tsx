@@ -36,7 +36,7 @@ export default function Automation({ node }: KindScreen): ReactNode {
   const client = useClient();
   const me = useMe();
   const { leadOf } = useKinds();
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const start = useAsk('query', { ref: node.ref, query: START });
   const steps = useAsk('query', { ref: node.ref, query: STEPS });
   const titles = useRecords(node.ref, TITLES);

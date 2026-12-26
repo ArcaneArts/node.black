@@ -1,4 +1,4 @@
-//! The same as an AI, over MCP: on somebody's account, and as an avatar.
+//! The same as an AI, over MCP: as an avatar of its own, and beside a person.
 
 use super::*;
 use nbk_core::{Body, Does, OPERATIONS, Operation};
@@ -22,99 +22,104 @@ fn message(tool: &str, input: &Value) -> Value {
     json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params })
 }
 
-/// Something that thinks for itself, at its address.
+/// Something that thinks for itself, or a script.
 struct Ai {
     who: Person,
-    at: &'static str,
     /// The ID of its connection.
     id: String,
+    /// Whether it comes over MCP. A script does not.
+    mcp: bool,
 }
 
 impl Ai {
     /// Connects one. `more` says to what.
     #[track_caller]
-    fn new(sam: &Person, at: &'static str, more: Value) -> Self {
-        let mut new = json!({ "name": "Claude", "kind": "ai", "level": "write" });
+    fn new(by: &Person, more: Value) -> Self {
+        let mut new = json!({ "name": "Claude", "kind": "mcp" });
         let more = more.as_object().unwrap().clone();
         new.as_object_mut().unwrap().extend(more);
-        let made = sam.ok("connect", new);
+        let mcp = new["kind"] == "mcp";
+        let made = by.ok("connect", new);
         let who = Person {
             key: made["key"].as_str().unwrap().to_owned(),
-            ..sam.clone()
+            ..by.clone()
         };
         let id = made["connection"]["id"].as_str().unwrap().to_owned();
-        Self { who, at, id }
+        Self { who, id, mcp }
     }
 
     fn uses(&self, tool: &str, input: &Value) -> Got {
         let key = format!("Bearer {}", self.who.key);
         let headers = [("authorization", &*key)];
-        let at = format!("{}{}", self.who.address, self.at);
+        let at = format!("{}/mcp", self.who.address);
         knock(&at, &headers, &message(tool, input))
     }
 
     /// Does an operation in the way that is there for all of them.
     fn does(&self, op: &str, input: &Value) -> Got {
-        self.uses("node_do", &json!({ "operation": op, "input": input }))
+        if self.mcp {
+            return self.uses("node_do", &json!({ "operation": op, "input": input }));
+        }
+        let got = self.who.run(op, input.clone());
+        match got.status {
+            200 | 401 => got,
+            // Over MCP a no is an answer like any other.
+            _ => Got {
+                status: 200,
+                text: format!("isError {}", got.text),
+            },
+        }
     }
 }
 
 /// An avatar, and something that works as it.
-fn avatar(sam: &Person, name: &str, at: &'static str) -> Ai {
-    sam.ok("add_user", json!({ "name": name, "avatar": true }));
-    Ai::new(sam, at, json!({ "user": name.to_lowercase() }))
+fn avatar(sam: &Person, name: &str) -> Ai {
+    sam.ok("add_avatar", json!({ "name": name }));
+    Ai::new(sam, json!({ "user": name.to_lowercase() }))
 }
 
-/// "A key works at its own address only. A browser's cookie counts at none of
-/// them." Every key at every address.
+/// "There is one address, and the key says which avatar it is." Every key at every
+/// address that there is, or was.
 #[test]
-fn a_key_opens_only_its_own_address() {
+fn only_the_key_of_an_avatar_opens_mcp() {
     let (_server, sam) = start();
     let eve = person(&sam, "Eve");
-    let claude = avatar(&sam, "Claude", "/mcp/claude");
-    let gemma = avatar(&sam, "Gemma", "/mcp/gemma");
-    let ids = sam.ok("users", json!({}));
-    let id = |handle: &str| {
-        let mut all = ids["items"].as_array().unwrap().iter();
-        let one = all.find(|one| one["handle"] == handle).unwrap();
-        format!("/mcp/{}", one["id"].as_str().unwrap())
-    };
-    let on_eve = eve.connect("ai", "write");
-    let device = eve.connect("device", "write");
-    let (claude_id, gemma_id, eve_id) = (id("claude"), id("gemma"), id("eve"));
+    let claude = avatar(&sam, "Claude");
+    let gemma = avatar(&sam, "Gemma");
+    let on_eve = eve.connect("mcp", "admin");
+    let script = eve.connect("key", "admin");
+    let device = eve.connect("device", "admin");
     let doors = [
         "/mcp",
         "/mcp/claude",
-        "/mcp/CLAUDE",
-        "/mcp/%63laude",
-        &claude_id,
-        "/mcp/gemma",
-        &gemma_id,
         "/mcp/eve",
-        &eve_id,
         "/mcp/",
         "/mcp//",
-        "/mcp/claude/../gemma",
-        "/mcp/claude%2Fgemma",
-        "/mcp/nobody",
-    ];
-    let its_own: [(&str, &str, &[&str]); 6] = [
-        ("Claude", &claude.who.key, &doors[1..5]),
-        ("Gemma", &gemma.who.key, &["/mcp/gemma", &gemma_id]),
-        ("an AI of Eve", &on_eve.key, &["/mcp"]),
-        ("a device of Eve", &device.key, &[]),
-        ("the browser of Eve", &eve.key, &[]),
-        ("nobody", "nbk_made_up", &[]),
+        "/MCP",
+        "/mcp/..",
+        "/mcp%2Fclaude",
     ];
     let mut wrong = Vec::new();
     let me = message("node_do", &json!({ "operation": "me", "input": {} }));
-    for (name, key, own) in its_own {
+    for (name, key, opens) in [
+        ("Claude", &*claude.who.key, true),
+        ("Gemma", &*gemma.who.key, true),
+        ("Eve", &*on_eve.key, true),
+        ("a script of Eve", &*script.key, false),
+        ("a device of Eve", &*device.key, false),
+        ("the browser of Eve", &*eve.key, false),
+        ("nobody", "nbk_made_up", false),
+    ] {
         let sent = format!("Bearer {key}");
         for door in doors {
             let at = format!("{}{door}", sam.address);
             let got = knock(&at, &[("authorization", &sent)], &me);
-            if (got.status == 200) != own.contains(&door) {
+            if (got.status == 200) != (opens && door == "/mcp") {
                 wrong.push(format!("{name} at {door}: {got:?}"));
+            }
+            // It is who the key says, and nobody else.
+            if got.status == 200 && !got.text.contains(&format!(r#"\"name\":\"{name}\""#)) {
+                wrong.push(format!("{name} is somebody else: {got:?}"));
             }
             for cookie in ["session", "__Host-session", "nbk", "__Host-nbk"] {
                 let cookie = format!("{cookie}={key}");
@@ -140,20 +145,65 @@ fn a_key_opens_only_its_own_address() {
 #[test]
 fn a_name_that_is_free_again_brings_no_key_along() {
     let (_server, sam) = start();
-    let first = avatar(&sam, "Claude", "/mcp/claude");
-    sam.ok("set_user", json!({ "user": "claude", "handle": "older" }));
-    let second = avatar(&sam, "Claude", "/mcp/claude");
-    let new = json!({ "in": "/users/claude", "name": "mine.txt", "text": "okapi" });
+    let first = avatar(&sam, "Claude");
+    sam.ok("set_avatar", json!({ "user": "claude", "handle": "older" }));
+    let second = avatar(&sam, "Claude");
+    let new = json!({ "in": "/avatars/claude", "name": "mine.txt", "text": "okapi" });
     let made = second.does("create", &new);
     assert!(!made.text.contains("isError"), "{made:?}");
-    let read = first.uses("node_read", &json!({ "ref": "/users/claude/mine.txt" }));
-    assert_eq!(read.status, 401, "{read:?}");
-    let old = Ai {
-        at: "/mcp/older",
-        ..first
-    };
-    let read = old.uses("node_read", &json!({ "ref": "/users/claude/mine.txt" }));
+    let read = json!({ "ref": "/avatars/claude/mine.txt" });
+    assert!(second.uses("node_read", &read).text.contains("okapi"));
+    let read = first.uses("node_read", &read);
+    assert!(read.text.contains("isError"), "{read:?}");
     assert!(!read.text.contains("okapi"), "{read:?}");
+}
+
+/// The one way in over MCP goes from one avatar to another, is made again, and is
+/// taken off. Every key from before opens nothing, and the one that moved opens the
+/// other avatar and nothing of the first.
+#[test]
+fn a_key_that_moved_or_was_replaced_opens_nothing_of_before() {
+    let (_server, sam) = start();
+    let claude = avatar(&sam, "Claude");
+    sam.ok("add_avatar", json!({ "name": "Gemma" }));
+    let new = json!({ "in": "/avatars/claude", "name": "mine.txt", "text": "okapi" });
+    assert!(!claude.does("create", &new).text.contains("isError"));
+    let read = json!({ "ref": "/avatars/claude/mine.txt" });
+    assert!(claude.uses("node_read", &read).text.contains("okapi"));
+
+    let moved = json!({ "user": "claude", "way": "mcp", "to": "gemma" });
+    // It cannot do that by itself, and neither can a script of Sam's.
+    assert!(claude.does("take_way_in", &moved).text.contains("isError"));
+    let script = Ai::new(&sam, json!({ "kind": "key" }));
+    assert!(script.does("take_way_in", &moved).text.contains("isError"));
+    sam.ok("take_way_in", moved);
+    let gemma = claude;
+    let me = gemma.does("me", &json!({}));
+    assert!(me.text.contains("Gemma"), "{me:?}");
+    let got = gemma.uses("node_read", &read);
+    assert!(!got.text.contains("okapi"), "{got:?}");
+
+    let moved = sam.ok("connections", json!({ "user": "gemma" }))[0]["id"].clone();
+    assert_eq!(
+        sam.ok("connections", json!({ "user": "claude" })),
+        json!([])
+    );
+
+    // Another one takes its place.
+    let next = Ai::new(&sam, json!({ "user": "gemma" }));
+    assert_eq!(gemma.does("me", &json!({})).status, 401);
+    assert_eq!(next.does("me", &json!({})).status, 200);
+    // The one before does not come back beside it, and what moved never does.
+    for id in [json!(gemma.id), moved] {
+        let back = sam.run("set_connection", json!({ "id": id, "on": true }));
+        assert_eq!(back.status, 409, "{back:?}");
+    }
+
+    let off = json!({ "user": "gemma", "way": "mcp" });
+    sam.ok("take_way_in", off.clone());
+    assert_eq!(next.does("me", &json!({})).status, 401);
+    // There is nothing left to take.
+    assert_ne!(sam.run("take_way_in", off).status, 200);
 }
 
 /// "An AI can never do it." Sam runs everything and may act as Eve. Whatever
@@ -164,9 +214,9 @@ fn nobody_acts_as_somebody_else_over_mcp() {
     let eve = person(&sam, "Eve");
     let diary = json!({ "in": eve.home(), "name": "diary.txt", "text": "Dear okapi" });
     eve.ok("create", diary);
-    let ai = Ai::new(&sam, "/mcp", json!({}));
-    let script = Ai::new(&sam, "/mcp", json!({ "kind": "key", "level": "admin" }));
-    let at = "/users/eve/diary.txt";
+    let ai = Ai::new(&sam, json!({}));
+    let script = Ai::new(&sam, json!({ "kind": "key", "level": "admin" }));
+    let at = "/avatars/eve/diary.txt";
     let mut wrong = Vec::new();
     for (name, ai) in [("an AI", &ai), ("a script", &script)] {
         let key = format!("Bearer {}", ai.who.key);
@@ -215,29 +265,29 @@ fn a_slow_message_does_not_outlast_access() {
     sam.make("/", "open", "folder", json!({}));
     let new = json!({ "in": "/open", "name": "plan.md", "text": "okapi" });
     sam.ok("create", new);
-    sam.ok("add_user", json!({ "name": "Gemma", "avatar": true }));
-    let on_sam = Ai::new(&sam, "/mcp", json!({ "only": ["/open"] }));
-    let less = Ai::new(&sam, "/mcp", json!({}));
-    let gemma = Ai::new(&sam, "/mcp/gemma", json!({ "user": "gemma" }));
-    let gone = avatar(&sam, "Claude", "/mcp/claude");
-    for user in ["gemma", "claude"] {
+    let on_sam = Ai::new(&sam, json!({}));
+    let gemma = avatar(&sam, "Gemma");
+    let gone = avatar(&sam, "Claude");
+    let moves = avatar(&sam, "Fable");
+    sam.ok("add_avatar", json!({ "name": "Empty" }));
+    for user in ["gemma", "claude", "fable"] {
         let share = json!({ "ref": "/open", "user": user, "level": "write" });
         sam.ok("share", share);
     }
     let read = message("node_read", &json!({ "ref": "/open/plan.md" }));
     let write = json!({ "ref": "/open/plan.md", "text": "too late" });
     let write = message("node_write", &write);
-    let all = [&on_sam, &less, &gemma, &gone];
+    let all = [&on_sam, &moves, &gemma, &gone];
     let slow: Vec<_> = all
         .iter()
         .flat_map(|ai| [(ai, &read), (ai, &write)])
         .map(|(ai, message)| {
-            let (key, at) = (&ai.who.key, ai.at);
+            let key = &ai.who.key;
             let body = message.to_string();
             let host = ai.who.address.trim_start_matches("http://");
             let mut line = TcpStream::connect(host).unwrap();
             let head = format!(
-                "POST {at} HTTP/1.1\r\nhost: {host}\r\nauthorization: Bearer {key}\r\n\
+                "POST /mcp HTTP/1.1\r\nhost: {host}\r\nauthorization: Bearer {key}\r\n\
                  content-type: application/json\r\ncontent-length: {}\r\n\
                  connection: close\r\n\r\n",
                 body.len()
@@ -250,11 +300,10 @@ fn a_slow_message_does_not_outlast_access() {
     // They are let in by now, and wait for the rest.
     std::thread::sleep(Duration::from_millis(500));
     sam.ok("set_connection", json!({ "id": on_sam.id, "on": false }));
-    sam.make("/", "other", "folder", json!({}));
-    let only = json!({ "id": less.id, "only": ["/other"] });
-    sam.ok("set_connection", only);
+    let moved = json!({ "user": "fable", "way": "mcp", "to": "empty" });
+    sam.ok("take_way_in", moved);
     sam.ok("unshare", json!({ "ref": "/open", "user": "gemma" }));
-    sam.ok("turn_user", json!({ "user": "claude", "on": false }));
+    sam.ok("turn_avatar", json!({ "user": "claude", "on": false }));
     let mut wrong = Vec::new();
     for (n, (mut line, rest)) in slow.into_iter().enumerate() {
         line.write_all(rest.as_bytes()).unwrap();
@@ -313,8 +362,8 @@ fn furnish(sam: &Person, dana: &Person) -> Closed {
     ids.extend(all.map(|one| one["id"].as_str().unwrap().to_owned()));
     let paths = [
         "/",
-        "/users",
-        "/users/dana",
+        "/avatars",
+        "/avatars/dana",
         "/shut",
         "/shut/secret.md",
         "/shut/okapi-room",
@@ -361,7 +410,7 @@ fn picture(sam: &Person, closed: &Closed) -> Vec<(String, Value)> {
         see("record_changes", json!({ "ref": at, "after": 0 }));
     }
     see("get_access", json!({ "ref": "/" }));
-    for op in ["me", "users", "connections"] {
+    for op in ["me", "avatars", "connections"] {
         see(op, json!({}));
     }
     out
@@ -387,7 +436,8 @@ fn inputs(op: &Operation, at: &str, closed: &Closed, own: &str) -> Vec<Value> {
             "ref" | "under" => at.into(),
             "in" if other => "/open".into(),
             "in" => at.into(),
-            "to" if op.id == "remove_user" => "claude".into(),
+            "to" if op.id == "remove_avatar" => "claude".into(),
+            "to" if op.id == "take_way_in" => "claude".into(),
             "to" if op.id == "read" => return None,
             "to" if other => at.into(),
             "to" => "/open".into(),
@@ -397,11 +447,12 @@ fn inputs(op: &Operation, at: &str, closed: &Closed, own: &str) -> Vec<Value> {
             "preview" | "gone" => other.into(),
             _ if boolean => true.into(),
             "text" => "okapi".into(),
-            "name" if op.id == "remove_user" => return None,
+            "name" if op.id == "remove_avatar" => return None,
             "name" => "taken by a robot".into(),
             "handle" => "robot".into(),
             "action" => if other { "edit" } else { "send" }.into(),
-            "kind" if op.id == "connect" => "ai".into(),
+            "kind" if op.id == "connect" => "mcp".into(),
+            "way" => if other { "mcp" } else { "person" }.into(),
             "kind" if op.id == "create" => "folder".into(),
             "level" => if other { "admin" } else { "write" }.into(),
             "only" => json!([at]),
@@ -481,14 +532,21 @@ fn stays_out(connect: impl FnOnce(&Person) -> Ai) {
             }
         }
         let now = picture(&sam, &closed);
+        // Anybody makes avatars, and changes the name of their own. All of them are on
+        // the list of avatars, and nowhere else in here.
+        let open =
+            |ask: &str| matches!(op.id, "add_avatar" | "set_avatar") && ask.starts_with("avatars ");
         for (was, is) in before.iter().zip(&now).filter(|(was, is)| was != is) {
+            if open(&was.0) {
+                continue;
+            }
             wrong.push(format!("{} changed:\n {was:?}\n {is:?}", op.id));
         }
         before = now;
     }
     // The tools that are no operation by themselves, or work in another way.
     let query = json!({ "kind": "message" });
-    for at in &closed.things {
+    for at in closed.things.iter().filter(|_| ai.mcp) {
         for (tool, input) in [
             ("node_read", json!({ "ref": at })),
             (
@@ -524,21 +582,26 @@ fn stays_out(connect: impl FnOnce(&Person) -> Ai) {
 #[test]
 fn an_avatar_gets_at_nothing_beside_its_folder() {
     stays_out(|sam| {
-        let claude = avatar(sam, "Claude", "/mcp/claude");
+        let claude = avatar(sam, "Claude");
         let share = json!({ "ref": "/open", "user": "claude", "level": "write" });
         sam.ok("share", share);
         claude
     });
 }
 
+/// The same where a person signs in as well. It has what they have, and no more.
 #[test]
-fn an_ai_on_an_account_gets_at_nothing_beside_its_folder() {
-    stays_out(|sam| Ai::new(sam, "/mcp", json!({ "only": ["/open"] })));
+fn an_ai_beside_a_person_gets_at_nothing_that_is_closed_to_them() {
+    stays_out(|sam| {
+        let lee = person(sam, "Lee");
+        sam.share("/open", &lee, "write");
+        Ai::new(&lee, json!({}))
+    });
 }
 
-/// This one has Admin in its folder, which an AI never gets on an account.
+/// This one has Admin in its folder, on the account of somebody who runs everything.
 #[test]
 fn a_script_gets_at_nothing_beside_its_folder() {
     let script = json!({ "only": ["/open"], "kind": "key", "level": "admin" });
-    stays_out(|sam| Ai::new(sam, "/mcp", script));
+    stays_out(|sam| Ai::new(sam, script));
 }

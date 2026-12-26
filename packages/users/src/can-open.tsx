@@ -1,4 +1,4 @@
-// What an account can open, as a list that anybody can read: the place, what may be
+// What an avatar can open, as a list that anybody can read: the place, what may be
 // done there, and where that comes from. A folder unfolds into what is in it.
 
 import { go, useAddress, useKinds, useRoute, withQuery } from '@node-black/app';
@@ -16,9 +16,9 @@ type Place = Row & { entry: Entry; stands: Standing };
 interface Whose {
   /** In a sentence: `you`, `Claude`. */
   who: string;
-  /** Everything the account was given, by ref. */
+  /** Everything the avatar was given, by ref. */
   given: ReadonlyMap<string, Share>;
-  /** The AI or the script this is about, if it is not the account itself. */
+  /** The script this is about, if it is not the avatar itself. */
   through: Connection | undefined;
 }
 
@@ -70,16 +70,16 @@ function Inside({ of, whose }: { of: Place; whose: Whose }) {
   );
 }
 
-/** The folder of an account. A face would push its name out of line with the others. */
+/** The folder of an avatar. A face would push its name out of line with the others. */
 const asFolder = (one: Place): Place => (one.entry.kind === 'user' ? { ...one, face: undefined, icon: Folder } : one);
 
-/** `through` is an AI or a script that uses the account. Without it, this is about
- * the account itself. */
-export function CanOpen({ page: { who, user, self, avatar, me, map, own: has }, node, through }: { page: AccountPage; node: Entry; through?: Connection | undefined }) {
+/** `through` is a key for a script, which may have less than the avatar. Without it,
+ * this is about the avatar itself. */
+export function CanOpen({ page: { who, user, self, free, me, map, own: has }, node, through }: { page: AccountPage; node: Entry; through?: Connection | undefined }) {
   const { items: given, loading } = useList('given', { user: who, limit: 500 });
   const shares = useMemo(() => new Map(given.map(({ entry, share }) => [entry.ref as string, share])), [given]);
   const only = through?.limits.only ?? null;
-  // The folders an AI was held to. What the account has in them is asked for one by
+  // The folders a script was held to. What the avatar has in them is asked for one by
   // one, because it can come from any folder above.
   const chosen = useAskAll('get', (only ?? []).map((ref) => ({ ref })));
   const access = useAskAll('get_access', (only ?? []).map((ref) => ({ ref })));
@@ -93,7 +93,7 @@ export function CanOpen({ page: { who, user, self, avatar, me, map, own: has }, 
   const title = through ? `What ${through.name} can open` : self ? 'What you can open' : `What ${name} can open`;
   if (loading) return <Section title={title}><Loading /></Section>;
 
-  const own = row(node, { level: avatar ? 'write' : 'admin', from: 'here', onlyHere: false, until: null }, { name: self ? 'Your own folder' : `${name}'s own folder`, note: node.level === null ? `Only for ${name}` : `It belongs to ${self ? 'you' : name}` });
+  const own = row(node, { level: 'admin', from: 'here', onlyHere: false, until: null }, { name: self ? 'Your own folder' : `${name}'s own folder`, note: node.level === null ? `Only for ${name}` : `It belongs to ${self ? 'you' : name}` });
   /** What is in a place and stays closed all the same. Nobody would look for it by
    * unfolding everything. */
   const except = (entry: Entry): string => {
@@ -114,7 +114,7 @@ export function CanOpen({ page: { who, user, self, avatar, me, map, own: has }, 
       const mine = hasIn(access[i]?.data, who);
       return entry ? [row(entry, { level: mine.level, from: 'here', onlyHere: false, until: through?.until ?? null }, { note: `Chosen for ${through?.name ?? ''}` })] : [];
     });
-  const closed = everywhere ? '' : ` Everything else is closed to ${through ? 'it' : self ? 'you' : avatar ? 'it' : 'them'}.`;
+  const closed = everywhere ? '' : ` Everything else is closed to ${through ? 'it' : self ? 'you' : free ? 'it' : 'them'}.`;
   return (
     <Section title={title}>
       <List label={title} rows={rows} acts={doing} unfold={(one) => <Inside of={one} whose={whose} />} />

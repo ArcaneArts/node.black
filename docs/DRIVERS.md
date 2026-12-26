@@ -55,7 +55,7 @@ Then it answers questions. Only the manifest is required.
 | `health` | Monitoring asks whether it is working |
 | `kind` | People define the fields themselves, as in a table |
 | `list`, `read`, `read_from` | Someone looks below the node at things that are not stored, such as branches and files in a repository |
-| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no account here. |
+| `past` | Someone wants the history of one of those, such as the commits that changed a file. Whoever did it may have no avatar here. |
 | `answers`, `answer` | A request arrives in a protocol of its own, such as Git |
 | `settle` | A folder of its own may have changed, and the records have not heard |
 | `undo` | Something that also happened in the folder is taken back |
@@ -75,7 +75,7 @@ Most drivers use none of these.
 
 **People without access.** An action can be marked for anyone. Once an Admin of the node switches it on, people here who cannot open the node may use it. It may only reply, such as with when somebody is free, or add one type of record, such as an answer to a form.
 
-**People without an account.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
+**People without an avatar.** An action can be marked `by_link`. Then somebody who has a link that leads straight to the node can use it, such as to fill in a form. The caller has no user, `is_stranger()` says so, and personal records are empty. The action can reply, and it can add or change records of the type in `adds`. The core does not know which of those are theirs, so the driver has to, such as from a secret that it replied with and only keeps the hash of. Nobody is said to have done it, and everybody hears of it who would. The kit tries every such action as a stranger. [`drivers/form`](../drivers/form/README.md) is the example.
 
 **What somebody chose.** `cx.peek` says what another node is and what it is called, if whoever is asking can open it. For a field in which people choose one of their calendars.
 
@@ -87,7 +87,7 @@ Most drivers use none of these.
 
 **Fields that only keep count.** A driver may write something of its own with every change, such as when a record was last changed. `FieldDef::keeps_count` says so. Without it only the last change of a record can be undone, because each older one finds that this field was changed since. With it, undo looks past the field and leaves it as it is. It is never for something people set: undo would write over that without a word. The kit refuses it on a field that an action takes.
 
-**Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, but an AI on your account was not you. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
+**Telling people.** An outcome can carry notices for one person, for the Admins, for everyone who can open the node, or for those of them who are here right now. Before a notice reaches somebody, the driver is asked whether they want it, and can look at what they chose. Whoever did the thing is not told, also if an AI did it as them. If one outcome has several notices about the same thing, each person gets the first that is for them. A notice can carry a file, and an invitation can reach somebody who cannot open the node.
 
 **Waking up later.** An outcome can ask for a runner to run at a moment. That is how a reminder arrives ten minutes before. It can also run as the person who asked, with their personal records and the access they have by then. So a message for tomorrow waits where nobody else sees it. Both are saved with the change or not at all.
 
@@ -103,7 +103,7 @@ Most drivers use none of these.
 
 [`tests/beside.rs`](../crates/nbk-driver-test/tests/beside.rs) has an example.
 
-**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The screen asks them then, with `proven(auth, …)` from `@node-black/app`, and does the same call again. In a terminal that is `nbk prove`.
+**Only for somebody who is really there.** A vault must not open for whoever sits down at an unlocked computer. `cx.proved(Duration::from_secs(60))?` lets the call go on if the person showed who they are within the last minute, with a passkey or a code, through what they are using now. If not, it gives `Error::Prove`. The app asks them then, by itself, and does the same call again. In a terminal that is `nbk prove`.
 
 - Ask in every call that gives something out: opening, copying and exporting. A screen that asked once protects nothing.
 - The time is yours to choose, or whoever makes the node chooses it in the settings. The core remembers it for an hour, so that is the most.
@@ -117,6 +117,8 @@ Most drivers use none of these.
 - `Outcome::opened("copied", Some(&record))` says what somebody got to see, with a line from your activity list that has no place for a value. It is in the log of who opened what, on disk before the answer leaves. The answer is kept nowhere, not even for the same request again, so such an action changes nothing and is sent by itself.
 
 An action that adds something closed answers with its ID, or nobody could name it: `id`, or `ids` for several. The kit uses that too. [`drivers/vault`](../drivers/vault/src/lib.rs) is made this way, and [`closed.rs`](../crates/nbk-tree/tests/tree/closed.rs) tries every door of the core.
+
+**Something that goes on later for whoever asked.** `wake_me` runs a runner as them, and only as long as they still come in the way they did: a person who signs in, one AI, or one key. Somebody else can sign in to the same avatar later. So a record that says for whom something goes on, such as a message for later or a run of workflows, has the avatar and next to it `cx.caller.mark` in a field called `mark`. Before a runner goes on with one, it asks `cx.caller.asked_for(&record, "who")`. The avatar alone would do it for whoever is there by now. `cx.still_in(user, mark)` says whether anybody will ever go on with it.
 
 **A request that takes long.** In a protocol of the driver's own, whoever asks decides how long the request takes. Somebody can start a push, lose their access, and send the rest hours later. So before something that cannot be taken back, ask `cx.still(Level::Write)`. It answers with what is true now: the account and the connection still work, the level is high enough, and the node is not in the trash. The latest moment is the best one. For a push that is right before the first branch moves. [`tests/still.rs`](../crates/nbk-driver-test/tests/still.rs) has an example, and in the kit `rig.give("sam", None)` takes access away in the middle. Actions need none of this, because the core looks again by itself before it saves an outcome.
 
@@ -209,7 +211,7 @@ Facts are what people narrow a search with. Any name works, as in `status:done`.
 
 | Fact | Holds |
 | --- | --- |
-| `from`, `to`, `cc` | The ID of a user, or a name and an address |
+| `from`, `to`, `cc` | The ID of an avatar, or a name and an address |
 | `who` | Users it is about |
 | `has` | What comes with it: `file`, `link`, `picture`. For `has:file`. |
 | Yes or no, such as `done` | For `is:done` and `-is:done` |

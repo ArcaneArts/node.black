@@ -25,8 +25,8 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | --- | --- |
 | The tree | The organization from the top, path, contents of a folder, upload by dropping, preview beside the list. Mixed kinds in one list: folders, files, a repository, a person. Right-click or touch and hold, with "Always sync". |
 | A file | Preview, versions, comments, activity, who has it |
-| Sharing | People and avatars in one list, Read, Write or Admin, only this folder, until |
-| A user | Their account, devices, connected AIs, what each can reach and has opened, storage. The same screen for a person and an avatar. |
+| Sharing | Everybody in one list, Read, Write or Admin, only this folder, until |
+| An avatar | Its two ways in, devices, keys, what each can reach and has opened, storage. The same screen whether a person comes in or an AI. |
 
 **Batch two**
 
@@ -47,7 +47,7 @@ Breaking apart needs several screens at once. One screen cannot show which parts
 | The tree | Rebuilt from components, in [`packages/app`](../packages/app/README.md) |
 | A file | Rebuilt from components, in [`drivers/files/web`](../drivers/files/web/src/file.tsx) |
 | Sharing | Rebuilt from components |
-| A user | Rebuilt from components, in [`packages/users`](../packages/users/src/user.tsx) |
+| An avatar | Rebuilt from components, in [`packages/users`](../packages/users/src/user.tsx) |
 
 The four drafts are deleted. They are in the history before 2026-12-25, in `drafts/`.
 
@@ -60,7 +60,7 @@ Where the rebuilt screens differ from their drafts on purpose:
 - Text has no "Edit" button. Whoever may change it types right where they read, and it saves by itself.
 - A sitting is one version. Saves by the same person less than ten minutes apart are one mark in the history.
 - The history of a picture stands at the bottom of the window, as it does for text, and a zoomed picture has all the room above it.
-- An account has no recovery code and no "Act as Lee" yet. The core does not have them.
+- There is no "Act as Lee" on the page of an avatar yet.
 - What a line in "Lately" changed is seen by moving the history, not by pressing the line.
 
 Every draft gets the awkward cases before it can be approved: empty, loading, offline, no access, a 200-character name, 50,000 files, and a phone.
@@ -95,7 +95,7 @@ What the drafts drew several times and is one component now:
 
 | In the drafts | Now |
 | --- | --- |
-| The bars of the tree, a file, a user and "Opened by" | `Screen` |
+| The bars of the tree, a file, an avatar and "Opened by" | `Screen` |
 | The menus of a row, a tile, a connection, a device and a page | One menu, opened the same four ways |
 | Devices, facts, people who have access, "what you both have" | `List` |
 | Levels, "only open things", when a share ends | `OneOf` |
@@ -156,7 +156,7 @@ Everybody can choose light or dark, high contrast, and a hue and a saturation fo
 - **Every color comes from `base.css` or follows from there.** A style sheet that writes a gray of its own stays gray when everything around it is blue. Mix it from `--ground` and `--text`.
 - **What means something stays as it is**: trouble, attention, somebody else's cursor, the colors of calendars and labels, and code.
 - **High contrast is pure black or pure white**, whatever hue somebody chose. What floats has a thin edge there (`--rim`), because black on black has none.
-- **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one account, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
+- **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one avatar, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
 - **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
 
 ### Ideas

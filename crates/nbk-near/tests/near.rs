@@ -78,7 +78,7 @@ impl Stage {
     /// Somebody new, with a device of theirs.
     async fn person(&self, name: &str) -> Caller {
         let user = self
-            .ok(&self.dana, "add_user", json!({ "name": name }))
+            .ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let code = self
             .ok(&self.dana, "invite", json!({ "user": user["id"] }))

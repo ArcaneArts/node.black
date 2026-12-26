@@ -134,7 +134,7 @@ async fn deleting_for_good_needs_admin_and_the_trash() {
         stage.ok(&stage.dana, "list_trash", json!({})).await["items"],
         json!([])
     );
-    for fixed in ["/", "/users", "/users/sam"] {
+    for fixed in ["/", "/avatars", "/avatars/sam"] {
         let answer = stage
             .run(&stage.dana, "trash", json!({ "ref": fixed }))
             .await;
@@ -151,7 +151,7 @@ async fn everything_an_ai_did_is_taken_back_except_what_others_changed() {
     write(&stage, &sam, "/work/plan.txt", "by Sam").await;
     stage.wait(60_000);
     let since = stage.now();
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
 
     write(&stage, &ai, "/work/plan.txt", "by an AI").await;
@@ -229,7 +229,7 @@ async fn everything_an_ai_did_is_taken_back_except_what_others_changed() {
 async fn what_somebody_did_by_hand_does_not_go_with_their_ai() {
     let (stage, sam) = office().await;
     let since = stage.now();
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
     let new = |folder: &str, name: &str| json!({ "in": folder, "name": name, "kind": "folder" });
     let file = |folder: &str, name: &str| json!({ "in": folder, "name": name, "text": "AI" });
@@ -518,7 +518,7 @@ async fn a_few_things_have_the_same_past_for_everybody() {
 
     // An AI on Dana's account that was given one file hears only of that.
     let only = [note.as_str()];
-    let helper = stage.connected(&stage.dana, None, "read", Some(&only));
+    let helper = stage.key(&stage.dana, "read", Some(&only));
     let helper = helper.await;
     let of_note = expected.iter().filter(|line| line["ref"] == json!(note));
     let of_note: Vec<_> = of_note.cloned().collect();
@@ -630,8 +630,8 @@ async fn a_device_hears_that_a_share_ran_out() {
 async fn the_access_log_tells_no_more_than_it_should() {
     let (stage, sam) = office().await;
     let max = stage.person("Max").await;
-    stage.share("/users", "max", "admin").await;
-    let new = json!({ "in": "/users/sam", "name": "diary.txt", "text": "x" });
+    stage.share("/avatars", "max", "admin").await;
+    let new = json!({ "in": "/avatars/sam", "name": "diary.txt", "text": "x" });
     let diary = stage.ok(&sam, "create", new).await["entry"]["ref"].clone();
     stage.ok(&sam, "read", json!({ "ref": diary })).await;
     for _ in 0..3 {
@@ -705,11 +705,11 @@ async fn a_folder_with_a_quota_fills_up() {
         no
     );
     stage
-        .ok(&stage.dana, "set_quota", quota("/users/sam", json!(10)))
+        .ok(&stage.dana, "set_quota", quota("/avatars/sam", json!(10)))
         .await;
     assert_eq!(
         stage
-            .run(&sam, "set_quota", quota("/users/sam", Value::Null))
+            .run(&sam, "set_quota", quota("/avatars/sam", Value::Null))
             .await,
         no
     );

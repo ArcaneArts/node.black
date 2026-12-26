@@ -73,7 +73,11 @@ async fn admit(tree: &Tree, user: &nbk_core::UserId) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(user, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    Caller {
+        // They just did.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {
@@ -163,9 +167,15 @@ impl Stage {
 
     pub async fn person(&self, name: &str) -> Caller {
         let new = json!({ "name": name });
-        self.ok(&self.dana, "add_user", new).await;
+        self.ok(&self.dana, "add_avatar", new).await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok(&self.dana, "invite", user).await["code"].clone();
+        enter(self.dials.tree(), code.as_str().unwrap()).await
+    }
+
+    /// Somebody new signs in to an avatar that nobody does.
+    pub async fn comes_to(&self, user: &str) -> Caller {
+        let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
         enter(self.dials.tree(), code.as_str().unwrap()).await
     }
 

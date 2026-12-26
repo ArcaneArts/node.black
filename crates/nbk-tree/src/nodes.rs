@@ -394,7 +394,7 @@ impl Inner {
             return Err(Error::refused(why));
         }
         if at.place.id.as_str() == USERS {
-            let why = "only accounts are in here. Add a user instead";
+            let why = "only avatars are in here. Add one with add_avatar";
             return Err(Error::refused(why));
         }
         if at.place.up().count() > DEEPEST {
@@ -499,10 +499,17 @@ impl Inner {
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, From::Driver, work)?;
         let more = weight(&vetted.outcome, &host.held());
         self.has_room(me, &folder.place, more)?;
-        let doer = (!me.ai).then(|| me.id());
         let kind = &vetted.kind;
         let notices = &vetted.notices;
-        let tell = self.tells(doer, &folder.place, &cx.node, known, kind, notices, work)?;
+        let tell = self.tells(
+            me.did(),
+            &folder.place,
+            &cx.node,
+            known,
+            kind,
+            notices,
+            work,
+        )?;
         let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
         // A lot can happen while a large file arrives.
         let along = self.along();

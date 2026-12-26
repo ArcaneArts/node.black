@@ -2,7 +2,7 @@
 //! it with a phone they are signed in on, and says yes there.
 //!
 //! The picture has a short code in it. Whoever sees the code can look at what is
-//! asking and say yes or no for their own account, and nothing else: only the one
+//! asking and say yes or no for their own avatar, and nothing else: only the one
 //! who asked has the secret that turns a yes into a sign-in. The code lasts for a
 //! few minutes and works once.
 //!

@@ -41,7 +41,7 @@ const STUCK: u32 = 3;
 /// What writes down that a runner did something, in place of an app.
 const RUNNER: char = '~';
 
-/// One runner of one node, perhaps for one user, and through what they asked.
+/// One runner of one node, perhaps for one avatar, and through what they asked.
 type Whose = (String, String, Option<String>, Option<String>);
 
 #[derive(Default)]
@@ -740,7 +740,10 @@ impl Inner {
             user: job.user.clone(),
             through: match (&job.user, &me) {
                 (Some(_), Some(me)) => me.by(None).through,
-                (Some(_), None) => job.through.clone(),
+                (Some(_), None) => {
+                    let through = job.through.clone();
+                    through.filter(|through| !crate::later::is_no_connection(through))
+                }
                 (None, _) => Some(format!("{RUNNER}{}", job.runner)),
             },
             way: me.as_ref().and_then(Me::way),

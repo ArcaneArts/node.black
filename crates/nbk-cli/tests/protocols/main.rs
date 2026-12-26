@@ -126,7 +126,7 @@ fn accept(address: &str, code: &str) -> Person {
 
 /// Invites somebody, who comes at once.
 fn person(sam: &Person, name: &str) -> Person {
-    let made = sam.ok("add_user", json!({ "name": name }));
+    let made = sam.ok("add_avatar", json!({ "name": name }));
     let code = sam.ok("invite", json!({ "user": made["id"] }))["code"].clone();
     accept(&sam.address, code.as_str().unwrap())
 }

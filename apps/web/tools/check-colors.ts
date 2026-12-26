@@ -34,7 +34,7 @@ const seen = (page: Page) => page.evaluate(() => [...(window as unknown as { see
 
 export const COLORS: Check[] = [
   {
-    name: 'colors: high contrast is one switch, and one line in the command bar', at: '/at/users/dana?me=dana', on: desktop,
+    name: 'colors: high contrast is one switch, and one line in the command bar', at: '/at/avatars/dana?me=dana', on: desktop,
     async run(page) {
       same(await ground(page), PLAIN, 'at first');
       await page.getByRole('switch', { name: 'High contrast' }).click();
@@ -51,9 +51,9 @@ export const COLORS: Check[] = [
     },
   },
   {
-    name: 'colors: light and dark can be chosen, whatever the device does', at: '/at/users/dana?me=dana', on: { ...phone, colorScheme: 'light' },
+    name: 'colors: light and dark can be chosen, whatever the device does', at: '/at/avatars/dana?me=dana', on: { ...phone, colorScheme: 'light' },
     async run(page) {
-      await page.getByRole('button', { name: 'Account' }).tap();
+      await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
       await page.getByRole('radio', { name: 'Dark' }).tap();
       await until(page, (now) => now === 'rgb(14, 14, 15)', 'still light');
       same(await page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].map((one) => one.content)), ['#0e0e0f', '#0e0e0f'], 'the bar of the browser');
@@ -62,7 +62,7 @@ export const COLORS: Check[] = [
     },
   },
   {
-    name: 'colors: a hue shows while it is moved, and is kept when somebody rests', at: '/at/users/dana?me=dana', on: desktop,
+    name: 'colors: a hue shows while it is moved, and is kept when somebody rests', at: '/at/avatars/dana?me=dana', on: desktop,
     async run(page) {
       const hue = page.getByRole('slider', { name: 'Background, hue' });
       await hue.focus();
@@ -153,7 +153,7 @@ export const COLORS: Check[] = [
     },
   })),
   {
-    name: 'colors: nobody sees the colors of whoever was here before', at: '/at/users/sam?number', on: desktop,
+    name: 'colors: nobody sees the colors of whoever was here before', at: '/at/avatars/sam?number', on: desktop,
     async run(page) {
       await run(page, 'set_choices', { values: { 'colors/surface': RED, 'colors/contrast': true, 'colors/brightness': 'dark' } });
       await until(page, (now) => now === 'rgb(0, 0, 0)', 'not dark');

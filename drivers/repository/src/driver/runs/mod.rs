@@ -449,7 +449,9 @@ async fn again(cx: &Cx, run: &Record, input: &Fields) -> Result<Outcome> {
     }
     let attempt = run.number("attempt").unwrap_or(1) + 1;
     now = now.with("state", WAITING).with("attempt", attempt);
-    now = now.with("who", cx.caller.user.clone().unwrap_or_default());
+    now = now
+        .with("who", cx.caller.user.clone().unwrap_or_default())
+        .with(MARK, cx.caller.mark.as_str());
     let mut out = Outcome::default().say("run_again", run);
     // Those that passed stay, unless something they needed runs again.
     let mut redo: BTreeSet<String> = jobs

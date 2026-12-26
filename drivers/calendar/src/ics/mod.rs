@@ -35,7 +35,7 @@ pub struct Sheet {
 /// Somebody who was asked, or who asks.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Guest {
-    /// Their ID, if they have an account here.
+    /// Their ID, if they have an avatar here.
     pub user: Option<String>,
     pub email: Option<String>,
     pub name: Option<String>,

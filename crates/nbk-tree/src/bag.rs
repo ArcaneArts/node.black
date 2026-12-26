@@ -24,7 +24,7 @@ pub(crate) struct Bag {
     /// What its driver uses as its settings.
     #[serde(skip_serializing_if = "is_default")]
     pub own: Value,
-    /// The account, if this node is a user.
+    /// What the core knows about it, if this node is an avatar.
     #[serde(skip_serializing_if = "is_default")]
     pub user: Option<Account>,
 }
@@ -33,13 +33,12 @@ fn is_default<T: Default + PartialEq>(it: &T) -> bool {
     *it == T::default()
 }
 
-/// Somebody's account.
+/// An avatar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Account {
     pub name: String,
-    pub avatar: bool,
     pub state: UserState,
-    /// Whether they were turned off before they ever came.
+    /// Whether it was turned off before it ever had a way in.
     #[serde(default)]
     pub never_came: bool,
     /// When they were removed, if they were. Only their name is left then.
@@ -60,15 +59,42 @@ pub(crate) struct Account {
     pub invited: Option<(String, Time)>,
     #[serde(default)]
     pub connections: Vec<Conn>,
-    /// How a person signs in to it. Never shown.
+    /// How a person signs in to it. Never shown. It is changed with
+    /// [`signs_in`](Self::signs_in).
     #[serde(default)]
     pub way_in: WayIn,
+    /// When that began to be somebody else, or nobody. What a person asked for before
+    /// this is over.
+    #[serde(default)]
+    pub came: Time,
+    /// The ID of what the last person signed in with, if there was one before.
+    #[serde(default)]
+    pub before: Option<String>,
     /// What doors remember about them. Never shown.
     #[serde(default)]
     pub secrets: BTreeMap<String, Value>,
 }
 
-/// Something that acts as a user.
+impl Account {
+    /// How a person signs in from now on. Says whether it is another person than the
+    /// last one there was.
+    pub fn signs_in(&mut self, way: WayIn, now: Time) -> bool {
+        // Somebody who signed in before each way in had an ID gets one now.
+        let same = way.id == self.way_in.id || (self.way_in.opens() && self.way_in.id.is_empty());
+        if !same {
+            self.came = now;
+            if !self.way_in.id.is_empty() {
+                self.before = Some(self.way_in.id.clone());
+            }
+        }
+        let is_new = |before: &String| !way.id.is_empty() && *before != way.id;
+        let other = !same && self.before.as_ref().is_some_and(is_new);
+        self.way_in = way;
+        other
+    }
+}
+
+/// Something that acts as an avatar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Conn {
     pub id: String,
@@ -87,6 +113,10 @@ pub(crate) struct Conn {
     /// made. It ends if there is another one by now.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub within: BTreeSet<NodeId>,
+    /// For a link: the AI or the script that made it. It ends with that, or whoever had
+    /// that could go on looking after they were cut off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub through: Option<String>,
 }
 
 impl Bag {

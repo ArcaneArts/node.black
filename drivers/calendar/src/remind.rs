@@ -300,7 +300,7 @@ async fn titles(
 }
 
 /// What each person wants, from their own records. A whole day begins where they
-/// are, which is the zone of their account at this moment and not the one they had
+/// are, which is the zone of their avatar at this moment and not the one they had
 /// when they asked to be reminded.
 async fn wants(book: &Book<'_>, all: Vec<(String, Record)>) -> Result<Vec<Wants>> {
     let calendar = book.zone(None).await?;

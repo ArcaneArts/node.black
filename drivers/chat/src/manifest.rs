@@ -176,6 +176,7 @@ fn records() -> Vec<RecordDef> {
                 time("at", "Send").indexed(),
                 yes("ai", "Written by an AI"),
                 text("through", "Through"),
+                text(MARK, "How they came in"),
                 text("why", "Why it was not sent"),
             ]);
             fields

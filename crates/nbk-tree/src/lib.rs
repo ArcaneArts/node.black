@@ -28,6 +28,7 @@ mod host;
 mod ids;
 mod jobs;
 mod keys;
+mod later;
 mod links;
 mod live;
 mod near;
@@ -98,9 +99,9 @@ pub struct Setup {
 pub struct Kinds {
     /// The top of the tree, and every plain folder.
     pub top: String,
-    /// The folder that every account is in.
+    /// The folder that every avatar is in.
     pub users: String,
-    /// An account.
+    /// An avatar.
     pub user: String,
     /// A file whose ending no driver knows.
     pub file: String,

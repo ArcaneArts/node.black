@@ -284,7 +284,6 @@ impl Inner {
                 let me = about::me(c)?.map(|me| nbk_core::UserName {
                     id: me.user.id,
                     name: me.user.name,
-                    avatar: me.user.avatar,
                 });
                 let (through, really) = (None, None);
                 let user = me;

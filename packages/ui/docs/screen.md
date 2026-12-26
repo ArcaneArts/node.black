@@ -65,7 +65,7 @@ For the contents of a panel, when something in it has to stay in sight: `foot` k
 A part of a page with a short name. `quiet` for parts that are looked at and seldom changed. Do not wrap a whole page in one.
 
 ```tsx
-<Section title="Devices" act={<Go quiet to="/users/sam">See all</Go>}>
+<Section title="Devices" act={<Go quiet to="/avatars/sam">See all</Go>}>
   <Text>Three devices keep a copy.</Text>
 </Section>
 ```
@@ -151,7 +151,7 @@ Something a machine reads, inside a line: a path, a hash, a command. For whole f
 A link to another page. `quiet` at the end of a section, with an arrow. For doing something use `Act`.
 
 ```tsx
-<Text>Ask <Go to="/users/dana">Dana</Go>.</Text>
+<Text>Ask <Go to="/avatars/dana">Dana</Go>.</Text>
 ```
 
 ## Copy

@@ -69,7 +69,7 @@ It needs a page over HTTPS, or on the same computer. Over plain HTTP anybody on 
 ### The keys
 
 ```
-your key            one for each account. An age identity, made by the first
+your key            one for each avatar. An age identity, made by the first
 │                   browser that needs it. Never leaves your devices in the open.
 │ opens
 box                 one for each person and generation: the vault key, as an age
@@ -87,7 +87,7 @@ entries             each part by itself, bound to the vault, the entry, the part
 | Place | How | For |
 | --- | --- | --- |
 | Every browser or app you used it in | Encrypted with a key that the browser keeps and does not give out, not even to our program | Every day |
-| Your account, once for each passkey that can do it | Encrypted with a value that only the passkey can work out ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser hands it to us together with the proof, and we take it out of what goes to the server. | A new device with the same passkey |
+| Your avatar, once for each passkey that can do it | Encrypted with a value that only the passkey can work out ([PRF](https://www.w3.org/TR/webauthn-3/#prf-extension)). The browser hands it to us together with the proof, and we take it out of what goes to the server. | A new device with the same passkey |
 | On its way from one of your devices to another | An age file for a key that the new one made a moment ago. Both show the same code of twelve letters, and you compare them. | A new device without such a passkey |
 
 Whoever signs in with codes from an app only has the first and the third. Whoever loses all of them gets a new key, and is let into each vault again by somebody who can open it, or opens it with its file. A browser keeps the keys it had. So whoever began again by mistake opens a vault there as before, and it goes over to the new key by itself.
@@ -95,6 +95,10 @@ Whoever signs in with codes from an app only has the first and the third. Whoeve
 **Getting in.** Sharing a vault gives access to it, as everywhere. For an encrypted one that is only half: somebody with Write who can open it presses "Let in" once, and their browser makes the box. The first time somebody opens it, their public key is left there, and whoever can let them in gets a notice. Nothing can do this by itself, because only somebody with the key can.
 
 **Somebody lost access.** The next time anybody with Write is about to save something, their browser compares who was ever given the key there is now with who has access. That is written down twice: in the list inside the vault, and by the server, which goes on saying it after somebody left another key or being let in was taken back. If somebody is there too much, it makes a new vault key first, boxes for everybody who is left, and saves with that. The key before is kept inside, encrypted with the new one, so old entries stay readable for those who are left. What the person already saw, they saw. Change those passwords.
+
+**Somebody else on the same avatar.** A key belongs to a person, and an avatar can get another one. So the server says since when it is the same person who signs in, and a key that was left before that does not count any more. Neither does one of an avatar that nobody signs in to by now. The next thing that is saved gets a new vault key, as if they had lost access, and whoever comes after them has to be let in like anybody else. Letting in another key than the one that was known before always makes a new vault key, because whoever had the old one may be somebody else.
+
+**Signing in to another avatar** does not take the key along. What an encrypted vault has for you is on the avatar you leave. If nobody else can open it and you did not save its file, it stays closed for good, and the app says so before you go. If you come back to that avatar with the same passkey, your key is still there, unless somebody else signed in to it meanwhile.
 
 **Two at once.** There is one list of who has a key, so whoever changes it says which one they saw. If somebody else was faster, their browser looks again and does it once more with the new list.
 

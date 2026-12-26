@@ -113,7 +113,7 @@ pub(crate) async fn look(export: &Export, file: &str) -> Did<Found> {
     leave(
         "accounts",
         space.people,
-        "People stay names on what they wrote. Nobody gets an account, and nobody is taken for somebody here.",
+        "People stay names on what they wrote. Nobody gets an avatar, and nobody is taken for somebody here.",
     );
     leave(
         "lines such as “Kim joined”",

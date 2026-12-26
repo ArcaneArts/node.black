@@ -28,6 +28,6 @@
 -2 17:01 sam >letter The link to the test rows does not lead anywhere yet. It will on {{day 8}}.
 ~95 claude I changed two things in the letter: one sentence about the kit, as Jo asked, and "ten in the morning" is only there once. Everything else is as Dana wrote it.
 ~90 dana Good. Leave the last line alone, please, it is my favorite.
-~36 mika [@Sam]({{ref /users/sam}}) which size do you want for the picture at the top? Noor asks because of the evening shot.
-~22 sam [@Mika]({{ref /users/mika}}) 2400 wide, and nothing important on the right side. The text goes there.
+~36 mika [@Sam]({{ref /avatars/sam}}) which size do you want for the picture at the top? Noor asks because of the evening shot.
+~22 sam [@Mika]({{ref /avatars/mika}}) 2400 wide, and nothing important on the right side. The text goes there.
 ~21 +👍 mika

@@ -16,6 +16,7 @@ pub async fn later(cx: &Cx, input: &Fields) -> Result<Outcome> {
     };
     Sender::new(cx).send(trial).await?;
     later.fields = input.clone();
+    later = later.with(MARK, cx.caller.mark.as_str());
     if cx.caller.ai {
         later = later.with("ai", true);
     }
@@ -56,6 +57,13 @@ pub async fn send_due(cx: &Cx) -> Result<Outcome> {
     let mut sender = Sender::new(cx);
     let mut failed = Outcome::default();
     for later in due(cx, "later", "at").await? {
+        // Something else on the same avatar wrote it, such as an AI, and sends it by
+        // itself. Unless that is out, or it was a person who left the avatar.
+        let mark = later.text(MARK);
+        let by_them = mark.is_empty() || mark == cx.caller.mark;
+        if !by_them && cx.still_in(me(cx)?, mark).await? {
+            continue;
+        }
         let draft = Draft {
             // The same ID, so it is never sent twice.
             id: Some(later.id.clone()),
@@ -63,7 +71,9 @@ pub async fn send_due(cx: &Cx) -> Result<Outcome> {
             through: Some(later.text("through").to_owned()).filter(|t| !t.is_empty()),
             fields: later.fields.clone(),
         };
-        let sent = if cx.caller.level < Level::Write {
+        let sent = if !by_them {
+            Err("Whoever wrote it does not use this avatar any more.".to_owned())
+        } else if cx.caller.level < Level::Write {
             Err("You cannot write here any more.".to_owned())
         } else {
             match sender.send(draft).await {

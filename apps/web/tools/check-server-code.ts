@@ -218,10 +218,10 @@ try {
     write('endless', 'a\nb\nmain');
     symlinkSync('here', join(folder, 'way'));
     commit('Main');
-    await run(sam, 'create', { in: '/users/sam', name: 'odd', kind: 'repository', input: {} });
-    git(folder, 'push', '-q', `${remote}/users/sam/odd.git`, 'main', LONG);
-    const { id } = await call(sam, '/users/sam/odd', 'open_pull', { title: 'Odd', from: LONG }) as { id: string };
-    await sam.goto(`${origin}/at/users/sam/odd?on=pull/${id}&show=conflicts`);
+    await run(sam, 'create', { in: '/avatars/sam', name: 'odd', kind: 'repository', input: {} });
+    git(folder, 'push', '-q', `${remote}/avatars/sam/odd.git`, 'main', LONG);
+    const { id } = await call(sam, '/avatars/sam/odd', 'open_pull', { title: 'Odd', from: LONG }) as { id: string };
+    await sam.goto(`${origin}/at/avatars/sam/odd?on=pull/${id}&show=conflicts`);
     await says(sam, 'It is a link, and leads somewhere else on each branch.');
     await sam.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.rp-sides img')].filter((one) => one.naturalWidth > 0).length === 2);
     await says(sam, /there is a folder with this name/);
@@ -237,7 +237,7 @@ try {
     await saveOn(sam, LONG).click();
     await says(sam, `${LONG} has everything from main`);
     const to = join(kept, 'odd again');
-    git(kept, 'clone', '-q', '-b', LONG, `${remote}/users/sam/odd.git`, to);
+    git(kept, 'clone', '-q', '-b', LONG, `${remote}/avatars/sam/odd.git`, to);
     same(git(to, 'ls-files').trim().split('\n'), ['boat.png', 'endless', 'moved here.txt', 'thing/inner', 'way'], 'files');
     same(git(to, 'show', 'HEAD:endless'), 'a\nb\nmain\nthe branch', 'a last line without an end');
     same(git(to, 'show', 'HEAD:way'), 'there', 'a link');
@@ -254,11 +254,11 @@ try {
     all('from side');
     git(folder, 'checkout', '-q', 'main');
     all('from main');
-    await run(sam, 'create', { in: '/users/sam', name: 'many', kind: 'repository', input: {} });
-    git(folder, 'push', '-q', `${remote}/users/sam/many.git`, 'main', 'side');
-    const { id } = await call(sam, '/users/sam/many', 'open_pull', { title: 'Many', from: 'side' }) as { id: string };
+    await run(sam, 'create', { in: '/avatars/sam', name: 'many', kind: 'repository', input: {} });
+    git(folder, 'push', '-q', `${remote}/avatars/sam/many.git`, 'main', 'side');
+    const { id } = await call(sam, '/avatars/sam/many', 'open_pull', { title: 'Many', from: 'side' }) as { id: string };
     const start = Date.now();
-    await sam.goto(`${origin}/at/users/sam/many?on=pull/${id}&show=conflicts`);
+    await sam.goto(`${origin}/at/avatars/sam/many?on=pull/${id}&show=conflicts`);
     await stays(sam, 'file 0009.txt').waitFor({ timeout: 40_000 });
     console.log(`     1,200 conflicts are there after ${Date.now() - start} ms`);
     await sam.getByRole('button', { name: 'Show 10 more files' }).click();
@@ -269,8 +269,8 @@ try {
     await saveOn(sam, 'side').click();
     await says(sam, 'side has everything from main', 60_000);
     console.log(`     and saved after ${Date.now() - saving} ms`);
-    same(await read(sam, '/users/sam/many/side/file 0015.txt'), 'top\nfrom main\nfrom side\nend\n', 'the one that was chosen');
-    same(await read(sam, '/users/sam/many/side/file 1199.txt'), 'top\nfrom side\nend\n', 'the last one');
+    same(await read(sam, '/avatars/sam/many/side/file 0015.txt'), 'top\nfrom main\nfrom side\nend\n', 'the one that was chosen');
+    same(await read(sam, '/avatars/sam/many/side/file 1199.txt'), 'top\nfrom side\nend\n', 'the last one');
   });
   await step('CODE-43', sam, async () => {
     const work = join(kept, 'checkout');

@@ -60,7 +60,7 @@ const WAITING: usize = 32;
 
 /// They have to sign in again. From the range that is free for programs.
 const SIGNED_OUT: u16 = 4401;
-/// Somebody cut them off, or turned the account off.
+/// Somebody cut them off, or turned the avatar off.
 const CUT_OFF: u16 = 4403;
 /// They are fine, and may not open this any more.
 const NO_ACCESS: u16 = 4404;

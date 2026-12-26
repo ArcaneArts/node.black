@@ -84,7 +84,9 @@ const CHECKS: Check[] = [
       for (let i = 0; i < 40 && !(await list.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
       must(await list.evaluate((el) => el === document.activeElement), 'Tab never reached the list');
       const at = () => page.locator('[role=row][aria-selected=true] b').innerText();
-      same(await at(), 'photos', 'first row');
+      same(await at(), 'avatars', 'first row');
+      await page.keyboard.press('ArrowDown');
+      same(await at(), 'photos', 'second row');
       await page.keyboard.press('ArrowRight');
       await page.locator(row('archive')).waitFor();
       await page.keyboard.press('ArrowRight');
@@ -391,7 +393,7 @@ const CHECKS: Check[] = [
       // On the word itself, which is where most people press.
       const add = (await dialog(page).getByText('Add', { exact: true }).boundingBox())!;
       await page.mouse.click(add.x + add.width / 2, add.y + add.height / 2);
-      await dialog(page).getByText('Whoever is Admin of Claude can connect AIs to it').waitFor();
+      await dialog(page).getByText('Dana and Lee look after Claude, and can see whatever it sees.').waitFor();
       await dialog(page).getByRole('radio', { name: /Write/ }).click();
       await dialog(page).getByText('nbk share /projects/boathouse claude --as write').waitFor();
       await dialog(page).getByRole('button', { name: 'Share', exact: true }).click();

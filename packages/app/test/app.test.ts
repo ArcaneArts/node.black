@@ -58,7 +58,7 @@ test('folders come first, numbers count, and what is closed is last either way',
 
 test('a file on its way is a row in its folder only, and says what it waits for', () => {
   const moving = { request: 'r1', op: 'create', input: { in: 'node:api', name: 'tide.txt' }, bytes: 2000, at: 5, waiting: false, progress: 0.5 } as unknown as Moving;
-  const sam = { id: 'sam', name: 'Sam', avatar: false } as User;
+  const sam = { id: 'sam', name: 'Sam' } as User;
   assert.deepEqual(arriving([moving], folder('boathouse'), sam), []);
   const [row] = arriving([moving], folder('api'), sam);
   assert.equal(row?.node.name, 'tide.txt');
@@ -70,8 +70,8 @@ test('a file on its way is a row in its folder only, and says what it waits for'
 });
 
 test('sharing with an avatar names whoever could not get in without it', () => {
-  const user = (id: string) => ({ id, name: id.toUpperCase(), avatar: false });
-  const has = { user: { ...user('claude'), avatar: true }, connects: [user('dana'), user('lee')], level: 'read', owner: false, here: null, above: null } as Parameters<typeof letIn>[0];
+  const user = (id: string) => ({ id, name: id.toUpperCase() });
+  const has = { user: user('claude'), connects: [user('dana'), user('lee')], level: 'read', owner: false, here: null, above: null } as Parameters<typeof letIn>[0];
   assert.deepEqual(letIn(has, new Set(['dana'])), ['LEE']);
   assert.deepEqual(levelsFor(folder('api'), (level) => (level === 'read' ? 'Has Write from projects' : undefined)).map((one) => one.not), ['Has Write from projects', undefined, undefined]);
   assert.equal(called(folder('x'.repeat(200))), 'this folder');
@@ -83,7 +83,7 @@ test('a field nobody filled in is not sent, and zero and no are', () => {
 
 test('a notice says who did what, and then where, when and in which words', () => {
   type One = Parameters<typeof linesOf>[0];
-  const from = (name: string, text: string, values: object = {}, more: object = {}) => ({ times: 1, name, who: { user: { id: 'sam', name: 'Sam', avatar: false }, through: null, really: null }, said: { id: 'x', text, values, holds: {}, who: null }, ...more }) as unknown as One;
+  const from = (name: string, text: string, values: object = {}, more: object = {}) => ({ times: 1, name, who: { user: { id: 'sam', name: 'Sam' }, through: null, really: null }, said: { id: 'x', text, values, holds: {}, who: null }, ...more }) as unknown as One;
   /** As the screen does it: the values in their places. */
   const said: Parameters<typeof linesOf>[1] = (one) => one.text.replace(/\{(\w+)\}/g, (_, name: string) => (name === 'who' ? 'Sam' : String(one.values[name])));
   const lines = (one: One) => linesOf(one, said, '9:59 pm');
@@ -108,8 +108,8 @@ test('Markdown becomes plain words, wherever it is cut off', () => {
 
 test('a row says who changed it, also if nobody did', () => {
   const ago = () => 'just now';
-  const by = (user: { id: string; name: string; avatar: boolean } | null) => entry('users', { changed: 5, changed_by: { user, through: null, really: null } as Entry['changed_by'] });
-  assert.equal(changeOf(by({ id: 'sam', name: 'Sam', avatar: false }), ago), 'Sam, just now');
+  const by = (user: { id: string; name: string } | null) => entry('users', { changed: 5, changed_by: { user, through: null, really: null } as Entry['changed_by'] });
+  assert.equal(changeOf(by({ id: 'sam', name: 'Sam' }), ago), 'Sam, just now');
   assert.equal(changeOf(by(null), ago), 'node.black, just now');
   assert.equal(changeOf(entry('closed', { changed: null }), ago), '');
   // Who it was on another server, nobody knows, and of a folder there not even when.

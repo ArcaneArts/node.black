@@ -392,7 +392,7 @@ impl Inner {
     }
 
     /// Adds what was said about each change. A save writes its lines with the
-    /// same time, and with the same user unless one is about somebody else. A line
+    /// same time, and with the same avatar unless one is about somebody else. A line
     /// from up to `since` can have the same time as a later change, and is left out.
     fn with_words(
         &self,
@@ -726,7 +726,7 @@ impl Inner {
         self.openings(me, query, limit(ask.limit), false)
     }
 
-    /// What somebody opened. Whoever only manages users sees no more of it than
+    /// What somebody opened. Whoever only manages avatars sees no more of it than
     /// what they can open themselves, and nothing from that person's own folder.
     /// The same goes for an AI that was only given some folders, and for whoever runs
     /// an avatar: others may have given it something that is closed to them.

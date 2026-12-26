@@ -52,7 +52,7 @@ export function MakeLink({ node, onClose }: { node: Entry; onClose: () => void }
   }
   return (
     <>
-      <Text>Anybody who has the link can look and download, without an account.{node.holds_nodes && ' What has its own list of people stays closed.'}</Text>
+      <Text>Anybody who has the link can look and download, without signing in.{node.holds_nodes && ' What has its own list of people stays closed.'}</Text>
       <Form
         does="Make the link" onCancel={onClose}
         fields={[

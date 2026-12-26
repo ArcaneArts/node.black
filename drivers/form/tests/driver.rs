@@ -328,7 +328,8 @@ async fn somebody_with_a_link_learns_nothing_and_can_change_theirs_for_an_hour()
         .await
         .unwrap();
     assert_eq!(first["thanks"], "See you");
-    let keys: Vec<_> = first.as_object().unwrap().keys().cloned().collect();
+    let mut keys: Vec<_> = first.as_object().unwrap().keys().cloned().collect();
+    keys.sort_unstable();
     assert_eq!(keys, ["answer", "key", "thanks", "until"]);
     // The key is nowhere in the form, so nobody who reads it can speak for them.
     let records = format!("{:?}", form.rig.records("answer"));

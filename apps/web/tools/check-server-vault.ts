@@ -196,7 +196,7 @@ try {
   });
 
   const invite = async (name: string, level: string) => {
-    const { id } = await run<{ id: string }>(me, 'add_user', { name });
+    const { id } = await run<{ id: string }>(me, 'add_avatar', { name });
     await run(me, 'share', { ref, user: id, level });
     const { code } = await run<{ code: string }>(me, 'invite', { user: id });
     const page = await open(`${origin}/invite/${code}`);
@@ -343,8 +343,8 @@ try {
     nothingInTheOpen();
   });
   await step('somebody who begins again by mistake loses nothing', me, async () => {
-    // Such as an AI on the account, which can change what the account says.
-    const { key } = await run<{ key: string }>(me, 'connect', { name: 'An AI', kind: 'ai', level: 'write' });
+    // Such as an AI on the avatar, which can change what the avatar says.
+    const { key } = await run<{ key: string }>(me, 'connect', { name: 'An AI', kind: 'mcp' });
     const chose = await fetch(`http://127.0.0.1:${there.port}/v1/set_choices`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ values: { 'vault/public': 'age1other' } }) });
     must(chose.ok, `the AI could not change it, so this tries nothing: ${await chose.text()}`);
     await me.goto(`${origin}${crown}`);

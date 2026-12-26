@@ -44,7 +44,7 @@ await Promise.all((['light', 'dark'] as const).flatMap((scheme) => ([['desktop',
         if (e.data?.t !== 'here') return;
         const line = new MessageChannel();
         line.port1.onmessage = ({ data }) => { if (data.t === 'look') line.port1.postMessage({ t: 'answer', id: data.id, answer: { ok: answers[data.place] } }); };
-        box.contentWindow!.postMessage({ t: 'open', code, people: [{ id: 'sam', name: 'Sam' }, { id: 'lee', name: 'Lee' }], avatars: [], me: 'sam', theme: scheme, device: 'this Mac' }, '*', [line.port2]);
+        box.contentWindow!.postMessage({ t: 'open', code, people: [{ id: 'sam', name: 'Sam' }, { id: 'lee', name: 'Lee' }], me: 'sam', theme: scheme, device: 'this Mac' }, '*', [line.port2]);
       });
       box.src = '/frame';
       document.body.append(box);

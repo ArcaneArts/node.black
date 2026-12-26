@@ -166,7 +166,7 @@ impl Ground {
     /// Adds a person who has not come yet.
     pub async fn newcomer(&self, name: &str) {
         let new = json!({ "name": name });
-        self.ok(&self.dana, "add_user", new).await;
+        self.ok(&self.dana, "add_avatar", new).await;
     }
 
     pub async fn code(&self, by: &Caller, user: &str) -> Result<String> {
@@ -184,8 +184,8 @@ impl Ground {
 
     /// Adds an avatar.
     pub async fn avatar(&self, name: &str) {
-        let new = json!({ "name": name, "avatar": true });
-        self.ok(&self.dana, "add_user", new).await;
+        let new = json!({ "name": name });
+        self.ok(&self.dana, "add_avatar", new).await;
     }
 
     /// Makes a connection, and gives its key.
@@ -260,7 +260,11 @@ pub async fn come_in(tree: &Tree, code: &str) -> Caller {
 
 pub async fn sign_in(tree: &Tree, user: &nbk_core::UserId) -> Caller {
     let (_, key) = tree.admit(user, browser()).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    Caller {
+        // They showed who they are a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 /// Folders, people and files.

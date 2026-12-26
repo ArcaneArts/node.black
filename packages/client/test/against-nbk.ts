@@ -170,14 +170,14 @@ function editor(wire: Wire, ref: Input<'get'>['ref'], client: string) {
   };
 }
 
-test('Sam and an AI on the same account write in one text, and the power goes', async () => {
+test('Sam and an AI on the same avatar write in one text, and the power goes', async () => {
   const link = new URL(await start('127.0.0.1:0', /http:\S+\/invite\/\S+/));
   const { origin: base } = link;
   const sam = browser(base);
   await comeIn(signIn({ base, ...sam }), link.pathname.replace('/invite/', ''));
   const wire = httpWire({ base, ...sam });
   const { ref } = (await wire.run('create', { in: '/', name: 'plan.md' }, { bytes: new Blob(['# Plan']) })).entry;
-  const { key, connection } = await wire.run('connect', { name: 'Claude', kind: 'ai', level: 'write' });
+  const { key, connection } = await wire.run('connect', { name: 'Claude', kind: 'mcp' });
   const authorization = `Bearer ${key}`;
   const ai = httpWire({
     base,
@@ -207,9 +207,10 @@ test('Sam and an AI on the same account write in one text, and the power goes', 
     const { items } = await wire.run('history', { ref });
     return items.filter(({ rev }) => rev !== null).map(({ who }) => [who.user?.name, who.through?.name]).reverse();
   };
-  assert.deepEqual(await who(), [['Sam', undefined], ['Sam', undefined], ['Sam', 'Claude'], ['Sam', undefined]]);
+  // History names the avatar, whoever was behind it.
+  assert.deepEqual(new Set((await who()).map((one) => one.join())), new Set(['Sam,']));
 
-  // Cut off right after it typed something. That is still its own.
+  // Cut off right after it typed something. That stays.
   const again = editor(ai, ref, 'its');
   await again.has('welcome');
   again.add(text.length, ' (checked)');
@@ -217,5 +218,4 @@ test('Sam and an AI on the same account write in one text, and the power goes', 
   await wire.run('set_connection', { id: connection.id, on: false });
   await again.has('gone');
   assert.equal((await wire.run('read', { ref })).text, `${text} (checked)`);
-  assert.deepEqual((await who()).at(-1), ['Sam', 'Claude']);
 });

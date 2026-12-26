@@ -16,7 +16,7 @@ interface Line extends Row {
 
 export function Guests({ one, guests, asks }: { one: Placed; guests: readonly Guest[]; /** Whether whoever looks may change who comes. */ asks: boolean }) {
   const client = useClient();
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const lines = useMemo(() => guests.map((guest): Line => {
     const who = guest.user ?? guest.email ?? guest.name ?? '';
     const name = users.find((user) => user.id === guest.user)?.name ?? guest.name ?? guest.email ?? who;

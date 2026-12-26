@@ -98,7 +98,7 @@ async fn losing_access_ends_the_news_at_once() {
     assert_eq!(heard(&mut events).await, ["Access"]);
 
     let off = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     assert_eq!(heard(&mut events).await, ["the end"]);
 }
 

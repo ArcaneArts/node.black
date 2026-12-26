@@ -19,7 +19,6 @@
 //!   and `actions/upload-artifact` ask for them.
 //! - `/nbk/bytes/…`: the bytes of those, at an address that is signed.
 
-use crate::engine::caller;
 use crate::kept::{CACHES, Kept, New, Sort};
 use crate::store::Job;
 use crate::{Inner, Result, wrong};
@@ -175,7 +174,7 @@ impl Inner {
                 };
                 let open = Open {
                     what: what::JOBS.into(),
-                    who: crate::attend::who(job),
+                    who: nbk_dial::who(&job.wanted.who),
                     ask: serde_json::to_value(ask).unwrap_or_default(),
                 };
                 all.spawn(async move {
@@ -369,7 +368,7 @@ impl Room {
                 from: Box::new(from),
             },
         };
-        let caller = caller(&self.job.wanted.who);
+        let caller = self.job.wanted.who.caller();
         let target = Target::Ref(node.clone().into());
         let answer = self.inner.core.answer(&caller, &target, ask).await?;
         let mut reply = Response::builder().status(answer.status);

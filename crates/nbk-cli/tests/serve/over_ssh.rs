@@ -17,7 +17,7 @@ const EMPTY: [u8; 20] = [
 
 /// Somebody else in the organization, with a key for programs.
 fn person(server: &Server, sam: &str, name: &str) -> (String, String) {
-    let user = server.ok("/v1/add_user", sam, json!({ "name": name }));
+    let user = server.ok("/v1/add_avatar", sam, json!({ "name": name }));
     let id = user["id"].as_str().unwrap().to_owned();
     let invited = server.ok("/v1/invite", sam, json!({ "user": id }));
     let got = let_in(&server.address, invited["code"].as_str().unwrap());
@@ -132,7 +132,7 @@ fn a_push_that_is_going_on_ends_with_the_right_to_it() {
             reads("read"),
             reads("write"),
         ),
-        ("the account", &sam, "turn_user", turn(false), turn(true)),
+        ("the avatar", &sam, "turn_avatar", turn(false), turn(true)),
         ("Write", &sam, "share", level("read"), level("write")),
         ("all of it", &sam, "unshare", take, level("write")),
     ] {
@@ -149,6 +149,22 @@ fn a_push_that_is_going_on_ends_with_the_right_to_it() {
     }
     let done = Push::begin(&mine, "key").finish("after");
     assert!(done.contains("ok refs/heads/after"), "{done}");
+
+    // Dana signs in to another avatar, and somebody else comes to this one. What Dana
+    // connected is not theirs, also not a push that began before.
+    let push = Push::begin(&mine, "key");
+    server.ok("/v1/add_avatar", &danas, json!({ "name": "Next" }));
+    let to = json!({ "way": "person", "to": "next" });
+    server.ok("/v1/take_way_in", &danas, to);
+    let invited = server.ok("/v1/invite", &sam, json!({ "user": dana }));
+    let_in(&server.address, invited["code"].as_str().unwrap());
+    let said = push.finish("late");
+    assert_eq!(branches(&server, &sam), 3, "{said}");
+    assert!(!said.contains("ok refs/heads/late"), "{said}");
+    refused(
+        mine.clone("key", "/code", "stolen"),
+        "Permission denied (publickey)",
+    );
 }
 
 /// The public half is on the web. It says who somebody is, and opens nothing.
@@ -209,7 +225,7 @@ fn a_command_is_a_protocol_and_a_path_and_nothing_else() {
         "/./closed",
         "/node:",
         "/node:nothing",
-        "/users/sam",
+        "/avatars/sam",
         "/code/HEAD",
     ];
     for service in ["git-upload-pack", "git-receive-pack"] {
@@ -395,7 +411,7 @@ fn both_ways_in_have_the_same_rules() {
             ("write", Value::Null),
             ("admin", Value::Null),
             ("write", json!(["/code"])),
-            ("write", json!(["/users/dana"])),
+            ("write", json!(["/avatars/dana"])),
         ] {
             // Nobody names a folder that they cannot open.
             if has.is_empty() && only == json!(["/code"]) {
@@ -421,7 +437,7 @@ fn both_ways_in_have_the_same_rules() {
                 let pushed = mine.git("key", &at, &["push", "-q", "origin", &push]);
                 (true, pushed.status.success())
             });
-            let may = !has.is_empty() && only != json!(["/users/dana"]);
+            let may = !has.is_empty() && only != json!(["/avatars/dana"]);
             let expected = (may, may && has != "read" && level != "read");
             let what = format!("{has:?} with a key for {level} in {only}");
             assert_eq!(both, [expected, expected], "{what}");

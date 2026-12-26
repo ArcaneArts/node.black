@@ -1,4 +1,9 @@
-//! Accounts, what is connected to them, and who is calling.
+//! Avatars, what lets somebody in to one, and who is calling.
+//!
+//! There is one kind. A person signs in to an avatar, or an AI connects to it over
+//! MCP, or both. What it may do does not depend on that. What does depend on it is
+//! who looks after its ways in: whoever signs in to it, and as long as nobody does,
+//! the Admins of its folder.
 
 use crate::bag::{Account, Bag, Conn};
 use crate::past::words;
@@ -11,7 +16,11 @@ use nbk_store::{By, Edit, To};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
-/// Somebody with an account.
+/// How lately somebody must have shown who they are, to let anybody in to an avatar.
+/// The same as at the door.
+const FRESH: Time = 10 * 60 * 1000;
+
+/// An avatar.
 pub(crate) struct Person {
     pub id: NodeId,
     pub handle: String,
@@ -25,7 +34,9 @@ impl Person {
             id: self.id.clone(),
             handle: self.handle.clone(),
             name: self.account.name.clone(),
-            avatar: self.account.avatar,
+            person: self.account.way_in.opens(),
+            since: (self.account.way_in.opens()).then_some(self.account.came),
+            mcp: self.mcp().is_some(),
             state: match self.account.left {
                 Some(_) => UserState::Gone,
                 None => self.account.state,
@@ -43,7 +54,6 @@ impl Person {
         UserName {
             id: self.id.clone(),
             name: self.account.name.clone(),
-            avatar: self.account.avatar,
         }
     }
 
@@ -61,7 +71,27 @@ impl Person {
             .unwrap_or_else(|| crate::zones::UTC.into())
     }
 
-    /// Whether they can come in by themselves, today and tomorrow.
+    /// What is connected to it over MCP, if that works.
+    fn mcp(&self) -> Option<&Conn> {
+        let mut all = self.account.connections.iter();
+        all.find(|one| one.kind == ConnectionKind::Mcp && one.on)
+    }
+
+    /// Whether a person can come in by themselves, today and tomorrow. While an
+    /// avatar is turned off, it still belongs to them.
+    pub fn is_somebodys(&self) -> bool {
+        self.account.way_in.opens()
+    }
+
+    /// The same letters as long as it is the same person who signs in, and none if
+    /// nobody does.
+    pub fn mark(&self) -> String {
+        let way = &self.account.way_in;
+        let mark = way.opens().then(|| ids::hash(&way.id)[..16].to_owned());
+        mark.unwrap_or_default()
+    }
+
+    /// The same, right now.
     pub fn can_sign_in(&self) -> bool {
         self.account.state == UserState::On && self.account.way_in.opens()
     }
@@ -100,7 +130,9 @@ impl Everybody {
         let mut found = HashMap::<_, (_, (NodeId, String))>::new();
         // Also those of somebody who was removed, so that `enter` can say so.
         for person in all.values().chain(left.values()) {
-            for one in &person.account.connections {
+            // One that went to another avatar has no key here any more.
+            let known = person.account.connections.iter();
+            for one in known.filter(|one| !one.key.is_empty()) {
                 let works = one.on && person.account.left.is_none();
                 let order = (works, one.made);
                 let known = found.get(&one.key);
@@ -115,7 +147,7 @@ impl Everybody {
         Self { all, left, keys }
     }
 
-    /// Whether somebody turned this connection off, or its whole account, or
+    /// Whether somebody turned this connection off, or its whole avatar, or
     /// removed who it belongs to. One that ended by itself was not.
     fn cut_off(&self, caller: &Caller) -> bool {
         self.all.get(&caller.user).is_none_or(|person| {
@@ -153,7 +185,9 @@ pub(crate) struct Me {
     /// they could change themselves.
     pub looking: bool,
     pub really: Option<NodeId>,
-    /// Whether an AI is doing this.
+    /// How that one came in. See [`later`](crate::later).
+    pub acting: Option<String>,
+    /// Whether this came over MCP.
     pub ai: bool,
     /// Others this may not have more than either, if a node does this for
     /// somebody. See [`errands`](crate::errands).
@@ -180,12 +214,13 @@ impl Me {
                 zone: None,
                 proved: None,
             },
-            ai: person.account.avatar,
+            ai: false,
             person,
             connection: None,
             late: false,
             looking: false,
             really: None,
+            acting: None,
             also: vec![],
             rounds: 0,
             links: None,
@@ -268,8 +303,7 @@ impl Me {
         let Some(connection) = &self.connection else {
             return level;
         };
-        let on_a_person = self.ai && !self.person.account.avatar;
-        connection.limits.cap(level, on_a_person, way)
+        connection.limits.cap(level, way)
     }
 
     /// Whether something is there for them now. What is in the trash is gone for
@@ -305,6 +339,29 @@ impl Me {
         self.looking || connection.is_some_and(|c| c.limits.level < Level::Write)
     }
 
+    /// Whether an AI is doing this where a person signs in as well. It may do the
+    /// same, and is still not them: what it looked at, they have not seen.
+    pub fn beside_a_person(&self) -> bool {
+        self.ai && self.person.is_somebodys()
+    }
+
+    /// The avatar that did this, which is not told of it. An AI that works as it is the
+    /// same. A stranger with a link is not whoever made that, and what a node does for
+    /// somebody was not them: both want to hear of it.
+    pub fn did(&self) -> Option<&NodeId> {
+        (!self.is_link() && !self.is_errand()).then(|| self.id())
+    }
+
+    /// An error if nobody showed a moment ago who they are. For what lets somebody in
+    /// to an avatar, or whoever has a key or sits at an unlocked computer could stay
+    /// after they were cut off. And for what opens the network around the server.
+    pub fn is_really_them(&self) -> Result<()> {
+        match self.proved() {
+            Some(at) if self.now.saturating_sub(at) <= FRESH => Ok(()),
+            _ => Err(Error::Prove),
+        }
+    }
+
     /// When they last showed who they are, through what they are using now. Only
     /// a person can, and only as themselves.
     pub fn proved(&self) -> Option<Time> {
@@ -315,7 +372,7 @@ impl Me {
         self.now.checked_sub(ago)
     }
 
-    /// For what is only about the caller's own account, and changes it.
+    /// For what is only about the caller's own avatar, and changes it.
     pub fn may_change_own(&self) -> Result<()> {
         match self.only_looks() {
             false => Ok(()),
@@ -326,13 +383,17 @@ impl Me {
         }
     }
 
+    /// Whether people are told what they came through: an AI, a script, or something
+    /// that may do less than they may.
+    pub fn is_named(&self) -> bool {
+        let speaks = |c: &Conn| matches!(c.kind, ConnectionKind::Mcp | ConnectionKind::Key);
+        let connection = self.connection.as_ref();
+        connection.is_some_and(|c| speaks(c) || c.limits != Limits::NONE)
+    }
+
     /// How storage writes them down.
     pub fn by(&self, request: Option<&str>) -> By {
-        let named = |c: &&Conn| {
-            let speaks = matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
-            speaks || c.limits != Limits::NONE
-        };
-        let through = self.connection.as_ref().filter(named);
+        let through = self.connection.as_ref().filter(|_| self.is_named());
         // A stranger is nobody here, and least of all whoever made the link.
         if self.is_link() {
             return By {
@@ -353,13 +414,13 @@ impl Me {
     }
 
     /// A request of theirs, the way storage knows it. Somebody else's may have
-    /// the same ID, and must not get the answer to this one. Neither may an AI
-    /// that sees less than whoever it works for.
+    /// the same ID, and must not get the answer to this one. Neither may a key that
+    /// sees less than whoever it belongs to.
     pub fn request(&self, id: &str) -> String {
         if let Some(errand) = self.errand_request(id) {
             return errand;
         }
-        let limited = |c: &&Conn| c.kind == ConnectionKind::Ai || c.limits != Limits::NONE;
+        let limited = |c: &&Conn| c.limits != Limits::NONE;
         match self.connection.as_ref().filter(limited) {
             Some(connection) => format!("{}/{}/{id}", self.id(), connection.id),
             None => format!("{}/{id}", self.id()),
@@ -367,11 +428,11 @@ impl Me {
     }
 }
 
-/// What somebody may do about an account.
+/// What somebody may do about an avatar.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Rights {
     None,
-    /// See what is connected to it, because they manage users.
+    /// See what is connected to it, because they manage avatars.
     Look,
     /// Everything.
     Full,
@@ -382,7 +443,7 @@ impl Inner {
         hold(&self.people.now).clone()
     }
 
-    /// Reads every account.
+    /// Reads every avatar.
     pub fn meet_everybody(&self) -> Result<()> {
         let mut all = BTreeMap::new();
         for id in self.storage.accounts().map_err(|e| self.wrong(e))?.keys() {
@@ -405,9 +466,9 @@ impl Inner {
         }))
     }
 
-    /// Reads one account again.
+    /// Reads one avatar again.
     pub fn meet_again(&self, id: &NodeId) -> Result<Arc<Person>> {
-        let missing = || Error::not_found("that user");
+        let missing = || Error::not_found("that avatar");
         let person = Arc::new(self.meet(id)?.ok_or_else(missing)?);
         let mut now = hold(&self.people.now);
         let mut all = now.all.clone();
@@ -419,10 +480,10 @@ impl Inner {
         Ok(person)
     }
 
-    /// Finds a user by ID or by the name of their folder.
+    /// Finds an avatar by ID or by the name of their folder.
     pub fn person(&self, who: &str) -> Result<Arc<Person>> {
         let found = self.everybody().find(who).cloned();
-        found.ok_or_else(|| Error::not_found(format!("user {who}")))
+        found.ok_or_else(|| Error::not_found(format!("avatar {who}")))
     }
 
     /// The same, also if they were removed, for what they did before that.
@@ -432,7 +493,7 @@ impl Inner {
         found.or_else(|e| who.parse().ok().and_then(left).ok_or(e))
     }
 
-    /// Changes an account.
+    /// Changes an avatar.
     pub fn change_account<T>(
         &self,
         id: &NodeId,
@@ -453,7 +514,7 @@ impl Inner {
         let (place, entry) = self.place(id)?;
         let mut bag = place.bag.clone();
         let account = bag.user.as_mut();
-        let done = change(account.ok_or_else(|| Error::not_found("that user"))?)?;
+        let done = change(account.ok_or_else(|| Error::not_found("that avatar"))?)?;
         if bag != place.bag {
             self.set_bag(&place, by, entry.rev, &bag)?;
         }
@@ -558,10 +619,12 @@ impl Inner {
             return Ok(me);
         };
         // Admin at the top means that their connection has no limits either.
-        self.needs_top(&self.as_known(really, connection, late)?)?;
+        let theirs = self.as_known(really, connection, late)?;
+        self.needs_top(&theirs)?;
         Ok(Me {
             caller: caller.clone(),
             really: Some(really.clone()),
+            acting: theirs.found_by(),
             ..self.as_known(&caller.user, None, late)?
         })
     }
@@ -574,6 +637,9 @@ impl Inner {
     fn as_known(&self, user: &NodeId, connection: Option<&str>, late: bool) -> Result<Me> {
         if let Some(node) = connection.filter(|id| id.starts_with(crate::errands::NODE)) {
             return self.acting(user, node);
+        }
+        if let Some(found) = connection.and_then(|kept| self.as_before(user, kept)) {
+            return found;
         }
         let now = (self.clock)();
         let everybody = self.everybody();
@@ -595,7 +661,7 @@ impl Inner {
                 Some(found.clone())
             }
         };
-        let is_ai = |c: &Conn| c.kind == ConnectionKind::Ai;
+        let is_ai = |c: &Conn| c.kind == ConnectionKind::Mcp;
         Ok(Me {
             caller: Caller {
                 user: user.clone(),
@@ -604,12 +670,13 @@ impl Inner {
                 zone: None,
                 proved: None,
             },
-            ai: person.account.avatar || connection.as_ref().is_some_and(is_ai),
+            ai: connection.as_ref().is_some_and(is_ai),
             person,
             connection,
             late,
             looking: false,
             really: None,
+            acting: None,
             also: vec![],
             rounds: 0,
             links: None,
@@ -621,8 +688,19 @@ impl Inner {
     /// Whether a link still counts. Whoever made it let everybody in, and that ends
     /// when they could not do it any more. It also ends when what it shows gets into
     /// a folder with a list of its own, or the folder it is in gets one. Nobody
-    /// decided that strangers are on that list.
+    /// decided that strangers are on that list. And it ends with the AI or the script
+    /// that made it.
     fn may_still_show(&self, person: &Person, link: &Conn, now: Time) -> bool {
+        let is_there = |id: &String| {
+            let maker = person.connection(id).filter(|one| works(one, now));
+            maker.is_some_and(|one| {
+                let may = self.may_still_connect(person, &one.made_by, now);
+                may.unwrap_or(false)
+            })
+        };
+        if !link.through.as_ref().is_none_or(is_there) {
+            return false;
+        }
         let to = leads_to(link).and_then(|to| self.place(to).ok());
         to.is_some_and(|(to, _)| {
             let admin = to.reach(&person.id).here.level(now) >= Some(Level::Admin);
@@ -630,49 +708,48 @@ impl Inner {
         })
     }
 
-    /// Whether somebody may still have what they connected. Whoever connects
-    /// something to an avatar can see what it sees, and that ends when they are
-    /// not an Admin of it any more. It goes on when they are again.
+    /// Whether somebody may still have what they connected to an avatar they look
+    /// after. That ends when they are not its Admin any more, and when a person
+    /// signs in to it. It goes on when they are again.
     fn may_still_connect(&self, person: &Person, made_by: &NodeId, now: Time) -> Result<bool> {
-        if !person.account.avatar || *made_by == person.id {
+        if *made_by == person.id {
             return Ok(true);
         }
         let everybody = self.everybody();
         let maker = everybody.all.get(made_by);
-        if maker.is_none_or(|maker| maker.account.state != UserState::On) {
+        let gone = maker.is_none_or(|maker| maker.account.state != UserState::On);
+        if person.is_somebodys() || gone {
             return Ok(false);
         }
         let (avatar, _) = self.place(&person.id)?;
         Ok(avatar.reach(made_by).here.level(now) >= Some(Level::Admin))
     }
 
-    /// Admin on the whole organization, as a person.
+    /// Admin on the whole organization.
     pub fn needs_top(&self, me: &Me) -> Result<()> {
         let level = me.level(&*self.top()?);
-        if me.ai || me.person.account.avatar || level < Some(Level::Admin) {
+        if level < Some(Level::Admin) {
             let needs = Level::Admin;
             return Err(Error::NoAccess { needs });
         }
         Ok(())
     }
 
-    /// Admin on the folder that everybody's account is in.
+    /// Admin on the folder that every avatar is in.
     pub fn manages_users(&self, me: &Me) -> Result<bool> {
         let users = self.place(&stored::id(USERS)?)?.0;
         Ok(me.level(&users) >= Some(Level::Admin))
     }
 
-    /// What somebody may do about an account.
+    /// What somebody may do about an avatar.
     pub fn rights(&self, me: &Me, user: &NodeId) -> Result<Rights> {
         let (place, _) = self.place(user)?;
         let everybody = self.everybody();
         let person = everybody.all.get(user);
-        // Being Admin of a person's folder is not being that person. An avatar is
-        // nobody else, so its Admins are who it answers to.
-        let theirs = me.id() == user || person.is_some_and(|p| p.account.avatar);
-        // An AI on a person's account never has Admin there, and an avatar has
-        // Write on its own folder. So neither can connect another one. And what
-        // has only some folders may not give itself more.
+        // Being Admin of somebody's folder is not being them. Where nobody signs in,
+        // the Admins are who it answers to.
+        let theirs = me.id() == user || person.is_some_and(|p| !p.is_somebodys());
+        // What has only some folders may not give itself more.
         if theirs && !me.is_small() && me.level(&place) >= Some(Level::Admin) {
             Ok(Rights::Full)
         } else if me.id() == user || self.manages_users(me)? {
@@ -682,7 +759,7 @@ impl Inner {
         }
     }
 
-    /// The account an operation is about: the one it names, or the caller's own.
+    /// The avatar an operation is about: the one it names, or the caller's own.
     pub fn account_of(&self, me: &Me, user: Option<&str>, needs: Rights) -> Result<Arc<Person>> {
         let person = match user {
             Some(user) => self.person(user)?,
@@ -712,7 +789,8 @@ impl Inner {
         }
     }
 
-    /// Makes a connection, and its key.
+    /// Makes a connection, and its key. There is one over MCP, so the one before is
+    /// cut off.
     pub fn connect(
         &self,
         user: &NodeId,
@@ -746,8 +824,10 @@ impl Inner {
             Some(to) => self.place(to)?.0.lists().cloned().collect(),
             None => BTreeSet::new(),
         };
+        let is_link = new.kind == ConnectionKind::Link;
         let one = Conn {
             within,
+            through: by.through.clone().filter(|_| is_link),
             id: format!("c{}", ids::record(by.at)?),
             name: new.name,
             kind: new.kind,
@@ -761,6 +841,12 @@ impl Inner {
         let add = one.clone();
         let (person, ()) = self.change_account(user, by, |account| {
             self.only_once(user, by)?;
+            if add.kind == ConnectionKind::Mcp {
+                cut_off(account, &[ConnectionKind::Mcp]);
+            }
+            if account.state == UserState::New {
+                account.state = UserState::On;
+            }
             account.connections.push(add);
             Ok(())
         })?;
@@ -778,17 +864,21 @@ impl Inner {
         let by_link = through.is_some_and(|through| through.starts_with(LINK));
         let runs = crate::runs::runner_of(by).is_some();
         let through = through.filter(|_| !runs && !by_link);
-        let through = through.map(|id| {
+        let through = through.and_then(|id| {
             let of = user.as_ref().and_then(|u| {
                 let left = || everybody.left.get(&u.id);
                 everybody.all.get(&u.id).or_else(left)
             });
             let one = of.and_then(|p| p.connection(id));
+            // What came over MCP is what the avatar did. There is nothing to add.
+            if one.is_some_and(|one| one.kind == ConnectionKind::Mcp) {
+                return None;
+            }
             let node = || self.signs_as(id).unwrap_or_else(|| id.to_owned());
-            Through {
+            Some(Through {
                 id: id.to_owned(),
                 name: one.map_or_else(node, |c| c.name.clone()),
-            }
+            })
         });
         Who {
             user,
@@ -849,9 +939,14 @@ impl Inner {
         let (mut caller, me) = self.owner(key)?;
         hold(&self.people.used).extend(caller.connection.clone().map(|id| (id, me.now)));
         if let Some(other) = act_as {
-            // First whether they may at all, so the answer does not tell who
-            // has an account.
+            // First whether they may at all, so the answer does not tell who is
+            // here. Being somebody else is not a thing that an avatar can do by
+            // itself. A person does it, and is named for it.
             self.needs_top(&me)?;
+            if me.ai {
+                let needs = Level::Admin;
+                return Err(Error::NoAccess { needs });
+            }
             let other = self.person(other)?.id.clone();
             let real = std::mem::replace(&mut caller.user, other);
             caller.really = Some(real.clone());
@@ -910,8 +1005,235 @@ fn ends_with(me: &Me, wanted: Option<Time>) -> Option<Time> {
     }
 }
 
-/// How people sign in.
+/// Cuts off everything of some kinds that an avatar has. For one over MCP the key
+/// stays known, so that whoever has it hears that it was cut off.
+fn cut_off(account: &mut Account, kinds: &[ConnectionKind]) {
+    let all = account.connections.iter_mut();
+    for one in all.filter(|one| kinds.contains(&one.kind)) {
+        one.on = false;
+    }
+}
+
+/// What a person signs in with, and an AI connects through.
 impl Inner {
+    /// A person signs in to an avatar from now on that nobody signed in to before. It
+    /// is theirs alone: nobody else can open its folder or anything in it any more, and
+    /// everything that was connected to it is cut off. Otherwise whoever made it could
+    /// have left a way in for themselves.
+    ///
+    /// With `same`, it is a person who looked after it. Then only the others who did
+    /// are out. What this one connected stays, as their own, and so does what they
+    /// shared with somebody.
+    fn arrive_at(
+        &self,
+        alone: &Alone<'_>,
+        avatar: &NodeId,
+        by: &By,
+        same: Option<&NodeId>,
+    ) -> Result<()> {
+        let (place, _) = self.place(avatar)?;
+        let looked = |user: &NodeId| {
+            let share = place.shares.get(user);
+            share.is_some_and(|share| share.level == Level::Admin)
+        };
+        let everybody = self.everybody();
+        let gone = everybody.left.keys().chain(everybody.all.keys());
+        let gone = gone.filter(|user| *user != avatar && (same.is_none() || looked(user)));
+        let mut edits = Vec::new();
+        for user in gone {
+            let shared = self.storage.shared_with(user.as_str());
+            for (node, _) in shared.map_err(|e| self.wrong(e))? {
+                let (at, entry) = self.place(&stored::id(&node)?)?;
+                if at.up().any(|up| up.id == *avatar) {
+                    edits.push(Edit {
+                        node,
+                        by: by.clone(),
+                        base: entry.rev,
+                        to: To::Share {
+                            user: user.to_string(),
+                            share: None,
+                        },
+                        said: vec![],
+                        tell: vec![],
+                    });
+                }
+            }
+        }
+        if !edits.is_empty() {
+            self.edit_all(edits)?;
+        }
+        let done = self.change_account_alone(alone, avatar, by, |account| {
+            for one in &mut account.connections {
+                match Some(&one.made_by) == same {
+                    true => one.made_by = avatar.clone(),
+                    false => one.on = false,
+                }
+            }
+            Ok(())
+        });
+        done.map(drop)
+    }
+
+    /// Takes a way in off an avatar. It ends, or it goes to another one.
+    pub fn take_way_in(&self, me: &Me, ask: op::TakeWayIn, by: &By) -> Result<User> {
+        let from = self.account_of(me, ask.user.as_deref(), Rights::Full)?;
+        self.as_themselves(me)?;
+        me.is_really_them()?;
+        let to = match ask.to.as_deref() {
+            None => None,
+            to => Some(self.account_of(me, to, Rights::Full)?),
+        };
+        let alone = self.alone();
+        // Again, now that nobody else changes who has what.
+        let from = self.person(from.id.as_str())?;
+        let to = to.map(|to| self.person(to.id.as_str())).transpose()?;
+        if let Some(to) = &to {
+            if to.id == from.id {
+                return Err(Error::bad_input("to", "is the same avatar"));
+            }
+            if to.account.state == UserState::Off {
+                return Err(Error::refused(format!("{} is turned off", to.account.name)));
+            }
+            let has = match ask.way {
+                WayKind::Person => to.is_somebodys(),
+                WayKind::Mcp => to.mcp().is_some(),
+            };
+            if has {
+                let why = format!("{} has one already. Take that off first", to.account.name);
+                return Err(Error::refused(why));
+            }
+        }
+        let none = || {
+            let why = format!("{} has no such way in", from.account.name);
+            Error::refused(why)
+        };
+        match ask.way {
+            WayKind::Person => {
+                if !from.is_somebodys() {
+                    return Err(none());
+                }
+                self.keeps_an_admin(&*self.top()?, |other| *other != from.id)?;
+                self.move_person(&alone, me, &from, to.as_deref(), by)?;
+            }
+            WayKind::Mcp => {
+                let one = from.mcp().ok_or_else(none)?.clone();
+                self.move_mcp(&alone, me, &from, to.as_deref(), one, by)?;
+            }
+        }
+        self.live.people_changed();
+        Ok(self.user(&*self.person(from.id.as_str())?))
+    }
+
+    /// Whoever signed in to one signs in to the other from now on. Every browser and
+    /// app that was signed in to the first is out, also where they are right now.
+    fn move_person(
+        &self,
+        alone: &Alone<'_>,
+        me: &Me,
+        from: &Person,
+        to: Option<&Person>,
+        by: &By,
+    ) -> Result<()> {
+        let quiet = self.nobody();
+        let way = from.account.way_in.clone();
+        // Off the first one first. If this ends in between, an invitation brings
+        // them back, and nothing opens two.
+        self.change_account_alone(alone, &from.id, by, |account| {
+            account.signs_in(WayIn::default(), by.at);
+            account.invited = None;
+            account.secrets.clear();
+            cut_off(account, &[ConnectionKind::Browser, ConnectionKind::Device]);
+            Ok(())
+        })?;
+        // Being Admin of somebody's folder is not being them. Now that nobody signs in
+        // here, it would be, so they keep what is in the folder and no more.
+        let (place, entry) = self.place(&from.id)?;
+        let admins = place
+            .shares
+            .iter()
+            .filter(|(_, share)| share.level == Level::Admin);
+        let less = |(user, share): (&NodeId, &Share)| Edit {
+            node: from.id.to_string(),
+            by: quiet.clone(),
+            base: entry.rev,
+            to: To::Share {
+                user: user.to_string(),
+                share: Some(stored::share(Share {
+                    level: Level::Write,
+                    ..*share
+                })),
+            },
+            said: vec![],
+            tell: vec![],
+        };
+        let edits: Vec<Edit> = admins.map(less).collect();
+        if !edits.is_empty() {
+            self.edit_all(edits)?;
+        }
+        let Some(to) = to else { return Ok(()) };
+        self.arrive_at(alone, &to.id, &quiet, Some(me.id()))?;
+        let done = self.change_account_alone(alone, &to.id, &quiet, |account| {
+            account.invited = None;
+            account.state = UserState::On;
+            Ok(account.signs_in(way, by.at))
+        });
+        if done?.1 {
+            self.forget_choices(&to.id)?;
+        }
+        // The one they leave is still theirs to look after, and they answer for what
+        // is connected to it. It ends when they do not look after it any more.
+        self.change_account_alone(alone, &from.id, &quiet, |account| {
+            for one in &mut account.connections {
+                if one.made_by == from.id {
+                    one.made_by = to.id.clone();
+                }
+            }
+            Ok(())
+        })?;
+        let (place, entry) = self.place(&from.id)?;
+        let share = Some(stored::share(Share {
+            level: Level::Admin,
+            only_here: false,
+            until: None,
+        }));
+        let user = to.id.to_string();
+        self.edit(&place, &quiet, entry.rev, To::Share { user, share })?;
+        Ok(())
+    }
+
+    /// The key that an AI has opens the other one from now on.
+    fn move_mcp(
+        &self,
+        alone: &Alone<'_>,
+        me: &Me,
+        from: &Person,
+        to: Option<&Person>,
+        one: Conn,
+        by: &By,
+    ) -> Result<()> {
+        self.change_account_alone(alone, &from.id, by, |account| {
+            let mut all = account.connections.iter_mut();
+            if let Some(left) = all.find(|other| other.id == one.id) {
+                left.on = false;
+                // Its name stays for history. The key belongs to the other one, or to
+                // nobody, so this one never comes back.
+                left.key = String::new();
+            }
+            Ok(())
+        })?;
+        let Some(to) = to else { return Ok(()) };
+        let id = format!("c{}", ids::record(by.at)?);
+        let made_by = me.id().clone();
+        self.change_account_alone(alone, &to.id, &self.nobody(), |account| {
+            account.connections.push(Conn { id, made_by, ..one });
+            if account.state == UserState::New {
+                account.state = UserState::On;
+            }
+            Ok(())
+        })?;
+        Ok(())
+    }
+
     /// Whether nobody has signed in here yet.
     pub fn nobody_came(&self) -> bool {
         let everybody = self.everybody();
@@ -926,7 +1248,7 @@ impl Inner {
         found.map(|p| p.user()).ok_or(Error::SignedOut)
     }
 
-    /// An error if a passkey in here opens somebody else's account.
+    /// An error if a passkey in here opens somebody else's avatar.
     fn opens_one_account(&self, user: &NodeId, way: &WayIn) -> Result<()> {
         let everybody = self.everybody();
         let mut others = everybody.all.values().filter(|p| p.id != *user);
@@ -938,41 +1260,51 @@ impl Inner {
         match others.any(theirs) {
             false => Ok(()),
             true => {
-                let why = "this passkey opens another account. Each needs one of its own";
+                let why = "this passkey opens another avatar. Each needs one of its own";
                 Err(Error::refused(why))
             }
         }
     }
 
     fn change_way_in(&self, user: &NodeId, change: ChangeWayIn) -> Result<()> {
-        let alone = self.alone();
+        let (alone, by) = (self.alone(), self.nobody());
         let person = self.person(user.as_str())?;
         let before = &person.account.way_in;
         let mut way = before.clone();
         change(&mut way)?;
+        has_an_id(&mut way)?;
         self.opens_one_account(user, &way)?;
         if before.opens() && !way.opens() {
             self.keeps_an_admin(&*self.top()?, |other| other != user)?;
         }
         let set = |account: &mut Account| {
-            account.way_in = way;
+            account.signs_in(way, by.at);
             Ok(())
         };
-        self.change_account_alone(&alone, user, &self.nobody(), set)
-            .map(drop)
+        self.change_account_alone(&alone, user, &by, set).map(drop)
     }
 }
 
-fn works(one: &Conn, now: Time) -> bool {
-    one.on && one.until.is_none_or(|end| now < end)
+/// A person is found again by this, so nobody signs in without one.
+fn has_an_id(way: &mut WayIn) -> Result<()> {
+    if way.opens() && way.id.is_empty() {
+        way.id = ids::way_in()?;
+    }
+    Ok(())
 }
 
-/// Somebody whose account is not there any more.
+fn works(one: &Conn, now: Time) -> bool {
+    // An AI had limits once. One from then may do more now than somebody chose for
+    // it, so it has to be connected again.
+    let old = one.kind == ConnectionKind::Mcp && one.limits != Limits::NONE;
+    one.on && !old && one.until.is_none_or(|end| now < end)
+}
+
+/// Somebody who is not there any more.
 fn gone(id: &NodeId) -> UserName {
     UserName {
         id: id.clone(),
         name: "Someone who left".into(),
-        avatar: false,
     }
 }
 
@@ -1026,20 +1358,28 @@ impl Accounts for Tree {
             let alone = tree.alone();
             // Looked up when nobody else can use it any more.
             let person = tree.invited(&code)?;
-            let mut way = match person.account.state {
-                UserState::New => WayIn::default(),
-                _ => person.account.way_in.clone(),
+            let mut way = match person.is_somebodys() {
+                true if person.account.state != UserState::New => person.account.way_in.clone(),
+                // Whoever comes now is not whoever was here before.
+                _ => WayIn::default(),
             };
             change(&mut way)?;
+            has_an_id(&mut way)?;
             tree.opens_one_account(&person.id, &way)?;
             let by = tree.nobody();
+            if !person.is_somebodys() {
+                tree.arrive_at(&alone, &person.id, &by, None)?;
+            }
             let done = tree.change_account_alone(&alone, &person.id, &by, |account| {
                 account.invited = None;
                 account.state = UserState::On;
-                account.way_in = way;
-                Ok(())
+                Ok(account.signs_in(way, by.at))
             });
-            let (person, ()) = done?;
+            let (person, other) = done?;
+            if other {
+                tree.forget_choices(&person.id)?;
+            }
+            tree.live.people_changed();
             Ok(person.user())
         })
         .await
@@ -1095,7 +1435,7 @@ impl Accounts for Tree {
     }
 }
 
-/// The operations about accounts.
+/// The operations about avatars.
 impl Inner {
     pub fn get_me(&self, me: &Me) -> Result<nbk_core::Me> {
         let everybody = self.everybody();
@@ -1117,7 +1457,7 @@ impl Inner {
         })
     }
 
-    pub fn users(&self, ask: op::Users) -> Page<User> {
+    pub fn users(&self, ask: op::Avatars) -> Page<User> {
         let everybody = self.everybody();
         let text = ask.text.map(|text| text.to_lowercase()).unwrap_or_default();
         let has = |text: &str, name: &str| name.to_lowercase().contains(text);
@@ -1131,7 +1471,12 @@ impl Inner {
         crate::page(found, ask.after.as_deref(), ask.limit)
     }
 
-    pub fn add_user(&self, me: &Me, new: op::AddUser, by: &By) -> Result<User> {
+    pub fn add_avatar(&self, me: &Me, new: op::AddAvatar, by: &By) -> Result<User> {
+        me.may_change_own()?;
+        if me.is_small() {
+            let needs = Level::Admin;
+            return Err(Error::NoAccess { needs });
+        }
         let name = said_name(&new.name)?;
         let handle = match new.handle {
             Some(handle) => handle,
@@ -1142,13 +1487,7 @@ impl Inner {
         }
         let account = Account {
             name,
-            avatar: new.avatar,
-            // Nobody signs in as an avatar. AIs are connected to it.
-            state: if new.avatar {
-                UserState::On
-            } else {
-                UserState::New
-            },
+            state: UserState::New,
             never_came: false,
             left: None,
             picture: None,
@@ -1158,16 +1497,17 @@ impl Inner {
             invited: None,
             connections: vec![],
             way_in: WayIn::default(),
+            came: by.at,
+            before: None,
             secrets: BTreeMap::new(),
         };
-        let admin = new.avatar.then(|| me.id().clone());
-        let person = self.make_user(&handle, account, admin.as_ref(), by)?;
+        let person = self.make_user(&handle, account, Some(me.id()), by)?;
         self.live.people_changed();
         Ok(self.user(&person))
     }
 
-    /// Makes the folder and the account. `admin` gets Admin on it, which for an
-    /// avatar means connecting AIs to it.
+    /// Makes the folder and the avatar. `admin` gets Admin on it, and so looks after
+    /// it until a person signs in to it.
     pub fn make_user(
         &self,
         handle: &str,
@@ -1177,15 +1517,11 @@ impl Inner {
     ) -> Result<Arc<Person>> {
         let users = stored::id(USERS)?;
         let kind = self.kinds.user.clone();
-        let avatar = account.avatar;
         let bag = Bag {
             user: Some(account),
             ..Bag::default()
         };
-        let account = nbk_store::Account {
-            avatar,
-            disabled: None,
-        };
+        let account = nbk_store::Account { disabled: None };
         let mut also = vec![To::Settings(bag.write()?), To::Account(Some(account))];
         if let Some(admin) = admin {
             let share = Some(nbk_store::Share {
@@ -1202,11 +1538,11 @@ impl Inner {
         self.meet_again(&id)
     }
 
-    pub fn set_user(&self, me: &Me, ask: op::SetUser, by: &By) -> Result<User> {
+    pub fn set_avatar(&self, me: &Me, ask: op::SetAvatar, by: &By) -> Result<User> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
-        // Whoever manages users may correct a name.
+        // Whoever manages avatars may correct a name.
         let full = self.rights(me, &person.id)? == Rights::Full;
-        if !full && (me.ai || !self.manages_users(me)?) {
+        if !full && !self.manages_users(me)? {
             let needs = Level::Admin;
             return Err(Error::NoAccess { needs });
         }
@@ -1276,20 +1612,22 @@ impl Inner {
 
     pub fn invite(&self, me: &Me, ask: op::Invite, by: &By) -> Result<Invitation> {
         let person = self.person(&ask.user)?;
-        if person.account.avatar {
-            let why = "an avatar is not a person. Connect an AI to it instead";
+        self.as_themselves(me)?;
+        if person.account.state == UserState::Off {
+            let why = format!("{} is turned off", person.account.name);
             return Err(Error::refused(why));
         }
         // Whoever has the link can come in as them, and has all they have. So
-        // managing users is only enough as long as that is nothing more than
+        // managing avatars is only enough as long as that is nothing more than
         // what whoever manages them could give away anyway.
-        if person.account.state != UserState::New || !self.gives_all(me, &person.id)? {
+        if person.is_somebodys() || !self.gives_all(me, &person.id)? {
             self.needs_top(me)?;
         }
+        me.is_really_them()?;
         self.invitation(&person.id, ask.days.unwrap_or(7), by)
     }
 
-    /// Whether somebody is Admin wherever a user was given something.
+    /// Whether somebody is Admin wherever an avatar was given something.
     fn gives_all(&self, me: &Me, user: &NodeId) -> Result<bool> {
         let shared = self.storage.shared_with(user.as_str());
         for (node, _) in shared.map_err(|e| self.wrong(e))? {
@@ -1331,7 +1669,7 @@ impl Inner {
         Ok(Invitation { user, code, until })
     }
 
-    pub fn turn_user(&self, ask: op::TurnUser, by: &By) -> Result<User> {
+    pub fn turn_avatar(&self, ask: op::TurnAvatar, by: &By) -> Result<User> {
         let person = self.person(&ask.user)?;
         let alone = self.alone();
         if !ask.on {
@@ -1361,7 +1699,9 @@ impl Inner {
 
     pub fn connections(&self, me: &Me, ask: op::Connections) -> Result<Vec<Connection>> {
         let person = self.account_of(me, ask.user.as_deref(), Rights::Look)?;
+        // What was taken off for good is only kept for its name in history.
         let all = person.account.connections.iter();
+        let all = all.filter(|one| !one.key.is_empty());
         Ok(all.map(|one| self.connection(&person, one)).collect())
     }
 
@@ -1371,8 +1711,8 @@ impl Inner {
         match me.really {
             None => Ok(()),
             Some(_) => {
-                let why = "you are acting as somebody else. Only they can change what is \
-                           connected to their account";
+                let why = "you are acting as somebody else. Only they can change what lets \
+                           somebody in to their avatar";
                 Err(Error::refused(why))
             }
         }
@@ -1388,12 +1728,6 @@ impl Inner {
     ) -> Result<Connected> {
         at.whole()?;
         self.as_themselves(me)?;
-        // Also not an avatar that is Admin here. Somebody could talk it into it
-        // with a text, and then the folder is open to everybody.
-        if me.ai {
-            let why = "an AI cannot make a link for anybody. Ask a person to do it";
-            return Err(Error::refused(why));
-        }
         // Not what the node is called: whoever is Admin of one file in a folder
         // reads this name, and may not know what the folder is called.
         let name = ask.name.unwrap_or_else(|| "A link".into());
@@ -1459,7 +1793,7 @@ impl Inner {
         out
     }
 
-    /// What everything that connects to an account has to go through. Whatever
+    /// What everything that connects to an avatar has to go through. Whatever
     /// it is, the same rules hold.
     #[allow(clippy::too_many_arguments, reason = "each is what somebody asked for")]
     fn may_connect(
@@ -1468,7 +1802,7 @@ impl Inner {
         user: Option<&str>,
         name: &str,
         kind: ConnectionKind,
-        level: Level,
+        level: Option<Level>,
         only: Option<Vec<Target>>,
         until: Option<Time>,
     ) -> Result<(NodeId, Admit)> {
@@ -1477,6 +1811,14 @@ impl Inner {
         }
         let person = self.account_of(me, user, Rights::Full)?;
         self.as_themselves(me)?;
+        me.is_really_them()?;
+        let level = level.unwrap_or(Level::Admin);
+        if kind == ConnectionKind::Mcp && (level < Level::Admin || only.is_some()) {
+            let why = "is only for a key. What comes over MCP can do what the avatar can. For \
+                       less, make another avatar";
+            let field = if only.is_some() { "only" } else { "level" };
+            return Err(Error::bad_input(field, why));
+        }
         let new = Admit {
             name: said_name(name)?,
             kind,
@@ -1506,14 +1848,14 @@ impl Inner {
         let user = ask.user.as_deref();
         // It is for programs and scripts, and never a way in for an AI. No protocol that
         // comes in like this needs more than Write.
-        let (kind, level) = (ConnectionKind::Key, ask.level.unwrap_or(Level::Write));
+        let (kind, level) = (ConnectionKind::Key, ask.level.or(Some(Level::Write)));
         let (user, new) = self.may_connect(me, user, name, kind, level, ask.only, ask.until)?;
         let _one = hold(&self.people.ssh);
         self.is_free(&key.print, None)?;
         self.connect_with(&user, by, me.id(), new, key.print)
     }
 
-    /// An SSH key says who somebody is, so it can only work on one account, and
+    /// An SSH key says who somebody is, so it can only work on one avatar, and
     /// there only once. `but` is the connection that is asked about.
     fn is_free(&self, print: &str, but: Option<&str>) -> Result<()> {
         let everybody = self.everybody();
@@ -1537,6 +1879,11 @@ impl Inner {
             return Err(missing());
         }
         self.as_themselves(me)?;
+        // Cutting something off never waits. Letting it back in, or giving it more, is
+        // like making it: a key that was cut off could come back through another one.
+        if ask.on == Some(true) || ask.level.is_some() || ask.only.is_some() {
+            me.is_really_them()?;
+        }
         let name = ask.name.as_deref().map(said_name).transpose()?;
         let only = match ask.only {
             None => None,
@@ -1550,11 +1897,32 @@ impl Inner {
             self.is_free(print, Some(&ask.id))?;
         }
         let (person, one) = self.change_account(&person.id, by, |account| {
+            let mcp = |one: &&Conn| one.kind == ConnectionKind::Mcp && one.on;
+            let another = account
+                .connections
+                .iter()
+                .find(mcp)
+                .map(|one| one.id.clone());
+            let another = another.is_some_and(|id| id != ask.id);
             let mut all = account.connections.iter_mut();
             let one = all.find(|c| c.id == ask.id).ok_or_else(missing)?;
             if one.kind == ConnectionKind::Link && (ask.level.is_some() || only.is_some()) {
                 let why = "a link shows one thing and nothing else. Make another one";
                 return Err(Error::refused(why));
+            }
+            let is_mcp = one.kind == ConnectionKind::Mcp;
+            if is_mcp && (ask.level.is_some() || only.is_some()) {
+                let why = "is only for a key. What comes over MCP can do what the avatar can";
+                return Err(Error::bad_input("level", why));
+            }
+            // There is one at a time, and one that went elsewhere does not come back.
+            if ask.on == Some(true) && (one.key.is_empty() || (is_mcp && another)) {
+                let why = "something else is connected over MCP, or this was taken off for good";
+                return Err(Error::refused(why));
+            }
+            // Whoever lets it back in answers for it from now on.
+            if ask.on == Some(true) && !one.on {
+                one.made_by = me.id().clone();
             }
             one.name = name.unwrap_or_else(|| one.name.clone());
             one.limits.level = ask.level.unwrap_or(one.limits.level);
@@ -1565,7 +1933,7 @@ impl Inner {
         Ok(self.connection(&person, &one))
     }
 
-    /// The folders somebody chose for a connection. The top is everything.
+    /// The folders somebody chose for a key. The top is everything.
     fn limits(
         &self,
         me: &Me,
@@ -1612,6 +1980,6 @@ pub(crate) fn handle_for(name: &str) -> String {
     if handle.chars().any(char::is_alphanumeric) {
         handle
     } else {
-        "user".into()
+        "avatar".into()
     }
 }

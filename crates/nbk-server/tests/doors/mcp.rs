@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 const NEWEST: &str = "2026-07-28";
 
 fn ai<'a>(server: &'a Server, handle: &str) -> Client<'a> {
-    let key = server.core.key(handle, ConnectionKind::Ai);
+    let key = server.core.key(handle, ConnectionKind::Mcp);
     let client = server.stranger();
     client.with("authorization", &format!("Bearer {key}"))
 }
@@ -153,7 +153,7 @@ async fn an_ai_hears_what_to_do_about_a_mistake() {
 }
 
 #[tokio::test]
-async fn a_key_works_at_its_own_address_and_nowhere_else() {
+async fn the_key_says_who_it_is_and_there_is_one_address() {
     let server = Server::start().await;
     let (sam, claude) = (ai(&server, "sam"), ai(&server, "claude"));
     let mut browser = server.browser();
@@ -163,14 +163,23 @@ async fn a_key_works_at_its_own_address_and_nowhere_else() {
     let device = server
         .stranger()
         .with("authorization", &format!("Bearer {device}"));
+    let script = server.core.key("sam", ConnectionKind::Key);
+    let script = server
+        .stranger()
+        .with("authorization", &format!("Bearer {script}"));
     let evil = sam.with("origin", "https://evil.example");
     for (who, client, path, status) in [
         ("Sam's AI", &sam, "/mcp", 200),
-        ("Claude", &claude, "/mcp/claude", 200),
-        ("Claude at Sam's", &claude, "/mcp", 401),
-        ("Sam's AI at Claude's", &sam, "/mcp/claude", 401),
-        ("Sam's AI at another person's", &sam, "/mcp/sam", 401),
-        ("an avatar that is not there", &claude, "/mcp/nobody", 401),
+        ("Claude", &claude, "/mcp", 200),
+        ("the address from before", &claude, "/mcp/claude", 404),
+        ("another one from before", &sam, "/mcp/claude", 404),
+        (
+            "nobody at one from before",
+            &server.stranger(),
+            "/mcp/sam",
+            404,
+        ),
+        ("a key for a script", &script, "/mcp", 401),
         ("nobody", &server.stranger(), "/mcp", 401),
         ("a browser with a cookie", &browser, "/mcp", 401),
         ("an app of ours", &device, "/mcp", 401),
@@ -365,7 +374,7 @@ async fn a_value_bomb_is_refused_before_it_is_read() {
         r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"node_list","x":[{}0]}}}}"#,
         "0,".repeat(300_000)
     );
-    let got = ai.send("POST", "/mcp/claude", bomb).await;
+    let got = ai.send("POST", "/mcp", bomb).await;
     assert_eq!(got.status.as_u16(), 400, "{got:?}");
     let message = got.json()["error"]["message"]
         .as_str()
@@ -375,12 +384,5 @@ async fn a_value_bomb_is_refused_before_it_is_read() {
     // A stranger with no key is still turned away before any of this.
     let no_key = server.stranger();
     let huge = format!(r#"{{"x":[{}0]}}"#, "0,".repeat(300_000));
-    assert_eq!(
-        no_key
-            .send("POST", "/mcp/claude", huge)
-            .await
-            .status
-            .as_u16(),
-        401
-    );
+    assert_eq!(no_key.send("POST", "/mcp", huge).await.status.as_u16(), 401);
 }

@@ -37,8 +37,7 @@ export function FaceAt({ who, px, here = false }: { who: Who; px: number; here?:
   );
 }
 
-/** One person or avatar. A person is round, and an avatar, which is an account
- * for an AI, is not. Somebody without an account is an empty ring. */
+/** One avatar, whoever is behind it. Somebody without one here is an empty ring. */
 export function Face({ who, size = 'normal', here = false }: {
   who: Who;
   size?: FaceSize;
@@ -165,8 +164,7 @@ export function Ago({ at }: { at: number }) {
 
 /** What stands in front of a name: a face, a picture, or the icon of its kind. */
 export interface Lead {
-  /** The ID of a user, or `{ name, address }` for somebody without an
-   * account. */
+  /** The ID of an avatar, or `{ name, address }` for somebody without one. */
   face?: Who | undefined;
   icon?: Icon | undefined;
   /** The address of a small picture, or a drawing. */

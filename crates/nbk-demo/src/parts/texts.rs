@@ -657,9 +657,9 @@ fn personal(s: &mut Script) {
         s.text(
             s.at(days, 17, 0),
             who,
-            &format!("/users/{who}/{name}"),
+            &format!("/avatars/{who}/{name}"),
             text,
         );
     }
-    s.share(s.at(-15, 9, 0), "jo", "/users/jo/answers.md", "sam", Read);
+    s.share(s.at(-15, 9, 0), "jo", "/avatars/jo/answers.md", "sam", Read);
 }

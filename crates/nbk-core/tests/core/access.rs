@@ -19,7 +19,6 @@ enum Kind {
     Open,
     Limited,
     Mine,
-    MineAsAvatar,
     Theirs,
 }
 
@@ -37,13 +36,7 @@ fn cases() -> Vec<Case> {
             }
         }
     }
-    let gates = [
-        Kind::Open,
-        Kind::Limited,
-        Kind::Mine,
-        Kind::MineAsAvatar,
-        Kind::Theirs,
-    ];
+    let gates = [Kind::Open, Kind::Limited, Kind::Mine, Kind::Theirs];
     let each = |gate| {
         shares.iter().map(move |share| Case {
             gate,
@@ -61,14 +54,13 @@ fn expected(way: &[Case], last_holds_nodes: bool) -> Option<Level> {
         way[from + 1..].iter().all(|case| match case.gate {
             Kind::Open => true,
             Kind::Limited => level == Level::Admin,
-            Kind::Mine | Kind::MineAsAvatar | Kind::Theirs => false,
+            Kind::Mine | Kind::Theirs => false,
         })
     };
     let mut best = None;
     for (at, case) in way.iter().enumerate() {
         let own = match case.gate {
             Kind::Mine => Some(Level::Admin),
-            Kind::MineAsAvatar => Some(Level::Write),
             _ => None,
         };
         best = best.max(own.filter(|level| gets_through(at, *level)));
@@ -99,18 +91,8 @@ fn the_rules_agree_with_a_plain_reading_of_them() {
         let gate = match all[n].gate {
             Kind::Open => Gate::Open,
             Kind::Limited => Gate::Limited,
-            Kind::Mine => Gate::Personal {
-                owner: &me,
-                avatar: false,
-            },
-            Kind::MineAsAvatar => Gate::Personal {
-                owner: &me,
-                avatar: true,
-            },
-            Kind::Theirs => Gate::Personal {
-                owner: &someone,
-                avatar: false,
-            },
+            Kind::Mine => Gate::Personal { owner: &me },
+            Kind::Theirs => Gate::Personal { owner: &someone },
         };
         Spot {
             shares: &shares[n],
@@ -203,29 +185,14 @@ fn a_connection_never_has_more_than_was_chosen() {
         only: only.map(|only| only.iter().map(|one| id(one)).collect()),
     };
     let admin = Some(Level::Admin);
-    let cap = |limits: Limits, level, ai| limits.cap(level, ai, &way);
-    assert_eq!(cap(Limits::NONE, admin, false), admin);
-    assert_eq!(
-        cap(Limits::NONE, admin, true),
-        Some(Level::Write),
-        "an AI got Admin"
-    );
-    assert_eq!(
-        cap(limits(Level::Read, None), admin, false),
-        Some(Level::Read)
-    );
-    assert_eq!(
-        cap(limits(Level::Admin, None), Some(Level::Read), true),
-        Some(Level::Read)
-    );
-    assert_eq!(
-        cap(limits(Level::Write, Some(&["projects"])), admin, true),
-        Some(Level::Write)
-    );
-    assert_eq!(
-        cap(limits(Level::Write, Some(&["legal"])), admin, false),
-        None
-    );
-    assert_eq!(cap(limits(Level::Write, Some(&[])), admin, false), None);
-    assert_eq!(cap(Limits::NONE, None, false), None);
+    let cap = |limits: Limits, level| limits.cap(level, &way);
+    assert_eq!(cap(Limits::NONE, admin), admin);
+    let read = Some(Level::Read);
+    assert_eq!(cap(limits(Level::Read, None), admin), read);
+    assert_eq!(cap(limits(Level::Admin, None), read), read);
+    let some = |only| cap(limits(Level::Write, Some(only)), admin);
+    assert_eq!(some(&["projects"]), Some(Level::Write));
+    assert_eq!(some(&["legal"]), None);
+    assert_eq!(some(&[]), None);
+    assert_eq!(cap(Limits::NONE, None), None);
 }

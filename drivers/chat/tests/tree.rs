@@ -4,6 +4,7 @@
 mod stage;
 
 use nbk_chat::Chat;
+use nbk_core::Accounts as _;
 use nbk_core::{Error, Level};
 use nbk_driver::{
     Call, Cx, Driver, Edit, Fields, Manifest, Outcome, Query, Value, async_trait, json,
@@ -152,11 +153,11 @@ async fn whoever_comes_second_gets_the_next_number() {
 async fn everybody_sees_a_conversation_under_the_names_of_the_others() {
     let stage = Stage::new().await;
     let new = json!({
-        "in": "/users/sam", "name": "lee, Dana", "kind": "direct", "input": { "people": ["lee", "dana"] }
+        "in": "/avatars/sam", "name": "lee, Dana", "kind": "direct", "input": { "people": ["lee", "dana"] }
     });
     let made = stage.ok(&stage.sam, "create", new).await;
     let at = made["entry"]["ref"].as_str().unwrap().to_owned();
-    let dana = stage.ok(&stage.sam, "users", json!({})).await["items"]
+    let dana = stage.ok(&stage.sam, "avatars", json!({})).await["items"]
         .as_array()
         .unwrap()
         .iter()
@@ -194,7 +195,9 @@ async fn everybody_sees_a_conversation_under_the_names_of_the_others() {
 async fn a_direct_message_is_closed_to_whoever_runs_the_organization() {
     let stage = Stage::new().await;
     let people = json!({ "people": ["lee"] });
-    let at = stage.make(&stage.sam, "/users/sam", "direct", people).await;
+    let at = stage
+        .make(&stage.sam, "/avatars/sam", "direct", people)
+        .await;
     stage.share(&stage.sam, &at, "lee", "write").await;
     stage
         .ok(&stage.sam, "call", send(&at, "Just between us"))
@@ -253,6 +256,66 @@ async fn marks_and_messages_for_later_are_private() {
         assert_eq!(seen, Vec::<Value>::new(), "{kind}");
     }
     assert_eq!(stage.all(&stage.sam, &at, "later").await.unwrap().len(), 1);
+}
+
+/// Sam writes something for later and leaves the avatar. Whoever comes to it does the
+/// same. Nothing of the first one is said in the name of the second.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_somebody_wrote_for_later_is_not_sent_for_the_next_one() {
+    let stage = Stage::new().await;
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    stage.share(&stage.dana, &at, "sam", "write").await;
+    let later = |text: &str| {
+        let later = json!({ "text": text, "at": NOW });
+        call(&at, "later", Value::Null, later)
+    };
+    stage.ok(&stage.sam, "call", later("I quit")).await;
+    let next = json!({ "name": "Next" });
+    stage.ok(&stage.sam, "add_avatar", next).await;
+    let to = json!({ "way": "person", "to": "next" });
+    stage.ok(&stage.sam, "take_way_in", to).await;
+    let other = stage.comes_to("sam").await;
+    stage.tend().await;
+    stage.ok(&other, "call", later("Good morning")).await;
+    stage.tend().await;
+    let said = stage.all(&stage.dana, &at, "message").await.unwrap();
+    let said: Vec<_> = said.iter().map(|it| &it["fields"]["text"]).collect();
+    assert_eq!(said, ["Good morning"]);
+    // It is not lost, and says what became of it.
+    let left = stage.all(&other, &at, "later").await.unwrap();
+    let [left] = left.as_slice() else {
+        panic!("{left:?}")
+    };
+    let why = left["fields"]["why"].as_str().unwrap();
+    assert!(why.contains("does not use this avatar any more"), "{left}");
+}
+
+/// Two ways in to one avatar are not in each other's way. Each sends its own, once.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_ai_and_a_person_on_one_avatar_each_send_their_own_later() {
+    let stage = Stage::new().await;
+    let at = stage.make(&stage.dana, "/", "channel", json!({})).await;
+    stage.share(&stage.dana, &at, "sam", "write").await;
+    let ai = json!({ "name": "Claude", "kind": "mcp" });
+    let ai = stage.ok(&stage.sam, "connect", ai).await["key"].clone();
+    let ai = stage.tree.enter(ai.as_str().unwrap(), None).await.unwrap();
+    for (who, text) in [(&ai, "By the AI"), (&stage.sam, "By Sam")] {
+        let later = json!({ "text": text, "at": NOW });
+        let later = call(&at, "later", Value::Null, later);
+        stage.ok(who, "call", later).await;
+    }
+    for _ in 0..3 {
+        stage.tend().await;
+    }
+    let said = stage.all(&stage.dana, &at, "message").await.unwrap();
+    let mut said: Vec<_> = said
+        .iter()
+        .map(|it| it["fields"]["text"].as_str().unwrap())
+        .collect();
+    said.sort_unstable();
+    assert_eq!(said, ["By Sam", "By the AI"]);
+    let left = stage.all(&stage.sam, &at, "later").await.unwrap();
+    assert_eq!(left, Vec::<Value>::new());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -412,7 +475,7 @@ async fn whoever_missed_a_call_is_told() {
     let stage = Stage::new().await;
     let people = json!({ "people": [stage.sam.user, stage.lee.user] });
     let at = stage
-        .make(&stage.dana, "/users/dana", "direct", people)
+        .make(&stage.dana, "/avatars/dana", "direct", people)
         .await;
     for name in ["sam", "lee"] {
         stage.share(&stage.dana, &at, name, "write").await;

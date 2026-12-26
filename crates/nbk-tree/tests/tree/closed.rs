@@ -258,7 +258,12 @@ async fn nobody_finds_one() {
 async fn what_it_shows_is_in_the_log_and_kept_nowhere() {
     let (stage, id) = safe().await;
     let me = proved(&stage.dana);
-    assert_eq!(look(&stage, &stage.dana, &id).await, Err(Error::Prove));
+    // Signed in, and it is long ago that they showed who they are.
+    let later = nbk_core::Caller {
+        proved: None,
+        ..me.clone()
+    };
+    assert_eq!(look(&stage, &later, &id).await, Err(Error::Prove));
 
     // With everything that makes storage keep an answer.
     let base = stage.ok(&me, "get", json!({ "ref": "/safe" })).await["inside"].clone();
@@ -273,7 +278,7 @@ async fn what_it_shows_is_in_the_log_and_kept_nowhere() {
         let first = serde_json::to_value(first).unwrap();
         assert_eq!(first["reply"]["what"], HIDDEN);
         // The same request from somebody who shows nothing.
-        let again = stage.tree.run(&stage.dana, request(&ask)).await;
+        let again = stage.tree.run(&later, request(&ask)).await;
         assert_eq!(again.map(drop), Err(Error::Prove));
     }
 

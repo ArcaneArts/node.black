@@ -1,6 +1,6 @@
 //! A letter, ready for the inbox it goes out from.
 //!
-//! The calendar knows people by their account. Somebody elsewhere can only
+//! The calendar knows people by their avatar. Somebody elsewhere can only
 //! answer a mail address, so the letter gets the address of that inbox.
 
 use crate::acts::Input;

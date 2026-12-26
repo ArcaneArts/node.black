@@ -6,15 +6,15 @@ use super::world::*;
 use nbk_core::{Level, Time};
 use nbk_driver::{Fields, Piece, json};
 
-pub const PEOPLE: [(&str, &str, bool); 8] = [
-    ("dana", "Dana Reyes", false),
-    ("sam", "Sam Okafor", false),
-    ("lee", "Lee Tanaka", false),
-    ("mia", "Mia Lindström", false),
-    ("jonas", "Jonas Müller", false),
-    ("ana", "Ana Sofía Prieto", false),
-    ("tom", "Tom Baker", false),
-    ("claude", "Claude", true),
+pub const PEOPLE: [(&str, &str); 8] = [
+    ("dana", "Dana Reyes"),
+    ("sam", "Sam Okafor"),
+    ("lee", "Lee Tanaka"),
+    ("mia", "Mia Lindström"),
+    ("jonas", "Jonas Müller"),
+    ("ana", "Ana Sofía Prieto"),
+    ("tom", "Tom Baker"),
+    ("claude", "Claude"),
 ];
 
 /// Things that fill the place, and say what such things say.
@@ -665,8 +665,8 @@ impl Maker {
 /// The company. Dana runs it, and everybody but Tom can open the finances.
 pub fn office() -> World {
     let world = World::new();
-    for (id, name, avatar) in PEOPLE {
-        world.user(id, name, avatar);
+    for (id, name) in PEOPLE {
+        world.user(id, name);
     }
     let mut maker = Maker {
         world,

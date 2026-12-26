@@ -13,14 +13,14 @@
 //! If the computer comes back with the job before that, everything goes on where it
 //! was, and nothing it printed is missing.
 
-use crate::engine::{Live, Stop, caller};
+use crate::engine::{Live, Stop};
 use crate::store::{How, Job, State};
 use crate::{Inner, Result, hold, wrong};
 use nbk_core::op::{Create, Get};
 use nbk_core::{Error, Level, Target, Time};
 use nbk_dial::{Here, Using};
 use nbk_link::words::jobs::{Ask, Ended, Put, Said, is_below};
-use nbk_link::words::{Open, Who, tidy, what};
+use nbk_link::words::{Open, tidy, what};
 use nbk_link::{Error as Line, Piece, Stream};
 use std::fs::{File, OpenOptions};
 use std::io::{Read as _, Write as _};
@@ -63,19 +63,10 @@ enum Heard {
     Stopped(Stop),
 }
 
-pub(crate) fn who(job: &Job) -> Who {
-    let who = &job.wanted.who;
-    Who {
-        id: who.user.to_string(),
-        handle: who.handle.clone(),
-        name: tidy(&who.name),
-    }
-}
-
 fn open(job: &Job, ask: &Ask) -> Result<Open> {
     Ok(Open {
         what: what::JOBS.into(),
-        who: who(job),
+        who: nbk_dial::who(&job.wanted.who),
         ask: serde_json::to_value(ask).map_err(wrong)?,
     })
 }
@@ -450,7 +441,7 @@ impl Inner {
         let Some(into) = &job.wanted.into else {
             return Ok(());
         };
-        let caller = caller(&job.wanted.who);
+        let caller = job.wanted.who.caller();
         let target = Target::Ref(into.clone().into());
         let entry = nbk_core::ask(
             &*self.core,

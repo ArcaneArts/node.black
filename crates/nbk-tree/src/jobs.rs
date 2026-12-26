@@ -30,6 +30,9 @@ pub struct Asked {
 struct Written {
     node: NodeId,
     by: By,
+    /// See [`By::way`], which is not written with the rest.
+    #[serde(default)]
+    way: Option<String>,
     job: JobAsk,
 }
 
@@ -41,14 +44,16 @@ impl Inner {
             .ok_or_else(|| Error::broken("a job of nobody"))?;
         let user = stored::id(user)?;
         let who = self.who(by);
-        let handle = self
-            .person(user.as_str())
-            .map(|person| person.handle.clone());
+        let person = self.person(user.as_str()).ok();
         Ok(Asker {
             through: by.through.clone(),
+            way: by.way.clone(),
             really: by.really.as_deref().map(stored::id).transpose()?,
             // Whoever is gone by now runs nothing, and that is found out later.
-            handle: handle.unwrap_or_default(),
+            handle: person
+                .as_ref()
+                .map_or_else(String::new, |it| it.handle.clone()),
+            person: person.map(|it| it.mark()),
             name: who.user.map(|user| user.name).unwrap_or_default(),
             user,
         })
@@ -93,7 +98,10 @@ impl Tree {
                         through: it.through.clone(),
                         ..By::default()
                     },
-                    None => it.by,
+                    None => By {
+                        way: it.way,
+                        ..it.by
+                    },
                 };
                 let who = tree.asker(&by)?;
                 Ok(Asked {
@@ -144,12 +152,13 @@ impl Tree {
             // write any more cannot go on with anything here, and the driver still has
             // to hear of it.
             let itself = crate::errands::acts_as(who.through.as_deref()).is_some();
-            let there = match tree.myself(&who.user, who.through.as_deref()) {
+            let there = match tree.me(&who.caller()) {
                 Ok(me) => me.level(&tree.place(&node)?.0) >= Some(Level::Write),
                 Err(Error::SignedOut | Error::CutOff) => false,
                 Err(e) => return Err(e),
             };
-            let user = (there && !itself).then(|| (who.user.to_string(), who.through));
+            let caller = who.caller();
+            let user = (there && !itself).then(|| (caller.user.to_string(), caller.connection));
             tree.tell_runner(Told {
                 node: node.to_string(),
                 runner,
@@ -214,7 +223,7 @@ impl Tree {
     pub async fn may_go_on(&self, who: &Asker, node: &NodeId) -> Result<bool> {
         let (who, node) = (who.clone(), node.clone());
         self.wait(move |tree, _| {
-            let me = match tree.myself(&who.user, who.through.as_deref()) {
+            let me = match tree.me(&who.caller()) {
                 Ok(me) => me,
                 Err(Error::SignedOut | Error::CutOff) => return Ok(false),
                 Err(e) => return Err(e),

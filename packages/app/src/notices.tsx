@@ -7,7 +7,7 @@ import { AtSign, Bell, BellOff, Check, CheckCheck, CloudAlert, HardDrive, KeyRou
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
-import { load, useHome, useKinds, useMe, useSetup } from './setup.tsx';
+import { load, useHome, useKinds, useSetup } from './setup.tsx';
 import { plainly } from './text.tsx';
 
 const ICONS = { asked: KeyRound, shared: Share2, mentioned: AtSign, commented: MessageSquare, impersonated: VenetianMask, transferred: UserRound, filling: HardDrive, stuck: TriangleAlert, away: CloudAlert, driver: Bell } as const satisfies Record<Notice['what'], unknown>;
@@ -42,7 +42,6 @@ export function Notices() {
   const said = useSaid();
   const { clock, heading } = useWords();
   const { online } = useGoing();
-  const me = useMe();
   const { own } = useKinds();
   const home = useHome();
   const of = useMemo(() => (own ? { kinds: own } : {}), [own]);
@@ -59,8 +58,6 @@ export function Notices() {
     if (!one.seen) see([one.id]);
     if (one.file) return void show((close) => <Brought notice={one} onClose={close} />);
     if (!one.ref) return;
-    // What a program on your own account may do is on your own page.
-    if (one.what === 'asked' && me && one.who?.user?.id === me.user.id) return go(toRef(`node:${me.user.id}`));
     // Whoever is asked for access wants to give it, and not only to look.
     if (one.what === 'asked') return go(`${toRef(one.ref)}?share=${one.ref}`);
     go(toRef(one.ref));
@@ -169,7 +166,7 @@ const AT = Array.from({ length: 24 }, (_, i) => `${String(i).padStart(2, '0')}:0
 
 function Hours({ settings }: { settings: NoticeSettings }) {
   const act = useDo();
-  // The screen knows one span. Several can be set by an app or an AI.
+  // The screen knows one span. Several can be set by an app or a program.
   const [hours] = settings.hours;
   const when = hours && (Object.keys(DAYS) as (keyof typeof DAYS)[]).find((one) => DAYS[one].length === hours.days.length && DAYS[one].every((day) => hours.days.includes(day)));
   const from = hours ? AT[Math.floor(hours.from / 60)] : undefined;

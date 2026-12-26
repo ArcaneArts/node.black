@@ -75,7 +75,6 @@ fn name_of(user: &User) -> UserName {
     UserName {
         id: user.id.clone(),
         name: user.name.clone(),
-        avatar: user.avatar,
     }
 }
 
@@ -100,19 +99,17 @@ impl State {
         id(at)
     }
 
-    fn add_user(&mut self, handle: &str, name: &str, avatar: bool) -> NodeId {
+    fn add_avatar(&mut self, handle: &str, name: &str, on: bool) -> NodeId {
         let user = self.put(&format!("u-{handle}"), Some("users"), handle, true);
         self.nodes.get_mut(&user).expect("just made").owner = Some(user.clone());
         let new = User {
             id: user.clone(),
             handle: handle.into(),
             name: name.into(),
-            avatar,
-            state: if avatar {
-                UserState::On
-            } else {
-                UserState::New
-            },
+            person: false,
+            since: None,
+            mcp: false,
+            state: if on { UserState::On } else { UserState::New },
             picture: None,
             status: None,
             quiet: false,
@@ -139,10 +136,7 @@ impl State {
         let spots = way.iter().map(|one| {
             let node = &self.nodes[one];
             let gate = match &node.owner {
-                Some(owner) => Gate::Personal {
-                    owner,
-                    avatar: self.users[owner].avatar,
-                },
+                Some(owner) => Gate::Personal { owner },
                 None => Gate::Open,
             };
             let (shares, holds_nodes) = (&node.shares, node.folder);
@@ -156,10 +150,7 @@ impl State {
         let through = caller.connection.as_ref();
         let through = through.and_then(|id| self.connections.iter().find(|c| c.it.id == *id));
         match through {
-            Some(c) => {
-                c.it.limits
-                    .cap(level, c.it.kind == ConnectionKind::Ai, &way)
-            }
+            Some(c) => c.it.limits.cap(level, &way),
             None => level,
         }
     }
@@ -436,7 +427,7 @@ impl State {
                     name: it.name,
                     kind: it.kind,
                     limits: Limits {
-                        level: it.level,
+                        level: it.level.unwrap_or(Level::Admin),
                         only: None,
                     },
                     until: it.until,
@@ -445,6 +436,10 @@ impl State {
                     Some(user) => self.user(&user)?.id,
                     None => caller.user.clone(),
                 };
+                if user != caller.user && self.ways.contains_key(&user) {
+                    let needs = Level::Admin;
+                    return Err(Error::NoAccess { needs });
+                }
                 let (connection, key) = self.connect(&user, new, &caller.user);
                 Answer::Connect(Connected { connection, key })
             }
@@ -491,14 +486,14 @@ impl StandIn {
     pub fn organization() -> Self {
         let mut state = State::default();
         state.put("top", None, "", true);
-        state.put("users", Some("top"), "users", true);
+        state.put("users", Some("top"), "avatars", true);
         state.put("projects", Some("top"), "projects", true);
         state.put("legal", Some("top"), "legal", true);
         for (handle, name) in [("sam", "Sam"), ("dana", "Dana")] {
-            let user = state.add_user(handle, name, false);
+            let user = state.add_avatar(handle, name, false);
             state.invites.insert(format!("invite-{handle}"), user);
         }
-        state.add_user("claude", "Claude", true);
+        state.add_avatar("claude", "Claude", true);
         for (at, user, level) in [
             ("top", "u-sam", Level::Admin),
             ("projects", "u-dana", Level::Write),
@@ -788,7 +783,7 @@ impl Accounts for StandIn {
             proved: None,
         };
         if let Some(other) = act_as {
-            let ai = found.it.kind == ConnectionKind::Ai;
+            let ai = found.it.kind == ConnectionKind::Mcp;
             if ai || state.level(&caller, &id("top")) != Some(Level::Admin) {
                 let needs = Level::Admin;
                 return Err(Error::NoAccess { needs });

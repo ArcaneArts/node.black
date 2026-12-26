@@ -56,7 +56,7 @@ function Page({ path }: { path: string }) {
   const around = { path: parts, ...(up && { back: { to: up.to, name: up.name } }), strip };
   if (node.holds_nodes) return <Inside key={node.ref} node={node} around={around} />;
   const own = drivers.map((one) => one.kinds[node.kind]?.opened).find((one) => one !== undefined);
-  if (!own) return <Screen {...around}><Nothing title={`${node.name} cannot be shown through a link`}>Only people with an account see what is in it.</Nothing></Screen>;
+  if (!own) return <Screen {...around}><Nothing title={`${node.name} cannot be shown through a link`}>Only somebody with an avatar here sees what is in it.</Nothing></Screen>;
   const Own = load(own.screen);
   return (
     <Screen {...around} room={own.room?.(node) ?? 'normal'} {...(own.saves !== false && { main: <Save node={node} /> })}>

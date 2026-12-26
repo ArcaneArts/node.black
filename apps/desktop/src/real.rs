@@ -259,7 +259,8 @@ fn changes(
         .filter(|one| !one.said.is_empty() && seen.insert(one.r#ref.node.clone()))
         .map(|one| {
             let user = one.who.user.as_ref();
-            // Their own AI is somebody else here. That is what people want to notice.
+            // A script of their own is somebody else here. That is what people want to
+            // notice. An AI is its avatar, and history says no more either.
             let by_me = one.who.through.is_none() && user.is_some_and(|user| Some(&user.id) == me);
             let name = match &one.who.through {
                 Some(through) => Some(&through.name),
@@ -522,7 +523,7 @@ mod tests {
             // The number is missing for much of what people did, so it says nothing.
             "change": null, "what": "nothing", "rev": null, "can_undo": false,
             "ref": format!("node:{node}"), "name": node, "at": 5, "said": said,
-            "who": { "user": { "id": user, "name": user, "avatar": false }, "through": through, "really": null },
+            "who": { "user": { "id": user, "name": user }, "through": through, "really": null },
         }))
         .unwrap()
     }
@@ -549,7 +550,7 @@ mod tests {
             [
                 line("a", "changed it", Some("dana")),
                 line("b", "added it", None),
-                // Their own AI did it, and that is what they want to see.
+                // A script of their own did it, and that is what they want to see.
                 line("c", "moved it to Friday", Some("Claude")),
             ]
         );

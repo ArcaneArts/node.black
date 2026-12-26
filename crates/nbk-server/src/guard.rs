@@ -1,14 +1,14 @@
 //! Slowing down whoever guesses, without locking out the owner.
 //!
-//! Locking an account after a few wrong tries would let anybody lock out
+//! Locking an avatar after a few wrong tries would let anybody lock out
 //! anybody. So nobody here ever waits longer than half a minute, however many
 //! others are guessing:
 //!
-//! - A browser that signed in as this user before has a count of its own. What
+//! - A browser that signed in as this avatar before has a count of its own. What
 //!   strangers do never slows it down.
 //! - Strangers are counted by the network they come from. Whoever guesses from
 //!   the owner's own network can make them wait, and nobody else can.
-//! - And by account, for many computers at once. That is only against a flood.
+//! - And by avatar, for many computers at once. That is only against a flood.
 //!
 //! What makes guessing hopeless is something else: after a few wrong codes from
 //! an app it takes two in a row. See [`authenticator`](crate::authenticator).
@@ -31,7 +31,7 @@ pub(crate) enum Who {
     Known(String),
     /// Everybody from one network.
     From(Network),
-    /// Strangers from everywhere, on one account.
+    /// Strangers from everywhere, on one avatar.
     Account(String),
 }
 

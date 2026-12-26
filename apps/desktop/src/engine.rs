@@ -72,7 +72,7 @@ pub struct Status {
     pub online: bool,
     /// Whether nobody is signed in here any more.
     pub signed_out: bool,
-    /// Whether somebody cut this computer off, or turned the account off.
+    /// Whether somebody cut this computer off, or turned the avatar off.
     pub cut_off: bool,
     /// Whether somebody paused it.
     pub paused: bool,

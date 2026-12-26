@@ -55,11 +55,12 @@ pub enum Needs {
     /// Admin on the folder that the node is in, so that nobody lifts the limit
     /// of their own folder.
     Above,
-    /// To be that user, or Admin on that avatar. Whoever manages users may look.
+    /// To be that avatar, or to look after it as long as nobody signs in to it.
+    /// Whoever manages avatars may look.
     Account,
-    /// Admin on the folder that all users are in.
+    /// Admin on the folder that all avatars are in.
     Users,
-    /// Admin on the whole organization, as a person. An AI never may.
+    /// Admin on the whole organization.
     Top,
 }
 

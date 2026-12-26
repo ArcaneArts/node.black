@@ -22,7 +22,7 @@ function useCalling(): [Calling, State] {
 
 /** What people are called, by ID. */
 function useNames(): (id: string) => string {
-  const { items } = useList('users', {});
+  const { items } = useList('avatars', {});
   return useMemo(() => {
     const names = new Map(items.map((one) => [one.id, one.name]));
     return (id) => names.get(id) ?? 'Somebody';

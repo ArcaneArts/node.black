@@ -69,7 +69,7 @@ impl Demo {
             assert!(code.starts_with(person.handle), "{line}");
             demo.codes.insert(person.handle.into(), code);
         }
-        demo.hear("The key of Claude");
+        demo.hear("Claude is an avatar");
         demo.key = demo.hear("  ");
         demo
     }
@@ -156,7 +156,8 @@ fn somebody_signs_in_and_what_they_do_is_kept_until_they_start_over() {
     demo.ok("/v1/create", &mika, note);
     // The avatar is somebody else, with a folder that others cannot open.
     let claude = demo.ok("/v1/me", &demo.key, json!({}));
-    assert_eq!(claude["user"]["avatar"], true);
+    let ways = [&claude["user"]["person"], &claude["user"]["mcp"]];
+    assert_eq!(ways, [&json!(false), &json!(true)]);
     let legal = json!({ "ref": "/legal" });
     assert_eq!(demo.post("/v1/list", &demo.key, &legal).0, 403);
 

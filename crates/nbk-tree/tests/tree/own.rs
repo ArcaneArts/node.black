@@ -287,7 +287,7 @@ async fn a_folder_comes_and_goes_with_its_node() {
     let refused = json!({ "in": "/", "name": "box", "kind": "box", "input": { "fails": true } });
     let answer = stage.run(&stage.dana, "create", refused).await;
     assert_eq!(answer, Err(Error::bad_input("fails", "on purpose")));
-    assert_eq!(stage.names(&stage.dana, "/").await, ["users"]);
+    assert_eq!(stage.names(&stage.dana, "/").await, ["avatars"]);
 
     stage.make("/", "box", "box").await;
     assert_eq!(titles(&stage).await, ["README: hello"]);
@@ -328,7 +328,7 @@ async fn a_node_is_made_with_what_its_kind_takes() {
             (
                 json!({ "owner": "nobody" }),
                 "owner",
-                "there is no user nobody",
+                "there is no avatar nobody",
             ),
             // Its name is no secret, and what is in it may be.
             (json!({ "first": theirs }), "blob", "upload it first"),
@@ -435,7 +435,7 @@ async fn a_protocol_of_its_own_has_the_same_access() {
     until(&stage, &["README: hello", "a: by Sam", "b: in pieces"]).await;
 
     let off = json!({ "user": "sam", "on": false });
-    stage.ok(&stage.dana, "turn_user", off).await;
+    stage.ok(&stage.dana, "turn_avatar", off).await;
     assert_eq!(
         ask(&stage, &sam, "GET", "README", "").await,
         Err(Error::SignedOut)
@@ -514,7 +514,7 @@ async fn a_slow_request_does_not_outlast_access() {
                 }
                 "turned off" => (
                     &stage.dana,
-                    "turn_user",
+                    "turn_avatar",
                     json!({ "user": "sam", "on": false }),
                 ),
                 "cut off" => {

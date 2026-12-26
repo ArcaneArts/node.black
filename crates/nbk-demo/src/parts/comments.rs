@@ -175,7 +175,7 @@ pub fn write(s: &mut Script) {
         "dana",
         prices,
         words("Delivery farther away"),
-        "[@Ines]({{ref /users/ines}}) do they really have to ask?",
+        "[@Ines]({{ref /avatars/ines}}) do they really have to ask?",
     )
     .reply(
         b,
@@ -221,6 +221,6 @@ pub fn write(s: &mut Script) {
         "jo",
         manual,
         words("a wire is too tight"),
-        "[@Lee]({{ref /users/lee}}) how tight is too tight? I bent one yesterday.",
+        "[@Lee]({{ref /avatars/lee}}) how tight is too tight? I bent one yesterday.",
     );
 }

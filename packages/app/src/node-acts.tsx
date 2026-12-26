@@ -13,7 +13,7 @@ import { ForGood } from './trash.tsx';
 import { useAddress, useDevice, useKinds, useLinks, useMe, useSetup } from './setup.tsx';
 
 const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? 'Needs Write' : undefined);
-/** The organization and people's accounts stay where they are. */
+/** The organization and everybody's avatars stay where they are. */
 const moves = (node: Entry): boolean => node.level !== null && node.ref !== TOP && node.kind !== 'user' && node.trashed === null;
 
 /** The same actions for rows that stand for a node: `actsOn(useNodeActs(), nodeOf)`. */

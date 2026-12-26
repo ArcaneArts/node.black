@@ -1,6 +1,6 @@
-//! Removing a user, and taking that back.
+//! Removing an avatar, and taking that back.
 //!
-//! What they had goes to somebody else as one folder. Their account stays behind
+//! What they had goes to somebody else as one folder. Their avatar stays behind
 //! in the trash, where nobody can open it, because its ID is on everything they
 //! ever did. So history still has their name.
 
@@ -13,12 +13,12 @@ use nbk_store::{By, Changed, Edit, Entry as Stored, Line, To};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-/// Users who were removed, by ID.
+/// Avatars who were removed, by ID.
 const LEFT: &str = "left";
 /// How often to try again if something changes at the same moment.
 const TRIES: usize = 10;
 
-/// How a user was removed.
+/// How an avatar was removed.
 #[derive(Serialize, Deserialize)]
 struct Left {
     request: String,
@@ -46,7 +46,7 @@ pub(crate) struct BroughtBack {
 }
 
 impl Inner {
-    pub fn remove_user(&self, me: &Me, by: &By, ask: &op::RemoveUser) -> Result<Removal> {
+    pub fn remove_avatar(&self, me: &Me, by: &By, ask: &op::RemoveAvatar) -> Result<Removal> {
         if let Some(before) = self.removed_before(by, &ask.user)? {
             return Ok(before);
         }
@@ -54,8 +54,8 @@ impl Inner {
         if user.id == *me.id() || Some(&user.id) == me.really.as_ref() {
             return Err(Error::refused("somebody else has to remove you"));
         }
-        if to.id == user.id || to.account.avatar || to.account.state == UserState::Off {
-            let why = "choose another person, who can use their account";
+        if to.id == user.id || to.account.state == UserState::Off {
+            let why = "choose another avatar, which is not turned off";
             return Err(Error::bad_input("to", why));
         }
         let _alone = self.alone();
@@ -304,8 +304,8 @@ impl Inner {
             edits.push(edit(&place, entry.rev, gets, line));
         }
 
-        // Every way in they have, also the AIs they connected to an avatar. They
-        // still have the keys of those.
+        // Every way in they have, also what they connected to avatars they looked
+        // after. They still have the keys of those.
         let everybody = self.everybody();
         for other in everybody.all.values().filter(|other| other.id != user.id) {
             let theirs = |one: &crate::bag::Conn| one.on && one.made_by == user.id;
@@ -336,12 +336,11 @@ impl Inner {
                 one.on = false;
             }
             account.secrets.clear();
-            account.way_in = WayIn::default();
+            account.signs_in(WayIn::default(), by.at);
             account.invited = None;
             account.email = None;
         }
         let off = nbk_store::Account {
-            avatar: user.account.avatar,
             disabled: Some(by.at),
         };
         for to in [
@@ -364,10 +363,11 @@ impl Inner {
             return false;
         }
         let everybody = self.everybody();
-        // In the folder of another person there is an Admin already, and what is
-        // in it is theirs to share. An avatar cannot do that.
-        let is_avatar = |id: &NodeId| everybody.all.get(id).is_some_and(|p| p.account.avatar);
-        if place.owner().is_some_and(|o| o == from || !is_avatar(o)) {
+        // In the folder of somebody else there is an Admin already, and what is in it
+        // is theirs to share. An avatar that nobody signs in to needs somebody who
+        // looks after it.
+        let signs_in = |id: &NodeId| everybody.all.get(id).is_none_or(|p| p.can_sign_in());
+        if place.owner().is_some_and(|o| o == from || signs_in(o)) {
             return false;
         }
         if place.reach(to).here.admin == Lasts::Always {
@@ -382,7 +382,7 @@ impl Inner {
 
 /// Taking it back.
 impl Inner {
-    /// Which users were removed by some changes.
+    /// Which avatars were removed by some changes.
     pub fn removed_by(&self, changes: &[Changed]) -> Result<Vec<NodeId>> {
         let mut out = Vec::new();
         for changed in changes.iter().filter(|changed| changed.what == "account") {
@@ -401,7 +401,7 @@ impl Inner {
         Ok(out)
     }
 
-    /// Lets a user back in, with everything that nobody has changed since. What
+    /// Lets an avatar back in, with everything that nobody has changed since. What
     /// was connected to them stays cut off, and is let in again one by one.
     pub fn bring_back(
         &self,
@@ -478,11 +478,7 @@ impl Inner {
                 .iter_mut()
                 .for_each(|one| one.on = false);
         }
-        let avatar = bag.user.as_ref().is_some_and(|account| account.avatar);
-        let back = nbk_store::Account {
-            avatar,
-            disabled: None,
-        };
+        let back = nbk_store::Account { disabled: None };
         let mut edits = vec![
             edit(&theirs, entry.rev, To::Settings(bag.write()?)),
             edit(&theirs, entry.rev, To::Account(Some(back))),
@@ -621,7 +617,7 @@ impl Inner {
         }
     }
 
-    /// The name of somebody's folder, or one like it if another user has it.
+    /// The name of somebody's folder, or one like it if another avatar has it.
     fn free_handle(&self, handle: &str) -> Result<String> {
         let users = stored::id(USERS)?;
         let mut free = handle.to_owned();

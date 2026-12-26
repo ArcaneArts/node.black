@@ -413,7 +413,6 @@ impl World {
         let user = UserName {
             id: user.clone(),
             name: user.to_string(),
-            avatar: false,
         };
         Who {
             user: Some(user),
@@ -599,7 +598,9 @@ impl World {
                     id: user.clone(),
                     handle: user.to_string(),
                     name: user.to_string(),
-                    avatar: false,
+                    person: true,
+                    since: Some(0),
+                    mcp: false,
                     state: UserState::On,
                     picture: None,
                     status: None,

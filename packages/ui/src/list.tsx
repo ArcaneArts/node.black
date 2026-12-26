@@ -139,9 +139,9 @@ export function Facts({ facts }: { facts: readonly { name: string; value: ReactN
 /** One thing someone did. */
 export interface Did {
   id: string;
-  /** The ID of a user, or a name for somebody without an account. */
+  /** The ID of an avatar, or a name for somebody without one. */
   who: Who;
-  /** The AI or script that did it on their account, by its name. */
+  /** The script that did it as them, by its name. */
   through?: string | undefined;
   /** After their name: `changed the title`. */
   did: string;

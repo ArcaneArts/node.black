@@ -26,8 +26,8 @@ pub struct By {
     /// saved before, nothing is done and the first answer is given again.
     #[serde(skip)]
     pub request: Option<String>,
-    /// What a wake that is [theirs](nbk_driver::Wake::mine) is kept with, in place
-    /// of `through`. For something that says more about who it is than people read.
+    /// What a wake that is [theirs](nbk_driver::Wake::mine) and a job are kept with, in
+    /// place of `through`. It says more about who it is than people read.
     #[serde(skip)]
     pub way: Option<String>,
 }
@@ -222,11 +222,9 @@ pub struct Share {
     pub until: Option<Time>,
 }
 
-/// A user of the organization.
+/// An avatar of the organization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Account {
-    /// Whether this is an avatar, the account of an AI.
-    pub avatar: bool,
     /// When it was disabled, if it is.
     pub disabled: Option<Time>,
 }

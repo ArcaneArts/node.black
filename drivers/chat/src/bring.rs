@@ -1,6 +1,6 @@
 //! Messages from another service, such as Slack.
 //!
-//! Whoever wrote them there has no account here, and a file from outside can say
+//! Whoever wrote them there has no avatar here, and a file from outside can say
 //! anything. So a message that was brought in is `from` whoever brought it, and
 //! only its `brought` field says whose words it has:
 //!

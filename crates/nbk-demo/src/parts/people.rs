@@ -17,7 +17,7 @@ pub const PEOPLE: &[Person] = &[
     Person {
         handle: "sam",
         name: "Sam",
-        about: "Makes the booking service. Has an avatar called Claude.",
+        about: "Makes the booking service. Looks after an avatar called Claude.",
     },
     Person {
         handle: "lee",
@@ -32,7 +32,7 @@ pub const PEOPLE: &[Person] = &[
     Person {
         handle: "ines",
         name: "Ines",
-        about: "Money, contracts and new accounts. Admin of users, and not of everything.",
+        about: "Money, contracts and new avatars. Admin of all avatars, and not of everything.",
     },
     Person {
         handle: "jo",
@@ -54,7 +54,7 @@ pub fn write(s: &mut Script) {
         "Edge on the office computer",
     );
     // From here on, somebody else can add people.
-    let manage = json!({ "ref": "/users", "user": "ines", "level": "admin" });
+    let manage = json!({ "ref": "/avatars", "user": "ines", "level": "admin" });
     s.run(s.at(-61, 9, 31), "dana", "share", manage);
     s.join(
         s.at(-60, 8, 10),
@@ -70,30 +70,27 @@ pub fn write(s: &mut Script) {
     // An avatar belongs to whoever is Admin of it. Dana makes it and hands it
     // over, because Sam does not manage users.
     let at = s.at(-20, 9, 30);
-    let avatar = json!({ "name": "Claude", "avatar": true });
-    s.run(at, "dana", "add_user", avatar);
+    let avatar = json!({ "name": "Claude" });
+    s.run(at, "dana", "add_avatar", avatar);
     s.share(
         s.at(-20, 9, 32),
         "dana",
-        "/users/claude",
+        "/avatars/claude",
         "sam",
         Level::Admin,
     );
-    let mine = json!({ "ref": "/users/claude", "user": "dana" });
+    let mine = json!({ "ref": "/avatars/claude", "user": "dana" });
     s.run(s.at(-20, 9, 41), "sam", "unshare", mine);
     let avatar = Ai {
         user: Some("claude"),
         name: "Claude Code on Sam's laptop",
-        level: Level::Admin,
-        only: None,
     };
     s.connect(s.at(-20, 9, 48), "sam", "claude", avatar);
-    // The other way: an AI on somebody's own account, for one folder.
+    // The other way: the same avatar for a person and an AI. It can do what Lee can,
+    // and history says Lee.
     let own = Ai {
         user: None,
         name: "Claude on the workshop tablet",
-        level: Level::Write,
-        only: Some(&["/workshop"]),
     };
     s.connect(s.at(-7, 8, 0), "lee", "lee's ai", own);
 }

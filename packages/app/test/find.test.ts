@@ -58,7 +58,7 @@ test('two comments in one conversation are one result', () => {
 });
 
 test('a message is shown as what somebody said, and a mail by its subject', () => {
-  const by = { id: 'dana', name: 'Dana', avatar: false };
+  const by = { id: 'dana', name: 'Dana' };
   const said = { by, from: null, title: 'The harbor office called. They want the two old pontoons gone before the ice', title_marks: [[4, 10]], text: 'The harbor office called. They want the two old pontoons gone before the ice comes.', marks: [[4, 10]] } as unknown as Hit;
   assert.deepEqual(saidBy(said), { name: 'Dana', text: said.text, textMarks: said.marks });
   assert.equal(saidBy({ ...said, title: 'Winter storage' }).name, 'Winter storage');

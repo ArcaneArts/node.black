@@ -19,7 +19,7 @@ async fn upload(stage: &Stage, who: &Caller, bytes: &'static [u8]) -> String {
 
 /// One user, as somebody sees them in the list.
 async fn seen(stage: &Stage, who: &Caller, name: &str) -> Value {
-    let users = stage.ok(who, "users", json!({ "text": name })).await;
+    let users = stage.ok(who, "avatars", json!({ "text": name })).await;
     users["items"][0].clone()
 }
 
@@ -40,12 +40,12 @@ async fn everybody_sees_a_picture_and_nothing_else_in_the_folder() {
     let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
     let blob = upload(&stage, &sam, PNG).await;
     let set = json!({ "picture": blob });
-    let user = stage.ok(&sam, "set_user", set.clone()).await;
+    let user = stage.ok(&sam, "set_avatar", set.clone()).await;
     assert_eq!(user["picture"], blob.as_str());
     assert_eq!(seen(&stage, &lee, "sam").await["picture"], blob.as_str());
 
     // Lee cannot open Sam's folder, and gets the picture all the same.
-    let at = "/users/sam";
+    let at = "/avatars/sam";
     let read = open(&stage, &lee, json!({ "ref": at, "blob": blob })).await;
     assert_eq!(read, Ok(("sam.png".into(), PNG.to_vec())));
     let part = json!({ "ref": at, "blob": blob, "from": 1, "to": 4 });
@@ -55,17 +55,17 @@ async fn everybody_sees_a_picture_and_nothing_else_in_the_folder() {
     for closed in [
         json!({ "ref": at }),
         json!({ "ref": at, "blob": other }),
-        json!({ "ref": "/users/sam/x", "blob": blob }),
+        json!({ "ref": "/avatars/sam/x", "blob": blob }),
     ] {
         assert_eq!(open(&stage, &lee, closed.clone()).await, no, "{closed}");
     }
 
     // Nobody else uploads for Sam, and it has to be a picture.
-    let theirs = stage.run(&lee, "set_user", set).await;
+    let theirs = stage.run(&lee, "set_avatar", set).await;
     assert!(matches!(theirs, Err(Error::BadInput { .. })), "{theirs:?}");
     let page = upload(&stage, &sam, b"<svg onload='x()'>").await;
     let page = stage
-        .run(&sam, "set_user", json!({ "picture": page }))
+        .run(&sam, "set_avatar", json!({ "picture": page }))
         .await;
     assert!(matches!(page, Err(Error::BadInput { .. })), "{page:?}");
 
@@ -77,7 +77,7 @@ async fn everybody_sees_a_picture_and_nothing_else_in_the_folder() {
             .is_ok()
     );
     let away = json!({ "picture": "" });
-    let user = stage.ok(&sam, "set_user", away).await;
+    let user = stage.ok(&sam, "set_avatar", away).await;
     assert_eq!(user["picture"], json!(null));
     assert_eq!(
         open(&stage, &lee, json!({ "ref": at, "blob": blob })).await,
@@ -131,10 +131,8 @@ async fn a_status_is_for_everybody_and_ends_by_itself() {
         assert!(matches!(answer, Err(Error::BadInput { .. })), "{wrong}");
     }
     // An AI that may only look, or only use one folder, speaks for nobody.
-    let reads = stage.connected(&sam, None, "read", None).await;
-    let small = stage
-        .connected(&sam, None, "write", Some(&["/users/sam"]))
-        .await;
+    let reads = stage.key(&sam, "read", None).await;
+    let small = stage.key(&sam, "write", Some(&["/avatars/sam"])).await;
     let until = stage.now() + DAY;
     for ai in [reads, small] {
         for (op, input) in [
@@ -179,7 +177,7 @@ async fn a_notice_in_quiet_hours_arrives_and_says_so() {
     // The stage starts on a Thursday, at 16:00 in UTC. In Berlin it is 17:00.
     let hours = |from: u16, to: u16| json!([{ "days": ["thursday"], "from": from, "to": to }]);
     stage
-        .ok(&sam, "set_user", json!({ "zone": "Europe/Berlin" }))
+        .ok(&sam, "set_avatar", json!({ "zone": "Europe/Berlin" }))
         .await;
     let here = 17 * 60;
     let set = json!({ "hours": hours(here - 5, here + 5) });
@@ -206,7 +204,9 @@ async fn a_notice_in_quiet_hours_arrives_and_says_so() {
     ] {
         assert!(stage.run(&sam, "set_quiet", wrong).await.is_err());
     }
-    let zone = stage.run(&sam, "set_user", json!({ "zone": "Moon" })).await;
+    let zone = stage
+        .run(&sam, "set_avatar", json!({ "zone": "Moon" }))
+        .await;
     assert!(matches!(zone, Err(Error::BadInput { .. })));
 }
 
@@ -225,9 +225,9 @@ async fn an_avatar_says_who_can_connect_to_it() {
         all
     };
     // Sam cannot open the page of the avatar, and has to know before sharing.
-    assert_eq!(stage.level(&sam, "/users/bot").await, None);
+    assert_eq!(stage.level(&sam, "/avatars/bot").await, None);
     assert_eq!(connects(&sam).await, ["Dana"]);
-    stage.share("/users/bot", "sam", "admin").await;
+    stage.share("/avatars/bot", "sam", "admin").await;
     assert_eq!(connects(&sam).await, ["Dana", "Sam"]);
     assert_eq!(seen(&stage, &sam, "dana").await["connects"], json!([]));
 }
@@ -239,15 +239,15 @@ async fn the_map_counts_what_was_opened_where() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     let max = stage.person("Max").await;
-    stage.share("/users", "max", "admin").await;
+    stage.share("/avatars", "max", "admin").await;
     stage.make("/", "work", "folder").await;
     stage.make("/work", "legal", "folder").await;
     stage.make("/work", "plan.txt", "text").await;
     stage.make("/work/legal", "deal.txt", "text").await;
     stage.share("/work", "sam", "read").await;
-    let diary = json!({ "in": "/users/sam", "name": "diary.txt", "text": "x" });
+    let diary = json!({ "in": "/avatars/sam", "name": "diary.txt", "text": "x" });
     stage.ok(&sam, "create", diary).await;
-    let ai = stage.connected(&sam, None, "read", None).await;
+    let ai = stage.key(&sam, "read", None).await;
     let through = stage.ok(&sam, "connections", json!({})).await;
     let through = through[1]["id"].clone();
     let read = async |who: &Caller, at: &str, times: usize| {
@@ -256,7 +256,7 @@ async fn the_map_counts_what_was_opened_where() {
         }
     };
     read(&sam, "/work/plan.txt", 2).await;
-    read(&sam, "/users/sam/diary.txt", 4).await;
+    read(&sam, "/avatars/sam/diary.txt", 4).await;
     read(&ai, "/work/legal/deal.txt", 3).await;
 
     let map = async |who: &Caller, more: Value| {
@@ -296,7 +296,7 @@ async fn the_map_counts_what_was_opened_where() {
     // An AI that was given one folder hears of nothing else, and not of what that
     // folder is in.
     let only: &[&str] = &["/work/legal"];
-    let narrow = stage.connected(&sam, None, "read", Some(only)).await;
+    let narrow = stage.key(&sam, "read", Some(only)).await;
     assert_eq!(map(&narrow, json!({})).await, ["deal.txt 3", "legal 3"]);
     // Max looks after the accounts, and can open nothing of this.
     assert_eq!(map(&max, json!({})).await, [""; 0]);

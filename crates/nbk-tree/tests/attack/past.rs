@@ -31,13 +31,13 @@ async fn a_small_ai_does_not_hear_what_its_owner_opened() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
     ground
-        .make_as(&sam, "/users/sam", "for the AI", "folder")
+        .make_as(&sam, "/avatars/sam", "for the AI", "folder")
         .await;
-    let new = json!({ "in": "/users/sam", "name": "my divorce.txt", "text": "x" });
+    let new = json!({ "in": "/avatars/sam", "name": "my divorce.txt", "text": "x" });
     ground.ok(&sam, "create", new).await;
-    let read = json!({ "ref": "/users/sam/my divorce.txt" });
+    let read = json!({ "ref": "/avatars/sam/my divorce.txt" });
     ground.ok(&sam, "read", read).await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/users/sam/for the AI"] });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "read", "only": ["/avatars/sam/for the AI"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let told = ground.run(&ai, "opened_by", json!({})).await;
     let told = format!("{told:?}");
@@ -67,10 +67,10 @@ async fn whoever_runs_an_avatar_does_not_hear_what_others_gave_it() {
     let ground = Ground::new().await;
     let sam = ground.person("Sam").await;
     ground.avatar("Claude").await;
-    let new = json!({ "user": "claude", "name": "x", "kind": "ai", "level": "read" });
+    let new = json!({ "user": "claude", "name": "x", "kind": "key", "level": "read" });
     let (_, ai) = ground.connect(&ground.dana, new).await.unwrap();
     let mut refs = Vec::new();
-    for (folder, who) in [("/users/sam", &sam), ("/", &ground.dana)] {
+    for (folder, who) in [("/avatars/sam", &sam), ("/", &ground.dana)] {
         let new = json!({ "in": folder, "name": "plan.txt", "text": "x" });
         let made = ground.ok(who, "create", new).await;
         let at = made["entry"]["ref"].as_str().unwrap().to_owned();
@@ -92,7 +92,7 @@ async fn whoever_runs_an_avatar_does_not_hear_what_others_gave_it() {
 async fn undo_does_not_tell_what_others_did() {
     let ground = Ground::new().await;
     let (nora, sam) = (ground.person("Nora").await, ground.person("Sam").await);
-    let diary = ground.make_as(&sam, "/users/sam", "diary", "board").await;
+    let diary = ground.make_as(&sam, "/avatars/sam", "diary", "board").await;
     let note = json!({ "ref": diary, "action": "add", "input": { "title": "x" } });
     ground.ok(&sam, "call", note).await;
     let numbers: Vec<i64> = (0..100).collect();
@@ -143,13 +143,16 @@ async fn a_quota_is_not_only_for_what_is_new() {
     let sam = ground.person("Sam").await;
     ground.make("/", "work", "folder").await;
     ground.share("/work", "sam", "write").await;
-    let quota = json!({ "ref": "/users/sam", "bytes": 10 });
+    let quota = json!({ "ref": "/avatars/sam", "bytes": 10 });
     ground.ok(&ground.dana, "set_quota", quota).await;
     let large = json!({ "in": "/work", "name": "a.txt", "text": "x".repeat(100) });
     ground.ok(&sam, "create", large).await;
-    let home = json!({ "ref": "/work/a.txt", "to": "/users/sam" });
+    let home = json!({ "ref": "/work/a.txt", "to": "/avatars/sam" });
     let moved = ground.run(&sam, "move", home).await;
-    let total = ground.ok(&sam, "get", json!({ "ref": "/users/sam" })).await["total"].clone();
+    let total = ground
+        .ok(&sam, "get", json!({ "ref": "/avatars/sam" }))
+        .await["total"]
+        .clone();
     assert!(moved.is_err(), "{total} bytes in a folder for 10");
 }
 
@@ -260,7 +263,9 @@ async fn what_is_in_the_trash_is_gone_in_every_way() {
     let add = json!({ "ref": board, "action": "add", "input": { "title": "an old note" } });
     ground.ok(&ground.dana, "call", add).await;
     ground.share("/work", "rita", "read").await;
-    let mine = ground.make_as(&rita, "/users/rita", "mine", "board").await;
+    let mine = ground
+        .make_as(&rita, "/avatars/rita", "mine", "board")
+        .await;
     for at in [&file, &board] {
         ground.ok(&ground.dana, "trash", json!({ "ref": at })).await;
     }
@@ -269,7 +274,7 @@ async fn what_is_in_the_trash_is_gone_in_every_way() {
         ("activity", json!({})),
         ("find", json!({ "kind": "board" })),
         ("list_trash", json!({})),
-        ("link", json!({ "to": file, "in": "/users/rita" })),
+        ("link", json!({ "to": file, "in": "/avatars/rita" })),
         (
             "call",
             json!({ "ref": mine, "action": "add", "input": { "file": file } }),
@@ -442,7 +447,9 @@ async fn restoring_and_undoing_open_no_more_than_moving() {
             .await;
         if how == "undo" {
             // It was Sam's once, and Dana moved it.
-            let home = ground.make_as(&sam, "/users/sam", "theirs", "folder").await;
+            let home = ground
+                .make_as(&sam, "/avatars/sam", "theirs", "folder")
+                .await;
             let share = json!({ "ref": home, "user": "dana", "level": "admin" });
             ground.ok(&sam, "share", share).await;
             let there = json!({ "ref": work, "to": home });
@@ -455,7 +462,7 @@ async fn restoring_and_undoing_open_no_more_than_moving() {
         assert_eq!(ground.run(&sam, "read", read.clone()).await, Err(NO_READ));
         let answer = if how == "restore" {
             ground.ok(&sam, "trash", json!({ "ref": work })).await;
-            let home = json!({ "ref": work, "to": "/users/sam" });
+            let home = json!({ "ref": work, "to": "/avatars/sam" });
             ground.run(&sam, "restore", home).await
         } else {
             let history = json!({ "ref": work });
@@ -587,9 +594,9 @@ async fn the_list_of_what_was_opened_ends() {
         assert!(items <= 1, "{id} has the same line {items} times");
     }
     ground.unshare("/work", "sam").await;
-    let away = json!({ "ref": file, "to": "/users/dana" });
+    let away = json!({ "ref": file, "to": "/avatars/dana" });
     ground.ok(&ground.dana, "move", away).await;
-    let new = json!({ "name": "Claude", "kind": "ai", "level": "read", "only": ["/users/sam"] });
+    let new = json!({ "name": "Claude", "kind": "key", "level": "read", "only": ["/avatars/sam"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     let asked = ground.run(&ai, "opened_by", json!({}));
     let answer = tokio::time::timeout(std::time::Duration::from_secs(20), asked).await;
@@ -622,7 +629,7 @@ async fn nobody_takes_the_id_of_something_that_was_deleted() {
     let note = ground.ok(&sam, "get_record", note).await;
     let known = note["record"]["fields"]["about"].as_str().unwrap()[5..].to_owned();
 
-    let new = json!({ "in": "/users/sam", "id": known, "name": "mine.txt", "text": "a trap" });
+    let new = json!({ "in": "/avatars/sam", "id": known, "name": "mine.txt", "text": "a trap" });
     let Ok(made) = ground.run(&sam, "create", new).await else {
         return;
     };
