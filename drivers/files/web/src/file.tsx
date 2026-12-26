@@ -1,11 +1,11 @@
 // The page of a file: its contents, what people said about them, and every
 // version there was.
 
-import { chooseIn, download, KeepHere, type KindScreen, Lately, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
+import { chooseIn, download, KeepHere, type KindScreen, Lately, later, NodeComments, NodeScreen, remarkOf, replace, TextPage, useAddress, useDevice, useFoundAt, useKinds, useRoute, useThreads, useVersions, versionAt, WhoHas } from '@node-black/app';
 import { type Entry, type Part, partOf, refInto, type Thread, useAsk, useClient, useGoing, useInside, useNode } from '@node-black/client';
 import { Act, type ComposeHandle, History, Loading, NotHere, Nothing, Picture, size, Steps, Text, useWidth, useWords } from '@node-black/ui';
 import { BookOpen, BookOpenText, Code, Crosshair, Download, Globe, KeyRound, MessageSquare, ScrollText, Table } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
 import { framesPdf } from './frames-pdf.ts';
@@ -21,7 +21,7 @@ import { cannotDraw, type Drawn, drawnAs, draws, isText, isWord, type What, what
 import type { Around } from './word-page.tsx';
 
 /** Large, and only for Word files. */
-const WordPage = lazy(() => import('./word-page.tsx'));
+const WordPage = later(() => import('./word-page.tsx'));
 
 const WHAT: Readonly<Partial<Record<What, string>>> = { picture: 'Picture', page: 'Document', rich: 'Rich text', video: 'Video', sound: 'Sound', code: 'Code', log: 'Log', env: 'Variables', pdf: 'PDF', web: 'Web page', grid: 'Table', font: 'Font', archive: 'Archive', mailbox: 'Mailbox', people: 'Contacts' };
 const ALSO: Readonly<Record<Drawn, string>> = { settings: 'Settings' };
@@ -30,7 +30,7 @@ const ALSO: Readonly<Record<Drawn, string>> = { settings: 'Settings' };
 const APART = /\.eml$/i;
 /** The largest rich text to write in, in bytes. */
 const MOST = 1_500_000;
-const Pages = lazy(() => import('./pages.tsx'));
+const Pages = later(() => import('./pages.tsx'));
 /** How far to look for a picture in its folder, for going to the next. */
 const FAR = 5000;
 
@@ -91,12 +91,10 @@ function File({ node, where }: { node: Entry; where?: Where }) {
     const as = what === 'code' ? drawnAs(node.name) : undefined;
     const Page = as ? TEXTS[as] : TextPage;
     return (
-      <Suspense fallback={<Loading as="page" />}>
-        <Page
-          key={node.ref} node={node} what={what} called={(as && ALSO[as]) ?? WHAT[named] ?? nameOf(node)} {...(tools && { tools })}
-          {...(where && up && { title: node.name, back: { to: address(where.holder, { at: { kind: 'path', path: up.join('/') } }), name: up.at(-1) ?? '' } })}
-        />
-      </Suspense>
+      <Page
+        key={node.ref} node={node} what={what} called={(as && ALSO[as]) ?? WHAT[named] ?? nameOf(node)} {...(tools && { tools })}
+        {...(where && up && { title: node.name, back: { to: address(where.holder, { at: { kind: 'path', path: up.join('/') } }), name: up.at(-1) ?? '' } })}
+      />
     );
   }
   return <Media node={node} where={where} what={what} probing={named === 'other' && probe.loading} tools={tools} {...(text && { onWritten: () => setWritten(true) })} />;
@@ -204,9 +202,9 @@ function Media({ node, where, what, probing, tools, onWritten }: {
   const reading = what === 'reading' || (pages && asText && !past);
   const own = useAsk('read', Own && !APART.test(node.name) ? { ref: node.ref, ...(past && { rev: past.rev }) } : null);
   const body = Own ? (
-      APART.test(node.name) ? <Suspense fallback={<Loading />}><Own node={node} text="" /></Suspense>
+      APART.test(node.name) ? <Own node={node} text="" />
         : own.error ? nothing(whyNot(own.error)) : !own.data ? <Loading /> : own.data.text === null ? nothing('This is too long to show here.')
-        : <Suspense fallback={<Loading />}><Own node={node} text={own.data.text} /></Suspense>
+        : <Own node={node} text={own.data.text} />
     )
     : what === 'picture' ? (looking ? <Loading /> : past && draws(node.name) === false ? nothing('') : (
       <Picture
@@ -218,15 +216,15 @@ function Media({ node, where, what, probing, tools, onWritten }: {
     : probing ? <Loading />
     : what === 'video' || what === 'sound' ? <Player key={src} src={src} name={node.name} sound={what === 'sound'} {...(!past && { node })} />
     : what === 'web' || (what === 'pdf' && !pages) ? <Boxed key={src} src={what === 'pdf' && found?.page && !past ? `${src}#page=${found.page}` : src} name={node.name} as={what} />
-    : viewer && (!past || viewer.past) ? <Suspense fallback={<Loading />}><viewer.Show node={node} holder={where?.holder ?? node} past={past} not={nothing} /></Suspense>
+    : viewer && (!past || viewer.past) ? <viewer.Show node={node} holder={where?.holder ?? node} past={past} not={nothing} />
     : what === 'font' ? <Font key={src} src={src} name={node.name} not={nothing} />
     // The rows are always those of the newest version.
     : past && onWritten ? <Nothing icon={ICONS[what]} title="Earlier versions are shown as text" act={{ label: 'Show how it is written', icon: Code, does: onWritten }} />
     : what === 'grid' && !past ? <Grid key={node.ref} node={node} not={(why) => (onWritten ? <Instead does={onWritten} /> : nothing(why))} />
-    : word ? <Suspense fallback={<Loading />}><WordPage key={node.ref} node={node} can={can} past={past} onRefused={() => setAsText(true)} onAround={setAround} /></Suspense>
+    : word ? <WordPage key={node.ref} node={node} can={can} past={past} onRefused={() => setAsText(true)} onAround={setAround} />
     // The text is always that of the newest version.
     : reading && !past ? <Reading node={node} not={nothing} found={found} />
-    : pages ? <Suspense fallback={<Loading />}><Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} /></Suspense>
+    : pages ? <Pages key={src} src={src} name={node.name} not={nothing} {...(found?.page && !past && { at: found.page })} />
     : nothing('');
 
   // A letter in a mailbox has only a number for a name.

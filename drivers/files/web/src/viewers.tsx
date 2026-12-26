@@ -2,9 +2,9 @@
 // viewer needs. Pictures, films, web pages, PDFs and tables have more to do with
 // the page around them, and are in `file.tsx`.
 
-import type { FileVersion, TextPageProps } from '@node-black/app';
+import { type FileVersion, later, type TextPageProps } from '@node-black/app';
 import type { Entry } from '@node-black/client';
-import { type ComponentType, lazy, type ReactNode } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { EnvPage } from './env-page.tsx';
 import { Inside } from './inside.tsx';
 import { Mailbox } from './mailbox.tsx';
@@ -32,7 +32,7 @@ export interface Viewer {
 }
 
 export const VIEWERS: Readonly<Partial<Record<What, Viewer>>> = {
-  log: { Show: lazy(() => import('./log/log-page.tsx')), past: true, full: true },
+  log: { Show: later(() => import('./log/log-page.tsx')), past: true, full: true },
   env: { Show: EnvPage, past: true },
   archive: { Show: ({ node, holder, not }) => <Inside holder={holder} folder={`${node.ref}/inside`} not={not} /> },
   mailbox: { Show: Mailbox },
@@ -41,5 +41,5 @@ export const VIEWERS: Readonly<Partial<Record<What, Viewer>>> = {
 
 /** The page of a text that is drawn as something else. */
 export const TEXTS: Readonly<Record<Drawn, ComponentType<TextPageProps>>> = {
-  settings: lazy(() => import('./settings/settings-page.tsx')),
+  settings: later(() => import('./settings/settings-page.tsx')),
 };

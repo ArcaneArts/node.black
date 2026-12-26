@@ -4,13 +4,14 @@
 import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
 import { UNNAMED } from './closed.ts';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { useBeingAt } from './places-side.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toRef, useRoute, withQuery } from './route.ts';
+import { Meanwhile } from './later.tsx';
 import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 import { sentence } from './tree/now.ts';
 
@@ -254,7 +255,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   // Only on the page of the file itself, and not on the one it leads to.
   const offers = !node.trashed && (at === undefined || at.kind === 'node') && offersOf(node).filter((one) => !query.has(one.id)).map((one) => {
     const Offer = load(one.strip);
-    return <Suspense key={one.id} fallback={null}><Offer node={node} /></Suspense>;
+    return <Meanwhile key={one.id} value={null}><Offer node={node} /></Meanwhile>;
   });
   return (
     <Screen

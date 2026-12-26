@@ -1,6 +1,6 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
+// ?plug=off, ?slow, ?wait for so many ms before each answer, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
@@ -8,6 +8,7 @@
 // nobody has been to, ?number an address that passkeys do not work at, and
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
+// ?mac leaves room for the buttons of a window.
 // ?only=chat is the app that is only that one, and ?app what every app for a
 // phone has. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
 // says which others are on the phone.
@@ -46,7 +47,7 @@ const filled = (world: World): World => {
   if (asked.has('told')) return { ...all, notices: [...told, ...(all.notices ?? [])] };
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
-const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
+const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : Number(asked.get('wait') ?? 0), world: filled });
 let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });
@@ -155,4 +156,4 @@ const inApp = asked.has('app') ? {
   } }),
   onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
 } : { share: null };
-export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
+export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} {...(asked.has('mac') && { titlebar: 'mac' as const })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;

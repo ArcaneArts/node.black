@@ -2,7 +2,7 @@
 // They show how the parts go together. Copy from here.
 
 import { Backups, Lending } from './briefs.tsx';
-import { ArrowRight, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, FolderSearch, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
+import { ArrowRight, Bell, CalendarDays, ChevronLeft, ChevronRight, Code as CodeIcon, FolderSearch, Hash, LayoutGrid, Mail, MessagesSquare, MessageSquare, NotebookText, Pencil, Plus, Reply, Search, Settings, Share2, Table2, Waves } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Act, ActMenu, Board, Browse, Canvas, Checklist, closeMenu, CommandBar, Comments, Compose, Dialog, DropArea, Facts, Feed, Find, Form, Heading, Headline, History, Keep, Largest, Loading, Mark, type Message, Month, NoAccess, Nothing, Offline, OneOf, openCommandBar, openMenu, People, pickSign, PickTime, type Place, say, Screen, Section, Shell, show, size, SomeOf, type Sort, Split, Status, Summary, Tabs, Tag, Text, Thread, type ThreadHandle, useWords, WithFoot } from '../../src/index.ts';
 import { Art } from '../art.tsx';
@@ -14,6 +14,7 @@ const PLACES: Record<string, Place> = {
   tree: { id: 'tree', name: 'Tidewater', to: '/screen/tree', icon: Waves },
   shared: { id: 'shared', name: 'Shared with me', to: '/screen/empty', icon: Share2 },
   me: { id: 'me', name: 'Sam', to: '/screen/settings', face: 'sam' },
+  bell: { id: 'notices', name: 'Notices', to: '/screen/notices', icon: Bell, count: 3, loud: true },
   calendar: { id: 'calendar', name: 'Calendar', to: '/screen/calendar', icon: CalendarDays },
   mail: { id: 'mail', name: 'Mail', to: '/screen/mail', icon: Mail, count: 4 },
   chat: { id: 'chat', name: 'Chat', to: '/screen/chat', icon: MessagesSquare, count: 2, loud: true },
@@ -32,8 +33,9 @@ function Window({ at, children }: { at: string; children: ReactNode }) {
   return (
     <Shell
       at={at} onFind={openCommandBar}
+      top={get('tree')[0]} you={{ person: get('me')[0], bell: get('bell')[0] }}
       groups={[
-        { places: get('tree', 'shared', 'me') },
+        { places: get('shared') },
         { name: 'Apps', places: get('calendar', 'mail', 'chat', 'tables', 'notes', 'code') },
         { name: 'Always synced', places: [{ ...drawNode(TREE[1] as Node), id: 'kept', name: 'api', to: '/screen/tree', sync: 'always' }] },
       ]}

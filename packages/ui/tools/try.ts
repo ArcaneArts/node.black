@@ -51,7 +51,19 @@ export async function touch(page: Page, x: number, y: number, { hold = 0, dx = 0
   await Promise.all(sent);
 }
 
+/** Once nothing is on its way any more. Playwright waits for that before a click, and
+ * whoever moves the mouse to a place by hand has to do it too. */
+export const rest = (page: Page) => page.evaluate(async () => {
+  for (;;) {
+    const all = document.getAnimations().filter((one) => one.playState === 'running' && one.effect?.getTiming().iterations === 1);
+    if (all.length === 0) return;
+    await Promise.allSettled(all.map((one) => one.finished));
+  }
+});
+
 export async function boxOf(page: Page, selector: string) {
+  await page.locator(selector).first().waitFor();
+  await rest(page);
   const box = await page.locator(selector).first().boundingBox();
   must(box !== null, `there is no ${selector}`);
   return box;

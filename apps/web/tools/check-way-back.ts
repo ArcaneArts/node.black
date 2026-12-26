@@ -19,7 +19,7 @@ export const WAY_BACK: Check[] = [
       await page.locator('.nb-side').getByRole('link', { name: 'Trash' }).click();
       await heading(page, 'Trash');
       await page.locator(row('README.md')).click({ button: 'right' });
-      same(await menu(page), ['Open', 'Put back', 'Delete for good'], 'menu');
+      same(await menu(page), ['Open', 'Quick look', 'Put back', 'Delete for good'], 'menu');
       await page.locator(row('README.md')).click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Put back' }).click();
       await page.getByText('README.md is back in api').waitFor();
@@ -66,7 +66,7 @@ export const WAY_BACK: Check[] = [
       await page.getByText('Link to', { exact: false }).waitFor();
       await page.keyboard.press('Enter');
       await heading(page, 'launch brief.md');
-      same(decodeURIComponent(new URL(page.url()).pathname), '/at/projects/api/launch brief.md', 'address');
+      same(decodeURIComponent(new URL(page.url()).pathname), '/tidewater/projects/api/launch brief.md', 'address');
       // Back returns to the folder, and not to the link that leads here again.
       await page.goBack();
       await heading(page, 'api');

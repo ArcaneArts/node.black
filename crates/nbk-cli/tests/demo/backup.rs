@@ -355,10 +355,14 @@ fn every_backup_of_a_busy_organization_is_whole() {
                 std::thread::sleep(Duration::from_millis(20));
             }
             let known = sure.lock().unwrap().clone();
-            let said = match n {
+            let mut said = match n {
                 0 => nbk(&["backup", "add"], &[&place], &folder),
                 _ => nbk(&["backup", "now"], &[], &folder),
             };
+            // A busy computer takes longer than anybody is kept waiting.
+            while said.contains("goes on") {
+                said = nbk(&["backup", "now"], &[], &folder);
+            }
             assert!(said.contains("done,"), "{said}");
             assert!(!said.contains("Something is wrong"), "{said}");
             let mut all: Vec<_> = std::fs::read_dir(place.join("states"))

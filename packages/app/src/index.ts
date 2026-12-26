@@ -2,11 +2,12 @@
 // screens are built from besides the components. See README.md.
 
 export { App, type AppProps } from './app.tsx';
-export { type AddressOf, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody } from './driver.ts';
+export { type AddressOf, type AppBeside, type AppScreen, type AppWeb, driver, type DriverWeb, type FileBody, type FileOffer, type KindOpened, type KindScreen, type KindWeb, type Lazy, type NoticeBody, type These } from './driver.ts';
 export { OwnColors, useOwnColors } from './colors.tsx';
 export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { backStill, go, isBehind, replace, type Route, toApp, toPath, toRef, toSearch, useRoute, withQuery } from './route.ts';
+export { later, Meanwhile } from './later.tsx';
 export { endingOf, type Kinds, type Links, load, type ShareTo, type Tells, useAddress, useDevice, useEverywhere, useHome, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';
 export { addAs, type Added, dayOf, type Shaped, shapeOf, startOf, useShape } from './shapes.ts';
 export { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useAdmins, useOfflineStrip, usePath, useSaid, useTalks, useThreads, WhoHas } from './node-screen.tsx';

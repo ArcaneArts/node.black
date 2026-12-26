@@ -8,7 +8,8 @@ export { type Colors, PLAIN, type Shade, shadeOf, type Worn } from './colors.ts'
 export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
-export { Shell, type Place, type PlaceGroup } from './shell.tsx';
+export { Shell, type Place, type PlaceGroup, type You } from './shell.tsx';
+export type { Inside as PlacesInside } from './side.tsx';
 export { type OneApp } from './alone.tsx';
 export { travel } from './travel.ts';
 export { byFinger } from './finger.ts';

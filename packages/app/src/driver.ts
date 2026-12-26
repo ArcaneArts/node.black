@@ -137,6 +137,32 @@ export interface AppWeb {
   /** How many are waiting, for the number beside its name. It is made from the
    * status of everything the app finds. */
   count?: (all: readonly { node: Entry; status: Status }[]) => { count: number; loud?: boolean };
+  /** What it opens up below its name in the sidebar of a computer, for as long as
+   * somebody is in the app. Left out, it does not. */
+  beside?: AppBeside;
+}
+
+/** The single ones below an app in the sidebar. Pressing one opens the app at
+ * `?open=` with its ref, and pressing the app shows all of them together again.
+ * With less than two there is nothing to choose, and nothing opens up. */
+export interface AppBeside {
+  /** `all` for everything the app finds. `lately` for those this person was at
+   * lately, the latest first, where people have too many to list them. */
+  which: 'all' | 'lately';
+  /** How they look here and in which order, if that is not their icon and their name.
+   * Leave out what should not be there. It is a hook. Take what your app has already
+   * and ask for nothing: it runs while the app is closed as well, with none. */
+  useThese?: (nodes: readonly Entry[]) => readonly These[];
+  /** What of the address stays when somebody goes from one to the next, such as the
+   * week they look at. Left out, nothing. */
+  stays?: (at: string) => string;
+  /** Which one somebody is at, if that is not simply the one in `open`. */
+  at?: (screen: AppScreen) => string | undefined;
+}
+/** One of them. */
+export interface These extends Lead {
+  ref: string;
+  name: string;
 }
 
 export interface AppScreen {

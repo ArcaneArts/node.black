@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect } from 'react';
 import './base.css';
 import { type Colors, paint, PLAIN, type Worn } from './colors.ts';
+import { useClearCorner } from './corner.ts';
 import { DialogHost } from './dialog.tsx';
 import { type Host, HostProvider } from './host.tsx';
 import { MenuHost } from './menu.tsx';
@@ -26,6 +27,7 @@ export function Ui({ host, colors = PLAIN, onWear, children }: {
   onWear?: ((worn: Worn) => void) | undefined;
   children: ReactNode;
 }) {
+  useClearCorner();
   const tried = trying.use();
   const key = colors && JSON.stringify({ ...colors, ...tried });
   // Before the first drawing, or somebody sees the other colors for a moment.

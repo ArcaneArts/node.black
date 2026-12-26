@@ -82,9 +82,8 @@ export function Words({ node, what, can, past, before, onSaving, onEditor, marks
   const show = useMemo(() => (what === 'page' ? { kind: 'page' as const, ...hosts } : what === 'rich' ? { kind: 'rich' as const, open: hosts.open } : { kind: what, name: node.name }), [what, hosts, node.name]);
   // What it said when it was opened. After that the editor has it.
   const [start, setStart] = useState(data?.text ?? undefined);
-  useEffect(() => {
-    if (start === undefined && typeof data?.text === 'string') setStart(data.text);
-  }, [data, start]);
+  // Before anything is drawn, or it would say for a moment that it is too large.
+  if (start === undefined && typeof data?.text === 'string') setStart(data.text);
   const made = useRef<Editor | null>(null);
   const live = useTogether(node, alone, made, data);
   /** Words that nobody has yet, when it turns out that this window is alone. */

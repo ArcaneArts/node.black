@@ -443,7 +443,7 @@ export const CHAT: Check[] = [
       await open(page);
       // Too close to the top to be in the middle, so only that it is there.
       must((await topOf(page, 'm3')) > 60, 'the message is not in sight');
-      await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/harbor%23message/m11r2'));
+      await page.goto(new URL('/node/harbor%23message/m11r2', page.url()).href);
       const panel = page.getByRole('complementary', { name: 'Thread' });
       await panel.getByText('with a saw and a lamp').waitFor();
     },

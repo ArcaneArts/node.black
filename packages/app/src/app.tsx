@@ -5,7 +5,7 @@ import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, no
 import { writing } from '@node-black/editor/small';
 import { Broken, Caught, type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
 import { isNotThere, useClosed } from './closed.ts';
 import { useOwnColors } from './colors.tsx';
@@ -14,13 +14,14 @@ import type { DriverWeb } from './driver.ts';
 import { type Leads, readOther } from './elsewhere.ts';
 import { FindBar } from './find/bar.tsx';
 import { TALK } from './find/lines.ts';
+import { useAppsBeside } from './apps-side.tsx';
 import { usePlacesBeside } from './places-side.tsx';
 import { SearchPage } from './find/page.tsx';
 import type { Auth } from './sign-in/auth.ts';
 import { withProof } from './sign-in/prove.tsx';
 import { Notices, showQuiet } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { back, below, go, over, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { back, below, go, nameTop, over, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { browserSheet, load, SetupProvider, type ShareTo, type Tells, useAddress, useDevice, useGo, useHome, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard } from './embed/embed.tsx';
@@ -130,7 +131,7 @@ function Whole(around: Around) {
   const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
   if (!own) return <Window {...around} />;
   const Own = load(own);
-  return <Safe><Suspense fallback={<Loading />}><Own /></Suspense></Safe>;
+  return <Safe><Own /></Safe>;
 }
 
 /** Around a page. One that breaks says so, and going somewhere else works. */
@@ -154,6 +155,9 @@ function Window({ titlebar, onWaiting }: Around) {
     return client.wire.online.subscribe(send);
   }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
+  // Somebody may give the organization another name while this is open.
+  const called = me?.top.name;
+  useEffect(() => { if (called) nameTop(called); }, [called]);
   const counts = useCounts();
 
   const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
@@ -165,18 +169,24 @@ function Window({ titlebar, onWaiting }: Around) {
   useEffect(() => () => onWaiting?.(0), [onWaiting]);
   const notices: Place = { id: 'notices', name: 'Notices', to: '/notices', icon: Bell, count: waiting ?? 0, loud: true };
   const shared: Place = { id: 'shared', name: 'Shared with me', to: '/shared', icon: Share2 };
-  const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id) }));
+  // A phone has no sidebar.
+  const isWide = useWidth() !== 'phone';
+  const opened = useAppsBeside(isWide);
+  const appPlaces = apps.map((one): Place => ({ id: `app-${one.id}`, name: one.name, icon: one.icon, to: toApp(one.id), ...counts.get(one.id), ...opened.of(one) }));
   const kept = useKept();
-  // An app for one job is about that, and a phone has no sidebar.
-  const beside = usePlacesBeside(useWidth() !== 'phone' && only === undefined);
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
-    { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
+  // An app for one job is about that.
+  const beside = usePlacesBeside(isWide && only === undefined);
+  const groups: PlaceGroup[] = only ? [{ places: [TRASH] }] : [
+    { places: [shared, TRASH] },
     { name: 'Apps', places: appPlaces },
     ...beside.groups,
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
+  // The strip on a page says it too, and scrolls away with the page.
+  const online = useSyncExternalStore(client.wire.online.subscribe, client.wire.online.get);
+  const you = { person: mine, bell: notices, note: online ? undefined : 'Offline' };
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const at = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
 
   const home = useHome();
   const its = apps.find((one) => one.id === only);
@@ -193,7 +203,7 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
+    <Shell top={only ? appPlaces.find((one) => one.id === `app-${only}`) : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />
@@ -253,7 +263,7 @@ function Page() {
     if (only && route.path === '/') return <AppPage id={only} at="" open={undefined} />;
     // `?on=event/ev1` is a record in it.
     const [type, ...id] = (route.query.get('on') ?? '').split('/');
-    return <At target={route.path} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
+    return <At target={route.path} or={route.or} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
   }
   if (route.is === 'node') {
     const part = partOf(route.ref);
@@ -314,7 +324,7 @@ function AtTalk({ node, id }: { node: string; id: string }) {
 /** Something in the tree, by path or ref. It stays on screen while it is
  * renamed or moved, and the address follows. What a driver lists in a node,
  * such as a file in a repository, is shown by the screen of that node. */
-function At({ target, on }: { target: string; on: Part }) {
+function At({ target, or, on }: { target: string; or?: string | undefined; on: Part }) {
   const client = useClient();
   const route = useRoute();
   const me = useMe();
@@ -351,10 +361,14 @@ function At({ target, on }: { target: string; on: Part }) {
     last.current = { target: next.is === 'tree' ? next.path : next.is === 'node' ? next.ref : target, ref: node.ref };
     replace(to);
   }, [node, to, me]);
+  // The organization had another name when somebody kept this address.
+  const before = or !== undefined && error !== undefined && isNotThere(error);
+  useEffect(() => { if (before) replace(toPath(or, route.query.toString())); }, [before, or, route.query]);
   const isClosed = !node && error instanceof Problem && error.wrong.error === 'no_access';
   const closed = useClosed(isClosed ? asked : null);
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
+  if (before) return <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
   // It would look as if somebody had removed it.
   if (error && !isNotThere(error)) return <Frame title={nameOf(target)}><Nothing title={`${nameOf(target)} cannot be shown right now`}>{error.message}</Nothing></Frame>;
