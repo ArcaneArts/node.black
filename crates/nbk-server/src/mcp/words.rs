@@ -162,10 +162,10 @@ pub(super) fn answer(answer: &Answer, times: &Times, top: &str) -> String {
         }
         other => {
             let value = serde_json::to_value(other).unwrap_or_default();
+            let is_list = value.is_array() || value.get("items").is_some();
             match telling.tidy(value, false) {
-                Value::Null => "Done.".into(),
-                Value::Object(all) if all.is_empty() => "Done.".into(),
-                Value::Array(all) if all.is_empty() => "There is nothing.".into(),
+                value if is_empty(&value) && is_list => "There is nothing.".into(),
+                value if is_empty(&value) => "Done.".into(),
                 value => write(&value),
             }
         }
@@ -292,30 +292,15 @@ fn who(all: &Map<String, Value>) -> Option<Value> {
     Some(text.into())
 }
 
-/// A list to choose from, each once. A driver may take the name of a choice as
-/// well as its ID, and either will do.
-fn choices(all: &[String]) -> Vec<&str> {
-    let same = |one: &str| one.to_lowercase().replace(['_', '-'], " ");
-    let mut seen = BTreeSet::new();
-    let all = all.iter().map(String::as_str);
-    all.filter(|one| seen.insert(same(one))).collect()
-}
-
 /// What a field takes, in a few words.
 fn holds(holds: &Holds) -> String {
     match holds {
-        Holds::Text => "text".into(),
-        Holds::Number => "a number".into(),
-        Holds::Bool => "true or false".into(),
         Holds::Time => format!("a time, such as {A_TIME}"),
-        Holds::Date => "a day, such as 2026-12-24".into(),
-        Holds::User => "the ID of an avatar, from node_do with `avatars`".into(),
-        Holds::Node => "a ref, such as node:k29x".into(),
-        Holds::Blob => "a file here, by its ref".into(),
-        Holds::OneOf(all) => format!("one of {}", choices(all).join(", ")),
+        Holds::User => format!("{holds}, from node_do with `avatars`"),
         Holds::Many(one) => format!("a list, each {}", self::holds(one)),
-        Holds::Any => "JSON".into(),
-        Holds::Secret => "a password or key. Never ask for one in a conversation".into(),
+        Holds::Secret => format!("{holds}. Never ask for one in a conversation"),
+        // An AI writes times in another way than programs do. The rest is the same.
+        _ => holds.to_string(),
     }
 }
 
@@ -511,21 +496,6 @@ fn takes(op: &Operation, field: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_choice_is_told_once() {
-        let all = [
-            "New",
-            "In progress",
-            "Done",
-            "new",
-            "in_progress",
-            "done",
-            "gone",
-        ];
-        let all = all.map(str::to_owned);
-        assert_eq!(choices(&all), ["New", "In progress", "Done", "gone"]);
-    }
 
     /// An AI that is told of them asks for them, and never gets one.
     #[test]

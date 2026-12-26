@@ -5,8 +5,7 @@ use std::cmp::Ordering;
 
 /// Which records to fetch, in what order.
 ///
-/// Every store answers a query the way [`holds`](Query::holds) and
-/// [`order`](Query::order) say, however it gets there. A test on, or a sort by,
+/// Every store gives the same answer, however it gets there. A test on, or a sort by,
 /// an indexed field is fast. Anything else looks at every record of the type.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
@@ -18,7 +17,7 @@ pub struct Query {
     /// Sorted by the first, then the next, and by ID in the end.
     pub sort: Vec<Sort>,
     /// Skip everything up to and including this place. For the next page, use
-    /// the [`place`](Query::place) of the last record on this one.
+    /// the place of the last record on this one.
     pub after: Option<Place>,
     /// How many at most.
     pub limit: usize,
@@ -53,11 +52,11 @@ pub const ID: &str = "@id";
 /// One test on a field.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Only {
-    /// The field, or [`ID`].
+    /// The field, or `@id` for the ID of the record.
     pub field: String,
     /// How to compare.
     pub is: Is,
-    /// What to compare with. Not used by [`Is::Missing`] and [`Is::There`].
+    /// What to compare with. Not used by `missing` and `there`.
     #[serde(default)]
     pub value: Value,
 }
@@ -75,7 +74,7 @@ pub enum Is {
     /// Less than a number or time, or before a text. Never holds for a field
     /// that is missing or holds something else.
     Below,
-    /// This much or more. As picky as [`Is::Below`].
+    /// This much or more. As picky as `below`.
     AtLeast,
     /// A text that has this text in it, in any letter case of A to Z. Or a list
     /// that has this value in it.

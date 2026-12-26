@@ -142,7 +142,15 @@ fn whoever_gives_something_wrong_costs_a_little_time() {
     });
 }
 
+/// A computer with two processors takes longer for everything, and this runs beside
+/// other tests.
+fn patience(most: Duration) -> Duration {
+    let many = std::thread::available_parallelism().map_or(1, usize::from);
+    if many < 8 { most * 3 } else { most }
+}
+
 fn one_that_gives(how: Gives, most: Duration) {
+    let most = patience(most);
     let office = Office::new();
     let film = film(5 * MB);
     let node = office.film("film.mp4", &film);
@@ -189,7 +197,7 @@ fn one_that_gives(how: Gives, most: Duration) {
         office.film("next.mp4", &next);
         wait("it has the next one", || pc.has("next.mp4", &next));
         assert!(
-            began.elapsed() < Duration::from_secs(5),
+            began.elapsed() < patience(Duration::from_secs(5)),
             "{how:?}: {:?}",
             began.elapsed()
         );

@@ -139,7 +139,8 @@ export const CALENDAR: Check[] = [
       await page.getByRole('textbox', { name: 'Title' }).fill('Write the speech');
       await page.getByRole('button', { name: 'Add', exact: true }).click();
       await until(page, 'it is not there', async () => (await heard(page, 'Write the speech')).join().includes('Friday 25 December, 11:00 to 13:00'));
-      same((await heard(page, 'Write the speech')).length, 1, 'how often it is there');
+      // Ours is there until the one of the server is, which can be the same moment.
+      await until(page, 'it is there twice', async () => (await heard(page, 'Write the speech')).length === 1);
     },
   },
   {

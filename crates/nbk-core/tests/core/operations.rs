@@ -206,6 +206,20 @@ fn times_say_what_they_count() {
     }
 }
 
+/// They are written for people who read our code, too. A link in there leads
+/// nowhere for anybody else.
+#[test]
+fn what_is_said_has_no_links_into_the_code() {
+    for op in OPERATIONS {
+        let schema = op.input_schema().to_string();
+        assert!(!schema.contains("[`"), "{}: {schema}", op.id);
+    }
+    let all = catalog().to_string();
+    assert!(!all.contains("[`") && !all.contains("](crate::"), "{all}");
+    // What is said around it stays.
+    assert!(all.contains("A moment, as `Time`."));
+}
+
 /// Nothing is left out of an answer, so clients need not check for it.
 #[test]
 fn every_field_of_an_answer_is_there() {

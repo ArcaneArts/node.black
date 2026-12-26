@@ -193,8 +193,8 @@ pub(super) fn list() -> &'static Value {
             "title": "Everything else",
             "description": format!(
                 "Does anything else that can be done here: move and rename, the trash, history and \
-                 undo, comments, links, access. Leave `input` out to learn what an operation does \
-                 and takes. The operations are {}.",
+                 undo, comments, links, access. If an operation needs something, leave `input` out \
+                 to learn what it does and takes. The operations are {}.",
                 names.join(", "),
             ),
             "inputSchema": {

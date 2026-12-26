@@ -91,6 +91,55 @@ fn for_answers() -> SchemaGenerator {
     settings.for_serialize().into_generator()
 }
 
+/// What is said about a field is written for people who read our code, too. A link into
+/// it leads nowhere for anybody else, so only its words stay.
+fn without_links(schema: &mut Value) {
+    match schema {
+        Value::Object(all) => {
+            for (name, value) in all {
+                match value {
+                    Value::String(text) if name == "description" => *text = words_of(text),
+                    value => without_links(value),
+                }
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(without_links),
+        _ => {}
+    }
+}
+
+/// ``[`holds`](Query::holds)`` is `` `holds` ``, and so is ``[`holds`]``.
+fn words_of(text: &str) -> String {
+    let (mut out, mut rest) = (String::with_capacity(text.len()), text);
+    while let Some(at) = rest.find('[') {
+        let (before, link) = rest.split_at(at);
+        out.push_str(before);
+        let Some(end) = link.find(']') else {
+            rest = link;
+            break;
+        };
+        let (words, after) = (&link[1..end], &link[end + 1..]);
+        // Only what leads into our code. Everything else in brackets is what it says.
+        let to = after.strip_prefix('(').and_then(|to| to.split_once(')'));
+        let to = to.filter(|(to, _)| !to.is_empty() && !to.contains([' ', '/']));
+        match to {
+            Some((_, after)) => {
+                out.push_str(words);
+                rest = after;
+            }
+            None if words.starts_with('`') && words.ends_with('`') => {
+                out.push_str(words);
+                rest = after;
+            }
+            None => {
+                out.push_str(&link[..=end]);
+                rest = after;
+            }
+        }
+    }
+    out + rest
+}
+
 impl Operation {
     /// Finds an operation.
     pub fn find(id: &str) -> Option<&'static Self> {
@@ -106,7 +155,9 @@ impl Operation {
         if !parts.is_empty() {
             schema.insert("$defs".into(), Value::Object(parts));
         }
-        schema.into()
+        let mut schema = schema.into();
+        without_links(&mut schema);
+        schema
     }
 }
 
@@ -134,11 +185,13 @@ pub fn catalog() -> Value {
     let error = answers.subschema_for::<Error>();
     let mut types = inputs.take_definitions(true);
     types.extend(answers.take_definitions(true));
-    json!({
+    let mut all = json!({
         "operations": operations,
         "error": error,
         "$defs": types,
-    })
+    });
+    without_links(&mut all);
+    all
 }
 
 /// Something a caller sends: an operation, and an ID to recognize it by if it is

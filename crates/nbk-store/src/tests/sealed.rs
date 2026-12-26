@@ -4,8 +4,7 @@
 
 use super::blobs::*;
 use super::disk::{Did, Forgetful};
-use super::faults::QUICK;
-use super::kill::{die_at, places, side_by_side};
+use super::kill::{die_at_or_end, places, side_by_side};
 use crate::Key;
 use crate::blobs::{Blobs, Hash, Seals};
 use crate::disk::{Disk, ThisDisk};
@@ -296,7 +295,7 @@ fn dying_while_older_files_are_sealed_loses_nothing() {
     side_by_side(&places, |place| {
         let folder = tempfile::tempdir_in(home.path()).unwrap();
         let all = older(folder.path());
-        die_at(place, "blobs: seal", folder.path(), &[QUICK]);
+        die_at_or_end(place, "blobs: seal", folder.path());
         let blobs = open(folder.path());
         all_there(&blobs, &all);
         blobs.seal_old(&mut |_| true, &GO).unwrap();
