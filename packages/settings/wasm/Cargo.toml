@@ -10,6 +10,11 @@ publish.workspace = true
 
 [lib]
 crate-type = ["cdylib"]
+# JavaScript asks for a function named `read`. In a test program on Linux that would
+# take the place of the system's own `read`, and the program would never begin.
+# `test/settings.test.ts` tries what is in here.
+test = false
+doctest = false
 
 [dependencies]
 nbk-settings.workspace = true
