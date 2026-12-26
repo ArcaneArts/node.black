@@ -63,9 +63,6 @@ export const ENTER: Check[] = [
     async run(page) {
       await page.locator('[role=row]').first().waitFor();
       await rest(page);
-      // Its code comes ahead of time. This is about the answers.
-      await page.waitForFunction(() => performance.getEntriesByType('resource').some((one) => /\/user-[^/]*\.js$/.test(one.name)));
-      await page.waitForTimeout(400);
       await slow(page, 15);
       await watch(page);
       await page.evaluate(() => {

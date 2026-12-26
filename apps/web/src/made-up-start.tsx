@@ -1,7 +1,6 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?wait for so many ms before each answer,
-// ?cold where no page comes before somebody opens it, ?out, ?tasks for lists that mail can add to, ?big for an
+// ?plug=off, ?slow, ?wait for so many ms before each answer, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
@@ -15,7 +14,7 @@
 // says which others are on the phone.
 // Never part of what a server sends.
 
-import { type Auth, backStill, bringAhead, go, isBehind, madeUpDevice, Start } from '@node-black/app';
+import { type Auth, backStill, go, isBehind, madeUpDevice, Start } from '@node-black/app';
 import { withAutomations } from '@node-black/automation-web/stand-in';
 import { withChannels } from '@node-black/chat-web/stand-in';
 import { type AboutServer, type Asking, type Beside, memoryKeep, nodeOf, Problem, refOf, type SignedIn, type Ways, type Wire } from '@node-black/client';
@@ -161,5 +160,4 @@ const inApp = asked.has('app') ? {
   } }),
   onWaiting: (count: number) => { Object.assign(window, { badge: count }); },
 } : { share: null };
-if (!asked.has('cold')) void bringAhead(DRIVERS);
 export default () => <Start {...inApp} {...(asked.get('only') && { only: asked.get('only') ?? '' })} {...(asked.has('mac') && { titlebar: 'mac' as const })} wire={wire} auth={signIn} drivers={DRIVERS} device={device} keep={keep} now={() => THEN} timeZone="UTC" hour12={false} />;
