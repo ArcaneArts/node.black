@@ -454,6 +454,14 @@ impl Play {
             };
             let (seen, unseen) = device.it.db.read(inside).unwrap();
             self.thrown.extend(seen);
+            // Whoever throws away a folder that they never opened means what is in it now,
+            // also if somebody moves a part of it somewhere else in the same moment.
+            let world = crate::hold(&self.world);
+            let within = |id: &NodeId| world.way(id).iter().any(|up| unseen.contains(up));
+            let inside = world.nodes.iter().filter(|(id, _)| within(id));
+            self.thrown
+                .extend(inside.filter_map(|(_, node)| node.hash().cloned()));
+            drop(world);
             self.unseen.extend(unseen);
             (said, trash.into(), None, None)
         } else {
