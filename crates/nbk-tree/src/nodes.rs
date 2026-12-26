@@ -797,16 +797,28 @@ impl Inner {
     /// An error if a node does not fit where it goes. Folders that it is in
     /// already count it.
     fn has_room_for(&self, me: &Me, place: &Place, to: &Place) -> Result<()> {
-        let new = |folder: &&Place| folder.bag.quota.is_some() && !place.is_in(&folder.id);
+        let everybody = self.everybody();
+        let before = place.owner().map(|avatar| everybody.pays_for(avatar));
+        // Something that goes to another avatar of the same maker takes up no more.
+        let others = |folder: &Place| {
+            folder.bag.user.is_some() && before != Some(everybody.pays_for(&folder.id))
+        };
+        let new = |folder: &&Place| {
+            !place.is_in(&folder.id) && (folder.bag.quota.is_some() || others(folder))
+        };
         if !to.up().any(|folder| new(&folder)) {
             return Ok(());
         }
         let total = self.storage.total(place.id.as_str());
         let total = total.map_err(|e| self.wrong(e))?;
         let more = total.now + total.old;
-        to.up()
-            .filter(new)
-            .try_for_each(|folder| self.fits_in(me, folder, more))
+        to.up().filter(new).try_for_each(|folder| {
+            self.fits_in(me, folder, more)?;
+            match others(folder) {
+                true => self.fits_with_maker(folder, more),
+                false => Ok(()),
+            }
+        })
     }
 
     pub fn set_settings(

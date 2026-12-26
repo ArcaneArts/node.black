@@ -16,6 +16,8 @@
 
 use crate::arriving::Arriving;
 use crate::door::{Door, hex, random_id};
+use crate::guard::Network;
+use crate::passkeys::too_many;
 use crate::reply::{Reply, json, ok};
 use crate::serve;
 use axum::extract::{Request, State};
@@ -24,7 +26,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use nbk_core::op::{Connect, SetConnection};
+use nbk_core::op::{Connect, GetMe, SetConnection};
 use nbk_core::{
     Admit, Answer, Caller, Connected, Connection, ConnectionKind, Error, Limits, Op, Time,
 };
@@ -43,6 +45,9 @@ const THINKING: Duration = Duration::from_secs(10 * 60);
 const FETCHING: Duration = Duration::from_secs(60);
 /// How many can wait at once. Then the ones that waited longest go.
 const MOST: usize = 1_000;
+/// How many of them from one network. Anybody can open one, and nobody pushes out what
+/// others were sent here with.
+const FROM_ONE: usize = 50;
 /// The longest text a program may send for one value.
 const LONGEST: usize = 2_000;
 /// The most a page about a program may be.
@@ -71,6 +76,7 @@ struct Wanted {
     /// What it can prove later that it is still the same program.
     challenge: String,
     state: Option<String>,
+    from: Network,
     at: Instant,
 }
 
@@ -130,11 +136,9 @@ impl Connecting {
     fn wait(&self, wanted: Wanted) -> Result<String, Error> {
         let id = random_id()?;
         let mut open = self.hold();
-        if open.waiting.len() >= MOST {
-            let first = open.waiting.iter().min_by_key(|(_, one)| one.at);
-            if let Some(first) = first.map(|(id, _)| id.clone()) {
-                open.waiting.remove(&first);
-            }
+        let (of, from) = (|one: &Wanted| (one.at, one.from), wanted.from);
+        if let Some(goes) = too_many(&open.waiting, of, from, FROM_ONE, MOST) {
+            open.waiting.remove(&goes);
         }
         open.waiting.insert(id.clone(), wanted);
         Ok(id)
@@ -347,6 +351,7 @@ fn want(door: &Door, parts: &Parts) -> Result<String, Error> {
         back,
         challenge,
         state: said.remove("state"),
+        from: serve::from(&parts.extensions, &parts.headers).into(),
         at: Instant::now(),
     })
 }
@@ -399,6 +404,7 @@ fn want_app(door: &Door, parts: &Parts) -> Result<String, Error> {
         back,
         challenge,
         state: said.remove("state"),
+        from: serve::from(&parts.extensions, &parts.headers).into(),
         at: Instant::now(),
     })
 }
@@ -717,6 +723,10 @@ async fn connect(
                 limits: Limits::NONE,
                 until: None,
             };
+            // Whoever signs out everybody else holds this until they are out. So they
+            // are either still there now, or nobody comes in for them.
+            let _alone = door.changing.lock().await;
+            nbk_core::ask(&*door.core, caller, GetMe {}).await?;
             let (connection, key) = door.accounts.admit(&caller.user, new).await?;
             return Ok(Connected { connection, key });
         }

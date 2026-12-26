@@ -57,6 +57,13 @@ pub(crate) struct Account {
     /// The hash of the code in their invitation, and when it ends.
     #[serde(default)]
     pub invited: Option<(String, Time)>,
+    /// Who made that, and how [they are found](crate::later).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invited_by: Option<(NodeId, String)>,
+    /// The avatar that made this one. What is in here counts for that one as well, as
+    /// long as no person signs in, or everybody had as much room as they like.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub maker: Option<NodeId>,
     #[serde(default)]
     pub connections: Vec<Conn>,
     /// How a person signs in to it. Never shown. It is changed with

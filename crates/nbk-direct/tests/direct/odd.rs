@@ -62,6 +62,8 @@ enum Gives {
     Waits,
     /// It is right, and very slow.
     Crawls,
+    /// The same, and says that it is waiting for the rest too.
+    Drips,
 }
 
 /// Somebody with an account and a device, in the same room, who writes a program of
@@ -85,7 +87,7 @@ async fn giver(listener: TcpListener, key: Pair, film: Arc<Vec<u8>>, how: Gives)
                 let (film, link) = (film.clone(), link.clone());
                 tokio::spawn(async move {
                     let from = open.ask["from"].as_u64().unwrap() as usize;
-                    let whole = how != Gives::Waits;
+                    let whole = !matches!(how, Gives::Waits | Gives::Drips);
                     let has = json!({ "whole": whole, "have": film.len() });
                     let _ = stream.out.note(&has).await;
                     match how {
@@ -105,7 +107,7 @@ async fn giver(listener: TcpListener, key: Pair, film: Arc<Vec<u8>>, how: Gives)
                                 return;
                             }
                         },
-                        Gives::Crawls => {
+                        Gives::Crawls | Gives::Drips => {
                             for some in film[from..].chunks(2000) {
                                 if stream.out.send(some).await.is_err() {
                                     return;
@@ -131,6 +133,7 @@ fn whoever_gives_something_wrong_costs_a_little_time() {
         (Gives::Ends, 8),
         (Gives::Waits, 38),
         (Gives::Crawls, 12),
+        (Gives::Drips, 38),
     ];
     std::thread::scope(|all| {
         for (how, most) in ways {
@@ -142,7 +145,7 @@ fn whoever_gives_something_wrong_costs_a_little_time() {
 fn one_that_gives(how: Gives, most: Duration) {
     let office = Office::new();
     let film = film(5 * MB);
-    office.film("film.mp4", &film);
+    let node = office.film("film.mp4", &film);
     let odd = office.person("Odd");
     let line = office.line(&odd);
     let key = Pair::new().unwrap();
@@ -155,6 +158,12 @@ fn one_that_gives(how: Gives, most: Duration) {
         port: Some(port),
     };
     line.run(Op::from(says()).into()).unwrap();
+    // It began before anybody else, so others wait for it.
+    let first = Near {
+        r#ref: node.into(),
+        hash: hash_of(&film),
+    };
+    line.run(Op::from(first).into()).unwrap();
     let right = Arc::new(film.clone());
     office.run.spawn(giver(listener, key.clone(), right, how));
     let pc = Computer::new(&office, "pc", &office.dana, true);

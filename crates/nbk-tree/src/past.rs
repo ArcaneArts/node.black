@@ -924,15 +924,22 @@ impl Inner {
 
     /// An error if so many more bytes do not fit in a folder, or in one above it.
     pub fn has_room(&self, me: &Me, place: &Place, more: u64) -> Result<()> {
-        place
-            .up()
-            .try_for_each(|folder| self.fits_in(me, folder, more))
+        place.up().try_for_each(|folder| {
+            self.fits_in(me, folder, more)?;
+            self.fits_with_maker(folder, more)
+        })
     }
 
     /// The same for something from outside. Nobody there has to know which folder is
     /// full.
     pub fn has_room_for_door(&self, place: &Place, more: u64) -> Result<()> {
         for folder in place.up() {
+            self.fits_with_maker(folder, more).map_err(|e| match e {
+                Error::Full { .. } => Error::Full {
+                    what: "where this goes".into(),
+                },
+                e => e,
+            })?;
             let Some(quota) = folder.bag.quota else {
                 continue;
             };
@@ -945,6 +952,34 @@ impl Inner {
             }
         }
         Ok(())
+    }
+
+    /// An error if so many more bytes in the folder of an avatar are more than there is
+    /// room for: that of whoever made it, with all the others they made and their own.
+    pub fn fits_with_maker(&self, folder: &Place, more: u64) -> Result<()> {
+        if more == 0 || folder.bag.user.is_none() {
+            return Ok(());
+        }
+        let everybody = self.everybody();
+        let pays = everybody.pays_for(&folder.id);
+        let home = self.place(&pays)?.0;
+        let Some(quota) = home.bag.quota else {
+            return Ok(());
+        };
+        let mut all = more;
+        for one in everybody.all.keys() {
+            if everybody.pays_for(one) == pays {
+                let total = self.storage.total(one.as_str());
+                let total = total.map_err(|e| self.wrong(e))?;
+                all = all.saturating_add(total.now + total.old);
+            }
+        }
+        match all > quota {
+            true => Err(Error::Full {
+                what: format!("the room of {} and the avatars they made", home.name),
+            }),
+            false => Ok(()),
+        }
     }
 
     /// An error if so many more bytes do not fit in this one folder.

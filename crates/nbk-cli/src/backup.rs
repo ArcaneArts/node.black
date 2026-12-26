@@ -462,6 +462,7 @@ impl Restore {
             return Ok(());
         }
         say(format!("Restoring into {}", into.display()));
+        crate::keep::make(&into).map_err(|e| format!("{}: {e}", into.display()))?;
         let state = self.state.as_deref();
         let restored = restore(&backup, &key, state, &into, now()).map_err(wrong)?;
         // Opening it settles what was on its way when the backup was made.
