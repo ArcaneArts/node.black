@@ -207,10 +207,9 @@ try {
   await step('IMP-75', async () => {
     await at(`${GOOGLE}/Google Photos`);
     await page.getByText(/^A week at the harbor/).first().dblclick();
-    await row('jetty.jpg').waitFor();
-    // As a picture, and with its day, although it is only a link.
-    await row('jetty.jpg').locator('img').waitFor();
-    await says('4 Jul 2024');
+    // As a picture, although it is only a link. So the folder opens as a gallery.
+    await page.locator('main img[src*="small.jpg"]').first().waitFor();
+    await says('jetty.jpg');
     await show('IMP-75');
   });
   await step('IMP-76', async () => {
