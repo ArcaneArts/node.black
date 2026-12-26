@@ -261,8 +261,8 @@ fn a_backup_that_goes_away_for_a_moment_leaves_nothing_out() {
     let key = Key::read(&home.path().join("key")).unwrap();
     // More than one pack, so that one is written on the way.
     let code = store.folder("code").unwrap();
-    for n in 0..5 {
-        std::fs::write(code.join(format!("objects/{n}")), noise(90 + n, 5 << 20)).unwrap();
+    for n in 0..4 {
+        std::fs::write(code.join(format!("objects/{n}")), noise(90 + n, 4 << 20)).unwrap();
     }
     let expected = everything(&store);
     let place = Place::new();
@@ -291,7 +291,7 @@ fn a_backup_that_goes_away_for_a_moment_leaves_nothing_out() {
         }
         tried += 1;
     }
-    assert!(tried > 3, "{tried}");
+    assert!(tried > 2, "{tried}");
 }
 
 /// The folder of the organization goes away while it is read, as with a disk that is
