@@ -1,0 +1,322 @@
+//! The screen of a Mac or of Windows, through libraries that know the system.
+//!
+//! macOS asks its owner to allow two things for the program that runs `nbk`: seeing
+//! the screen, and controlling it. Until they did, both fail here and say where that
+//! is.
+
+use super::{Act, Bar, Picture, Screen, words};
+use crate::Result;
+use arboard::Clipboard;
+use enigo::{Axis, Coordinate, Direction, Enigo, Key, Keyboard as _, Mouse as _, Settings};
+use nbk_link::screen::{Button, Monitor, Shape};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
+
+/// How the program that shows the bar ends if somebody pressed its button.
+const ENDED: i32 = 7;
+/// How long it may take until it is certain that the bar stays.
+const BEGINS: Duration = Duration::from_millis(400);
+
+#[cfg(target_os = "macos")]
+const ALLOW_CONTROL: &str = "macOS does not allow it yet. Whoever sits there has to do that, in \
+     System Settings under Privacy & Security, Accessibility, for the program that runs nbk";
+#[cfg(not(target_os = "macos"))]
+const ALLOW_CONTROL: &str = "this computer does not let its mouse and keyboard be used";
+#[cfg(target_os = "macos")]
+const ALLOW_SEEING: &str = "macOS does not allow it yet. Whoever sits there has to do that, in \
+     System Settings under Privacy & Security, Screen & System Audio Recording, for the program \
+     that runs nbk";
+#[cfg(not(target_os = "macos"))]
+const ALLOW_SEEING: &str = "this computer does not show its screen";
+
+pub(super) struct Desk {
+    monitors: Vec<xcap::Monitor>,
+    /// Only once somebody uses it, so that looking alone needs one thing less.
+    hands: Option<Enigo>,
+    clipboard: Option<Clipboard>,
+}
+
+impl Desk {
+    pub(super) fn open() -> Result<Self> {
+        Ok(Self {
+            monitors: vec![],
+            hands: None,
+            clipboard: Clipboard::new().ok(),
+        })
+    }
+
+    fn hands(&mut self) -> Result<&mut Enigo> {
+        if self.hands.is_none() {
+            // It would ask on that screen each time somebody looks from elsewhere.
+            let how = Settings {
+                open_prompt_to_get_permissions: false,
+                ..Settings::default()
+            };
+            let hands = Enigo::new(&how).map_err(|_| ALLOW_CONTROL.to_owned())?;
+            self.hands = Some(hands);
+        }
+        self.hands.as_mut().ok_or_else(|| ALLOW_CONTROL.into())
+    }
+
+    /// How many dots of the picture one step of the mouse is.
+    fn scale(&self, monitor: usize) -> Result<(f64, i32, i32)> {
+        let one = self.monitors.get(monitor).ok_or("that screen is gone")?;
+        let dots = match cfg!(target_os = "macos") {
+            true => one.scale_factor().map_err(words)?.into(),
+            false => 1.0,
+        };
+        Ok((dots, one.x().map_err(words)?, one.y().map_err(words)?))
+    }
+}
+
+fn key_of(key: &str) -> Option<Key> {
+    let mut signs = key.chars();
+    if let (Some(one), None) = (signs.next(), signs.next()) {
+        return Some(match one {
+            ' ' => Key::Space,
+            // With shift held it is the same key.
+            one => Key::Unicode(one.to_lowercase().next().unwrap_or(one)),
+        });
+    }
+    Some(match key {
+        "Enter" => Key::Return,
+        "Tab" => Key::Tab,
+        "Backspace" => Key::Backspace,
+        "Escape" => Key::Escape,
+        "Delete" => Key::Delete,
+        "ArrowLeft" => Key::LeftArrow,
+        "ArrowUp" => Key::UpArrow,
+        "ArrowRight" => Key::RightArrow,
+        "ArrowDown" => Key::DownArrow,
+        "Home" => Key::Home,
+        "End" => Key::End,
+        "PageUp" => Key::PageUp,
+        "PageDown" => Key::PageDown,
+        "Shift" => Key::Shift,
+        "Control" => Key::Control,
+        "Alt" => Key::Alt,
+        "Meta" => Key::Meta,
+        "CapsLock" => Key::CapsLock,
+        "F1" => Key::F1,
+        "F2" => Key::F2,
+        "F3" => Key::F3,
+        "F4" => Key::F4,
+        "F5" => Key::F5,
+        "F6" => Key::F6,
+        "F7" => Key::F7,
+        "F8" => Key::F8,
+        "F9" => Key::F9,
+        "F10" => Key::F10,
+        "F11" => Key::F11,
+        "F12" => Key::F12,
+        _ => return None,
+    })
+}
+
+impl Screen for Desk {
+    fn monitors(&mut self) -> Result<Vec<Monitor>> {
+        self.monitors = xcap::Monitor::all().map_err(words)?;
+        let mut out = Vec::new();
+        for (i, one) in self.monitors.iter().enumerate() {
+            let dots = match cfg!(target_os = "macos") {
+                true => one.scale_factor().map_err(words)?,
+                false => 1.0,
+            };
+            let long = |points: u32| (points as f32 * dots).round() as u32;
+            let name = one.name().map(|name| nbk_link::words::tidy(&name));
+            let name = name.ok().filter(|name| !name.is_empty());
+            out.push(Monitor {
+                name: name.unwrap_or_else(|| format!("Screen {}", i + 1)),
+                width: long(one.width().map_err(words)?),
+                height: long(one.height().map_err(words)?),
+            });
+        }
+        Ok(out)
+    }
+
+    fn picture(&mut self, monitor: usize) -> Result<Picture> {
+        let one = self.monitors.get(monitor).ok_or("that screen is gone")?;
+        let got = one.capture_image();
+        let got = got.map_err(|e| format!("{ALLOW_SEEING} ({e})"))?;
+        let (width, height) = (got.width() as usize, got.height() as usize);
+        let dots = got.as_raw().chunks_exact(4);
+        let dots = dots.map(|dot| u32::from_be_bytes([0, dot[0], dot[1], dot[2]]));
+        Ok(Picture {
+            width,
+            height,
+            dots: dots.collect(),
+        })
+    }
+
+    fn pointer(&mut self, monitor: usize) -> Option<(i32, i32)> {
+        let (dots, left, top) = self.scale(monitor).ok()?;
+        let (x, y) = self.hands.as_ref()?.location().ok()?;
+        let at = |step: i32, from: i32| (f64::from(step - from) * dots) as i32;
+        Some((at(x, left), at(y, top))).filter(|(x, y)| *x >= 0 && *y >= 0)
+    }
+
+    fn shape(&mut self) -> Option<Option<Shape>> {
+        // Neither library knows it. The app draws an arrow.
+        None
+    }
+
+    fn act(&mut self, monitor: usize, act: &Act) -> Result<()> {
+        let (dots, left, top) = self.scale(monitor)?;
+        let hands = self.hands()?;
+        let way = |down: &bool| match down {
+            true => Direction::Press,
+            false => Direction::Release,
+        };
+        let done = match act {
+            Act::Move(x, y) => {
+                let step = |dot: i32, from: i32| (f64::from(dot) / dots) as i32 + from;
+                hands.move_mouse(step(*x, left), step(*y, top), Coordinate::Abs)
+            }
+            Act::Button(button, down) => {
+                let button = match button {
+                    Button::Left => enigo::Button::Left,
+                    Button::Middle => enigo::Button::Middle,
+                    Button::Right => enigo::Button::Right,
+                };
+                hands.button(button, way(down))
+            }
+            Act::Wheel(x, y) => {
+                let down = match y {
+                    0 => Ok(()),
+                    y => hands.scroll(*y, Axis::Vertical),
+                };
+                match x {
+                    0 => down,
+                    x => down.and_then(|()| hands.scroll(*x, Axis::Horizontal)),
+                }
+            }
+            Act::Key(key, down) => match key_of(key) {
+                Some(key) => hands.key(key, way(down)),
+                None => Ok(()),
+            },
+            Act::Text(text) => hands.text(text),
+        };
+        done.map_err(words)
+    }
+
+    fn copied(&mut self) -> Option<String> {
+        self.clipboard.as_mut()?.get_text().ok()
+    }
+
+    fn copy(&mut self, text: &str) -> Result<()> {
+        let clipboard = self.clipboard.as_mut();
+        let clipboard = clipboard.ok_or("the clipboard of this computer cannot be reached")?;
+        clipboard.set_text(text).map_err(words)
+    }
+}
+
+/// Shows the bar with what every Mac has: a script that may use its windows. It stays
+/// above everything, on every desktop, and never takes the keyboard.
+#[cfg(target_os = "macos")]
+const SHOWS: &str = r#"
+ObjC.import('Cocoa');
+function run(argv) {
+  const app = $.NSApplication.sharedApplication;
+  app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
+  const [wide, high] = [Math.min(760, 190 + argv[0].length * 8), 34];
+  const screen = $.NSScreen.mainScreen.visibleFrame;
+  const at = $.NSMakeRect(screen.origin.x + (screen.size.width - wide) / 2, screen.origin.y + screen.size.height - high, wide, high);
+  const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(at, $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
+  panel.level = $.NSScreenSaverWindowLevel;
+  panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces | $.NSWindowCollectionBehaviorFullScreenAuxiliary | $.NSWindowCollectionBehaviorStationary;
+  panel.hidesOnDeactivate = false;
+  panel.backgroundColor = $.NSColor.colorWithSRGBRedGreenBlueAlpha(0.7, 0.14, 0.09, 1);
+  ObjC.registerSubclass({ name: 'NbkEnds', methods: {
+    'end:': { types: ['void', ['id']], implementation: () => { $.exit(7); } },
+    'look:': { types: ['void', ['id']], implementation: () => { if ($.getppid() === 1) $.exit(0); panel.orderFrontRegardless; } },
+  } });
+  const ends = $.NbkEnds.alloc.init;
+  const line = $.NSTextField.labelWithString(argv[0]);
+  line.textColor = $.NSColor.whiteColor;
+  line.font = $.NSFont.systemFontOfSizeWeight(13, 0.3);
+  line.frame = $.NSMakeRect(16, 8, wide - 120, 18);
+  const button = $.NSButton.buttonWithTitleTargetAction('End it', ends, 'end:');
+  button.frame = $.NSMakeRect(wide - 96, 4, 84, 26);
+  panel.contentView.addSubview(line);
+  panel.contentView.addSubview(button);
+  panel.orderFrontRegardless;
+  $.NSTimer.scheduledTimerWithTimeIntervalTargetSelectorUserInfoRepeats(0.5, ends, 'look:', null, true);
+  app.run;
+}
+"#;
+
+/// The same on Windows.
+#[cfg(not(target_os = "macos"))]
+const SHOWS: &str = r#"
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$line = [Console]::In.ReadLine()
+$form = New-Object Windows.Forms.Form
+$form.FormBorderStyle = 'None'; $form.TopMost = $true; $form.ShowInTaskbar = $false
+$form.StartPosition = 'Manual'; $form.BackColor = [Drawing.Color]::FromArgb(180, 35, 24)
+$wide = [Math]::Min(760, 190 + $line.Length * 8)
+$area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form.SetBounds($area.X + ($area.Width - $wide) / 2, $area.Y, $wide, 34)
+$label = New-Object Windows.Forms.Label
+$label.Text = $line; $label.UseMnemonic = $false; $label.ForeColor = 'White'
+$label.SetBounds(16, 9, $wide - 120, 18)
+$button = New-Object Windows.Forms.Button
+$button.Text = 'End it'; $button.BackColor = 'White'; $button.SetBounds($wide - 96, 4, 84, 26)
+$button.Add_Click({ [Environment]::Exit(7) })
+$form.Controls.Add($label); $form.Controls.Add($button)
+$timer = New-Object Windows.Forms.Timer
+$timer.Interval = 500; $timer.Add_Tick({ $form.TopMost = $false; $form.TopMost = $true })
+$timer.Start()
+$form.Add_FormClosing({ [Environment]::Exit(7) })
+[void]$form.ShowDialog()
+"#;
+
+pub(super) struct Line(Child);
+
+impl Line {
+    pub(super) fn show(text: &str) -> Result<Self> {
+        let mut command;
+        if cfg!(target_os = "macos") {
+            command = Command::new("/usr/bin/osascript");
+            command.args(["-l", "JavaScript", "-e", SHOWS, text]);
+        } else {
+            command = Command::new("powershell");
+            command.args(["-NoProfile", "-STA", "-Command", SHOWS]);
+        }
+        command
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = command.spawn().map_err(words)?;
+        if let Some(stdin) = &mut child.stdin {
+            // As text it reads, and never as a part of the script.
+            let _ = std::io::Write::write_all(stdin, format!("{text}\n").as_bytes());
+        }
+        let mut it = Self(child);
+        std::thread::sleep(BEGINS);
+        match it.ended()? {
+            true => Err("whoever sits at that computer ended it".into()),
+            false => Ok(it),
+        }
+    }
+}
+
+impl Bar for Line {
+    fn ended(&mut self) -> Result<bool> {
+        match self.0.try_wait().map_err(words)? {
+            None => Ok(false),
+            Some(status) if status.code() == Some(ENDED) => Ok(true),
+            Some(_) => Err(
+                "whoever sits at that computer could not see that somebody looks. \
+                            The program there has to be started by whoever is signed in"
+                    .into(),
+            ),
+        }
+    }
+}
+
+impl Drop for Line {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}

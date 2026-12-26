@@ -398,7 +398,10 @@ impl One {
             }
             what::TERMINAL => before.full == now.full,
             what::FILES => old.files.folders == new.files.folders,
-            what::DESKTOP => old.desktop.control == new.desktop.control,
+            what::DESKTOP => {
+                (old.desktop.control, old.desktop.clipboard)
+                    == (new.desktop.control, new.desktop.clipboard)
+            }
             _ => false,
         }
     }
