@@ -128,6 +128,20 @@ fn fields(way: &Way) -> nbk_driver::Fields {
     all
 }
 
+/// Amazon has a server for each region, and only the one that a bucket is in takes
+/// files for it. Whichever was typed, the region that was found says which.
+fn at_amazon(settings: &mut BTreeMap<String, String>) {
+    let is_s3 = settings.get("way").is_some_and(|way| way == "s3");
+    let server = settings.get("server").map_or("", String::as_str);
+    let host = server.trim_start_matches("https://").trim_end_matches('/');
+    let amazon = host.is_empty() || host.ends_with(".amazonaws.com");
+    let region = settings.get("region").filter(|region| !region.is_empty());
+    if let (true, true, Some(region)) = (is_s3, amazon, region) {
+        let server = format!("https://s3.{region}.amazonaws.com");
+        settings.insert("server".into(), server);
+    }
+}
+
 impl Offsite {
     /// Signs in for the first time and changes nothing there, for whoever only wants to
     /// read. Also gives the settings with what it found out.
@@ -146,6 +160,7 @@ impl Offsite {
                 settings.insert(name, value);
             }
         }
+        at_amazon(&mut settings);
         // From here on with what was found out.
         let way = Way {
             settings,
@@ -341,5 +356,30 @@ impl Target for Away {
 
     fn is_far(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn amazon_has_a_server_for_each_region() {
+        let server = |way: &str, server: &str, region: &str| {
+            let all = [("way", way), ("server", server), ("region", region)];
+            let all = all.map(|(name, value)| (name.to_owned(), value.to_owned()));
+            let mut all = BTreeMap::from(all);
+            at_amazon(&mut all);
+            all["server"].clone()
+        };
+        let north = "https://s3.eu-north-1.amazonaws.com";
+        assert_eq!(server("s3", "", "eu-north-1"), north);
+        let wrong = "https://s3.us-east-1.amazonaws.com";
+        assert_eq!(server("s3", wrong, "eu-north-1"), north);
+        // Nobody else has that.
+        let own = "https://s3.example.org";
+        assert_eq!(server("s3", own, "eu-north-1"), own);
+        assert_eq!(server("s3", wrong, ""), wrong);
+        assert_eq!(server("sftp", "nas.home", ""), "nas.home");
     }
 }

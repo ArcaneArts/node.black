@@ -49,6 +49,9 @@ fn the_password_is_kept_sealed_and_never_said() {
         let places = keeper.wishes().unwrap().places;
         assert_eq!((places.len(), places[0].every), (1, 30));
         assert!(keeper.forget(&path).unwrap());
+        let other = sea.home.path().join("copies");
+        keeper.add(&other, 60).unwrap();
+        assert!(keeper.forget(&other).unwrap());
         assert_eq!(keeper.wishes().unwrap().places, []);
         assert_eq!(keeper.add_away(again.clone(), 60).unwrap(), path);
         // Another program that starts later has forgotten it.

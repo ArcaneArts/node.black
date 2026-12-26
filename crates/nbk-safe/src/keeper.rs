@@ -163,8 +163,8 @@ pub struct Keeper {
     folder: PathBuf,
     organization: PathBuf,
     doors: Option<Arc<dyn Doors>>,
-    /// What was removed last.
-    removed: Mutex<Option<(Instant, Place)>>,
+    /// What was removed a while ago.
+    removed: Mutex<Vec<(Instant, Place)>>,
     /// Held while a place writes down how it went, because others may as well.
     noting: Mutex<()>,
 }
@@ -253,8 +253,8 @@ impl Keeper {
     /// from before. Gives what the place is called.
     pub fn add_away(&self, mut way: Way, every: u32) -> Result<PathBuf> {
         let doors = self.doors()?;
-        let path = PathBuf::from(doors.name(&way)?);
-        if let Some(before) = self.known(&path)? {
+        let typed = PathBuf::from(doors.name(&way)?);
+        if let Some(before) = self.known(&typed)? {
             // The key that the server showed is as good as the password.
             if let Some(key) = before.settings.get("server_key") {
                 let given = way.settings.entry("server_key".into());
@@ -266,6 +266,9 @@ impl Keeper {
         }
         let (settings, target) = doors.meet(&way)?;
         drop(Backup::begin(target, &self.key()?, &self.folder)?);
+        way.settings.clone_from(&settings);
+        // Signing in can show where it really is.
+        let path = PathBuf::from(doors.name(&way)?);
         let secrets = self.close(&path, &way.secrets)?;
         self.wish(Place {
             path: path.clone(),
@@ -283,12 +286,10 @@ impl Keeper {
     /// How to get to a place that is on the list, or was a moment ago.
     fn known(&self, path: &Path) -> Result<Option<Way>> {
         let mut places = self.wishes()?.places;
-        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((when, place)) = &*removed
-            && when.elapsed() < TAKE_BACK
-        {
-            places.push(place.clone());
-        }
+        let mut removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        removed.retain(|(when, _)| when.elapsed() < TAKE_BACK);
+        // The last one first, if it was removed more than once.
+        places.extend(removed.iter().rev().map(|(_, place)| place.clone()));
         let known = places.into_iter().find(|place| place.path == path);
         let away = known.and_then(|place| place.away);
         away.map(|away| self.way(path, &away)).transpose()
@@ -380,7 +381,7 @@ impl Keeper {
         wishes.places.retain(|place| place.path != found.path);
         self.write("places.json", &wishes)?;
         let mut removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
-        *removed = Some((Instant::now(), found));
+        removed.push((Instant::now(), found));
         Ok(true)
     }
 
