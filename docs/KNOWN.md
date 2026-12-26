@@ -351,6 +351,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Answers that are kept on a device stay there until the browser clears them. Nothing removes old ones yet.
 - Without a connection, search and the lists that were never opened are empty.
 - What was refused after waiting offline is only rescued if it was text or a file. A comment, or a thought for a page of the journal that somebody threw away meanwhile, ends with a message.
+- A note that was written offline cannot be opened if the connection comes back for only a moment and goes again. It is on the server by then, and opens once there is a connection.
 - A folder that was made offline and exists already becomes a second one, such as `notes 2`. A device with the sync engine makes one out of two.
 - Where a proxy lets no lasting connection through, a choice made on another device shows after the next change to anything, or when the page is opened again.
 - `browserKeep`, which keeps things in the browser, was written and not tried yet. The tests use one in memory.
