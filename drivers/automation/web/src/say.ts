@@ -9,6 +9,8 @@ export interface Names {
   place: (ref: string) => string | undefined;
   action: (ref: string, action: string) => string | undefined;
   person: (id: string) => string | undefined;
+  /** What a field of whatever starts it is called. */
+  field?: (id: string) => string | undefined;
   /** What a value of an action is called. */
   value?: (ref: string, action: string, id: string) => string | undefined;
 }
@@ -29,20 +31,24 @@ const and = (all: readonly string[]): string => (all.length < 2 ? all.join('') :
 const an = (word: string): string => `${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}`;
 const words = (id: string): string => id.replaceAll('_', ' ');
 
-/** A value in braces, the way people would say it. */
-export function sayValue(value: unknown): string {
-  if (Array.isArray(value)) return and(value.map(sayValue));
+/** A value in braces, the way people would say it. `field` knows what the fields of
+ * whatever started it are called. */
+export function sayValue(value: unknown, field?: Names['field']): string {
+  if (Array.isArray(value)) return and(value.map((one) => sayValue(one, field)));
   // Values in values as well. What is left out here is what nobody sees before they
   // let it act for them.
   if (value !== null && typeof value === 'object') {
     const all = Object.entries(value);
     const [[only, one] = []] = all;
-    if (all.length === 1 && (only === 'file' || only === 'files')) return sayValue(one);
-    return all.map(([name, one]) => [name, sayValue(one)]).filter(([, one]) => one !== '').map(([name, one]) => `${words(String(name))} ${one}`).join(', ');
+    if (all.length === 1 && (only === 'file' || only === 'files')) return sayValue(one, field);
+    return all.map(([name, one]) => [name, sayValue(one, field)]).filter(([, one]) => one !== '').map(([name, one]) => `${words(String(name))} ${one}`).join(', ');
   }
-  return String(value ?? '').replace(/\{(\w+)(?:\.([\w.]+))?(?:\|\w+)*\}/g, (_, of: string, field?: string) => {
-    if (field === 'attached') return 'its files';
-    if (field && field !== 'ref') return words(field.split('.').at(-1) ?? field);
+  return String(value ?? '').replace(/\{(\w+)(?:\.([\w.]+))?((?:\|\w+)*)\}/g, (_, of: string, id: string | undefined, how: string) => {
+    if (of === 'run') return 'the day it runs';
+    if (how.includes('|count')) return 'how many';
+    if (id === undefined && how.includes('|link')) return of === 'each' ? 'a link to each' : of === 'start' ? 'a link to it' : 'a link to what was made';
+    if (id === 'attached') return 'its files';
+    if (id && id !== 'ref') return (of === 'start' && field?.(id)?.toLowerCase()) || words(id.split('.').at(-1) ?? id);
     return of === 'each' ? 'each of them' : of === 'start' ? 'it' : 'what was made';
   });
 }
@@ -76,6 +82,9 @@ export function sayCond(cond: Cond): string {
     return `not: ${cond.none.map(sayCond).join(' or ')}`;
   }
   const { what, is, value } = cond;
+  // A day is before another one, and not below it.
+  const day = typeof value === 'string' && value.startsWith('{run.') && { above: 'is after', below: 'is before' }[is];
+  if (day) return `${sayValue(what)} ${day} ${sayValue(value)}`;
   // A yes or no reads better without the word for it.
   if (value === true && (is === 'is' || is === 'is_not')) return `it is ${is === 'is' ? '' : 'not '}${sayValue(what)}`;
   return `${sayValue(what)} ${IS[is] ?? is}${is === 'empty' || is === 'filled' ? '' : ` ${compared(value)}`}`;
@@ -86,11 +95,17 @@ function sayEvery({ n = 1, unit, days = [] }: NonNullable<Start['every']>): stri
   return days.length > 0 ? `${often} on ${and(days.map((one) => DAYS[one] ?? one))}` : often;
 }
 
-/** What starts it, without the "When". */
-export function sayStart(start: Start, names: Names, when: (at: number) => string): string {
+const WORKING = 'mon tue wed thu fri';
+/** What starts it, without the "When". `clock` is only the time of day. */
+export function sayStart(start: Start, names: Names, when: (at: number) => string, clock: (at: number) => string = when): string {
   const only = (start.only ?? []).map(sayCond);
   const ifs = only.length > 0 ? `, if ${and(only)}` : '';
   if (start.when === 'hand') return `somebody presses Run now${ifs}`;
+  const { every } = start;
+  if (start.when === 'time' && every?.days?.length && every.unit.startsWith('week') && (every.n ?? 1) === 1) {
+    const days = every.days.join(' ') === WORKING ? 'working day' : or(every.days.map((one) => DAYS[one] ?? one));
+    return `it is ${clock(start.first ?? 0)} on a ${days}${ifs}`;
+  }
   if (start.when === 'time') return `it is ${when(start.first ?? 0)}${start.every ? `, and ${sayEvery(start.every)}` : ''}${ifs}`;
   const place = names.place(start.at ?? '') ?? SOMEWHERE;
   const what = start.what ?? '';
@@ -150,7 +165,8 @@ export function sayInput(step: Step, names: Names): string {
     find: [['Only if', step.only && step.only.length > 0 ? and(step.only.map(sayCond)) : undefined]],
   };
   const given = own[step.does] ?? [];
-  const said = given.map(([name, value]) => [name, sayValue(value)] as const).filter(([, value]) => value !== '');
+  // On one line, and without the marks of a quote.
+  const said = given.map(([name, value]) => [name, sayValue(value, names.field).replace(/^>\s?/gm, '').replace(/\s*\n\s*/g, ' ').trim()] as const).filter(([, value]) => value !== '');
   return [...(step.on ? [`On ${sayValue(step.on)}`] : []), ...said.map(([name, value]) => `${name}: ${value}`)].join(', ');
 }
 

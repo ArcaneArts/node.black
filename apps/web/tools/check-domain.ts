@@ -21,6 +21,11 @@ export const DOMAIN: Check[] = [
       await dialog(page).getByLabel('Address').fill('nonsense');
       await dialog(page).getByRole('button', { name: 'Add the record' }).click();
       await dialog(page).getByText('Is not an address such as 192.0.2.1').waitFor();
+      // Another type may take what this one did not.
+      const type = async (name: string) => { await dialog(page).getByRole('button', { name: 'Type' }).click(); await page.getByRole('option', { name: new RegExp(`^${name}\\b`) }).click(); };
+      await type('CNAME');
+      await dialog(page).getByText('Is not an address such as 192.0.2.1').waitFor({ state: 'detached' });
+      await type('A');
       await dialog(page).getByLabel('Address').fill('192.0.2.77');
       await dialog(page).getByText('shop.tidewater.example').waitFor();
       await dialog(page).getByRole('button', { name: 'Add the record' }).click();

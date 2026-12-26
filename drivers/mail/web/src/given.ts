@@ -12,7 +12,7 @@ export function wrongIn(e: unknown, fields: readonly Field[], values: Values): R
   if (wrong?.error !== 'bad_input') return { '': e instanceof Error ? e.message : String(e) };
   const { field, why } = wrong;
   const seen = fields.some((one) => one.id === field && (one.when?.(values) ?? true));
-  return { [seen ? field : '']: why };
+  return { [seen ? field : '']: `${why.charAt(0).toUpperCase()}${why.slice(1)}` };
 }
 
 /** What `connect` takes. The form asks for more, such as which way somebody wants. */

@@ -22,11 +22,13 @@ export interface FilterOption {
 
 /** A search field over a list, with what narrows it. Keep the text and the
  * filters with the list, so coming back finds it as it was. */
-export function Find({ label, value, onFind, filters = [], on = {}, onFilter, children, focus = false, icon: Shape = Search }: {
+export function Find({ label, value, onFind, onEnter, filters = [], on = {}, onFilter, children, focus = false, icon: Shape = Search }: {
   /** `Find by name`, `Search mail` */
   label: string;
   value: string;
   onFind: (text: string) => void;
+  /** What Enter does, such as taking the first one that was found. */
+  onEnter?: () => void;
   filters?: readonly Filter[];
   /** What is chosen, by the ID of the filter. */
   on?: Readonly<Record<string, string>>;
@@ -49,7 +51,7 @@ export function Find({ label, value, onFind, filters = [], on = {}, onFilter, ch
     <div className="nb-finds" role="search">
       <label className="nb-find" data-first>
         <Shape size={16} aria-hidden />
-        <input type="search" autoFocus={focus} value={value} placeholder={label} aria-label={label} spellCheck={false} autoComplete="off" enterKeyHint="search" onChange={(e) => onFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.stopPropagation(); onFind(''); } }} />
+        <input type="search" autoFocus={focus} value={value} placeholder={label} aria-label={label} spellCheck={false} autoComplete="off" enterKeyHint="search" onChange={(e) => onFind(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape' && value) { e.stopPropagation(); onFind(''); } if (e.key === 'Enter' && onEnter && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }} />
         {value && <button type="button" className="nb-act" data-kind="icon" aria-label="Clear" onClick={() => onFind('')}><X size={14} /></button>}
       </label>
       {chosen.map(({ filter, option }) => (

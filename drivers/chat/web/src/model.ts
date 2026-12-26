@@ -77,10 +77,14 @@ export function readAttached(blobs: unknown, attached: unknown): readonly Attach
   return texts(blobs).map((blob, i) => ({ blob, name: text(about[i]?.name) ?? 'A file', bytes: number(about[i]?.bytes), width: number(about[i]?.width), height: number(about[i]?.height) }));
 }
 
+/** What stands beside the name of whoever wrote it. An AI is its avatar, so nothing
+ * does. An automation acts for somebody who did not write this. */
+const signedBy = (fields: Record<string, unknown>): string | undefined => (fields.ai === true && fields.by_itself !== true ? undefined : text(fields.through));
+
 export function readSaid({ id, fields }: NodeRecord): Said {
   return {
     id, n: number(fields.n) ?? 0, line: number(fields.line), from: text(fields.from) ?? '', at: number(fields.at) ?? 0, text: text(fields.text) ?? '',
-    ai: fields.ai === true, through: text(fields.through), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
+    ai: fields.ai === true, through: signedBy(fields), thread: text(fields.thread), answers: text(fields.answers), calls: texts(fields.calls),
     edited: fields.edited != null, gone: fields.gone != null, replies: number(fields.replies) ?? 0, lastAt: number(fields.last_at), people: texts(fields.people),
     files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), pinnedBy: fields.pinned == null ? undefined : text(fields.pinned_by), brought: readBrought(fields.brought), call: readCall(fields.call),
     options: texts(fields.options), many: fields.many === true, until: number(fields.until), closed: number(fields.closed),
@@ -179,7 +183,7 @@ export interface Later {
 export const LATER: Query = { kind: 'later', limit: 100 };
 export const readLater = ({ id, fields }: NodeRecord): Later => ({
   id, at: number(fields.at) ?? null, why: text(fields.why), text: text(fields.text) ?? '', thread: text(fields.thread), answers: text(fields.answers),
-  files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), through: fields.ai === true ? undefined : text(fields.through),
+  files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), through: signedBy(fields),
 });
 
 export const PINNED: Query = { kind: 'message', limit: 50, sort: [{ field: 'pinned', down: true }], only: [{ field: 'pinned', is: 'there' }] };
