@@ -276,6 +276,7 @@ pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
         for id in &ids {
             // It may be only here, see `older`.
             waits |= find(tx, id)?.is_some_and(|node| node.before);
+            waits |= older::has_records(tx, id)?;
             waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
             // Somebody can still put something in it on the disk, and then it comes back.
             waits |= crate::folder::is_on_disk(tx, id)?;

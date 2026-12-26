@@ -924,6 +924,42 @@ fn folders_that_changed_places_are_as_the_server_has_them() {
     });
 }
 
+/// The server lost an event. Before the Mac could compare its own with what is there now,
+/// somebody threw away the folder that the calendar is in. The event is in the notes.
+#[test]
+fn an_event_that_was_not_compared_yet_does_not_go_with_the_folder() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let calendar = desk.file(MAC, &docs, "team.cal", "");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.merge(MAC, &calendar, vec![event("e1", "only here")]);
+        desk.settle();
+        desk.on(DANA).line.plug(false);
+        desk.on(PHONE).line.plug(false);
+        desk.world().put_back(backup, skips);
+        desk.device(MAC).nudge();
+        let is_there = |desk: &mut Desk| {
+            let read = |c: &_| crate::records::told(c, &calendar, "event", "e1");
+            desk.device(MAC).it.db.read(read).unwrap().is_some()
+        };
+        for _ in 0..30 {
+            if is_there(&mut desk) {
+                desk.on(MAC).step().unwrap();
+            }
+        }
+        assert!(!is_there(&mut desk));
+        desk.web(op::Trash {
+            r#ref: docs.into(),
+            base: None,
+        });
+        desk.on(MAC).settle().unwrap();
+        let notes = format!("{:?}", desk.notes(MAC));
+        assert!(notes.contains("only here"), "{notes}");
+    });
+}
+
 /// The Mac came across a folder that had just been closed to Sam, and before it heard of
 /// that change, the server was put back to a moment ago. The folder is open again.
 #[test]
