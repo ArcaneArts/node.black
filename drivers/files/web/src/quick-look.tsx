@@ -4,8 +4,8 @@
 
 import { download, type KindQuick, later, TextQuick, useKinds, useLooked } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAsk, useClient, useNode } from '@node-black/client';
-import { Act, Loading, Nothing, Picture, QuickPage, Text } from '@node-black/ui';
-import { Download, Pause, Play, Volume2, VolumeX } from 'lucide-react';
+import { Act, Canvas, Loading, Nothing, Picture, QuickPage, Text } from '@node-black/ui';
+import { Download, FileAudio, Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { Font } from './font.tsx';
@@ -131,10 +131,11 @@ function Playing({ node, src, sound }: { node: Entry; src: string; sound: boolea
     tell();
     return () => { for (const one of all) it.removeEventListener(one, tell); };
   }, [it]);
+  const player = <Player src={src} name={node.name} sound={sound} node={node} starts onMedia={setIt} />;
   const known = it !== null && Number.isFinite(it.duration) && it.duration > 0;
   return (
     <QuickPage
-      room="full"
+      room={sound ? 'normal' : 'full'}
       tools={known && (
         <>
           <Act quiet do={it.paused ? { label: 'Play', icon: Play, does: () => void it.play().catch(() => {}) } : { label: 'Pause', icon: Pause, does: () => it.pause() }} />
@@ -143,7 +144,7 @@ function Playing({ node, src, sound }: { node: Entry; src: string; sound: boolea
         </>
       )}
     >
-      <Player src={src} name={node.name} sound={sound} node={node} starts onMedia={setIt} />
+      {!sound ? player : <Canvas reason="A sound, with its mark above it" label={node.name}><div className="ply-hear">{it && <FileAudio size={88} strokeWidth={1} aria-hidden />}{player}</div></Canvas>}
     </QuickPage>
   );
 }

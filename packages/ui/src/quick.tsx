@@ -64,7 +64,8 @@ function close(still = false): void {
   if (!was) return;
   leave?.();
   leave = undefined;
-  if (still || isCalm()) {
+  // Without a frame nothing would say that it is done.
+  if (still || isCalm() || !document.querySelector('.nb-quick')) {
     open.set(() => null);
     shut(false);
     was.lent.current.back();
@@ -88,7 +89,7 @@ export function useQuick(lent: Lent): { look: () => boolean; isOpen: () => boole
   // The host is somewhere else on the page, and has to hear of what changed.
   useLayoutEffect(() => {
     if (!mine) return;
-    if (lent.shown === null) return seen.current ? close() : undefined;
+    if (lent.shown === null) return seen.current || lent.id !== null ? close() : undefined;
     seen.current = true;
     open.set((was) => was && { ...was });
   }, [mine, lent.id, lent.shown === null, lent.before, lent.after, lent.among?.at, lent.among?.of]);
@@ -229,7 +230,9 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
   latest.current = { around, acts, on };
   const id = around?.lent.id ?? null;
   const going = around?.going ?? false;
-  const first = useRef(id);
+  /** Somebody has gone on from the first one. */
+  const went = useRef({ from: id, on: false });
+  if (id !== went.current.from) went.current = { from: id, on: true };
 
   // It has the keys, and nothing behind it can be reached.
   useLayoutEffect(() => {
@@ -344,7 +347,7 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
           </div>
         </header>
         {/* The name of the dialog is only read once, when it opens. */}
-        <span className="nb-hidden" role="status">{id !== first.current && [name, note].filter(Boolean).join(', ')}</span>
+        <span className="nb-hidden" role="status">{went.current.on && [name, note].filter(Boolean).join(', ')}</span>
         {children}
       </div>
     </>,
