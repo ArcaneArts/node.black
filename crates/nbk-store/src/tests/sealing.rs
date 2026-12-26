@@ -7,7 +7,7 @@ use super::faults::QUICK;
 use super::kill::{die_at, places, side_by_side};
 use super::kinds::*;
 use crate::types::*;
-use crate::{Error, Key, Limits, Secret, Storage, Store, key_file, move_key};
+use crate::{Error, Key, Limits, Secret, Storage, Store, key_file, move_key, put_key_back};
 use nbk_driver::{Change, Query, json};
 use std::io::Read;
 use std::path::Path;
@@ -362,4 +362,41 @@ fn a_key_can_be_somewhere_else() {
     let limits = Limits::default();
     let store = Store::open_with_key(&folder, limits, &folder.join("key"));
     assert_eq!(attached(&store.unwrap()), 2);
+}
+
+/// The file is gone, and somebody has the key on paper.
+#[test]
+fn a_key_that_was_written_down_is_put_back() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("store");
+    let store = prepared(&folder);
+    attach(&store, "one");
+    let paper = Key::of(&folder).unwrap().text();
+    let key = Key::from_text(&paper).unwrap();
+    // It is there, and in use.
+    put_key_back(&folder, &key).unwrap();
+    drop(store);
+    let stick = home.path().join("stick");
+    std::fs::create_dir(&stick).unwrap();
+    for moved in [false, true] {
+        if moved {
+            move_key(&folder, &stick.join("key")).unwrap();
+        }
+        std::fs::remove_file(key_file(&folder).unwrap()).unwrap();
+        assert!(Store::open(&folder).is_err());
+        let other = put_key_back(&folder, &Key::for_tests(3)).err();
+        assert!(matches!(other, Some(Error::WrongKey { .. })), "{other:?}");
+        let names = std::fs::read_dir(&folder).unwrap();
+        let mut names = names.map(|one| one.unwrap().file_name().into_string().unwrap());
+        assert!(!names.any(|name| name == "key" || name == "key-to-try"));
+        put_key_back(&folder, &key).unwrap();
+        assert_eq!(key_file(&folder).unwrap(), folder.join("key"));
+        assert_eq!(attached(&Store::open(&folder).unwrap()), 1);
+    }
+    let refused = put_key_back(&folder, &Key::for_tests(3)).err();
+    assert!(
+        matches!(refused, Some(Error::Refused { .. })),
+        "{refused:?}"
+    );
+    assert_eq!(attached(&Store::open(&folder).unwrap()), 1);
 }

@@ -15,6 +15,7 @@
 use crate::arriving::{Arriving, Held, disk};
 use crate::door::{self, Door};
 use crate::operations::{Asked, finish};
+use crate::passing::{Frames, Passing, Seal, go_after};
 use crate::reply::{Fail, Reply, ok};
 use axum::body::Body;
 use axum::extract::{Path, Request, State};
@@ -24,11 +25,11 @@ use nbk_core::{Caller, Error, UserId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io::{self, Seek, Write};
 use std::path::{Path as FilePath, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
-use tokio::io::{AsyncSeekExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -63,6 +64,9 @@ struct Note {
     asked: Asked,
     /// How much of it is safely on disk.
     offset: u64,
+    /// Which key it is sealed with there.
+    #[serde(default)]
+    sealed: String,
     /// How much there will be, if they said so.
     length: Option<u64>,
     /// What came of it, once it is done. Kept in case the answer got lost.
@@ -73,6 +77,7 @@ struct Note {
 /// Uploads that are not finished.
 pub(crate) struct Uploads {
     folder: PathBuf,
+    seal: Seal,
     live: Mutex<HashMap<String, Arc<Live>>>,
     /// Whose each one is that is not finished.
     whose: Mutex<HashMap<String, UserId>>,
@@ -88,10 +93,11 @@ struct Live {
 
 impl Uploads {
     /// Opens the folder that they are in, and removes the ones nobody wants.
-    pub(crate) fn open(folder: PathBuf) -> io::Result<Self> {
+    pub(crate) fn open(folder: PathBuf, key: Option<[u8; 32]>) -> io::Result<Self> {
         std::fs::create_dir_all(&folder)?;
         let uploads = Self {
             folder,
+            seal: Seal::new(key)?,
             live: Mutex::default(),
             whose: Mutex::default(),
         };
@@ -104,9 +110,18 @@ impl Uploads {
             };
             let note = std::fs::read(uploads.note(id)).ok();
             let note = note.and_then(|note| serde_json::from_slice::<Note>(&note).ok());
-            if let Some(note) = note.filter(|note| note.answer.is_none()) {
-                uploads.whose().insert(id.to_owned(), note.user);
+            let Some(note) = note.filter(|note| note.answer.is_none()) else {
+                continue;
+            };
+            if note.sealed != uploads.seal.mark() {
+                // With another key, or from before they were sealed. The sender still
+                // has all of it, and begins again.
+                for path in [uploads.part(id), uploads.note(id)] {
+                    let _ = std::fs::remove_file(path);
+                }
+                continue;
             }
+            uploads.whose().insert(id.to_owned(), note.user);
         }
         Ok(uploads)
     }
@@ -154,6 +169,10 @@ impl Uploads {
 
     pub(crate) fn folder(&self) -> &FilePath {
         &self.folder
+    }
+
+    pub(crate) fn seal(&self) -> &Seal {
+        &self.seal
     }
 
     /// Removes uploads nobody went on with. Only files that are named like ours.
@@ -304,6 +323,7 @@ pub(crate) async fn begin(
         user: caller.really.as_ref().unwrap_or(&caller.user).clone(),
         asked,
         offset: 0,
+        sealed: door.uploads.seal.mark().to_owned(),
         length,
         answer: None,
     };
@@ -443,12 +463,19 @@ async fn go_on(
 ) -> Reply {
     let mut turn = live.turn.subscribe();
     let path = door.uploads.part(&id);
-    let file = tokio::fs::OpenOptions::new().write(true).open(&path).await;
-    let mut file = file.map_err(disk)?;
-    // Whatever is after that was never confirmed.
-    file.set_len(note.offset).await.map_err(disk)?;
-    let end = io::SeekFrom::Start(note.offset);
-    file.seek(end).await.map_err(disk)?;
+    let (here, offset) = (path.clone(), note.offset);
+    let file = move || {
+        let mut both = std::fs::OpenOptions::new();
+        let mut file = both.read(true).write(true).open(here)?;
+        // Whatever is after that was never confirmed.
+        let end = go_after(&mut file, offset)?;
+        file.set_len(end)?;
+        file.seek(io::SeekFrom::Start(end))?;
+        Ok(file)
+    };
+    let file = crate::wait(file).await?.map_err(disk)?;
+    let mut file = tokio::fs::File::from_std(file);
+    let mut frames = Frames::after(&door.uploads.seal, &id, note.offset);
     let (mut at, mut broke) = (note.offset, None);
     // Until when this can go on, once somebody is waiting for it to end.
     let mut until = None;
@@ -469,9 +496,10 @@ async fn go_on(
                 if note.length.is_some_and(|length| at > length) {
                     return Err(Error::bad_input("body", "is longer than was announced").into());
                 }
-                file.write_all(&piece).await.map_err(disk)?;
+                let sealed = frames.add(&piece).map_err(disk)?;
+                file.write_all(&sealed).await.map_err(disk)?;
                 if at - note.offset >= FLUSH_EVERY {
-                    keep(&door, &id, &mut file, &mut note, at).await?;
+                    keep(&door, &id, &mut file, &mut frames, &mut note, at).await?;
                 }
                 // Whoever sends without a pause would never get to wait above.
                 if *turn.borrow() > part.turn {
@@ -489,7 +517,7 @@ async fn go_on(
             }
         }
     }
-    keep(&door, &id, &mut file, &mut note, at).await?;
+    keep(&door, &id, &mut file, &mut frames, &mut note, at).await?;
     drop(file);
     if let Some(broke) = broke {
         return Err(broke);
@@ -500,8 +528,9 @@ async fn go_on(
     if note.length.is_some_and(|length| at != length) {
         return Err(Error::bad_input("body", "is shorter than was announced").into());
     }
-    let from = path.clone();
-    let file = crate::wait(move || std::fs::File::open(from)).await?;
+    let (from, seal, whose) = (path.clone(), door.uploads.seal.clone(), id.clone());
+    let file = move || Passing::open(&seal, &whose, std::fs::File::open(from)?, at);
+    let file = crate::wait(file).await?;
     let held = Held::File(file.map_err(disk)?);
     let answer = finish(&door, &caller, note.asked.clone(), held).await?;
     let answer = serde_json::to_value(&answer)
@@ -520,14 +549,59 @@ async fn keep(
     door: &Door,
     id: &str,
     file: &mut tokio::fs::File,
+    frames: &mut Frames,
     note: &mut Note,
     at: u64,
 ) -> Reply<()> {
     if at == note.offset {
         return Ok(());
     }
+    let sealed = frames.rest().map_err(disk)?;
+    file.write_all(&sealed).await.map_err(disk)?;
     file.flush().await.map_err(disk)?;
     file.sync_data().await.map_err(disk)?;
     note.offset = at;
     door.uploads.write(id, note).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One from before they were sealed, or with another key, cannot be read. The
+    /// sender begins again. An answer that may have got lost stays.
+    #[test]
+    fn what_cannot_be_opened_any_more_begins_again() {
+        let folder = tempfile::tempdir().unwrap();
+        let (one, other) = (Some([1; 32]), Some([2; 32]));
+        let mark = Seal::new(one).unwrap().mark().to_owned();
+        let write = |id: char, sealed: Value, answer: Value| {
+            let id = id.to_string().repeat(32);
+            let asked =
+                serde_json::json!({ "op": "create", "input": {}, "request": null, "act_as": null });
+            let mut note = serde_json::json!({ "user": "u-sam", "asked": asked, "offset": 2, "length": null, "answer": answer });
+            if !sealed.is_null() {
+                note["sealed"] = sealed;
+            }
+            std::fs::write(folder.path().join(format!("{id}.note")), note.to_string()).unwrap();
+            std::fs::write(folder.path().join(format!("{id}.part")), "hi").unwrap();
+        };
+        write('a', Value::Null, Value::Null);
+        write('b', mark.into(), Value::Null);
+        write('c', Value::Null, serde_json::json!({}));
+        let left = || {
+            let all = std::fs::read_dir(folder.path()).unwrap();
+            let mut all: Vec<String> = all
+                .map(|one| one.unwrap().file_name().into_string().unwrap())
+                .map(|name| format!("{}{}", &name[..1], &name[32..]))
+                .collect();
+            all.sort();
+            all
+        };
+        let opened = Uploads::open(folder.path().to_owned(), one).unwrap();
+        assert_eq!(left(), ["b.note", "b.part", "c.note", "c.part"]);
+        assert_eq!(opened.whose().len(), 1);
+        Uploads::open(folder.path().to_owned(), other).unwrap();
+        assert_eq!(left(), ["c.note", "c.part"]);
+    }
 }

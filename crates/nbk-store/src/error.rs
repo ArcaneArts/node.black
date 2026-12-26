@@ -66,8 +66,8 @@ pub enum Error {
     /// The key of the organization is not there. No other one is made, because
     /// nothing in the store would open with it.
     #[error(
-        "the key of this organization is not at {file}. Its files are sealed with it. Put the key \
-         back, or a copy of it"
+        "the key of this organization is not at {file}. Its files are sealed with it. Put the file \
+         back, or type the key with `nbk key --put-back`"
     )]
     NoKey {
         /// Where it should be.

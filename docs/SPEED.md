@@ -109,3 +109,20 @@ The first line [makes the organization](DEMO.md#much-more-than-anybody-has), thr
 | Noor | Has one folder. Almost everything that happens is none of her business |
 
 [`speed.yml`](../.github/workflows/speed.yml) does all of it on GitHub's machines, on Linux and on a Mac. It is switched off, because nothing of ours runs there any more. So these numbers were not measured again.
+
+## Files on disk
+
+What encrypting them costs, with `cargo run --release -p nbk-store --example files -- <new folder>`. The same work in a store that encrypts and one from before, taking turns. On an M-series Mac with a lot of other work going on at the same time, so compare the columns and not the numbers.
+
+| What | Before | Encrypted |
+| --- | --- | --- |
+| Write 1 GB | 1.0 to 1.4 s | 2.1 to 3.9 s |
+| Read 1 GB | 0.5 to 0.6 s | 1.1 to 3.3 s |
+| Write 20,000 files of 8 KB, 8 at a time | 157 s | 171 s |
+| Read them | 4.8 s | 4.3 s |
+| Jump in a film of 1 GB, until the first byte | 0.02 ms, slowest 1% 0.08 ms | 0.1 ms, slowest 1% 0.5 ms |
+| And the first MB after that | 0.09 ms | 1.5 ms |
+
+Reading and writing large files is held up by the encryption, at 300 to 1,000 MB a second. That is faster than any network it goes out on. With small files nearly all of the time is waiting for the disk to save for certain, and that is the same.
+
+Switching over an older store with 20,242 files and 2.3 GB took 21 minutes on the same busy Mac. Somebody who worked in it meanwhile read a small file in 0.25 ms instead of 0.08, and saved one in 40 ms instead of 13.

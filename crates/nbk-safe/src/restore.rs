@@ -93,6 +93,8 @@ pub fn restore(
     into: &Path,
     now: i64,
 ) -> Result<Restored> {
+    // Paths are joined to it more than once on the way.
+    let into = &std::path::absolute(into).map_err(|e| Error::io(into, &e))?;
     let all = from.states()?;
     let nothing = || Error::Missing {
         what: "a state in this backup".into(),

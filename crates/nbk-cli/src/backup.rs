@@ -97,8 +97,11 @@ enum What {
 pub struct ShowKey {
     /// Moves it to this file, such as one on another disk, and remembers where. The
     /// organization does not open while that disk is not there
-    #[arg(long, value_name = "FILE", conflicts_with = "saved")]
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["saved", "put_back"])]
     move_to: Option<PathBuf>,
+    /// Puts it back if its file is gone. It asks for what `nbk key` once showed
+    #[arg(long, conflicts_with = "saved")]
+    put_back: bool,
     /// Says that it is written down somewhere else, so nobody has to be reminded
     #[arg(long)]
     saved: bool,
@@ -389,6 +392,15 @@ impl ShowKey {
             }
             return Ok(());
         }
+        if self.put_back {
+            nbk_store::put_key_back(&folder, &typed_key()?).map_err(wrong)?;
+            keeper.key_is_saved().map_err(wrong)?;
+            say(format!(
+                "The key is back, in {}",
+                folder.join("key").display()
+            ));
+            return Ok(());
+        }
         if self.saved {
             keeper.key_is_saved().map_err(wrong)?;
             say("Good. Keep it apart from the backup: whoever has both can read everything.");
@@ -511,18 +523,21 @@ impl Restore {
                 }
                 String::from_utf8(bytes).map_err(|_| "there is no key in that file".to_owned())?
             }
-            None => {
-                if std::io::stdin().is_terminal() {
-                    say("The key of the organization, as `nbk key` showed it:");
-                }
-                let mut line = String::new();
-                let read = std::io::stdin().lock().read_line(&mut line);
-                read.map_err(wrong)?;
-                line
-            }
+            None => return typed_key(),
         };
         Key::from_text(&text).map_err(wrong)
     }
+}
+
+/// The key as somebody types it, from paper.
+fn typed_key() -> Result<Key> {
+    if std::io::stdin().is_terminal() {
+        say("The key of the organization, as `nbk key` showed it:");
+    }
+    let mut line = String::new();
+    let read = std::io::stdin().lock().read_line(&mut line);
+    read.map_err(wrong)?;
+    Key::from_text(&line).map_err(wrong)
 }
 
 /// Folders of a tree that is in use.

@@ -40,6 +40,7 @@ impl Server {
         let settings = Settings {
             address: address.map(|a| a.parse().expect("an address")),
             uploads: uploads.path().to_owned(),
+            uploads_key: None,
             texts: texts.path().to_owned(),
             web,
             relay: None,

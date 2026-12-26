@@ -37,6 +37,9 @@ pub struct Settings {
     /// A folder for uploads that are not finished. It belongs to the server
     /// alone.
     pub uploads: PathBuf,
+    /// What seals those, the same at every start. Left out, it is another one each
+    /// time, and then uploads that are not finished begin again after a start.
+    pub uploads_key: Option<[u8; 32]>,
     /// A folder for what people are typing together and is not in its file yet. It
     /// belongs to the server alone.
     pub texts: PathBuf,
@@ -107,7 +110,7 @@ impl Door {
             texts: Texts::open(&settings.texts, core.clone())?,
             core,
             accounts,
-            uploads: Uploads::open(settings.uploads.clone())?,
+            uploads: Uploads::open(settings.uploads.clone(), settings.uploads_key)?,
             crowd: Crowd::new(settings.connections),
             settings,
             guard: Guard::default(),

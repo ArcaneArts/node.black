@@ -181,8 +181,10 @@ async fn an_upload_goes_on_after_the_connection_was_cut_hard() {
     let started = Instant::now();
     let written = loop {
         let written = std::fs::metadata(&part).expect("it is there").len();
-        if written > 0 {
-            break written as usize;
+        // Sealed, in pieces of 64 KB with 44 bytes more in each.
+        let pieces = written as usize / (65_536 + 44);
+        if pieces > 0 {
+            break pieces * 65_536;
         }
         assert!(
             started.elapsed() < Duration::from_secs(10),

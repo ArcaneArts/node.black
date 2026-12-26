@@ -668,7 +668,7 @@ Storing one takes four steps, in this order: write it to a file with a temporary
 
 **Sealed on disk.** Every new organization has a key from its first start, and no file is on disk without it. A blob is encrypted in pieces of 64 KB, so a video can be read from the middle: at most two pieces too many are opened. Each piece knows its number and whether it is the last, and at the end is the hash of the whole. So a piece that was changed, moved, left out or taken from another file gives an error, wherever somebody starts to read. The name of the file is the hash, encrypted, because the hash alone says whether somebody has a file that is known elsewhere. Whoever finds the disk sees how many files there are and how long each is.
 
-This is XChaCha20-Poly1305 the way [STREAM](https://eprint.iacr.org/2015/189) does it, and AES-KW ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)) for the names, both from the RustCrypto project and with keys made from the one of the organization.
+What it costs is under [Speed](SPEED.md#files-on-disk). This is XChaCha20-Poly1305 the way [STREAM](https://eprint.iacr.org/2015/189) does it, and AES-KW ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)) for the names, both from the RustCrypto project and with keys made from the one of the organization.
 
 A damaged blob gives an error, and storing the same bytes again repairs it.
 
@@ -778,6 +778,8 @@ Killing a program does not imitate losing power, because the operating system st
 | A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
 | A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
+| An organization from before is encrypted without losing a file, also if it dies on the way | Proven at every step of the store, for losing power on a stand-in disk, and with a real server that was killed up to 40 times in the middle while somebody wrote and read |
+| A changed, cut, moved or exchanged piece of an encrypted file is noticed, wherever reading starts | Proven with damage in each part of the file |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
@@ -810,13 +812,52 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-**One key.** Every organization has one, 32 random bytes in a file only its owner can read. It is made when the organization is, and never again: if it is missing or another one is there, the organization does not open and says so. Files, secrets and backups are encrypted with keys made from it. `nbk key` shows it to write down, and without it nobody can read any of them again. It is in the folder of the organization, as `key`. `nbk key --move-to <file>` puts it somewhere else, such as on a disk that is pulled out when the server is off. The organization then only opens while that disk is there.
+**In short.** The contents of every file are encrypted on the disk of the server, with a key that each organization has. Names, messages, calendars, tables, repositories and the text that search keeps are not. For those, encrypt the whole disk with the operating system: FileVault, BitLocker or LUKS. An Admin reads the same under Settings, Backups.
+
+**One key.** Every organization has one, 32 random bytes in a file that only its owner can read. It is made when the organization is, or when one from before is first opened, and never again. If it is missing or another one is there, the organization does not open and says so. Files, secrets, uploads and backups are encrypted with keys made from it.
+
+**If the key is lost,** nobody can read the files or a backup again. We cannot help, because we never had it. So whoever runs the server should do this once, on the first day:
+
+1. `nbk key` shows it as 14 groups of four letters and digits. Write it down, or put it in a password manager. Not beside a backup, because whoever has both can read everything.
+2. `nbk key --saved` says that it is done. Until then every start of the server, every command about backups and the Settings of the organization say that the key is only on this computer.
+
+No backup has the key in it. `nbk restore` asks for it. If only the file with the key is gone, `nbk key --put-back` takes it from paper.
+
+**Where the key is, and what that is worth.** It is in the folder of the organization, as `key`, next to what it opens.
+
+| Somebody has | The key is next to the data | The key is on another disk |
+| --- | --- | --- |
+| A backup, or a copy of `blobs` that went to a cloud | Cannot read the files | Cannot read the files |
+| The disk with the organization, stolen or thrown away | Has the key as well, and can read everything | Cannot read the files. Can read what the table below says is open |
+| The whole computer, with every disk | Can read everything | Can read everything |
+| The running server | Can read everything | Can read everything |
+
+`nbk key --move-to <file>` moves it to another disk, such as a USB stick that is pulled out once the server runs. The server then only starts while that disk is there. The old file is removed last, so stopping halfway leaves one copy too many and never one too few. What was removed from an SSD can leave a trace that no program can wipe for certain.
 
 **What is encrypted on disk, and what is not:**
 
-DATABASES_TABLE
+| Place | Encrypted | What it is, and why |
+| --- | --- | --- |
+| `blobs` | Yes | The contents of every file and all its versions, photos, films, attachments, and mail as it arrived. How is under [Blobs](#blobs). Whoever has the disk sees how many there are and how long each is. |
+| `uploads` | Yes | Large files on their way in. A note beside each says who sends it and what it will be called, and that is open. It goes when the upload is done, or after a week. |
+| Passwords for other services, everything in a [vault](VAULT.md) | Yes | One by one, inside the databases |
+| Backups | Yes | Everything in them, names too |
+| `org.db` | **No** | The name of every folder and file, people, who can open what, notices, history. Also the secret of each authenticator app that somebody signs in with. |
+| `nodes/*.db` | **No** | What is inside things: messages, events, the sender and subject of mail, rows of tables, answers to forms |
+| `logs/*.db` | **No** | Who did and opened what, and when |
+| `search.db` | **No** | The text of everything that has any: documents, notes, PDFs, mail, messages. Files are encrypted in `blobs`, and their words can be read here. It can be removed at any time and is made again. |
+| `folders` | **No** | Git repositories, as Git keeps them, because Git reads them itself |
+| `texts` | **No** | What people are typing in a shared text, for the seconds until it is saved |
+| `jobs`, `programs.db` | **No** | What jobs were given, what they printed and what they left, and which program was used when |
+| `imports`, and copies for `ffmpeg` in the system's folder for temporary files | **No** | Other programs read these as files. The copy of an import has no name and is gone when it ends. The films go when the server ends. If it was killed, they stay until the system tidies up. |
+| Small pictures and previews | | Never on the disk of the server. It makes them in memory each time. |
+| Devices that sync | **No** | Real files, for the programs on that computer |
 
-An organization from before files were encrypted goes on as it is. `nbk seal` switches it over while people work: new files are encrypted from then on, and the older ones one after the other. Each is there twice for a moment, so the program can be killed anywhere and loses nothing. What was open leaves traces on the disk where it was, which no program can remove for certain on an SSD.
+So somebody with the disk and without the key can read what everything is called, who wrote what to whom, the calendars and tables, the code, and the words of documents. They cannot open a photo, a film, a recording, or any file as it was.
+
+The databases stay open because SQLite does not encrypt. [SQLCipher](https://www.zetetic.net/sqlcipher/) does, as a changed SQLite with OpenSSL. That is a change to every database, to how a backup reads them, and to how fast they are, and it was not done here. It is the next step if the disk of the server cannot be encrypted as a whole.
+
+**An organization from before.** The server encrypts its files by itself at the first start, one after the other, while people work. New ones are encrypted from that moment on. Each is there twice for a moment. The open one goes when the encrypted one is safely on disk and was read once more and compared. So the server can be killed anywhere and goes on at the next start. A file that is damaged stays as it is. Everybody who runs the organization gets a notice when it is done. Without a server, `nbk seal` does the same. What was open before leaves traces in the free space of the disk.
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 

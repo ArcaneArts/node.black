@@ -8,6 +8,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Library | License | For |
 | --- | --- | --- |
+| [aes-kw](https://github.com/RustCrypto/key-wraps) | MIT or Apache-2.0 | The names of encrypted files on disk |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util`, `tokio-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, the names and keys of Git and calendar apps, and SSH keys |

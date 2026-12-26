@@ -20,6 +20,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
+- The databases, the search index and Git repositories are not encrypted on disk, only the contents of files. [DESIGN.md](DESIGN.md#encryption) says what somebody with the disk can read.
+- An organization from before is encrypted one file at a time, about 15 to 100 small files a second, depending on how fast the disk saves for certain. Writing takes up to three times as long meanwhile.
+- Encrypting the largest file needs that much free room for a moment. If there is none, the server says so and tries again an hour later.
+- The key cannot be changed for a new one. Whoever once had it can read every file and backup they get hold of.
+- An upload that was under way while the server was updated to encrypt uploads begins again.
+- A copy of a film that `ffmpeg` made for a browser stays in the system's folder for temporary files if the server was killed.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 - What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
 - Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.

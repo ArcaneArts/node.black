@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 /// The file of a blob while it is written.
 enum Writing {
     Plain(Box<dyn NewFile>),
-    Sealed(Sealing),
+    Sealed(Box<Sealing>),
 }
 
 /// Everything that is known about a blob while it is written.
@@ -22,7 +22,7 @@ struct Written {
 impl Written {
     fn begin(to: Box<dyn NewFile>, seals: Option<&Seals>) -> io::Result<Self> {
         let to = match seals {
-            Some(seals) => Writing::Sealed(Sealing::begin(seals.clone(), to)?),
+            Some(seals) => Writing::Sealed(Box::new(Sealing::begin(seals.clone(), to)?)),
             None => Writing::Plain(to),
         };
         Ok(Self {

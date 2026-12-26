@@ -32,7 +32,7 @@ mod types;
 
 pub use blobs::{Held, NewBlob, NewBlobs};
 pub use error::{Error, Result};
-pub use key::{Key, NotAKey, key_file, move_key};
+pub use key::{Key, NotAKey, key_file, move_key, put_key_back};
 pub use seal::Secret;
 pub use storage::Storage;
 pub use store::{Database, Filling, Limits, Moment, Store, Unfinished, not_sealed, say_restored};

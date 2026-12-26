@@ -398,6 +398,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A253 | A server whose disk is gone goes on answering, and tells everybody that the disk is not answering. It does not end, because then nobody would hear why. Once the disk is back, `nbk serve` starts itself again in its own place, with the same arguments. |
 | A254 | The databases of a server are open for that one program and nobody else, also not for looking. In return, a disk that goes away is an error and not the end of the program. |
 | A255 | A backup made while its source or its place went away is no backup, even if most of it was copied. It is tried again five minutes later. |
+| A256 | An organization from before files were encrypted is switched over by the server itself, at its first start and without asking. S6 settled that everything is encrypted, and nobody would type a command they never heard of. `nbk seal` is for one whose server does not run. |
+| A257 | The key of an organization is in its own folder unless somebody moves it. That does not help against a stolen computer, and we say so where the key is shown. Asking for a key or a password at every start would mean that a server does not come back by itself after losing power. |
+| A258 | The key is only shown in a terminal on the server, never in the app, over the API or to an AI. The app says where it is and what to type. |
+| A259 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
 
 ## Open questions
 

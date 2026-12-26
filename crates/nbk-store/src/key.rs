@@ -2,7 +2,7 @@
 //! it, and so is every backup. It is in a file of its own, and never in either.
 
 use crate::disk::{Disk, Flush, ThisDisk};
-use crate::{Error, Result};
+use crate::{Error, Limits, Result, Store};
 use chacha20poly1305::aead::Generate;
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
@@ -249,6 +249,41 @@ pub fn move_key(folder: &Path, to: &Path) -> Result<()> {
         flush_name(&from, Flush::Always)?;
     }
     Ok(())
+}
+
+/// Puts back a key that is gone, such as from a piece of paper. It goes next to
+/// everything else, wherever it was before.
+///
+/// Another key than the one of this organization is refused, and nothing stays of
+/// it. Nobody may have the store open.
+pub fn put_key_back(folder: &Path, key: &Key) -> Result<()> {
+    let there = key_file(folder)?;
+    match Key::read(&there) {
+        Ok(it) if it == *key => return Ok(()),
+        Ok(_) => {
+            let why = format!("another key is in {}", there.display());
+            return Err(Error::refused(why));
+        }
+        Err(Error::Missing { .. }) => {}
+        // Whatever is there is no key any more.
+        Err(Error::Damaged { .. }) => {}
+        Err(e) => return Err(e),
+    }
+    let file = folder.join("key");
+    // Tried under another name first, so that a wrong one is never in its place.
+    let tried = folder.join("key-to-try");
+    key.write(&tried)?;
+    let opened = Store::open_with_key(folder, Limits::default(), &tried).map(drop);
+    let gone = std::fs::remove_file(&tried).map_err(|e| Error::io(&tried, &e));
+    opened?;
+    gone?;
+    key.write(&file)?;
+    let says = folder.join(ELSEWHERE);
+    match std::fs::remove_file(&says) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(Error::io(&says, &e)),
+        _ => {}
+    }
+    flush_name(&file, Flush::Always)
 }
 
 fn letters(bytes: &[u8]) -> Vec<u8> {

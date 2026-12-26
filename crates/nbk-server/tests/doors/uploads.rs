@@ -38,6 +38,12 @@ async fn a_large_upload_goes_on_after_a_break() {
         (got.status.as_u16(), got.header("upload-offset")),
         (204, "1000000")
     );
+    // Nobody who finds the disk can tell what it is.
+    let kept = files(&server).into_iter();
+    let kept = kept.filter(|file| file.extension().is_some_and(|end| end == "part"));
+    let kept = std::fs::read(kept.collect::<Vec<_>>().remove(0)).expect("read");
+    assert!(kept.len() > 1_000_000);
+    assert!(!kept.windows(16).any(|some| some == &film[..16]));
 
     let state = sam.send("HEAD", &at, "").await.ok();
     assert_eq!(state.header("upload-offset"), "1000000");

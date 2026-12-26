@@ -37,7 +37,16 @@ struct Server {
 }
 
 impl Server {
+    /// Without waiting for a link that only comes the first time.
+    fn start_quickly(folder: &Path) -> Self {
+        Self::start_and_wait(folder, false)
+    }
+
     fn start(folder: &Path) -> Self {
+        Self::start_and_wait(folder, true)
+    }
+
+    fn start_and_wait(folder: &Path, for_link: bool) -> Self {
         let mut command = nbk();
         command.args(["serve", "--listen", "127.0.0.1:0", "--name", "Tidewater"]);
         command
@@ -56,7 +65,7 @@ impl Server {
         });
         let start = format!("{address}/invite/");
         let mut invite = None;
-        while let Ok(line) = said.recv_timeout(Duration::from_millis(1500)) {
+        while for_link && let Ok(line) = said.recv_timeout(Duration::from_millis(1500)) {
             if let Some(code) = line.strip_prefix(&start) {
                 invite = Some(code.to_owned());
                 break;
@@ -367,4 +376,111 @@ fn a_restored_organization_names_what_it_lacks() {
     assert!(said.contains("no backup has it"), "{said}");
     assert!(said.contains("Lost: Tidewater/gone.md"), "{said}");
     assert!(!said.contains("kept.md"), "{said}");
+}
+
+/// Makes the files of an organization look as they were before they were encrypted.
+/// Nobody may have it open.
+fn as_it_was_before(folder: &Path) {
+    let store = nbk_store::Store::open(folder).unwrap();
+    let moment = store.moment().unwrap();
+    for blob in moment.blobs().unwrap() {
+        let name: String = blob.iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut from = moment.read_blob(blob).unwrap();
+        let sealed = store.file_of(&name).unwrap();
+        let open = folder.join("blobs").join(&name[..2]);
+        std::fs::create_dir_all(&open).unwrap();
+        let mut to = std::fs::File::create(open.join(&name[2..])).unwrap();
+        std::io::copy(&mut from, &mut to).unwrap();
+        std::fs::remove_file(sealed).unwrap();
+    }
+    drop(moment);
+    drop(store);
+    let conn = rusqlite::Connection::open(folder.join("org.db")).unwrap();
+    let sql = "UPDATE about SET sealed = 0, key_mark = NULL";
+    assert_eq!(conn.execute(sql, []).unwrap(), 1);
+}
+
+/// Every file of the store as it is on disk.
+fn on_disk(folder: &Path) -> Vec<Vec<u8>> {
+    let folders = std::fs::read_dir(folder.join("blobs")).unwrap();
+    let files = folders.flat_map(|one| std::fs::read_dir(one.unwrap().path()).unwrap());
+    files
+        .map(|one| std::fs::read(one.unwrap().path()).unwrap())
+        .collect()
+}
+
+/// The server encrypts what is there from before, people go on working, and it is
+/// killed again and again in the middle of that. Nothing that was confirmed is lost.
+#[test]
+fn an_older_organization_is_encrypted_while_people_work_and_the_server_dies() {
+    const WORDS: &str = "The tide is in at noon.";
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("first");
+    let server = Server::start(&folder);
+    let invite = server.invite.as_deref().expect("a link");
+    let came = common::let_in(&server.address, invite);
+    let key = came["key"].as_str().unwrap().to_owned();
+    let new = json!({"in": "/", "name": "Work", "kind": "calendar"});
+    server.ok("/v1/create", &key, &new);
+    let text = |n: usize| format!("{WORDS}\nNumber {n}\n").repeat(n + 1);
+    for n in 0..80 {
+        server.write(&key, &format!("before {n}.md"), &text(n));
+    }
+    let mut expected = server.everything(&key);
+    drop(server);
+    as_it_was_before(&folder);
+    let there = |folder: &Path| nbk_store::not_sealed(folder).unwrap();
+    assert!(there(&folder) >= 80);
+    let open = on_disk(&folder);
+    assert!(open.iter().any(|file| file.starts_with(WORDS.as_bytes())));
+
+    let mut left = Vec::new();
+    for round in 0..40 {
+        let server = Server::start_quickly(&folder);
+        let name = format!("during {round}.md");
+        server.write(&key, &name, &text(round));
+        // What was there before is read while it is being encrypted.
+        let read = ureq::get(format!("{}/v1/read", server.address))
+            .query("ref", format!("/before {}.md", (round * 7) % 80))
+            .header("authorization", format!("Bearer {key}"))
+            .call();
+        let read = read.unwrap().body_mut().read_to_string().unwrap();
+        assert_eq!(read, text((round * 7) % 80));
+        // Later each time, so it dies somewhere else.
+        std::thread::sleep(Duration::from_millis(round as u64 * 13));
+        drop(server);
+        expected.push(format!("{name} \"note\" 1"));
+        expected.push(format!("  {}", text(round)));
+        left.push(there(&folder));
+        if there(&folder) == 0 && round > 5 {
+            break;
+        }
+    }
+    assert_eq!(left.last(), Some(&0), "{left:?}");
+    assert!(left.iter().any(|left| (1..80).contains(left)), "{left:?}");
+
+    let server = Server::start(&folder);
+    expected.sort();
+    assert_eq!(server.everything(&key), expected);
+    let told = server.ok("/v1/get_backups", &key, &json!({}));
+    let mut waited = 0;
+    while told["encrypting"] != json!(false) && waited < 50 {
+        std::thread::sleep(Duration::from_millis(100));
+        waited += 1;
+    }
+    let told = server.ok("/v1/get_backups", &key, &json!({}));
+    let is = (&told["encrypting"], &told["key_apart"], &told["key_saved"]);
+    assert_eq!(is, (&json!(false), &json!(false), &json!(false)), "{told}");
+    assert_eq!(told["key_at"], json!(folder.join("key")));
+    drop(server);
+    let sealed = on_disk(&folder);
+    assert!(sealed.len() >= 80);
+    for file in &sealed {
+        assert!(file.starts_with(b"nbkblob1"));
+        assert!(
+            !file
+                .windows(WORDS.len())
+                .any(|some| some == WORDS.as_bytes())
+        );
+    }
 }
