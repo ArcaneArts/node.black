@@ -17,6 +17,7 @@ mod place;
 mod ready;
 
 use crate::Result;
+use crate::jobs::files;
 use crate::jobs::keeper::{Steps, Stop, Task, Until, WORK};
 use docker::Docker;
 use ear::{Ear, Mouth};
@@ -97,6 +98,8 @@ struct Came {
     env: Vec<(String, String)>,
     path: Vec<String>,
     outputs: Vec<(String, String)>,
+    /// The names of those that have words of somebody else in them.
+    foreign: Vec<String>,
     /// What something ready-made wants to know again at the end.
     state: Vec<(String, String)>,
     after: Vec<After>,
@@ -184,7 +187,8 @@ fn with_docker(task: &Task, conf: &Steps, docker: &Docker, until: &Until) -> Res
     let script =
         std::fs::read(work.join(FILE)).map_err(|e| format!("what to do is missing: {e}"))?;
     let mut script: Script = serde_json::from_slice(&script).map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&docker.desk).map_err(words)?;
+    // What is in there can be secret, and what strangers packed is opened in it.
+    crate::jobs::new_folder(&docker.desk).map_err(words)?;
 
     let secrets: Map<String, Value> = conf
         .secrets
@@ -233,10 +237,14 @@ fn with_docker(task: &Task, conf: &Steps, docker: &Docker, until: &Until) -> Res
         node: Mutex::default(),
         script,
     };
-    shop.get_ready(docker, until)?;
+    // It says what somebody wrote for a container, and that can have a secret in it.
+    let ready = shop.get_ready(docker, until);
+    ready.map_err(|why| hold(&shop.mouth).masked(&why))?;
     let report = shop.all(until);
     let text = serde_json::to_vec(&report).map_err(|e| e.to_string())?;
-    std::fs::write(task.folder.join(REPORT), text).map_err(words)?;
+    // Not through a link: a step may be the same account, and point this at the key.
+    let mut file = files::make(&task.folder.join(REPORT)).map_err(words)?;
+    std::io::Write::write_all(&mut file, &text).map_err(words)?;
     let too_long = matches!(*hold(&shop.stop), Some((Stop::TooLong, _)));
     let failed = report
         .steps
@@ -714,7 +722,9 @@ impl Shop {
     fn finish(&self, mut report: Report, look: &Look) -> Report {
         let mut long = 0;
         for (name, value) in &self.script.outputs {
-            match fill::text(value, look) {
+            let found = fill::found(value, look);
+            let foreign = found.as_ref().is_ok_and(|found| found.foreign);
+            match found.map(|found| shown(&found.value)) {
                 Ok(value) if value.is_empty() => {}
                 // Outputs are kept with the run, for everybody who can open it.
                 Ok(value) if hold(&self.mouth).hides(&value) => {
@@ -727,6 +737,9 @@ impl Shop {
                 }
                 Ok(value) => {
                     long += value.len();
+                    if foreign {
+                        report.foreign.push(name.clone());
+                    }
                     report.outputs.push((name.clone(), value));
                 }
                 Err(why) => self.mark("warning", &format!("The output {name}: {why}"), 0),
@@ -757,15 +770,14 @@ impl Shop {
         mark.title = mark
             .title
             .map(|title| mouth.masked(&title).chars().take(200).collect());
-        drop(mouth);
         // A path in the repository, however the step wrote it.
         mark.path = mark.path.map(|path| {
+            let path = mouth.masked(&path);
             let below = path.strip_prefix(&*self.workspace).unwrap_or(&path);
-            below
-                .trim_start_matches("./")
-                .trim_start_matches('/')
-                .to_owned()
+            let below = below.trim_start_matches("./").trim_start_matches('/');
+            below.chars().take(1000).collect()
         });
+        drop(mouth);
         let mut marks = hold(&self.marks);
         if marks.len() < MOST_MARKS {
             marks.push(mark);
@@ -1188,4 +1200,8 @@ fn note(look: &mut Look<'_>, step: &Step, came: &Came, forgiven: bool) {
         "conclusion": if forgiven { "success" } else { came.end.word() },
     });
     look.steps.insert(id.clone(), it);
+    for name in &came.foreign {
+        let path = format!("steps.{id}.outputs.{name}").to_lowercase();
+        look.foreign.insert(path);
+    }
 }

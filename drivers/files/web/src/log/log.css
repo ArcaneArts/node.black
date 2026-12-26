@@ -48,7 +48,7 @@
   .log-bar { flex-wrap: wrap; }
   .log-find { flex: 1 1 100%; }
   .log-foot { white-space: normal; }
-  .log-side { width: 38px; margin-right: 7px; padding-right: 5px; }
+  .log-side { width: 52px; margin-right: 7px; padding-right: 5px; }
   .log-side button { min-width: 0; padding: 0 4px; }
   .log-side button { position: relative; }
   .log-side button::after { content: ''; position: absolute; inset: -8px -12px; }

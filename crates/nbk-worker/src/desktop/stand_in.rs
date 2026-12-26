@@ -16,6 +16,8 @@ pub struct State {
     pub text: String,
     /// The clipboard.
     pub clipboard: Option<String>,
+    /// Whether some other program has it open right now, so that nobody can read it.
+    pub busy: bool,
     /// What the system does not allow yet. Then it can only be looked at.
     pub lacks: Option<String>,
     /// Whether somebody pressed the button of the bar.
@@ -164,7 +166,8 @@ impl Screen for StandIn {
     }
 
     fn copied(&mut self) -> Option<String> {
-        self.state().clipboard.clone()
+        let state = self.state();
+        state.clipboard.clone().filter(|_| !state.busy)
     }
 
     fn copy(&mut self, text: &str) -> Result<()> {

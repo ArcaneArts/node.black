@@ -114,6 +114,8 @@ pub fn records() -> Vec<RecordDef> {
                 time("began", "Began"),
                 time("ended", "Ended"),
                 any("outputs", "Outputs"),
+                // `matrix.title`, `outputs.version`: what in there somebody else wrote.
+                many("foreign", "By somebody else", Holds::Text),
                 any("steps", "Steps"),
                 any("marks", "Marks"),
                 text("summary", "Summary"),
@@ -167,6 +169,8 @@ pub fn records() -> Vec<RecordDef> {
                 text("path", "Workflow").required(),
                 many("times", "Times", Holds::Text),
                 user("who", "Runs for").required(),
+                // Which contents of the file that was about.
+                text("file", "As it was"),
                 time("next", "Next time").indexed(),
             ],
         ),
@@ -194,11 +198,12 @@ pub fn actions() -> Vec<ActionDef> {
             many("branches", "Branches", Holds::Text),
         ]),
         admin("remove_secret", "Remove").on(SECRET).outside(),
-        ActionDef::new("set_variable", "Set a variable").input(vec![
+        // They decide what the workflows of the main branch do, and on which computer.
+        admin("set_variable", "Set a variable").input(vec![
             text("name", "Name").required(),
             text("value", "Value"),
         ]),
-        ActionDef::new("remove_variable", "Remove").on(VARIABLE),
+        admin("remove_variable", "Remove").on(VARIABLE),
         ActionDef::new("run_workflow", "Run a workflow")
             .outside()
             .input(vec![

@@ -610,3 +610,63 @@ async fn odd_names_and_long_lists_arrive_whole() {
         assert_eq!(read(&mut it, &all[1], 0).await.unwrap(), b"coffee");
     }
 }
+
+/// A name can be written in several ways, and a Mac takes some of them for the same one.
+/// The key is not there under any of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn no_way_to_write_a_name_leads_to_the_key() {
+    let rig = Rig::new().await;
+    let (plain, apart) = ("W\u{f6}rker \u{212b}", "Wo\u{308}rker A\u{30a}");
+    fs::create_dir_all(rig.at("sam/apps/worker/deep")).unwrap();
+    fs::write(rig.at("sam/apps/worker/deep/x"), "secret").unwrap();
+    // The folder that the program is in has such a name as well.
+    fs::create_dir(rig.at("sam").join(plain)).unwrap();
+    symlink("../apps/worker", rig.at("sam").join(plain).join("in")).unwrap();
+    let mut it = rig.talk().await;
+    let ways = [
+        "sam/apps/worker",
+        "sam/apps/WORKER",
+        "sam/apps/wor\u{212a}er",
+        "sam/apps/worker\u{200b}",
+        "sam/apps/worker.",
+        "sam/apps/worker ",
+        "sam/apps/worker/deep",
+        "sam/Apps/worker/deep",
+        "sam/apps/./worker",
+        "sam/apps//worker",
+        "sam/apps/worker/..namedfork",
+        "sam/apps/..namedfork/../worker",
+        "sam/apps/%77orker",
+        "sam/apps\\worker",
+    ];
+    for at in ways.iter().map(|at| (*at).to_owned()).chain([
+        format!("sam/{plain}/in"),
+        format!("sam/{apart}/in"),
+        format!("sam/{}/IN", plain.to_uppercase()),
+    ]) {
+        assert!(all_in(&mut it, &at).await.is_err(), "{at:?}");
+        for name in [
+            "key",
+            "settings.toml",
+            "deep/x",
+            "x",
+            "KEY",
+            "key/..namedfork/data",
+        ] {
+            let file = format!("{at}/{name}");
+            assert!(read(&mut it, &file, 0).await.is_err(), "{file:?}");
+            let wrote = write(&mut it, &file, "x").await;
+            assert!(matches!(wrote, Said::No { .. }), "{file:?}");
+        }
+        // Of a link, only the link goes.
+        if !at.to_lowercase().ends_with("/in") {
+            let gone = ask(&mut it, trash(&at)).await;
+            assert!(matches!(gone, Said::No { .. }), "{at:?}");
+        }
+    }
+    assert!(rig.at("sam/apps/worker/key").exists());
+    assert_eq!(
+        fs::read(rig.at("sam/apps/worker/deep/x")).unwrap(),
+        b"secret"
+    );
+}

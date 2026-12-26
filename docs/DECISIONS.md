@@ -430,6 +430,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A295 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
 | A296 | A server that was put back from a backup is right about names, places and access. What devices know better about contents goes beside it as `plan (before the restore).md`, and what it lacks is made again with the same ID. Nobody is asked. |
 | A297 | The one exception: if somebody may have lost access to something since the backup, what only a device has stays there until a person says that it may go back. One yes for all of it, on that device. |
+| A292 | What somebody types to start a workflow by hand is a text of somebody else, like a title. Everybody with Write can press that button for the main branch, whose secrets a pull request never gets. At GitHub it becomes a part of the script. |
+| A293 | A schedule belongs to whoever last changed the file that it is in, and not only its times. It would otherwise run for one person what another one wrote. |
+| A294 | Something ready-made for a step cannot ask for secrets. It gets those that the step hands to it. |
+| A295 | A check that somebody reported by hand does not count while a job of that name waits to begin for the same commit. |
+| A296 | The bar on a screen has the handle behind the name, unless they are the same, because everybody chooses their own name. |
+| A297 | Variables for workflows are set by an Admin, like secrets. They can say on which computer a job of the main branch runs. |
 
 ## Open questions
 

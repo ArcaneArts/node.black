@@ -50,6 +50,15 @@ const MOST_PRINTED: u64 = 64 << 20;
 const LARGEST_FILE: u64 = 4 << 30;
 /// How much is read from a file at once.
 const PIECE: usize = 64 << 10;
+/// The most that a job says about itself. The server takes no more.
+const MOST_SAID: u64 = 4 << 20;
+/// How long a keeper may still take after it was told to end its job, and after the job
+/// took as long as it may. Whatever it asks a container is answered by programs that
+/// belong to whoever wrote the job. They can take for ever, and the keeper with them.
+const PATIENCE: Duration = Duration::from_secs(60);
+const PATIENCE_LATE: Duration = Duration::from_secs(120);
+/// Longer than any job may take.
+const LONGEST: Duration = Duration::from_secs(30 * 24 * 3600);
 /// How long to listen to what a job prints once it is over. Something it left
 /// running could keep that open forever.
 const LAST_WORDS: Duration = Duration::from_secs(2);
@@ -107,9 +116,14 @@ struct One {
 /// shorter, in seconds. Longer than a minute, and the server might have given the
 /// job to somebody else by then.
 fn alone() -> Duration {
-    let wanted = std::env::var("NBK_WORKER_ALONE").ok();
+    at_most(ALONE, "NBK_WORKER_ALONE")
+}
+
+/// The same for [`PATIENCE`] and `NBK_WORKER_PATIENCE`.
+fn at_most(usual: Duration, name: &str) -> Duration {
+    let wanted = std::env::var(name).ok();
     let wanted = wanted.and_then(|text| text.parse().ok());
-    wanted.map_or(ALONE, |seconds| ALONE.min(Duration::from_secs(seconds)))
+    wanted.map_or(usual, |seconds| usual.min(Duration::from_secs(seconds)))
 }
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -126,7 +140,8 @@ async fn disk<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'stat
     done.map_err(words)?
 }
 
-fn new_folder(folder: &Path) -> std::io::Result<()> {
+/// Makes a folder that nobody else can look into.
+pub(crate) fn new_folder(folder: &Path) -> std::io::Result<()> {
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut new = std::fs::DirBuilder::new();
     #[cfg(unix)]
@@ -213,7 +228,7 @@ impl Here {
     /// it may still run.
     async fn free(&self, folder: &Path) -> Result<()> {
         let since = Instant::now();
-        let Ok(held) = File::open(folder.join(keeper::HELD)) else {
+        let Ok(held) = files::read(&folder.join(keeper::HELD)) else {
             return Ok(());
         };
         while held.try_lock().is_err() {
@@ -231,9 +246,9 @@ impl Here {
     fn left_before(folder: &Path) -> Option<One> {
         let name = folder.file_name()?.to_str()?;
         let (job, turn) = name.rsplit_once('.')?;
-        let ended = std::fs::read(folder.join(keeper::ENDED)).ok()?;
+        let ended = files::read_all(&folder.join(keeper::ENDED), MOST_SAID).ok()?;
         let ended: Ended = serde_json::from_slice(&ended).ok()?;
-        let spec = std::fs::read(folder.join("spec.json")).ok()?;
+        let spec = files::read_all(&folder.join("spec.json"), LARGEST_FILE).ok()?;
         let spec = serde_json::from_slice(&spec).ok()?;
         let printed = folder.join(PRINTED).metadata().ok()?.len();
         Some(One {
@@ -739,6 +754,9 @@ impl One {
         command.arg(keeper::ARGUMENT);
         // Both in one, so that they stay in the order they were printed.
         command.stdout(to.try_clone().map_err(words)?).stderr(to);
+        // In a group with the programs that it asks, so that all of them can be ended.
+        #[cfg(unix)]
+        command.process_group(0);
         // It ends when we let go of this, and not before.
         let mut keeper = command.stdin(Stdio::piped()).spawn().map_err(words)?;
         // The command holds the other ends of the pipe as well.
@@ -777,6 +795,7 @@ impl One {
 
         let mut stop = self.stop.subscribe();
         let (mut pipe, mut why) = (Some(pipe), None);
+        let mut most = Instant::now() + task.limit.min(LONGEST) + PATIENCE_LATE;
         let status = loop {
             // Out of its lock right away, which must not be held while we wait.
             let asked = async {
@@ -785,8 +804,13 @@ impl One {
             };
             tokio::select! {
                 status = keeper.wait() => break status,
+                () = tokio::time::sleep_until(most.into()) => {
+                    end_keeper(&mut keeper).await;
+                    break keeper.wait().await;
+                }
                 Some((because, gently)) = asked, if pipe.is_some() => {
                     why = Some(because);
+                    most = most.min(Instant::now() + at_most(PATIENCE, "NBK_WORKER_PATIENCE"));
                     if let Some(mut pipe) = pipe.take().filter(|_| !gently) {
                         let _ = pipe.write_all(b"!").await;
                     }
@@ -795,7 +819,7 @@ impl One {
         };
         drop(pipe);
         let _ = timeout(LAST_WORDS, &mut all).await;
-        let read = std::fs::read(self.folder.join(keeper::ENDED)).ok();
+        let read = files::read_all(&self.folder.join(keeper::ENDED), MOST_SAID).ok();
         let read = read.and_then(|text| serde_json::from_slice::<Ended>(&text).ok());
         let mut ended = match read {
             Some(ended) => ended,
@@ -900,11 +924,20 @@ impl One {
             }
         };
         out.note(&Said::Over(ended)).await?;
-        let report = self.folder.join(REPORT);
-        if let Some(text) = std::fs::read(report).ok().filter(|_| self.spec.steps) {
-            let bytes = text.len() as u64;
-            out.note(&Said::Report { bytes }).await?;
-            out.send(&text).await?;
+        if self.spec.steps {
+            // The job could have put a link there, or something without an end.
+            match files::read_all(&self.folder.join(REPORT), MOST_SAID) {
+                Ok(text) => {
+                    let bytes = text.len() as u64;
+                    out.note(&Said::Report { bytes }).await?;
+                    out.send(&text).await?;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => {
+                    let text = format!("what it says about its steps {e}");
+                    out.note(&Said::Aside { text }).await?;
+                }
+            }
         }
         let from = match self.spec.image {
             Some(_) => self.folder.join("out"),
@@ -938,6 +971,19 @@ impl One {
         }
         out.note(&Said::Done).await
     }
+}
+
+/// Ends a keeper that does not come to an end, with every program that it asked
+/// something. What the job itself started is ended after that.
+async fn end_keeper(keeper: &mut tokio::process::Child) {
+    #[cfg(unix)]
+    if let Some(id) = keeper.id().and_then(|id| i32::try_from(id).ok()) {
+        use rustix::process::{Pid, Signal, kill_process_group};
+        if let Some(group) = Pid::from_raw(id) {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+    let _ = keeper.start_kill();
 }
 
 /// Waits until the server has kept everything.

@@ -298,9 +298,9 @@ ObjC.import('Cocoa');
 function run(argv) {
   const app = $.NSApplication.sharedApplication;
   app.setActivationPolicy($.NSApplicationActivationPolicyAccessory);
-  const [wide, high] = [Math.min(760, 190 + argv[0].length * 8), 34];
+  const [wide, high] = [Math.min(760, 190 + argv[1].length * 8), 34];
   const screen = $.NSScreen.mainScreen.visibleFrame;
-  const at = $.NSMakeRect(screen.origin.x + (screen.size.width - wide) / 2, screen.origin.y + screen.size.height - high - Number(argv[1]) * (high + 2), wide, high);
+  const at = $.NSMakeRect(screen.origin.x + (screen.size.width - wide) / 2, screen.origin.y + screen.size.height - high - Number(argv[0]) * (high + 2), wide, high);
   const panel = $.NSPanel.alloc.initWithContentRectStyleMaskBackingDefer(at, $.NSWindowStyleMaskBorderless | $.NSWindowStyleMaskNonactivatingPanel, $.NSBackingStoreBuffered, false);
   panel.level = $.NSScreenSaverWindowLevel;
   panel.collectionBehavior = $.NSWindowCollectionBehaviorCanJoinAllSpaces | $.NSWindowCollectionBehaviorFullScreenAuxiliary | $.NSWindowCollectionBehaviorStationary;
@@ -311,7 +311,7 @@ function run(argv) {
     'look:': { types: ['void', ['id']], implementation: () => { if ($.getppid() === 1) $.exit(0); panel.orderFrontRegardless; } },
   } });
   const ends = $.NbkEnds.alloc.init;
-  const line = $.NSTextField.labelWithString(argv[0]);
+  const line = $.NSTextField.labelWithString(argv[1]);
   line.textColor = $.NSColor.whiteColor;
   line.font = $.NSFont.systemFontOfSizeWeight(13, 0.3);
   line.frame = $.NSMakeRect(16, 8, wide - 120, 18);
@@ -357,13 +357,21 @@ $form.Add_FormClosing({ [Environment]::Exit(7) })
 
 pub(super) struct Line(Child);
 
+/// What starts a script on a Mac. The text begins with what somebody calls themselves.
+/// With a `-` in front, it would be an option for that program, such as `-e` with a
+/// script of theirs. After the row, which is no option, nothing is one any more.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn script<'a>(shows: &'a str, text: &'a str, row: &'a str) -> [&'a str; 6] {
+    ["-l", "JavaScript", "-e", shows, row, text]
+}
+
 impl Line {
     pub(super) fn show(text: &str, row: usize) -> Result<Self> {
         let row = row.to_string();
         let mut command;
         if cfg!(target_os = "macos") {
             command = Command::new("/usr/bin/osascript");
-            command.args(["-l", "JavaScript", "-e", SHOWS, text, &row]);
+            command.args(script(SHOWS, text, &row));
         } else {
             command = Command::new("powershell");
             command.args(["-NoProfile", "-STA", "-Command", SHOWS]);
@@ -411,6 +419,30 @@ impl Drop for Line {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The script only says what it was given, and shows nothing.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_name_is_never_a_script() {
+        let says = "function run(argv) { return argv.length + ' ' + argv[1]; }";
+        for name in [
+            "Sam",
+            "-econsole.log('owned ' + 6 * 7);//",
+            "-e",
+            "-l",
+            "--",
+            "-i",
+            "-s",
+            "'; console.log(1); '",
+        ] {
+            let text = format!("{name} controls this screen");
+            let mut run = Command::new("/usr/bin/osascript");
+            let done = run.args(script(says, &text, "0")).output().unwrap();
+            let said = String::from_utf8(done.stdout).unwrap();
+            assert_eq!(said.trim_end(), format!("2 {text}"), "{name}");
+            assert!(done.stderr.is_empty(), "{name}");
+        }
+    }
 
     #[test]
     fn what_is_missing_arrives_whole() {

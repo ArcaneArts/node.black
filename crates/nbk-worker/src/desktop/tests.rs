@@ -197,7 +197,10 @@ async fn somebody_sees_the_screen_and_uses_it() {
     it.sees(&rig.screen, 0).await;
     // Whoever sits there reads who it is, in one line.
     let bars = rig.screen.state().bars.clone();
-    assert_eq!(bars, ["SamReed controls this screen, over node.black"]);
+    assert_eq!(
+        bars,
+        ["SamReed (sam) controls this screen, over node.black"]
+    );
 
     it.tells(Tell::Move { x: 200, y: 150 }).await;
     for down in [true, false] {
@@ -284,7 +287,7 @@ async fn whoever_may_only_look_changes_nothing() {
     it.sees(&rig.screen, 0).await;
     assert_eq!(
         rig.screen.state().bars,
-        ["SamReed sees this screen, over node.black"]
+        ["SamReed (sam) sees this screen, over node.black"]
     );
     for tell in [
         Tell::Move { x: 1, y: 1 },
@@ -343,6 +346,52 @@ async fn only_what_is_copied_while_they_look_goes_over() {
     let _ = timeout(Duration::from_millis(500), it.next(true)).await;
     assert!(it.copied.is_empty());
     assert_eq!(closed.screen.state().clipboard.as_deref(), Some("secret"));
+}
+
+/// Another program can have the clipboard open for a moment. What was in it before is no
+/// news after that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clipboard_that_is_busy_gives_nothing_away() {
+    for busy_at_first in [true, false] {
+        let rig = Rig::new("").await;
+        rig.screen.state().clipboard = Some("a password from before".into());
+        rig.screen.state().busy = busy_at_first;
+        let mut it = rig.looks(json!({})).await.unwrap();
+        it.sees(&rig.screen, 0).await;
+        sleep(SELDOM + SELDOM / 2).await;
+        rig.screen.state().busy = !busy_at_first;
+        sleep(SELDOM + SELDOM / 2).await;
+        rig.screen.state().busy = false;
+        sleep(SELDOM * 2).await;
+        rig.screen.state().clipboard = Some("copied just now".into());
+        while it.copied.is_empty() {
+            it.next(true).await.unwrap();
+        }
+        assert_eq!(it.copied, ["copied just now"], "{busy_at_first}");
+    }
+}
+
+/// Settings that take something away end what is open with more than that.
+#[tokio::test(flavor = "multi_thread")]
+async fn taking_away_the_mouse_or_the_clipboard_ends_a_look() {
+    for less in ["control = false", "clipboard = false"] {
+        let rig = Rig::new("").await;
+        let mut it = rig.looks(json!({})).await.unwrap();
+        it.sees(&rig.screen, 0).await;
+        let settings = rig.folder.path().join("worker/settings.toml");
+        std::fs::write(settings, format!("[desktop]\nto = [\"sam\"]\n{less}\n")).unwrap();
+        sleep(Duration::from_secs(3)).await;
+        let _ = it.stream.out.note(&Tell::Text("x".into())).await;
+        let _ = it.stream.out.note(&Tell::Copied("x".into())).await;
+        sleep(Duration::from_millis(500)).await;
+        let state = rig.screen.state();
+        assert!(
+            less.starts_with("clip") || state.text.is_empty(),
+            "{less}: {:?}",
+            state.acts
+        );
+        assert_eq!(state.clipboard, None, "{less}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

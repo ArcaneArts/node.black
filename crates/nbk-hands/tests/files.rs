@@ -393,3 +393,45 @@ async fn a_computer_that_lies_fools_nobody_else() {
     let (read, ()) = tokio::join!(reading, lying);
     assert!(read.is_err(), "{read:?}");
 }
+
+/// Somebody reads slowly, and may not any more. What is on its way arrives, and then it is
+/// over. The same for a copy into the tree.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_loses_access_in_the_middle_of_a_file_does_not_get_the_rest() {
+    use std::io::Read as _;
+    let (stage, sam, computer) = ready().await;
+    let long = 60_000_000;
+    fs::write(stage.path("home/film"), vec![7; long]).unwrap();
+    for n in 0..200 {
+        fs::create_dir_all(stage.path("home/many")).unwrap();
+        fs::write(stage.path(&format!("home/many/{n:03}")), vec![1; 300_000]).unwrap();
+    }
+    let at = format!("{}/home", computer.at);
+    let read = json!({ "ref": format!("{at}/film") });
+    let nbk_core::Op::Read(read) = nbk_core::Op::parse("read", read).unwrap() else {
+        panic!("another operation");
+    };
+    let (_, mut bytes) = nbk_core::Core::open(&stage.hands, &sam, read)
+        .await
+        .unwrap();
+    let first = tokio::task::spawn_blocking(move || {
+        bytes.read_exact(&mut vec![0; 1_000_000]).unwrap();
+        bytes
+    });
+    let mut bytes = first.await.unwrap();
+    let copy = json!({ "from": [format!("{at}/many")], "to": "/work" });
+    stage.ok(&sam, "copy", copy).await;
+
+    stage.unshare("sam").await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let rest = tokio::task::spawn_blocking(move || {
+        let mut rest = Vec::new();
+        let done = bytes.read_to_end(&mut rest);
+        (done.is_err(), rest.len())
+    });
+    let (broke, more) = rest.await.unwrap();
+    assert!(broke && more < 5_000_000, "{broke} {more} of {long}");
+    soon(async || stage.ok(&sam, "copies", json!({})).await[0]["busy"] == false).await;
+    let copies = stage.ok(&sam, "copies", json!({})).await;
+    assert!(copies[0]["files"].as_u64().unwrap() < 200, "{copies}");
+}

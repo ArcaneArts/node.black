@@ -10,6 +10,9 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
+#[path = "steps/attack.rs"]
+mod attack;
+
 /// The program itself, which cargo builds next to the tests.
 fn program() -> PathBuf {
     let here = std::env::current_exe().unwrap();
@@ -22,6 +25,13 @@ struct Job {
     secrets: BTreeMap<String, String>,
     limit: Duration,
     hide: Option<PathBuf>,
+    /// What is in the environment of the program itself.
+    around: Vec<(&'static str, &'static str)>,
+    /// Something else in the place of Docker.
+    docker: Option<String>,
+    memory: Option<u64>,
+    /// Who the steps run as, if this is root.
+    user: Option<(u32, u32)>,
 }
 
 struct Went {
@@ -80,6 +90,10 @@ impl Job {
             secrets: BTreeMap::new(),
             limit: Duration::from_secs(60),
             hide: None,
+            around: vec![],
+            docker: None,
+            memory: None,
+            user: None,
         }
     }
 
@@ -141,7 +155,7 @@ impl Job {
             .to_lowercase();
         let name: String = name.chars().filter(char::is_ascii_alphanumeric).collect();
         let name = format!("nbk-{name}-1");
-        if docker {
+        if docker && self.docker.is_none() {
             // The program that runs the keeper does this.
             let made = Command::new("docker")
                 .args(["network", "create", "--label", "nbk-steps-test=1", &name])
@@ -153,15 +167,16 @@ impl Job {
             "limit": { "secs": self.limit.as_secs(), "nanos": 0 },
             "env": {},
             "how": { "steps": {
-                "program": if docker { "docker" } else { "" },
-                "name": name, "label": "nbk-steps-test=1", "cores": 2, "memory": null, "commands": !docker,
-                "hide": self.hide, "user": null, "secrets": self.secrets, "door": null,
+                "program": if docker { self.docker.as_deref().unwrap_or("docker") } else { "" },
+                "name": name, "label": "nbk-steps-test=1", "cores": 2, "memory": self.memory, "commands": !docker,
+                "hide": self.hide, "user": self.user, "secrets": self.secrets, "door": null,
                 "gateway": "host-gateway", "computer": "workshop",
             } },
         });
         let mut keeper = Command::new(program());
         keeper
             .arg("worker-keeper")
+            .envs(self.around.iter().copied())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit());
@@ -191,8 +206,13 @@ impl Job {
             }
         }
         keeper.wait().unwrap();
-        let read =
-            |name: &str| std::fs::read(self.folder.path().join(name)).unwrap_or(b"null".to_vec());
+        // Not what a link leads to that a step put there.
+        let read = |name: &str| {
+            let path = self.folder.path().join(name);
+            let is_file = path.symlink_metadata().is_ok_and(|about| about.is_file());
+            let read = is_file.then(|| std::fs::read(path).unwrap());
+            read.unwrap_or(b"null".to_vec())
+        };
         let ended: Value = serde_json::from_slice(&read("ended.json")).unwrap();
         Went {
             code: ended["code"].as_i64(),
@@ -207,6 +227,21 @@ impl Job {
 
     fn runs(&self) -> Went {
         self.runs_until(None, false)
+    }
+
+    /// The most memory that the program itself has while the job runs, in KB.
+    fn most_memory(&self, docker: bool) -> u64 {
+        let mut keeper = self.start(docker);
+        let mut said = keeper.stdout.take().unwrap();
+        std::thread::spawn(move || std::io::copy(&mut said, &mut std::io::sink()));
+        let (id, mut most) = (keeper.id().to_string(), 0);
+        while keeper.try_wait().unwrap().is_none() {
+            let ps = Command::new("ps").args(["-o", "rss=", "-p", &id]).output();
+            let now = String::from_utf8(ps.unwrap().stdout).unwrap();
+            most = most.max(now.trim().parse().unwrap_or(0));
+            std::thread::sleep(Duration::from_millis(30));
+        }
+        most
     }
 }
 

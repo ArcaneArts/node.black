@@ -65,6 +65,7 @@ pub fn found(text: &str, scope: &dyn Scope) -> Result<Found> {
                 out += &shown(&one.value);
             }
         }
+        expr::fits(out.len())?;
     }
     Ok(Found {
         value: out.into(),
@@ -154,12 +155,114 @@ enum Quote {
 struct Shell {
     quote: Quote,
     before: char,
+    /// The command it is in, as it stands there, up to here.
+    said: String,
+    /// The line it is in, which can have several of them.
+    line_of: String,
+    /// What somebody else wrote in that command, by what it was asked for as.
+    theirs: Option<String>,
+    /// The first of those that another program would take for code.
+    code: Option<String>,
     /// Here-documents that begin with the next line: their last line, and whether the
     /// shell fills in variables.
     next: Vec<(String, bool)>,
     /// The one it is in, and what is in its line so far.
     here: Option<(String, bool)>,
     line: String,
+    /// Whether what is in there is read by a program that takes it for code.
+    here_is_code: bool,
+}
+
+/// Programs that run what they are given, and the letters of the options for that. A text
+/// that comes to one of them in a variable is a part of its code all the same.
+fn runs_code(word: &str) -> Option<&'static str> {
+    let name = word.rsplit('/').next().unwrap_or(word);
+    let name = name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.');
+    Some(match name {
+        "sh" | "bash" | "dash" | "zsh" | "ksh" | "ash" | "fish" => "c",
+        "su" | "python" | "pwsh" | "powershell" => "c",
+        "node" | "nodejs" | "deno" | "bun" => "ep",
+        "perl" => "eE",
+        "ruby" | "lua" | "osascript" => "e",
+        "php" => "r",
+        _ => return None,
+    })
+}
+
+/// The words of a command, whatever quotes are around them.
+fn words(command: &str) -> impl Iterator<Item = &str> {
+    let between = |c: char| c.is_whitespace() || "'\"`$();|&<>{}=".contains(c);
+    command.split(between).filter(|word| !word.is_empty())
+}
+
+/// Whether a program is given code. `rest` are the words after its name.
+fn gets_code(word: &str, rest: &[&str]) -> bool {
+    let Some(signs) = runs_code(word) else {
+        return false;
+    };
+    let is_file = |word: &str| !word.starts_with('-');
+    let mut rest = rest.iter().peekable();
+    while let Some(word) = rest.next() {
+        let long = ["--command", "--eval", "--print", "-command"];
+        let short = word.strip_prefix('-').filter(|rest| !rest.starts_with('-'));
+        if long.contains(&&*word.to_lowercase())
+            || short.is_some_and(|short| short.len() < 6 && short.contains(|c| signs.contains(c)))
+        {
+            return true;
+        }
+        // Such as `-eo pipefail`. After the name of a file, all of it is for that one.
+        if short.is_some_and(|short| short.ends_with(['o', 'u', 'W', 'r'])) {
+            let _ = rest.next_if(|word| is_file(word));
+        } else if is_file(word) && (signs != "c" || word.contains(['.', '/'])) {
+            return false;
+        }
+    }
+    false
+}
+
+/// Whether some text in a command is not only a text for it, but something that it runs or
+/// works out. This knows the usual ways, and is wrong rather for one too many.
+fn is_code(command: &str) -> bool {
+    let all: Vec<&str> = words(command).collect();
+    // These need no option for it.
+    let always = |word: &&str| {
+        let name = word.rsplit('/').next().unwrap_or(word);
+        ["eval", "ssh", "sed", "gsed", "awk", "gawk", "mawk"].contains(&name)
+    };
+    // Bash works out what is in there, and runs what stands in `a[$(…)]`.
+    let numbers = ["-eq", "-ne", "-lt", "-le", "-gt", "-ge"];
+    let compares = all.iter().any(|word| numbers.contains(word));
+    let plain = all.iter().any(|word| ["[", "test"].contains(word));
+    let counts = matches!(
+        all[..],
+        ["let", ..] | ["declare" | "typeset" | "local", "-i", ..]
+    );
+    let given = |at: usize| gets_code(all[at], &all[at + 1..]);
+    (0..all.len()).any(given)
+        || all.iter().any(always)
+        || compares && !plain
+        || counts
+        || is_open(command)
+}
+
+/// Whether a command is inside of `((`, where a text is a sum.
+fn is_open(command: &str) -> bool {
+    command.matches("((").count() > command.matches("))").count()
+}
+
+/// Whether the lines that follow a command are code for it: `ssh there <<END`, or
+/// `python - <<END`. With the name of a file, the lines are something for that.
+fn takes_lines_as_code(command: &str) -> bool {
+    command.split(['|', ';', '&', '(']).any(|part| {
+        let part = part.split("<<").next().unwrap_or(part);
+        let mut all =
+            words(part).skip_while(|word| runs_code(word).is_none() && !word.ends_with("ssh"));
+        match all.next() {
+            Some(word) if word.ends_with("ssh") => true,
+            Some(_) => all.all(|word| word.starts_with('-')),
+            None => false,
+        }
+    })
 }
 
 impl Shell {
@@ -170,6 +273,39 @@ impl Shell {
             next: vec![],
             here: None,
             line: String::new(),
+            here_is_code: false,
+            said: String::new(),
+            line_of: String::new(),
+            theirs: None,
+            code: None,
+        }
+    }
+
+    /// A command is over. Only now is it known what it does with what it was given.
+    fn ends(&mut self) {
+        let said = std::mem::take(&mut self.said);
+        if let Some(theirs) = self.theirs.take().filter(|_| is_code(&said)) {
+            self.code.get_or_insert(theirs);
+        }
+    }
+
+    /// Something that somebody else wrote stands here. `what` is how it was asked for.
+    fn takes(&mut self, what: &str) {
+        let in_a_list = |said: &str| {
+            let name = said.trim_end_matches(['"', '\'']).strip_suffix('[');
+            name.is_some_and(|name| name.ends_with(|c: char| c.is_alphanumeric() || c == '_'))
+        };
+        let code = match &self.here {
+            Some(_) => self.here_is_code,
+            // It may be closed by the time the command is over.
+            None => is_open(&self.said) || in_a_list(&self.said),
+        };
+        if code {
+            self.code.get_or_insert(what.to_owned());
+        }
+        if self.here.is_none() {
+            self.theirs.get_or_insert(what.to_owned());
+            self.said.push('T');
         }
     }
 
@@ -189,9 +325,21 @@ impl Shell {
                 self.before = sign;
                 continue;
             }
+            let over = matches!(sign, ';' | '|' | '&') && !is_open(&self.said);
+            if self.quote == Quote::None && over {
+                self.ends();
+            }
+            self.said.push(sign);
+            self.line_of.push(sign);
             match (self.quote, sign) {
                 (Quote::None | Quote::Double, '\\') => {
                     self.before = signs.next().unwrap_or(' ');
+                    // A line that goes on in the next one is one.
+                    self.said.push(if self.before == '\n' {
+                        ' '
+                    } else {
+                        self.before
+                    });
                     continue;
                 }
                 (Quote::None, '\'') => self.quote = Quote::Single,
@@ -202,6 +350,8 @@ impl Shell {
                     while signs.next_if(|sign| *sign != '\n').is_some() {}
                 }
                 (Quote::None, '<') if signs.next_if_eq(&'<').is_some() => {
+                    self.said.push('<');
+                    self.line_of.push('<');
                     // Three of them are something else.
                     if signs.next_if_eq(&'<').is_some() {
                         continue;
@@ -218,7 +368,12 @@ impl Shell {
                     }
                     self.next.push((end, open));
                 }
-                (Quote::None, '\n') => self.here = self.next.first().cloned(),
+                (Quote::None, '\n') => {
+                    self.here = self.next.first().cloned();
+                    self.here_is_code = self.here.is_some() && takes_lines_as_code(&self.line_of);
+                    self.line_of.clear();
+                    self.ends();
+                }
                 _ => {}
             }
             self.before = sign;
@@ -230,6 +385,12 @@ impl Shell {
 fn harmless(text: &str) -> bool {
     let fine = |c: char| c.is_alphanumeric() || " _-./:@+,=".contains(c);
     text.chars().all(fine) && !text.starts_with('-')
+}
+
+/// Whether some of its words could be options for a program, once a shell cuts it.
+fn has_options(text: &str) -> bool {
+    let is_option = |word: &str| word.len() > 1 && word.starts_with(['-', '/']);
+    text.split(' ').skip(1).any(is_option)
 }
 
 /// Works out a script. What [somebody else wrote](Scope::foreign) never becomes a
@@ -249,7 +410,14 @@ pub fn script(of: &str, scope: &dyn Scope, posix: bool) -> Result<Script> {
         };
         let found = one.find(scope)?;
         let text = shown(&found.value);
-        if !found.foreign || harmless(&text) {
+        expr::fits(out.len() + text.len())?;
+        // Outside of quotes, several words are several things for a program.
+        let quoted = shell.quote != Quote::None || shell.here.is_some();
+        let one_thing = match posix {
+            true => quoted || !text.contains(' '),
+            false => !has_options(&text),
+        };
+        if !found.foreign || harmless(&text) && one_thing {
             shell.follow(&text);
             out += &text;
             continue;
@@ -257,12 +425,13 @@ pub fn script(of: &str, scope: &dyn Scope, posix: bool) -> Result<Script> {
         // A here-document with its last word in quotes takes everything as it is.
         let as_it_is = shell.here.as_ref().is_some_and(|(_, open)| !open);
         if !posix || as_it_is {
-            let what = one.asks().into_iter().next().unwrap_or_default();
+            let what = asked(&one);
             return Err(format!(
                 "{what} has signs in it that a shell could obey, and somebody else wrote it. Give \
                  it to the script as a variable, with `env`"
             ));
         }
+        shell.takes(&asked(&one));
         let name = match env.iter().find(|(_, known)| *known == text) {
             Some((name, _)) => name.clone(),
             None => {
@@ -278,7 +447,19 @@ pub fn script(of: &str, scope: &dyn Scope, posix: bool) -> Result<Script> {
             Quote::None => format!("\"${{{name}}}\""),
         };
     }
+    shell.ends();
+    if let Some(what) = shell.code {
+        return Err(format!(
+            "{what} would be code for another program there, such as `sh -c`, and somebody else \
+             wrote it. Give it to that program as a variable, with `env`"
+        ));
+    }
     Ok(Script { text: out, env })
+}
+
+/// How something was asked for, in the words of whoever wrote it.
+fn asked(one: &Expr) -> String {
+    one.asks().into_iter().next().unwrap_or_default()
 }
 
 #[cfg(test)]
