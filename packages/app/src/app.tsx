@@ -5,7 +5,7 @@ import { browserKeep, Client, ClientProvider, type Entry, hasPath, type Keep, no
 import { writing } from '@node-black/editor/small';
 import { Broken, Caught, type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, Ui, useWidth, type Worn } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { CallPage, DuringCall, RingingCalls } from './call/call.tsx';
 import { isNotThere, useClosed } from './closed.ts';
 import { useOwnColors } from './colors.tsx';
@@ -21,10 +21,11 @@ import type { Auth } from './sign-in/auth.ts';
 import { withProof } from './sign-in/prove.tsx';
 import { Notices, showQuiet } from './notices.tsx';
 import { Closed, NodeScreen, useOfflineStrip } from './node-screen.tsx';
-import { back, below, go, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
+import { back, below, go, nameTop, over, readRoute, replace, toApp, toPath, toRef, useRoute, withQuery } from './route.ts';
 import { browserSheet, load, SetupProvider, type ShareTo, type Tells, useAddress, useDevice, useGo, useHome, useKinds, useMe, useSetup, useVisit } from './setup.tsx';
 import { Sharing } from './sharing/sharing.tsx';
 import { NodeCard } from './embed/embed.tsx';
+import { quickNode } from './quick/node-quick.tsx';
 import { textHosts } from './text.tsx';
 import { Trash } from './trash.tsx';
 import { sendAllWaiting } from './text/together.ts';
@@ -117,7 +118,7 @@ function Hosted({ onWear, now, timeZone, hour12, ...around }: Around & { onWear:
   const words = useMemo(() => writing({ ...textHosts(client, undefined, visit, origin), Card: NodeCard }), [client, visit, origin]);
   const host = useMemo((): Host => {
     const people = new Map(users.map((one): [string, Person] => [one.id, { id: one.id, name: one.name, is: 'person', picture: one.picture ? client.wire.address({ ref: `node:${one.id}`, blob: one.picture }) : undefined }]));
-    return { go: goTo, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
+    return { go: goTo, over, ...(only !== undefined && { back: (to) => back(to, home) }), href: (to) => readOther(to)?.address ?? to, me: client.me, now, timeZone, hour12, device: device.name, ...words, person: (id) => people.get(id) ?? { id, name: id || 'node.black', is: 'person' } };
   }, [client, users, now, timeZone, hour12, device.name, words, goTo, only, home]);
   const { ready, ...colors } = useOwnColors(onWear);
   return <Ui host={host} {...colors}>{ready ? <Whole {...around} /> : <Loading />}</Ui>;
@@ -130,7 +131,7 @@ function Whole(around: Around) {
   const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
   if (!own) return <Window {...around} />;
   const Own = load(own);
-  return <Safe><Suspense fallback={<Loading />}><Own /></Suspense></Safe>;
+  return <Safe><Own /></Safe>;
 }
 
 /** Around a page. One that breaks says so, and going somewhere else works. */
@@ -154,6 +155,9 @@ function Window({ titlebar, onWaiting }: Around) {
     return client.wire.online.subscribe(send);
   }, [client]);
   const { data: usersFolder } = useNode(me ? me.users : null);
+  // Somebody may give the organization another name while this is open.
+  const called = me?.top.name;
+  useEffect(() => { if (called) nameTop(called); }, [called]);
   const counts = useCounts();
 
   const mine: Place | undefined = me && { id: 'me', name: me.user.name, face: me.user.id, to: usersFolder && hasPath(usersFolder) ? toPath(`${pathOf(usersFolder)}/${me.user.handle}`) : toRef(`node:${me.user.id}`) };
@@ -172,20 +176,26 @@ function Window({ titlebar, onWaiting }: Around) {
   const kept = useKept();
   // An app for one job is about that.
   const beside = usePlacesBeside(isWide && only === undefined);
-  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [notices, ...(mine ? [mine] : []), TRASH] }] : [
-    { places: [top, shared, notices, mine, TRASH].filter((one) => one !== undefined) },
+  // An app for one job is the top itself, and what is in it is always there below.
+  const { inside: own, ...alone } = appPlaces.find((one) => one.id === `app-${only}`) ?? {};
+  const groups: PlaceGroup[] = only ? [{ places: own?.places ?? [], acts: own?.acts ?? [], few: true }, { places: [TRASH] }] : [
+    { places: [shared, TRASH] },
     { name: 'Apps', places: appPlaces },
     ...beside.groups,
     { name: 'Always synced', places: kept.map((one): Place => ({ ...leadOf(one), id: `kept-${one.ref}`, name: one.name, to: address(one), sync: device.of(one.ref) })) },
   ];
+  // The strip on a page says it too, and scrolls away with the page.
+  const online = useSyncExternalStore(client.wire.online.subscribe, client.wire.online.get);
+  const you = { person: mine, bell: notices, note: online ? undefined : 'Offline' };
   const tabs = only ? [] : [top ?? { ...shared, name: 'Shared' }, SEARCH, notices, { id: 'apps', name: 'Apps', to: '/apps', icon: LayoutGrid }, mine].filter((one) => one !== undefined);
-  const at = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const atPlace = opened.at ?? beside.at ?? (route.is === 'app' ? `app-${route.app}` : route.is === 'page' ? route.page : mine && ((route.is === 'tree' && toPath(route.path).startsWith(mine.to)) || (route.is === 'node' && toRef(route.ref) === mine.to)) ? 'me' : only && route.is === 'tree' && route.path === '/' ? `app-${only}` : 'tree');
+  const at = (only && own?.at) || atPlace;
 
   const home = useHome();
   const its = apps.find((one) => one.id === only);
   const one: OneApp | null = only === undefined ? null : {
     home,
-    own: at === `app-${only}`,
+    own: atPlace === `app-${only}`,
     places: [...(its?.seeks ? [] : [{ ...SEARCH, name: `Search ${home.name}` }]), notices],
     ...(mine && { person: { lead: mine, acts: [
       { id: 'me.account', label: 'Your avatar', icon: UserRound, does: () => go(mine.to) },
@@ -196,7 +206,7 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell groups={groups} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
+    <Shell top={only ? (alone as Place) : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />
@@ -256,7 +266,7 @@ function Page() {
     if (only && route.path === '/') return <AppPage id={only} at="" open={undefined} />;
     // `?on=event/ev1` is a record in it.
     const [type, ...id] = (route.query.get('on') ?? '').split('/');
-    return <At target={route.path} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
+    return <At target={route.path} or={route.or} on={type && id.length > 0 ? { kind: 'record', type, id: id.join('/') } : WHOLE} />;
   }
   if (route.is === 'node') {
     const part = partOf(route.ref);
@@ -317,7 +327,7 @@ function AtTalk({ node, id }: { node: string; id: string }) {
 /** Something in the tree, by path or ref. It stays on screen while it is
  * renamed or moved, and the address follows. What a driver lists in a node,
  * such as a file in a repository, is shown by the screen of that node. */
-function At({ target, on }: { target: string; on: Part }) {
+function At({ target, or, on }: { target: string; or?: string | undefined; on: Part }) {
   const client = useClient();
   const route = useRoute();
   const me = useMe();
@@ -354,10 +364,14 @@ function At({ target, on }: { target: string; on: Part }) {
     last.current = { target: next.is === 'tree' ? next.path : next.is === 'node' ? next.ref : target, ref: node.ref };
     replace(to);
   }, [node, to, me]);
+  // The organization had another name when somebody kept this address.
+  const before = or !== undefined && error !== undefined && isNotThere(error);
+  useEffect(() => { if (before) replace(toPath(or, route.query.toString())); }, [before, or, route.query]);
   const isClosed = !node && error instanceof Problem && error.wrong.error === 'no_access';
   const closed = useClosed(isClosed ? asked : null);
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
+  if (before) return <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
   // It would look as if somebody had removed it.
   if (error && !isNotThere(error)) return <Frame title={nameOf(target)}><Nothing title={`${nameOf(target)} cannot be shown right now`}>{error.message}</Nothing></Frame>;
@@ -415,7 +429,7 @@ function Shared() {
     <Screen title="Shared with me" strip={useOfflineStrip()}>
       {loading ? <Loading /> : items.length === 0
         ? <Nothing title="Nothing yet">What people share with you shows up here, unless it is in a folder you can open already.</Nothing>
-        : <List label="Shared with me" few={40} rows={items.map((one) => ({ ...leadOf(one), id: one.ref, name: one.name, note: called(one), to: address(one) }))} />}
+        : <List label="Shared with me" few={40} quick={({ id }) => quickNode(items.find((one) => one.ref === id))} rows={items.map((one) => ({ ...leadOf(one), id: one.ref, name: one.name, note: called(one), to: address(one) }))} />}
     </Screen>
   );
 }

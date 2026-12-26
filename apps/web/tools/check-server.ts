@@ -190,7 +190,7 @@ try {
     await lee.getByRole('button', { name: 'I have them' }).click();
     await heading(lee, 'Shared with me');
     await lee.getByText('Nothing yet', { exact: true }).waitFor();
-    await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
+    await lee.locator('.nb-you').getByRole('link', { name: 'Lee' }).click();
     await lee.getByText('Open folder', { exact: true }).click();
     await heading(lee, 'lee');
     await lee.getByText('Nothing in lee yet').waitFor();
@@ -259,7 +259,7 @@ try {
     await lee.goto(`${origin}/let-in?code=${code}`);
     await lee.getByRole('button', { name: 'Sign it in' }).click();
     await lee.getByRole('heading', { name: 'Done' }).waitFor();
-    await computer.locator('.nb-side').getByRole('link', { name: 'Lee' }).waitFor();
+    await computer.locator('.nb-you').getByRole('link', { name: 'Lee' }).waitFor();
     await computer.context().close();
     // Once.
     await lee.goto(`${origin}/let-in?code=${code}`);
@@ -406,20 +406,20 @@ try {
     await sam.keyboard.press('Enter');
     await sam.keyboard.press('Enter');
     await sam.locator('.nb-talk', { hasText: 'Can you open that day' }).waitFor();
-    await lee.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
+    await lee.locator('.nb-you').getByRole('link', { name: /Notices/ }).click();
     const heard = lee.getByRole('list', { name: 'Notices' }).or(lee.getByLabel('Notices')).last();
     await heard.getByText(/shared/).waitFor();
     await heard.getByText(/Can you open that day/).waitFor();
   });
   await settingsTogether({ sam, lee, origin, step });
   await step('the passkey lets them in again', lee, async () => {
-    await lee.locator('.nb-side').getByRole('link', { name: 'Lee' }).click();
+    await lee.locator('.nb-you').getByRole('link', { name: 'Lee' }).click();
     await lee.getByRole('button', { name: 'Sign out', exact: true }).click();
     await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
     await lee.getByRole('button', { name: 'Use a passkey' }).click();
     await lee.locator('.nb-shell').waitFor();
   });
-  const mine = async (page: Page) => page.locator('.nb-side').getByRole('link', { name: /(Lee|Helper)$/ }).click();
+  const mine = async (page: Page) => page.locator('.nb-you').getByRole('link', { name: /(Lee|Helper)$/ }).click();
   const into = (page: Page) => page.getByRole('list', { name: 'Ways in' });
   const change = async (page: Page, way: string, what: string) => {
     await page.getByRole('button', { name: `More for ${way}` }).click();
@@ -478,8 +478,8 @@ try {
       await lee.getByRole('dialog').getByRole('button', { name: 'Move it' }).click();
       await lee.getByRole('heading', { name: 'Sign in' }).waitFor();
       await lee.getByRole('button', { name: 'Use a passkey' }).click();
-      await lee.locator('.nb-side').getByRole('link', { name: new RegExp(`${to}$`) }).waitFor();
-      if (await lee.locator('.nb-side').getByRole('link', { name: new RegExp(`${from}$`) }).count()) throw new Error(`they are still ${from}`);
+      await lee.locator('.nb-you').getByRole('link', { name: new RegExp(`${to}$`) }).waitFor();
+      if (await lee.locator('.nb-you').getByRole('link', { name: new RegExp(`${from}$`) }).count()) throw new Error(`they are still ${from}`);
     }
   });
   await step('somebody is removed, and comes back', sam, async () => {
@@ -738,7 +738,7 @@ try {
     await sam.goto(origin);
   });
   await step('signing out, and in again with a code on paper', sam, async () => {
-    await sam.locator('.nb-side').getByRole('link', { name: 'Sam' }).click();
+    await sam.locator('.nb-you').getByRole('link', { name: 'Sam' }).click();
     await sam.getByRole('button', { name: 'Sign out', exact: true }).click();
     await sam.getByRole('heading', { name: 'Sign in' }).waitFor();
     await sam.getByRole('button', { name: 'Use a code I kept' }).click();

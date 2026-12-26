@@ -38,6 +38,12 @@ export interface KindWeb {
    * on. Whoever reads the text sees only what they may see: the app asks for the
    * node first, and draws nothing of yours for somebody without access. */
   embed?: Lazy<KindEmbed>;
+  /** What Space shows of one in a list, large and to look at. Put it in a `QuickPage`
+   * from `@node-black/ui`, which also takes controls for the bar. It is gone through
+   * quickly, so stop what plays, and save, when it goes. Looking changes nothing: mark
+   * nothing as read. `useLooked` counts it as opened, where it shows the same as the
+   * page. Without it, people see the `embed`, or else the `look`. */
+  quick?: Lazy<KindQuick>;
   /** What somebody sees who only has a link to one, or to a folder with one in it.
    * They have no account, and your driver is never asked anything: there is the
    * node, and with `read` its contents. Leave out what is about people. Without
@@ -68,6 +74,12 @@ export interface KindWeb {
    * it asks for more than a name first, and `in: 'users'` is only offered in the
    * folder of all people. */
   adds?: { label: string; icon?: Icon; name: string } | { label: string; icon?: Icon; does: (folder: Entry) => void; in?: 'users' } | undefined;
+}
+
+/** What a quick look gets. Around it are its name and what can be done with it. */
+export interface KindQuick {
+  /** Or something your driver lists in one, such as a file in an archive. */
+  node: Entry;
 }
 
 /** A kind on the page behind a link for anybody. */

@@ -14,6 +14,6 @@
 @media (hover: hover) { .nb-place[aria-current='true']:hover { background: var(--fill-1); } }
 /* The places stay where they are while the page beside them fades over, so one that
  * opens is seen once and not as two pictures. */
-@media (min-width: 700px) { .nb-side { view-transition-name: nb-side; } }
-::view-transition-old(nb-side) { display: none; }
-::view-transition-new(nb-side) { animation: none; }
+@media (min-width: 700px) { .nb-left { view-transition-name: nb-left; } }
+::view-transition-old(nb-left) { display: none; }
+::view-transition-new(nb-left) { animation: none; }

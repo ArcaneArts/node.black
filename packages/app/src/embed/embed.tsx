@@ -4,7 +4,8 @@
 
 import { type Entry, isRef, Problem, refInto, refToRecord, useAsk, useNode } from '@node-black/client';
 import { Embed, EmbedEmpty, EmbedPicture, type Lead, type Live, size } from '@node-black/ui';
-import { Component, createContext, type ReactNode, Suspense, useContext, useMemo, useState } from 'react';
+import { Component, createContext, type ReactNode, useContext, useMemo, useState } from 'react';
+import { Meanwhile } from '../later.tsx';
 import { load, useAddress, useKinds, useWay } from '../setup.tsx';
 import { toRef } from '../route.ts';
 import { titleOf } from '../text/names.ts';
@@ -73,9 +74,7 @@ function Shown({ address, small }: { address: string; small: boolean }) {
   const Own = load(embed);
   return (
     <Safe key={address}>
-      <Suspense fallback={<EmbedEmpty why="waiting" />}>
-        <Within of={itself}><Own node={node} path={path} part={part} /></Within>
-      </Suspense>
+      <Within of={itself}><Meanwhile value={<EmbedEmpty why="waiting" />}><Own node={node} path={path} part={part} /></Meanwhile></Within>
     </Safe>
   );
 }

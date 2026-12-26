@@ -39,6 +39,11 @@
 
   --round: 10px;
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  /* How long one thing on a new screen takes to come in, how much later the next
+   * one begins, and how much later the last one at most. */
+  --enter: 300ms;
+  --enter-step: 17ms;
+  --enter-most: 190ms;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   font: 14px/1.45 -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -53,6 +58,8 @@ body { background: var(--ground); color: var(--text); overflow: hidden; overscro
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; cursor: default; }
 a { color: inherit; text-decoration: none; }
+/* While the mouse is on it, it has no address. See `corner.ts`. */
+a[data-ours] { cursor: pointer; }
 h1, h2, h3, h4, h5 { font-size: inherit; font-weight: 600; }
 small { font-size: 12px; }
 svg { flex: none; display: block; }
@@ -69,13 +76,13 @@ svg { flex: none; display: block; }
 .nb-feather { position: absolute; inset: 0 0 -12px; z-index: -1; pointer-events: none; --to: to bottom; }
 /* Keep the tint independent of the masks. WebKit can composite the tint
    without blurring the content behind a sticky bar. */
-.nb-feather::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) 94%, transparent) calc(100% - 24px), transparent); }
+.nb-feather::after { content: ''; position: absolute; inset: 0; background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) var(--tint, 94%), transparent) calc(100% - 24px), transparent); }
 .nb-feather i { position: absolute; inset: 0; backdrop-filter: blur(var(--b)); mask: linear-gradient(var(--to), #000 var(--s), transparent var(--e)); }
 .nb-feather i:nth-child(1) { --b: 2px; --s: calc(100% - 30px); --e: 100%; }
 .nb-feather i:nth-child(2) { --b: 6px; --s: calc(100% - 45px); --e: calc(100% - 11px); }
 .nb-feather i:nth-child(3) { --b: 14px; --s: calc(100% - 61px); --e: calc(100% - 20px); }
 .nb-feather[data-up] { --to: to top; inset: -40px 0 0; }
-.nb-feather[data-up]::after { background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) 92%, transparent) calc(100% - 38px), transparent); }
+.nb-feather[data-up]::after { background: linear-gradient(var(--to), color-mix(in srgb, var(--ground) var(--tint, 92%), transparent) calc(100% - 38px), transparent); }
 .nb-feather[data-up] i:nth-child(1) { --s: calc(100% - 26px); --e: 100%; }
 .nb-feather[data-up] i:nth-child(2) { --s: calc(100% - 40px); --e: calc(100% - 12px); }
 .nb-feather[data-up] i:nth-child(3) { --s: calc(100% - 50px); --e: calc(100% - 22px); }

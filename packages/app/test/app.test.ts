@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { refInto, refToRecord } = await load<typeof import('@node-black/client')>('@node-black/client');
-const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
+const { below, nameTop, readRoute, takePages, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx');
 const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
@@ -44,8 +44,35 @@ test('a place in something open is known without asking', () => {
 test('an address that somebody typed wrong does not stop the app', () => {
   const at = readRoute('/at/%E0%A4%A/x');
   assert.equal(at.is === 'tree' && at.path, '/%E0%A4%A/x');
-  assert.equal(readRoute('/no such page').is, 'page');
+  assert.equal(readRoute('/settings/x').is, 'page');
   assert.equal(readRoute('').is, 'tree');
+});
+
+test('an address begins with the name of the organization', () => {
+  const read = (address: string) => { const at = readRoute(address); return at.is === 'tree' ? [at.path, at.or] : at.is; };
+  try {
+    nameTop('Tidewater Boats & Söhne');
+    assert.equal(toPath('/launch/a b.md'), '/tidewater-boats-s%C3%B6hne/launch/a%20b.md');
+    for (const top of ['/tidewater-boats-s%C3%B6hne', '/at']) assert.deepEqual([read(`${top}/launch/a%20b.md`), read(top)], [['/launch/a b.md', undefined], ['/', undefined]], top);
+    // As somebody types it, or from when the organization had another name.
+    assert.deepEqual(read('/company/harbor.png'), ['/company/harbor.png', '/harbor.png']);
+    // A folder may be called what a page is called.
+    assert.deepEqual(read(toPath('/apps/notices')), ['/apps/notices', undefined]);
+    // An organization may too, and is none the worse for it.
+    for (const name of ['Apps', 'v1', 'MCP', '…', '']) {
+      nameTop(name);
+      assert.equal(toPath('/x'), '/at/x', name);
+    }
+    nameTop('Connect');
+    assert.equal(toPath('/x'), '/connect/x');
+    takePages(['connect']);
+    assert.equal(read('/connect'), 'page');
+    nameTop('');
+    nameTop('Connect');
+    assert.equal(toPath('/x'), '/at/x');
+  } finally {
+    nameTop('');
+  }
 });
 
 test('folders come first, numbers count, and what is closed is last either way', () => {

@@ -45,6 +45,8 @@ function lettersFrom(there: string): Readonly<Record<string, string>> {
 }
 const letter = (name: string, html: string) => `From: Harbor <crew@harbor.example>\r\nTo: Sam <sam@tidewater.example>\r\nSubject: About ${name}\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n${html}<p>The end of ${name}</p>\r\n`;
 
+/** With `/at` in place of what the organization is called. */
+const where = (url: string) => url.replace(/^(\w+:\/\/[^/]+)\/[^/]+/, '$1/at');
 const wrong: string[] = [];
 const must = (ok: boolean, why: string) => { if (!ok) { wrong.push(why); console.log(`  no  ${why}`); } };
 
@@ -97,7 +99,7 @@ async function tryIn(kind: BrowserType): Promise<void> {
       }));
       must(inside.odd.length + inside.on.length + inside.links.length === 0, `${which}: ${name} still has ${JSON.stringify(inside)}`);
       must(left.length === 0 && heard.length === 0, `${which}: ${name} asked for ${[...left, ...heard].join(', ')}`);
-      must(page.url() === address, `${which}: ${name} led to ${page.url()}`);
+      must(where(page.url()) === address, `${which}: ${name} led to ${page.url()}`);
       const outside = await page.evaluate(() => ({ title: document.title, taken: 'taken' in window }));
       must(!outside.taken && !/taken/.test(outside.title), `${which}: ${name} ran something: ${JSON.stringify(outside)}`);
       // The app around it is still what somebody presses.
@@ -113,7 +115,7 @@ async function tryIn(kind: BrowserType): Promise<void> {
         must(heard.some((one) => one.endsWith('/clicked')), `${which}: the link leads nowhere`);
         must(await opened.evaluate(() => window.opener === null && document.referrer === ''), `${which}: the page that opened knows where it came from`);
         await opened.waitForTimeout(300);
-        must(page.url() === address, `${which}: the page that opened led the app to ${page.url()}`);
+        must(where(page.url()) === address, `${which}: the page that opened led the app to ${page.url()}`);
         await opened.close();
       }
       console.log(` ok  ${which}: ${name}`);

@@ -4,11 +4,12 @@
 import { type Entry, hasPath, type Kind, type Me, type Part, pathOf, refWith, type Status, useAsk, useClient } from '@node-black/client';
 import { copyText, type Lead, type Live, say, type Sync } from '@node-black/ui';
 import { File, FileSymlink, Folder, FolderLock } from 'lucide-react';
-import { type ComponentType, createContext, type LazyExoticComponent, lazy, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
+import { type ComponentType, createContext, type ReactNode, useCallback, useContext, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Device } from './device.ts';
 import type { Auth } from './sign-in/auth.ts';
 import type { AddressOf, AppWeb, DriverWeb, FileBody, FileOffer, KindWeb, Lazy } from './driver.ts';
 import { goWith, type Leads } from './elsewhere.ts';
+import { later } from './later.tsx';
 import { go, toApp, toPath, toRef, toSearch, useInApp, useRoute } from './route.ts';
 
 /** The phone's own sheet, for sending something to anybody. */
@@ -55,11 +56,11 @@ export const useMe = (): Me | undefined => useAsk('me', {}).data;
 
 const loaded = new WeakMap<object, unknown>();
 /** Loads a screen once, however often it is shown. */
-export function load<P>(screen: Lazy<P>): LazyExoticComponent<ComponentType<P>> {
+export function load<P extends object>(screen: Lazy<P>): ComponentType<P> {
   const had = loaded.get(screen);
   // It was put there under this very screen, so it is of this type.
-  if (had) return had as LazyExoticComponent<ComponentType<P>>;
-  const made = lazy(screen as () => Promise<{ default: ComponentType<unknown> }>) as LazyExoticComponent<ComponentType<P>>;
+  if (had) return had as ComponentType<P>;
+  const made = later(screen);
   loaded.set(screen, made);
   return made;
 }

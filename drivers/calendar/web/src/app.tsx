@@ -8,6 +8,7 @@ import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronDown,
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
 import { setAway } from './away.ts';
+import { inOrder } from './beside.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
@@ -256,7 +257,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : alone && year === partsOf(today).year ? new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: roomy || phone ? 'long' : 'short', timeZone: 'UTC' })} ${year}`;
-  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
+  const grid = { events: drawn, waits: loading, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
     const byDay = new Map<DayNumber, Placed['tint'][]>();
@@ -271,7 +272,7 @@ export default function Calendar({ at, open }: AppScreen) {
       <Month value={null} at={zone.toMoment(Date.UTC(year, month - 1, 15))} band={band} onPick={(moment) => show_(view, begin(view, Math.floor(zone.toClock(moment) / DAY)))} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />
       {single ? <Section title={single.node.name} quiet><ActRow><Act do={{ label: 'All calendars', icon: Layers, does: () => go(toView(view, day)) }} /></ActRow></Section> : calendars.length > 0 && <Section title="Calendars" quiet>
         <SomeOf
-          label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
+          label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={inOrder(calendars).map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
           onPick={(on) => {
             for (const it of calendars) {
               if (on.includes(it.node.ref) !== it.hidden) continue;
@@ -289,7 +290,7 @@ export default function Calendar({ at, open }: AppScreen) {
       </Section>}
     </>
   );
-  const panel = draft && into ? { name: 'New event', children: <New key={`${draft.days}`} times={draft} into={into.node.ref} calendars={writable.map((it) => ({ ref: it.node.ref, name: it.node.name }))} zone={zone} people={others} onTimes={setDraft} onClose={close} /> }
+  const panel = draft && into ? { name: 'New event', children: <New key={`${draft.days}`} times={draft} into={into.node.ref} calendars={inOrder(writable).map((it) => ({ ref: it.node.ref, name: it.node.name }))} zone={zone} people={others} onTimes={setDraft} onClose={close} /> }
     : one ? { name: 'Event', children: <EventPanel key={one.uid} one={one} zone={zone} hour12={hour12} onClose={close} onFindTime={() => find(one)} /> }
       : { name: 'Calendars', children: list };
 

@@ -191,7 +191,7 @@ try {
     await page.getByRole('menuitem', { name: /^Assign/ }).click();
     await page.getByRole('dialog', { name: 'Who answers this?' }).getByText('Lee').click();
     await row('The jetty', lee).getByText('for Lee').waitFor();
-    await lee.locator('.nb-side').getByRole('link', { name: /Notices/ }).click();
+    await lee.locator('.nb-you').getByRole('link', { name: /Notices/ }).click();
     await lee.getByText('The jetty is yours to answer').waitFor();
   }, lee);
   await step('they talk about it, and nothing of that is sent', async () => {

@@ -1,0 +1,14 @@
+/* Between a page and what stands beside it. Nothing is there until a mouse comes near. */
+.nb-edge { position: relative; z-index: 6; grid-row: 1; justify-self: start; width: 10px; height: 100%; cursor: col-resize; touch-action: none; outline: none; user-select: none; -webkit-user-select: none; }
+.nb-edge::after { content: ''; position: absolute; inset: 14px auto 14px 0; width: 2px; border-radius: 1px; background: var(--fill-3); opacity: 0; scale: 1 0.2; transition: scale 420ms var(--ease), opacity 420ms var(--ease), background 200ms var(--ease); }
+@media (hover: hover) { .nb-edge:hover::after { opacity: 1; scale: 1; } }
+.nb-edge:is([data-held], :focus-visible)::after { opacity: 1; scale: 1; background: var(--faint); }
+.nb-edge:focus-visible::after { background: var(--text); }
+/* A finger cannot come near, so there is something to take hold of. */
+@media (hover: none) {
+  .nb-edge::before { content: ''; position: absolute; inset: 0 -4px 0 -12px; }
+  .nb-edge:not([data-held], :focus-visible)::after { inset-block: calc(50% - 20px); opacity: 1; scale: 1; }
+}
+/* No page inside of ours takes the mouse away meanwhile, and no words are marked. */
+:root[data-resizing], :root[data-resizing] * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
+:root[data-resizing] :is(iframe, embed, object) { pointer-events: none !important; }

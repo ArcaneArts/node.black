@@ -13,7 +13,9 @@ import { useKinds, useSetup } from './setup.tsx';
 
 const NONE: readonly never[] = [];
 const CLOSED: PlacesInside = { open: false, places: NONE };
-const byName = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+const names = new Intl.Collator('en', { numeric: true, sensitivity: 'base' });
+/** The order they stand in below an app, for a list of the same things in the app. */
+export const byName = (a: { name: string }, b: { name: string }): number => names.compare(a.name, b.name);
 
 /** `of` is what goes with the place of an app, and `at` the place somebody is at if
  * it is one that has opened. `on` is false where there is no sidebar, and then
@@ -35,7 +37,7 @@ export function useAppsBeside(on: boolean): { of: (app: AppWeb) => Partial<Place
   const order = useRef<{ app: string | undefined; refs: string[] }>({ app: undefined, refs: [] });
   const nodes = useMemo((): readonly Entry[] => {
     const all = found.filter((one) => one.level !== null && one.trashed === null);
-    if (!isLately) return all.toSorted((a, b) => byName.compare(a.name, b.name));
+    if (!isLately) return all.toSorted(byName);
     // With only one there is nothing to choose, however often somebody was at it.
     if (!app || all.length < 2 || !lately) return NONE;
     const latest = lately.filter((one) => appOf(one.kind)?.id === app.id).map((one) => one.ref);
@@ -50,7 +52,7 @@ export function useAppsBeside(on: boolean): { of: (app: AppWeb) => Partial<Place
 
   // The drivers stay the same for as long as the app runs, and so do these hooks.
   const drawn = new Map(apps.flatMap((one) => (one.beside?.useThese ? [[one.id, one.beside.useThese(one.id === app?.id ? nodes : NONE)] as const] : [])));
-  const named = useMemo(() => { const names = toldApart(nodes); return nodes.map((one): These => ({ ...leadOf(one), ref: one.ref, name: names.get(one.ref) ?? one.name })); }, [nodes, leadOf]);
+  const named = useMemo(() => { const called = toldApart(nodes); return nodes.map((one): These => ({ ...leadOf(one), ref: one.ref, name: called.get(one.ref) ?? one.name })); }, [nodes, leadOf]);
   const these = app ? (drawn.get(app.id) ?? named) : NONE;
   const count = app?.count;
   const statuses = useAskAll('get_status', count ? these.map(({ ref }) => ({ ref })) : []);

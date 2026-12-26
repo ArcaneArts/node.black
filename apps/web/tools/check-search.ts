@@ -181,7 +181,7 @@ export const SEARCH: Check[] = [
     async run(page) {
       await field(page).fill('Three people forgot');
       await results(page).first().click();
-      await page.waitForFunction(() => location.pathname === '/at/handbook.md' && new URLSearchParams(location.search).get('comment') === 'log');
+      await page.waitForFunction(() => location.pathname === '/tidewater/handbook.md' && new URLSearchParams(location.search).get('comment') === 'log');
       await page.getByText('One of them was me.').waitFor();
       // The same from a notice, and for something without a screen of its own.
       await page.goto(new URL('/node/lease%23_talk/signed', page.url()).href);

@@ -23,8 +23,7 @@ export default function TablesApp({ open }: AppScreen) {
   return open ? <One open={open} /> : <All />;
 }
 
-/** One table, where this is an app of its own. In the main app a table has its
- * own address. */
+/** One table. In the tree it has an address of its own. */
 function One({ open }: { open: string }) {
   const { data: node, error } = useNode(refOf(nodeOf(open)));
   if (error) return <Screen title="Tables" back={HOME}><NotHere name="This table" /></Screen>;
