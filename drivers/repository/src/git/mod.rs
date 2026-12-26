@@ -59,7 +59,7 @@ pub use compare::{Changes, Draw, FileChange, FileDiff, Hunk, Line, LineKind, Sho
 pub use error::{Error, Result};
 pub use graph::Strand;
 pub use id::Id;
-pub use merge::{Check, Conflict, Conflicts, How, Merge, Merged, Part, Side, Solved};
+pub use merge::{Check, Conflict, Conflicts, How, Merge, Merged, Part, Side, Solved, Take};
 pub use mirror::{Carry, Mirrored, Request};
 pub use path::RepoPath;
 pub use refs::{Branch, Branches, Move, RefChange, Tag};

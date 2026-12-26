@@ -1,3 +1,17 @@
 /* A comparison between other things on a page is as tall as its lines. */
 .rp-difference.ed-compare { height: auto; }
 .rp-difference.ed-compare .cm-content { padding: 0; }
+
+/* One place in two branches. What they have in common is gray. */
+.rp-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; margin-bottom: 12px; }
+.rp-sides figure { min-width: 0; transition: opacity 220ms var(--ease); }
+.rp-sides figure[data-out] { opacity: 0.45; }
+.rp-sides figcaption { padding-bottom: 5px; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-sides pre { max-height: min(420px, 50vh); padding: 10px 0; border-radius: var(--round); background: var(--fill-1); overflow: auto; overscroll-behavior-x: contain; font: 13px/20px var(--mono); tab-size: 4; }
+.rp-sides pre > * { display: block; width: max-content; min-width: 100%; padding: 0 12px; font: inherit; }
+.rp-sides pre > span { color: var(--muted); }
+.rp-sides pre > b { background: var(--fill-2); }
+.rp-sides pre > em { color: var(--faint); font-family: inherit; }
+.rp-own { margin-top: 12px; border-radius: var(--round); background: var(--fill-1); overflow: hidden; }
+.rp-whole .cm-editor { height: auto; max-height: min(620px, 70vh); }
+@media (max-width: 699px) { .rp-sides pre { font-size: 12.5px; } }

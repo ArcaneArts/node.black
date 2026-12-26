@@ -122,7 +122,13 @@ impl Scratch<'_> {
             let before = objects.at(half, &edit.path)?;
             let (kind, id) = match &edit.to {
                 Content::Gone => continue,
-                Content::Known(kind, id) => (*kind, *id),
+                Content::Known(kind, id) => {
+                    // Or the folder would point at nothing, and be broken.
+                    if kind.has_contents() {
+                        self.is_there(*id)?;
+                    }
+                    (*kind, *id)
+                }
                 Content::Bytes(bytes) => {
                     let was = before.map(|(kind, _)| kind).filter(|k| k.has_contents());
                     (
@@ -137,6 +143,16 @@ impl Scratch<'_> {
             put.map_err(Error::damaged)?;
         }
         editor.write(|folder| self.write_folder(folder)).map(Id)
+    }
+
+    fn is_there(&self, id: Id) -> Result<()> {
+        match self.objects().header(id)?.0 {
+            Kind::Blob => Ok(()),
+            other => Err(Error::bad(
+                id.to_string(),
+                format!("is a {other}, not the contents of a file"),
+            )),
+        }
     }
 
     fn nothing_in_the_way(&self, folder: Id, path: &RepoPath) -> Result<()> {
