@@ -157,10 +157,20 @@ impl Job {
         let name = format!("nbk-{name}-1");
         if docker && self.docker.is_none() {
             // The program that runs the keeper does this.
-            let made = Command::new("docker")
-                .args(["network", "create", "--label", "nbk-steps-test=1", &name])
-                .output();
-            assert!(made.unwrap().status.success());
+            let make = ["network", "create", "--label", "nbk-steps-test=1", &name];
+            let since = std::time::Instant::now();
+            loop {
+                let made = Command::new("docker").args(make).output().unwrap();
+                if made.status.success() {
+                    break;
+                }
+                // Docker has addresses for about thirty of them, and there may be
+                // others here.
+                let why = String::from_utf8_lossy(&made.stderr).into_owned();
+                let full = why.contains("address pool") && since.elapsed().as_secs() < 90;
+                assert!(full, "{why}");
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
         }
         let task = json!({
             "folder": self.folder.path(),
