@@ -1,5 +1,7 @@
 // What a person does with a page: read it, press something by its name, type into a field.
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+// Without a timer: the web view makes those of a page that nobody sees slower and slower, up to
+// minutes. An answer from Rust comes at once.
+const wait = async (ms) => { const end = Date.now() + ms; do await window.__TAURI__.core.invoke('place'); while (Date.now() < end); };
 const until = async (what, ms = 120000) => { const end = Date.now() + ms; for (;;) { const it = what(); if (it) return it; if (Date.now() > end) throw new Error(`never: ${what}`); await wait(50); } };
 const seen = () => document.body.innerText.replace(/\n+/g, ' | ');
 const shows = (text) => until(() => seen().includes(text)).then(seen);
