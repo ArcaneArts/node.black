@@ -8,7 +8,7 @@ A computer is a node, like a folder or a calendar. A program on it, `nbk worker`
 | Jobs, the page of a computer, the Computers app | Built |
 | Terminal, in the browser and with `nbk shell` | Built |
 | Files, in the app and with every command that works on files | Built |
-| Remote desktop | Not begun. [Where to start](#adding-something-a-computer-can-give) |
+| Screen, with mouse, keyboard and clipboard | Built for X11, macOS and Windows. [Only X11 was tried](#which-systems) |
 | Workflows written for GitHub Actions | Not begun. They run as jobs, see [Starting one from a driver](#starting-one-from-a-driver) |
 
 ## Trying it
@@ -64,7 +64,9 @@ to = ["sam"]
 folders = ["~", { path = "/data", change = false }]
 
 [desktop]
-on = false
+to = ["sam"]
+control = true        # false is only looking
+clipboard = true      # whether a copied text goes both ways
 ```
 
 - A computer that just joined gives everything to whoever made the code, and jobs in containers to everybody else with Write.
@@ -319,6 +321,68 @@ What somebody changes is in `log.jsonl` on the computer, with the path.
 
 Something goes into the trash of the computer's own system. It is taken out again there, and not here.
 
+## Screen
+
+The `Screen` side of a computer: what is on it, with the mouse and the keyboard, and every screen it has. On a phone, one finger moves the pointer, two scroll or make it larger, a tap clicks, and holding drags. A row of keys has those that a phone does not.
+
+An AI and a script use the same thing one picture at a time:
+
+```sh
+nbk op see_screen ref=/workshop                    # a PNG in Base64, and what the screens are called
+nbk op use_screen ref=/workshop acts='[{"do":"click","x":300,"y":200},{"do":"type","text":"hello"},{"do":"press","keys":"Control+s"}]'
+```
+
+Over MCP they get the picture to look at.
+
+### Whoever sits there
+
+- A red bar at the top says who looks, and whether they control it. It is above everything, also above a window that fills the screen. Each person who looks has their own.
+- `End it` in that bar ends it at once, and nobody gets the screen for a minute.
+- If the bar cannot be shown, or somebody closes it another way, nobody sees anything.
+- The bar is there before the first picture is taken.
+
+With `control = false` in the settings, people only look. Whoever has a terminal there has the account, and with it the screen, bar or no bar. So give a terminal only to somebody you would let sit down at the computer.
+
+### The clipboard
+
+With `clipboard = true`, a text goes both ways, up to 8 KB. Only what is copied while somebody looks goes to them. What was in the clipboard before could be a password, and stays. Pictures and files do not go over. `clipboard = false` keeps both sides apart, and so does `control = false`.
+
+### Which systems
+
+| | Sees and controls | What it takes |
+| --- | --- | --- |
+| Linux with X11 | Built, and tried on a real desktop | `nbk worker` started by whoever is signed in, or with their `DISPLAY` |
+| Linux with Wayland | Not yet. It says so | |
+| macOS | Built, never tried on a real screen | Whoever owns the Mac allows two things under System Settings, Privacy & Security: `Screen & System Audio Recording`, and for the mouse and the keyboard `Accessibility`. For the app that runs `nbk`, which is Terminal if it was started there |
+| Windows | Built, never tried | `nbk worker` started by whoever is signed in |
+
+Until macOS allows it, the picture has only the wallpaper in it, or people can look and do nothing. The page says which of the two is missing and where it is. If the app is not in the list there, `+` adds it. A Mac whose display sleeps is woken, and stays awake as long as somebody looks.
+
+Each person who looks has a program of their own on the computer, `nbk worker-screen`, which `nbk worker` starts and which ends with them. macOS ends a program that asks for its keyboard from two places at once. Like this it takes only that one look, and no jobs or terminals. It also lets go of every key when the line breaks.
+
+### How a picture gets across
+
+A computer sends what is different, in tiles of 32 dots. Before that it looks where things went: if somebody scrolls or moves a window, it sends the way and not the dots. What is new goes as PNG, so text is sharp from the first moment. Only what looks like a photo or a film goes as JPEG, and is sent again without any loss once it stands still. At most two pictures are on their way to somebody who has not drawn them, so a slow line shows fewer pictures and never old ones.
+
+This was measured against the H.264 encoder of a Mac, with a made-up desktop of 1920 by 1080 dots. The numbers are for one picture:
+
+| | H.264 | Tiles alone | Tiles, and where things went |
+| --- | --- | --- | --- |
+| Typing | 3 KB | 1 KB | Under 1 KB |
+| Scrolling a page | 9 to 11 KB | 122 KB | 15 KB |
+| Dragging a window | 2 to 3 KB | 137 KB | 4 KB |
+| A film, 1280 by 720 | 16 to 49 KB | 109 KB | 83 KB |
+
+From a key to the letter on the other screen it took about 80 ms in the middle and 100 ms at worst. That was a browser and a server on one Mac and a Linux desktop in a container on it, in a build that is not optimized. A real line adds its own time.
+
+So the tiles are as good as a video for what people do at a computer, always sharp, and only films are heavier. For that they need:
+
+- no codec that somebody holds patents on, and none of the system's, which is another one on each and missing in some Linux distributions
+- nothing in the browser but a canvas
+- no second connection. WebRTC would find a direct way between the two, and would need a server that helps with it, and a second way around the access that is checked for every stream
+
+[`measure_screen`](../crates/nbk-worker/examples/measure_screen.rs) measures the last column again, with pictures of your own.
+
 ## Adding something a computer can give
 
 Terminal, files, desktop and jobs are the same four steps.
@@ -359,7 +423,7 @@ bytes in binary messages, both ways
                                 {"over": "access was taken away"}
 ```
 
-For a terminal, bytes are what is typed and what is printed, and a note is a new size. For files, a note can be a question or its answer, with the contents as bytes after it. For a desktop, bytes are the picture, and notes the mouse and the keyboard.
+For a terminal, bytes are what is typed and what is printed, and a note is a new size. For files, a note can be a question or its answer, with the contents as bytes after it. For a screen, a note says what is different and how many bytes of a picture follow it, and the mouse and the keyboard are notes. [`screen.rs`](../crates/nbk-link/src/screen.rs) has all of them.
 
 ## What the server does
 
@@ -399,6 +463,9 @@ Which key belongs to which node is kept next to the tree and not in the node. No
 | Loses access with a terminal open | Cut off within about a second. Everything they started there ends, and half a line that they typed does not run |
 | Changes the program on their own computer to say odd things about its files | A list with only what is in that folder, and a file that stops where it said it would |
 | Has an old browser tab, after signing out or losing access | Nothing. The tab cannot come back to a terminal, and says why |
+| Loses access while they control a screen | Cut off within about a second, and every key and button they held goes up |
+| Hangs up just when somebody presses `End it`, to be back at once | Nothing for a minute. The button counts |
+| Has only Read, or is not in the settings, and asks for a picture of the screen | Nothing, not even what the screens are called, and no bar appears |
 | Loses access with a job running | The job is ended within a few seconds |
 | Runs a command on a computer that allows it | What its owner can do there, and not the key of the computer. A link to the key among the files to keep is not followed |
 | Puts `PATH`, `LD_PRELOAD` or `DOCKER_HOST` in the variables of a job | Has them in the job, and nowhere before it |

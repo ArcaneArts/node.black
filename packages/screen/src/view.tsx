@@ -317,6 +317,8 @@ export function ScreenView({ session, label, handle }: ScreenViewProps) {
 
 function Notice({ session }: { session: Session }) {
   const phase = useSyncExternalStore(session.subscribe, session.now);
+  const lacks = useSyncExternalStore(session.subscribe, () => session.about?.lacks);
+  const [read, setRead] = useState<string>();
   const [late, setLate] = useState(false);
   const since = phase.at === 'lost' ? phase.since : undefined;
   useEffect(() => {
@@ -328,6 +330,7 @@ function Notice({ session }: { session: Session }) {
   if (phase.at === 'opening') return <p className="sc-notice" role="status">Whoever sits there sees that you look.</p>;
   if (phase.at === 'lost' && late) return <p className="sc-notice" role="status">The connection is gone. Trying again.</p>;
   if (phase.at === 'over') return <div className="sc-notice" role="status"><p>{phase.why}</p><Act do={{ label: 'Try again', does: () => session.again() }} /></div>;
+  if (typeof lacks === 'string' && lacks !== read) return <div className="sc-notice" role="status"><p>{lacks}</p><Act do={{ label: 'Go on', does: () => setRead(lacks) }} /></div>;
   return null;
 }
 

@@ -4,7 +4,7 @@
 //! the screen, and controlling it. Until they did, both fail here and say where that
 //! is.
 
-use super::{Act, Bar, Picture, Screen, words};
+use super::{Act, Bar, May, Picture, Screen, words};
 use crate::Result;
 use arboard::Clipboard;
 use enigo::{Axis, Coordinate, Direction, Enigo, Key, Keyboard as _, Mouse as _, Settings};
@@ -18,16 +18,21 @@ const ENDED: i32 = 7;
 const BEGINS: Duration = Duration::from_millis(400);
 
 #[cfg(target_os = "macos")]
-const ALLOW_CONTROL: &str = "macOS does not allow it yet. Whoever sits there has to do that, in \
-     System Settings under Privacy & Security, Accessibility, for the program that runs nbk";
+const ALLOW_CONTROL: &str = "You can only look. Whoever sits there can allow more for the app \
+     that runs nbk, in System Settings, Privacy & Security, Accessibility";
 #[cfg(not(target_os = "macos"))]
 const ALLOW_CONTROL: &str = "this computer does not let its mouse and keyboard be used";
 #[cfg(target_os = "macos")]
-const ALLOW_SEEING: &str = "macOS does not allow it yet. Whoever sits there has to do that, in \
-     System Settings under Privacy & Security, Screen & System Audio Recording, for the program \
-     that runs nbk";
+const ALLOW_SEEING: &str = "macOS hides the windows. Whoever sits there can allow them for the app \
+     that runs nbk, in System Settings, Privacy & Security, Screen & System Audio Recording";
 #[cfg(not(target_os = "macos"))]
 const ALLOW_SEEING: &str = "this computer does not show its screen";
+#[cfg(target_os = "macos")]
+const ALLOW_BOTH: &str = "macOS hides the windows and lets you only look. Whoever sits there can \
+     allow both for the app that runs nbk: Privacy & Security, Screen & System Audio Recording \
+     and Accessibility";
+#[cfg(not(target_os = "macos"))]
+const ALLOW_BOTH: &str = ALLOW_SEEING;
 
 /// How long a screen that sleeps may take to come back.
 #[cfg(target_os = "macos")]
@@ -146,6 +151,24 @@ fn key_of(key: &str) -> Option<Key> {
 }
 
 impl Screen for Desk {
+    fn may(&mut self, control: bool) -> May {
+        let act = self.hands().is_ok();
+        // The picture goes anyway. Without this, macOS gives one with nothing but the
+        // wallpaper in it, and nobody would know why.
+        #[cfg(target_os = "macos")]
+        let sees = objc2_core_graphics::CGPreflightScreenCaptureAccess();
+        #[cfg(not(target_os = "macos"))]
+        let sees = true;
+        let lacks = match (sees, act || !control) {
+            (true, true) => None,
+            (true, false) => Some(ALLOW_CONTROL),
+            (false, true) => Some(ALLOW_SEEING),
+            (false, false) => Some(ALLOW_BOTH),
+        };
+        let lacks = lacks.map(str::to_owned);
+        May { act, lacks }
+    }
+
     fn monitors(&mut self) -> Result<Vec<Monitor>> {
         self.monitors = xcap::Monitor::all().map_err(words)?;
         let mut out = Vec::new();
@@ -382,5 +405,17 @@ impl Drop for Line {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_missing_arrives_whole() {
+        for text in [ALLOW_CONTROL, ALLOW_SEEING, ALLOW_BOTH] {
+            assert_eq!(nbk_link::words::tidy(text), text);
+        }
     }
 }

@@ -167,6 +167,9 @@ pub enum Said {
         clipboard: bool,
         /// `linux`, `macos` or `windows`, because their keys are not the same.
         system: String,
+        /// What is missing over there, such as something that macOS does not allow yet.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lacks: Option<String>,
     },
     /// The next picture.
     Picture {

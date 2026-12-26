@@ -66,8 +66,24 @@ pub enum Act {
     Text(String),
 }
 
+/// What the system lets us do with its screen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct May {
+    /// Whether the mouse and the keyboard can be used.
+    pub act: bool,
+    /// What is missing, in words for whoever looks.
+    pub lacks: Option<String>,
+}
+
 /// All screens of a computer, for one person who looks.
 pub trait Screen: Send {
+    /// What the system allows, for somebody who may use it or only look.
+    fn may(&mut self, _control: bool) -> May {
+        May {
+            act: true,
+            lacks: None,
+        }
+    }
     /// Every screen there is right now.
     fn monitors(&mut self) -> Result<Vec<Monitor>>;
     /// What one of them shows.
@@ -209,11 +225,13 @@ fn look(
         if monitors.is_empty() {
             return Err("this computer has no screen".to_owned());
         }
+        let may = screen.may(begin.control);
         Ok(Look {
             screen,
             bar,
-            control: begin.control,
-            clipboard: begin.clipboard,
+            control: begin.control && may.act,
+            lacks: may.lacks,
+            clipboard: begin.clipboard && may.act,
             still: begin.still,
             wanted: false,
             monitor: begin.monitor.min(monitors.len() - 1),
@@ -255,6 +273,7 @@ struct Look {
     screen: Box<dyn Screen>,
     bar: Box<dyn Bar>,
     control: bool,
+    lacks: Option<String>,
     clipboard: bool,
     /// Whether pictures only go when they are asked for, and one is.
     still: bool,
@@ -292,6 +311,7 @@ impl Look {
             control: self.control,
             clipboard: self.clipboard,
             system: std::env::consts::OS.to_owned(),
+            lacks: self.lacks.clone(),
         }
     }
 

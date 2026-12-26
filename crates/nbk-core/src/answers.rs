@@ -1439,6 +1439,8 @@ answers! {
         pub height: u32,
         /// The picture, as a PNG in Base64.
         pub picture: String,
+        /// What is missing over there, such as something that macOS does not allow yet.
+        pub lacks: Option<String>,
     }
 
     /// Something to do with the mouse or the keyboard of a computer.

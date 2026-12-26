@@ -41,6 +41,9 @@ rustix = { workspace = true, features = ["fs", "process"] }
 landlock = "0.4.8"
 x11rb = { version = "0.13.2", features = ["randr", "xfixes", "xtest"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGWindow"] }
+
 [target.'cfg(not(target_os = "linux"))'.dependencies]
 enigo = "0.6.1"
 xcap = "0.9.11"

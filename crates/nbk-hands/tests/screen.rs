@@ -179,3 +179,19 @@ async fn a_screen_that_is_only_to_look_at_is_not_used() {
     assert!(no.contains("only lets you look"), "{no}");
     assert!(computer.screen.state().acts.is_empty());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_system_does_not_allow_yet_is_said_and_the_rest_works() {
+    let (stage, sam, computer) = ready("").await;
+    let why = "Whoever sits there can allow more";
+    computer.screen.state().lacks = Some(why.into());
+    let shot = stage
+        .ok(&sam, "see_screen", json!({ "ref": computer.at }))
+        .await;
+    assert_eq!(shot["lacks"], why);
+    let no = stage
+        .run(&sam, "use_screen", typing(&computer.at, "x"))
+        .await;
+    assert!(no.unwrap_err().to_string().contains(why));
+    assert!(computer.screen.state().acts.is_empty());
+}

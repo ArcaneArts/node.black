@@ -18,6 +18,8 @@ export interface About {
   clipboard: boolean;
   /** `linux`, `macos` or `windows`. */
   system: string;
+  /** What is missing over there, such as something that macOS does not allow yet. */
+  lacks?: string;
 }
 
 export type Tell =

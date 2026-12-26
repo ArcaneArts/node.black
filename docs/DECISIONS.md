@@ -317,6 +317,10 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A205 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
 | A206 | Files on a computer are no nodes. They have no history, comments or place in the search, and what is on a computer and in the tree is copied and never moved into each other. |
 | A207 | What goes into the trash of a computer is in the trash of its own system. Nobody can undo it from here. |
+| A208 | A screen is told as what is different, as PNG and JPEG that Rust libraries make, over the line that is there already. No video codec and no WebRTC. The numbers are in [COMPUTERS.md](COMPUTERS.md#how-a-picture-gets-across). |
+| A209 | Nobody sees a screen without a bar on it that names them. If somebody there presses `End it`, nobody gets that screen for a minute. |
+| A210 | What was in the clipboard before somebody looked never goes to them. |
+| A211 | An AI may look at a screen and use it like a person with the same access. The settings of the computer say who, and there is no word of its own for AIs. |
 | A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
 | A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
 | A171 | A copy of a picture for a browser that cannot draw it is at most 3,200 pixels on a side. Whoever wants every pixel downloads the original. |

@@ -163,6 +163,21 @@ try {
     await phone.keyboard.press('Backspace');
     await same(phone, sam);
   });
+  await step('a Mac that does not allow it yet says so', phone, async () => {
+    // The one that is made up allows everything. This puts the words of a real one in.
+    const other = await phone.context().newPage();
+    other.setDefaultTimeout(PATIENCE);
+    await other.routeWebSocket(/\/v1\/program/, (here) => {
+      const there = here.connectToServer();
+      there.onMessage((said) => here.send(typeof said === 'string' ? said.replace('"control":true', '"control":false,"lacks":"macOS hides the windows and lets you only look. Whoever sits there can allow both for the app that runs nbk: Privacy & Security, Screen & System Audio Recording and Accessibility"') : said));
+    });
+    await other.goto(`${origin}/at/workshop?show=screen`);
+    await other.getByText('macOS hides the windows').waitFor();
+    if (SHOW) await other.screenshot({ path: join(SHOW, '00 not allowed yet.png') });
+    await other.getByRole('button', { name: 'Go on' }).tap();
+    await other.getByText('macOS hides the windows').waitFor({ state: 'detached' });
+    await other.close();
+  });
   await step('somebody ends it from the list of who uses it', phone, async () => {
     const [one] = await ask<{ uses: { id: string; what: string }[] }[]>(sam, 'programs', { ref: '/workshop' });
     // Both that look right now.

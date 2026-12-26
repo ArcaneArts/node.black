@@ -2,7 +2,7 @@
 //! one. It has a window that can be scrolled and typed into, and says what was done.
 //! Not in a build that people get.
 
-use super::{Act, Bar, Picture, Screen, Screens};
+use super::{Act, Bar, May, Picture, Screen, Screens};
 use crate::Result;
 use nbk_link::screen::{Monitor, Shape};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -16,6 +16,8 @@ pub struct State {
     pub text: String,
     /// The clipboard.
     pub clipboard: Option<String>,
+    /// What the system does not allow yet. Then it can only be looked at.
+    pub lacks: Option<String>,
     /// Whether somebody pressed the button of the bar.
     pub ended: bool,
     /// What each bar that is there right now says.
@@ -87,6 +89,14 @@ fn write(picture: &mut Picture, text: &str, (left, top): (usize, usize), ink: u3
 }
 
 impl Screen for StandIn {
+    fn may(&mut self, _: bool) -> May {
+        let lacks = self.state().lacks.clone();
+        May {
+            act: lacks.is_none(),
+            lacks,
+        }
+    }
+
     fn monitors(&mut self) -> Result<Vec<Monitor>> {
         let one = |(name, (width, height)): (&str, (usize, usize))| Monitor {
             name: name.into(),

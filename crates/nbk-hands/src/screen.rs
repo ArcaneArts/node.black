@@ -167,6 +167,7 @@ impl Hands {
             monitors,
             monitor,
             control,
+            lacks,
             ..
         }) = serde_json::from_value(session.ready)
         else {
@@ -178,7 +179,9 @@ impl Hands {
             Error::bad_input("screen", format!("is at most {last} on this computer"))
         })?;
         if !control && !acts.is_empty() {
-            return Err(Error::refused("this computer only lets you look"));
+            let why = lacks.map(|lacks| nbk_link::words::tidy(&lacks));
+            let why = why.unwrap_or_else(|| "this computer only lets you look".into());
+            return Err(Error::refused(why));
         }
         let by = shrinks(one.width);
         let steps = steps(acts, by as i32)?;
@@ -239,6 +242,7 @@ impl Hands {
             width: one.width / by,
             height: one.height / by,
             picture: base64::engine::general_purpose::STANDARD.encode(picture),
+            lacks: lacks.map(|lacks| nbk_link::words::tidy(&lacks)),
         })
     }
 }

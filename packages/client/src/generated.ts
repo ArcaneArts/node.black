@@ -1756,6 +1756,8 @@ export type ScreenAct = {
 export type ScreenShot = {
   /** How high. */
   height: number;
+  /** What is missing over there, such as something that macOS does not allow yet. */
+  lacks: string | null;
   /** The picture, as a PNG in Base64. */
   picture: string;
   /** Which one this is. */

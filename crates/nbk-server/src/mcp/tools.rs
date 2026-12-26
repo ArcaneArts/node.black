@@ -565,6 +565,7 @@ fn screen(shot: ScreenShot) -> Vec<Value> {
         width,
         height,
         picture,
+        lacks,
     } = shot;
     let name = screens.get(screen).cloned().unwrap_or_default();
     let mut head = format!("{name}, {width} by {height} dots.");
@@ -572,6 +573,9 @@ fn screen(shot: ScreenShot) -> Vec<Value> {
         let all = screens.iter().enumerate();
         let all: Vec<_> = all.map(|(i, name)| format!("{i} is {name}")).collect();
         head.push_str(&format!(" The screens: {}.", all.join(", ")));
+    }
+    if let Some(lacks) = lacks {
+        head.push_str(&format!(" {lacks}."));
     }
     let picture = json!({ "type": "image", "data": picture, "mimeType": "image/png" });
     vec![say(head), picture]
