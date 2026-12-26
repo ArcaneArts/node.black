@@ -1,0 +1,35 @@
+# Throws away what our checks built on our own machine, when its disk is full. Every
+# place on it has a folder of its own, that only a job in that place can reach. So
+# there is one small job for each, and each stays for a moment, or two of them would
+# get the same place.
+#   gh workflow run Tidy
+name: Tidy
+
+on:
+  workflow_dispatch:
+  # Once when it is changed.
+  pull_request:
+    paths: [.github/workflows/tidy.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tidy
+
+jobs:
+  tidy:
+    name: Tidy
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: [self-hosted, linux, x64, dans-builder]
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        place: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32]
+    steps:
+      - run: |
+          had=$(du -sm "${GITHUB_WORKSPACE:?}/target" 2>/dev/null | cut -f1)
+          rm -rf "${GITHUB_WORKSPACE:?}/target"
+          echo "$RUNNER_NAME had ${had:-0} MB, and $(df -h . | awk 'NR==2{print $4}') are free now"
+          sleep 45
