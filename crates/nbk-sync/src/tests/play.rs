@@ -877,12 +877,14 @@ impl Play {
         let seen = device.it.db.read(|c| {
             for wait in waiting::everything(c)? {
                 // Only what it may not put there can still be here.
-                let folder = wait.into.clone();
                 let node = wait
                     .node
                     .as_ref()
                     .and_then(|id| nodes::find(c, id).unwrap());
-                let make = node.is_some_and(|node| node.told.is_none());
+                let new = node.filter(|node| node.told.is_none());
+                let make = new.is_some();
+                // Where it was on the way there makes no difference.
+                let folder = new.map_or(wait.into.clone(), |node| node.parent);
                 let may = folder.as_ref().is_some_and(|folder| {
                     let there = world.nodes.contains_key(folder);
                     there && world.level(&user, folder) >= Some(Level::Write)
