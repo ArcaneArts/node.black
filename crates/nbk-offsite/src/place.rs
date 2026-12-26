@@ -280,8 +280,8 @@ impl Away {
                 }
                 Wrong::Missing => return Err(Error::Missing { what: name() }),
                 Wrong::Full => {
-                    let file = format!("{} at {}", name(), self.place);
-                    return Err(Error::Full { file });
+                    let (place, why) = (place(), "the server is full".into());
+                    return Err(Error::Server { place, why });
                 }
                 Wrong::NotAllowed => {
                     let (place, what) = (place(), what.to_owned());
