@@ -109,7 +109,7 @@ function All() {
       if (session?.get().at === 'locked' && !(session.get() as { why?: string }).why) return;
     }
   };
-  const lockAll = () => { for (const { node, state } of states) if (state.at === 'open' && state.asks) sessionOf(node.ref)?.lock(); };
+  const lockAll = () => { for (const { node, state } of states) if (state.at === 'open' && state.asks) sessionOf(node.ref)?.lockNow(); };
 
   const writes = nodes.filter((one) => one.level === 'write' || one.level === 'admin');
   const add = (sort: Sort) => {
@@ -141,7 +141,7 @@ function All() {
   if (nodes.length === 0) return page(<Nothing title="No vaults yet" icon={KeyRound} act={fresh}>For passwords, passkeys, codes and variables. One that somebody shares with you shows up here too.</Nothing>);
   if (covered) return page(<Nothing icon={Lock} title="Vaults" />);
   const rows = states.filter(({ node }) => !seek || node.name.toLowerCase().includes(seek.toLowerCase())).map(({ node, state }) => ({
-    node, id: node.ref, name: node.name, icon: state.at === 'locked' ? Lock : leadOf(node).icon, to: address(node),
+    ...leadOf(node), ...(state.at === 'locked' && { icon: Lock }), node, id: node.ref, name: node.name, to: address(node),
     note: node.above.slice(1).map((one) => one.name).join(' / ') || node.above[0]?.name,
     end: state.at !== 'open' ? SAYS[state.at] : state.items.length === 0 ? 'Empty' : count(state.items.length, 'entry', 'entries'),
   }));

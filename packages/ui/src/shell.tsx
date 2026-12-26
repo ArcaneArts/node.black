@@ -35,9 +35,6 @@ export interface PlaceGroup {
   onMove?: (id: string, to: number) => void;
   /** Not all of them are shown, or `less` can be. */
   more?: { less: boolean; does: () => void } | undefined;
-  /** What an app for one job has in it, such as its calendars: the first five and
-   * then "Show more", as below an app that is open. The IDs are those of nodes. */
-  few?: true;
 }
 
 /** What is about whoever is signed in, and not about a place. */

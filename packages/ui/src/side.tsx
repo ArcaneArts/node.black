@@ -40,7 +40,7 @@ interface Drag {
   step: number;
 }
 
-export function SideGroup({ group: { name, places, acts = [], onMove, more, few }, at }: { group: PlaceGroup; at: string }) {
+export function SideGroup({ group: { name, places, acts = [], onMove, more }, at }: { group: PlaceGroup; at: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [said, setSaid] = useState('');
@@ -73,7 +73,7 @@ export function SideGroup({ group: { name, places, acts = [], onMove, more, few 
   return (
     <div ref={box} className="nb-side-group" data-dragging={drag ? '' : undefined} onKeyDown={walk}>
       {name && <h2>{name}</h2>}
-      {few ? <InsideOf inside={{ open: true, places, at, acts }} /> : places.map((one, i) => one.inside ? <Opens key={one.id} place={one} inside={one.inside} acts={acts} current={at === one.id} /> : (
+      {places.map((one, i) => one.inside ? <Opens key={one.id} place={one} inside={one.inside} acts={acts} current={at === one.id} /> : (
         <PlaceRow
           key={one.id} place={one} acts={acts} current={at === one.id && 'page'} shift={shift(i)} held={drag?.id === one.id}
           onKeyDown={onMove && ((e) => byKey(e, one, i))}
