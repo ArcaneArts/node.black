@@ -26,8 +26,8 @@ Done step by step on the demo of a fresh copy, on 25 December. The steps are for
 
 | Step | Do | Then |
 | --- | --- | --- |
-| SAFE-13 | End `nbk demo`. Remove the largest file below `DEMO/blobs`, start `nbk demo` again, then `nbk backup now --folder DEMO` | "Something is wrong here: 1 files are missing here, and are safe in the backup" |
-| SAFE-14 | The same, and then `nbk backup add /tmp/other --folder DEMO` with a new folder | "1 files are missing here, and no backup has them". Everybody who runs the organization gets a notice |
+| SAFE-13 | End `nbk demo`. Remove the largest file below `DEMO/blobs`, start `nbk demo` again, then `nbk backup now --folder DEMO` | "Something is wrong here: 1 file is missing here, and is safe in the backup" |
+| SAFE-14 | The same, and then `nbk backup add /tmp/other --folder DEMO` with a new folder | "1 file is missing here, and no backup has it". Everybody who runs the organization gets a notice |
 | SAFE-15 | `nbk restore /tmp/other --folder /tmp/less --key-file /tmp/key.txt` | "Not everything is as it was at …", what was wrong when the state was made, and "Lost:" with the way to the file by name |
 
 ## The disk goes away

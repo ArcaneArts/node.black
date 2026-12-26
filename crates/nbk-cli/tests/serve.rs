@@ -342,6 +342,12 @@ impl SmallDisk {
 #[cfg(target_os = "macos")]
 impl Drop for SmallDisk {
     fn drop(&mut self) {
+        use std::os::unix::fs::MetadataExt;
+        // If it was taken away, this is a folder on another disk.
+        let disk = |path: &Path| path.metadata().map(|it| it.dev()).ok();
+        if disk(&self.at) == self.at.parent().and_then(disk) {
+            return;
+        }
         let mut detach = Command::new("hdiutil");
         let _ = detach.args(["detach", "-force"]).arg(&self.at).output();
     }

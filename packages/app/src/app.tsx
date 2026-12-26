@@ -6,7 +6,7 @@ import { writing } from '@node-black/editor/small';
 import { type Host, List, Loading, NotHere, Nothing, type OneApp, openCommandBar, type Person, type Place, type PlaceGroup, say, Screen, Section, Shell, type Theme, Ui } from '@node-black/ui';
 import { Bell, LayoutGrid, Search, Settings2, Share2, Trash2, UserRound, Waves } from 'lucide-react';
 import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { useClosed } from './closed.ts';
+import { isNotThere, useClosed } from './closed.ts';
 import { browserTab, type Device } from './device.ts';
 import type { DriverWeb } from './driver.ts';
 import { type Leads, readOther } from './elsewhere.ts';
@@ -331,6 +331,8 @@ function At({ target, on }: { target: string; on: Part }) {
   if (node) return <NodePage key={node.ref} node={node} at={at} />;
   if (isClosed) return closed ? <NodePage key={closed.ref} node={closed} at={WHOLE} /> : <Frame title={nameOf(target)}><Loading /></Frame>;
   if (error instanceof Unreachable) return <Frame title={nameOf(target)}><NotHere name={nameOf(target)} /></Frame>;
+  // It would look as if somebody had removed it.
+  if (error && !isNotThere(error)) return <Frame title={nameOf(target)}><Nothing title={`${nameOf(target)} cannot be shown right now`}>{error.message}</Nothing></Frame>;
   if (error) return <Lost what={target} />;
   return <Frame title={nameOf(target)}><Loading /></Frame>;
 }

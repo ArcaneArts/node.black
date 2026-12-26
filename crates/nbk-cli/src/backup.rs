@@ -352,8 +352,11 @@ fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
             say(format!("  {trouble}"));
         }
         for (what, many) in &checked.before {
-            let states = if *many == 1 { "state" } else { "states" };
-            say(format!("  Not in {many} {states}, or older there: {what}"));
+            let when = match many {
+                1 => "When 1 state was made".into(),
+                _ => format!("When {many} states were made"),
+            };
+            say(format!("  {when}: {what}"));
         }
         bad |= !checked.troubles.is_empty() || states == 0;
     }

@@ -167,12 +167,16 @@ fn what_is_damaged_here_stays_good_in_the_backup() {
         "{said}"
     );
     assert!(
-        said.contains("1 files are missing here, and are safe"),
+        said.contains("1 file is missing here, and is safe"),
         "{said}"
     );
     let restored = place.home.path().join("new");
-    restore(&place.open_elsewhere(&key), &key, None, &restored, NOW).unwrap();
+    let came = restore(&place.open_elsewhere(&key), &key, None, &restored, NOW).unwrap();
+    // The photo is in it, and the calendar is an older one.
+    assert_eq!(came.troubles.len(), 1, "{:?}", came.troubles);
+    assert!(came.troubles[0].contains("nodes/calendar.db"));
     let store = Store::open(&restored).unwrap();
+    assert_eq!(missing(&store).unwrap(), Missing::default());
     let found = everything(&store);
     // The list of changes goes on, so it is another line.
     let lines = expected.iter().filter(|line| !line.starts_with('['));
@@ -214,11 +218,7 @@ fn a_restored_copy_says_everything_it_lacks() {
     let into = place.home.path().join("new");
     let restored = restore(&backup, &key, None, &into, NOW).unwrap();
     let said = restored.troubles.join("\n");
-    for what in [
-        "no backup has them",
-        "nodes/calendar.db",
-        "No backup has it",
-    ] {
+    for what in ["no backup has it", "nodes/calendar.db", "No backup has it"] {
         assert!(said.contains(what), "{what} is not in {said}");
     }
     let new = Store::open(&into).unwrap();

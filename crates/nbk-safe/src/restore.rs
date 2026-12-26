@@ -297,8 +297,10 @@ impl Restoring<'_> {
         }
         if !self.lost.is_empty() {
             let many = self.lost.len();
-            self.troubles
-                .push(format!("{many} files are damaged in the backup, and lost."));
+            self.troubles.push(match many {
+                1 => "1 file is damaged in the backup, and lost.".into(),
+                _ => format!("{many} files are damaged in the backup, and lost."),
+            });
         }
         Ok(())
     }

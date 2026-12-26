@@ -251,6 +251,7 @@ impl World {
             was,
             turn,
             by: self.last.clone(),
+            seat: self.last_seat,
             at: self.log.len(),
         });
     }
@@ -377,6 +378,7 @@ impl World {
             return false;
         }
         let mine = done.by.as_ref() == Some(&who.user);
+        let mine = mine && (who.only.is_none() || done.seat == who.name);
         if !mine && model.before_their_time(who, &done.node, done.at) {
             return false;
         }
@@ -413,17 +415,6 @@ impl World {
         let Some(node) = self.model.nodes.get(&done.node) else {
             return;
         };
-        // Undoing a move back into a folder that is in the trash is refused. Whether
-        // the core already sees a destination that another seat trashed a moment ago
-        // as trashed depends on the timing of that trash, so the two can disagree for
-        // an instant. The deterministic undo tests cover this rule, so the random run
-        // does not race on it.
-        if let Was::Place(parent, _) = &done.was
-            && self.model.nodes.contains_key(parent)
-            && self.model.in_trash(parent)
-        {
-            return;
-        }
         // What it is called then, if somebody took its name.
         let mut name = String::new();
         if let Was::Place(parent, old) = &done.was

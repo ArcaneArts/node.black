@@ -118,7 +118,10 @@ struct Making<'a> {
     moment: Moment<'a>,
     stop: &'a AtomicBool,
     counts: Counts,
+    /// What is not in this state, or only as it was before, in words.
     troubles: Vec<String>,
+    /// What is wrong and is no fault of this state, because it has all of it.
+    made_good: Vec<String>,
     /// Files with their marks, for next time.
     files: Vec<(String, String, Stream)>,
 }
@@ -146,20 +149,18 @@ impl Backup {
             stop,
             counts: Counts::default(),
             troubles: Vec::new(),
+            made_good: Vec::new(),
             files: Vec::new(),
         };
         if self.doubt {
             self.cache.set_files(&[])?;
         }
         for (pack, why) in &self.broken {
-            making.troubles.push(format!(
+            making.made_good.push(format!(
                 "A part of the backup itself is damaged. What was in it is copied again, as far \
                  as it is still here. ({pack}: {why})"
             ));
         }
-        // That is made good by this. What follows is about the organization, and stays
-        // with the state.
-        let about_the_backup = making.troubles.len();
         let old = Old::new(before.as_ref().map(|(_, state)| state.clone()));
         // First what every blob is needed for, and the blobs after the databases: a
         // blob is there before anything mentions it.
@@ -181,11 +182,13 @@ impl Backup {
         let Making {
             moment,
             counts,
-            troubles,
+            troubles: lacks,
+            made_good: mut troubles,
             files,
             ..
         } = making;
         drop(moment);
+        troubles.extend(lacks.iter().cloned());
         let mut state = State {
             format: FORMAT,
             at: now,
@@ -195,7 +198,7 @@ impl Backup {
             blobs,
             folders,
             counts,
-            troubles: troubles[about_the_backup..].to_vec(),
+            troubles: lacks,
         };
         if let Some((found, before)) = before {
             let same = State {
@@ -203,7 +206,7 @@ impl Backup {
                 made_by: before.made_by.clone(),
                 ..state.clone()
             };
-            if same == before && about_the_backup == 0 {
+            if same == before && self.broken.is_empty() {
                 self.flush()?;
                 self.cache.set_files(&files)?;
                 return Ok(Made {
@@ -391,13 +394,16 @@ impl Backup {
             }
         }
         if saved > 0 {
-            let text = format!("{saved} files are missing here, and are safe in the backup");
-            making.troubles.push(text);
+            making.made_good.push(match saved {
+                1 => "1 file is missing here, and is safe in the backup".into(),
+                _ => format!("{saved} files are missing here, and are safe in the backup"),
+            });
         }
         if lost > 0 {
-            making.troubles.push(format!(
-                "{lost} files are missing here, and no backup has them"
-            ));
+            making.troubles.push(match lost {
+                1 => "1 file is missing here, and no backup has it".into(),
+                _ => format!("{lost} files are missing here, and no backup has them"),
+            });
         }
         list.finish(self)
     }

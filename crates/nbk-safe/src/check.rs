@@ -20,8 +20,9 @@ pub struct Checked {
     pub bytes: u64,
     /// What is wrong with it, in words.
     pub troubles: Vec<String>,
-    /// What was wrong with the organization itself when a state was made, in words,
-    /// and in how many states. The backup is good, and still that is not in it.
+    /// What a state lacks because it was wrong with the organization itself when the
+    /// state was made, in words, and in how many states. The backup is good, and
+    /// still that is not in it.
     pub before: BTreeMap<String, u64>,
 }
 

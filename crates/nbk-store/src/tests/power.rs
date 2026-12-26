@@ -16,6 +16,7 @@ use super::kill::{chance, start};
 use super::kinds::*;
 use crate::types::*;
 use crate::{Secret, Storage, Store};
+use std::os::unix::fs::MetadataExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -53,6 +54,11 @@ impl SmallDisk {
 
 impl Drop for SmallDisk {
     fn drop(&mut self) {
+        // A test may have taken it away. Then this is a folder on another disk.
+        let disk = |path: &Path| path.metadata().map(|it| it.dev()).ok();
+        if disk(&self.0) == self.0.parent().and_then(disk) {
+            return;
+        }
         let mut detach = Command::new("hdiutil");
         let _ = detach.args(["detach", "-force"]).arg(&self.0).output();
         let _ = std::fs::remove_dir(&self.0);
