@@ -793,7 +793,7 @@ operations! {
     }
 
     /// Adds an SSH key to an account, with what it may use. Whoever has the
-    /// private half of it can use Git over SSH. From then on it is one of the
+    /// private half of it gets in over SSH. From then on it is one of the
     /// connections. An AI cannot do this.
     AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
         /// Whose account it uses. Left out, yours.

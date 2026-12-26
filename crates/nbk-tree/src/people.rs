@@ -1504,7 +1504,7 @@ impl Inner {
         let name = name.unwrap_or(key.comment);
         let name = if name.is_empty() { "SSH key" } else { &name };
         let user = ask.user.as_deref();
-        // It is for Git and scripts, and never a way in for an AI. No protocol that
+        // It is for programs and scripts, and never a way in for an AI. No protocol that
         // comes in like this needs more than Write.
         let (kind, level) = (ConnectionKind::Key, ask.level.unwrap_or(Level::Write));
         let (user, new) = self.may_connect(me, user, name, kind, level, ask.only, ask.until)?;

@@ -1004,7 +1004,7 @@ export type Me = {
   level: Level | null;
   /** Who you really are, while you act as someone else. */
   really: UserName | null;
-  /** How Git gets in over SSH. Null if this server does not listen for it. */
+  /** How programs get in over SSH. Null if this server does not listen for it. */
   ssh: OverSsh | null;
   /** What you are using. */
   through: Connection | null;
@@ -1231,7 +1231,7 @@ export type OpenLink = {
   used: number | null;
 };
 
-/** How Git gets in over SSH. */
+/** How programs get in over SSH. */
 export type OverSsh = {
   /** What `ssh` shows the first time, to compare: `SHA256:…`. */
   fingerprint: string;
@@ -2728,7 +2728,7 @@ export interface Operations {
     };
     answer: Connected;
   };
-  /** Adds an SSH key to an account, with what it may use. Whoever has the private half of it can use Git over SSH. From then on it is one of the connections. An AI cannot do this. */
+  /** Adds an SSH key to an account, with what it may use. Whoever has the private half of it gets in over SSH. From then on it is one of the connections. An AI cannot do this. */
   add_ssh_key: {
     input: {
       /** The most it may do. Left out, Write. */

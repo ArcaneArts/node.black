@@ -709,11 +709,11 @@ answers! {
         pub zone: String,
         /// Whether you chose it. If not, it follows the device you used last.
         pub zone_chosen: bool,
-        /// How Git gets in over SSH. Null if this server does not listen for it.
+        /// How programs get in over SSH. Null if this server does not listen for it.
         pub ssh: Option<OverSsh>,
     }
 
-    /// How Git gets in over SSH.
+    /// How programs get in over SSH.
     struct OverSsh {
         /// The port, at the same name as everything else.
         pub port: u16,
