@@ -48,7 +48,7 @@ export { Letter, type LetterFile, type LetterHandle, type LetterSize, type Lette
 // Do
 export { type Further, Act, ActMenu, ActRow, type Action, type Acts, acts, type Once, Toolbar, useOffer } from './acts.tsx';
 export { closeMenu, openMenu } from './menu.tsx';
-export { rename } from './naming.tsx';
+export { hasRow, rename } from './naming.tsx';
 export { Dialog, show } from './dialog.tsx';
 export { DropArea } from './drop.tsx';
 

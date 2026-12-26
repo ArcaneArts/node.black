@@ -26,6 +26,9 @@ export function rename(id: string, onName: (name: string) => void, options: Pick
   asked.set(() => ({ id, onName, ...options }));
 }
 
+/** Whether a list on this page has a row of it where a name can be typed. */
+export const hasRow = (id: string): boolean => (spots.get().get(`row ${id}`) ?? 0) > 0;
+
 export function useNaming(id: string | undefined, place: Spot): Omit<NamingProps, 'name'> | null {
   const now = asked.use();
   const mine = spots.use();

@@ -220,7 +220,7 @@ export function Browse<T>(props: BrowseProps<T>) {
     const { id } = draw(one);
     if (id !== at) choose(one, id);
     quickly.look();
-  }) : own;
+  }, phone) : own;
   const ready = pictures ? width > 0 : true;
   useEffect(() => {
     if (ready && index >= 0) showLine(box.current, topOf(index), height);

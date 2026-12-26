@@ -9,6 +9,7 @@ import { Ago, type Lead, LeadMark, Marked, type Marks } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { useQuickRows, withLook } from './quick.tsx';
 import type { At } from './types.ts';
+import { useWidth } from './width.ts';
 
 /** One thing that was found. */
 export interface FoundLine extends Lead {
@@ -62,7 +63,8 @@ export function Found<L extends FoundLine>({ label, lines, acts: own = [], chose
     if (chosen) box.current?.querySelector(`[data-id="${CSS.escape(chosen)}"]`)?.scrollIntoView({ block: 'center' });
   }, []);
   const looking = useQuickRows(box, lines, quick, PLACE);
-  const acts = quick ? withLook(own, looking.look) : own;
+  const phone = useWidth() === 'phone';
+  const acts = quick ? withLook(own, looking.look, phone) : own;
   const near = useRef(onEnd);
   near.current = onEnd;
   useEffect(() => {

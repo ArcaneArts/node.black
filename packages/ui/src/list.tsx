@@ -11,6 +11,7 @@ import { openMenu, useMenuOn } from './menu.tsx';
 import { type OnPlace, useOrder } from './order.tsx';
 import { useQuickRows, withLook } from './quick.tsx';
 import type { At, Live, Tint, Who } from './types.ts';
+import { useWidth } from './width.ts';
 
 /** One line of a short list. */
 export interface Row extends Lead {
@@ -63,7 +64,8 @@ export function List<R extends Row>({ label, rows: given, acts: own = [], onOpen
   const { rows, styleOf, grip, said } = useOrder(given, box, onPlace);
   const shown = all || onPlace || rows.length <= few + 2 ? rows : rows.slice(0, few);
   const looking = useQuickRows(box, shown, quick, PLACE);
-  const looks = quick ? withLook(own, looking.look) : own;
+  const phone = useWidth() === 'phone';
+  const looks = quick ? withLook(own, looking.look, phone) : own;
   return (
     <div ref={box} className="nb-list" role="list" aria-label={label} onKeyDown={(e) => { if (looking.onKey(e)) { e.preventDefault(); e.stopPropagation(); } }}>
       {shown.map((row) => (

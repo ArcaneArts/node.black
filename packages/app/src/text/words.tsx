@@ -4,7 +4,7 @@
 import { type Answer, beside, type Doing, type Entry, Problem, Unreachable, useAsk, useClient, useGoing } from '@node-black/client';
 import { type Editor, type LiveNow, PageChanges, type Quote, sendLeft, TextEditor, weave } from '@node-black/editor';
 import { Canvas, Loading, NotHere, Nothing, say } from '@node-black/ui';
-import { type ComponentType, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { placeOf } from '../find/place.ts';
 import { useMe, useSetup, useVisit } from '../setup.tsx';
 import { NodeEmbed } from '../embed/embed.tsx';
@@ -323,5 +323,8 @@ function useSaving(node: Entry, what: TextKind, data: { text: string | null; rev
       removeEventListener('pagehide', save);
     };
   }, [save]);
+  // Whoever leaves may close the window next, and then nothing would wait any more. Here
+  // the editor is still there.
+  useLayoutEffect(() => save, [save]);
   return { editor, change, save };
 }

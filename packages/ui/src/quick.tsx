@@ -110,9 +110,10 @@ export function useQuick(lent: Lent): { look: () => boolean; isOpen: () => boole
   };
 }
 
-/** What stands in the menu of a thing, right after what opens it. */
-export function withLook<T>(acts: Acts<T>, does: (on: T) => void): Acts<T> {
-  if (acts.length === 0) return acts;
+/** What stands in the menu of a thing, right after what opens it. Where nothing else can
+ * be done there is no menu, except for a finger, which has no Space. */
+export function withLook<T>(acts: Acts<T>, does: (on: T) => void, finger: boolean): Acts<T> {
+  if (acts.length === 0 && !finger) return acts;
   const look: Action<T> = { id: 'quick', label: 'Quick look', icon: Eye, keys: 'Space', fits: () => open.get()?.going !== false, does };
   const at = acts.findIndex((one) => one !== '-' && /(^|\.)open$/.test(one.id)) + 1;
   return [...acts.slice(0, at), look, ...acts.slice(at)];

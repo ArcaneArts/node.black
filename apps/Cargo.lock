@@ -3904,6 +3904,7 @@ dependencies = [
  "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
+ "nbk-formats",
  "nbk-reach",
  "nbk-search",
  "nbk-store",

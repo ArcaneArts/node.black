@@ -136,6 +136,59 @@ export const QUICK: Check[] = [
     },
   },
   {
+    name: 'quick: what is done with a link is done with the link, and not with what it leads to', at: '/at/projects', on: desktop,
+    async run(page) {
+      const { ref } = (await run(page, 'link', { to: 'node:readme', in: 'node:projects', name: 'the readme' })) as { ref: string };
+      await row(page, 'the readme').waitFor();
+      await look(page, 'the readme');
+      await quick(page).getByText('The booking service').waitFor();
+      await quick(page).press('Backspace');
+      await gone(page);
+      await row(page, 'the readme').waitFor({ state: 'detached' });
+      const { trashed } = (await run(page, 'get', { ref: 'node:readme' })) as { trashed: unknown };
+      same(trashed, null, 'what it leads to');
+      must(((await run(page, 'get', { ref })) as { trashed: unknown }).trashed !== null, 'the link is still there');
+    },
+  },
+  {
+    name: 'quick: the last words in a rich text are on their way as soon as it closes', at: API, on: desktop,
+    async run(page) {
+      await run(page, 'create', { in: 'node:api', name: 'winter.rtf', text: '{\\rtf1\\ansi The slip is closed.}' });
+      await look(page, 'winter.rtf');
+      const text = quick(page).locator('.cm-content');
+      await text.getByText('The slip is closed.').click();
+      await page.keyboard.press('End');
+      const said = await heard(page);
+      await page.keyboard.type(' Until May.');
+      await page.keyboard.press('Escape');
+      await gone(page);
+      must((await said()).some((one) => one.op === 'write'), 'it waits for a second after nobody is there');
+    },
+  },
+  {
+    name: 'quick: a name is typed on the page of what a search found', at: '/search?q=contracts', on: desktop,
+    async run(page) {
+      await page.locator('.nb-found-main', { hasText: 'contracts' }).first().focus();
+      await page.keyboard.press('Space');
+      await called(page, 'contracts');
+      await page.keyboard.press('F2');
+      await gone(page);
+      await page.getByRole('textbox', { name: 'Name' }).waitFor();
+      must(at(page).endsWith('/contracts'), `it is at ${at(page)}`);
+    },
+  },
+  {
+    name: 'quick: a finger finds it where nothing else can be done', at: '/shared?me=claude', on: phone,
+    async run(page) {
+      const first = page.locator('.nb-main [role=listitem]').first();
+      const box = await first.boundingBox();
+      must(box !== null, 'nothing is shared');
+      await first.getByRole('button', { name: /More/ }).click();
+      await page.getByRole('menuitem', { name: 'Quick look' }).click();
+      await quick(page).waitFor();
+    },
+  },
+  {
     name: 'quick: whoever may only read cannot write in it', at: `${API}?me=lee`, on: desktop,
     async run(page) {
       await page.goto(new URL('/at/projects/boathouse?me=lee', page.url()).href);
