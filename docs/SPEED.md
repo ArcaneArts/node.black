@@ -94,6 +94,8 @@ Many files at once, that two computers get and a third one has. In seconds, unti
 
 So it is worth it from 256 KB on, and that is where it begins. Below that, a file takes as long to ask for as to send. Where the times are the same, most of them is putting the files into the folder, which the engine does at its own pace.
 
+**20,000 files of 10 KB** come from the server either way, 463 MB over a line of 100 Mbit/s for two computers. That took 451 s with `--no-direct`, and 633 s in a second round without it, on a server that had moved all of them once already. With 2,000 files and the two in turns there is no difference to speak of: 44.5 and 47.6 s with `--no-direct`, 48.7 and 47.6 s without. The 20,000 were not tried in the other order.
+
 It is measured with [`measure.py`](../crates/nbk-direct/speed/measure.py), such as `python3 -I measure.py target/release/nbk film:5000 125 10 after`.
 
 ## What is slow, and why
