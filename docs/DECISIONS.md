@@ -471,6 +471,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A337 | The bar of a page is over what scrolls and not in it, so only the contents bounce, on phones too. Nothing bounces where names of columns, hours or days have to stay in sight, and on the first page of an app for one job, where pulling looks again. |
 | A338 | The browser does not show the address of a link that leads to a place in the app. It does for links in notes, messages, comments, mail and embeds, and for all that leave the app, because there somebody has to see where they would end up. |
 | A339 | At the bottom of the sidebar stands who is signed in, which leads to their page, and the bell with its number. Search and the organization stay at the top. Without a connection it says "Offline" under the name. An app for one job has itself at the top. |
+| A340 | What stands beside a page can be from 280 to 520 pixels wide, and a list with a bar of its own from 220 to 380. The page keeps at least 532 pixels, as before. The width is kept for the device and not for the account, because it is about a screen. |
 
 ## Open questions
 

@@ -1,7 +1,7 @@
 // What stands still around the contents: the bar of a screen, and the top and bottom
 // of the sidebar. And the address of a link, which no browser shows in the corner.
 
-import { boxOf, type Check, desktop, must, phone, same } from '@node-black/ui/testing';
+import { boxOf, type Check, desktop, must, phone, same, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 
 const NOTE = '/at/projects/api/launch%20brief.md';
@@ -21,6 +21,22 @@ const PLACE = '.nb-side a.nb-place:has-text("Shared with me")';
 const known = (page: Page, link: string) => page.locator(link).first().evaluate((el) => ({ href: el.getAttribute('href'), role: el.getAttribute('role'), tab: el.getAttribute('tabindex'), focus: el === document.activeElement, cursor: getComputedStyle(el).cursor }));
 const PLAIN = { href: '/shared', role: null, tab: null, focus: false, cursor: 'pointer' };
 const AWAY = { href: null, role: 'link', tab: '0', focus: false, cursor: 'pointer' };
+
+/** How wide the page and what is beside it are, and what is said of it. */
+const widths = (page: Page) => page.evaluate(() => {
+  const edge = document.querySelector('.nb-screen > .nb-edge')!;
+  const [now, least, most] = ['now', 'min', 'max'].map((one) => Number(edge.getAttribute(`aria-value${one}`)));
+  return { page: (edge.previousElementSibling as HTMLElement).offsetWidth, panel: (edge.nextElementSibling as HTMLElement).offsetWidth, now, least, most };
+});
+const pull = async (page: Page, by: number, edge = '.nb-screen > .nb-edge') => {
+  const box = await boxOf(page, edge);
+  await page.mouse.move(box.x + 5, 400);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 5 + by / 2, 430, { steps: 4 });
+  await page.mouse.move(box.x + 5 + by, 380, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(60);
+};
 
 /** Everything that stays in sight inside of what scrolls, where that still bounces. */
 const bouncing = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#root *')].flatMap((one) => {
@@ -308,6 +324,90 @@ export const FRAME: Check[] = [
       await page.locator('.nb-side-list').evaluate((el) => { el.scrollTop = 150; });
       same(await at(), [0, 52, 52], 'where they are after scrolling');
       must((await page.locator('.nb-titlebar').boundingBox())!.width > 150, 'there is little to hold the window by');
+    },
+  },
+  {
+    name: 'width: the panel can be pulled within its limits, and keeps its width everywhere', at: NOTE, on: desktop,
+    async run(page) {
+      await page.locator('.nb-screen > .nb-edge').waitFor();
+      same(await widths(page), { page: 892, panel: 336, now: 336, least: 280, most: 520 }, 'at first');
+      const line = () => page.locator('.nb-screen > .nb-edge').evaluate((el) => Number(getComputedStyle(el, '::after').opacity));
+      same(await line(), 0, 'the line without a mouse');
+      const box = await boxOf(page, '.nb-screen > .nb-edge');
+      await page.mouse.move(box.x + 5, 300);
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.nb-screen > .nb-edge')!, '::after').opacity) === 1);
+      // Something from elsewhere right where the mouse goes, such as a PDF.
+      await page.evaluate(() => document.querySelector('.nb-scroll')!.insertAdjacentHTML('beforeend', '<iframe id="in" style="position:fixed;inset:200px 300px 100px 300px;width:auto;height:auto"></iframe>'));
+      await pull(page, -100);
+      same(await widths(page), { page: 792, panel: 436, now: 436, least: 280, most: 520 }, 'after pulling');
+      same(await page.evaluate(() => [String(getSelection()), document.documentElement.hasAttribute('data-resizing')]), ['', false], 'marked words, and what is left of pulling');
+      await page.mouse.move(400, 860);
+      await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('.nb-screen > .nb-edge')!, '::after').opacity) === 0);
+      await pull(page, -400);
+      same((await widths(page)).panel, 520, 'the widest');
+      await pull(page, 600);
+      same((await widths(page)).panel, 280, 'the narrowest');
+      await pull(page, -120);
+      // Another page, and the next time.
+      await page.goto(new URL('/at/projects/api', page.url()).href);
+      await page.locator('.nb-screen > .nb-edge').waitFor();
+      same((await widths(page)).panel, 400, 'on another page');
+      // In a smaller window the page comes first, and afterwards it is as before.
+      await page.setViewportSize({ width: 1100, height: 800 });
+      await page.waitForTimeout(150);
+      same(await widths(page), { page: 532, panel: 356, now: 356, least: 280, most: 356 }, 'in a smaller window');
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.waitForTimeout(150);
+      same((await widths(page)).panel, 400, 'in the large one again');
+      const edge = await boxOf(page, '.nb-screen > .nb-edge');
+      await page.mouse.dblclick(edge.x + 5, 420);
+      await page.waitForTimeout(60);
+      same((await widths(page)).panel, 336, 'after pressing it twice');
+      await page.reload();
+      await page.locator('.nb-screen > .nb-edge').waitFor();
+      same((await widths(page)).panel, 336, 'and the next time');
+    },
+  },
+  {
+    name: 'width: the keyboard does it too, and says how wide it is', at: NOTE, on: desktop,
+    async run(page) {
+      const edge = page.getByRole('separator', { name: 'Width of Comments' });
+      await edge.focus();
+      await page.keyboard.press('ArrowLeft');
+      same((await widths(page)).now, 352, 'one step');
+      await page.keyboard.press('Shift+ArrowRight');
+      same((await widths(page)).now, 288, 'a large step back');
+      await page.keyboard.press('ArrowRight');
+      same((await widths(page)).now, 280, 'no further than this');
+      await page.keyboard.press('End');
+      same((await widths(page)).now, 520, 'the widest');
+      must(await edge.evaluate((el) => el === document.activeElement), 'the focus went away');
+    },
+  },
+  {
+    name: 'width: a finger pulls it on an iPad', at: NOTE, on: { viewport: { width: 1194, height: 834 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true },
+    async run(page) {
+      const box = await boxOf(page, '.nb-screen > .nb-edge');
+      await touch(page, box.x - 6, 400, { dx: -60 });
+      await page.waitForTimeout(80);
+      same((await widths(page)).panel, 396, 'after pulling');
+      same(await page.locator('.nb-screen > .nb-edge').evaluate((el) => getComputedStyle(el, '::after').opacity), '1', 'what there is to take hold of');
+    },
+  },
+  {
+    name: 'width: the list beside a page too, as long as a page and a panel have room', at: '/apps/notes', on: desktop,
+    async run(page) {
+      const list = () => page.locator('.nb-split-side').evaluate((el) => (el as HTMLElement).offsetWidth);
+      await page.locator('.nb-split > .nb-edge').waitFor();
+      same(await list(), 264, 'at first');
+      await pull(page, 60, '.nb-split > .nb-edge');
+      same(await list(), 324, 'after pulling');
+      await pull(page, 300, '.nb-split > .nb-edge');
+      same(await list(), 360, 'the widest here');
+      must((await widths(page)).page >= 532, 'the page got too narrow');
+      await page.setViewportSize({ width: 900, height: 800 });
+      await page.waitForTimeout(150);
+      same(await page.locator('.nb-split > .nb-edge').isVisible(), false, 'the edge where there is only one of them');
     },
   },
 ];
