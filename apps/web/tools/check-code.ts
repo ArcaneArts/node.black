@@ -15,7 +15,7 @@ export const CODE_CHECKS: readonly Check[] = [
     name: `code: cloning over SSH shows the key of the server, and takes one of yours (${i ? 'phone' : 'desktop'})`, at: '/at/projects/api/code', on,
     async run(page) {
       const picture = async (name: string) => { if (process.env.SHOW) for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOW}/ssh ${name} ${i ? 'phone' : 'desktop'} ${colorScheme}.png` }); } };
-      await page.getByRole('button', { name: 'More' }).first().click();
+      await page.getByRole('main').getByRole('button', { name: 'More' }).first().click();
       await page.getByRole('menuitem', { name: 'Clone' }).click();
       const said = (await page.getByRole('dialog').innerText()).replace(/\s/g, '');
       must(/gitclonessh:\/\/git@[\w.]+:4722\/projects\/api\/code\.gitcode/.test(said), `no address for SSH: ${said}`);

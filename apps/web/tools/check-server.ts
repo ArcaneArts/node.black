@@ -718,6 +718,8 @@ try {
     await sam.locator(row('On the train')).waitFor();
     await sam.context().setOffline(false);
     await has('/users/sam/notes/On the train.md', '# On the train\n\nNo signal here.');
+    // It is asked for once more under the ID that the server gave it.
+    await sam.waitForTimeout(1000);
   });
   await step('what is typed offline in a page that is closed again arrives by itself', sam, async () => {
     await sam.locator(row('Winter storage')).click();

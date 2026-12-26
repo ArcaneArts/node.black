@@ -205,7 +205,7 @@ try {
     await page.goto(new URL('/at/Cloud/from%20here.txt', link).href);
     await page.getByText('cannot be taken back').waitFor();
     await show('6 no way back');
-    await page.getByRole('button', { name: /^More for / }).first().click();
+    await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
     await page.getByRole('menuitem', { name: 'Delete for good' }).click();
     await page.getByRole('dialog', { name: 'Delete from here.txt for good?' }).waitFor();
     await show('7 for good');
@@ -229,7 +229,7 @@ try {
   await step('the connection can be changed, and shows no password', async () => {
     await page.goto(new URL('/at/Cloud', link).href);
     await row('plans').waitFor();
-    await page.getByRole('button', { name: /^More for / }).first().click();
+    await page.getByRole('main').getByRole('button', { name: /^More/ }).first().click();
     await page.getByRole('menuitem', { name: 'Connection' }).click();
     const again = page.getByRole('dialog', { name: 'How Cloud is connected' });
     await again.getByLabel('Password', { exact: true }).waitFor();
