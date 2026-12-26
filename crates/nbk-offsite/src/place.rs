@@ -190,6 +190,9 @@ struct Away {
 impl Drop for Away {
     fn drop(&mut self) {
         if let Some(runtime) = self.runtime.take() {
+            let within = runtime.enter();
+            self.flat.hang_up();
+            drop(within);
             runtime.shutdown_background();
         }
     }

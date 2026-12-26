@@ -8,6 +8,7 @@ use crate::cache::Entry;
 use crate::target::Target;
 use crate::{Error, Result};
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -296,7 +297,10 @@ fn send(to: &dyn Target, (line, changed): &(Mutex<Line>, Condvar)) {
                 (read, Some((file, long)))
             }
         };
-        let put = bytes.and_then(|bytes| to.put(&name, &bytes).map(|()| bytes.len() as u64));
+        let put = || bytes.and_then(|bytes| to.put(&name, &bytes).map(|()| bytes.len() as u64));
+        // Whoever waits for this one would wait forever.
+        let put = std::panic::catch_unwind(AssertUnwindSafe(put));
+        let put = put.unwrap_or_else(|_| Err(Error::Refused("sending it broke off".into())));
         let mut now = hold(line);
         now.under_way -= 1;
         match file {
@@ -331,4 +335,54 @@ pub(crate) fn still_there(of: &dyn Target, names: &[String]) -> Result<HashMap<S
         .zip(asked)
         .map(|(name, there)| Ok((name.clone(), there?)))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::target::Listed;
+
+    /// A place whose client has a mistake in it.
+    struct Broken;
+
+    impl Target for Broken {
+        fn put(&self, name: &str, _: &[u8]) -> Result<()> {
+            assert_ne!(name, "third", "this one breaks");
+            Ok(())
+        }
+        fn get(&self, _: &str, _: u64, _: usize) -> Result<Vec<u8>> {
+            Ok(vec![])
+        }
+        fn list(&self, _: &str) -> Result<Vec<Listed>> {
+            Ok(vec![])
+        }
+        fn remove(&self, _: &str) -> Result<()> {
+            Ok(())
+        }
+        fn place(&self) -> String {
+            "here".into()
+        }
+    }
+
+    #[test]
+    fn a_mistake_while_sending_is_an_error_and_no_end() {
+        let to: Arc<dyn Target> = Arc::new(Broken);
+        let mut sending = Sending::new(&to, None).unwrap();
+        for name in ["first", "second"] {
+            sending.put(name.into(), vec![1], vec![], false).unwrap();
+        }
+        sending.wait().unwrap();
+        assert_eq!(sending.sent().len(), 2);
+        sending.put("third".into(), vec![1], vec![], false).unwrap();
+        assert!(sending.wait().is_err());
+        assert!(sending.put("fourth".into(), vec![1], vec![], false).is_err());
+        assert_eq!(sending.sent().len(), 0);
+    }
+
+    #[test]
+    fn answers_come_in_the_order_of_the_questions() {
+        let all: Vec<u32> = (0..100).collect();
+        assert_eq!(each(&all, |n| n * 2), (0..200).step_by(2).collect::<Vec<_>>());
+        assert_eq!(each(&[] as &[u32], |n| *n), Vec::<u32>::new());
+    }
 }

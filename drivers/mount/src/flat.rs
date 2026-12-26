@@ -108,6 +108,12 @@ impl Flat {
         Self { silence, ..self }
     }
 
+    /// Hangs up. Has to be called from within a runtime, because saying goodbye over
+    /// SSH takes one.
+    pub fn hang_up(&self) {
+        self.pool.clear();
+    }
+
     /// The server, and its port.
     pub fn server(&self) -> (&str, u16) {
         (&self.place.host, self.place.port)

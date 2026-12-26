@@ -4,12 +4,19 @@
 import { type BackupPlace, useAsk, useClient, useDo, useGoing } from '@node-black/client';
 import { Act, ActRow, type Acts, Ago, Code, Dialog, Form, List, type Row, say, Section, show, Strip, Text, useWords } from '@node-black/ui';
 import { CloudUpload, DatabaseBackup, HardDrive, KeyRound, Pencil, Plus, Server, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { againOf, calledOf, fieldsOf, givenOf, startOf, wrongIn } from './backup-place.ts';
 
 const ICONS = { folder: HardDrive, s3: CloudUpload, sftp: Server };
+/** How often this asks again. A backup is made in the background, and nothing says when
+ * it is done. */
+const AGAIN = 5000;
+
 const every = (minutes: number) => (minutes % 60 > 0 ? `every ${minutes} minutes` : minutes === 60 ? 'every hour' : minutes === 1440 ? 'every day' : `every ${minutes / 60} hours`);
 const capital = (text: string) => text.slice(0, 1).toUpperCase() + text.slice(1);
+
+/** Which one it is, where nothing else says it. */
+const whole = (place: BackupPlace) => Object.values(calledOf(place)).join(' on ');
 
 /** What there is to know about a place in a line. */
 function noteOf(place: BackupPlace): string {
@@ -26,6 +33,10 @@ export function Backups() {
   const { online } = useGoing();
   const { ago } = useWords();
   const { data } = useAsk('get_backups', {});
+  useEffect(() => {
+    const again = setInterval(() => client.again('get_backups', {}), AGAIN);
+    return () => clearInterval(again);
+  }, [client]);
   // Some servers make none, and there is nothing to say about them.
   if (!data) return null;
   const { places } = data;
@@ -58,7 +69,7 @@ export function Backups() {
     <>
       <Section title="Backups" act={places.length > 0 && <Act plain do={now} />}>
         {data.troubles.map((what) => <Strip key={what} tone="trouble">{what}</Strip>)}
-        {places.map((one) => one.failing && <Strip key={one.path} tone="trouble" title={`${calledOf(one).name} does not work.`}>{`Since ${ago(one.failing.since)}: ${one.failing.why}`}</Strip>)}
+        {places.map((one) => one.failing && <Strip key={one.path} tone="trouble" title={`${whole(one)} does not work.`}>{`Since ${ago(one.failing.since)}: ${one.failing.why.replace(`${one.path}: `, '')}`}</Strip>)}
         {places.length > 0 ? (
           <List
             label="Where backups go" acts={acts}
@@ -71,7 +82,7 @@ export function Backups() {
       <Section title="The key">
         {!data.key_saved && <Strip title="It is only on the server.">If that is lost, nobody can open these files or a backup again, not even you.</Strip>}
         <Text>Files and backups are encrypted with one key. To keep a copy, type <Code>nbk key</Code> in a terminal on the server and write down what it shows, or put it in a password manager. Then type <Code>nbk key --saved</Code>.</Text>
-        {away.length > 0 && <Text>To get everything back on a new computer you need that key, the password for a backup, and where it is: {away.map((one, n) => <span key={one.path}>{n > 0 && ' or '}<Code>{one.path}</Code></span>)}. Keep them together, and somewhere else than the server.</Text>}
+        {away.length > 0 && <Text>To get everything back on a new computer you need that key, the password for a backup, and where it is: {away.map((one, n) => <Fragment key={one.path}>{n > 0 && ' or '}<Code>{one.path}</Code></Fragment>)}. Keep them together, and somewhere else than the server.</Text>}
         <List label="The key" rows={[{ id: 'key', name: data.key_at, icon: KeyRound, note: data.key_apart ? 'On another disk than the files' : 'On the same disk as the files' }]} />
         <Text quiet small>{data.key_apart
           ? 'The server only starts while that disk is there. Whoever takes the whole computer has both.'

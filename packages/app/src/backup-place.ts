@@ -30,7 +30,7 @@ const all: readonly Field[] = [
   { id: 'password', name: 'Password', holds: 'secret', when: is('sftp') },
   { id: 'key', name: 'Private key', holds: 'secret', long: true, help: 'In place of a password. Paste all of the file.', when: is('sftp') },
   { id: 'phrase', name: 'Password of the private key', holds: 'secret', when: (values) => is('sftp')(values) && typeof values.key === 'string' && values.key !== '' },
-  { id: 'every', name: 'How often', holds: { one_of: ['60', '360', '1440'] }, options: { 60: { name: 'Every hour' }, 360: { name: 'Every 6 hours' }, 1440: { name: 'Every day' } } },
+  { id: 'every', name: 'How often', holds: { one_of: ['60', '360', '1440'] }, required: true, options: { 60: { name: 'Every hour' }, 360: { name: 'Every 6 hours' }, 1440: { name: 'Every day' } } },
   { id: 'more', name: 'More', holds: 'bool', when: is('s3', 'sftp') },
   { id: 'region', name: 'Region', holds: 'text', example: 'eu-central-1', help: 'Usually found by itself.', when: more('s3') },
   { id: 'server_key', name: 'Key of the server', holds: 'text', example: 'SHA256:…', help: 'Kept from the first time on. With another one, nothing is sent. Empty it to take a new one.', when: more('sftp') },
