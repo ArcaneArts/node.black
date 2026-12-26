@@ -7,7 +7,7 @@
 use nbk_link::words::jobs::is_below;
 use std::fs::File;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 /// How many files one job can give back.
 const MOST: usize = 10_000;
@@ -28,17 +28,36 @@ pub(crate) fn make(path: &Path) -> io::Result<File> {
     File::create(path)
 }
 
-/// Opens a file for reading, without going through a link at its name.
+/// Opens an ordinary file for reading, without going through a link at its name.
 #[cfg(unix)]
 pub(crate) fn read(path: &Path) -> io::Result<File> {
     use rustix::fs::{Mode, OFlags, open};
-    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    Ok(File::from(open(path, how, Mode::empty())?))
+    // One that waits for somebody to write in it would keep us here.
+    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
+    ordinary(File::from(open(path, how, Mode::empty())?))
+}
+
+fn ordinary(file: File) -> io::Result<File> {
+    match file.metadata()?.is_file() {
+        true => Ok(file),
+        false => Err(io::Error::other("is no ordinary file")),
+    }
 }
 
 #[cfg(not(unix))]
 pub(crate) fn read(path: &Path) -> io::Result<File> {
-    File::open(path)
+    ordinary(File::open(path)?)
+}
+
+/// All of such a file, if it is not longer than this.
+pub(crate) fn read_all(path: &Path, most: u64) -> io::Result<Vec<u8>> {
+    use io::Read as _;
+    let mut out = Vec::new();
+    read(path)?.take(most + 1).read_to_end(&mut out)?;
+    match out.len() as u64 > most {
+        true => Err(io::Error::other("is too large")),
+        false => Ok(out),
+    }
 }
 
 /// Makes the folders of a path below a base, never stepping through a link. A job
@@ -46,21 +65,96 @@ pub(crate) fn read(path: &Path) -> io::Result<File> {
 /// copied out land somewhere else on the computer.
 #[cfg(unix)]
 pub(crate) fn make_dirs(base: &Path, rel: &Path) -> io::Result<()> {
-    use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, statat};
-    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::DIRECTORY;
     std::fs::create_dir_all(base)?;
+    enter(base, rel, 0o700, None).map(drop)
+}
+
+/// Whose something is, by numbers. Without that it is ours.
+pub(crate) type Owner = Option<(u32, u32)>;
+
+/// Opens a folder below another. What is missing on the way is made, and belongs to
+/// `owner`.
+#[cfg(unix)]
+fn enter(
+    base: &Path,
+    rel: &Path,
+    mode: rustix::fs::RawMode,
+    owner: Owner,
+) -> io::Result<rustix::fd::OwnedFd> {
+    use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, statat};
+    use std::path::Component;
+    let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::DIRECTORY;
     let mut at = openat(CWD, base, how, Mode::empty())?;
     for step in rel.components() {
-        let Component::Normal(step) = step else {
-            continue;
+        let step = match step {
+            Component::Normal(step) => step,
+            Component::CurDir => continue,
+            _ => return Err(io::Error::other("leads out of the folder")),
         };
         // One that is there already must be a real folder, and no link.
-        if statat(&at, step, AtFlags::SYMLINK_NOFOLLOW).is_err() {
-            mkdirat(&at, step, Mode::from_raw_mode(0o700))?;
+        let new = statat(&at, step, AtFlags::SYMLINK_NOFOLLOW).is_err();
+        if new {
+            mkdirat(&at, step, Mode::from_raw_mode(mode))?;
         }
         at = openat(&at, step, how, Mode::empty())?;
+        if new {
+            give(&at, owner)?;
+        }
     }
-    Ok(())
+    Ok(at)
+}
+
+/// Gives something that is open to somebody. By its name, it could be something else by
+/// now.
+#[cfg(unix)]
+fn give(of: impl rustix::fd::AsFd, owner: Owner) -> io::Result<()> {
+    use rustix::fs::{Gid, Uid, fchown};
+    let Some((user, group)) = owner else {
+        return Ok(());
+    };
+    let (user, group) = (Uid::from_raw(user), Gid::from_raw(group));
+    Ok(fchown(of, Some(user), Some(group))?)
+}
+
+/// Makes a folder below another, where a job can put links. It belongs to `owner`, also
+/// if it was there.
+#[cfg(unix)]
+pub(crate) fn folder_below(base: &Path, rel: &Path, owner: Owner) -> io::Result<()> {
+    give(enter(base, rel, 0o755, owner)?, owner)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn folder_below(base: &Path, rel: &Path, _: Owner) -> io::Result<()> {
+    make_dirs(base, rel)
+}
+
+/// Writes a new file below a folder where a job can put links, and never through one.
+/// `mode` says who may read it.
+#[cfg(unix)]
+pub(crate) fn put_new(
+    base: &Path,
+    rel: &Path,
+    bytes: &[u8],
+    mode: rustix::fs::RawMode,
+    owner: Owner,
+) -> io::Result<()> {
+    use io::Write as _;
+    use rustix::fs::{Mode, OFlags, openat};
+    let nothing = || io::Error::other("has no name");
+    let (above, name) = (rel.parent().ok_or_else(nothing)?, rel.file_name());
+    let at = enter(base, above, 0o755, owner)?;
+    let how = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mode = Mode::from_raw_mode(mode);
+    let mut file = File::from(openat(&at, name.ok_or_else(nothing)?, how, mode)?);
+    file.write_all(bytes)?;
+    give(&file, owner)
+}
+
+#[cfg(not(unix))]
+pub(crate) fn put_new(base: &Path, rel: &Path, bytes: &[u8], _: u16, _: Owner) -> io::Result<()> {
+    use io::Write as _;
+    make_dirs(base, rel.parent().unwrap_or(Path::new("")))?;
+    File::create_new(base.join(rel))?.write_all(bytes)
 }
 
 #[cfg(not(unix))]
@@ -80,16 +174,21 @@ pub(crate) fn open(folder: &Path, path: &str) -> io::Result<File> {
     let look = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let folders = look | OFlags::DIRECTORY;
     let mut at = open(folder, folders, Mode::empty())?;
+    // The folder above is no link, and still leads out.
+    if path.split('/').any(|step| step == "..") {
+        return Err(io::Error::other("leads out of the folder"));
+    }
     let (above, name) = path.rsplit_once('/').unwrap_or(("", path));
     for step in above.split('/').filter(|step| !step.is_empty()) {
         at = openat(&at, step, folders, Mode::empty())?;
     }
     // One that waits for somebody to write in it would keep us here.
-    let file = File::from(openat(&at, name, look | OFlags::NONBLOCK, Mode::empty())?);
-    match file.metadata()?.is_file() {
-        true => Ok(file),
-        false => Err(io::Error::other("is no ordinary file")),
-    }
+    ordinary(File::from(openat(
+        &at,
+        name,
+        look | OFlags::NONBLOCK,
+        Mode::empty(),
+    )?))
 }
 
 #[cfg(not(unix))]
@@ -171,6 +270,8 @@ mod tests {
         assert_eq!((file.unwrap(), &*text), (4, "fine"));
         for no in [
             "dist/key",
+            "dist/../../secret/key",
+            "../secret/key",
             "dist/all/key",
             "again/in/app",
             "dist",

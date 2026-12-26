@@ -4,6 +4,8 @@
 use super::*;
 use nbk_workflow::script::{End, Report, Script};
 
+mod attack;
+
 const CI: &str = "name: CI\non:\n  push: { branches: [main, 'fix/*'] }\n  pull_request:\n  workflow_dispatch:\n    \
                   inputs: { level: { type: choice, options: [low, high], default: low } }\n\
                   env: { ALL: '${{ secrets.NPM_TOKEN }}' }\njobs:\n  build:\n    runs-on: ubuntu-latest\n    \

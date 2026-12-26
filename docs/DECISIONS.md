@@ -429,6 +429,12 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A294 | Only computers in the same network, by their addresses, are told of each other. Two parts of an office with a router in between use the server. |
 | A295 | Somebody who loses access while a file comes from another computer gets nothing more within a second. A download from the server that has begun goes on to its end, as before. |
 | A296 | A file comes from one computer at a time. Ten that want the same line up behind each other, which is as fast in a network and much simpler than collecting pieces from all of them. |
+| A292 | What somebody types to start a workflow by hand is a text of somebody else, like a title. Everybody with Write can press that button for the main branch, whose secrets a pull request never gets. At GitHub it becomes a part of the script. |
+| A293 | A schedule belongs to whoever last changed the file that it is in, and not only its times. It would otherwise run for one person what another one wrote. |
+| A294 | Something ready-made for a step cannot ask for secrets. It gets those that the step hands to it. |
+| A295 | A check that somebody reported by hand does not count while a job of that name waits to begin for the same commit. |
+| A296 | The bar on a screen has the handle behind the name, unless they are the same, because everybody chooses their own name. |
+| A297 | Variables for workflows are set by an Admin, like secrets. They can say on which computer a job of the main branch runs. |
 
 ## Open questions
 

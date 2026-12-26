@@ -73,6 +73,16 @@ fn words(text: &str) -> Option<Vec<String>> {
     quote.is_none().then_some(out)
 }
 
+/// Whether something can be the name of a variable of a container. With a line of its own
+/// in it, or without a value, Docker takes what the computer has under that name.
+pub fn variable(name: &str) -> Result<(), String> {
+    let odd = |c: char| c.is_control() || c.is_whitespace() || c == '=';
+    match name.is_empty() || name.contains(odd) {
+        true => Err(format!("{name:?} is no name for a variable of a container")),
+        false => Ok(()),
+    }
+}
+
 /// The options that go to the program that runs containers. An error names one that
 /// is not given to anybody.
 pub fn options(text: &str) -> Result<Vec<String>, String> {
@@ -99,6 +109,13 @@ pub fn options(text: &str) -> Result<Vec<String>, String> {
         };
         if OURS.contains(name) {
             continue;
+        }
+        if matches!(*name, "--env" | "-e") {
+            // Without a value it would be the one that the owner of the computer has.
+            let pair = value.as_deref().and_then(|value| value.split_once('='));
+            let (variable_name, _) =
+                pair.ok_or_else(|| format!("{name} needs a value, such as {name} NAME=value"))?;
+            variable(variable_name)?;
         }
         out.push(match value {
             Some(value) => format!("{name}={value}"),
@@ -146,7 +163,8 @@ pub fn refused(of: &Container) -> Vec<String> {
     let options = options.and_then(|text| options_wrong(text));
     let volumes = of.volumes.iter().filter(known);
     let volumes = volumes.filter_map(|text| volume(text).err());
-    options.into_iter().chain(volumes).collect()
+    let names = of.env.iter().filter_map(|(name, _)| variable(name).err());
+    options.into_iter().chain(volumes).chain(names).collect()
 }
 
 fn options_wrong(text: &str) -> Option<String> {
@@ -176,6 +194,9 @@ mod tests {
             "--volumes-from other",
             "--user 'root",
             "alpine sh",
+            "--env SECRET_OF_THE_OWNER",
+            "-e HOME",
+            "-e 'A B=x'",
         ] {
             assert!(options(no).is_err(), "{no}");
         }

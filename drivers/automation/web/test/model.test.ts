@@ -102,9 +102,12 @@ test('a step can only use what is known before it', () => {
 
 test('conditions in others are said as well', () => {
   const about = (value: string) => ({ what: '{start.subject}', is: 'has', value });
-  assert.equal(sayCond({ any: [about('booking'), about('same boat')] }), 'subject has booking or subject has same boat');
+  assert.equal(sayCond({ any: [about('booking'), about('same boat')] }), 'subject has "booking" or "same boat"');
+  assert.equal(sayCond({ any: [about('booking'), { what: '{start.mine}', is: 'is', value: true }] }), 'subject has "booking" or it is mine');
+  assert.equal(sayCond({ any: [about('a'), about('b'), about('{start.name}')] }), 'subject has "a", "b" or name');
   assert.equal(sayCond({ what: '{start.mine}', is: 'is_not', value: true }), 'it is not mine');
-  assert.equal(sayCond({ none: [{ what: '{start.subject}', is: 'starts', value: 'Re:' }] }), 'not: subject starts with Re:');
+  assert.equal(sayCond({ none: [{ what: '{start.subject}', is: 'starts', value: 'Re:' }] }), 'subject does not start with "Re:"');
+  assert.equal(sayCond({ none: [about('a'), { what: '{start.at}', is: 'empty' }] }), 'not: subject has "a" or at is empty');
 });
 
 test('nothing that a step passes on is left out', () => {

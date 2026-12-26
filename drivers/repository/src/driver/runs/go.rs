@@ -29,6 +29,9 @@ const TOO_LONG: Time = 24 * 3600 * 1000;
 const LIMIT: f64 = 360.0;
 /// How long a file is kept if nobody says.
 const DAYS: i64 = 90;
+/// How many jobs a run can have, with all combinations and with those of every workflow
+/// that it uses. Workflows can use each other, and each time there are more of them.
+const MOST_JOBS: usize = 1000;
 /// How much of what steps say about themselves is kept with the run.
 const LONGEST_SUMMARY: usize = 200 * 1024;
 
@@ -230,6 +233,7 @@ async fn in_line(
             ("vars".into(), vars.clone()),
         ]),
         so_far: None,
+        foreign: BTreeSet::new(),
     };
     let cancel = fill::value(&line.cancel, &scope).is_ok_and(|yes| is_yes(&yes) && yes != "false");
     let same = |other: &&usize| {
@@ -330,20 +334,34 @@ pub async fn cannot_begin(cx: &Cx, run: Record, why: &str) -> Result<Outcome> {
     cannot(cx, Outcome::default(), run, why).await
 }
 
+/// Whether the jobs of a run say something about its commit. Some run something else than
+/// what somebody looks at.
+pub fn has_checks(run: &Record) -> bool {
+    !matches!(run.text("event"), "pull_request_target" | "workflow_run")
+}
+
 /// What a job says about its commit, for pull requests and protected branches.
 fn check(out: Outcome, run: &Record, job: &Record, now: Time) -> Outcome {
-    // These run something else than the commit that somebody looks at. And nobody knows
-    // the names of the combinations of one that has not begun.
-    if matches!(run.text("event"), "pull_request_target" | "workflow_run")
-        || job.text("state") == WAITING
-    {
+    // Nobody knows the names of the combinations of one that has not begun.
+    if !has_checks(run) || job.text("state") == WAITING {
         return out;
     }
     if job.text("job").is_empty() && job.text("state") == RUNNING {
         return out;
     }
     let (commit, name) = (run.text("commit"), job.text("name"));
-    let id = id_of(&["run", commit, run.text("path"), run.text("event"), name]);
+    // Two jobs can have one name, and so can two combinations. Each has a check, or the one
+    // that ends last would hide how the other went.
+    let matrix = job.fields.get("matrix").map(Value::to_string);
+    let id = id_of(&[
+        "run",
+        commit,
+        run.text("path"),
+        run.text("event"),
+        job.text("key"),
+        &matrix.unwrap_or_default(),
+        name,
+    ]);
     let why = job.text("why");
     let state = match job.text("state") {
         STOPPED => "failed",
@@ -515,9 +533,20 @@ impl One<'_> {
     fn scope(&self, job: &Record, status: bool) -> Here {
         let part = &self.parts[job.text("part_of")];
         let mut needed = serde_json::Map::new();
+        // What somebody else wrote stays theirs, on its way through a matrix, through the
+        // outputs of a job and into another workflow.
+        let mut foreign = self.typed(job.text("part_of"));
+        let in_matrix = |one: &&str| one.starts_with("matrix.");
+        foreign.extend(
+            job.texts("foreign")
+                .into_iter()
+                .filter(in_matrix)
+                .map(str::to_owned),
+        );
         for need in job.texts("needs") {
             let (result, outputs) = self.went(need);
             let id = need.rsplit('/').next().unwrap_or(need);
+            foreign.extend(self.theirs(need, &format!("needs.{id}")));
             needed.insert(
                 id.to_owned(),
                 json!({ "result": result, "outputs": outputs }),
@@ -556,7 +585,33 @@ impl One<'_> {
                 ),
             ]),
             so_far: status.then_some((success, failure, self.run.yes("stopping"))),
+            foreign,
         }
+    }
+
+    /// The outputs of a job that somebody else wrote something of.
+    fn theirs(&self, key: &str, at: &str) -> BTreeSet<String> {
+        let at = at.to_lowercase();
+        let all = self.of(key).flat_map(|job| job.texts("foreign"));
+        let all = all.filter(|one| one.starts_with("outputs."));
+        all.map(|one| format!("{at}.{one}")).collect()
+    }
+
+    /// The inputs that somebody typed, or that another workflow handed on. What there is to
+    /// choose from is in the file, and a number is only a number.
+    fn typed(&self, above: &str) -> BTreeSet<String> {
+        let part = &self.parts[above];
+        let by_hand = self.run.text("event") == "workflow_dispatch";
+        let given = part.inputs.as_object().into_iter().flatten();
+        let given = given.filter(|(name, _)| {
+            let known = part.it.inputs.iter().find(|input| input.name == **name);
+            let safe =
+                known.is_some_and(|input| matches!(&*input.kind, "boolean" | "number" | "choice"));
+            !above.is_empty() || by_hand && !safe
+        });
+        given
+            .map(|(name, _)| format!("inputs.{}", name.to_lowercase()))
+            .collect()
     }
 
     /// Lets a job begin if its time has come. Whether anything is different now. The
@@ -716,6 +771,19 @@ impl One<'_> {
             self.set(&record.id, |job| job.with("state", SKIPPED));
             return Ok(true);
         }
+        if self.jobs.len() + all.len() > MOST_JOBS {
+            return Err(format!(
+                "a run can have {MOST_JOBS} jobs, and this one has more"
+            ));
+        }
+        let theirs = plan::theirs(&job.matrix, &scope);
+        let theirs = |one: &serde_json::Map<String, Value>| -> Vec<String> {
+            let is = |name: &&String| theirs.contains("*") || theirs.contains(&name.to_lowercase());
+            let names = one.keys().filter(is);
+            names
+                .map(|name| format!("matrix.{}", name.to_lowercase()))
+                .collect()
+        };
         let many = !job.matrix.is_null();
         let prefix = self
             .jobs
@@ -730,6 +798,7 @@ impl One<'_> {
                 it.id = self.cx.new_id();
             }
             it = it
+                .with("foreign", theirs(&one))
                 .with("matrix", Value::Object(one))
                 .with("nth", nth as i64);
             let scope = self.scope(&it, false);
@@ -816,6 +885,10 @@ impl One<'_> {
             return Ok(Err(format!("{}: {why}", calls.uses)));
         }
         let part = &self.parts[&key];
+        if self.jobs.len() + part.it.jobs.len() > MOST_JOBS {
+            let why = format!("a run can have {MOST_JOBS} jobs, and this one has more");
+            return Ok(Err(why));
+        }
         let mut taken = serde_json::Map::new();
         for input in &part.it.called.inputs {
             match input.take(inputs.get(&input.name)) {
@@ -878,7 +951,7 @@ impl One<'_> {
                 .iter()
                 .map(|job| job.text("key").to_owned())
                 .collect();
-            let mut outputs = serde_json::Map::new();
+            let (mut outputs, mut foreign) = (serde_json::Map::new(), Vec::new());
             if self.load(key).await?.is_ok() {
                 let went = ids.iter().map(|full| {
                     let (result, outputs) = self.went(full);
@@ -888,6 +961,13 @@ impl One<'_> {
                     )
                 });
                 let mut scope = self.scope(&job, false);
+                scope.foreign.extend(self.typed(key));
+                for full in &ids {
+                    let id = full.rsplit('/').next().unwrap_or(full);
+                    scope
+                        .foreign
+                        .extend(self.theirs(full, &format!("jobs.{id}")));
+                }
                 scope
                     .contexts
                     .insert("jobs".into(), Value::Object(went.collect()));
@@ -895,14 +975,17 @@ impl One<'_> {
                     .contexts
                     .insert("inputs".into(), self.parts[key].inputs.clone());
                 for (name, value) in &self.parts[key].it.called.outputs {
-                    outputs.insert(
-                        name.clone(),
-                        json!(fill::text(value, &scope).unwrap_or_default()),
-                    );
+                    let found = fill::found(value, &scope).ok();
+                    if found.as_ref().is_some_and(|found| found.foreign) {
+                        foreign.push(format!("outputs.{}", name.to_lowercase()));
+                    }
+                    let value = found.map(|found| shown(&found.value));
+                    outputs.insert(name.clone(), json!(value.unwrap_or_default()));
                 }
             }
             self.set(&job.id, |job| {
                 job.with("state", state)
+                    .with("foreign", foreign)
                     .with("outputs", Value::Object(outputs))
             });
             changed = true;
@@ -1121,7 +1204,12 @@ impl One<'_> {
         }
         let (given, not_given) = self.secrets(job, above);
         let caches = job.caches.or(part.it.caches);
-        let door = self.door(caches, job.pushes.or(part.pushes));
+        // Nothing in a file that another one uses gives more than that other one has.
+        let pushes = match above.is_empty() {
+            true => job.pushes.or(part.pushes),
+            false => Some(part.pushes == Some(true) && job.pushes != Some(false)),
+        };
+        let door = self.door(caches, pushes);
         let mut contexts = scope.contexts;
         contexts.insert("github".into(), {
             let mut github = contexts["github"].clone();
@@ -1134,13 +1222,9 @@ impl One<'_> {
             });
             github
         });
-        let foreign = part.inputs.as_object().into_iter().flatten();
-        let foreign = foreign
-            .filter(|_| !above.is_empty())
-            .map(|(name, _)| format!("inputs.{}", name.to_lowercase()));
         let script = Script {
             contexts,
-            foreign: foreign.collect(),
+            foreign: scope.foreign.into_iter().collect(),
             env: vec![part.it.env.clone(), job.env.clone()] as Vec<Pairs>,
             defaults: nbk_workflow::read::Defaults {
                 shell: job
@@ -1295,6 +1379,15 @@ pub async fn went(cx: &Cx, over: Value) -> Result<Outcome> {
             .into_iter()
             .map(|(name, value)| (name, json!(value)))
             .collect();
+        let mut foreign: Vec<String> = now
+            .texts("foreign")
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        foreign.retain(|one| one.starts_with("matrix."));
+        let theirs = report.foreign.iter();
+        foreign.extend(theirs.map(|name| format!("outputs.{}", name.to_lowercase())));
+        now = now.with("foreign", foreign);
         now = now.with("outputs", Value::Object(outputs));
         now = now.with(
             "steps",

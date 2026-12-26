@@ -47,6 +47,35 @@ const [SOON, LATER] = [400, 5_000];
 const GONE: readonly string[] = ['the connection ended', 'nobody is there any more'];
 /** The longest text that goes to the other clipboard, in bytes. */
 export const LONGEST_COPY = 8 << 10;
+/** The largest screen that is drawn, on one side and in all, and the most bytes of one
+ * picture. Whoever changed the program on that computer can say anything. */
+const [SIDE, DOTS, BYTES] = [16_384, 16_384 * 4096, 64 << 20];
+/** The largest pointer. */
+const POINTER = 512;
+
+const whole = (value: unknown, most: number, least = 0): value is number => Number.isInteger(value) && (value as number) >= least && (value as number) <= most;
+
+/** A pointer that is only a picture. What is in it becomes a part of a style, where
+ * anything else could cover the page around the screen. */
+export function shapeOf(said: unknown): Shape | null {
+  const it = said as Shape | null;
+  const sound = typeof it === 'object' && it !== null && typeof it.png === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(it.png)
+    && whole(it.w, POINTER, 1) && whole(it.h, POINTER, 1) && whole(it.x, POINTER) && whole(it.y, POINTER);
+  return sound ? { w: it.w, h: it.h, x: it.x, y: it.y, png: it.png } : null;
+}
+
+/** How large a picture says it is, before anybody makes room for it. A few bytes can stand
+ * for more dots than a phone has memory. */
+export function sizeOf(bytes: Uint8Array): { w: number; h: number } | undefined {
+  const two = (at: number) => ((bytes[at] ?? 0) << 8) | (bytes[at + 1] ?? 0);
+  if (two(0) === 0x8950) return { w: two(16) * 65_536 + two(18), h: two(20) * 65_536 + two(22) };
+  if (two(0) !== 0xffd8) return undefined;
+  for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff; at += 2 + two(at + 2)) {
+    const sort = bytes[at + 1] ?? 0;
+    if (sort >= 0xc0 && sort <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(sort)) return { w: two(at + 7), h: two(at + 5) };
+  }
+  return undefined;
+}
 
 export class Session {
   phase: Phase = { at: 'opening' };
@@ -116,12 +145,22 @@ export class Session {
       this.#monitor = said.open.monitor;
       for (const tell of this.#told) tell();
     } else if (said.picture) {
-      const need = said.picture.parts.reduce((all, { how }) => all + ('png' in how ? how.png : 'jpeg' in how ? how.jpeg : 0), 0);
+      const { width, height, parts } = said.picture;
+      const need = parts.reduce((all, { how }) => all + ('png' in how ? how.png : 'jpeg' in how ? how.jpeg : 0), 0);
+      if (!whole(width, SIDE, 1) || !whole(height, SIDE, 1) || width * height > DOTS || !whole(need, BYTES)) return this.#odd();
       this.#coming = { said: said.picture, need, bytes: [], got: 0 };
       this.#whole();
-    } else if (said.pointer) this.#shows?.pointer(said.pointer.x, said.pointer.y);
-    else if ('shape' in said) this.#shows?.shape(said.shape ?? null);
-    else if (said.copied !== undefined) this.#shows?.copied(said.copied);
+    } else if (said.pointer) this.#shows?.pointer(Number(said.pointer.x), Number(said.pointer.y));
+    else if ('shape' in said) this.#shows?.shape(shapeOf(said.shape));
+    else if (typeof said.copied === 'string' && this.about?.clipboard === true && said.copied.length <= LONGEST_COPY) this.#shows?.copied(said.copied);
+  }
+
+  /** What came is no picture of a screen. Trying again would bring the same. */
+  #odd() {
+    this.#turn += 1;
+    this.#line?.close();
+    this.#line = undefined;
+    this.#set({ at: 'over', why: 'the computer sent a picture that cannot be shown' });
   }
 
   #came(bytes: Uint8Array) {
@@ -145,6 +184,11 @@ export class Session {
       at += long;
       return { ...part, bytes: long > 0 ? all.subarray(at - long, at) : undefined };
     });
+    const other = parts.some(({ w, h, bytes }) => {
+      const size = bytes && sizeOf(bytes);
+      return bytes !== undefined && (size?.w !== w || size.h !== h);
+    });
+    if (other) return this.#odd();
     const [picture, turn] = [{ ...it.said, parts }, this.#turn];
     this.#drawing = this.#drawing.then(async () => {
       if (turn !== this.#turn) return;

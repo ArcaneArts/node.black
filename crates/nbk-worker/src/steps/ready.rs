@@ -6,6 +6,7 @@ use super::{After, Came, DEEPEST, Does, Limits, Look, Shop, What, apply, hold, n
 use crate::Result;
 use crate::jobs::files;
 use crate::jobs::keeper::Until;
+use nbk_link::words::jobs::is_below;
 use nbk_workflow::expr::{Found, shown};
 use nbk_workflow::fill;
 use nbk_workflow::read::{Action, Runs, Step, Uses, action};
@@ -92,26 +93,33 @@ impl Shop {
         let action = &ready.action;
         let mut inputs = Map::new();
         let mut inner = look.clone();
+        // Whoever wrote it decides what it asks for. So it is asked as something
+        // ready-made, for which there are no secrets but those it is given.
+        inner.inputs = Some(Map::new());
+        let mut take = |inner: &mut Look<'_>, name: &str, found: Found| {
+            let path = format!("inputs.{}", name.to_lowercase());
+            match found.foreign {
+                true => inner.foreign.insert(path),
+                false => inner.foreign.remove(&path),
+            };
+            inputs.insert(name.to_owned(), json!(shown(&found.value)));
+        };
         for (name, default) in &action.inputs {
             let said = given
                 .iter()
                 .find(|(known, _)| known.eq_ignore_ascii_case(name));
-            let (value, foreign) = match (said, default) {
-                (Some((_, found)), _) => (shown(&found.value), found.foreign),
-                (None, Some(text)) => (fill::text(text, look)?, false),
+            let found = match (said, default) {
+                (Some((_, found)), _) => found.clone(),
+                (None, Some(text)) => fill::found(text, &inner)?,
                 (None, None) => continue,
             };
-            let path = format!("inputs.{}", name.to_lowercase());
-            match foreign {
-                true => inner.foreign.insert(path),
-                false => inner.foreign.remove(&path),
-            };
-            inputs.insert(name.clone(), json!(value));
+            take(&mut inner, name, found);
         }
         // It gets what it does not know as well, and can say something about it.
         for (name, found) in &given {
-            if !inputs.keys().any(|known| known.eq_ignore_ascii_case(name)) {
-                inputs.insert(name.clone(), json!(shown(&found.value)));
+            let known = |(known, _): &(String, _)| known.eq_ignore_ascii_case(name);
+            if !action.inputs.iter().any(known) {
+                take(&mut inner, name, found.clone());
             }
         }
         inner.more.insert("action_path", folder.clone());
@@ -327,9 +335,11 @@ impl Shop {
             }
         }
         for (name, value) in &action.outputs {
-            whole
-                .outputs
-                .push((name.clone(), fill::text(value, &look)?));
+            let found = fill::found(value, &look)?;
+            if found.foreign {
+                whole.foreign.push(name.clone());
+            }
+            whole.outputs.push((name.clone(), shown(&found.value)));
         }
         whole.end = look.so_far;
         Ok(whole)
@@ -402,6 +412,14 @@ impl Shop {
             true => format!("{}-{}", self.conf.name, next()),
             false => format!("nbk-action:{commit}"),
         };
+        // It is written by whoever made this. Outside of its folder are the files of
+        // whoever owns the computer, and Docker shows a line that it does not understand.
+        let file = file.trim_start_matches("./");
+        if !is_below(file) {
+            return Err(format!(
+                "{file} is no file next to what it says about itself"
+            ));
+        }
         let desk = self.folder.join("desk").join(format!("image-{}", next()));
         let docker = self.docker();
         match &self.place {
@@ -424,7 +442,6 @@ impl Shop {
             }
         }
         // A link in there would be followed by the program that reads it.
-        let file = file.trim_start_matches("./");
         files::open(&desk, file).map_err(|e| format!("{file}: {e}"))?;
         hold(&self.mouth).say(Some(at), "Making the image for this step.");
         let made = docker.build(&desk, file, &tag);
@@ -548,14 +565,26 @@ impl Shop {
             "GITHUB_WORKSPACE={workspace}\nHOME={}/_home\n",
             self.place.top()
         );
-        let file = docker.desk.join(format!("env-of-step-{number}"));
-        std::fs::write(&file, lines).map_err(|e| e.to_string())?;
+        let file = docker.note(&format!("env-of-step-{number}"), &lines)?;
         command.arg("--env-file").arg(file);
         for (name, value) in long {
             // It goes through the environment of the program that makes the container, so
             // nothing that this program itself would obey.
             let odd = [
-                "DOCKER", "LD_", "DYLD_", "BUILD", "SSL_", "HTTP", "NO_PROXY", "XDG_", "TMP",
+                "DOCKER",
+                "LD_",
+                "DYLD_",
+                "BUILD",
+                "SSL_",
+                "HTTP",
+                "NO_PROXY",
+                "XDG_",
+                "TMP",
+                "CONTAINER",
+                "PODMAN",
+                "REGISTRY",
+                "STORAGE_",
+                "GO",
             ];
             if odd.iter().any(|odd| name.to_uppercase().starts_with(odd)) {
                 return Err(format!(
