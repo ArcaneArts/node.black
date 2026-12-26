@@ -1,5 +1,6 @@
 //! Terminals of a real computer, and who may do what with them.
 #![cfg(unix)]
+#![allow(dead_code, reason = "each file of tests uses a part of the stage")]
 
 mod stage;
 

@@ -185,6 +185,20 @@ impl Inner {
     }
 }
 
+/// Something in a node that a program stands for, such as a file on a computer. The
+/// tree does not know what is there.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Inside {
+    /// Who asked.
+    pub who: Asker,
+    /// The node.
+    pub node: NodeId,
+    /// The path in it, or an empty one for all of it.
+    pub path: String,
+    /// What they may do there.
+    pub level: Level,
+}
+
 /// For whoever holds the connections to programs somewhere else. None of these
 /// asks who is calling, apart from [`pass`](Tree::pass), so nothing of them may
 /// reach a door as it is.
@@ -322,10 +336,69 @@ impl Tree {
             let dials = known.kind.dials.as_ref();
             let dials = dials.ok_or_else(|| Error::unsupported("news"))?;
             tree.tell_runner(Told {
+                user: None,
+                files: vec![],
                 node: node.to_string(),
                 runner: dials.news.clone(),
                 it: news,
             })
+        })
+        .await
+    }
+
+    /// Where something leads that is in a node which a program stands for. `None` for
+    /// everything else, also for what is not there or closed: the tree itself says
+    /// that best.
+    pub async fn inside(&self, caller: &Caller, at: &Target) -> Result<Option<Inside>> {
+        let (caller, at) = (caller.clone(), at.clone());
+        self.wait(move |tree, _| {
+            let Ok(me) = tree.me(&caller) else {
+                return Ok(None);
+            };
+            let Ok(found) = tree.find(&me, &at, true) else {
+                return Ok(None);
+            };
+            let known = tree.drivers.find(&found.entry.kind);
+            let dials = known.is_some_and(|known| known.kind.dials.is_some());
+            let (Some(level), true) = (found.level, dials) else {
+                return Ok(None);
+            };
+            let path = match &found.part {
+                None => String::new(),
+                Some(nbk_core::Part::Path(path)) => path.clone(),
+                Some(nbk_core::Part::Record { .. }) => return Ok(None),
+            };
+            if found.place.in_trash().is_some() {
+                return Ok(None);
+            }
+            // Read shows the node. What the program gives takes Write.
+            if !path.is_empty() && level < Level::Write {
+                let needs = Level::Write;
+                return Err(Error::NoAccess { needs });
+            }
+            Ok(Some(Inside {
+                who: Asker::new(&me),
+                node: found.place.id.clone(),
+                path,
+                level,
+            }))
+        })
+        .await
+    }
+
+    /// What a program says is in its node, the way anything else in the tree is shown.
+    pub async fn show_things(
+        &self,
+        caller: &Caller,
+        node: &NodeId,
+        things: Vec<nbk_driver::Thing>,
+    ) -> Result<Vec<nbk_core::Entry>> {
+        let (caller, at) = (caller.clone(), Target::from(node.clone()));
+        self.wait(move |tree, _| {
+            let me = tree.me(&caller)?;
+            let found = tree.find_open(&me, &at, false)?;
+            let things = things.into_iter();
+            Ok(things.map(|one| tree.thing(&me, &found, one)).collect())
         })
         .await
     }

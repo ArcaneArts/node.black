@@ -119,6 +119,8 @@ export const CASES: readonly Case[] = [
   } },
   { id: 'code-app', to: '/apps/code' },
   { id: 'code-pulls', to: '/at/projects/api/code?show=pulls' },
+  { id: 'code-runs', to: '/at/projects/api/code?show=runs' },
+  { id: 'code-runs-set-up', to: '/at/projects/api/code?show=runs&part=setup' },
   { id: 'code-pull', to: '/at/projects/api/code?on=pull/water' },
   { id: 'code-pull-changes', to: '/at/projects/api/code?on=pull/water&show=changes', then: async (page) => { await page.locator('.ed-compare .ed-face').first().waitFor(); } },
   { id: 'code-pull-draft', to: '/at/projects/api/code?on=pull/paper' },

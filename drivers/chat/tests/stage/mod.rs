@@ -124,6 +124,12 @@ impl Stage {
         made["entry"]["ref"].as_str().unwrap().to_owned()
     }
 
+    /// Somebody new signs in to an avatar that nobody does.
+    pub async fn comes_to(&self, user: &str) -> Caller {
+        let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
+        enter(&self.tree, code.as_str().unwrap()).await
+    }
+
     pub async fn share(&self, who: &Caller, at: &str, user: &str, level: &str) {
         let share = json!({ "ref": at, "user": user, "level": level });
         self.ok(who, "share", share).await;

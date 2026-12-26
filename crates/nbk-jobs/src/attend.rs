@@ -40,6 +40,11 @@ const LATE: Time = 10 * 60 * 1000;
 /// The most that one try may print and give back, in bytes.
 const MOST_PRINTED: u64 = 65 << 20;
 const MOST_LEFT: u64 = 8 << 30;
+/// How many files one try may give back. A computer could otherwise fill the disk
+/// with empty ones.
+const MOST_LEFT_FILES: usize = 10_000;
+/// The most that a job can say about its steps.
+const MOST_SAID: u64 = 4 << 20;
 /// How much of a file goes at once.
 const PIECE: usize = 64 << 10;
 /// How long to wait before asking a computer again that is there and did not
@@ -88,14 +93,17 @@ impl Inner {
     /// Gives a job to a computer, and stays with it until it is over.
     pub async fn attend(self: Arc<Self>, job: Job, live: Arc<Live>, here: Arc<Here>) {
         let began = self.now();
+        // The program we give it to. Another that takes this node's place later
+        // cannot say whether this one still runs the job.
+        let holder = Some(here.link.them());
         let mut using = match self.using(&job, &live) {
             Ok(using) => using,
             Err(e) => return self.ends(&job, &live, never(&e.to_string()), None),
         };
         let how = match self.start(&job, &live, &here).await {
             Ok(stream) => {
-                let heard = self.listen(&job, &live, stream, began).await;
-                self.until_over(&job, &live, heard, began).await
+                let heard = self.listen(&job, &live, &here, stream, began).await;
+                self.until_over(&job, &live, heard, began, holder).await
             }
             // It said no, so nothing of it has happened there.
             Err(Start::Refused(why)) => {
@@ -106,7 +114,10 @@ impl Inner {
             }
             Err(Start::Broken(why)) => (never(&why), None),
             // It may have begun.
-            Err(Start::Unknown) => self.until_over(&job, &live, Heard::Lost, began).await,
+            Err(Start::Unknown) => {
+                self.until_over(&job, &live, Heard::Lost, began, holder)
+                    .await
+            }
         };
         if let Some(why) = &how.0.ended.why {
             using.because(tidy(why));
@@ -118,7 +129,9 @@ impl Inner {
     /// The same for one that a computer had when the server was started again.
     pub async fn attend_again(self: Arc<Self>, job: Job, live: Arc<Live>, began: Time) {
         let using = self.using(&job, &live);
-        let (how, stop) = self.until_over(&job, &live, Heard::Lost, began).await;
+        // After a restart we did not see who holds it. The one bound to the node is
+        // asked, as before.
+        let (how, stop) = self.until_over(&job, &live, Heard::Lost, began, None).await;
         if let (Ok(mut using), Some(why)) = (using, &how.ended.why) {
             using.because(tidy(why));
         }
@@ -140,6 +153,7 @@ impl Inner {
         live: &Live,
         mut heard: Heard,
         began: Time,
+        holder: Option<nbk_link::Public>,
     ) -> (How, Option<Stop>) {
         let mut stop = None;
         // When we last knew that it was there.
@@ -182,6 +196,12 @@ impl Inner {
                 let Some(here) = self.dials.here(&live.computer) else {
                     continue;
                 };
+                // A different program may stand for the node by now. It cannot say
+                // whether the one we gave the job to still runs it, which it may for
+                // up to a minute. So only the grace timer counts until then.
+                if holder.is_some_and(|key| here.link.them() != key) {
+                    continue;
+                }
                 let has = here.hello().jobs;
                 if !has
                     .iter()
@@ -192,7 +212,7 @@ impl Inner {
                 }
                 match self.go_on(job, live, &here).await {
                     Ok(stream) => {
-                        let heard = self.listen(job, live, stream, began).await;
+                        let heard = self.listen(job, live, &here, stream, began).await;
                         seen = self.now();
                         break heard;
                     }
@@ -216,6 +236,9 @@ impl Inner {
             let secret = secret.ok_or_else(missing)?;
             spec.secrets
                 .insert(name.clone(), secret.reveal().to_owned());
+        }
+        if job.wanted.door.is_some() {
+            spec.door = Some(self.door_key(job, live.turn).await.map_err(broken)?);
         }
         let ask = Ask::Start {
             job: job.id.clone(),
@@ -258,7 +281,14 @@ impl Inner {
     }
 
     /// Keeps everything a computer says about a job until it is over.
-    async fn listen(&self, job: &Job, live: &Live, mut stream: Stream, began: Time) -> Heard {
+    async fn listen(
+        &self,
+        job: &Job,
+        live: &Live,
+        here: &Here,
+        mut stream: Stream,
+        began: Time,
+    ) -> Heard {
         let mut stop = live.stop.subscribe();
         let late = began + job.wanted.spec.limit as Time + LATE;
         let too_late = async {
@@ -268,6 +298,10 @@ impl Inner {
         };
         let heard = tokio::select! {
             heard = self.keep(job, live, &mut stream) => heard,
+            // Never ends by itself. When this does, whatever goes on there is over.
+            () = self.doors(job, live.turn, here), if job.wanted.door.is_some() => {
+                Err(Keep::Line(Line::Nonsense("a door that closed")))
+            }
             Ok(why) = stop.wait_for(Option::is_some) => {
                 let why = why.clone().unwrap_or_else(|| Stop {
                     why: String::new(),
@@ -321,6 +355,7 @@ impl Inner {
         // From a time before this one that did not come to its end.
         let _ = std::fs::remove_dir_all(&left);
         let mut long = *live.printed.borrow();
+        let report = self.store.report(&job.id, live.turn);
         let (mut over, mut file, mut sum) = (None::<Ended>, None::<(File, u64)>, 0_u64);
         let mut names = Vec::new();
         loop {
@@ -353,7 +388,10 @@ impl Inner {
                             let wanted = |keep: &String| {
                                 path == *keep || path.starts_with(&format!("{keep}/"))
                             };
-                            if sum > MOST_LEFT || !job.wanted.spec.keep.iter().any(wanted) {
+                            if sum > MOST_LEFT
+                                || names.len() >= MOST_LEFT_FILES
+                                || !job.wanted.spec.keep.iter().any(wanted)
+                            {
                                 return Err(nonsense());
                             }
                             let place = left.join(&path);
@@ -361,6 +399,9 @@ impl Inner {
                             std::fs::create_dir_all(above).map_err(ours)?;
                             file = Some((File::create_new(&place).map_err(ours)?, bytes));
                             names.push(path);
+                        }
+                        Said::Report { bytes } if over.is_some() && bytes <= MOST_SAID => {
+                            file = Some((File::create(&report).map_err(ours)?, bytes));
                         }
                         Said::Aside { text } => {
                             let text = format!("[{}]\n", tidy(&text));

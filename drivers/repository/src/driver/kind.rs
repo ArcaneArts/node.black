@@ -17,21 +17,21 @@ pub const MIRROR: &str = "mirror";
 /// The ways to bring a pull request in.
 pub const WAYS: [&str; 3] = ["merge", "squash", "rebase"];
 
-fn text(id: &str, name: &str) -> FieldDef {
+pub fn text(id: &str, name: &str) -> FieldDef {
     FieldDef::new(id, name, Holds::Text)
 }
-fn yes(id: &str, name: &str) -> FieldDef {
+pub fn yes(id: &str, name: &str) -> FieldDef {
     FieldDef::new(id, name, Holds::Bool)
 }
-fn number(id: &str, name: &str) -> FieldDef {
+pub fn number(id: &str, name: &str) -> FieldDef {
     FieldDef::new(id, name, Holds::Number)
 }
-fn any(id: &str, name: &str) -> FieldDef {
+pub fn any(id: &str, name: &str) -> FieldDef {
     FieldDef::new(id, name, Holds::Any)
 }
 
 /// An action that only answers a question.
-fn look(id: &str, name: &str, input: Vec<FieldDef>) -> ActionDef {
+pub fn look(id: &str, name: &str, input: Vec<FieldDef>) -> ActionDef {
     ActionDef::new(id, name)
         .needs(Level::Read)
         .now()
@@ -43,11 +43,11 @@ fn change(id: &str, name: &str, input: Vec<FieldDef>) -> ActionDef {
     ActionDef::new(id, name).undone_by_driver().input(input)
 }
 
-fn one_of(id: &str, name: &str, all: &[&str]) -> FieldDef {
+pub fn one_of(id: &str, name: &str, all: &[&str]) -> FieldDef {
     let all = all.iter().map(|one| (*one).to_owned()).collect();
     FieldDef::new(id, name, Holds::OneOf(all))
 }
-fn many(id: &str, name: &str, holds: Holds) -> FieldDef {
+pub fn many(id: &str, name: &str, holds: Holds) -> FieldDef {
     FieldDef::new(id, name, Holds::Many(Box::new(holds)))
 }
 
@@ -80,14 +80,27 @@ pub fn manifest() -> Manifest {
             // Everything else in the folder is found through these. Unfinished
             // work needs the objects too, so it goes before them.
             copy_last: vec!["unfinished".into(), "objects".into()],
-            records: records(),
-            actions: [looks(), changes(), rules(), pulls(), releases(), mirror()].concat(),
+            records: [records(), super::runs::kind::records()].concat(),
+            actions: [
+                looks(),
+                changes(),
+                rules(),
+                pulls(),
+                releases(),
+                mirror(),
+                super::runs::kind::actions(),
+            ]
+            .concat(),
             activity: activity(),
-            runners: vec![
-                RunnerDef::new(TIDY, When::Changed),
-                // The other host can be slow, and nobody waits for it.
-                RunnerDef::new(MIRROR, When::Changed).beside(),
-            ],
+            runners: [
+                vec![
+                    RunnerDef::new(TIDY, When::Changed),
+                    // The other host can be slow, and nobody waits for it.
+                    RunnerDef::new(MIRROR, When::Changed).beside(),
+                ],
+                super::runs::kind::runners(),
+            ]
+            .concat(),
             provides: vec![Provides {
                 shape: "changes".into(),
                 record: PULL.into(),
@@ -116,6 +129,7 @@ fn records() -> Vec<RecordDef> {
                 text("commit", "Commit").required(),
                 FieldDef::new("moved", "Moved", Holds::Time).indexed(),
                 FieldDef::new("by", "By", Holds::User),
+                text(MARK, "How they came in"),
             ],
         ),
         // There is one of these.
@@ -128,6 +142,7 @@ fn records() -> Vec<RecordDef> {
                 text("title", "Title").required(),
                 text("text", "Text"),
                 FieldDef::new("author", "Author", Holds::User).required(),
+                text(MARK, "How they came in"),
                 text("from", "From").required(),
                 text("into", "Into").required(),
                 // Its newest commit. Once it is over, the last one it had.
@@ -176,6 +191,9 @@ fn records() -> Vec<RecordDef> {
                 text("text", "Text"),
                 FieldDef::new("at", "When", Holds::Time).required(),
                 FieldDef::new("by", "Reported by", Holds::User),
+                // The run and the job it is from, if it is one of ours.
+                text("run", "Run"),
+                text("job", "Job"),
             ],
         ),
         RecordDef::new(
@@ -590,8 +608,10 @@ fn notices() -> Vec<NoticeDef> {
         ("failed", "{name} failed on {title}"),
         ("mirror_stuck", "The copy at {address} is not in step"),
     ]
+    .into_iter()
+    .chain(super::runs::kind::NOTICES)
     .map(|(id, text)| NoticeDef::new(id, text))
-    .into()
+    .collect()
 }
 
 fn activity() -> Vec<ActivityDef> {
@@ -647,6 +667,8 @@ fn activity() -> Vec<ActivityDef> {
         ("changed_rule", "changed the protection of {branches}"),
         ("unprotected", "stopped protecting {branches}"),
     ]
+    .into_iter()
+    .chain(super::runs::kind::ACTIVITY)
     .map(|(id, text)| ActivityDef::new(id, text))
-    .into()
+    .collect()
 }

@@ -2,6 +2,7 @@
 
 use crate::settings::{EVERYBODY, Settings};
 use crate::{Home, Result};
+use nbk_link::words::jobs::Ask;
 use nbk_link::words::{Facts, Gives, Open, Who, what};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -30,7 +31,7 @@ pub(crate) struct Known {
     /// The avatar.
     id: String,
     /// Which person signed in to it, if the server said so. See [`Who::person`].
-    person: Option<String>,
+    pub(crate) person: Option<String>,
 }
 
 /// The same, or only the ID, which was all there was at first.
@@ -52,7 +53,7 @@ impl From<Kept> for Known {
 }
 
 impl Known {
-    fn of(who: &Who) -> Self {
+    pub(crate) fn of(who: &Who) -> Self {
         Self {
             id: who.id.clone(),
             person: who.person.clone(),
@@ -60,7 +61,7 @@ impl Known {
     }
 
     /// Whether this is the same avatar, with the same person, as far as anybody said.
-    fn is(&self, who: &Who) -> bool {
+    pub(crate) fn is(&self, who: &Who) -> bool {
         let same = self.person.is_none() || who.person.is_none() || self.person == who.person;
         self.id == who.id && same
     }
@@ -121,9 +122,10 @@ impl Rules {
     /// Remembers who somebody is before they first ask, such as whoever let this
     /// computer in.
     pub fn knows(&self, who: &Who) -> Result<()> {
-        let mut now = self.now();
-        now.people.insert(who.handle.to_lowercase(), Known::of(who));
-        self.home.set_people(&now.people)
+        let handle = who.handle.to_lowercase();
+        let bound = self.home.remember(&handle, who)?;
+        self.now().people.insert(handle, bound);
+        Ok(())
     }
 
     /// Whether somebody is on a list. A handle can be given to somebody else, and an
@@ -139,23 +141,23 @@ impl Rules {
         if !list.iter().any(|one| one.to_lowercase() == handle) {
             return Ok(false);
         }
-        match now.people.get(&handle) {
-            // Nobody told the person at first. From now on it counts.
-            Some(known) if known.is(who) && known.person.is_some() => Ok(true),
-            Some(known) if !known.is(who) => Err(format!(
+        // The one we already know is ours needs no file. Otherwise the file decides,
+        // so that two parts of the program agree and a reused handle is refused.
+        let known = now.people.get(&handle);
+        if known.is_some_and(|known| known.is(who) && known.person.is_some()) {
+            return Ok(true);
+        }
+        let bound = home.remember(&handle, who)?;
+        let same = bound.is(who);
+        now.people.insert(handle, bound);
+        match same {
+            true => Ok(true),
+            false => Err(format!(
                 "{} was somebody else here before. If this is right, put {} in the settings of \
                  this computer",
                 called(who),
                 nbk_link::words::tidy(&who.id)
             )),
-            before => {
-                let them = Known::of(who);
-                if before != Some(&them) {
-                    now.people.insert(handle, them);
-                    home.set_people(&now.people)?;
-                }
-                Ok(true)
-            }
         }
     }
 
@@ -163,6 +165,22 @@ impl Rules {
     /// them to read.
     pub fn may(&self, open: &Open) -> Result<Allowed> {
         let mut now = self.now();
+        // Ending a job this computer already has only stops work, never starts or
+        // shows any. The server sends it with no avatar, and it has to go through
+        // even while the settings have a mistake, or a job could run twice.
+        if open.what == what::JOBS
+            && matches!(
+                serde_json::from_value::<Ask>(open.ask.clone()),
+                Ok(Ask::Drop { .. })
+            )
+        {
+            let settings = now.settings.clone().unwrap_or_default();
+            return Ok(Allowed {
+                settings,
+                commands: false,
+                full: false,
+            });
+        }
         let settings = match &now.settings {
             Ok(settings) => settings.clone(),
             // What is wrong is for whoever sits here, and has paths in it.

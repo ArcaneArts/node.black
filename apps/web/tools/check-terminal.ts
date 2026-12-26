@@ -1,102 +1,12 @@
 // A terminal in the browser, on a real server and a real computer: this one. It needs
 // the program and the app:
 //   cargo build -p nbk-cli && pnpm --dir apps/web check:terminal
-// NBK is another path to the program. SHOW is a folder for pictures of every step.
-// The shell is /bin/sh without anybody's settings, in a folder that goes away.
+// NBK, SHOW and PATIENCE are explained in on-computer.ts.
 
-import { type ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
-import { fileURLToPath } from 'node:url';
-import { type Browser, type BrowserContext, chromium, type Page, webkit } from 'playwright';
-import { comeIn } from './come-in.ts';
-
-const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
-const WEB = fileURLToPath(new URL('../dist', import.meta.url));
-const { SHOW } = process.env;
-/** How long anything may take. A crowded machine needs it, and nobody who waits. */
-const PATIENCE = Number(process.env.PATIENCE ?? 60_000);
-const folder = mkdtempSync(join(tmpdir(), 'nbk-terminal-'));
-const running = new Set<ChildProcess>();
-if (SHOW) mkdirSync(SHOW, { recursive: true });
-
-async function start(args: readonly string[], says: RegExp): Promise<{ it: ChildProcess; said: string }> {
-  const it = spawn(NBK, args, { stdio: ['ignore', 'pipe', 'inherit'], env: { ...process.env, NBK_ALLOW_ROOT: '1', HOME: folder, PS1: '$ ' } });
-  running.add(it);
-  for await (const line of createInterface(it.stdout!)) {
-    const found = says.exec(line);
-    if (found) {
-      it.stdout!.resume();
-      return { it, said: found[1] ?? found[0] };
-    }
-  }
-  throw new Error(`nbk ${args.join(' ')} never said ${says}`);
-}
-async function stop(it: ChildProcess): Promise<void> {
-  running.delete(it);
-  if (it.exitCode !== null || it.signalCode !== null) return;
-  const ended = once(it, 'exit');
-  it.kill();
-  await ended;
-}
-const serve = (listen: string, says: RegExp) => start(['serve', '--listen', listen, '--folder', join(folder, 'server'), '--person', 'Sam', '--name', 'Tidewater', '--web', WEB], says);
-
-let server = await serve('127.0.0.1:0', /(http:\S+\/invite\/\S+)/);
-const link = server.said;
-const { origin, port } = new URL(link);
-const wrong: string[] = [];
-let at = 'starting';
-let steps = 0;
-const PHONE = { width: 390, height: 844 };
-
-type Kept = Awaited<ReturnType<BrowserContext['storageState']>>;
-async function open(browser: Browser, phone = false, dark = false, kept?: Kept): Promise<Page> {
-  const context = await browser.newContext({ viewport: phone ? PHONE : { width: 1280, height: 820 }, colorScheme: dark ? 'dark' : 'light', ...(phone && { hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), ...(kept && { storageState: kept }) });
-  // This WebKit does not say that a finger is on it.
-  if (phone) {
-    await context.addInitScript(() => {
-      const real = window.matchMedia.bind(window);
-      window.matchMedia = (query) => real(query.replace('(pointer: coarse)', 'all').replace('(hover: hover)', 'not all'));
-    });
-  }
-  const page = await context.newPage();
-  page.setDefaultTimeout(PATIENCE);
-  page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|50[234]|net::ERR_|WebSocket|Failed to load|not connect|interactive-widget/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
-  page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
-  await page.goto(kept ? `${origin}/` : link);
-  if (!kept) {
-    await page.getByRole('textbox', { name: 'What is it called?' }).fill('Tidewater');
-    await page.getByRole('textbox', { name: 'What are you called?' }).fill('Sam');
-    await page.getByRole('button', { name: 'Continue' }).click();
-    await comeIn(page, 'Sam');
-  }
-  await page.getByRole('treegrid').or(page.getByText(/^Nothing in/)).first().waitFor();
-  return page;
-}
-async function ask<T>(page: Page, op: string, input: object): Promise<T> {
-  return page.evaluate(async ([to, body]) => {
-    const answer = await fetch(`/v1/${to}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-    if (!answer.ok) throw new Error(`${to}: ${await answer.text()}`);
-    return answer.json();
-  }, [op, JSON.stringify(input)] as const);
-}
-async function step(name: string, page: Page, does: () => Promise<unknown>): Promise<void> {
-  at = name;
-  const began = Date.now();
-  try {
-    await does();
-  } finally {
-    steps += 1;
-    if (SHOW) await page.screenshot({ path: join(SHOW, `${String(steps).padStart(2, '0')} ${name}.png`) }).catch(() => {});
-  }
-  console.log(` ok  ${name} (${Date.now() - began} ms)`);
-}
-function sure(fine: boolean, what: string): void {
-  if (!fine) throw new Error(`${at}: ${what}`);
-}
+import { chromium, type Page, webkit } from 'playwright';
+import { at, end, finish, folder, joins, open, origin, PATIENCE, port, serve, server, SHOW, step, stop, sure } from './on-computer.ts';
 
 /** What is on the screen, as the rows of the terminal in sight. */
 const rows = (page: Page) => page.locator('.tm:not([hidden]) .xterm-rows');
@@ -124,11 +34,7 @@ const chrome = await chromium.launch({ args: ['--disable-3d-apis'] });
 const safari = await webkit.launch();
 try {
   const sam = await open(chrome);
-  const made = await ask<{ entry: { ref: string } }>(sam, 'create', { in: '/', name: 'workshop', kind: 'computer' });
-  const { code } = await ask<{ code: string }>(sam, 'join_code', { ref: made.entry.ref });
-  mkdirSync(join(folder, 'worker'), { recursive: true });
-  writeFileSync(join(folder, 'worker/settings.toml'), '[terminal]\nto = ["sam"]\nfull = ["sam"]\nshell = "/bin/sh"\n');
-  await start(['worker', '--folder', join(folder, 'worker'), 'join', origin, code], /Connected/);
+  await joins(sam, '[terminal]\nto = ["sam"]\nfull = ["sam"]\nshell = "/bin/sh"\n');
 
   await step('a terminal opens and does what is typed', sam, async () => {
     await sam.goto(`${origin}/at/workshop`);
@@ -223,7 +129,7 @@ try {
     await stop(server.it);
     await sam.getByText('The connection is gone. Trying again.').first().waitFor();
     if (SHOW) await sam.screenshot({ path: join(SHOW, '00 the connection is gone.png') });
-    server = await serve(`127.0.0.1:${port}`, /node\.black is at/);
+    await serve(`127.0.0.1:${port}`, /node\.black is at/);
     await sees(sam, 'after-kept');
     await sam.getByText('The connection is gone. Trying again.').first().waitFor({ state: 'detached' });
     await types(sam, 'echo and-$X');
@@ -338,12 +244,6 @@ try {
     await drawn.close();
   }
 } finally {
-  await Promise.all([chrome.close(), safari.close()]);
-  await Promise.all([...running].map(stop));
-  rmSync(folder, { recursive: true, force: true });
+  await end([chrome, safari]);
 }
-if (wrong.length > 0) {
-  console.error(wrong.join('\n'));
-  process.exit(1);
-}
-console.log(`${steps} steps, all fine`);
+finish();

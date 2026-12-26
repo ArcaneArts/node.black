@@ -9,10 +9,10 @@
 //! An AI or a script is found by its connection. A person has many browsers, which
 //! come and go, so for them it is the ID of what they sign in with.
 
-use crate::Inner;
 use crate::errands::NODE;
 use crate::people::Me;
-use nbk_core::{Error, NodeId, Result, Time};
+use crate::{Inner, ids};
+use nbk_core::{Error, NodeId, Result, Time, UserState};
 
 /// What this starts with, in the place of a connection. No connection does.
 const PERSON: char = '~';
@@ -53,6 +53,22 @@ impl<'a> Person<'a> {
     }
 }
 
+/// A few letters that say nothing else.
+fn mark(found_by: &str) -> String {
+    ids::hash(found_by)[..16].to_owned()
+}
+
+impl crate::people::Person {
+    /// How whoever signs in to it now is found.
+    fn found_by(&self) -> String {
+        let person = Person {
+            way: &self.account.way_in.id,
+            really: None,
+        };
+        person.text()
+    }
+}
+
 impl Me {
     /// What to keep to find them again with [`Inner::myself`]. Nothing for somebody
     /// who only has a link, who asks for nothing that goes on.
@@ -61,6 +77,18 @@ impl Me {
             return None;
         }
         self.way().or_else(|| self.by(None).through)
+    }
+
+    /// The same for a driver, which keeps it where others can read it. If somebody acts
+    /// as somebody else, it is whom they act as.
+    pub fn mark(&self) -> String {
+        if self.is_link() {
+            return String::new();
+        }
+        match self.by(None).through {
+            Some(through) => mark(&through),
+            None => mark(&self.person.found_by()),
+        }
     }
 
     /// The same, if it is more than people are told about who it was.
@@ -83,6 +111,19 @@ impl Me {
 }
 
 impl Inner {
+    /// Whether somebody still comes in the way that left this [`mark`](Me::mark).
+    pub fn still_in(&self, user: &str, left: &str) -> bool {
+        let Ok(person) = self.person(user) else {
+            return false;
+        };
+        let on = person.account.connections.iter();
+        let mut on = on.filter(|one| mark(&one.id) == left);
+        let is_person = mark(&person.found_by()) == left;
+        // A connection has more that can end it, so it is looked up like at every call.
+        is_person && person.account.state == UserState::On
+            || on.any(|one| self.myself(&person.id, Some(&one.id)).is_ok())
+    }
+
     /// The same for what is only known by its time, such as a change in the history.
     /// Whoever comes to an avatar later did not do it.
     pub fn as_then(&self, user: &NodeId, found_by: Option<&str>, at: Time) -> Result<Me> {

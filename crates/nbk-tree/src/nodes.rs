@@ -187,7 +187,7 @@ impl Inner {
     }
 
     /// Something a driver lists, as an entry.
-    fn thing(&self, me: &Me, at: &Found, thing: Thing) -> Entry {
+    pub fn thing(&self, me: &Me, at: &Found, thing: Thing) -> Entry {
         let name = thing.path.rsplit('/').next().unwrap_or_default().to_owned();
         let mut above = self.entry(me, &at.place, &at.entry).above;
         above.push(at.place.crumb());

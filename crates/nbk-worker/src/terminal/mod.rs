@@ -123,6 +123,13 @@ impl Here {
         }
     }
 
+    /// Ends one terminal, with everything it started. The person's other terminals,
+    /// and what they left running in ones that are over, are not touched.
+    fn end_one(&self, shell: &Shell) {
+        hold(&self.shells).remove(&shell.id);
+        shell.end("they ended it");
+    }
+
     /// Ends all that somebody has here, also what they left running earlier.
     fn cut_off(&self, who: &str, why: &str) {
         // Off the list first, so that nobody comes back to one that is ending.
@@ -184,6 +191,11 @@ impl Here {
         let here = self.clone();
         match left {
             Left::Over => slowly(move || here.over(&shell)).await,
+            Left::Done => {
+                // Only this one terminal, and what it started. Their others, and what
+                // they left running before, stay.
+                slowly(move || here.end_one(&shell)).await;
+            }
             Left::Ended(why) => {
                 // Cut off. What they left running before goes with it.
                 slowly(move || here.cut_off(&shell.open.who.id, &why)).await;

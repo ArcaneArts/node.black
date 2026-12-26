@@ -40,6 +40,8 @@ struct Memory {
     here: Mutex<BTreeSet<String>>,
     /// The time zones of people who are not in UTC.
     zones: Mutex<BTreeMap<String, String>>,
+    /// How many people signed in to an avatar before the one who does now.
+    earlier: Mutex<BTreeMap<String, u32>>,
     /// When somebody last showed who they are.
     proved: Mutex<BTreeMap<String, Time>>,
     /// By runner, and by the person it runs as.
@@ -82,6 +84,11 @@ struct Memory {
 }
 
 impl Memory {
+    fn mark(&self, user: &str) -> String {
+        let nth = hold(&self.earlier).get(user).copied();
+        format!("{user}-{}", nth.unwrap_or_default())
+    }
+
     fn zone(&self, user: &str) -> String {
         let zone = hold(&self.zones).get(user).cloned();
         zone.unwrap_or_else(|| Caller::nobody().zone)
@@ -180,6 +187,7 @@ impl Rig {
             level,
             zone: self.host.zone(user),
             proved: hold(&self.host.proved).get(user).copied(),
+            mark: self.host.mark(user),
             ..Caller::nobody()
         })
     }
@@ -191,7 +199,13 @@ impl Rig {
         hold(&self.host.proved).insert(user.into(), now);
     }
 
-    /// Sets the time zone of somebody's account. It is UTC until then.
+    /// Somebody else signs in to this avatar from now on. See [`Caller::mark`].
+    pub fn is_somebody_else(&self, user: &str) {
+        let mut earlier = hold(&self.host.earlier);
+        *earlier.entry(user.into()).or_default() += 1;
+    }
+
+    /// Sets the time zone of somebody's avatar. It is UTC until then.
     pub fn lives_in(&self, user: &str, zone: &str) {
         hold(&self.host.zones).insert(user.into(), zone.into());
     }
@@ -458,6 +472,15 @@ impl Rig {
     pub async fn tell(&self, runner: &str, it: Value) -> Result<()> {
         hold(&self.host.state).memos.insert(runner.to_owned(), it);
         self.run_with(Caller::nobody(), runner).await
+    }
+
+    /// The same as somebody, such as how a job went that ran for them. As nobody if they
+    /// have no Write.
+    pub async fn tell_as(&self, user: &str, runner: &str, it: Value) -> Result<()> {
+        let level = hold(&self.host.people).get(user).copied();
+        let level = level.filter(|level| *level >= Level::Write);
+        let caller = level.map_or_else(Caller::nobody, |level| self.cx(user, level).caller);
+        self.run_told(caller, runner, Some(it)).await
     }
 
     /// Lets a runner run once, as the person who asked for it with
@@ -1250,6 +1273,10 @@ pub(crate) fn as_fields(input: Value) -> Result<Fields> {
 
 #[async_trait]
 impl Host for Eyes {
+    async fn still_in(&self, user: &str, mark: &str) -> Result<bool> {
+        Ok(self.of.mark(user) == mark)
+    }
+
     async fn record(&self, _node: &str, kind: &str, id: &str) -> Result<Option<Record>> {
         let id = if self.of.is_personal(kind) {
             format!("{}/{id}", self.user)
@@ -1460,6 +1487,19 @@ impl Host for Eyes {
     async fn secret(&self, _node: &str, name: &str) -> Result<Option<String>> {
         let known = hold(&self.of.secrets).contains_key(name);
         Ok(known.then(|| stand_in(name)))
+    }
+
+    async fn name_secret(&self, _node: &str, field: &str, name: &str) -> Result<()> {
+        let mut secrets = hold(&self.of.secrets);
+        let typed = secrets.remove(field);
+        let typed = typed.ok_or_else(|| Error::broken("nobody typed anything there"))?;
+        secrets.insert(name.to_owned(), typed);
+        Ok(())
+    }
+
+    async fn forget_secret(&self, _node: &str, name: &str) -> Result<()> {
+        hold(&self.of.secrets).remove(name);
+        Ok(())
     }
 
     async fn connect(&self, _node: &str, to: &Server) -> Result<Box<dyn Wire>> {

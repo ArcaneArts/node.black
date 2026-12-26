@@ -34,7 +34,7 @@ export interface Row extends Lead {
 
 /** A handful of things under each other, each with a name and at most one more
  * line. Rows can open, unfold, or have a menu. */
-export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, few = 10, onPlace }: {
+export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, opens = null, few = 10, onPlace }: {
   /** What is in it, for someone who cannot see it. */
   label: string;
   rows: readonly R[];
@@ -44,12 +44,16 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
   chosen?: string | null;
   /** What a row shows when it is pressed, right under itself. */
   unfold?: (row: R) => ReactNode;
+  /** The row that is unfolded until somebody presses one, such as the step that
+   * goes on right now. */
+  opens?: string | null | undefined;
   /** More than this, and the rest waits behind a button. */
   few?: number;
   /** People put them in order. Each has a grip then, and all of them are shown. */
   onPlace?: OnPlace<R> | undefined;
 }) {
-  const [open, setOpen] = useState<string | null>(null);
+  const [pressed, setOpen] = useState<string | null | undefined>(undefined);
+  const open = pressed === undefined ? opens : pressed;
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEntrance(box, given.length > 0);

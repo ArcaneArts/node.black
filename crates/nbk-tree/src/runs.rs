@@ -104,12 +104,17 @@ pub(crate) struct Told {
     pub node: String,
     pub runner: String,
     pub it: Value,
+    /// Whom it runs as, if not as nobody, and through what they asked.
+    pub user: Option<(String, Option<String>)>,
+    /// Files that go with it, each with the place in `it` where its blob goes.
+    pub files: Vec<(String, std::path::PathBuf)>,
 }
 
 /// What a run is about, for one that is not about what it did before.
 enum About {
-    /// Something is over, or a program somewhere else said it.
-    Said(Value),
+    /// Something is over, or a program somewhere else said it. With the files that
+    /// belong to it.
+    Said(Value, Vec<(String, std::path::PathBuf)>),
     /// Something came in. Its bytes are not saved yet.
     Came(Arrival, Arc<Vec<u8>>),
 }
@@ -672,6 +677,8 @@ impl Inner {
             node: over.node.to_string(),
             runner: over.runner.clone(),
             it,
+            user: None,
+            files: vec![],
         };
         if let Err(e) = self.tell_runner(told) {
             self.call_over_later(over, &e);
@@ -681,14 +688,15 @@ impl Inner {
     /// Runs a runner by itself, right now, with something that only the core can
     /// tell it. An error if it is busy, and whoever asked tries again.
     pub fn tell_runner(&self, told: Told) -> Result<()> {
+        let (user, through) = told.user.unzip();
         let mut job = Job {
             node: told.node,
             runner: told.runner,
-            user: None,
-            through: None,
+            user,
+            through: through.flatten(),
             number: None,
             often: None,
-            told: Some(About::Said(told.it)),
+            told: Some(About::Said(told.it, told.files)),
             slot: Whose::default(),
         };
         job.slot = job.whose();
@@ -788,10 +796,26 @@ impl Inner {
             // Used up, or it would be due forever.
             Outcome::default()
         } else {
-            let memo = match job.user {
-                Some(_) => Value::Null,
-                None => match &job.told {
-                    Some(About::Said(told)) => told.clone(),
+            let memo = match (&job.user, &job.told) {
+                (Some(_), None) => Value::Null,
+                (_, told) => match told {
+                    Some(About::Said(told, files)) => {
+                        let mut told = told.clone();
+                        for (place, file) in files {
+                            let file = std::fs::File::open(file).map_err(|e| {
+                                Error::broken(format!("a file that goes with this: {e}"))
+                            })?;
+                            let mut file = std::io::BufReader::new(file);
+                            let held = self.storage.put_blob("left by jobs", &mut file);
+                            let held = held.map_err(|e| self.wrong(e))?;
+                            if let Some(place) = told.pointer_mut(place) {
+                                *place = serde_json::to_value(held.blob())
+                                    .map_err(|e| Error::broken(e.to_string()))?;
+                            }
+                            eyes.hold(held);
+                        }
+                        told
+                    }
                     Some(About::Came(arrival, bytes)) => {
                         let mut bytes = bytes.as_slice();
                         let held = self.storage.put_blob("messages", &mut bytes);

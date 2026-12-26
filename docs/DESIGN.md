@@ -677,6 +677,8 @@ Whoever wants to save joins a queue for that file. If nobody is saving, they tak
 
 SQLite usually keeps the index of its log in a file that is mapped into memory. Touching that after the disk is gone makes the system end the program, with no word to anybody. So the store, the search index and the log of who used which program are opened [for one program alone](https://www.sqlite.org/vfs.html#standard_unix_vfses), which keeps that index in ordinary memory. Only one program may have them open anyway. This also means that nobody can look into them with `sqlite3` while the server runs.
 
+SQLite knows a file by the number of its disk and its own number on it. Everything in one program that has the same numbers shares one index of the log. On macOS a disk that comes back can have the same number, and so can the next disk that is put in. So as long as anything from before is open, SQLite reads the file with an index that may be wrong by now, because another computer can have used the disk in the meantime. We tried it: the old server said that a page did not exist, and it did. That is why [a store that lost its disk](../crates/nbk-store/src/db/ours.rs) opens no database any more, and the search reads none. It asks the file with the lock, which has been open from the start and never answers again once its disk was gone. A server that starts after a power cut remembers nothing, so none of this concerns it.
+
 **What about PGlite and Postgres?** PGlite allows one connection and would mean running WebAssembly inside a Rust server, so it is out. Postgres could replace the central file if we ever run [several servers](LATER.md#more-than-one-server). The core talks to storage through one Rust interface, which leaves that open.
 
 Each file records its version and upgrades when it is next opened. Everything is copied to a backup volume as it changes, node files before the central file, so a restored central database never mentions something that was not saved.
@@ -1085,7 +1087,7 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
-Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
+Running CI needs somewhere to run code, and that is every [computer](COMPUTERS.md#workflows) that joined. A repository reads the workflows that were written for GitHub Actions. It can also mirror to GitHub and use the CI there.
 
 Anyone who can clone a repository has all of it. We cannot hide one folder inside it.
 

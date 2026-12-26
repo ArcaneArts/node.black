@@ -3,6 +3,7 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, useEffect, useMemo
 import './browse.css';
 import { type Acts, More, pressIn, readyAll } from './acts.tsx';
 import { dragProps, useDrops } from './drop.tsx';
+import { byFinger } from './finger.ts';
 import { showLine, useLines, useWidthOf } from './lines.ts';
 import { bare, Count, Faces, type Lead, LeadMark, Status, SyncMark, useBroken } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
@@ -272,9 +273,8 @@ export function Browse<T>(props: BrowseProps<T>) {
     if (mark(i, e)) return;
     if (marked.size > 0) setMarked(new Set());
     anchor.current = i;
-    const finger = e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType !== 'mouse';
     choose(line.one, line.thing.id);
-    if (finger || !looks || !roomy) onOpen(line.one);
+    if (byFinger() || !looks || !roomy) onOpen(line.one);
   };
 
   const shared = { acts, phone, two, three, kept, grid, hasSync, hasMenu, tree, looks: looks && roomy, swipe: props.swipe, onOpen, onOpenInside };

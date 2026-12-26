@@ -18,7 +18,7 @@ fn text(input: &Fields, field: &str) -> String {
 }
 
 /// An ID that is the same whenever these are the same.
-fn id_of(parts: &[&str]) -> String {
+pub fn id_of(parts: &[&str]) -> String {
     let kind = gix_hash::Kind::Sha1;
     let all = parts.join("\0");
     let hash = gix_object::compute_hash(kind, gix_object::Kind::Blob, all.as_bytes());
@@ -173,6 +173,7 @@ async fn open_pull(cx: &Cx, input: &Fields) -> Result<Outcome> {
     pull = pull
         .with("number", last.unwrap_or(0) + 1)
         .with("author", me)
+        .with(MARK, cx.caller.mark.as_str())
         .with("into", into)
         .with("head", head.to_string())
         .with("state", "open")
@@ -329,6 +330,21 @@ fn view_file(pull: &Record, input: &Fields) -> Outcome {
 async fn report(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let (repo, commit, name) = (open(cx).await?, text(input, "commit"), text(input, "name"));
     let id = wait(move || repo.find(&commit)).await?;
+    // Nobody can say something else about a job that ran here.
+    let same = Query::of(CHECK, 0)
+        .only("commit", Is::Equal, id.to_string())
+        .only("name", Is::Equal, name.as_str());
+    if cx
+        .all(same)
+        .await?
+        .iter()
+        .any(|known| !known.text("run").is_empty())
+    {
+        return Err(Error::bad_input(
+            "name",
+            "is a job of a workflow that ran here, and says so itself",
+        ));
+    }
     let mut check = Record {
         fields: input.clone(),
         ..Record::new(CHECK, id_of(&[&id.to_string(), &name]))
@@ -402,12 +418,18 @@ async fn missing(cx: &Cx, pull: &Record, gate: &Gate, how: How) -> Result<Vec<Va
         let checks = Query::of(CHECK, 0).only("commit", Is::Equal, pull.text("head"));
         let checks = cx.all(checks).await?;
         for name in &gate.checks {
-            let state = checks
+            // The same check can come from a push and from the pull request. All of them
+            // have to pass, or the one that fails could hide behind the other.
+            let states = checks
                 .iter()
-                .find(|c| c.text("name") == name)
+                .filter(|c| c.text("name") == name)
                 .map(|c| c.text("state"));
-            if !matches!(state, Some("passed" | "skipped")) {
-                let state = state.unwrap_or("not reported");
+            let states: Vec<&str> = states.collect();
+            let open = states
+                .iter()
+                .find(|state| !matches!(**state, "passed" | "skipped"));
+            if states.is_empty() || open.is_some() {
+                let state = open.unwrap_or(&"not reported");
                 let why = format!("{name} is {state}");
                 missing.push(json!({ "what": "check", "why": why }));
             }

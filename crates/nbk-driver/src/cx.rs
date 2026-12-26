@@ -61,7 +61,19 @@ pub struct Caller {
     /// When they last showed who they are, if that was within the last hour. Use
     /// [`Cx::proved`].
     pub proved: Option<Time>,
+    /// Letters that are the same as long as they come in the same way: a person who
+    /// signs in, whatever device they use, or one AI, or one key. Whoever signs in to
+    /// the same avatar later has others. For what goes on later, such as with
+    /// [`wake_me`](crate::Outcome::wake_me): keep it as [`MARK`] beside the avatar, and
+    /// look with [`asked_for`](Caller::asked_for) before going on. Otherwise somebody
+    /// new would go on with what the one before them began. Empty for nobody.
+    #[serde(default)]
+    pub mark: String,
 }
+
+/// The field that [`Caller::mark`] is kept in, in a record that says for whom something
+/// goes on.
+pub const MARK: &str = "mark";
 
 impl Caller {
     /// Nobody, for a runner that works by itself.
@@ -76,7 +88,15 @@ impl Caller {
             by_itself: false,
             level: Level::Write,
             proved: None,
+            mark: String::new(),
         }
+    }
+    /// Whether it was them who asked for this. `user` is the field with the avatar. A
+    /// record from before there were marks has none, and then the avatar has to do.
+    pub fn asked_for(&self, record: &Record, user: &str) -> bool {
+        let mark = record.text(MARK);
+        let same = mark.is_empty() || mark == self.mark;
+        same && self.user.as_deref() == Some(record.text(user))
     }
 }
 
@@ -253,8 +273,20 @@ pub trait Host: Send + Sync {
     async fn folder(&self, node: &str) -> Result<PathBuf>;
     /// Whether the caller still has this level.
     async fn still(&self, node: &str, needs: Level) -> Result<()>;
+    /// Whether somebody still comes in the way that left this mark.
+    async fn still_in(&self, _user: &str, _mark: &str) -> Result<bool> {
+        Ok(true)
+    }
     /// A stand-in for a secret.
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
+    /// Keeps what was typed in a field under another name.
+    async fn name_secret(&self, _node: &str, _field: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("naming a secret"))
+    }
+    /// Forgets a secret.
+    async fn forget_secret(&self, _node: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("forgetting a secret"))
+    }
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
     /// Signs in at another server over SSH. Also gives the key that it showed.
@@ -536,6 +568,11 @@ impl Cx {
             _ => Err(Error::Prove),
         }
     }
+    /// Whether whoever left this [`mark`](Caller::mark) still comes in that way. If not,
+    /// nobody will ever go on with what they asked for, and it can say so.
+    pub async fn still_in(&self, user: &str, mark: &str) -> Result<bool> {
+        self.host.still_in(user, mark).await
+    }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that
     /// means nothing. Sent through [`connect`](Cx::connect) or
@@ -543,6 +580,18 @@ impl Cx {
     /// password and never see it.
     pub async fn secret(&self, name: &str) -> Result<Option<String>> {
         self.host.secret(&self.node.id, name).await
+    }
+    /// Keeps what somebody just typed in a field under a name of its own, in place of
+    /// the ID of the field. For a node that has as many secrets as people want, such as
+    /// those for the workflows of a repository. From then on it is
+    /// [`secret`](Cx::secret) with that name. Only in the action it was typed in.
+    pub async fn name_secret(&self, field: &str, name: &str) -> Result<()> {
+        self.host.name_secret(&self.node.id, field, name).await
+    }
+    /// Forgets a secret, once this action has worked. Taking the action back does not
+    /// bring it back.
+    pub async fn forget_secret(&self, name: &str) -> Result<()> {
+        self.host.forget_secret(&self.node.id, name).await
     }
     /// Opens a connection to another server that somebody with Admin on the node
     /// chose. The core does the TLS. One in a private network has to be allowed by

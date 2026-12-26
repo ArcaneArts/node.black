@@ -308,7 +308,8 @@ impl World {
                 | "get_choices"
                 | "imports"
                 | "get_backups"
-                | "calls" => {
+                | "calls"
+                | "copies" => {
                     json!({})
                 }
                 "changes" => json!({ "after": self.dice.one_in(4).then_some(0) }),

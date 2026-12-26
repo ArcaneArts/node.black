@@ -82,6 +82,7 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
   const only = process.argv.slice(2).filter((one) => one !== '--');
   const checks = all.filter((one) => only.length === 0 || only.some((word) => one.name.includes(word)));
   let failed = 0;
+  let left = 0;
   const run = async (check: Check) => {
     const wrong: string[] = [];
     let said: string | void = undefined;
@@ -92,6 +93,12 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
       said = await check.run(page);
       await page.context().close();
     } catch (e) {
+      // Only Chromium can be told where a finger is, and to give away the clipboard.
+      if (['CDP session is only available in Chromium', 'Unknown permission'].some((one) => String(e).includes(one))) {
+        console.log(`  -  ${check.name} (needs something that only Chromium has here)`);
+        left += 1;
+        return;
+      }
       wrong.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n     ') : String(e));
     }
     if (wrong.length > 0) failed += 1;
@@ -103,6 +110,6 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
   }));
   for (const check of checks.filter((one) => one.alone)) await run(check);
   await site.close();
-  console.log(`${checks.length - failed} of ${checks.length} work`);
+  console.log(`${checks.length - failed - left} of ${checks.length - left} work${left > 0 ? `, ${left} left out` : ''}`);
   if (failed > 0) process.exitCode = 1;
 }

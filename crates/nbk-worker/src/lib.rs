@@ -10,14 +10,18 @@
 //! What a stream does once it is allowed is a [`Gives`]. Each is a module of its
 //! own, and none of them asks again who somebody is.
 
+pub mod desktop;
 mod dial;
 mod facts;
+pub mod files;
+pub mod github;
 mod home;
 pub mod jobs;
 mod log;
 mod rules;
 mod run;
 mod settings;
+mod steps;
 pub mod terminal;
 
 pub use dial::address;

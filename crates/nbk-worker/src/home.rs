@@ -6,6 +6,7 @@
 
 use crate::Result;
 use crate::rules::Known;
+use nbk_link::words::Who;
 use nbk_link::{Pair, Public};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -138,6 +139,50 @@ impl Home {
     pub(crate) fn set_people(&self, people: &BTreeMap<String, Known>) -> Result<()> {
         let text = serde_json::to_vec_pretty(people).map_err(|e| e.to_string())?;
         self.write("people.json", &text)
+    }
+
+    /// Writes down who was behind a handle, if nobody else was first, and gives whoever
+    /// is bound to it now. The file decides, under a lock, so that the parts
+    /// of the program that each keep their own copy do not lose what another learned.
+    pub(crate) fn remember(&self, handle: &str, who: &Who) -> Result<Known> {
+        let place = self.0.join("people.lock");
+        let mut options = OpenOptions::new();
+        let options = options.write(true).create(true).truncate(false);
+        let lock = options.open(&place).map_err(at(&place))?;
+        lock.lock().map_err(at(&place))?;
+        let mut all = self.people();
+        let before = all.get(handle);
+        if let Some(known) = before.filter(|it| !it.is(who) || it.person.is_some()) {
+            return Ok(known.clone());
+        }
+        // Nobody told the person at first. From now on it counts.
+        let them = Known::of(who);
+        if before != Some(&them) {
+            all.insert(handle.to_owned(), them.clone());
+            self.set_people(&all)?;
+        }
+        Ok(them)
+    }
+
+    /// What others with an account on this computer can change, if there is
+    /// something. Whoever can change the folder or the settings file can open this
+    /// computer to themselves, whatever the server says.
+    pub fn open_to_others(&self) -> Option<PathBuf> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            // Writable by its group or by everybody.
+            let loose = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.mode() & 0o022 != 0);
+            if loose(&self.0) {
+                return Some(self.0.clone());
+            }
+            let settings = self.settings();
+            // Follows a link, so one that points at a file others can write is caught.
+            if settings.exists() && loose(&settings) {
+                return Some(settings);
+            }
+        }
+        None
     }
 
     /// Keeps a second program out. They would throw each other off the line for

@@ -58,6 +58,8 @@ pub(crate) struct Eyes {
     held: Mutex<Vec<Held>>,
     /// Secrets that came with this call. They are kept once it has worked.
     typed: Mutex<Vec<Typed>>,
+    /// Secrets that go away once this call has worked.
+    forgotten: Mutex<Vec<String>>,
     /// Whether the driver asked for its folder, so something may be different in
     /// there, whatever comes of this call.
     at_folder: AtomicBool,
@@ -148,6 +150,11 @@ impl Eyes {
 
     pub fn typed(&self) -> Vec<Typed> {
         hold(&self.typed).clone()
+    }
+
+    /// Secrets that the driver wants forgotten.
+    pub fn forgotten(&self) -> Vec<String> {
+        hold(&self.forgotten).clone()
     }
 
     pub fn may_look(&self, may: bool) {
@@ -676,6 +683,25 @@ impl Host for Eyes {
         stand_in.map(Some).map_err(for_driver)
     }
 
+    async fn name_secret(&self, _node: &str, field: &str, name: &str) -> Answered<()> {
+        let mut typed = hold(&self.typed);
+        let at = typed.iter().position(|typed| typed.name == field);
+        let missing = || Error::broken(format!("nobody typed anything in {field}"));
+        let mut one = typed.remove(at.ok_or_else(missing)?);
+        typed.retain(|typed| typed.name != name);
+        name.clone_into(&mut one.name);
+        typed.push(one);
+        hold(&self.forgotten).retain(|gone| gone != name);
+        Ok(())
+    }
+
+    async fn forget_secret(&self, _node: &str, name: &str) -> Answered<()> {
+        self.only_replies()?;
+        hold(&self.typed).retain(|typed| typed.name != name);
+        hold(&self.forgotten).push(name.to_owned());
+        Ok(())
+    }
+
     async fn connect(&self, _node: &str, to: &Server) -> Answered<Box<dyn Wire>> {
         self.only_replies()?;
         let allowed = self.tree.allowed().map_err(for_driver)?;
@@ -811,6 +837,10 @@ impl Host for Eyes {
         reach.fetch(ask, &allowed, secrets).await
     }
 
+    async fn still_in(&self, user: &str, mark: &str) -> Answered<bool> {
+        Ok(self.tree.still_in(user, mark))
+    }
+
     async fn behind(&self, _node: &str) -> Answered<Option<Behind>> {
         self.acts()?;
         if self.new {
@@ -941,6 +971,7 @@ impl Inner {
             adds: Mutex::default(),
             held: Mutex::default(),
             typed: Mutex::default(),
+            forgotten: Mutex::default(),
             at_folder: AtomicBool::new(false),
             looks_around: AtomicBool::new(false),
             run,
@@ -971,6 +1002,7 @@ impl Inner {
             by_itself: me.is_errand(),
             level,
             proved: me.proved(),
+            mark: me.mark(),
         }
     }
 

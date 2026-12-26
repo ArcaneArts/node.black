@@ -2,17 +2,37 @@
 
 import { type Entry, type Thread, useClient, useRecords } from '@node-black/client';
 import type { Side } from '@node-black/editor';
-import { Act, count, Loading, Section, Text } from '@node-black/ui';
-import { Check, Eye } from 'lucide-react';
+import { Act, count, List, Loading, type Row, Section, Text } from '@node-black/ui';
+import { Check, CircleX, Eye, Info } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type Beside, Difference } from './difference.tsx';
 import { type FileChange, type Pull, type PullState, type Spot, spotOf, useLook } from './data.ts';
+import { usePlaces } from './places.ts';
+import { jobOf, type Marked } from './runs-model.ts';
 
 /** How many files are drawn at once. Each has an editor of its own. */
 const SOME = 10;
 const MOST = 500;
 
 type Follows = Pick<Spot, 'path' | 'line'> | null;
+
+/** What the runs of its newest commit say about each file. */
+function useMarks(node: Entry, commit: string): ReadonlyMap<string, readonly (Marked & { job: string })[]> {
+  const { records: runs } = useRecords(node.ref, { kind: 'run', only: [{ field: 'commit', is: 'equal', value: commit }], limit: 50 });
+  const { records: jobs } = useRecords(runs.length > 0 ? node.ref : null, { kind: 'run_job', only: [{ field: 'run', is: 'one_of', value: runs.map((one) => one.id) }], limit: 1000 });
+  return useMemo(() => {
+    const out = new Map<string, (Marked & { job: string })[]>();
+    for (const job of jobs.map(jobOf)) {
+      for (const one of job.marks) {
+        // A push and the pull request often run the same, and say the same.
+        const known = one.path === null ? undefined : (out.get(one.path) ?? []);
+        if (known?.some((other) => other.line === one.line && other.text === one.text)) continue;
+        if (one.path !== null) out.set(one.path, [...(known ?? []), { ...one, job: job.name }]);
+      }
+    }
+    return out;
+  }, [jobs]);
+}
 
 export function Changes({ node, pull, state, threads, onTalk, onNew }: {
   node: Entry;
@@ -23,6 +43,8 @@ export function Changes({ node, pull, state, threads, onTalk, onNew }: {
   onNew?: (spot: Spot) => void;
 }) {
   const client = useClient();
+  const places = usePlaces(node);
+  const marks = useMarks(node, pull.head);
   const [shown, setShown] = useState(SOME);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const { data } = useLook<{ files: FileChange[]; total: number }>(node.ref, 'changes', { ...(state.base && { from: state.base }), to: state.head, limit: MOST });
@@ -72,6 +94,15 @@ export function Changes({ node, pull, state, threads, onTalk, onNew }: {
             key={change.path} title={change.was && change.was !== change.path ? `${change.was} is now ${change.path}` : change.path}
             act={<Act plain do={{ label: isSeen ? 'Seen' : 'Mark as seen', icon: isSeen ? Check : Eye, does: mark }} />}
           >
+            {marks.has(change.path) && (
+              <List
+                label={`What runs say about ${change.path}`} few={5}
+                rows={(marks.get(change.path) ?? []).map((one, i): Row => ({
+                  id: String(i), name: one.title || one.text.split('\n')[0] || 'Look here', icon: one.level === 'error' ? CircleX : Info, note: `${one.line === null ? '' : `Line ${one.line}, `}${one.job}`,
+                  to: places.to({ name: pull.head, path: change.path }, 'files', one.line ?? undefined),
+                }))}
+              />
+            )}
             {folded ? <Act plain do={{ label: 'Show it again', does: () => setOpen((all) => new Set([...all, change.path])) }} />
               : (
                 <Difference

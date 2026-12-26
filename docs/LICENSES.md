@@ -8,18 +8,23 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 
 | Library | License | For |
 | --- | --- | --- |
+| [arboard](https://github.com/1Password/arboard) | MIT or Apache-2.0. On Windows it brings [clipboard-win](https://github.com/DoumanAsh/clipboard-win), BSL-1.0 | The clipboard of a computer whose screen somebody uses |
 | [async-trait](https://github.com/dtolnay/async-trait) | MIT or Apache-2.0 | Async functions in the driver contract |
 | [axum](https://github.com/tokio-rs/axum), [hyper](https://hyper.rs), [tower-http](https://github.com/tower-rs/tower-http) and the small ones around them: `bytes`, `futures-util`, `http-body-util`, `hyper-util`, `tokio-util` | MIT, or MIT or Apache-2.0 | HTTP in both directions, WebSockets, and compressing answers |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, the names and keys of Git and calendar apps, and SSH keys |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets |
 | [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, and the names and keys of Git and calendar apps |
+| [base64](https://github.com/marshallpierce/rust-base64) | MIT or Apache-2.0 | Files and passwords in mail, pictures inside a page and for an AI, the shape of a pointer, and the names and keys of Git and calendar apps |
+| [cap-std](https://github.com/bytecodealliance/cap-std), with cap-fs-ext | MIT or Apache-2.0 | Opening a file on a computer from the folder it is in, and never through a link |
 | [chacha20poly1305](https://github.com/RustCrypto/AEADs) | MIT or Apache-2.0 | Encrypting secrets and backups |
 | [chardetng](https://github.com/hsivonen/chardetng) | MIT or Apache-2.0 | Guessing the encoding of a text |
 | [clap](https://github.com/clap-rs/clap), with clap_complete | MIT or Apache-2.0 | Reading what somebody typed after `nbk`, and completing it in a shell |
 | [crossterm](https://github.com/crossterm-rs/crossterm) | MIT | Every key as it is, and the size of the window, for `nbk shell` |
 | [emojis](https://github.com/rossmacarthur/emojis), with names from Unicode inside | MIT or Apache-2.0, and Unicode-3.0 | What `:tada:` means in an export of Slack |
+| [enigo](https://github.com/enigo-rs/enigo) | MIT | The mouse and the keyboard of a Mac and of Windows, for the screen of a computer |
 | [encoding_rs](https://github.com/hsivonen/encoding_rs) | MIT or Apache-2.0, and BSD-3-Clause | Text in other encodings than UTF-8 |
 | [flate2](https://github.com/rust-lang/flate2-rs) | MIT or Apache-2.0 | Unpacking what `git` compresses on its way to us, zip and office files, packing the ones in the demo, and making backups smaller |
+| [font8x8](https://github.com/saibatizoku/font8x8-rs) | MIT, the letters are in the public domain | The words in the bar on a Linux screen, where no font has to be installed |
 | [getrandom](https://github.com/rust-random/getrandom) | MIT or Apache-2.0 | Random IDs and keys, from the operating system |
 | [gitoxide](https://github.com/GitoxideLabs/gitoxide): `gix-hash`, `gix-object`, `gix-odb`, `gix-ref`, `gix-validate` | MIT or Apache-2.0 | Reading Git repositories |
 | [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, naming the pieces of a backup, and signing for a server that wants proof and not the secret |
@@ -32,7 +37,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [imagesize](https://github.com/Roughsketch/imagesize) | MIT | How large a picture is, without unpacking it |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
 | [jiff](https://github.com/BurntSushi/jiff), with the [time zone database](https://www.iana.org/time-zones) inside | MIT or Unlicense, public domain | Dates, times and time zones |
-| [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) | MIT or Apache-2.0, and IJG | The photographs in the demo |
+| [jpeg-encoder](https://github.com/vstroebel/jpeg-encoder) | MIT or Apache-2.0, and IJG | The photographs in the demo, and films on the screen of a computer until they stand still. It is all Rust, and uses no codec of the system |
 | [kamadak-exif](https://github.com/kamadak/exif-rs) | BSD-2-Clause | When, where and with what a photo was taken |
 | [keyring](https://github.com/open-source-cooperative/keyring-rs) | MIT or Apache-2.0 | Keeps the key of a desktop app in the system's keychain |
 | [landlock](https://github.com/landlock-lsm/rust-landlock) | MIT or Apache-2.0 | Keeping commands that run on a computer away from its key, on Linux |
@@ -44,6 +49,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [mail-auth](https://github.com/stalwartlabs/mail-auth) | MIT or Apache-2.0 | Checking who sent a mail, and signing our own (SPF, DKIM, DMARC). Brings `mail-builder`, `gethostname` and `lru-cache` along, and [similar](https://github.com/mitsuhiko/similar), which is Apache-2.0 |
 | [rcgen](https://github.com/rustls/rcgen) | MIT or Apache-2.0 | The certificate that the mail server makes for itself, and those for tests |
 | [nix](https://github.com/nix-rust/nix) | MIT | Measuring the memory of the process that reads files, on macOS |
+| [png](https://github.com/image-rs/image-png) | MIT or Apache-2.0 | What is on the screen of a computer, without loss. It is all Rust as well |
 | [portable-pty](https://github.com/wezterm/wezterm/tree/main/pty) | MIT. It brings [serial2](https://github.com/de-vri-es/serial2-rs), BSD-2-Clause or Apache-2.0 | A terminal for a shell, on every system |
 | [pulldown-cmark](https://github.com/pulldown-cmark/pulldown-cmark) | MIT | Markdown as HTML, in mail we send, finding mentions in a message, links, tags and boxes to tick in a note, and links in what comes from another service |
 | [qrcodegen](https://github.com/nayuki/QR-Code-generator) | MIT | Pictures that a phone reads with its camera, for signing in |
@@ -76,9 +82,13 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [turn-server-proto](https://github.com/ystreet/turn-proto), with stun-proto, stun-types and turn-types | MIT or Apache-2.0 | The protocol of the relay for calls, which browsers call TURN. The sockets are ours. |
 | [tokio-tungstenite](https://github.com/snapview/tokio-tungstenite) | MIT | The connection that stays open, in the apps, in devices and on computers |
 | [toml](https://github.com/toml-rs/toml), with `toml_parser` and [winnow](https://github.com/winnow-rs/winnow) | MIT or Apache-2.0, winnow MIT | The settings file of a computer, and where each value in a TOML file stands. The last two also in the browser |
+| [trash](https://github.com/Byron/trash-rs) | MIT | The trash of a computer, on every system |
+| [toml](https://github.com/toml-rs/toml) | MIT or Apache-2.0 | The settings file of a computer |
 | [unicode-normalization](https://github.com/unicode-rs/unicode-normalization) | MIT or Apache-2.0, and Unicode-3.0 | Telling when two names are the same |
 | [url](https://github.com/servo/rust-url), `percent-encoding` | MIT or Apache-2.0 | Reading and writing addresses |
 | [webauthn-rs](https://github.com/kanidm/webauthn-rs), `uuid` | MPL-2.0, MIT or Apache-2.0 | Checking passkeys. No OpenSSL since 0.6. |
+| [x11rb](https://github.com/psychon/x11rb) | MIT or Apache-2.0 | The screen, the mouse and the keyboard of a Linux desktop, with nothing but its protocol |
+| [xcap](https://github.com/nashaofu/xcap) | Apache-2.0 | Pictures of the screen of a Mac and of Windows. What it needs on Linux is in our lock file and in no build |
 | [zeroize](https://github.com/RustCrypto/utils) | MIT or Apache-2.0 | Clearing secrets from memory |
 
 Mail holds what Gmail calls its own labels in 73 languages, from [Got Your Back](https://github.com/GAM-team/got-your-back) (Apache-2.0).
@@ -90,6 +100,14 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | --- | --- | --- |
 | [Git](https://git-scm.com) 2.41 or newer | GPL-2.0 | Hosting repositories. We start it and do not contain it. |
 | [FFmpeg](https://ffmpeg.org), if somebody wants it | LGPL-2.1 or GPL-2.0, as it was built | Copies of films that a browser does not play. Everything else works without it. |
+
+Computers that run workflows get these images when they need them, from whoever makes them. We contain none of them, and an Admin can name others.
+
+| Image | License | For |
+| --- | --- | --- |
+| [catthehacker/ubuntu](https://github.com/catthehacker/docker_images) | MIT, with the licenses of what is in it | What `ubuntu-latest` stands for |
+| [alpine](https://hub.docker.com/_/alpine), [node](https://hub.docker.com/_/node) | MIT, with the licenses of what is in them | The way of a job back to the server, and JavaScript for images that have none |
+| [actions-runner](https://github.com/actions/runner) | MIT | `nbk worker github` |
 
 ## Web
 

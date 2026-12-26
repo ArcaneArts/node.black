@@ -26,6 +26,7 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - While the server runs, `sqlite3` cannot open its databases. A backup can be restored to look into one.
 - When the disk of a server comes back, only `nbk serve` on macOS and Linux starts itself again in its place. `nbk demo` ends and says so. On Windows a lost disk was never tried.
 - A disk that breaks slowly, so that some of it can still be written, is not taken for one that is gone. Each error is told by itself then.
+- A program that has two organizations open, on two disks, can take a new disk for one that is gone and call what is on it locked or damaged, until it is started again. Nothing we have does that. Only our own tests did.
 
 ## Computers
 
@@ -41,7 +42,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A secret with several lines needs a script, and does not work with a program and its arguments in a container.
 - The last sign of a secret in Base64 can stay in sight, because it also depends on what comes after it.
 - What jobs print, and their files on the server, count in nobody's storage.
-- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it.
+- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it. A second computer with a key of its own, joining in the place of the first, does wait the full time before anybody else gets its jobs.
+- The mark that `jobs` and `uses` give for the next page is a running number of all such rows on the whole server, so it can tell somebody that there are some between theirs that they cannot see. Never what they are, nor how many.
+- More than 200 jobs that fit no computer, waiting at once, keep newer ones that would fit from being given out until the old ones are stopped.
+- `end_use` ends a terminal or a command, and not a job in the list of what goes on. A job is stopped with `stop_job`.
+- An avatar whose handle is written exactly like another avatar's ID matches a line in `settings.toml` that holds that ID, if it asks before the real one does. Name computers by handle, or pin by the ID of an avatar whose handle is not itself an ID.
+- The end button of one terminal ends that terminal and what it started. Losing access, being cut off, and `end_use` end every terminal of that person on the computer, and what they left running in ones that are over.
 - Nobody gets a notice when a job fails. A driver that started it hears of it and can tell people.
 - Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
 - A driver gets what its job left as files in a folder, and not as blobs of its own.
@@ -55,8 +61,58 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A terminal does not read its text aloud to somebody who cannot see it.
 - Somebody who types in a terminal over a slow line sees each letter once it came back.
 - A picture that a program prints in a terminal is not shown.
+- A file on a computer that only the server can make readable, such as a Word file, a table or an archive, has to be copied into the tree first. Of a table the text is shown.
+- A text on a computer is read in the app and not changed there. `nbk put`, or a copy, does that.
+- A folder on a computer cannot be downloaded in one piece. `Copy to` brings it into the tree, and `nbk cp` as well.
+- Folders on a computer that somebody looks at are asked for again every ten seconds, because nobody says when something changed.
+- Names on a computer that the tree does not allow, such as one with an invisible sign, are left out when copying, and it says so.
+- What is being copied is only known until the server is started again. Then it stops, and what was copied stays.
+- Whoever has a terminal without being in `full` can read the files of jobs that run on that computer at the same time.
+- The screen of a Mac was never seen here, and neither its bar nor its mouse and keyboard were tried. The bar's script compiles, and that is all. The same goes for waking a display that sleeps.
+- The screen of a desktop with Wayland is not shown.
+- A film on a screen takes two to five times what a video would. Everything else takes about the same.
+- Sound does not come over with a screen.
+- Only text up to 8 KB goes from one clipboard to the other.
+- On a Mac and on Windows, the pointer is always an arrow in the app, whatever it is over there. If a Mac does not allow control, it is not shown at all.
+- Keys that the browser or the system keeps for itself, such as Command and Tab, do not get to the other computer. The menu of the page has three of them.
+- The bar on Linux writes what its small font does not have, such as Chinese, as boxes.
+- Whoever controls a screen can press `End it` in it as well, also in somebody else's bar.
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
-- Never run on Windows. Commands without a container say there that the key cannot be hidden from them.
+- Never run on Windows, also not the screen. Commands without a container say there that the key cannot be hidden from them.
+
+## Workflows
+
+What GitHub does and we do not, or not the same:
+
+- Tried on a Mac with Docker, where every test of the steps passes, and on Linux only with the worker in a container that shares the network of Docker's own machine. Never on a Linux computer of its own, and never with Podman. Steps on Windows itself will hardly work.
+- A firewall on Linux that keeps containers from reaching their own computer also closes the door of a job in a container. Then checking out fails.
+- There is no Docker inside of a job in a container. `docker build`, `docker/build-push-action` and the like need `runs-on: self-hosted`. The page of the workflows says so for a job that names Docker.
+- No tokens for signing in at a cloud (`id-token`), so no publishing to PyPI or npm without a password, and no provenance.
+- Environments have no reviewers, no rules and no secrets of their own. A deployment that waits for a person at GitHub does not wait here. The page says so.
+- Nobody can write issues, pull requests, packages or checks with the key of a run. Its API only answers questions: about the repository, a commit, a branch, a pull request and the files that it changes. Everything else gets "501" and says why. GraphQL is missing.
+- Steps that ask GitHub about GitHub fail, because that API is not there: CodeQL, Scorecard, and everything that uploads results to the "Security" page.
+- The keys of a run open this repository. Checking out another one of the organization, or a private one at GitHub, needs a token of its own. A public one at GitHub needs `github-server-url: https://github.com` and a `ref` next to its name, because names are looked up here.
+- A step in a container is root, and at GitHub it is an account that may use `sudo`. So a test that wants to be refused something fails, as one of Gin does, and PostgreSQL does not start from a step. As a service it does. `container:` with `options: --user 1001` is another account, without `sudo`. Doing it as GitHub does means that a program in there may become root, which we forbid (`no-new-privileges`).
+- Problem matchers do nothing, so what a compiler prints becomes no mark on a line. `::error` with a file does.
+- `pre` of something ready-made runs right before it, and not before the first step.
+- `hashFiles` gives another hash than GitHub. It only matters to somebody who writes one down.
+- Pushing more than one commit at a time to a branch, or twice within a second, makes one run, for the newest.
+- A branch or a tag that is removed starts nothing. Neither do comments, reviews, issues, releases, deployments and the queue for merging.
+- `github.server_url` is the address at the door of the job, so a link that a step makes from it leads nowhere for people.
+- A secret for a workflow that another one uses can only be handed on as `${{ secrets.NAME }}`, and a job that is a workflow cannot run in several combinations.
+- A service that is reached at `localhost` has the same port on both sides. `8080:80` does not work there.
+- Variables of a container cannot have several lines, and neither can some variables for a step that is a container, such as `HTTP_PROXY`.
+- On a Mac itself, `actions/setup-python` needs the folder `/Users/runner/hostedtoolcache`, made by whoever owns the Mac and open to whoever runs the worker. It is the same with GitHub's own runner.
+- An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
+- An image that somebody has to sign in for needs `credentials` in the file.
+- A run that a push caused is lost if the server ends in the second between the two. The next push runs.
+- Two workflows that wait for each other look every ten seconds whether it is their turn.
+- Somebody whose name changes keeps their runs. What a job left in the caches of a branch that is gone stays until nobody used it for a week.
+- Caches and files on their way do not count in the storage of the repository. The files that a run leaves do.
+- The checks of a pull request are for its newest commit. Whether it still works after merging is only known then.
+- How long a step took is what the clock of the computer said.
+- A workflow is not run again by itself when its computer vanishes in the middle. The run says so, and one press runs what failed again.
+- The programs for `nbk worker github` were tried up to the point where GitHub lets one in. Nobody had a token.
 
 ## Chat
 

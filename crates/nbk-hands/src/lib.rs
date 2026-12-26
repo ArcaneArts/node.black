@@ -10,16 +10,28 @@
 //! - A terminal goes on while nobody looks at it. This holds its stream meanwhile,
 //!   so that whoever has it is still cut off when they lose their access.
 //! - A command gives back what it printed.
+//! - A file on a computer has a path in the tree, such as `/workshop/sam/plan.md`, and
+//!   the operations that everything else has: `list`, `read`, `write`, `move`. The
+//!   tree knows nothing about it. It is asked for on the computer each time.
+//! - A picture of a screen is taken, after clicking and typing if somebody wants that.
+//! - Copying is made of those, and goes on by itself.
 
+mod copy;
 mod core;
+mod files;
+mod lines;
 mod run;
+mod screen;
 mod terminals;
 
-use nbk_core::{Caller, Core, Result, Target, Time};
+use nbk_core::{Caller, Core, NodeId, Result, Target, Time};
 use nbk_dial::{Dials, Session};
 use nbk_driver::Value;
 use nbk_link::words::what;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use tokio::sync::broadcast::error::RecvError;
+use tokio::time::{Instant, timeout_at};
 
 /// What this is made of.
 pub struct Setup {
@@ -29,6 +41,9 @@ pub struct Setup {
     pub dials: Dials,
     /// The time.
     pub clock: Arc<dyn Fn() -> Time + Send + Sync>,
+    /// A folder for what is on its way to a computer. Whatever is in it at the start
+    /// is removed.
+    pub folder: PathBuf,
 }
 
 /// The tree, with computers that people use. Cheap to clone.
@@ -41,6 +56,9 @@ pub(crate) struct Inner {
     clock: Arc<dyn Fn() -> Time + Send + Sync>,
     terminals: terminals::Open,
     runs: run::Runs,
+    lines: lines::Lines,
+    copies: copy::Copies,
+    folder: PathBuf,
 }
 
 fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -49,15 +67,27 @@ fn hold<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Hands {
     /// Stands around `setup.core`.
-    pub fn new(setup: Setup) -> Self {
-        let Setup { core, dials, clock } = setup;
-        Self(Arc::new(Inner {
+    pub fn new(setup: Setup) -> std::io::Result<Self> {
+        let Setup {
+            core,
+            dials,
+            clock,
+            folder,
+        } = setup;
+        match std::fs::remove_dir_all(&folder) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+            _ => std::fs::create_dir_all(&folder)?,
+        }
+        Ok(Self(Arc::new(Inner {
             core,
             dials,
             clock,
             terminals: terminals::Open::default(),
             runs: run::Runs::default(),
-        }))
+            lines: lines::Lines::default(),
+            copies: copy::Copies::default(),
+            folder,
+        })))
     }
 
     /// Opens a stream to the program of a node, for somebody who has Write there.
@@ -78,5 +108,26 @@ impl Hands {
 impl Inner {
     fn now(&self) -> Time {
         (self.clock)()
+    }
+
+    /// Waits until the program of a node is there. Says whether it came in time.
+    async fn wait_for(&self, node: &NodeId, until: Instant) -> bool {
+        let mut news = self.dials.listen();
+        loop {
+            let here = self.dials.here(node);
+            if here.is_some_and(|here| here.link.is_over().is_none()) {
+                return true;
+            }
+            match timeout_at(until, news.recv()).await {
+                Ok(Ok(_) | Err(RecvError::Lagged(_))) => {}
+                Ok(Err(RecvError::Closed)) | Err(_) => return false,
+            }
+        }
+    }
+
+    /// Whether the program of a node is not there right now.
+    fn is_gone(&self, node: &NodeId) -> bool {
+        let here = self.dials.here(node);
+        here.is_none_or(|here| here.link.is_over().is_some())
     }
 }

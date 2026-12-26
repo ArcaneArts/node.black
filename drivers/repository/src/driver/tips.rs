@@ -118,6 +118,9 @@ fn record(cx: &Cx, moved: &Moved) -> Change {
     tip = tip.with("moved", last.map_or(cx.now, |last| last.time * 1000));
     if let Some(by) = moved.by() {
         tip = tip.with("by", by);
+        if cx.caller.user.as_deref() == Some(by) {
+            tip = tip.with(MARK, cx.caller.mark.as_str());
+        }
     }
     Change::Put(tip)
 }

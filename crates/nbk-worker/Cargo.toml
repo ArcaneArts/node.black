@@ -9,19 +9,29 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+arboard = { version = "3.6.1", default-features = false }
 async-trait.workspace = true
+base64 = "0.23.1"
+cap-fs-ext = "4.0.3"
+cap-std = "4.0.3"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+font8x8 = "0.3.1"
 getrandom.workspace = true
+jpeg-encoder = "0.7.1"
 nbk-link.workspace = true
+nbk-workflow.workspace = true
+png = "0.18.1"
 portable-pty = "0.9.0"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sysinfo = { version = "0.38.4", default-features = false, features = ["system"] }
-tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "sync", "time"] }
 tokio-tungstenite = { version = "0.29.0", default-features = false, features = ["handshake"] }
 toml = "1.2.3"
+trash = "=5.4.0"
 url = "2"
 webpki-roots = "1.0"
 zeroize = { workspace = true, features = ["serde"] }
@@ -31,8 +41,17 @@ rustix = { workspace = true, features = ["fs", "process"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4.8"
+x11rb = { version = "0.13.2", features = ["randr", "xfixes", "xtest"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGWindow"] }
+
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+enigo = "0.6.1"
+xcap = "0.9.11"
 
 [dev-dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
 

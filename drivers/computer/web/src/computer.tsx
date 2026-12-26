@@ -5,24 +5,30 @@ import { type CodeToJoin, type Entry, type Program, useAsk, useClient, useDo, us
 import { Act, type Acts, Ago, Copy, Dialog, Facts, Form, Go, Heading, List, Loading, Nothing, type Row, say, Section, show, Status, Strip, Tabs, Tag, Text, useWords } from '@node-black/ui';
 import { KeyRound, Play, Square, Tags, Unplug } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
+import { FileSide } from './files.tsx';
 import { JobList } from './jobs.tsx';
+import { ScreenSide } from './screen.tsx';
 import { askWhatToRun } from './start.tsx';
 import { TerminalSide } from './terminal.tsx';
 import { type About, aboutOf, cores, forWhom, GIVES, inShort, isOver, memory, processorOf, systemOf, tagsIn, thereOf } from './words.ts';
 
 /** The sides of the page. Whoever takes up more room than a section has one. */
-type Side = 'about' | 'terminal';
+type Side = 'about' | 'terminal' | 'files' | 'screen';
 
-export default function ComputerPage({ node }: KindScreen) {
+export default function ComputerPage({ node, at }: KindScreen) {
   const { query } = useRoute();
-  return query.get('show') === 'terminal' ? <TerminalSide node={node} /> : <Overview node={node} />;
+  const show = query.get('show');
+  if (at.kind === 'path') return <FileSide node={node} at={at} />;
+  if (show === 'files') return <FileSide node={node} at={at} />;
+  if (show === 'screen') return <ScreenSide node={node} />;
+  return show === 'terminal' ? <TerminalSide node={node} /> : <Overview node={node} />;
 }
 
 /** The ways from one side to the other. A phone has no room for them beside a
  * terminal, and goes back instead. */
 export function Sides({ node, at }: { node: Entry; at: Side }) {
   const address = useAddress();
-  return <Tabs<Side> label="Computer" at={at} onGo={(to) => go(address(node, { query: to === 'about' ? '' : `show=${to}` }))} tabs={[{ id: 'about', name: 'Overview' }, { id: 'terminal', name: 'Terminal' }]} />;
+  return <Tabs<Side> label="Computer" at={at} onGo={(to) => go(address(node, { query: to === 'about' ? '' : `show=${to}` }))} tabs={[{ id: 'about', name: 'Overview' }, { id: 'terminal', name: 'Terminal' }, { id: 'files', name: 'Files' }, { id: 'screen', name: 'Screen' }]} />;
 }
 
 function Overview({ node }: { node: Entry }) {

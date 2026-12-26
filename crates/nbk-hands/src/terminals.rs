@@ -17,9 +17,8 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
-use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::mpsc;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::Instant;
 
 /// How many pieces wait on either side of us.
 const WAITING: usize = 2;
@@ -299,9 +298,7 @@ impl Holding {
 
     /// Why nothing more comes.
     fn why(&self, over: bool) -> Done {
-        let here = self.hands.0.dials.here(&self.node);
-        let lost = here.is_none_or(|here| here.link.is_over().is_some());
-        match lost && !over {
+        match self.hands.0.is_gone(&self.node) && !over {
             true => Done::Lost,
             false => Done::Over,
         }
@@ -310,17 +307,8 @@ impl Holding {
     /// Waits until the computer is there, and takes the terminal up again. That
     /// looks whether they still may.
     async fn back(&self, until: Instant) -> Option<Session> {
-        let dials = &self.hands.0.dials;
-        let mut news = dials.listen();
-        loop {
-            let here = dials.here(&self.node);
-            if here.is_some_and(|here| here.link.is_over().is_none()) {
-                break;
-            }
-            match timeout_at(until, news.recv()).await {
-                Ok(Ok(_) | Err(RecvError::Lagged(_))) => {}
-                Ok(Err(RecvError::Closed)) | Err(_) => return None,
-            }
+        if !self.hands.0.wait_for(&self.node, until).await {
+            return None;
         }
         let again = json!(Ask::Again {
             id: self.id.clone(),
@@ -329,6 +317,7 @@ impl Holding {
             away: true,
         });
         let node = Target::from(self.node.clone());
+        let dials = &self.hands.0.dials;
         let session = dials.open_to(&self.caller, &node, what::TERMINAL, again);
         session.await.ok()
     }

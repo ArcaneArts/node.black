@@ -43,11 +43,13 @@ They are in the order a new person would meet things. Each stands alone.
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
+| [Computers](qa/computers.md) | `COMP-`, `RUN-` | Joining, what a computer allows, who uses it, running jobs, workflows of repositories |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs |
 | [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello, Notion and Google give people who leave |
 | [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello and Notion give people who leave |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
 | [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs, terminals |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs, terminals, files, screens |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
 | [Small apps](qa/small-apps.md) | `APP-` | Opening one, what it asks for, having an AI make one, and what it must not do |
@@ -64,11 +66,11 @@ These were made without you. Each can still be changed, and the third column say
 | --- | --- | --- |
 | A5 | Commenting needs Write | A fourth level between Read and Write |
 | A40 | Whoever can open a channel is in it. Nobody is invited, and nobody leaves | Members, as in Slack |
-| A271 | Anybody makes an avatar, and looks after it until a person signs in to it | Only whoever manages avatars |
-| A274 | Whoever looked after an avatar loses its folder when a person comes | They keep it, and the person has to throw them out |
-| A275 | An AI needs a person with a passkey for four things: connecting something, inviting, moving a way in, and opening the own network | Nothing is asked for, and a stolen key can make more keys |
-| A281 | An AI can make a link for anybody where its avatar can. The link ends with the AI | Only a person makes one |
-| A282 | A computer trusts the person behind a name, and not whoever signs in to that avatar later | The avatar, whoever that is |
+| A301 | Anybody makes an avatar, and looks after it until a person signs in to it | Only whoever manages avatars |
+| A304 | Whoever looked after an avatar loses its folder when a person comes | They keep it, and the person has to throw them out |
+| A305 | An AI needs a person with a passkey for four things: connecting something, inviting, moving a way in, and opening the own network | Nothing is asked for, and a stolen key can make more keys |
+| A311 | An AI can make a link for anybody where its avatar can. The link ends with the AI | Only a person makes one |
+| A312 | A computer trusts the person behind a name, and not whoever signs in to that avatar later | The avatar, whoever that is |
 | A65 | A browser stays signed in for 90 days, and an app until it is cut off | Shorter, or until it was not used for a while |
 | A158 | After ten wrong codes from strangers, a new computer needs two codes in a row | A wait, which lets a stranger lock you out |
 | A159 | Whoever starts the server can let anybody in, with `nbk serve --let-in` | Nobody can, and an Admin without a way in has lost the organization |
