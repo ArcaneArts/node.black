@@ -48,7 +48,7 @@ Sam and Dana both have `lunch` open.
 | CHAT-23 | `New message` to Jo and Ines together | One conversation of three. For Jo it has the names of Sam and Ines |
 | CHAT-24 | `New`, `New channel`, choose the folder `workshop`, call it `paint`, and write something | Lee has `paint` in the list without an invitation, because Lee can open `workshop` |
 | CHAT-25 | As Jo, right-click `general` and choose `Quiet for me` | It leaves `New` and turns gray, only for Jo |
-| CHAT-26 | As Dana, right-click `lunch`, `Section`, and type `Every day` | `lunch` stands under `Every day`, for everybody who has nothing new in it |
+| CHAT-26 | As Dana, right-click `lunch`, `Section`, and type `Every day` | `lunch` stands under `Every day in company`, for everybody who has nothing new in it |
 | CHAT-27 | As Jo, open `workshop / chat`, press the `i`, and choose `All` under `Tell me about`. Then write there as Lee | Jo has a notice, although nobody mentioned Jo |
 
 ## Asking, and sending later
@@ -87,7 +87,6 @@ Sam and Dana have `launch / chat` open. What is beside it in the folder can be u
 
 ## What does not work yet
 
-- Calls are being built.
 - Commands after `/` are for things straight in the folder, and there are none in a thread.
 - There is no list of messages you saved. `Remind me` sends a notice and nothing else.
 - There are no emoji of your own.
@@ -97,4 +96,4 @@ The rest is in [KNOWN.md](../KNOWN.md#chat).
 
 ## How this was tried
 
-Every step was done in Chromium on a Mac, against a real server with a fresh demo, by a program that presses and types like a person. Never tried: Safari and Firefox, a real phone, a screen reader, and more than six people at the same time.
+Every step was done on 26 December in Chromium on a Mac, against a real server with a fresh demo, by a program that presses and types like a person, and the pictures were looked at. CHAT-6, CHAT-7, CHAT-9 and CHAT-42 were done in Safari's engine as well. Never tried: Safari itself and Firefox, a real phone, a screen reader, and more than six people at the same time.

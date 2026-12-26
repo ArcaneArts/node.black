@@ -150,6 +150,7 @@ What GitHub does and we do not, or not the same:
 - A message has cards for the first three things it leads to.
 - There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
 - A poll shows its first 1,000 answers.
+- After a `/`, files such as a web page or a notebook offer `set_value`, although they have no settings to change.
 - Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
@@ -266,6 +267,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Your own page begins with what works as you, also if you came to change how you sign in. That is at the bottom of the panel.
 - Colors, the time zone and the ways to sign in are at the bottom of the panel of an avatar.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
+- While a window lies over the page, a screen reader does not hear the messages at the bottom right, and cannot reach their Undo.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
 - In an app on a phone or a computer, if somebody was cut off while it was closed, it opens in their colors for the moment until the server has said so. In a browser the server says it together with the page.
@@ -347,6 +349,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
 - Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
+- Word files: a line where somebody turned bold on and off again stays thin when it becomes a heading. The editor we use cannot take such looks away.
 - Word files: changes made here are never marked, also in a file that asks for it. The page says so.
 - Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
 - Word files: a long one takes a while. One of 6,000 paragraphs opened in 6.5 seconds and needed 0.06 to 0.3 seconds for a letter, on a very busy Mac (load 550 on 16 cores). It saves less often the longer that takes.
@@ -417,7 +420,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Search and the command bar call a conversation what its node is called, which is mostly the name of whoever reads it. Chat, Pinned and Recent have the names of the others.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
-- An older version of a page does not show what it changed. Code does.
 - The line that says there is no connection scrolls away with the page.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.

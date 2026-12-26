@@ -1,6 +1,8 @@
 # The tree and the first day
 
-Done step by step on the demo by whoever built it. `nbk demo` prints a link for each person. Open the one of Dana unless a step says otherwise. ⌘ is Ctrl on Windows and Linux.
+All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at. The ones for a phone were done in Safari's engine as well. A star means that one was not done the way a person does it, and [Never tested](#never-tested) says why.
+
+`nbk demo` prints a link for each person. Open the one of Dana unless a step says otherwise. ⌘ is Ctrl on Windows and Linux.
 
 Most steps end in a message at the bottom right with **Undo** in it. Press it, and the demo is as before.
 
@@ -22,7 +24,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-7 | Press `/`, type `workshop/hulls`, press Enter | You are in "hulls" |
 | TREE-8 | Press ⌘K, type `steam box`, press Enter | `steam box.yaml` opens, although you never said where it is |
 | TREE-9 | Go to "launch", then "photos". Press "Show as pictures", the four squares beside Add | Large pictures instead of a list. Press it again for the list |
-| TREE-10 | In "workshop", press the word "Changed" above the list | The latest change is on top |
+| TREE-10 | In "workshop", in a wide window, press the word "Changed" above the list. In a narrow one the column is not there | The latest change is on top |
 | TREE-11 | Change the end of the address to `/at/nothing-like-this` | "There is nothing at /nothing-like-this", and a way to the top |
 
 ## Adding and naming
@@ -31,8 +33,8 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | --- | --- | --- |
 | TREE-12 | In "launch", press Add, then Folder. Type `spring fair`, press Enter | The folder is there, in its place in the list |
 | TREE-13 | Press Add, then Folder, then Escape | Nothing was made |
-| TREE-14 | Drag two files from your computer onto the row "spring fair" | They are in it |
-| TREE-15 | Open "spring fair" and drop one of the two into the window again | It gets a number, such as `stand 2.txt`. Nothing is written over |
+| TREE-14 * | Drag two files from your computer onto the row "spring fair" | They are in it |
+| TREE-15 * | Open "spring fair" and drop one of the two into the window again | It gets a number, such as `stand 2.txt`. Nothing is written over |
 | TREE-16 | Press a file once, press F2, type another name, press Enter. Press Undo | The new name, then the old one |
 | TREE-17 | Rename a file to the name of the one beside it | "There is something called stand.txt here already", and both are as before |
 
@@ -43,6 +45,7 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-18 | In "launch", right-click `shot list.md`, press Move, open "photos" there, press "Move here". Press Undo | "shot list.md is now in photos", and then it is back |
 | TREE-19 | Drag `press note.md` onto "spring fair". Press Undo | It goes in, and comes back |
 | TREE-20 | Right-click `poster.svg`, press "Move to trash". Press Undo | It goes, and comes back |
+| TREE-41 | Press "Trash" at the left. Right-click `05 too dark.jpg`, and press "Put back" | It is gone from there, and in "launch", "photos" again |
 | TREE-21 | Press `press note.md`, hold ⌘ and press `shot list.md`, press Backspace. Press Undo once | Both go, and both come back |
 | TREE-22 | Right-click `price list.csv`, press Download | The file is with your other downloads |
 | TREE-23 | Right-click `website text.md`, press "Copy link". Open the link as Jo, in another browser | "Link copied. It keeps working if this is moved or renamed." Jo is on that page |
@@ -89,12 +92,11 @@ In a window as wide as usual.
 ## What does not work yet
 
 - A folder cannot be downloaded as a whole. Its files can, one by one.
-- What was thrown away comes back with Undo, for as long as the message is there. After that it is still in the trash, and there is no page yet that shows the trash.
 - Bringing back an old version of something that is not text sends it to you and back. For a file of many gigabytes that takes a while.
 
 ## Never tested
 
-- Safari and Firefox. Every step was done in Chromium.
+- Firefox, and Safari itself. Every step was done in Chromium, and TREE-31 and TREE-32 in Safari's engine as well.
 - TREE-14 and TREE-15 with a real file manager. The files were dropped by a program, in the same way a browser gets them.
 - TREE-29 by pulling a real cable. The browser was told that it is offline.
 - TREE-31 and TREE-32 on a real phone. It was a browser that says it is one. [The phone apps](phones.md) have their own steps.

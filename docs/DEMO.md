@@ -10,7 +10,7 @@ nbk demo --lan      # also for phones and computers in the same network, and say
 
 It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for an AI that works as Claude. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
 
-Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 25 December 2026, when there were passwords, has to be made again with `--reset`.
+Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 26 December 2026 has to be made again with `--reset` for that.
 
  Everything is in a folder of its own, beside the one of `nbk serve`, and it uses another port. So it never touches a real organization.
 
