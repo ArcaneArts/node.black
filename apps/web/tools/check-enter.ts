@@ -12,15 +12,17 @@ const slow = (page: Page, by: number) => page.evaluate((ms) => (window as unknow
 /** Writes down whatever comes in from now on. */
 const watch = (page: Page) => page.evaluate(() => {
   const came: Came[] = [];
+  const all = new WeakSet<Element>();
   const animate = Element.prototype.animate;
   Element.prototype.animate = function wrapped(frames, how) {
     const { delay = 0, duration = 0 } = how as KeyframeAnimationOptions;
     // Held back until what is above it has come, and then it comes in too.
     if ((frames as Keyframe[]).length === 2 && !('translate' in (frames as Keyframe[])[0]!) && !('composite' in (frames as Keyframe[])[1]!)) return animate.call(this, frames, how);
+    all.add(this);
     came.push({ text: this.textContent ?? '', in: this.closest('.nb-side, .nb-tabbar, .nb-bar, .nb-foot, .nb-panel, .nb-split-side, .nb-screen, .nb-dialog')?.className ?? '', wait: Math.round(Number(delay)), long: Number(duration), top: this.getBoundingClientRect().top });
     return animate.call(this, frames, how);
   };
-  Object.assign(window, { came });
+  Object.assign(window, { came, hasCome: (one: Element) => all.has(one) });
 });
 /** To another page of the app, for what has no link in sight. */
 const goTo = (page: Page, to: string) => page.evaluate((path) => {
@@ -146,6 +148,21 @@ export const ENTER: Check[] = [
       await page.mouse.move(800, 400);
       for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, -500); await page.waitForTimeout(40); }
       await quiet(page, 'scrolling up');
+    },
+  },
+  {
+    name: 'enter: the headings of a list come in with its rows, also if some of them change places', at: '/at/projects?me=dana', on: desktop,
+    async run(page) {
+      await page.locator('[role=row]').first().waitFor();
+      await rest(page);
+      await slow(page, 15);
+      await watch(page);
+      await goTo(page, '/apps/chat/harbor');
+      const heads = page.locator('.nb-split-side .nb-browse-head');
+      await heads.filter({ hasText: 'New' }).waitFor();
+      await page.waitForTimeout(700);
+      must(await heads.count() > 2, 'there are too few headings to tell');
+      same(await heads.evaluateAll((all) => all.filter((one) => !(window as unknown as { hasCome: (one: Element) => boolean }).hasCome(one)).map((one) => one.textContent)), [], 'headings that stood there at once');
     },
   },
   ...both('a week, the next one, and nothing for what comes later', '/apps/calendar/week/2026-12-14', async (page, isPhone) => {
