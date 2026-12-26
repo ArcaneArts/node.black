@@ -160,7 +160,7 @@ pub struct Job {
     pub steps: Vec<Step>,
     /// The workflow it is, in place of steps.
     pub calls: Option<Calls>,
-    /// All of it as it stands there, for finding what it [asks](asks) for.
+    /// All of it as it stands there, for finding what it [`asks`] for.
     pub raw: Value,
 }
 
