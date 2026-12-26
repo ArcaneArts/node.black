@@ -614,7 +614,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A device that is never online again never hears that it was cut off, and keeps what it has.
 - A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
-- After the server was put back from a backup, devices bring back files, folders and records, and not what was moved, renamed, shared or closed since. A folder that was closed after the backup is open again, and so is what devices put back into it.
+- After the server was put back from a backup, whoever lost access since has it again, and so does a device or a program that was cut off since. Somebody has to look at that. What devices still have is not shown to them before a person says so.
+- After that, devices bring back files, folders and records, and not what was moved, renamed or shared since, nor events and messages that no device had.
+- A device that was new after the backup, or offline since before somebody lost access, may ask although nobody did, or not ask although somebody did.
 - After that, a file that somebody changed before a device came back gets a second copy from that device, also if the server still has that version in its history.
 - After that, a device that could only read something keeps it in the list of notes, although somebody else's device may have brought it back.
 - A phone clears what it only opened to make room. It may do that before it hears that the server was put back.

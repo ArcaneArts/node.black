@@ -10,7 +10,7 @@ use clap::Args;
 use nbk_core::op::GetMe;
 use nbk_core::{Target, UserId};
 use nbk_remote::{How, Remote, Url, client};
-use nbk_sync::{Away, Decision, Folder, FolderState, Line, Note, Why};
+use nbk_sync::{Away, Decision, Folder, FolderState, Line, NoPlace, Note, Why};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::Write;
@@ -43,6 +43,11 @@ pub struct Sync {
     /// Do not keep it in step any more, for good. Both sides stay as they are
     #[arg(long, conflicts_with_all = ["once", "put_back", "throw_away"])]
     forget: bool,
+    /// After the server was put back from a backup: give it what only this computer
+    /// has. Look first who can open the folder, because somebody may be in it again
+    /// who had lost access since the backup
+    #[arg(long, conflicts_with = "forget")]
+    give_back: bool,
     /// What to call this computer in the names of second versions. Left out, the
     /// name it has
     #[arg(long)]
@@ -114,6 +119,7 @@ impl Sync {
                 _ => None,
             },
             forget: self.forget,
+            give_back: self.give_back,
             name: self.computer.clone().unwrap_or_else(computer),
         };
         let (path, to, at) = (what.folder.display(), &self.to, shown(&server));
@@ -223,6 +229,16 @@ impl Told {
             Line::Online(true) => say("The server is there."),
             Line::Online(false) => say("The server is not answering. What you change waits."),
             Line::Progress(text) => say(&text),
+            Line::Held(many) => say(&format!(
+                "The server was put back from a backup, and does not have {} from this computer. \
+                 Somebody may have access again who had lost it since, so nothing of that goes \
+                 back by itself. Look who can open the folder. Then start this again with \
+                 --give-back.",
+                match many {
+                    1 => "one change".into(),
+                    many => format!("{many} changes"),
+                }
+            )),
             Line::Note(one) => {
                 if let Some(text) = note(&one) {
                     say(&text);
@@ -301,6 +317,14 @@ fn note(note: &Note) -> Option<String> {
         Note::Spared { name, .. } => {
             format!("{name} was removed here and changed elsewhere, so it is still there.")
         }
+        Note::Kept {
+            name,
+            why: NoPlace::Restored,
+            ..
+        } => format!(
+            "The server was put back from a backup without {name}, and it cannot go back there \
+             without showing it to others. It is kept on this computer."
+        ),
         Note::Kept { name, .. } => format!(
             "{name} has no place on the server any more. What you wrote is kept on this computer."
         ),

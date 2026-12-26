@@ -311,6 +311,7 @@ impl Engine for Real {
             node: one.node,
             name: one.name,
             why: one.why,
+            held: one.held,
         });
         Ok(Status {
             online: now.online,
@@ -335,6 +336,10 @@ impl Engine for Real {
     fn again(&self) -> Result<(), Error> {
         *hold(&self.0.trouble) = None;
         Ok(self.0.device.again()?)
+    }
+
+    fn give_back(&self) -> Result<(), Error> {
+        Ok(self.0.device.give_back()?)
     }
 
     fn chosen(&self) -> Result<Vec<Chosen>, Error> {

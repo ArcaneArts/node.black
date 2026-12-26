@@ -402,6 +402,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A257 | The key of an organization is in its own folder unless somebody moves it. That does not help against a stolen computer, and we say so where the key is shown. Asking for a key or a password at every start would mean that a server does not come back by itself after losing power. |
 | A258 | The key is only shown in a terminal on the server, never in the app, over the API or to an AI. The app says where it is and what to type. |
 | A259 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
+| A260 | A server that was put back from a backup is right about names, places and access. What devices know better about contents goes beside it as `plan (before the restore).md`, and what it lacks is made again with the same ID. Nobody is asked. |
+| A261 | The one exception: if somebody may have lost access to something since the backup, what only a device has stays there until a person says that it may go back. One yes for all of it, on that device. |
 
 ## Open questions
 

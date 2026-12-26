@@ -273,6 +273,13 @@ export type CaughtUp = {
    */
   access: boolean;
   /**
+   * Whether somebody else may have lost access to something you can open. A
+   * server that is put back from a backup from before this has forgotten it,
+   * and lets them in again. So whatever is missing there then must not go
+   * back by itself, or they would see what they never could.
+   */
+  closed: boolean;
+  /**
    * Every node in `items`, once, as it is now. One that is missing is
    * gone, or closed to you.
    */

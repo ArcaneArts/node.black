@@ -947,6 +947,15 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
 
+**Who lost access since the backup.** The server has forgotten that as well, so they are in again. That is for whoever restores it to look at, and `nbk restore` says so. What the devices bring back must not make it worse: Lee was taken out of a folder, Sam wrote something in it, and Lee must not find that there now. So with each answer about changes the server says whether somebody else may have lost access to something this person can open: a share that was taken back, a folder that was limited, something that was moved where fewer people get in, an account that was turned off, a link that was ended. It tells them nothing that they could not see under Sharing. A device remembers the last such change. After the server was put back it asks whether the server still knows that one.
+
+| The server | Then |
+| --- | --- |
+| Still knows it | Nobody lost access since the backup, as far as this device was told. Everything goes back by itself. |
+| Does not know it | All that is from before stays on the device, in its place and as it was, with the reason. It goes when somebody says so: "Put it back" in the tray, or `nbk sync --give-back`. |
+
+What somebody writes after that goes out as always, unless it is on top of something that waits. A device that never heard that somebody lost access, because it was offline until after the server was put back, cannot know it.
+
 What a device holds is in a folder that only its owner can open.
 
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
@@ -955,7 +964,7 @@ People see what happened in a list of notes: both versions were kept, something 
 
 **What is proven.** A test plays two people with three devices and a server: edits on every side, moves, removing, lost connections before and after the server did something, half a download, devices killed at any step, clocks that jump, access that changes. At the end everything has to be the same everywhere, and every version anybody saved has to be somewhere a person would find it. The same test is run on copies of the engine with one flaw each, such as sending without saying what a version was made from, and has to notice every one.
 
-PLAYS
+The same test puts the server back from a backup, again and again, also from the same one twice, with one that goes on counting and one that gives out the same numbers again. Then nothing that any device or the backup has may be lost, nothing may be there twice, and everything has to end up the same everywhere. While access changes as well, a referee in the made-up server notes who could read each text before, and nobody else may ever be able to read it after. With the real server and `nbk sync`, a test does what somebody would do: two computers, a backup, more work on both, a restore onto an empty disk at the same address, and one of the computers killed on the way.
 
 A program that is killed is not a computer that loses power. What somebody wrote here is flushed before the app hears that it was saved. That SQLite and the disk keep what they are told to flush is trusted, as [on the server](#what-is-proven-and-what-is-trusted).
 

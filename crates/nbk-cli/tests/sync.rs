@@ -37,15 +37,18 @@ struct Server {
     key: String,
     /// To come in once more with each.
     codes: std::sync::Mutex<Vec<Value>>,
-    _folder: tempfile::TempDir,
+    /// Where it keeps everything, in a folder with the copies of it.
+    data: PathBuf,
+    home: tempfile::TempDir,
 }
 
 impl Server {
     fn start() -> Self {
-        let folder = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let data = home.path().join("data");
         let mut command = nbk();
         command.args(["serve", "--listen", "127.0.0.1:0", "--person", "Sam Reed"]);
-        command.arg("--folder").arg(folder.path().join("data"));
+        command.arg("--folder").arg(&data);
         let mut child = command.spawn().expect("nbk starts");
         let said = lines(&mut child);
         let hear = |start: &str| loop {
@@ -62,12 +65,72 @@ impl Server {
             address,
             key: String::new(),
             codes: Default::default(),
-            _folder: folder,
+            data,
+            home,
         };
         let came = common::let_in(&server.address, &code);
         server.key = came["key"].as_str().expect("a key").to_owned();
         server.codes = came["codes"].as_array().expect("codes").clone().into();
         server
+    }
+
+    /// Runs a command about backups to its end.
+    #[track_caller]
+    fn about_backups(&self, command: &mut Command) -> String {
+        let done = command.output().unwrap();
+        let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        let wrong = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{said}{wrong}");
+        said
+    }
+
+    fn back_up(&self) {
+        let place = self.home.path().join("copies");
+        let mut command = nbk();
+        command.args(["backup", "add"]).arg(place);
+        self.about_backups(command.arg("--folder").arg(&self.data));
+    }
+
+    /// Its disk is gone. It comes back from the last backup, at the same address.
+    fn put_back(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        let new = self.home.path().join("data again");
+        let mut command = nbk();
+        command.arg("restore").arg(self.home.path().join("copies"));
+        command.arg("--key-file").arg(self.data.join("key"));
+        let said = self.about_backups(command.arg("--folder").arg(&new));
+        assert!(said.contains("Everything is as it was"), "{said}");
+        std::fs::remove_dir_all(&self.data).unwrap();
+        self.data = new;
+        let mut command = nbk();
+        let port = self.address.trim_start_matches("http://localhost:");
+        command.args(["serve", "--listen", &format!("127.0.0.1:{port}")]);
+        self.child = command.arg("--folder").arg(&self.data).spawn().unwrap();
+        let said = lines(&mut self.child);
+        let first = said.recv_timeout(Duration::from_secs(60));
+        assert_eq!(first.unwrap(), format!("node.black is at {}", self.address));
+    }
+
+    /// The names of everything in a folder and below, as whoever has this key sees it.
+    fn names(&self, key: &str, folder: &str) -> Vec<String> {
+        let ask = json!({ "ref": folder, "limit": 1000 });
+        let mut got = ureq::post(format!("{}/v1/list", self.address))
+            .header("authorization", format!("Bearer {key}"))
+            .send_json(&ask)
+            .expect("an answer");
+        let list: Value = got.body_mut().read_json().expect("JSON");
+        let mut out = Vec::new();
+        for one in list["items"].as_array().unwrap() {
+            let name = one["name"].as_str().unwrap();
+            out.push(name.to_owned());
+            if one["holds_nodes"] == true {
+                let inside = self.names(key, &format!("{folder}/{name}"));
+                out.extend(inside.into_iter().map(|one| format!("{name}/{one}")));
+            }
+        }
+        out.sort();
+        out
     }
 
     /// What `nbk login` gets for a computer, under its name.
@@ -398,4 +461,143 @@ fn several_folders_run_at_once_and_one_only_once() {
     let again = mac.command(&server).arg("--once").output().unwrap();
     let said = String::from_utf8_lossy(&again.stderr);
     assert!(said.contains("in step already"), "{said}");
+}
+
+/// What was there when the backup was made, what came after it, and what the server
+/// never heard of. All of it is on both computers in the end, and once.
+#[test]
+fn a_server_from_a_backup_gets_back_what_only_computers_have() {
+    let mut server = Server::start();
+    let (mut mac, mut pc) = (
+        Computer::new("Sam's Mac", &server),
+        Computer::new("Sam's PC", &server),
+    );
+    mac.write("plan.md", "one");
+    mac.write("docs/notes.md", "from the start");
+    mac.write("docs/gone soon.md", "somebody removes this later");
+    mac.once(&server);
+    pc.once(&server);
+    server.back_up();
+
+    // Everybody goes on, and the server has all of it.
+    mac.write("plan.md", "two");
+    let film: Vec<u8> = (0..5 << 20).map(|i: u32| (i * 11 % 251) as u8).collect();
+    mac.write("trip/day 1/film.mp4", &film);
+    mac.write("trip/diary.md", "We went by boat.");
+    pc.write("from the PC.txt", "hello");
+    mac.once(&server);
+    pc.once(&server);
+    pc.write("trip/diary.md", "We went by boat, and it rained.");
+    pc.once(&server);
+    mac.once(&server);
+    assert!(mac.all() == pc.all() && mac.all().len() == 6);
+    // This is only on one of them when it happens.
+    mac.write("never sent.md", "from the Mac");
+    pc.write("docs/notes.md", "and more on the PC");
+    let (before_mac, before_pc) = (mac.all(), pc.all());
+    server.put_back();
+
+    // Both come at the same time, and one of them dies on the way.
+    mac.start(&server);
+    pc.start(&server);
+    std::thread::sleep(Duration::from_millis(1500));
+    mac.kill();
+    mac.start(&server);
+    let copy = "plan (before the restore).md";
+    wait_until("both have everything", || {
+        let (one, other) = (mac.all(), pc.all());
+        one == other && one.len() == 8 && one.contains_key("never sent.md")
+    });
+    // And it stays like that.
+    std::thread::sleep(Duration::from_secs(5));
+    mac.runs();
+    pc.runs();
+    mac.kill();
+    pc.kill();
+    mac.once(&server);
+    pc.once(&server);
+    let all = mac.all();
+    assert!(all == pc.all());
+    let says = |name: &str| String::from_utf8_lossy(&all[name]).into_owned();
+    assert_eq!(says("plan.md"), "one", "the server is right about its own");
+    assert_eq!(says(copy), "two");
+    assert_eq!(says("trip/diary.md"), "We went by boat, and it rained.");
+    assert_eq!(says("docs/notes.md"), "and more on the PC");
+    assert_eq!(says("from the PC.txt"), "hello");
+    assert!(all["trip/day 1/film.mp4"] == film);
+    // Nothing that anybody had is anywhere less than once, and nothing twice.
+    for (name, bytes) in before_mac.iter().chain(&before_pc) {
+        if name != "docs/notes.md" || bytes == b"and more on the PC" {
+            assert_eq!(
+                all.values().filter(|one| *one == bytes).count(),
+                1,
+                "{name}"
+            );
+        }
+    }
+    assert_eq!(all.len(), 8, "{:?}", all.keys());
+    let mut names: Vec<_> = server.names(&server.key, "/Work");
+    names.retain(|name| name.contains('.'));
+    assert_eq!(names, all.keys().cloned().collect::<Vec<_>>());
+}
+
+/// Claude had access when the backup was made, and lost it after that. Then Sam wrote
+/// something. Once the server is back, Claude is in again, and must not see that before
+/// Sam says so.
+#[test]
+fn a_server_from_a_backup_shows_nobody_what_they_could_not_see() {
+    let mut server = Server::start();
+    server.ok("/v1/add_user", json!({ "name": "Claude", "avatar": true }));
+    let new = json!({ "user": "claude", "name": "a script", "kind": "key", "level": "read", "only": null });
+    let claude = server.ok("/v1/connect", new)["key"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mac = Computer::new("Sam's Mac", &server);
+    mac.write("plan.md", "for both of us");
+    mac.once(&server);
+    let share = json!({ "ref": "/Work", "user": "claude", "level": "read" });
+    server.ok("/v1/share", share);
+    mac.once(&server);
+    assert_eq!(server.names(&claude, "/Work"), ["plan.md"]);
+    server.back_up();
+
+    server.ok("/v1/unshare", json!({ "ref": "/Work", "user": "claude" }));
+    mac.once(&server);
+    mac.write("about Claude.md", "not for Claude");
+    mac.write("plan.md", "without Claude");
+    mac.once(&server);
+    assert_eq!(server.names(&server.key, "/Work").len(), 2);
+    server.put_back();
+
+    let said = mac.once(&server);
+    let said = String::from_utf8_lossy(&said.stdout).into_owned();
+    assert!(
+        said.contains("access again") && said.contains("--give-back"),
+        "{said}"
+    );
+    assert_eq!(server.names(&claude, "/Work"), ["plan.md"]);
+    let read = server.ok("/v1/read", json!({ "ref": "/Work/plan.md" }));
+    assert_eq!(read["text"], "for both of us");
+    assert_eq!(
+        mac.all()["about Claude.md"],
+        b"not for Claude",
+        "it is still here"
+    );
+    assert!(mac.all().values().any(|bytes| bytes == b"without Claude"));
+
+    // Sam closes the folder to Claude once more, and says so.
+    server.ok("/v1/unshare", json!({ "ref": "/Work", "user": "claude" }));
+    let done = mac
+        .command(&server)
+        .args(["--once", "--give-back"])
+        .output();
+    let done = done.unwrap();
+    assert!(done.status.success(), "{done:?}");
+    let expected = ["about Claude.md", "plan (before the restore).md", "plan.md"];
+    assert_eq!(server.names(&server.key, "/Work"), expected);
+    assert_eq!(mac.all().len(), 3, "{:?}", mac.all().keys());
+    let again = mac.once(&server);
+    let again = String::from_utf8_lossy(&again.stdout).into_owned();
+    assert!(!again.contains("--give-back"), "{again}");
 }

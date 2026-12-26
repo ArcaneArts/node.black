@@ -129,6 +129,7 @@ fn do_it(app: AppHandle, desk: &Desk, what: Does) -> Done {
         Does::LetGo { folder } => return desk.let_go(folder).inspect(|()| desk.look()),
         Does::PutAway { folder } => desk.engine()?.put_away(folder),
         Does::Again => desk.engine()?.again(),
+        Does::GiveBack => desk.engine()?.give_back(),
         Does::Dismiss { note } => desk.engine()?.dismiss(note),
     };
     desk.look();

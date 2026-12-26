@@ -350,6 +350,9 @@ mod tests {
         fn again(&self) -> Result<(), Error> {
             unreachable!()
         }
+        fn give_back(&self) -> Result<(), Error> {
+            unreachable!()
+        }
         fn always(&self, node: &NodeId, on: bool) -> Result<(), Error> {
             self.note(format!("always {node} {on}"))
         }

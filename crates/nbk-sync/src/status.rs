@@ -87,6 +87,8 @@ pub struct Stuck {
     pub name: String,
     /// Why.
     pub why: nbk_core::Error,
+    /// Whether it only waits for somebody to say that it may go: see [`Status::held`].
+    pub held: bool,
 }
 
 /// Something that happened on this device.
@@ -225,6 +227,7 @@ impl Device {
             };
             let mut stuck = Vec::new();
             let mut waiting = 0;
+            let held = about::held(c)?;
             for wait in waiting::everything(c)? {
                 let Some(why) = wait.stuck else {
                     waiting += 1;
@@ -238,6 +241,7 @@ impl Device {
                     node: wait.node,
                     name: node.map(|node| node.name).unwrap_or_default(),
                     why,
+                    held: held && wait.before,
                 });
             }
             Ok(Status {
@@ -250,7 +254,7 @@ impl Device {
                     as usize,
                 moving,
                 folders,
-                held: about::held(c)? && !stuck.is_empty(),
+                held: stuck.iter().any(|one| one.held),
                 stuck,
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,

@@ -67,10 +67,29 @@ An organization from before files were encrypted, such as the demo of 25 Decembe
 | SAFE-26 | Start it with this version, and use it | It works at once. In the terminal "… files were encrypted", and Admins get a notice that says to keep a copy of the key |
 | SAFE-27 | The same with a copy of it, and end the server with `kill -9` within the first second, a few times | It starts each time, everything can be opened, and at the end every name in `blobs` has 80 letters |
 
+## A restored server and computers that know more
+
+Two folders stand for two computers. `A` is the address of the server and `KEY` a key for Sam, made on Sam's page.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-29 | `nbk serve --folder /tmp/org --listen 127.0.0.1:4797`. Sign in as Sam. Make `/tmp/one` and `/tmp/two`, put `plan.md` in the first, and run `nbk sync /tmp/one /Work --server A --state /tmp/s1` and the same with `two` and `s2`, both with `NBK_KEY=KEY` | Both folders and the server have the file |
+| SAFE-30 | `nbk key --folder /tmp/org > /tmp/paper`, `nbk backup add /tmp/org-copies --folder /tmp/org`. Then change `plan.md` in one folder and add a file in the other | Both have both |
+| SAFE-31 | End the server. `nbk restore /tmp/org-copies --folder /tmp/org2 --key-file /tmp/paper`, then `nbk serve --folder /tmp/org2 --listen 127.0.0.1:4797` | Within a minute the new file is in the app. `plan.md` is as it was in the backup, and `plan (before the restore).md` beside it has the change. The same in both folders, each once |
+| SAFE-32 | Make an avatar Claude, give it Read in `/Work`, make a backup with `nbk backup now`. Then take Claude out, write a new file in a folder, and do SAFE-31 again into `/tmp/org3` | `nbk sync` says that somebody may have access again. The new file is in the folder and not on the server. Under Sharing, Claude is back |
+| SAFE-33 | Take Claude out again. End `nbk sync`, and start it with `--give-back` | The file is on the server now |
+| SAFE-34 | The same with the desktop app in place of `nbk sync` | The tray says "The server was put back from a backup", what is only on this Mac, and has "Put it back" and "See who can open it" |
+
 ## Not there yet
 
 - Databases, search and repositories are not encrypted on the server. [What that means](../DESIGN.md#encryption).
 - Backups are added and removed in a terminal, not in the app.
+
+## How far this was tried
+
+- SAFE-24 to SAFE-27 by hand, on a demo that an older version had made. The server was killed six times while it encrypted.
+- SAFE-28 to SAFE-33 by tests that do the same with the real program.
+- SAFE-21 to SAFE-23 and SAFE-34 only with made-up data on the screen.
 
 ## Never tested
 

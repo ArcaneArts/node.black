@@ -504,7 +504,9 @@ impl Restore {
         keeper.key_is_saved().map_err(wrong)?;
         say(format!(
             "\nWhat happened after that is not in it. Somebody whose access was taken away since \
-             has it again, and what was sent since may be sent once more. Look at both.\n\n\
+             has it again, and what was sent since may be sent once more. Look at both.\n\
+             Computers and phones that sync bring back what only they have, once they are \
+             online.\n\n\
              Start it with\n  nbk serve --folder '{0}'\n\
              It makes no backups yet:\n  nbk backup add <folder> --folder '{0}'",
             into.display()

@@ -156,6 +156,7 @@ fn scene(which: Scene) -> Status {
                 why: Error::NoAccess {
                     needs: Level::Write,
                 },
+                held: false,
             }];
             now.notes = vec![(
                 7,
@@ -223,8 +224,11 @@ impl Engine for StandIn {
     fn again(&self) -> Result<(), Error> {
         self.change(|now| {
             now.trouble = None;
-            now.stuck.clear();
+            now.stuck.retain(|one| one.held);
         })
+    }
+    fn give_back(&self) -> Result<(), Error> {
+        self.change(|now| now.stuck.retain(|one| !one.held))
     }
     fn chosen(&self) -> Result<Vec<Chosen>, Error> {
         let now = self.it();
