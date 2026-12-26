@@ -411,6 +411,19 @@ impl Ftp<'_> {
         if !reply.is_good() {
             return Err(reply.error());
         }
+        // vsftpd has `226 Transfer done (but failed to open directory).`, after a list
+        // with nothing in it.
+        let said = reply.text.to_ascii_lowercase();
+        if ["fail", "denied"].iter().any(|word| said.contains(word)) {
+            return Err(no("file", "the server cannot open this folder"));
+        }
+        if bytes.len() as u64 >= LIST {
+            // What is missing would look as if it was gone.
+            return Err(no(
+                "file",
+                "there is more in this folder than can be listed",
+            ));
+        }
         let text = String::from_utf8_lossy(&bytes);
         Ok(text
             .lines()
@@ -559,7 +572,7 @@ impl Speaks for Ftp<'_> {
         self.give(talk, &rows);
         Ok(Listed {
             things: rows?.into_iter().map(Row::there).collect(),
-            next: None,
+            ..Listed::default()
         })
     }
 
