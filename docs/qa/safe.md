@@ -37,7 +37,7 @@ On a Mac. This only touches a disk that it makes itself.
 | Step | Do | Then |
 | --- | --- | --- |
 | SAFE-16 | `hdiutil create -size 1g -fs APFS -volname gone /tmp/gone.dmg`, `mkdir /tmp/gone`, `hdiutil attach -nobrowse -mountpoint /tmp/gone /tmp/gone.dmg`, then `nbk serve --folder /tmp/gone/org --listen 127.0.0.1:4796`. Sign in with the link and write a note | It works as always |
-| SAFE-17 | `hdiutil detach -force /tmp/gone` while the page is open, then write another note | "The disk of this server is not answering". In the terminal one line says that the disk is gone and where it was, and no other follows. The server takes next to no processor time |
+| SAFE-17 | `hdiutil detach -force /tmp/gone` while the page is open, then write another note, and open another folder | "The disk of this server is not answering". The folder "cannot be shown right now", and nothing says that it was removed. In the terminal one line says that the disk is gone and where it was, and no other follows. The server takes next to no processor time |
 | SAFE-18 | `hdiutil attach -nobrowse -mountpoint /tmp/gone /tmp/gone.dmg` | Within seconds the server says that the disk is back and starts itself again. You are still signed in, the first note is there, and the second one can be saved now |
 
 ## Taking everything out
