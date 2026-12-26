@@ -16,6 +16,12 @@ const frame = (page: Page) => page.evaluate(() => {
   const at = bar.getBoundingClientRect();
   return { inside: bar.closest('[data-scroll]') !== null, scrolls: outer.matches('[data-scroll]'), top: at.top, bottom: at.bottom, right: at.right, room: outer.clientWidth, first: outer.firstElementChild?.getBoundingClientRect().top ?? 0, far: outer.scrollTop, starts: outer.getBoundingClientRect().top, bounces: getComputedStyle(outer).overscrollBehaviorY };
 });
+const PLACE = '.nb-side a.nb-place:has-text("Shared with me")';
+/** What a browser, a screen reader and a style sheet know of a link right now. */
+const known = (page: Page, link: string) => page.locator(link).first().evaluate((el) => ({ href: el.getAttribute('href'), role: el.getAttribute('role'), tab: el.getAttribute('tabindex'), focus: el === document.activeElement, cursor: getComputedStyle(el).cursor }));
+const PLAIN = { href: '/shared', role: null, tab: null, focus: false, cursor: 'pointer' };
+const AWAY = { href: null, role: 'link', tab: '0', focus: false, cursor: 'pointer' };
+
 /** Everything that stays in sight inside of what scrolls, where that still bounces. */
 const bouncing = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#root *')].flatMap((one) => {
   const own = getComputedStyle(one);
@@ -98,6 +104,104 @@ export const FRAME: Check[] = [
       await page.waitForTimeout(100);
       const box = await search.boundingBox();
       must(box !== null && Math.abs(box.y - (await under())) <= 1, `the search is at ${box?.y}, and the bar ends at ${await under()}`);
+    },
+  },
+  {
+    name: 'corner: a link has no address while the mouse is on it, and is still a link', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(PLACE).waitFor();
+      same(await known(page, PLACE), PLAIN, 'before');
+      await page.locator(PLACE).hover();
+      same(await known(page, PLACE), AWAY, 'with the mouse on it');
+      same(await page.locator('.nb-side').getByRole('link', { name: 'Shared with me' }).count(), 1, 'links for a screen reader');
+      // From its icon to its words is not away from it.
+      await page.locator(`${PLACE} svg`).hover();
+      same(await known(page, PLACE), AWAY, 'on its icon');
+      await page.mouse.move(700, 880);
+      same(await known(page, PLACE), PLAIN, 'after');
+      // A click goes there, and leaves the mouse on it, and mostly the focus too. It has
+      // no address again at the next movement, or before that.
+      await page.locator(PLACE).click();
+      await page.waitForURL(/\/shared$/);
+      await page.waitForTimeout(500);
+      const box = await boxOf(page, PLACE);
+      await page.mouse.move(box.x + 50, box.y + 14);
+      const { focus, ...clicked } = await known(page, PLACE);
+      const { focus: _, ...away } = AWAY;
+      same(clicked, away, 'after a click');
+      must(focus || process.env['BROWSER'] === 'webkit', 'the click left no focus');
+      await page.mouse.move(700, 880);
+      same((await known(page, PLACE)).href, '/shared', 'after leaving it');
+    },
+  },
+  {
+    name: 'corner: a new tab, the menu of the browser and dragging get the address', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.locator(PLACE).waitFor();
+      await page.evaluate(() => {
+        const its: Record<string, string[]> = { click: [], auxclick: [], contextmenu: [], dragstart: [] };
+        Object.assign(window, { its });
+        // Whatever the browser does with it, it does with what is there at the end of these.
+        for (const [name, all] of Object.entries(its)) addEventListener(name, (e) => {
+          const link = (e.target as Element).closest?.('a[data-ours]');
+          if (link) all.push(link.getAttribute('href') ?? 'nothing');
+        });
+      });
+      const box = await boxOf(page, PLACE);
+      await page.mouse.move(box.x + 60, box.y + 12);
+      same((await known(page, PLACE)).href, null, 'the address with the mouse on it');
+      await page.mouse.down();
+      await page.mouse.move(box.x + 90, box.y + 60, { steps: 6 });
+      await page.mouse.move(box.x + 300, box.y + 200, { steps: 4 });
+      await page.mouse.up();
+      await page.locator(PLACE).click({ button: 'right' });
+      await page.keyboard.press('Escape');
+      const its = () => page.evaluate(() => (window as unknown as { its: Record<string, string[]> }).its);
+      same(await its(), { click: [], auxclick: (await its())['auxclick']!, contextmenu: ['/shared'], dragstart: ['/shared'] }, 'what the browser gets');
+      // Only Chromium opens a tab without somebody looking.
+      if (process.env['BROWSER'] === 'webkit') return;
+      for (const how of [{ modifiers: ['ControlOrMeta' as const] }, { button: 'middle' as const }]) {
+        const [tab] = await Promise.all([page.context().waitForEvent('page'), page.locator(PLACE).click(how)]);
+        await tab.waitForURL(/\/shared$/);
+        await tab.close();
+      }
+      must(page.url().endsWith('/at/projects/api'), 'this page went there as well');
+    },
+  },
+  {
+    name: 'corner: the keyboard keeps its place and the address', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      const next = '.nb-side a.nb-place:has-text("Trash")';
+      await page.locator(next).hover();
+      same((await known(page, next)).href, null, 'the address with the mouse on it');
+      await page.locator(next).evaluate((el) => (el.closest('.nb-side-group')!.querySelector('a') as HTMLElement).focus());
+      for (let i = 0; i < 8 && !(await known(page, next)).focus; i++) await page.keyboard.press(process.env['BROWSER'] === 'webkit' ? 'Alt+Tab' : 'Tab');
+      await page.waitForTimeout(50);
+      same(await known(page, next), { ...PLAIN, href: '/trash', focus: true }, 'with the focus and the mouse on it');
+      await page.mouse.move(60, (await boxOf(page, next)).y + 14);
+      same(await known(page, next), { ...PLAIN, href: '/trash', focus: true }, 'when the mouse moves on it');
+      await page.keyboard.press('Enter');
+      await page.waitForURL(/\/trash$/);
+    },
+  },
+  {
+    name: 'corner: a newer address stays, and links that somebody wrote say where they lead', at: '/at/projects/harbor%20news', on: desktop,
+    async run(page) {
+      await page.locator(PLACE).hover();
+      await page.locator(PLACE).evaluate((el) => el.setAttribute('href', '/newer'));
+      await page.mouse.move(700, 880);
+      same(await known(page, PLACE), { ...PLAIN, href: '/newer' }, 'an address that came meanwhile');
+      // None of what is inside of words is one of ours.
+      for (const at of ['/at/projects/harbor%20news', NOTE, '/apps/mail/inbox/support/t1']) {
+        await page.goto(new URL(at, page.url()).href);
+        await page.locator('.nb-bar h1').first().waitFor();
+        await page.waitForTimeout(400);
+        same(await page.locator(':is(.nb-prose, .ed-said, .cm-content, .nb-embed) a[data-ours]').count(), 0, `links that keep quiet in words at ${at}`);
+      }
+      // One that leads out of the app, even if something marked it.
+      await page.evaluate(() => { document.querySelector('.nb-bar')!.insertAdjacentHTML('beforeend', '<a id="out" data-ours href="https://harbor.example/tide" style="padding:9px">out</a>'); });
+      await page.locator('#out').hover();
+      same(await page.locator('#out').getAttribute('href'), 'https://harbor.example/tide', 'the address of a link that leaves');
     },
   },
 ];

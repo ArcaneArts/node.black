@@ -4,7 +4,7 @@ import { ArrowRight, Check, Copy as CopyIcon } from 'lucide-react';
 import { Fragment, type ReactNode, useEffect, useState } from 'react';
 import './text.css';
 import { copyText } from './copy.ts';
-import { useHost, useLink } from './host.tsx';
+import { useHost, useLink, useWrittenLink } from './host.tsx';
 import { say } from './tell.tsx';
 
 /** A paragraph. */
@@ -39,7 +39,7 @@ export function Code({ children }: { children: string }) {
 const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*\s][^*]*\*)|(~~[^~]+~~)|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]+[^\s<>().,:;!?'"])/g;
 
 /** Marks inside one line. Anything it does not know stays as it was written. */
-function inline(text: string, link: ReturnType<typeof useLink>, special: ((word: string) => ReactNode) | undefined): ReactNode[] {
+function inline(text: string, link: ReturnType<typeof useWrittenLink>, special: ((word: string) => ReactNode) | undefined): ReactNode[] {
   const out: ReactNode[] = [];
   const plain = (part: string) => {
     if (!special) return out.push(part);
@@ -75,7 +75,7 @@ export function Prose({ text, special }: {
   /** Draws `@sam` and `node:k29x` where they appear. */
   special?: (word: string) => ReactNode;
 }) {
-  const link = useLink();
+  const link = useWrittenLink();
   const blocks: ReactNode[] = [];
   const lines = text.split('\n');
   const line = (part: string) => inline(part, link, special);

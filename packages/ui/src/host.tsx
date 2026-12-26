@@ -1,6 +1,7 @@
 // What components need from the app around them. A screen never sees this.
 
 import { type ComponentType, createContext, type MouseEvent, type ReactNode, type Ref, useContext, useMemo } from 'react';
+import { OURS } from './corner.ts';
 import type { Lead } from './marks.tsx';
 import type { Person, Who } from './types.ts';
 import { type Clock, type Words, wordsFor } from './words.ts';
@@ -102,19 +103,26 @@ export const usePerson = (who: Who): Person => useWho()(who);
 /** The same for two that are the same, also when they were made twice. */
 export const keyOf = (who: Who): string => (typeof who === 'string' ? who : `${who.address ?? ''} ${who.name}`);
 
+type Leads = (to: string) => { href: string; onClick: (e: MouseEvent) => void };
 /** What a link needs: a real address to copy or open in a new tab, and a click
- * that stays in the app. */
-export function useLink(): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+ * that stays in the app. The browser does not show where it leads. */
+export function useLink(): Leads {
+  return useLinkWith(useHost().go, OURS);
+}
+/** The same for a link in what somebody wrote. There the browser says where one would
+ * end up. */
+export function useWrittenLink(): Leads {
   return useLinkWith(useHost().go);
 }
 /** The same for the arrow that leads back. */
-export function useBack(anywhere: boolean): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+export function useBack(anywhere: boolean): Leads {
   const { go, back } = useHost();
-  return useLinkWith(back ? (to) => back(anywhere ? undefined : to) : go);
+  return useLinkWith(back ? (to) => back(anywhere ? undefined : to) : go, OURS);
 }
-function useLinkWith(go: (to: string) => void): (to: string) => { href: string; onClick: (e: MouseEvent) => void } {
+function useLinkWith(go: (to: string) => void, more: Partial<typeof OURS> = {}): Leads {
   const { href } = useHost();
   return (to) => ({
+    ...more,
     href: href(to),
     onClick: (e) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
