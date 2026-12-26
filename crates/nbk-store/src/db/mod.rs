@@ -1,6 +1,7 @@
 //! One SQLite file: how it is opened, upgraded, read and written.
 
 mod connect;
+mod ours;
 mod readers;
 mod still;
 mod upgrade;
@@ -8,6 +9,7 @@ mod writer;
 
 use crate::disk::Flush;
 use crate::{Error, Result};
+pub(crate) use ours::{is_at, remember};
 use readers::Readers;
 use rusqlite::Connection;
 use std::path::{Path, PathBuf};

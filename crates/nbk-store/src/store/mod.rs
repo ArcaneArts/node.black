@@ -15,7 +15,7 @@ pub use unfinished::Unfinished;
 
 use crate::blobs::Blobs;
 use crate::central::{self, Found};
-use crate::db::{Db, IfMissing};
+use crate::db::{Db, IfMissing, remember};
 use crate::disk::{Disk, Flush, ThisDisk, make_folders};
 use crate::inside::{Files, NodeFile};
 use crate::logs::Logs;
@@ -236,7 +236,7 @@ impl Drop for Store {
 
 /// Keeps other programs out. The system lets go of it when this one ends,
 /// however that happens.
-struct Lock(File);
+struct Lock(Arc<File>);
 
 impl Drop for Lock {
     /// Closing the file is not enough. A program that another thread is just
@@ -259,7 +259,11 @@ fn lock(folder: &Path) -> Result<Lock> {
     let give_up = Instant::now() + Duration::from_secs(2);
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(Lock(file)),
+            Ok(()) => {
+                let file = Arc::new(file);
+                remember(folder, &file);
+                return Ok(Lock(file));
+            }
             Err(TryLockError::WouldBlock) if Instant::now() < give_up => {
                 std::thread::sleep(Duration::from_millis(10));
             }

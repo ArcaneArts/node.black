@@ -23,6 +23,7 @@ fn open_alone(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection> {
 /// The only place that opens a SQLite file. Changes nothing in it yet, not
 /// even by closing it again.
 pub(super) fn open(path: &Path, missing: IfMissing) -> Result<Connection> {
+    super::ours::check(path)?;
     let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     if missing == IfMissing::Make {
         flags |= OpenFlags::SQLITE_OPEN_CREATE;
