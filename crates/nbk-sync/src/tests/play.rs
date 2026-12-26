@@ -955,8 +955,10 @@ impl Play {
         let mut held = false;
         for actor in &mut self.actors {
             let device = actor.device();
-            held |= device.status().map_err(|e| e.to_string())?.held;
-            device.give_back().map_err(|e| e.to_string())?;
+            if device.status().map_err(|e| e.to_string())?.held {
+                device.give_back().map_err(|e| e.to_string())?;
+                held = true;
+            }
         }
         match held {
             true => self.settle_again(),
