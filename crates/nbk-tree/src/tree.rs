@@ -362,7 +362,19 @@ impl Inner {
         }
         let at = match op.target() {
             None => None,
-            Some(target) => Some(self.find(me, target, follows(op))?),
+            Some(target) => Some(match picture {
+                // A link can look like something of its own, and that is not where it
+                // leads.
+                Some(blob) => {
+                    let own = self.find(me, target, false)?;
+                    let look = own.place.look.picture.as_deref();
+                    match own.part.is_none() && look == Some(blob) {
+                        true => own,
+                        false => self.find(me, target, true)?,
+                    }
+                }
+                None => self.find(me, target, follows(op))?,
+            }),
         };
         let looks_so =
             |at: &Found| at.part.is_none() && at.place.look.picture.as_deref() == picture;

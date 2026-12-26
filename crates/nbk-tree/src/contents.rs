@@ -268,7 +268,15 @@ impl Inner {
                 (contents, Box::new(from))
             }
         };
-        self.looked_at(me, at, &known.kind);
+        // What stands in front of a name in every list is not what is in it.
+        let user = at.place.bag.user.as_ref();
+        let user = user.and_then(|user| user.picture.as_ref());
+        let is_look = at.part.is_none()
+            && ask.blob.is_some()
+            && (ask.blob == at.place.look.picture || ask.blob.as_ref() == user);
+        if !is_look {
+            self.looked_at(me, at, &known.kind);
+        }
         if me.is_link() {
             contents.rev = None;
         }

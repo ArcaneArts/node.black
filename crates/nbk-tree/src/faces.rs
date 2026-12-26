@@ -226,7 +226,7 @@ impl Inner {
                 "must fit on a line of 100 letters",
             ));
         }
-        if emoji.len() > 64 || emoji.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        if !emoji.is_empty() && !crate::look::is_emoji(&emoji) {
             return Err(Error::bad_input("emoji", "must be one emoji"));
         }
         if ask.until.is_some_and(|until| until <= me.now) {

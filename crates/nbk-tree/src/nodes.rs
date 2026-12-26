@@ -708,7 +708,9 @@ impl Inner {
             self.may_go(me, place, &to, false)?;
         }
         let name = ask.name.unwrap_or_else(|| at.entry.name.clone());
-        if !elsewhere && name == at.entry.name {
+        // With an ID it is remembered, or the same request would move it back later, after
+        // somebody else has moved it.
+        if !elsewhere && name == at.entry.name && by.request.is_none() {
             return Ok(self.entry(me, place, &at.entry));
         }
         let name = self.name_in(&to.id, &name, ask.rename, Some(id))?;

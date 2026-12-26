@@ -407,8 +407,72 @@ async fn a_link_has_its_own_look() {
         )
         .await;
     assert_eq!(get(&stage, &stage.dana, &boats).await["look"], Value::Null);
-    let page = stage
-        .ok(&stage.dana, "list", json!({ "ref": "/work" }))
-        .await;
+    let list = json!({ "ref": "/work" });
+    let page = stage.ok(&stage.dana, "list", list).await;
     assert_eq!(page["items"][0]["look"]["emoji"], "⛵");
+    // Its picture is one of the link, and not of what it leads to.
+    let bytes = png(64, 100);
+    let blob = upload(&stage, &stage.dana, bytes.clone()).await;
+    let set = json!({ "ref": link, "picture": blob });
+    stage.ok(&stage.dana, "customize", set).await;
+    let link = link.as_str().unwrap();
+    assert_eq!(picture(&stage, &stage.dana, link, &blob).await, Ok(bytes));
+    assert!(picture(&stage, &stage.dana, &boats, &blob).await.is_err());
+}
+
+/// Sam asks for what is so already, and does not get the answer. Dana changes it, and
+/// then Sam's program asks again.
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_again_takes_nothing_from_somebody_else() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let boats = stage.make("/", "boats", "folder").await;
+    stage.share(&boats, "sam", "admin").await;
+    let twice = |op: &str, input: Value| {
+        let op = Op::parse(op, input).unwrap();
+        let mut ask: nbk_core::Request = op.into();
+        ask.id = Some("the same one, asked twice".into());
+        ask
+    };
+    let none = || twice("customize", json!({ "ref": boats, "emoji": "" }));
+    stage.tree.run(&sam, none()).await.unwrap();
+    let boat = json!({ "ref": boats, "emoji": "⛵" });
+    stage.ok(&stage.dana, "customize", boat).await;
+    stage.tree.run(&sam, none()).await.unwrap();
+    assert_eq!(get(&stage, &sam, &boats).await["look"]["emoji"], "⛵");
+
+    let mut same = twice("move", json!({ "ref": boats, "name": "boats" }));
+    same.id = Some("another one, asked twice".into());
+    let again = Op::parse("move", json!({ "ref": boats, "name": "boats" })).unwrap();
+    let mut again: nbk_core::Request = again.into();
+    again.id = same.id.clone();
+    stage.tree.run(&sam, same).await.unwrap();
+    let ships = json!({ "ref": boats, "name": "ships" });
+    stage.ok(&stage.dana, "move", ships).await;
+    stage.tree.run(&sam, again).await.unwrap();
+    assert_eq!(get(&stage, &sam, &boats).await["name"], "ships");
+}
+
+/// A list shows the pictures of all that is in it. Whoever looks at it has opened none
+/// of them. And a picture that a thing had before is there already.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_picture_in_a_list_is_nothing_that_was_opened() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    let boats = stage.make("/", "boats", "folder").await;
+    stage.share(&boats, "sam", "write").await;
+    let blob = upload(&stage, &sam, png(64, 80_000)).await;
+    let set = json!({ "ref": boats, "picture": blob });
+    stage.ok(&sam, "customize", set.clone()).await;
+    picture(&stage, &sam, &boats, &blob).await.unwrap();
+    let who = stage.ok(&stage.dana, "opened", json!({ "ref": boats }));
+    assert_eq!(who.await["items"], json!([]));
+
+    let boat = json!({ "ref": boats, "emoji": "⛵" });
+    stage.ok(&sam, "customize", boat).await;
+    let sized = json!({ "ref": boats, "bytes": 100_000 });
+    stage.ok(&stage.dana, "set_quota", sized).await;
+    let again = upload(&stage, &sam, png(64, 80_000)).await;
+    assert_eq!(again, blob);
+    stage.ok(&sam, "customize", set).await;
 }

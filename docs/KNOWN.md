@@ -4,6 +4,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Storage
 
+- Two people who save in the same moment can take a folder a little over its quota. The next one is refused.
+- When the last thing in a folder is one that somebody cannot open, and it goes to the trash while their computer is offline, the synced folder shows it until its list is asked for again.
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.

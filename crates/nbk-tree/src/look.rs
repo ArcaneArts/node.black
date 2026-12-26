@@ -62,7 +62,7 @@ pub(crate) fn words(was: &Look, now: &Look) -> &'static str {
 /// Whether a text is one emoji, with whatever it is put together from. It stands in front
 /// of a name and in the middle of a sentence of the history, so it must not be able to turn
 /// around what follows, or be there without anybody seeing it.
-fn is_emoji(text: &str) -> bool {
+pub(crate) fn is_emoji(text: &str) -> bool {
     let plain = |c: char| c.is_whitespace() || c.is_control() || c.is_alphabetic();
     // Accents pile up on what is before them, as high as somebody likes.
     let accent = |c: char| {
@@ -142,11 +142,18 @@ impl Inner {
             look.picture = Some(picture.clone()).filter(|one| !one.is_empty());
             look.emoji = look.emoji.filter(|_| look.picture.is_none());
         }
-        if look == place.look {
+        // With an ID it is remembered, also if there was nothing to do. If the answer gets
+        // lost and somebody else has changed it since, asking again must change nothing.
+        if look == place.look && by.request.is_none() {
             return Ok(self.entry(me, place, &at.entry));
         }
         if let Some(held) = &held {
-            self.has_room(me, place, held.blob().bytes)?;
+            // One that it had before is counted already.
+            let blob = held.blob();
+            let had = self.storage.mentions(place.id.as_str(), &blob.id);
+            if !had.map_err(|e| self.wrong(e))? {
+                self.has_room(me, place, blob.bytes)?;
+            }
         }
         self.edit(place, by, at.entry.rev, to(&look, held)?)?;
         self.entry_now(me, &place.id)
