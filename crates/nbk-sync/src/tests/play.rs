@@ -1159,8 +1159,15 @@ impl Play {
         let mut seen = found.clone();
         seen.extend(self.thrown.iter().cloned());
         let found_by = |id: &NodeId| {
-            let within = world.way(id).iter().any(|up| self.unseen.contains(up));
-            within || !world.is_trashed(id)
+            let way = world.way(id);
+            let within = way.iter().any(|up| self.unseen.contains(up));
+            // Whoever threw the folder away could not open this, and nobody told them that
+            // it was in there.
+            let closed = way.iter().any(|up| {
+                let by = world.nodes[up].trashed.as_ref();
+                by.is_some_and(|(by, _)| up != id && world.level(by, id).is_none())
+            });
+            within || closed || !world.is_trashed(id)
         };
         let heads = world.nodes.iter().filter(|(id, _)| found_by(id));
         seen.extend(heads.filter_map(|(_, node)| node.hash().cloned()));

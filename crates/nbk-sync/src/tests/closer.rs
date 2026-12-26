@@ -684,6 +684,48 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }
 
+/// On the phone, Sam moves a file from one folder to another and throws that one away.
+/// Others threw away both. The phone hears of the first, forgets it, and only then hears
+/// of the second. The file is in the trash, and the phone does not go on showing it.
+#[test]
+fn what_is_back_in_a_folder_that_is_gone_is_gone_as_well() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let work = desk.folder(MAC, &id(TOP), "work");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    for folder in [&id(TOP), &docs, &work] {
+        desk.names(PHONE, folder);
+        desk.settle();
+    }
+    desk.on(PHONE).line.plug(false);
+    let on = op::Move {
+        r#ref: plan.clone().into(),
+        to: Some(work.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    let trash = |node: &NodeId| op::Trash {
+        r#ref: node.clone().into(),
+        base: None,
+    };
+    desk.do_it(PHONE, on).unwrap();
+    desk.do_it(PHONE, trash(&work)).unwrap();
+    desk.do_it(MAC, trash(&docs)).unwrap();
+    // More than what the server says at once.
+    for n in 0..5 {
+        desk.file(MAC, &id(TOP), &format!("{n}.md"), "more");
+    }
+    desk.do_it(MAC, trash(&work)).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(PHONE).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    let live = |c: &_| crate::nodes::is_live(c, &plan);
+    assert!(!desk.device(PHONE).it.db.read(live).unwrap());
+}
+
 /// Somebody else moved a folder into one that we do not know, and threw that away. So
 /// there is no place for what is new in it. All of that is in the notes, and nothing
 /// waits for ever.

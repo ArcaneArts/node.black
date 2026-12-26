@@ -472,6 +472,7 @@ pub(crate) fn skip_all(tx: &Tx<'_>, here: &Here, gone: &NodeId) -> Result<()> {
 fn take_back(tx: &Tx<'_>, here: &Here, wait: &Wait, node: &NodeId) -> Result<()> {
     waiting::remove(tx, wait.seq)?;
     nodes::refresh(tx, node)?;
+    is_where_it_was(tx, node)?;
     crate::hear::break_circle(tx, here, node)?;
     if matches!(wait.what, What::Move { .. })
         && find(tx, node)?.is_some()
@@ -481,6 +482,18 @@ fn take_back(tx: &Tx<'_>, here: &Here, wait: &Wait, node: &NodeId) -> Result<()>
         spare(tx, here, node, false)?;
     }
     has_its_name(tx, here, node)
+}
+
+/// A move is over, so something is in the folder again that the server has it in. If that
+/// is forgotten by now, somebody threw it away, and this went along or is somewhere else.
+fn is_where_it_was(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
+    if let Some(node) = find(tx, node)?
+        && let Some(folder) = node.told_parent()
+        && find(tx, folder)?.is_none()
+    {
+        nodes::todo(tx, "check", &node.id)?;
+    }
+    Ok(())
 }
 
 /// Something is where it was before, or can be seen again. Something new may have its
@@ -876,7 +889,9 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     if let Some(kept) = kept {
         note(tx, here, &kept)?;
     }
-    id.iter().try_for_each(|id| nodes::refresh(tx, id))
+    let Some(id) = id else { return Ok(()) };
+    nodes::refresh(tx, &id)?;
+    is_where_it_was(tx, &id)
 }
 
 /// Something was thrown away here that the server never had and does not take. What was
