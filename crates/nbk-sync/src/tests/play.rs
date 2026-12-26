@@ -435,7 +435,8 @@ impl Play {
             .collect();
         let device = self.actors[who].device();
         let request = |op: Op| Request { op, id: None };
-        let mut moved = None;
+        // Where people can see what this is about, and what was moved there.
+        let (mut place, mut moved) = (None, None);
         let what = self.dice.below(100);
         let (said, op, bytes, saved) = if what < 30 {
             // A new version of a file.
@@ -454,6 +455,7 @@ impl Play {
                 base: None,
             };
             let said = format!("writes {} ({}) {}", file.name, file.id, &hash[..6]);
+            place = Some(file.id);
             (said, write.into(), Some(bytes), Some((hash, file.hash)))
         } else if what < 55 {
             let Some(folder) = self.dice.pick(&folders).cloned() else {
@@ -477,6 +479,7 @@ impl Play {
             };
             let hash = hash_of(&bytes);
             let said = format!("makes {name} in {} {}", folder.id, &hash[..6]);
+            place = Some(folder.id.clone());
             let create = op::Create {
                 r#in: Target::from(folder.id),
                 id: None,
@@ -499,7 +502,9 @@ impl Play {
             };
             let name = self.dice.pick(NAMES).unwrap().to_string();
             let to = self.dice.often(70).then(|| Target::from(folder.id.clone()));
-            moved = to.as_ref().map(|_| (node.id.clone(), folder.id.clone()));
+            if to.is_some() {
+                (place, moved) = (Some(folder.id.clone()), Some(node.id.clone()));
+            }
             let r#move = op::Move {
                 r#ref: Target::from(node.id.clone()),
                 to,
@@ -570,10 +575,11 @@ impl Play {
         match done {
             Ok(_) => {
                 self.tell(format!("{name} {said}"));
-                if let Some((node, to)) = moved {
-                    let actor = &mut self.actors[who];
-                    let what = actor.inside(&node);
-                    actor.shows(&self.world, &what, &to, Some(&node), true);
+                let actor = &mut self.actors[who];
+                let mut what: BTreeSet<_> = saved.iter().map(|(hash, _)| hash.clone()).collect();
+                what.extend(moved.iter().flat_map(|node| actor.inside(node)));
+                if let Some(place) = place {
+                    actor.shows(&self.world, &what, &place, moved.as_ref(), true);
                 }
                 self.saved
                     .extend(saved.map(|(hash, on)| (name, Saved::Contents(hash, on))));
@@ -656,6 +662,12 @@ impl Play {
         match device.run(Request::from(Op::from(merge))) {
             Ok(_) => {
                 self.tell(said);
+                let values = saved.iter().filter_map(|saved| match saved {
+                    Saved::Field(value) => Some(value.clone()),
+                    _ => None,
+                });
+                let actor = &mut self.actors[who];
+                actor.shows(&self.world, &values.collect(), &calendar.id, None, true);
                 self.saved.extend(saved.into_iter().map(|it| (name, it)));
                 Ok(())
             }
