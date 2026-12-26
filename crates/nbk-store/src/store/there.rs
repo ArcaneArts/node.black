@@ -5,6 +5,7 @@
 //! nothing that is tried again can work, and somebody has to hear why.
 
 use super::{Lock, Store};
+use crate::db::is_at;
 use crate::types::DiskIs;
 use std::io::{ErrorKind, Seek, SeekFrom, Write};
 
@@ -12,23 +13,10 @@ impl Lock {
     /// Really writes something, to the one file that is open from the start to the
     /// end and that nothing is kept in.
     fn write(&self) -> std::io::Result<()> {
-        let mut file = &self.0;
+        let mut file = &*self.0;
         file.seek(SeekFrom::Start(0))?;
         file.write_all(b"\n")?;
         file.sync_all()
-    }
-
-    /// Whether this is the file that is at this path.
-    #[cfg(unix)]
-    fn is_at(&self, path: &std::path::Path) -> std::io::Result<bool> {
-        use std::os::unix::fs::MetadataExt;
-        let (mine, there) = (self.0.metadata()?, path.metadata()?);
-        Ok((mine.dev(), mine.ino()) == (there.dev(), there.ino()))
-    }
-
-    #[cfg(not(unix))]
-    fn is_at(&self, path: &std::path::Path) -> std::io::Result<bool> {
-        path.metadata().map(|_| true)
     }
 }
 
@@ -36,7 +24,7 @@ impl Store {
     /// See [`Storage::disk`](crate::Storage::disk).
     pub(super) fn look_at_disk(&self) -> DiskIs {
         let wrote = self.lock.write();
-        let same = self.lock.is_at(&self.folder.join("lock"));
+        let same = is_at(&self.lock.0, &self.folder.join("lock"));
         let why = match (&wrote, &same) {
             // A full disk is there, and says so itself.
             (Err(e), Ok(true)) if e.kind() == ErrorKind::StorageFull => return DiskIs::There,

@@ -496,6 +496,22 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "run",
+              "name": "Run",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "job",
+              "name": "Job",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -713,6 +729,702 @@
             }
           ],
           "personal": true,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "runs",
+          "fields": [
+            {
+              "id": "on",
+              "name": "Run workflows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "github",
+              "name": "Get ready-made steps from GitHub",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "called",
+              "name": "What it is called at GitHub",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "images",
+              "name": "Images",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cores",
+              "name": "Cores for each job",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run",
+          "fields": [
+            {
+              "id": "number",
+              "name": "Number",
+              "holds": "number",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "path",
+              "name": "Workflow",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "nth",
+              "name": "How many times this one ran",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "title",
+              "name": "Title",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "event",
+              "name": "Because of",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "action",
+              "name": "What happened",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ref",
+              "name": "Branch or tag",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "branch",
+              "name": "Branch",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "source",
+              "name": "Commit of the workflow",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "pull",
+              "name": "Pull request",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "changed",
+              "name": "The workflow is different in this pull request",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "running",
+                  "passed",
+                  "failed",
+                  "stopped",
+                  "skipped"
+                ]
+              },
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "For",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "began",
+              "name": "Began",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ended",
+              "name": "Ended",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "attempt",
+              "name": "Attempt",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "inputs",
+              "name": "Inputs",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "notes",
+              "name": "Notes",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "event_data",
+              "name": "What happened, in full",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ready",
+              "name": "Everything for it is here",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "stopping",
+              "name": "Somebody stopped it",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "One at a time",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_job",
+          "fields": [
+            {
+              "id": "run",
+              "name": "Run",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "key",
+              "name": "Name in the file",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "place",
+              "name": "Place",
+              "holds": "number",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "part_of",
+              "name": "Part of",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "needs",
+              "name": "Needs",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "matrix",
+              "name": "Combination",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "given",
+              "name": "Given",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "nth",
+              "name": "Which combination",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "state",
+              "name": "State",
+              "holds": {
+                "one_of": [
+                  "waiting",
+                  "running",
+                  "passed",
+                  "failed",
+                  "stopped",
+                  "skipped"
+                ]
+              },
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "why",
+              "name": "Why",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "job",
+              "name": "Job",
+              "holds": "text",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "began",
+              "name": "Began",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "ended",
+              "name": "Ended",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "outputs",
+              "name": "Outputs",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "steps",
+              "name": "Steps",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "marks",
+              "name": "Marks",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "summary",
+              "name": "Summary",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "may_fail",
+              "name": "May fail",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "group",
+              "name": "One at a time",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "missing",
+              "name": "Secrets it did not get",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_seen",
+          "fields": [
+            {
+              "id": "was",
+              "name": "How it was",
+              "holds": "any",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_action",
+          "fields": [
+            {
+              "id": "project",
+              "name": "Project",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Version",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "commit",
+              "name": "Commit",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "says",
+              "name": "What is in it",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "First used by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "when",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_secret",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "branches",
+              "name": "Branches",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "by",
+              "name": "Set by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_variable",
+          "fields": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_file",
+          "fields": [
+            {
+              "id": "run",
+              "name": "Run",
+              "holds": "text",
+              "required": true,
+              "indexed": true,
+              "worked_out": false
+            },
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "File",
+              "holds": "blob",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "When",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "until",
+              "name": "Kept until",
+              "holds": "time",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
+          "of": null,
+          "file": null
+        },
+        {
+          "id": "run_times",
+          "fields": [
+            {
+              "id": "path",
+              "name": "Workflow",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "times",
+              "name": "Times",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "who",
+              "name": "Runs for",
+              "holds": "user",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "next",
+              "name": "Next time",
+              "holds": "time",
+              "required": false,
+              "indexed": true,
+              "worked_out": false
+            }
+          ],
+          "personal": false,
           "of": null,
           "file": null
         }
@@ -2031,6 +2743,22 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "skip",
+              "name": "Skip",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "limit",
+              "name": "At most",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "undo": "automatic",
@@ -2169,6 +2897,14 @@
               "worked_out": false
             },
             {
+              "id": "seen_into",
+              "name": "The commit you saw on the other branch",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "message",
               "name": "Message",
               "holds": "text",
@@ -2197,6 +2933,22 @@
           "on": "pull",
           "below": false,
           "input": [
+            {
+              "id": "seen",
+              "name": "The commit you saw",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "seen_into",
+              "name": "The commit you saw on the other branch",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
             {
               "id": "solved",
               "name": "Answers to conflicts",
@@ -2555,6 +3307,266 @@
           "input": [],
           "undo": "automatic",
           "can_wait": false
+        },
+        {
+          "id": "workflows",
+          "name": "List workflows",
+          "needs": "read",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "at",
+              "name": "Branch or commit",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "set_runs",
+          "name": "Set up workflows",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "on",
+              "name": "Run workflows",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "github",
+              "name": "Get ready-made steps from GitHub",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "called",
+              "name": "What it is called at GitHub",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "images",
+              "name": "Images",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "cores",
+              "name": "Cores for each job",
+              "holds": "number",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "set_secret",
+          "name": "Set a secret",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "secret",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "branches",
+              "name": "Branches",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "remove_secret",
+          "name": "Remove",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "run_secret",
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "set_variable",
+          "name": "Set a variable",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "name",
+              "name": "Name",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "value",
+              "name": "Value",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "remove_variable",
+          "name": "Remove",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run_variable",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": true
+        },
+        {
+          "id": "run_workflow",
+          "name": "Run a workflow",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": null,
+          "below": false,
+          "input": [
+            {
+              "id": "path",
+              "name": "Workflow",
+              "holds": "text",
+              "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "at",
+              "name": "Branch",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "inputs",
+              "name": "Inputs",
+              "holds": "any",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "run_again",
+          "name": "Run again",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run",
+          "below": false,
+          "input": [
+            {
+              "id": "failed",
+              "name": "Only what failed",
+              "holds": "bool",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            }
+          ],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "stop_run",
+          "name": "Stop",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run",
+          "below": false,
+          "input": [],
+          "undo": "never",
+          "can_wait": false
+        },
+        {
+          "id": "update_step",
+          "name": "Update",
+          "needs": "admin",
+          "anyone": false,
+          "adds": null,
+          "on": "run_action",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
+        },
+        {
+          "id": "keep_times",
+          "name": "Take over",
+          "needs": "write",
+          "anyone": false,
+          "adds": null,
+          "on": "run_times",
+          "below": false,
+          "input": [],
+          "undo": "automatic",
+          "can_wait": false
         }
       ],
       "activity": [
@@ -2709,6 +3721,58 @@
         {
           "id": "unprotected",
           "text": "stopped protecting {branches}"
+        },
+        {
+          "id": "runs_on",
+          "text": "turned workflows on"
+        },
+        {
+          "id": "runs_off",
+          "text": "turned workflows off"
+        },
+        {
+          "id": "runs_set",
+          "text": "changed how workflows run"
+        },
+        {
+          "id": "secret_set",
+          "text": "set the secret {name}"
+        },
+        {
+          "id": "secret_removed",
+          "text": "removed the secret {name}"
+        },
+        {
+          "id": "variable_set",
+          "text": "set the variable {name}"
+        },
+        {
+          "id": "variable_removed",
+          "text": "removed the variable {name}"
+        },
+        {
+          "id": "run_started",
+          "text": "ran {name} on {branch}"
+        },
+        {
+          "id": "run_again",
+          "text": "ran {name} again"
+        },
+        {
+          "id": "run_stopped",
+          "text": "stopped {name}"
+        },
+        {
+          "id": "run_failed",
+          "text": "ran {name} on {branch}, and it failed"
+        },
+        {
+          "id": "step_updated",
+          "text": "let {project} be updated"
+        },
+        {
+          "id": "times_kept",
+          "text": "took over when {path} runs"
         }
       ],
       "runners": [
@@ -2720,6 +3784,30 @@
           "id": "mirror",
           "when": "changed",
           "beside": true
+        },
+        {
+          "id": "run_look",
+          "when": "asked",
+          "whole": true
+        },
+        {
+          "id": "run_fetch",
+          "when": "asked",
+          "beside": true
+        },
+        {
+          "id": "run_go",
+          "when": "asked",
+          "whole": true
+        },
+        {
+          "id": "run_went",
+          "when": "asked"
+        },
+        {
+          "id": "run_clock",
+          "when": "asked",
+          "whole": true
         }
       ],
       "provides": [
@@ -2778,6 +3866,11 @@
         {
           "id": "mirror_stuck",
           "text": "The copy at {address} is not in step",
+          "reaches": false
+        },
+        {
+          "id": "run_failed",
+          "text": "{name} failed on {branch}",
           "reaches": false
         }
       ],

@@ -15,6 +15,8 @@ import { History } from './history.tsx';
 import { usePlaces } from './places.ts';
 import { PullPage } from './pull.tsx';
 import { Pulls } from './pulls.tsx';
+import { RunPage } from './run.tsx';
+import { Runs } from './runs.tsx';
 import { Seek } from './seek.tsx';
 
 /** In the Code app the way back is its list. */
@@ -29,6 +31,7 @@ export default function Repository({ node, at, title, back }: KindScreen & Aroun
   const around: Around = { ...(title !== undefined && { title }), ...(back && { back }) };
   if (places.commit) return <CommitPage node={node} id={places.commit} />;
   if (at.kind === 'record' && at.type === 'pull') return <PullPage node={node} id={at.id} />;
+  if (at.kind === 'record' && at.type === 'run') return <RunPage key={at.id} node={node} id={at.id} />;
   if (!branches) return <NodeScreen node={node} at={at} {...around}>{error ? <Nothing title="This repository cannot be read">{error.message}</Nothing> : <Loading />}</NodeScreen>;
   if (branches.length === 0) return <NodeScreen node={node} {...around}><Nothing title="Nothing in it yet">Push to it, and the files show up here.</Nothing></NodeScreen>;
   const asked = at.kind === 'path' ? at.path : (places.at ?? main);
@@ -52,13 +55,14 @@ function Version({ node, at, place, branches, main, around }: { node: Entry; at:
   const { body, ...frame } = file ?? { acts, body: null };
   const tabs = (
     <Tabs
-      label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' || side === 'pulls' ? { name: place.name, path: '' } : place, side)}
-      tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'pulls', name: 'Pull requests', count: waiting?.[0]?.count ?? 0 }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }, { id: 'search', name: 'Search' }]}
+      label="Parts of the repository" at={places.side} onGo={(side) => places.open(side === 'branches' || side === 'pulls' || side === 'runs' ? { name: place.name, path: '' } : place, side)}
+      tabs={[{ id: 'files', name: isFile ? 'File' : 'Files' }, { id: 'pulls', name: 'Pull requests', count: waiting?.[0]?.count ?? 0 }, { id: 'runs', name: 'Runs' }, { id: 'history', name: 'History' }, { id: 'branches', name: 'Branches', count: branches.length }, { id: 'search', name: 'Search' }]}
     />
   );
   const part = places.side === 'history' ? <History key={pathOf(place)} node={node} place={place} />
     : places.side === 'search' ? <Seek key={place.name} node={node} place={place} />
     : places.side === 'pulls' ? <Pulls node={node} branches={branches} main={main} />
+    : places.side === 'runs' ? <Runs node={node} branches={branches} main={main} />
     : places.side === 'branches' ? <Branches node={node} main={main} branches={branches} />
     : error ? <Nothing title={`There is no ${place.path} here`} act={{ label: 'Go to the top', does: () => places.open({ name: place.name, path: '' }) }}>It may be on another branch, or it was moved.</Nothing>
     : !top && !here ? <Loading />

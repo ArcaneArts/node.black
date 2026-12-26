@@ -13,6 +13,8 @@ use std::time::Duration;
 /// The name that Git notes next to a branch when we move it. The mail address
 /// next to it is the ID of whoever wanted that.
 pub(super) const US: &str = "node.black";
+/// The same for something that a job pushed with its key.
+pub(super) const JOB: &str = "node.black job";
 /// The address if it was nobody in particular.
 pub(super) const NOBODY: &str = "node.black@localhost";
 /// How long most things may take.
@@ -133,6 +135,9 @@ impl Repo {
         run.command.current_dir(&self.folder).env("GIT_DIR", ".");
         if let Some(who) = &self.who {
             run.command.env("GIT_COMMITTER_EMAIL", who);
+            if self.by_job {
+                run.command.env("GIT_COMMITTER_NAME", JOB);
+            }
         }
         run
     }

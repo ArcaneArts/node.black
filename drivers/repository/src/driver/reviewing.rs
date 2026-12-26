@@ -7,7 +7,7 @@ use super::tips::{self, HEADS};
 use super::{actions, open, person, wait};
 use crate::git::{
     self, Check, Content, How, Id, Log, Merge, Merged, NewCommit, Person, RefChange, Repo,
-    RepoPath, Solved,
+    RepoPath, Solved, Take,
 };
 use nbk_driver::*;
 use std::collections::BTreeMap;
@@ -18,7 +18,7 @@ fn text(input: &Fields, field: &str) -> String {
 }
 
 /// An ID that is the same whenever these are the same.
-fn id_of(parts: &[&str]) -> String {
+pub fn id_of(parts: &[&str]) -> String {
     let kind = gix_hash::Kind::Sha1;
     let all = parts.join("\0");
     let hash = gix_object::compute_hash(kind, gix_object::Kind::Blob, all.as_bytes());
@@ -329,6 +329,21 @@ fn view_file(pull: &Record, input: &Fields) -> Outcome {
 async fn report(cx: &Cx, input: &Fields) -> Result<Outcome> {
     let (repo, commit, name) = (open(cx).await?, text(input, "commit"), text(input, "name"));
     let id = wait(move || repo.find(&commit)).await?;
+    // Nobody can say something else about a job that ran here.
+    let same = Query::of(CHECK, 0)
+        .only("commit", Is::Equal, id.to_string())
+        .only("name", Is::Equal, name.as_str());
+    if cx
+        .all(same)
+        .await?
+        .iter()
+        .any(|known| !known.text("run").is_empty())
+    {
+        return Err(Error::bad_input(
+            "name",
+            "is a job of a workflow that ran here, and says so itself",
+        ));
+    }
     let mut check = Record {
         fields: input.clone(),
         ..Record::new(CHECK, id_of(&[&id.to_string(), &name]))
@@ -402,12 +417,18 @@ async fn missing(cx: &Cx, pull: &Record, gate: &Gate, how: How) -> Result<Vec<Va
         let checks = Query::of(CHECK, 0).only("commit", Is::Equal, pull.text("head"));
         let checks = cx.all(checks).await?;
         for name in &gate.checks {
-            let state = checks
+            // The same check can come from a push and from the pull request. All of them
+            // have to pass, or the one that fails could hide behind the other.
+            let states = checks
                 .iter()
-                .find(|c| c.text("name") == name)
+                .filter(|c| c.text("name") == name)
                 .map(|c| c.text("state"));
-            if !matches!(state, Some("passed" | "skipped")) {
-                let state = state.unwrap_or("not reported");
+            let states: Vec<&str> = states.collect();
+            let open = states
+                .iter()
+                .find(|state| !matches!(**state, "passed" | "skipped"));
+            if states.is_empty() || open.is_some() {
+                let state = open.unwrap_or(&"not reported");
                 let why = format!("{name} is {state}");
                 missing.push(json!({ "what": "check", "why": why }));
             }
@@ -444,7 +465,7 @@ async fn state(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
         let (into, head) = sides(&repo, &pull)?;
         let (ahead, behind) = repo.distance(into, head)?;
         let base = repo.split(into, head)?;
-        let (merges, files) = match repo.check_merge(into, head, how, &[]) {
+        let (merges, files) = match repo.check_merge_within(into, head, how, &[], 0..0) {
             Ok(Check::Clean) => ("clean", 0),
             Ok(Check::Nothing) => ("nothing", 0),
             Ok(Check::Conflicts(conflicts)) => ("conflicts", conflicts.files.len()),
@@ -469,8 +490,23 @@ async fn state(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
     Ok(Outcome::default().reply(reply))
 }
 
-/// `[{"at": commit, "files": […]}]`, where `at` is only for a rebase and
-/// `files` is what `write_files` takes.
+/// Which side to take, named after the branches of the pull request.
+fn take(side: &Value) -> Result<Take> {
+    match side.as_str() {
+        Some("into") => Ok(Take::Ours),
+        Some("from") => Ok(Take::Theirs),
+        Some("both") => Ok(Take::Both),
+        _ => Err(Error::bad_input(
+            "solved",
+            "takes into, from or both, after the branches of the pull request",
+        )),
+    }
+}
+
+/// `[{"at": commit, "files": […], "rest": "from"}]`, where `at` is only for a
+/// rebase. `files` is what `write_files` takes, or `{"path", "take": "into"}`
+/// for the side of one branch. `rest` is the same for every file that is not
+/// named.
 async fn solved(cx: &Cx, input: &Fields) -> Result<Vec<Solved>> {
     let all = input.get("solved").and_then(Value::as_array);
     let mut solved = Vec::new();
@@ -480,27 +516,65 @@ async fn solved(cx: &Cx, input: &Fields) -> Result<Vec<Solved>> {
             .and_then(Value::as_str)
             .map(str::parse)
             .transpose();
+        let (mut files, mut takes) = (Vec::new(), Vec::new());
+        for file in one["files"].as_array().into_iter().flatten() {
+            match file.get("take") {
+                None => files.push(file.clone()),
+                Some(side) => {
+                    let path = file["path"].as_str().unwrap_or_default().parse();
+                    let path =
+                        path.map_err(|_| Error::bad_input("solved", "has a path that is none"))?;
+                    takes.push((path, take(side)?));
+                }
+            }
+        }
         solved.push(Solved {
             at: at.map_err(|_| Error::bad_input("solved", "has an ID in it that is none"))?,
-            edits: actions::edits(cx, "solved", &one["files"]).await?,
+            edits: actions::edits(cx, "solved", &files.into()).await?,
+            takes,
+            rest: one.get("rest").map(take).transpose()?,
         });
     }
     Ok(solved)
 }
 
+/// How many files with a conflict are cut into parts at once, and at most.
+const SOME: usize = 20;
+const MOST: usize = 100;
+
+/// A page of what is in conflict. `head` and `into` are the commits it is
+/// about, for `seen` and `seen_into` of an answer.
 async fn conflicts(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
     let how = how(input, &Rules::of(cx).await?.gate(pull.text("into")));
+    let number = |field| input.get(field).and_then(Value::as_u64);
+    let number = |field| number(field).map(|n| usize::try_from(n).unwrap_or(usize::MAX));
+    let (skip, limit) = (number("skip").unwrap_or(0), number("limit").unwrap_or(SOME));
+    let end = skip.saturating_add(limit.min(MOST));
     let (solved, repo, pull) = (solved(cx, input).await?, open(cx).await?, pull.clone());
-    let found = wait(move || {
+    let (into, head, found) = wait(move || {
         let (into, head) = sides(&repo, &pull)?;
-        Ok(match repo.check_merge(into, head, how, &solved)? {
-            Check::Conflicts(conflicts) => Some(conflicts),
-            Check::Clean | Check::Nothing => None,
-        })
+        let found = repo.check_merge_within(into, head, how, &solved, skip..end)?;
+        Ok((into, head, found))
     })
     .await?;
+    let mut total = 0;
+    let found = match found {
+        Check::Conflicts(mut conflicts) => {
+            total = conflicts.files.len();
+            conflicts.files = conflicts
+                .files
+                .into_iter()
+                .skip(skip)
+                .take(end - skip)
+                .collect();
+            Some(conflicts)
+        }
+        Check::Clean | Check::Nothing => None,
+    };
     let found = serde_json::to_value(found).map_err(|e| Error::broken(e.to_string()))?;
-    Ok(Outcome::default().reply(json!({ "conflicts": found })))
+    Ok(Outcome::default().reply(json!({
+        "conflicts": found, "total": total, "more": total > end, "head": head, "into": into,
+    })))
 }
 
 /// Stops if the pull request is not what the caller was looking at.
@@ -555,8 +629,10 @@ async fn merge(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
         return Err(Error::bad_input("solved", why));
     }
     let (repo, used, pull_now) = (open(cx).await?, open(cx).await?, pull.clone());
+    let asked = input.clone();
     let merged = wait(move || {
         let (into, head) = sides(&used, &pull_now)?;
+        still(&asked, &pull_now, into)?;
         let message = match how {
             How::Squash => with_everyone(&used, message, into, head, &author)?,
             _ => message,
@@ -570,6 +646,7 @@ async fn merge(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
             by: &by,
             message: &message,
             solved: &solved,
+            turned: false,
             why: &reason(&pull_now.id, way(how)),
         })
     })
@@ -622,17 +699,33 @@ fn said_now(mut out: Outcome) -> Outcome {
     out
 }
 
+/// Stops if either branch has other commits than the ones the answers are about.
+fn still(input: &Fields, pull: &Record, into: Id) -> git::Result<()> {
+    let seen = text(input, "seen_into");
+    if seen.is_empty() || seen == into.to_string() {
+        return Ok(());
+    }
+    let name = pull.text("into").to_owned();
+    Err(git::Error::Changed {
+        name,
+        now: Some(into),
+    })
+}
+
 /// Brings what happened on the other branch into this one.
 async fn catch_up(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
     is_open(pull)?;
+    unchanged(pull, input)?;
     let (rules, by) = (Rules::of(cx).await?, person(cx));
     let (from, into) = (pull.text("from").to_owned(), pull.text("into").to_owned());
     let message = Some(text(input, "message")).filter(|m| !m.trim().is_empty());
     let message = message.unwrap_or_else(|| format!("Merge {into} into {from}"));
     let (solved, repo, used) = (solved(cx, input).await?, open(cx).await?, open(cx).await?);
     let (pull_now, name) = (pull.clone(), format!("{HEADS}{from}"));
+    let asked = input.clone();
     let merged = wait(move || {
         let (target, head) = sides(&used, &pull_now)?;
+        still(&asked, &pull_now, target)?;
         rules.check(&used, &[RefChange::branch(&from, Some(head), Some(head))])?;
         used.merge(&Merge {
             into: &from,
@@ -643,6 +736,8 @@ async fn catch_up(cx: &Cx, pull: &Record, input: &Fields) -> Result<Outcome> {
             by: &by,
             message: &message,
             solved: &solved,
+            // What `conflicts` showed is about bringing this in there.
+            turned: true,
             why: "catch up",
         })
     })

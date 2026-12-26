@@ -116,11 +116,19 @@ pub(crate) fn beat() -> Interval {
     beat
 }
 
-/// Says why it is over, and is gone.
+/// How long to listen after the last word.
+const LINGER: Duration = Duration::from_secs(2);
+
+/// Says why it is over, and is gone. Not at once: hanging up on something that nobody
+/// read takes back what is still on its way to them.
 pub(crate) async fn end(socket: &mut WebSocket, (code, reason): End) {
     let reason = reason.into();
     let bye = Message::Close(Some(CloseFrame { code, reason }));
     let _ = timeout(TAKING, socket.send(bye)).await;
+    let _ = timeout(LINGER, async {
+        while let Some(Ok(_)) = socket.recv().await {}
+    })
+    .await;
 }
 
 /// How a connection ends when this was the answer to who they are, or to what

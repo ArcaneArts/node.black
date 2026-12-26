@@ -114,6 +114,9 @@ pub struct Desktop {
     pub to: Vec<String>,
     /// Whether they can also use the mouse and the keyboard.
     pub control: bool,
+    /// Whether a text that is copied on one side can be pasted on the other. Only for
+    /// those who control it.
+    pub clipboard: bool,
 }
 
 /// An amount of memory, written as `8 GB` or as a number of bytes.
@@ -213,6 +216,7 @@ impl Default for Desktop {
             on: true,
             to: vec![],
             control: true,
+            clipboard: true,
         }
     }
 }
@@ -286,6 +290,8 @@ on = true
 to = [{owner}]
 # false is only looking.
 control = true
+# Whether a text that is copied on one side can be pasted on the other.
+clipboard = true
 "#
         )
     }

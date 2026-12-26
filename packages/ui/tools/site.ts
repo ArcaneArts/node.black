@@ -28,9 +28,13 @@ export async function start(address: (to: string) => string = (to) => `#${to}`, 
     async open(to, options, wrong) {
       const page = await (await browser.newContext(options)).newPage();
       const at = () => decodeURI(page.url().replace(base, '/'));
-      // WebKit warns of every part of the app that was loaded ahead of its use.
-      page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !m.text().includes('was preloaded using link preload') && wrong.push(`${at()}: console: ${m.text()}`));
-      page.on('pageerror', (e) => wrong.push(`${at()}: ${e.message}`));
+      // WebKit warns of every part of the app that was loaded ahead of its use, and
+      // of our own looks into a letter that may run no scripts. It also calls it an
+      // error if a page is left while a part of it is still on its way.
+      const fine = (text: string) => ['was preloaded using link preload', "Blocked script execution in 'about:srcdoc'", 'Importing a module script failed', 'ResizeObserver loop completed'].some((one) => text.includes(one));
+      const isWebkit = browser.browserType().name() === 'webkit';
+      page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !(isWebkit && fine(m.text())) && wrong.push(`${at()}: console: ${m.text()}`));
+      page.on('pageerror', (e) => !(isWebkit && fine(e.message)) && wrong.push(`${at()}: ${e.message}`));
       page.on('request', (r) => {
         if (!r.url().startsWith(base) && !/^(data|blob):/.test(r.url())) wrong.push(`${at()}: asked for ${r.url()}`);
       });

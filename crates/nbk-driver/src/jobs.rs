@@ -1,6 +1,7 @@
-use crate::Time;
+use crate::{Blob, Time};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// Something to run on a computer, whichever fits and is free. In
@@ -43,6 +44,19 @@ pub struct JobAsk {
     /// Which files it leaves to keep, by their paths. They go in a new folder
     /// in [`into`](JobAsk::into).
     pub keep: Vec<String>,
+    /// Whether this is a job with steps, such as one of a workflow. What it does is then
+    /// among its files, as `nbk/job.json`, written the way `nbk-workflow` says, and
+    /// [`run`](JobAsk::run) is empty. [`image`](JobAsk::image) says in which container
+    /// the steps run. Without one it is the computer itself.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub steps: bool,
+    /// Lets it back to this node, while it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub door: Option<JobDoor>,
+    /// Ends the job of this node with this ID, and starts none. Everything else in here
+    /// does not count then. One that is over stays as it is.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stop: bool,
     /// The folder for what it leaves, as a ref. Whoever it runs for needs Write
     /// there.
     pub into: Option<String>,
@@ -65,7 +79,9 @@ pub struct JobAsk {
     pub wait: Option<u32>,
     /// The runner that hears how it went. In place of its memo it gets a
     /// [`JobOver`], and nobody else can give it one. It is one that runs when
-    /// [`Asked`](crate::When::Asked). It may hear the same twice.
+    /// [`Asked`](crate::When::Asked). It may hear the same twice. It runs as whoever the
+    /// job ran for, so it can start the next one. If they have no Write any more, or if
+    /// the node acts for somebody, it runs as nobody.
     pub over: Option<String>,
     /// Whom it runs for if there was no caller. The core fills this in, whatever a
     /// driver says.
@@ -92,6 +108,32 @@ pub struct JobFile {
     pub blob: String,
 }
 
+/// A way for a job back to the node it is for.
+///
+/// It gets an address that only works from its own computer, and a key that is over
+/// when the job is. Behind that is this one node, by the protocol that the driver
+/// [answers](crate::Driver::answers), such as Git, with no more than whoever the job
+/// runs for may do. Next to it are caches and files that the jobs of one run hand to
+/// each other, in the way GitHub's own actions ask for them.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct JobDoor {
+    /// What the node is called there: `owner/name`.
+    pub name: String,
+    /// Whether it may also do what needs Write.
+    pub write: bool,
+    /// Jobs that say the same here find each other's files.
+    pub run: String,
+    /// Where its caches go. Usually a branch.
+    pub scope: String,
+    /// Where it looks for caches, the first first.
+    pub scopes: Vec<String>,
+    /// Whether it gets caches.
+    pub reads: bool,
+    /// Whether it leaves some.
+    pub writes: bool,
+}
+
 /// How a job went, for the runner in [`JobAsk::over`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct JobOver {
@@ -109,6 +151,24 @@ pub struct JobOver {
     pub began: Option<Time>,
     /// When it was over.
     pub ended: Time,
+    /// What a job with [steps](JobAsk::steps) says about them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<Value>,
+    /// Files it left at its [door](JobAsk::door) to keep. They are gone unless this run
+    /// of the runner puts them in a record.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left: Vec<JobLeft>,
+}
+
+/// A file that a job left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct JobLeft {
+    /// What it called it.
+    pub name: String,
+    /// The file.
+    pub blob: Blob,
+    /// For how many days it wants it kept, if it said so.
+    pub days: Option<u32>,
 }
 
 /// Where a job is.

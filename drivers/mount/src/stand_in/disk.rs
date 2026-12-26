@@ -27,6 +27,9 @@ pub struct Inside {
     pub came: usize,
     /// How many people signed in.
     pub entered: usize,
+    /// A list over SFTP never ends, and how many names went out with it.
+    pub endless: bool,
+    pub listed: usize,
 }
 
 /// A file, or a folder if it has no bytes.

@@ -31,8 +31,9 @@ export const SEARCH: Check[] = [
       // What was used last is there before anything is typed.
       await page.getByText('Lately', { exact: true }).last().waitFor();
       await page.keyboard.press('Escape');
-      // Focus goes back to where it was, a moment after the bar is gone.
-      await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
+      // Focus goes back to where it was, a moment after the bar is gone. In Safari a
+      // button that was pressed never had it.
+      if (page.context().browser()?.browserType().name() !== 'webkit') await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('Search'));
     },
   },
   {
@@ -188,14 +189,23 @@ export const SEARCH: Check[] = [
     },
   },
   {
-    name: 'search: on a phone a message, a comment and a text open at the right place', at: '/search?q=pontoons', on: phone,
+    // As tall as a phone is while the browser shows its own bars.
+    name: 'search: on a phone a message, a comment and a text open at the right place', at: '/search?q=pontoons', on: { ...phone, viewport: { width: 390, height: 660 } },
     async run(page) {
       await results(page).first().click();
       await page.getByText('They want the two old pontoons gone').first().waitFor();
       // Far down, so the page has to go there by itself.
       await page.goto(new URL('/search?q=receipt', page.url()).href);
+      await results(page).getByText('handbook.md').waitFor();
+      // On a real server the history comes after the text, and takes some of its room.
+      await page.evaluate(() => {
+        const { wire } = window as unknown as { wire: { run: (op: string, ...rest: unknown[]) => Promise<unknown> } };
+        const run = wire.run.bind(wire);
+        wire.run = async (op, ...rest) => { if (op === 'history') await new Promise((go) => { setTimeout(go, 700); }); return run(op, ...rest); };
+      });
       await results(page).getByText('handbook.md').tap();
-      await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top; const foot = document.querySelector('.nb-foot')?.getBoundingClientRect().top ?? innerHeight; return top !== undefined && top > 64 && top < foot && (document.querySelector('.nb-scroll')?.scrollTop ?? 0) > 100; });
+      await page.locator('.nb-foot').getByRole('slider').waitFor();
+      await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top; const foot = document.querySelector('.nb-foot')?.getBoundingClientRect().top ?? innerHeight; return top !== undefined && top > 64 && top < foot - 20 && (document.querySelector('.nb-scroll')?.scrollTop ?? 0) > 100; });
       await page.goto(new URL('/node/handbook%23_talk/log', page.url()).href);
       await page.getByRole('dialog', { name: 'Comments' }).getByText('One of them was me.').waitFor();
     },

@@ -139,6 +139,47 @@ impl Home {
         self.write("people.json", &text)
     }
 
+    /// Writes down which ID was behind a handle, if no other was first, and gives the
+    /// ID that is bound to it now. The file decides, under a lock, so that the parts
+    /// of the program that each keep their own copy do not lose what another learned.
+    pub(crate) fn remember(&self, handle: &str, id: &str) -> Result<String> {
+        let place = self.0.join("people.lock");
+        let mut options = OpenOptions::new();
+        let options = options.write(true).create(true).truncate(false);
+        let lock = options.open(&place).map_err(at(&place))?;
+        lock.lock().map_err(at(&place))?;
+        let mut all = self.people();
+        let bound = all
+            .entry(handle.to_owned())
+            .or_insert_with(|| id.to_owned())
+            .clone();
+        if bound == id {
+            self.set_people(&all)?;
+        }
+        Ok(bound)
+    }
+
+    /// What others with an account on this computer can change, if there is
+    /// something. Whoever can change the folder or the settings file can open this
+    /// computer to themselves, whatever the server says.
+    pub fn open_to_others(&self) -> Option<PathBuf> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            // Writable by its group or by everybody.
+            let loose = |p: &Path| std::fs::metadata(p).is_ok_and(|m| m.mode() & 0o022 != 0);
+            if loose(&self.0) {
+                return Some(self.0.clone());
+            }
+            let settings = self.settings();
+            // Follows a link, so one that points at a file others can write is caught.
+            if settings.exists() && loose(&settings) {
+                return Some(settings);
+            }
+        }
+        None
+    }
+
     /// Keeps a second program out. They would throw each other off the line for
     /// ever.
     pub fn alone(&self) -> Result<Alone> {

@@ -60,7 +60,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
   const { online } = useGoing();
   const { query } = useRoute();
   const can = node.rev !== null && !node.trashed && (node.level === 'write' || node.level === 'admin');
-  const { versions, index, past, before, show, bringBack } = useVersions(node);
+  const { versions, index, past, before, loading, show, bringBack } = useVersions(node);
 
   const items = useThreads(node.ref);
   const threads = useMemo(() => items.map((one) => ({ one, about: aboutOf(one) })), [items]);
@@ -104,7 +104,7 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
           )}
         </>
       )}
-      panel={{
+      panel={node.facts.no_comments === true ? null : {
         name: 'Comments', icon: MessageSquare, narrow: 'foot', count: talks.length, onOpen: setOpen, ...(open !== undefined && { open }),
         children: (
           <>
@@ -125,7 +125,9 @@ export function TextPage({ node, what, called, title, back, main, tools, acts, s
       <Within of={node.ref}>
         <Words
           key={node.ref} node={node} what={what} can={can} past={past} before={before} onSaving={setSaving} onEditor={setEditor}
-          marks={marks} chosen={chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
+          // The page goes to these words. The history at the bottom takes some of its
+          // height, so not before that is there.
+          marks={marks} chosen={loading ? null : chosen ?? (found && FOUND)} onTalk={(id) => (id === FOUND ? found?.done() : choose(chosen === id ? null : id))} {...(can && { onQuote: ask })}
           {...(focus !== undefined && { focus })} {...(onText && { onText })} {...(onReady && { onReady })} Drawn={drawn}
         />
       </Within>

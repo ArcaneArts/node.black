@@ -602,13 +602,20 @@ impl Inner {
     }
 
     /// Whether somebody may put these records back. An Admin of the node may take
-    /// back anything. Everyone else can do what they could also do by hand, or
-    /// somebody with Write could lift what only an Admin may set.
+    /// back anything, apart from what is closed: who may change that is the
+    /// driver's to say, and it may be for no program. Everyone else can do what they
+    /// could also do by hand, or somebody with Write could lift what only an Admin
+    /// may set.
     fn may_put_back(&self, me: &Me, at: &Found, puts: &[Change], work: &Work) -> Result<bool> {
-        if at.level >= Some(Level::Admin) {
+        let known = self.drivers.get(&at.entry.kind)?;
+        let is_closed = |put: &Change| {
+            let of = crate::acting::kind_of(put);
+            let def = of.and_then(|of| known.kind.record(of));
+            def.is_some_and(|def| def.closed)
+        };
+        if at.level >= Some(Level::Admin) && !puts.iter().any(is_closed) {
             return Ok(true);
         }
-        let known = self.drivers.get(&at.entry.kind)?;
         let eyes = self.eyes(me, at)?;
         let cx = self.cx_with(me, at, eyes.clone());
         // What people said is not the driver's to decide about, and neither is

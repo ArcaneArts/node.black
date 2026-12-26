@@ -35,6 +35,8 @@ let at = 'starting';
 let steps = 0;
 /** Everything that any browser sent, to be read like somebody at the server would. */
 const sent: string[] = [];
+/** What the open line told any browser by itself. */
+const told: string[] = [];
 
 async function open(address: string, { passkeys = false } = {}): Promise<Page> {
   const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
@@ -42,6 +44,7 @@ async function open(address: string, { passkeys = false } = {}): Promise<Page> {
   page.on('console', (m) => m.type() === 'error' && !/40[1349]|422|net::ERR_/.test(m.text()) && wrong.push(`${at}: ${m.text()}`));
   page.on('pageerror', (e) => wrong.push(`${at}: ${e.message}`));
   page.on('request', (r) => sent.push(`${r.url()} ${r.postData() ?? ''}`));
+  page.on('websocket', (line) => line.on('framereceived', ({ payload }) => told.push(payload.toString())));
   if (passkeys) {
     const line = await page.context().newCDPSession(page);
     await line.send('WebAuthn.enable');
@@ -88,12 +91,12 @@ const see = async (page: Page, then: string, proof: () => Promise<void>) => {
   await page.getByText(then).first().waitFor();
 };
 const seeAsSam = () => see(sam!, WORDS[0]!, () => usePasskey(sam!));
-const codeIn = async (page: Page, words: RegExp) => /[0-9A-Z]{4}-[0-9A-Z]{4}/.exec(await page.getByText(words).first().innerText())?.[0] ?? 'none';
+const codeIn = async (page: Page, words: RegExp) => /[0-9A-Z]{4}(?:-[0-9A-Z]{4}){2}/.exec(await page.getByText(words).first().innerText())?.[0] ?? 'none';
 
 /** What is in a vault that the server can read. */
 const OPEN = ['Lantern store', 'wick-and-oil-3'];
 /** What nobody but the people may ever read. */
-const WORDS = ['Plover sanctuary', 'egg-basket-1', 'egg-basket-2', 'warden@plover.example', 'egg-basket-4'];
+const WORDS = ['Plover sanctuary', 'egg-basket-1', 'egg-basket-2', 'warden@plover.example', 'egg-basket-4', 'Plover section', 'PLOVER_TOKEN', 'egg-basket-5'];
 function files(at: string): string[] {
   return readdirSync(at).flatMap((name) => { const path = join(at, name); return statSync(path).isDirectory() ? files(path) : [path]; });
 }
@@ -175,6 +178,23 @@ try {
     nothingInTheOpen();
   });
 
+  await step('what a section is called is in no address', me, async () => {
+    await me.getByRole('main').getByRole('button', { name: 'Add', exact: true }).first().click();
+    await me.getByRole('menuitem', { name: 'Variable' }).click();
+    for (const [name, value] of [['Name', WORDS[6]!], ['Value', WORDS[7]!], ['Section', WORDS[5]!]] as const) await dialog(me).getByRole('textbox', { name, exact: true }).fill(value);
+    await dialog(me).getByRole('button', { name: 'Add it' }).click();
+    await me.getByText(`${WORDS[6]} added`).waitFor();
+    await row(me, WORDS[5]!).click();
+    await me.getByText(WORDS[6]!, { exact: true }).first().waitFor();
+    must(new URL(me.url()).searchParams.has('entry'), 'the address says nothing, so this tries nothing');
+    // The address goes to the server when somebody loads the page again.
+    await me.reload();
+    await me.getByText(WORDS[6]!, { exact: true }).first().or(me.getByText('Crown is locked')).first().waitFor();
+    must(!/plover/i.test(decodeURIComponent(me.url())), `the address is ${me.url()}`);
+    nothingInTheOpen();
+    await me.goto(`${origin}${new URL(me.url()).pathname}`);
+  });
+
   const invite = async (name: string, level: string) => {
     const { id } = await run<{ id: string }>(me, 'add_user', { name });
     await run(me, 'share', { ref, user: id, level });
@@ -213,7 +233,7 @@ try {
     await me.getByText(`${WORDS[0]} changed`).waitFor();
     const { reply } = await asSam();
     must(reply.keys.gen === 2, `the key is still generation ${reply.keys.gen}`);
-    must(reply.entries[0]!.show.startsWith('v1.2.'), 'it was saved with the key that Dana has');
+    must(reply.entries.filter((one) => one.show.startsWith('v1.2.')).length === 1, 'it was saved with the key that Dana has');
     must(!reply.keys.holders.some((one) => one.user === dana.id), 'Dana still has a box');
     const refused = await run(dana.page, 'call', { ref, action: 'open', input: {} }).catch((e: Error) => e.message);
     must(typeof refused === 'string' && refused.includes('no_access'), `Dana gets ${JSON.stringify(refused)}`);
@@ -251,10 +271,10 @@ try {
       await other.getByText('Your key is not in this browser').waitFor();
     }
     await other.getByRole('button', { name: 'Get it from another device' }).click();
-    const theirs = await codeIn(other, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    const theirs = await codeIn(other, /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){2}$/);
     await seeAsSam();
     await me.getByRole('button', { name: 'Compare the codes' }).click();
-    const seen = await codeIn(me, /^[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+    const seen = await codeIn(me, /^[0-9A-Z]{4}(?:-[0-9A-Z]{4}){2}$/);
     must(theirs === seen, `the new one shows ${theirs}, and the old one ${seen}`);
     await dialog(me).getByRole('button', { name: 'The codes are the same' }).click();
     await other.getByText('Your key is in this browser now').waitFor();
@@ -296,6 +316,9 @@ try {
     // Answers are written down a moment after they come.
     await me.waitForTimeout(500);
     for (const [page, whose] of [[me, 'Sam'], [dana.page, 'Dana'], [lee.page, 'Lee'], [other, 'the other device']] as const) await nothingStays(page, whose);
+    // Sam has another browser open, and everybody hears that something changed.
+    must(told.some((one) => one.includes('records')), 'nobody heard of any change, so this tries nothing');
+    for (const word of [...WORDS, ...OPEN]) must(!told.some((one) => one.includes(word)), `the open line says ${word}`);
   });
   const mika = await invite('Mika', 'read');
   await step('a box that somebody made up for themselves brings them no key', me, async () => {
@@ -318,6 +341,41 @@ try {
     must(keys.gen === 3, `the key is still generation ${keys.gen}`);
     must(!keys.holders.some((one) => one.user === mika.id && one.gen === 3), 'Mika got the new key');
     nothingInTheOpen();
+  });
+  await step('somebody who begins again by mistake loses nothing', me, async () => {
+    // Such as an AI on the account, which can change what the account says.
+    const { key } = await run<{ key: string }>(me, 'connect', { name: 'An AI', kind: 'ai', level: 'write' });
+    const chose = await fetch(`http://127.0.0.1:${there.port}/v1/set_choices`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ values: { 'vault/public': 'age1other' } }) });
+    must(chose.ok, `the AI could not change it, so this tries nothing: ${await chose.text()}`);
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    const mine = (await asSam()).reply.keys.me!.key;
+    // They believe it and make a new one. The browser has both then.
+    await me.evaluate(async (its) => {
+      const asks = <T>(it: IDBRequest<T>) => new Promise<T>((done, no) => { it.onsuccess = () => done(it.result); it.onerror = () => no(it.error); });
+      for (const { name } of await indexedDB.databases()) {
+        const db = await asks(indexedDB.open(name!));
+        const all = db.transaction('kept', 'readwrite').objectStore('kept');
+        const key = await asks(all.get('vault:key'));
+        if (key) { await asks(all.put(key, `vault:key ${its}`)); await asks(all.delete('vault:key')); }
+        db.close();
+      }
+    }, mine);
+    await run(me, 'set_choices', { values: { 'vault/public': null } });
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    const now = (await run<Opened & { reply: { keys: { me: { key: string; box: string | null } } } }>(me, 'call', { ref, action: 'open', input: {} })).reply.keys.me;
+    must(now.key !== mine && now.box !== null, 'the new key was not let in by the one before');
+    await me.reload();
+    await seeAsSam();
+  });
+  await step('one entry that nobody can open does not close the vault', me, async () => {
+    // Whoever has Write can send anything, and the server cannot look into it.
+    await run(me, 'call', { ref, action: 'write', input: { gen: 3, entries: [{ id: '0123456789abcdef', show: 'v1.3.AAAA', hide: 'v1.3.AAAA' }] } });
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    await row(me, 'An entry that does not open').waitFor();
+    await row(me, WORDS[0]!).waitFor();
   });
   await step('a script and an AI get nothing', me, async () => {
     for (const kind of ['ai', 'key']) {

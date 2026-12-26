@@ -332,3 +332,125 @@ fn a_key_is_read_as_it_was_written() {
     let secret = pair.write()[..64].to_owned();
     assert!(!format!("{pair:?}").contains(&secret[..8]));
 }
+
+/// Two ends, where the computer says whatever a test wants. It has the right key.
+async fn liar() -> (Link, Receiver<Heard>, snow::StatelessTransportState, Pipe) {
+    let (server, me) = (Pair::new().unwrap(), Pair::new().unwrap());
+    let (here, mut there) = Pipe::pair();
+    let written = me.write();
+    let secret: Vec<u8> = (0..64)
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&written[at..at + 2], 16).unwrap())
+        .collect();
+    let theirs = server.public().to_string();
+    let theirs: Vec<u8> = (0..64)
+        .step_by(2)
+        .map(|at| u8::from_str_radix(&theirs[at..at + 2], 16).unwrap())
+        .collect();
+    let mut noise = snow::Builder::new("Noise_IK_25519_ChaChaPoly_BLAKE2s".parse().unwrap())
+        .local_private_key(&secret)
+        .unwrap()
+        .prologue(b"node.black link \x01\x01")
+        .unwrap()
+        .remote_public_key(&theirs)
+        .unwrap()
+        .build_initiator()
+        .unwrap();
+    let mut out = vec![0; 1024];
+    let long = noise.write_message(&[], &mut out).unwrap();
+    let first = [&[1, 1], &out[..long]].concat();
+    let answering = tokio::spawn(async move { answer(here, &server).await });
+    there.to.send(first).await.unwrap();
+    let back = there.from.recv().await.unwrap();
+    noise.read_message(&back, &mut out).unwrap();
+    let Ok(Coming::Back(shaken)) = answering.await.unwrap() else {
+        panic!("it did not get in");
+    };
+    let (link, heard) = start(shaken, Side::Server, 0);
+    (
+        link,
+        heard,
+        noise.into_stateless_transport_mode().unwrap(),
+        there,
+    )
+}
+
+fn sealed(keys: &snow::StatelessTransportState, count: u64, frame: &[u8]) -> Vec<u8> {
+    let mut out = vec![0; frame.len() + 16];
+    let long = keys.write_message(count, frame, &mut out).unwrap();
+    out.truncate(long);
+    out
+}
+
+/// Whatever somebody with the right key says: it ends the line or it does not, and
+/// nothing falls over or waits for ever.
+#[tokio::test(flavor = "multi_thread")]
+async fn nonsense_from_somebody_with_the_right_key_only_ends_the_line() {
+    // The same each time, so that one that fails can be looked at.
+    let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
+    let mut random = move |most: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % most
+    };
+    let mut ended = 0;
+    for _ in 0..400 {
+        let (link, mut heard, keys, mut there) = liar().await;
+        let ours = link.open(&terminal()).await.unwrap();
+        let reads = tokio::spawn(async move { while there.from.recv().await.is_some() {} });
+        for count in 0..40 {
+            let what = random(13) as u8;
+            let id = [0, 1, 2, 3, 4, u32::MAX][random(6) as usize];
+            let long = [0, 1, 4, 5, 300, 60_000][random(6) as usize];
+            let rest: Vec<u8> = match random(5) {
+                0 => serde_json::to_vec(&terminal()).unwrap(),
+                1 => b"null".to_vec(),
+                2 => (random(1 << 20) as u32).to_be_bytes().to_vec(),
+                3 => b"[".repeat(long as usize),
+                _ => (0..long).map(|_| random(256) as u8).collect(),
+            };
+            let frame = [&[what], &u32::to_be_bytes(id)[..], &rest].concat();
+            // Now and then out of its place, or twice.
+            let count = if random(200) == 0 { count + 1 } else { count };
+            let mut said = sealed(&keys, count, &frame);
+            if random(200) == 0 {
+                said.truncate(random(said.len() as u64) as usize);
+            }
+            if there.to.send(said).await.is_err() {
+                break;
+            }
+        }
+        while heard.try_recv().is_ok() {}
+        drop(there.to);
+        let over = tokio::time::timeout(Duration::from_secs(20), link.over()).await;
+        ended += usize::from(!matches!(over, Ok(Error::Gone)));
+        over.expect("it ends");
+        drop(ours);
+        reads.abort();
+    }
+    // Most of them were found out, and did not just hang up.
+    assert!(ended > 300, "{ended}");
+}
+
+/// Every stream that somebody opens and may not have is answered. Whoever does not
+/// take the answers in must not fill up the memory of the server with them.
+#[tokio::test(flavor = "multi_thread")]
+async fn somebody_who_asks_for_ever_and_takes_nothing_in_is_thrown_out() {
+    let (link, _heard, keys, there) = liar().await;
+    let open = serde_json::to_vec(&terminal()).unwrap();
+    let mut sent = 0;
+    for count in 0..200_000_u64 {
+        let id = (count as u32) * 2 + 1;
+        let frame = [&[1], &u32::to_be_bytes(id)[..], &open].concat();
+        if there.to.send(sealed(&keys, count, &frame)).await.is_err() {
+            break;
+        }
+        sent = count;
+        if link.is_over().is_some() {
+            break;
+        }
+    }
+    assert!(sent < 100_000, "{sent} answers wait");
+    assert!(matches!(link.over().await, Error::Nonsense(_)));
+}

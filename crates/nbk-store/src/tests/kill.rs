@@ -105,6 +105,12 @@ fn child() {
         "store: full" => super::steps::scenario_on_a_full_disk(&folder),
         "store: many files" => super::many::scenario(&folder),
         "store: open" => super::steps::just_open(&folder),
+        #[cfg(target_os = "macos")]
+        "store: gone" => super::gone::gone(&folder),
+        #[cfg(target_os = "macos")]
+        "store: used elsewhere" => super::gone::used_elsewhere(&folder),
+        #[cfg(target_os = "macos")]
+        "store: elsewhere" => super::gone::elsewhere(&folder),
         "store: no files left" => super::attack::no_files_left(&folder),
         "store: random" => super::random::scenario(&folder),
         other => panic!("there is no scenario {other}"),

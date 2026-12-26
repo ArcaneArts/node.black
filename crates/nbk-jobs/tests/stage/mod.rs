@@ -262,6 +262,11 @@ impl Stage {
         hello: Hello,
     ) -> Computer {
         let at = self.make_as(who, folder, name, "computer").await;
+        self.joins_at(who, at, hello).await
+    }
+
+    /// Another program joins at a computer, in place of the one before.
+    pub async fn joins_at(&self, who: &Caller, at: String, hello: Hello) -> Computer {
         let code = self.ok(who, "join_code", json!({ "ref": at })).await;
         let code = Code::parse(code["code"].as_str().unwrap()).unwrap();
         let key = Pair::new().unwrap();
@@ -348,7 +353,7 @@ pub struct Computer {
 
 /// One that went away.
 pub struct Gone {
-    at: String,
+    pub at: String,
     key: Pair,
     server: Public,
     hello: Hello,

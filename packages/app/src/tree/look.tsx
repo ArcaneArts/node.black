@@ -13,7 +13,8 @@ import { bytesOf } from './rows.ts';
 /** What is in a folder: pictures if that is what it holds, or else what uses the
  * space. */
 function useFolderLook(node: Entry): LookAt {
-  const { items } = useInside(node.ref);
+  // Nothing else is asked what is in it. A computer would have to look on its disk.
+  const { items } = useInside(node.holds_nodes ? node.ref : null);
   const { coverOf } = useKinds();
   const covers = items.map(coverOf).filter((one) => one !== undefined);
   if (covers.length > 3 && covers.length > items.length * 0.8) return { as: 'pictures', pictures: covers };

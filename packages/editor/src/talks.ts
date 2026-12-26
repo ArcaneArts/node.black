@@ -156,7 +156,8 @@ export function withTalks(view: EditorView, talks: readonly Talk[], chosen: stri
   const was = chosen !== null && chosen === old.chosen && places(old.marks).has(chosen);
   view.dispatch({ effects: setTalks.of({ talks, chosen }) });
   const at = chosen !== null && !was ? places(view.state.field(placed).marks).get(chosen) : undefined;
-  if (at) view.dispatch({ effects: EditorView.scrollIntoView(at.from, { y: 'nearest', yMargin: 90 }) });
+  // Clear of what stands over the text at the bottom, which takes more of a phone.
+  if (at) view.dispatch({ effects: EditorView.scrollIntoView(at.from, { y: 'nearest', yMargin: Math.min(180, innerHeight / 3.5) }) });
 }
 
 /** Where marked words are now, for tables, which draw their own cells. */

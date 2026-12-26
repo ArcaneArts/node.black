@@ -12,8 +12,9 @@ export interface Said {
   gen: number;
   people: string;
   me: { key: string; box: string | null; gen: number | null } | null;
-  /** Whoever left a public key. Without a generation they wait to be let in. */
-  holders: { user: string; key: string; gen: number | null }[];
+  /** Whoever left a public key. Without a generation they wait to be let in, and
+   * `had` is the last one they had a key of, which they still know. */
+  holders: { user: string; key: string; gen: number | null; had: number | null }[];
   links: { gen: number; link: string }[];
   file: { key: string; box: string } | null;
 }
@@ -30,6 +31,15 @@ export class Odd extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'Odd';
+  }
+}
+
+/** This device has seen a later key. Either the server lies, or it was brought back
+ * from a backup, and only a person knows which. */
+export class Older extends Odd {
+  constructor(message: string) {
+    super(`${message} That is right if the server was brought back from a backup, and only then.`);
+    this.name = 'Older';
   }
 }
 
@@ -79,11 +89,10 @@ export class Sealed {
     if (gen !== said.gen) throw new Odd('The server says that this vault has another key than the one you were given.');
     const keys = follow(vault, gen, key, said.links);
     await remember(client, vault, gen, keys);
-    // Written anew with every key, or an old list could be put here.
-    if (!said.people.startsWith(`v1.${gen}.`)) throw new Odd('The list of who has a key is from before the last change of the key.');
-    const people = unseal(keys, { vault, id: VAULT, part: 'people' }, said.people) as People;
-    return new Sealed({ vault, me, identity, said, keys, people, client, does });
+    return new Sealed({ vault, me, identity, said, keys, people: peopleIn(keys, vault, said, { users: { [me]: mine } }), client, does });
   }
+  /** A person says that the server was brought back from a backup. */
+  static async believe(client: Client, vault: string): Promise<void> { await client.place('vault').remove(`seen ${vault}`); }
 
   private get key(): Uint8Array {
     const key = this.keys.get(this.said.gen);
@@ -137,14 +146,25 @@ export class Sealed {
   async letIn({ user, key }: Pick<Knocks, 'user' | 'key'>): Promise<unknown> {
     const { gen } = this.said;
     const people: People = { ...this.people, users: { ...this.people.users, [user]: key } };
-    return this.does('let_in', { user, key, gen, box: await makeBox(key, { vault: this.vault, for: user }, gen, this.key), people: this.list(people) });
+    return this.does('let_in', { user, key, gen, seen: this.said.people, box: await makeBox(key, { vault: this.vault, for: user }, gen, this.key), people: this.list(people) });
+  }
+
+  /** Opens for another key of the same person from now on, whom nobody has to let
+   * in for that. */
+  async becomes(key: string): Promise<void> {
+    const { gen } = this.said;
+    await this.does('knock', { key, gen, box: await makeBox(key, { vault: this.vault, for: this.me }, gen, this.key) });
   }
 
   /** Before something is saved: if somebody who has the key has no access any more,
    * there is a new key first. True if there is one now, so look again. */
   async turnIfSomebodyLeft(): Promise<boolean> {
     const access = await this.withAccess();
-    const left = this.said.holders.some((one) => one.gen !== null && !access.has(one.user));
+    // Everybody who was ever given this key: by the list in here, which the server
+    // cannot change, and by what it says. A box alone does not tell, because
+    // whoever leaves another key has none until they are let in again.
+    const had = [...Object.keys(this.people.users), ...this.said.holders.filter((one) => one.had !== null).map((one) => one.user)];
+    const left = had.some((user) => user !== this.me && !access.has(user));
     if (left) await this.turn(access);
     return left;
   }
@@ -157,10 +177,10 @@ export class Sealed {
     const boxes = Object.fromEntries(await Promise.all(stay.map(async (one) => [one.user, await makeBox(one.key, { vault: this.vault, for: one.user }, gen, key)] as const)));
     if (!boxes[this.me]) throw new Odd('Your own key is not in the list of this vault. Somebody has to let you in again.');
     const { file } = this.people;
-    if (this.said.file && this.said.file.key !== file) throw new Odd('The server says that this vault opens with a file that nobody made.');
+    if (this.said.file && this.said.file.key !== file) throw new Odd('The server says that this vault opens with a file that nobody in here made. Save a new file that opens it, from its menu, and try again.');
     const people: People = { users: Object.fromEntries(stay.map((one) => [one.user, one.key])), file };
     await this.does('turn', {
-      gen: this.said.gen, boxes, link: makeLink(this.vault, gen, key, this.key), people: this.list(people, gen, key),
+      gen: this.said.gen, seen: this.said.people, boxes, link: makeLink(this.vault, gen, key, this.key), people: this.list(people, gen, key),
       ...(file && this.said.file && { file_box: await makeBox(file, { vault: this.vault, for: 'file' }, gen, key) }),
     });
   }
@@ -173,7 +193,7 @@ export class Sealed {
   async makeFile(name: string, day: string): Promise<string | null> {
     const identity = await newIdentity();
     const [key, { gen }] = [await publicOf(identity), this.said];
-    const made = await this.does('keep_file', { key, gen, box: await makeBox(key, { vault: this.vault, for: 'file' }, gen, this.key), people: this.list({ ...this.people, file: key }) });
+    const made = await this.does('keep_file', { key, gen, seen: this.said.people, box: await makeBox(key, { vault: this.vault, for: 'file' }, gen, this.key), people: this.list({ ...this.people, file: key }) });
     return made === null ? null : fileText({ name, day, vault: this.vault, key, identity });
   }
 
@@ -189,6 +209,20 @@ export class Sealed {
   }
 }
 
+/** The list of who has a key. It is written anew with every key, or an old one
+ * could be put here. Whoever has Write can put anything there, also without a key.
+ * Then nobody counts but whoever looks, and the others have to be let in again. */
+function peopleIn(keys: Keys, vault: string, { gen, people }: Said, alone: People): People {
+  try {
+    if (!people.startsWith(`v1.${gen}.`)) return alone;
+    const { users, file } = unseal(keys, { vault, id: VAULT, part: 'people' }, people) as { users?: unknown; file?: unknown };
+    const known = Object.entries(users as object).filter((one): one is [string, string] => typeof one[1] === 'string');
+    return { users: Object.fromEntries(known), file: typeof file === 'string' ? file : undefined };
+  } catch {
+    return alone;
+  }
+}
+
 /** A device that has seen a vault knows which key it had. A server that puts
  * another one there cannot say what was before it. */
 async function remember(client: Client, vault: string, gen: number, keys: Keys): Promise<void> {
@@ -196,8 +230,8 @@ async function remember(client: Client, vault: string, gen: number, keys: Keys):
   const seen = (await place.get(`seen ${vault}`)) as { gen: number; name: string } | undefined;
   if (seen) {
     const same = keys.get(seen.gen);
-    if (gen < seen.gen) throw new Odd('The server gives an older key of this vault than this device has seen.');
-    if (!same || nameOf(same) !== seen.name) throw new Odd('This is not the key that this vault had when this device last saw it.');
+    if (gen < seen.gen) throw new Older('The server gives an older key of this vault than this device has seen.');
+    if (!same || nameOf(same) !== seen.name) throw new Older('This is not the key that this vault had when this device last saw it.');
   }
   const key = keys.get(gen);
   if (key) await place.set(`seen ${vault}`, { gen, name: nameOf(key) });

@@ -2,6 +2,7 @@
 //! on the real core.
 
 mod core;
+mod hostile;
 mod sea;
 mod speaks;
 mod world;

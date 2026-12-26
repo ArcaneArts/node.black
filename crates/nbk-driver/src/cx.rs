@@ -256,6 +256,14 @@ pub trait Host: Send + Sync {
     async fn still(&self, node: &str, needs: Level) -> Result<()>;
     /// A stand-in for a secret.
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
+    /// Keeps what was typed in a field under another name.
+    async fn name_secret(&self, _node: &str, _field: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("naming a secret"))
+    }
+    /// Forgets a secret.
+    async fn forget_secret(&self, _node: &str, _name: &str) -> Result<()> {
+        Err(Error::unsupported("forgetting a secret"))
+    }
     /// Opens a connection to another server.
     async fn connect(&self, node: &str, to: &Server) -> Result<Box<dyn Wire>>;
     /// Signs in at another server over SSH. Also gives the key that it showed.
@@ -544,6 +552,18 @@ impl Cx {
     /// password and never see it.
     pub async fn secret(&self, name: &str) -> Result<Option<String>> {
         self.host.secret(&self.node.id, name).await
+    }
+    /// Keeps what somebody just typed in a field under a name of its own, in place of
+    /// the ID of the field. For a node that has as many secrets as people want, such as
+    /// those for the workflows of a repository. From then on it is
+    /// [`secret`](Cx::secret) with that name. Only in the action it was typed in.
+    pub async fn name_secret(&self, field: &str, name: &str) -> Result<()> {
+        self.host.name_secret(&self.node.id, field, name).await
+    }
+    /// Forgets a secret, once this action has worked. Taking the action back does not
+    /// bring it back.
+    pub async fn forget_secret(&self, name: &str) -> Result<()> {
+        self.host.forget_secret(&self.node.id, name).await
     }
     /// Opens a connection to another server that somebody with Admin on the node
     /// chose. The core does the TLS. One in a private network has to be allowed by

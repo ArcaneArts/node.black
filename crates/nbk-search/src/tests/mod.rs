@@ -3,6 +3,8 @@
 mod access;
 mod basics;
 mod chance;
+#[cfg(target_os = "macos")]
+mod gone;
 mod kill;
 mod office;
 mod relevance;

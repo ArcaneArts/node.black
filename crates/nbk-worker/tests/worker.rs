@@ -60,6 +60,10 @@ fn write(folder: &Path, settings: &str) {
 
 impl Both {
     async fn new(settings: &str) -> Self {
+        Self::with(settings, |worker| worker).await
+    }
+
+    async fn with(settings: &str, more: impl FnOnce(Worker) -> Worker) -> Self {
         let folder = tempfile::tempdir().unwrap();
         write(folder.path(), settings);
         let home = Home::open(folder.path()).unwrap();
@@ -75,6 +79,7 @@ impl Both {
             .iter()
             .filter(|name| **name != what::DESKTOP)
             .fold(worker, |worker, name| worker.giving(name, Arc::new(Echo)));
+        let worker = more(worker);
         let (here, there) = Pipe::pair();
         tokio::spawn(async move { worker.on(there).await });
         let Ok(nbk_link::Coming::Back(shaken)) = shake::answer(here, &server).await else {
@@ -266,4 +271,83 @@ fn two_programs_do_not_share_a_folder_and_nobody_else_reads_it() {
     home.leave().unwrap();
     assert!(home.joined().unwrap().is_none());
     assert!(Rules::open(&home).is_ok());
+}
+
+/// A folder with these settings, and whoever decides by them.
+fn rules(settings: &str) -> (tempfile::TempDir, Home, Rules) {
+    let folder = tempfile::tempdir().unwrap();
+    write(folder.path(), settings);
+    let home = Home::open(folder.path()).unwrap();
+    let rules = Rules::open(&home).unwrap();
+    (folder, home, rules)
+}
+
+/// Two parts of the program look at the same file, and each remembers people. What
+/// one of them knows must not be lost when the other writes.
+#[test]
+fn whoever_was_here_is_remembered_by_all_of_the_program() {
+    let settings = "[terminal]\nto = [\"dana\", \"lee\"]\n";
+    let (_folder, home, one) = rules(settings);
+    let other = Rules::open(&home).unwrap();
+    one.may(&open(what::TERMINAL, "dana")).unwrap();
+    other.may(&open(what::TERMINAL, "lee")).unwrap();
+    // After a start of the program, somebody else is called Dana.
+    let later = Rules::open(&home).unwrap();
+    let mut thief = open(what::TERMINAL, "dana");
+    thief.who.id = "id-thief".into();
+    let why = later.may(&thief).unwrap_err();
+    assert!(why.contains("somebody else"), "{why}");
+    // Also not in the part that did not see the first one.
+    assert!(other.may(&thief).is_err());
+}
+
+/// The server gives a job up while the line is broken, such as because somebody
+/// stopped it. Once the computer is back, it says that the job has to end, and
+/// nobody in particular asks for that.
+#[test]
+fn a_job_that_nobody_wants_any_more_can_be_ended_by_nobody() {
+    let (_folder, _, rules) = rules(SAM);
+    let nobody = |ask: Value| Open {
+        what: what::JOBS.into(),
+        who: Who::default(),
+        ask,
+    };
+    let drop = json!({ "do": "drop", "job": "j1", "turn": 1 });
+    assert!(rules.may(&nobody(drop.clone())).is_ok());
+    let attach = json!({ "do": "attach", "job": "j1", "turn": 1, "have": 0 });
+    assert!(rules.may(&nobody(attach)).is_err());
+    let start = json!({ "do": "start", "job": "j1", "turn": 1, "spec": { "run": "x" } });
+    assert!(rules.may(&nobody(start)).is_err());
+    let terminal = Open {
+        what: what::TERMINAL.into(),
+        ..nobody(drop)
+    };
+    assert!(rules.may(&terminal).is_err());
+}
+
+/// Whoever has other accounts on this computer could give themselves everything.
+#[cfg(unix)]
+#[test]
+fn a_file_that_others_can_change_is_said_and_not_kept_quiet() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+    let set = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let (folder, home, _) = rules(SAM);
+    let file = home.settings();
+    set(folder.path(), 0o700);
+    set(&file, 0o600);
+    assert_eq!(home.open_to_others(), None);
+    set(&file, 0o666);
+    assert_eq!(home.open_to_others(), Some(file.clone()));
+    // A link, to a file that others can change.
+    let elsewhere = folder.path().join("elsewhere.toml");
+    std::fs::rename(&file, &elsewhere).unwrap();
+    symlink(&elsewhere, &file).unwrap();
+    assert_eq!(home.open_to_others(), Some(file.clone()));
+    set(&elsewhere, 0o644);
+    assert_eq!(home.open_to_others(), None);
+    // The folder itself, where they could put another file in its place.
+    set(folder.path(), 0o777);
+    assert_eq!(home.open_to_others(), Some(home.path().to_owned()));
 }
