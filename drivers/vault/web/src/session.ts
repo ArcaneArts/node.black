@@ -108,6 +108,13 @@ export class Session {
     this.said = undefined;
     if (!this.over) this.set({ at: 'locked', why, older });
   };
+  /** Somebody wants it closed, and may be about to leave. The server forgets that
+   * they showed who they are, or the next one here could open it again. */
+  lockNow = (): void => {
+    this.lock();
+    this.forgetting = this.auth?.forget().catch(() => {});
+  };
+  private forgetting: Promise<void> | undefined;
   /** The page is gone. */
   end(): void {
     this.over = true;
@@ -143,6 +150,7 @@ export class Session {
     const was = this.state;
     if (was.at !== 'open') this.set({ at: 'opening' });
     try {
+      await this.forgetting;
       const answer = await this.use<Answer>('open', {}, { reads: true, asks });
       if (this.turn !== turn || this.over) return;
       if (answer === LEFT) return this.lock();

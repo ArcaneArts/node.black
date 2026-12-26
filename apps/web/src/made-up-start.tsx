@@ -105,6 +105,7 @@ function auth(): Auth {
     ways: async () => ways,
     prove: async (proof) => { if ('digits' in proof) isApp(String(proof.digits)); proven = true; provenAt = Date.now(); },
     proveWithPasskey: async () => { proven = true; provenAt = Date.now(); return undefined; },
+    forget: async () => { proven = false; provenAt = undefined; },
     addPasskey: async (name) => { sure(); const id = `k${ways.passkeys.length + 1}`; ways = { ...ways, passkeys: [...ways.passkeys, { id, name: name || 'This browser', made: THEN }] }; return { id }; },
     removePasskey: async (id) => { sure(); ways = { ...ways, passkeys: ways.passkeys.filter((one) => one.id !== id) }; },
     removeAuthenticator: async () => { sure(); ways = { ...ways, authenticator: null }; },

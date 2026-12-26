@@ -159,6 +159,7 @@ pub(crate) async fn step(
         "begin" => visit.begin(read(&body)?).await,
         "ways" => visit.ways(read(&body)?).await,
         "prove" => visit.prove(read(&body)?).await,
+        "forget" => visit.forget(read(&body)?).await,
         "new_passkey" => visit.new_passkey(read(&body)?).await,
         "new_passkey_answer" => visit.new_passkey_answer(read(&body)?).await,
         "remove_passkey" => visit.remove_passkey(read(&body)?).await,
@@ -915,6 +916,14 @@ impl Visit {
         self.is_fresh(&person, &shown).await
     }
 
+    /// Somebody locked what they had open, and may be about to leave. From now on
+    /// nothing counts as shown any more, until they show it again.
+    async fn forget(&self, _: Nothing) -> Reply {
+        let person = self.person().await?;
+        self.door.proofs.forget(&person.through.id);
+        Ok(ok(&json!({})))
+    }
+
     /// Who gets a new way in, and the ID that a passkey for it remembers.
     async fn whose_new(&self, code: Option<&Hidden>) -> Reply<(User, WayIn)> {
         let user = match code {
@@ -1126,6 +1135,11 @@ impl Proofs {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, at| at.elapsed() < PROVED);
         all.insert(connection.to_owned(), at);
+    }
+
+    fn forget(&self, connection: &str) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.remove(connection);
     }
 
     /// How long ago that was, if it was within the last hour.

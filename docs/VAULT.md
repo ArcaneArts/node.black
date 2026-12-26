@@ -45,7 +45,7 @@ On top of that, no field of a closed record says anything in the open. What some
 | The clipboard | Emptied after a minute |
 | The screen | Covered when the time is over, when the page goes out of sight, and in the app switcher of a phone |
 
-**Time.** It counts from the last proof and not from the last press. The server decides, and the screen covers itself at the same moment. A form that somebody is filling in is covered too, and is still there once they have shown who they are.
+**Time.** It counts from the last proof and not from the last press. The server decides, and the screen covers itself at the same moment. A form that somebody is filling in is covered too, and is still there once they have shown who they are. "Lock it now" also makes the server forget the last proof, so opening it again asks, however little time went by. Signing in counts as a proof.
 
 ## What is in it
 

@@ -222,8 +222,9 @@ export const VAULT: Check[] = [
       await dialog(page).getByRole('textbox', { name: 'Password' }).fill('egg-basket');
       await dialog(page).getByRole('button', { name: 'Add it' }).click();
       await page.getByText('Plover added').waitFor();
+      // Whoever locks it is asked again, also right after they showed who they are.
       await page.getByRole('button', { name: 'Lock it now' }).click();
-      await page.getByRole('button', { name: 'Open it' }).click();
+      await unlock(page);
       await row(page, 'Plover').click();
       await page.getByRole('button', { name: 'Show Password' }).click();
       await page.getByText('egg-basket').waitFor();

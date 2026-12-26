@@ -86,7 +86,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
   const add = (sort: Sort) => ({ id: `vault.add_${sort}`, label: NAMES[sort].one, icon: ICONS[sort], not: () => not, does: () => askEntry(session, sort, sections) });
   const adds: Acts<Node> = [add('login'), add('variable'), add('note'), '-', { id: 'vault.bring', label: 'From another program', icon: Import, not: () => not, does: () => askBring(session) }];
   const acts: Acts<Node> = isOpen ? [
-    { id: 'vault.lock', label: 'Lock it now', icon: Lock, fits: () => state.asks, does: () => session.lock() },
+    { id: 'vault.lock', label: 'Lock it now', icon: Lock, fits: () => state.asks, does: () => session.lockNow() },
     { id: 'vault.export', label: 'Export', icon: Download, not: () => (items.length === 0 ? 'There is nothing in it' : undefined), does: () => askExport(session, node.name, items.map((one) => ({ id: one.id, sort: one.seen.sort })), true) },
     { id: 'vault.rules', label: 'How it asks', icon: Timer, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askRules(session, state) },
     { id: 'vault.log', label: 'Who looked', icon: Eye, not: () => (node.level === 'admin' ? undefined : 'Needs Admin'), does: () => askLog(session, node.ref, items) },
@@ -105,7 +105,7 @@ export default function VaultScreen({ node, at }: KindScreen) {
       node={node} at={at} acts={acts} room={split ? 'full' : 'normal'}
       {...(split && phone && (one || group.length > 0) && { title: node.name, back: { to: address(node), name: node.name } })}
       main={isOpen && !(phone && chosen) ? <ActMenu main label="Add" icon={Plus} about="Add" acts={adds} on={node} /> : undefined}
-      tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lock() }} /> : undefined}
+      tools={isOpen && state.asks ? <Act quiet do={{ label: 'Lock it now', icon: Lock, does: () => session.lockNow() }} /> : undefined}
       strip={isOpen && state.sealed ? <Asks session={session} sealed={state.sealed} can={can} /> : undefined}
       panel={{ name: 'Comments', icon: MessageSquare, narrow: 'menu', children: <><NodeComments node={node} /><Lately node={node} most={4} /><WhoHas node={node} /></> }}
     >

@@ -93,7 +93,7 @@ function Clone({ node, onClose }: { node: Entry; onClose: () => void }) {
   const { data: me } = useAsk('me', {});
   const http = links.to(`/git${path}.git`);
   const into = /^[\w.-]+$/.test(node.name) ? node.name : `'${node.name.replaceAll("'", "'\\''")}'`;
-  const over = <><Copy text={`git clone ${http} ${into}`} /><Text quiet>Git asks for a name and a password. The name is yours. The password is a key that you make on your own page. You do not sign in with it anywhere else.</Text></>;
+  const over = <><Copy text={`git clone ${http} ${into}`} /><Text quiet>Git asks for a name and a password. The name is yours. The password is a key, and not what you sign in with. You make one on your own page, below “Connect an AI”, with “A key for a script”.</Text></>;
   if (!me?.ssh) return <Dialog title={`Clone ${node.name}`} onClose={onClose}>{over}</Dialog>;
   return (
     <Dialog title={`Clone ${node.name}`} onClose={onClose}>

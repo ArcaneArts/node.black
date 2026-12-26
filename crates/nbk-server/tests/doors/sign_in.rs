@@ -424,6 +424,27 @@ async fn a_key_cannot_change_how_its_owner_signs_in() {
     assert!(!ways.to_string().contains(&keeps.secret));
 }
 
+/// Whoever locks a vault and walks away left nothing behind for the next one who
+/// sits down there.
+#[tokio::test]
+async fn forgetting_asks_again() {
+    let server = Server::start().await;
+    let (sam, mut keeps) = Client::sam(&server).await;
+    let (other, _) = another(&server, &mut keeps).await;
+    sam.post("/auth/new_codes", json!({})).await.ok();
+    sam.post("/auth/forget", json!({})).await.ok();
+    let asked = sam.post("/auth/new_codes", json!({})).await;
+    assert_eq!(asked.error(), "prove");
+    // Only there, and they are still signed in.
+    other.post("/auth/new_codes", json!({})).await.ok();
+    sam.get("/v1/me").await.ok();
+    let digits = json!({"digits": keeps.digits().await});
+    sam.post("/auth/prove", digits).await.ok();
+    sam.post("/auth/new_codes", json!({})).await.ok();
+    let nobody = server.browser().post("/auth/forget", json!({})).await;
+    assert_eq!(nobody.status, 401);
+}
+
 /// Codes run out, so they do not count as a way in that lasts.
 #[tokio::test]
 async fn nobody_removes_their_last_way_in() {
