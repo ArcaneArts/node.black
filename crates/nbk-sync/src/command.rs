@@ -79,6 +79,12 @@ pub fn sync(
         // A thread that ended in a panic has said so on its own.
         let _ = thread.join();
     }
+    if matches!(done, Err(Error::NoAccess { .. })) {
+        // The folder stays as it is. What we had of it besides that goes now, also half of
+        // a file, because nobody may start this again for a long time.
+        device.it.live().clear_at = Duration::ZERO;
+        device.it.clear_useless()?;
+    }
     done
 }
 
