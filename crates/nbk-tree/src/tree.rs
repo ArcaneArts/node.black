@@ -598,6 +598,16 @@ impl Inner {
                 asked.map_err(Error::broken)?;
                 Answer::BackupNow(Done {})
             }
+            Op::AddBackup(it) => {
+                let safe = self.safekeeping_of(me)?;
+                safe.add(it)?;
+                Answer::AddBackup(safe.backups().map_err(Error::broken)?)
+            }
+            Op::RemoveBackup(it) => {
+                let safe = self.safekeeping_of(me)?;
+                safe.remove(&it.path)?;
+                Answer::RemoveBackup(safe.backups().map_err(Error::broken)?)
+            }
             Op::SetSecret(it) => {
                 self.type_secret(me, by, &at()?, &it)?;
                 Answer::SetSecret(Done {})

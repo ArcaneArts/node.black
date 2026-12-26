@@ -83,7 +83,7 @@ const LOOSE: ReadonlySet<OpId> = new Set<OpId>(['find', 'search', 'suggest', 'ba
 /** Not worth keeping on the device, or wrong as soon as it is old. */
 const FLEETING: ReadonlySet<OpId> = new Set<OpId>(['here', 'calls', 'search', 'suggest', 'opened', 'opened_by', 'changes', 'connections']);
 /** What is about no node, and what it changes. */
-const AFTER: Partial<Record<OpId, readonly OpId[]>> = { see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], set_defaults: ['get_choices'], silence: ['get_notice_settings'], set_avatar: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
+const AFTER: Partial<Record<OpId, readonly OpId[]>> = { add_backup: ['get_backups'], remove_backup: ['get_backups'], backup_now: ['get_backups'], see_notices: ['me', 'notices'], set_quiet: ['get_notice_settings'], set_choices: ['get_choices'], set_defaults: ['get_choices'], silence: ['get_notice_settings'], set_avatar: ['me'], end_link: ['get_access'], make_link: ['get_access'], set_connection: ['get_access'] };
 const FAST = 40;
 const SLOW = 400;
 const FRESH = 30_000;

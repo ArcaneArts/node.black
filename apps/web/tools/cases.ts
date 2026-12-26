@@ -476,6 +476,13 @@ export const CASES: readonly Case[] = [
     await key.scrollIntoViewIfNeeded();
     await page.getByText('Not encrypted are').scrollIntoViewIfNeeded();
   } },
+  { id: 'backups-places', to: '/settings?me=dana', then: async (page) => {
+    await page.getByRole('button', { name: 'Add a place' }).scrollIntoViewIfNeeded();
+  } },
+  { id: 'backups-add', to: '/settings?me=dana', then: async (page) => {
+    await page.getByRole('button', { name: 'Add a place' }).click();
+    await page.getByRole('dialog').getByText('Everything is encrypted before it leaves').waitFor();
+  } },
   { id: 'colors-own', to: '/at/avatars/dana?me=dana', then: async (page, phone) => {
     if (phone) await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
     await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();

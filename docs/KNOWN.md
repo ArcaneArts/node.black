@@ -16,7 +16,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
 - Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
-- Backups go to folders only. Buckets come later, and what they need is five small functions.
+- Backups in a bucket or over SFTP were only tried against servers of our own on the same computer, never at a real provider.
+- A bucket is written over a new connection for each pack, four at a time. Over a long line one connection that stays would be faster.
+- The first backup of a repository larger than 1 GB to a slow place keeps people from pushing to it for as long as the rest takes to send.
+- For as long as a backup is sent, files that nothing needs any more stay on the disk of the server, and older files are not encrypted. For the first backup over a slow line that can be hours.
+- What nothing needs any more stays in a bucket or on an SFTP server for one more day than in a folder.
+- If the first file of a backup, `backup.json`, is lost or replaced, that backup cannot be opened, even with the key. In a bucket with versions, bring back the older one.
+- Two servers with the same organization, such as an old one and a restored one, can use the same place, and both make states in one list. If one removes old things in the very moment in which the other writes a state, that state can lack something. The next one has it again.
+- Whoever adds or removes a place for backups is not in the activity of the organization.
+- Backups to WebDAV and FTP are not offered. A share that the computer mounts itself works as a folder.
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.

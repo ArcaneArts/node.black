@@ -43,6 +43,12 @@ impl<T: Send + 'static> Pool<T> {
         waiting.pop().map(|(_, one)| one)
     }
 
+    /// Hangs up on all of them.
+    pub fn clear(&self) {
+        let all = std::mem::take(&mut *self.hold());
+        drop(all);
+    }
+
     /// Lets one wait that is ready for the next question.
     pub fn give(&self, key: &str, one: T) {
         {

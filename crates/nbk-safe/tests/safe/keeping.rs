@@ -6,7 +6,7 @@ use nbk_safe::{Error, Keeper, News, NoFolders, StillFolders};
 use nbk_store::Store;
 use std::cell::Cell;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 static GO: AtomicBool = AtomicBool::new(false);
 const MINUTE: i64 = HOUR / 60;
@@ -120,6 +120,35 @@ fn one_notice_when_it_stops_working() {
     std::fs::rename(kept.place(), &away).unwrap();
     let news: Vec<_> = (0..40).flat_map(|_| kept.after(5)).collect();
     assert_eq!(news.len(), 1, "{news:?}");
+}
+
+/// Somebody asks for a backup while one is being made, a minute after it began.
+struct Asks<'a>(&'a Keeper, AtomicI64);
+
+impl StillFolders for Asks<'_> {
+    fn while_still(&self, _: &str, copy: &mut dyn FnMut()) -> Result<(), String> {
+        copy();
+        self.1.fetch_add(MINUTE, Ordering::SeqCst);
+        self.0.ask().map_err(|e| e.to_string())
+    }
+}
+
+#[test]
+fn whoever_asks_while_one_is_made_gets_another() {
+    let kept = Kept::new();
+    kept.keeper.add(&kept.place(), 60).unwrap();
+    let asks = Asks(&kept.keeper, AtomicI64::new(NOW));
+    let now = || asks.1.load(Ordering::SeqCst);
+    let run = |folders: &dyn StillFolders| {
+        let news = kept.keeper.run(&kept.store, folders, &now, &GO);
+        assert_eq!(news.unwrap(), []);
+        (kept.status().began.unwrap(), kept.status().tried.unwrap())
+    };
+    let (began, ended) = run(&asks);
+    let asked = now();
+    assert!(began < asked && ended >= asked, "{began} {asked} {ended}");
+    // Nothing is due yet, and still there is one that begins after that.
+    assert!(run(&NoFolders).0 >= asked);
 }
 
 /// A folder of a repository that is never still.

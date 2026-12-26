@@ -35,7 +35,7 @@ export function useEntrance(box: RefObject<HTMLElement | null>, ready: boolean):
     const rows = group.querySelectorAll(':scope > :is(.nb-browse-row, .nb-tile, .nb-row)');
     const wave = Array.from(rows, (row, i) => row.animate(
       [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }],
-      { duration: 300, delay: Math.min(385, 35 * i), easing, fill: 'backwards' },
+      { duration: 300, delay: Math.min(190, 17 * i), easing, fill: 'backwards' },
     ));
     const focus = group.closest<HTMLElement>('[role=treegrid]') ?? group;
     const finish = () => { for (const animation of wave) animation.cancel(); };

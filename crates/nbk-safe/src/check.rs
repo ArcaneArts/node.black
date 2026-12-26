@@ -3,8 +3,10 @@
 use crate::Result;
 use crate::backup::Backup;
 use crate::clean::Needed;
+use crate::far::{self, AT_ONCE};
 use crate::packs::name_of;
-use crate::sealed::about;
+use crate::sealed::{Seals, about};
+use crate::target::{Listed, Target};
 use crate::{Error, packs};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -44,18 +46,28 @@ impl Backup {
         if read_all {
             let known = self.cache.packs()?.into_iter().filter(|pack| pack.broken);
             let known: HashSet<String> = known.map(|pack| pack.name).collect();
-            for pack in self.target.list("packs")? {
-                if known.contains(&pack.name) {
-                    continue; // Said before, and copied again since.
-                }
+            let far = self.target.is_far();
+            let mut packs = self.target.list("packs")?;
+            // Said before, and copied again since.
+            packs.retain(|pack| !known.contains(&pack.name));
+            for some in packs.chunks(if far { AT_ONCE } else { 1 }) {
                 if stop.load(Ordering::Relaxed) {
                     return Err(Error::Stopped);
                 }
-                checked.bytes += pack.bytes;
-                if let Err(e) = self.read_pack(&pack.name, pack.bytes) {
-                    if !e.is_about_one_thing() {
-                        return Err(e);
-                    }
+                let (seals, target) = (&self.seals, &*self.target);
+                let looked = far::each(some, |pack| read_pack(seals, target, pack));
+                for (pack, looked) in some.iter().zip(looked) {
+                    let e = match looked {
+                        Ok(()) => {
+                            checked.bytes += pack.bytes;
+                            continue;
+                        }
+                        // The list is an old one. If a state needs it, that shows below.
+                        Err(Error::Missing { .. }) if far => continue,
+                        Err(e) if !e.is_about_one_thing() => return Err(e),
+                        Err(e) => e,
+                    };
+                    checked.bytes += pack.bytes;
                     checked.troubles.push(e.to_string());
                     self.say_damaged(&pack.name, &e.to_string())?;
                 }
@@ -64,9 +76,12 @@ impl Backup {
         let all = self.states()?;
         let newest = all.first().map(|found| found.name.clone());
         for found in all {
+            let state = self.state(&found.name);
+            if self.target.is_far() && matches!(state, Err(Error::Missing { .. })) {
+                continue; // Removed since the list was made.
+            }
             checked.states += 1;
             let mut needed = Needed::default();
-            let state = self.state(&found.name);
             for what in state.iter().flat_map(|state| &state.troubles) {
                 *checked.before.entry(what.clone()).or_default() += 1;
             }
@@ -89,20 +104,24 @@ impl Backup {
         }
         Ok(checked)
     }
+}
 
-    fn read_pack(&self, name: &str, bytes: u64) -> Result<()> {
-        let pack = self.target.get(name, 0, bytes as usize)?;
-        if name_of(&pack) != name {
-            return Err(Error::damaged(name, "it is not what was written"));
-        }
-        for entry in packs::list(&self.seals, &*self.target, name, bytes)? {
-            let start = entry.start as usize;
-            let sealed = pack.get(start..start + entry.bytes as usize);
-            let opened = sealed.and_then(|it| self.seals.open(&about(entry.name, entry.kind), it));
-            if opened.is_none() {
-                return Err(Error::damaged(name, "a piece in it cannot be opened"));
-            }
-        }
-        Ok(())
+fn read_pack(
+    seals: &Seals,
+    target: &dyn Target,
+    Listed { name, bytes, .. }: &Listed,
+) -> Result<()> {
+    let pack = target.get(name, 0, *bytes as usize)?;
+    if name_of(&pack) != *name {
+        return Err(Error::damaged(name, "it is not what was written"));
     }
+    for entry in packs::list_in(seals, name, &pack)? {
+        let start = entry.start as usize;
+        let sealed = pack.get(start..start + entry.bytes as usize);
+        let opened = sealed.and_then(|it| seals.open(&about(entry.name, entry.kind), it));
+        if opened.is_none() {
+            return Err(Error::damaged(name, "a piece in it cannot be opened"));
+        }
+    }
+    Ok(())
 }
