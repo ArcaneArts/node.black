@@ -151,7 +151,7 @@ function LinkOut({ to }: { to: string }) {
   const address = toRef(to as Entry['ref']);
   if (error) return <em>No access</em>;
   const name = String(row?.record.fields.title ?? '') || data?.name;
-  return <a href={address} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(address); }}>{name ?? ' '}</a>;
+  return <a data-ours="" href={address} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(address); }}>{name ?? ' '}</a>;
 }
 
 // inside a canvas: rows of a table that this one leads to
@@ -170,7 +170,7 @@ function RowsField({ field, about: { table, row, names, steps, may } }: { field:
         const title = names.title(ref);
         return (
           <span key={ref} data-shut={title === null || undefined}>
-            {title === null ? <em>No access</em> : <a href={to(ref)} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(to(ref)); }}>{title ?? ' '}</a>}
+            {title === null ? <em>No access</em> : <a data-ours="" href={to(ref)} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); go(to(ref)); }}>{title ?? ' '}</a>}
             {may && <button type="button" aria-label={`Take out ${title ?? 'the row'}`} onClick={() => set(now.filter((one) => one !== ref))}><X size={13} aria-hidden /></button>}
           </span>
         );
@@ -187,7 +187,7 @@ function FindRow({ table, field, without, onPick }: { table: string; field: Fiel
   const rows = ((data?.reply as Looked | undefined)?.rows ?? []).map((one) => ({ id: keptAs(field, one.id), name: String(one.values.title ?? '') || 'No name' })).filter((one) => !without.includes(one.id));
   return (
     <>
-      <Find label="Find a row" value={text} onFind={setText} />
+      <Find label="Find a row" value={text} onFind={setText} onEnter={() => { if (!loading && rows[0]) onPick(rows[0].id); }} />
       {rows.length > 0 ? <List label="Rows" few={30} rows={rows} onOpen={({ id }) => onPick(id)} /> : loading ? <Loading /> : <Nothing title="Nothing found" />}
     </>
   );

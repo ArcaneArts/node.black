@@ -3,7 +3,7 @@
 //! Whoever sits there always sees that somebody looks, in a bar at the top of the
 //! screen, and can end it there. If that bar cannot be shown, nobody gets to look.
 //!
-//! Each person who looks has a [program](alone) of their own. It takes a picture only
+//! Each person who looks has a program of their own. It takes a picture only
 //! once the ones before were drawn, so nobody is ever shown old ones.
 
 mod alone;

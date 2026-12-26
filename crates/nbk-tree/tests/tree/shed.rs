@@ -16,6 +16,7 @@ static SHEDS: Mutex<BTreeMap<String, Shed>> = Mutex::new(BTreeMap::new());
 pub struct Shed(Arc<Mutex<Inside>>);
 
 type Then = Box<dyn FnOnce(&mut Inside) + Send>;
+type OnLook = Box<dyn FnOnce() + Send>;
 
 #[derive(Default)]
 pub struct Inside {
@@ -38,6 +39,8 @@ pub struct Inside {
     pub forbidden: Vec<String>,
     /// What happens right before the next write, rename or removal.
     pub before: Option<Then>,
+    /// What happens when somebody asks about this one thing.
+    pub on_look: Option<(String, OnLook)>,
     /// How many things of a list come at once.
     pub page: usize,
     pub reads: usize,
@@ -326,6 +329,9 @@ impl Elsewhere for Sheds {
         let (there, slow) = {
             let mut shed = its.now();
             shed.looks += 1;
+            if let Some((_, then)) = shed.on_look.take_if(|(path, _)| path == at) {
+                then();
+            }
             (shed.there(at), shed.slow)
         };
         tokio::time::sleep(slow).await;

@@ -90,8 +90,9 @@ pub(crate) async fn open(
             return Err(Error::bad_input(
                 "server_key",
                 format!(
-                    "{} shows another key than before: {}. If somebody set it up again, leave \
-                     this empty to take the new one. If nobody did, it may be another server",
+                    "{} shows another key than before: {}. If somebody set it up again, empty \
+                     \"Key of the server\" to take the new one. If nobody did, it may be another \
+                     server",
                     at.shown,
                     key.unwrap_or_default()
                 ),

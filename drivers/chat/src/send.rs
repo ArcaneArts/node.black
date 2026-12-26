@@ -25,7 +25,9 @@ pub struct Draft {
     pub fields: Fields,
     /// Whether an AI wrote it.
     pub ai: bool,
-    /// The app or AI it was written with.
+    /// Whether an automation wrote it, and nobody.
+    pub by_itself: bool,
+    /// The app, AI or automation it was written with.
     pub through: Option<String>,
 }
 
@@ -242,6 +244,9 @@ impl<'a> Sender<'a> {
             .with("text", said.as_str());
         if draft.ai {
             message = message.with("ai", true);
+        }
+        if draft.by_itself {
+            message = message.with("by_itself", true);
         }
         if let Some(through) = &draft.through {
             message = message.with("through", through.as_str());

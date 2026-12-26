@@ -56,4 +56,7 @@ test('a list without a connection finds words in the title and the beginning', (
   assert.deepEqual(among(all, 'boats ropes'), []);
   assert.deepEqual([...all].sort(latestFirst).map((one) => one.title), ['Ropes', 'Winter storage']);
   assert.equal(startOf('Other   words', 'Title'), 'Other words');
+  // A file with a name of its own takes nothing away from the title in the text.
+  assert.equal(startOf('Varnish test Three coats', 'varnish'), 'Varnish test Three coats');
+  assert.equal(startOf('Varnished Three coats', 'Varnish'), 'Varnished Three coats');
 });

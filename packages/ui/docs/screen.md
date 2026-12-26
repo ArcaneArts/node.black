@@ -32,6 +32,8 @@ A list with what is chosen from it beside it: mail, notes, chat. On a phone it i
 
 With a `title` it is the other way round: it stands around the `Screen`. The list gets a bar of its own, with one or two `tools`, and what is chosen brings its own bar, `panel` and `foot`, such as a channel with a writing bar. Give that `Screen` a `title` and a `back` to the list. The arrow only shows where the list does not. A panel opens beside it only when there is room for all of it.
 
+Somebody can pull the edge of a `panel`, and of the list of a `Split` with a `title`, or use the arrow keys on it. The page beside it always keeps the room it needs, and the width is the same on every page, for this device. Nothing has to be done for that.
+
 `main` is what people come to the list to do, such as write a note. It stands after the `tools`, and floats at the bottom in an app for one job on a phone.
 
 `none` is what stands there while nothing is chosen: a `Nothing` with the first thing to do. An empty half of a window looks broken. If the app remembers what was open last, open that instead.

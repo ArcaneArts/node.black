@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef } from 'react';
 import './acts.css';
 import { held } from './store.ts';
 import { closeMenu, openMenu } from './menu.tsx';
+import type { Shade } from './colors.ts';
 import type { At, Icon } from './types.ts';
 
 /** Something that can be done to a `T`. */
@@ -29,7 +30,18 @@ export interface Action<T = void> {
    * calendar. It has a check mark then, because switches look as if several
    * could be on. */
   alone?: true | undefined;
+  /** What opens beside the entry in a menu. Where there is no room for that, as on a
+   * phone, and in the command bar, `does` is done, so that has to offer the same. */
+  more?: ((on: T) => Further) | undefined;
   does: (on: T) => void;
+}
+
+/** What is in a menu beside a menu. */
+export interface Further {
+  /** The colors to choose from, in a row. Null is no color, and undefined that several
+   * things differ. */
+  shades?: { value: Shade | null | undefined; onPick: (shade: Shade | null) => void } | undefined;
+  acts: readonly Omit<Ready, 'more'>[];
 }
 
 /** What a menu holds, in order. `-` leaves a gap between groups. */
@@ -52,6 +64,7 @@ export interface Ready {
   not: string | undefined;
   on: boolean | undefined;
   alone?: true | undefined;
+  more?: (() => Further) | undefined;
   does: () => void;
 }
 
@@ -66,6 +79,7 @@ export function ready<T>(action: Action<T>, on: T): Ready | null {
     not: action.not?.(on),
     on: action.on?.(on),
     alone: action.alone,
+    more: action.more && (() => action.more!(on)),
     does: () => action.does(on),
   };
 }
@@ -111,6 +125,10 @@ export function pressIn<T>(e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' 
 
 /** What the screen in front offers, for the command bar. */
 export const offered = held<{ key: symbol; about: string | undefined; all: (Ready | '-')[] }[]>([]);
+
+/** Whether the screen in front does something with this key right now. */
+export const isOffered = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey'>): boolean =>
+  offered.get().some(({ all }) => all.some((one) => one !== '-' && one.keys !== undefined && one.not === undefined && pressed(e, one.keys)));
 
 export const isTyping = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && target.closest('input:not([type=range], [type=checkbox]), textarea, select, [contenteditable=true], [role=menu], [role=dialog]') !== null;

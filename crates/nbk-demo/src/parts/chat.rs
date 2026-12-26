@@ -158,7 +158,7 @@ fn talk(s: &mut Script, place: &str, path: &str, text: &str, seen: &[(&str, i64)
 
 pub fn write(s: &mut Script) {
     let channel = |topic: &str, section: &str, position: u32, main: bool| json!({ "topic": topic, "section": section, "position": position, "main": main });
-    let topic = channel("Everything that concerns everybody", "Tidewater", 1, false);
+    let topic = channel("Everything that concerns everybody", "", 1, false);
     s.make(s.at(-58, 9, 0), "dana", "/general", "channel", topic);
     // Jo can only read what is at the top, and talks here all the same.
     s.share(s.at(-58, 9, 1), "dana", "/general", "jo", Level::Write);
@@ -181,7 +181,7 @@ pub fn write(s: &mut Script) {
     if s.size == Size::Tiny {
         return;
     }
-    let topic = channel("What is for lunch", "Tidewater", 2, false);
+    let topic = channel("What is for lunch", "", 2, false);
     s.make(s.at(-57, 11, 0), "ines", "/company/lunch", "channel", topic);
     s.share(
         s.at(-57, 11, 1),

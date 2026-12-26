@@ -1,3 +1,4 @@
+import { tintColor } from '@node-black/ui';
 import { Check, Circle, Lock, Repeat2 } from 'lucide-react';
 import { memo } from 'react';
 import { DAY } from '../days.ts';
@@ -58,6 +59,7 @@ export const Event = memo(function Event({ one, style, bar, long, thin, before, 
     <button
       type="button"
       className="cal-event"
+      data-enter={look.held ? undefined : 'one'}
       data-uid={look.held ? undefined : one.uid}
       data-held={look.held || undefined}
       data-kind={kind}
@@ -72,7 +74,7 @@ export const Event = memo(function Event({ one, style, bar, long, thin, before, 
       aria-label={spoken(one, look.hour12)}
       aria-hidden={look.held || undefined}
       tabIndex={look.held ? -1 : 0}
-      style={{ ...style, '--own': `var(--tint-${one.tint})` } as React.CSSProperties}
+      style={{ ...style, '--own': tintColor(one.tint) } as React.CSSProperties}
     >
       <span>
         {small && !one.days && !one.light && <i />}

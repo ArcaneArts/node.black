@@ -772,7 +772,9 @@ impl Inner {
         work: &Work,
     ) -> Result<Thread> {
         let odd = |c: char| c.is_whitespace() || c.is_control() || c.is_ascii_alphabetic();
-        if ask.emoji.is_empty() || ask.emoji.len() > 64 || ask.emoji.contains(odd) {
+        let fits = !ask.emoji.is_empty() && ask.emoji.len() <= 64 && !ask.emoji.contains(odd);
+        // One from before this rule can still be taken away.
+        if !fits || ask.on && !crate::look::is_emoji(&ask.emoji) {
             return Err(Error::bad_input("emoji", "must be one emoji"));
         }
         let node = &at.place.id;

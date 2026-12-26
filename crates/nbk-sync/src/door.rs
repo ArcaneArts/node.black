@@ -868,7 +868,7 @@ impl Inner {
     /// An answer that passes through says what something is now.
     fn learn_from(&self, answer: &Answer) -> Result<()> {
         let entry = match answer {
-            Answer::Link(entry) | Answer::Restore(entry) => entry,
+            Answer::Link(entry) | Answer::Restore(entry) | Answer::Customize(entry) => entry,
             Answer::Kinds(kinds) => return self.note(|tx| about::set_kinds(tx, kinds)),
             Answer::GetMe(me) => return self.note(|tx| about::set_me(tx, me)),
             // Everything else is heard about with the next news.
@@ -897,14 +897,7 @@ pub(crate) fn throw_away(
 ) -> Result<()> {
     let waits = waiting::of_node(tx, &node.id)?;
     if node.told.is_none() && waits.iter().any(|wait| wait.stuck.is_some()) {
-        // It never got away from here. What was in it is kept, because there is no
-        // trash it could be in.
-        for inside in nodes::below(tx, &node.id)?.into_iter().rev() {
-            for wait in waiting::of_node(tx, &inside)? {
-                clash::set_aside(tx, here, &wait)?;
-            }
-        }
-        return Ok(());
+        return clash::never_got_away(tx, here, &node.id);
     }
     let what = What::Trash {
         on: node.hash.clone(),

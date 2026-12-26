@@ -1,0 +1,44 @@
+/* Nearly the whole window, over the page it came from. */
+.nb-quick-wash { position: fixed; inset: 0; z-index: 38; background: light-dark(rgb(0 0 0 / 26%), rgb(0 0 0 / 60%)); transition: opacity 220ms var(--ease); animation: nb-appear 300ms var(--ease); }
+.nb-quick-wash[data-going] { opacity: 0; pointer-events: none; }
+.nb-quick {
+  --ground: var(--panel); --head: 62px;
+  position: fixed; z-index: 39; inset: clamp(16px, 3.6vh, 40px) max(clamp(16px, 4vw, 64px), (100vw - 1560px) / 2);
+  display: flex; flex-direction: column; overflow: clip; border-radius: 18px; background: var(--panel); outline: none; box-shadow: var(--rim), 0 24px 80px -16px var(--shade);
+}
+.nb-quick[data-going] { pointer-events: none; }
+
+.nb-quick-bar { position: absolute; inset: 0 0 auto; z-index: 6; display: flex; align-items: center; gap: 12px; height: var(--head); padding: 0 14px 0 22px; }
+.nb-quick:not([data-over]) > .nb-quick-bar > .nb-feather { visibility: hidden; }
+.nb-quick-name { flex: 1; min-width: 0; display: grid; }
+.nb-quick-name h2 { font-size: 15px; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-quick-name small { min-width: 0; font-size: 12px; line-height: 17px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nb-quick-name small > .nb-status { display: flex; }
+.nb-quick-tools, .nb-quick-does { flex: none; display: flex; align-items: center; gap: 6px; }
+.nb-quick-tools:empty { display: none; }
+.nb-quick-bar .nb-steps { margin: 0; }
+
+.nb-quick .nb-quick-page { flex: 1; min-height: 0; height: auto; --edge: 24px; }
+.nb-quick .nb-quick-page .nb-scroll { padding-top: calc(var(--head) + 6px); padding-right: 24px; padding-bottom: 28px; overscroll-behavior: contain; }
+.nb-quick .nb-quick-page[data-room='reading'] .nb-scroll > :not(.nb-nothing) { width: 100%; max-width: 660px; margin-inline: auto; }
+.nb-quick .nb-quick-page[data-room='normal'] .nb-scroll > :not(.nb-nothing) { width: 100%; max-width: 980px; margin-inline: auto; }
+.nb-quick .nb-quick-page[data-room='full'] .nb-scroll { padding: var(--head) 0 0; }
+/* A picture stands free on every side. */
+@media (min-width: 700px) { .nb-quick .nb-quick-page .nb-picture { margin-bottom: 20px; } }
+/* What fills it begins under the bar, and leaves room for that by itself. */
+.nb-quick .nb-quick-page[data-under] { --under: var(--head); }
+.nb-quick .nb-quick-page[data-under] .nb-scroll { padding: 0; }
+.nb-quick-foot { flex: none; position: relative; z-index: 2; width: 100%; max-width: 708px; margin-inline: auto; padding: 6px 24px 12px; }
+
+@media (max-width: 699px) {
+  .nb-quick { --head: calc(64px + env(safe-area-inset-top)); inset: 0; border-radius: 0; touch-action: pan-x; }
+  .nb-quick > .nb-grab { position: absolute; z-index: 7; top: calc(env(safe-area-inset-top) + 6px); left: 50%; margin: 0 0 0 -18px; }
+  .nb-quick-bar { gap: 10px; padding: calc(env(safe-area-inset-top) + 8px) 8px 0 16px; }
+  .nb-quick-does { gap: 0; }
+  /* Both are one press away: a list is right behind it, and sharing is in the menu. */
+  .nb-quick-bar .nb-steps, .nb-quick-does > .nb-act[data-kind='icon']:not([aria-haspopup], :last-child) { display: none; }
+  .nb-quick .nb-quick-page { --edge: 18px; }
+  .nb-quick .nb-quick-page .nb-scroll { padding-right: 18px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); touch-action: pan-y; }
+  .nb-quick .nb-quick-page[data-room='full'] .nb-scroll { padding-bottom: env(safe-area-inset-bottom); }
+  .nb-quick-foot { padding: 4px 12px calc(8px + env(safe-area-inset-bottom)); }
+}

@@ -1,5 +1,7 @@
 import { driver } from '@node-black/app';
+import { nodeOf, partOf, refOf } from '@node-black/client';
 import { CalendarDays } from 'lucide-react';
+import { useCalendars } from './src/beside.ts';
 import { postOf } from './src/post.ts';
 
 export default driver({
@@ -8,6 +10,7 @@ export default driver({
     calendar: {
       icon: CalendarDays,
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       adds: { label: 'Calendar', name: 'new calendar' },
       menu: ['add', 'quick_add', 'look_like', 'remind_all', 'receive', 'subscribe', 'unsubscribe'],
       now: ({ stats }) => {
@@ -26,5 +29,12 @@ export default driver({
     // Also what other drivers have with a date, such as rows of a table.
     finds: { shape: 'events' },
     screen: () => import('./src/app.tsx'),
+    beside: {
+      which: 'all', useThese: useCalendars,
+      // The next one is shown at the same week.
+      stays: (at) => at,
+      // Whoever came for one event sees it among all the others.
+      at: ({ open }) => (open !== undefined && partOf(open).kind === 'node' ? refOf(nodeOf(open)) : undefined),
+    },
   }],
 });

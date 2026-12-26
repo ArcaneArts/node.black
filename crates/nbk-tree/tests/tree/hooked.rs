@@ -1,6 +1,7 @@
 //! Real storage, with moments in it where a test can do something: right after
 //! an edit is on disk and before whoever made it hears of it, right before
-//! something is saved in a node, and right after a folder was looked into.
+//! something is saved in a node, right after a folder was looked into, and right
+//! before something is read that is kept beside the nodes.
 
 use nbk_driver::{Blob, Moved, Query, Record, Tally, Time, Value};
 use nbk_store::*;
@@ -42,6 +43,8 @@ pub struct Hooks {
     pub after_save: Hook,
     /// After something was looked up in a folder, before whoever asked has it.
     pub after_look: Hook,
+    /// Before something is read that is kept beside the nodes.
+    pub before_kept: Hook,
     /// How often the shares, the settings or the contents of one node were asked
     /// for.
     pub asked: Arc<AtomicUsize>,
@@ -181,6 +184,7 @@ impl Storage for Hooked {
         self.store.keep(all)
     }
     fn kept(&self, kind: &str, key: &str) -> Result<Option<Kept>> {
+        self.hooks.before_kept.now();
         self.store.kept(kind, key)
     }
     fn kept_by(&self, kind: &str, owner: Option<&str>) -> Result<Vec<Kept>> {

@@ -33,7 +33,7 @@ export function WordBar({ now, styles, run }: { now: Now; styles: readonly Style
     { id: 'word.no-row', label: 'Remove the row', icon: Trash2, fits: () => now.inTable, does: () => run({ do: 'row', how: 'remove' }) },
     { id: 'word.no-column', label: 'Remove the column', icon: Trash2, fits: () => now.inTable, does: () => run({ do: 'column', how: 'remove' }) },
   ];
-  const paragraphs: Acts = styles.map(({ id, name }) => ({ id: `word.style.${id}`, label: nameOf(name), on: () => now.style === id, does: () => run({ do: 'style', id }) }));
+  const paragraphs: Acts = styles.map(({ id, name }) => ({ id: `word.style.${id}`, label: nameOf(name), on: () => now.style === id, alone: true, does: () => run({ do: 'style', id }) }));
   const style = styles.find(({ id }) => id === now.style)?.name;
   return (
     // The cursor stays in the text.

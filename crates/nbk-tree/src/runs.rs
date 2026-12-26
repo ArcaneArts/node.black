@@ -1039,9 +1039,9 @@ impl Tree {
             }
             self.tend_calls().await;
             self.carry_on().await;
-            if second % 5 == 1 {
-                self.go_around().await;
-            }
+            // Each time, or a folder that somebody has open waits for longer than it
+            // should, most of all where one round of this takes more than a second.
+            self.go_around().await;
             self.keep_tidy(second).await;
             tokio::time::sleep(Duration::from_millis(1000)).await;
         }

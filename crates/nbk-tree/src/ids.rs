@@ -54,10 +54,11 @@ pub(crate) fn key(kind: &str) -> Result<String> {
     Ok(format!("{kind}_{}", letters(&random::<32>()?)))
 }
 
-/// An ID for what a person signs in with. 32 letters and digits, like the ones that
-/// doors make.
+/// An ID for what a person signs in with, like the ones that doors make. A passkey
+/// remembers it as a number, so it is one: 16 bytes in hexadecimal.
 pub(crate) fn way_in() -> Result<String> {
-    Ok(letters(&random::<32>()?))
+    let bytes = random::<16>()?;
+    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// A code for an invitation, short enough to type: `k7qf-93md-xwpt-2hva`. It has

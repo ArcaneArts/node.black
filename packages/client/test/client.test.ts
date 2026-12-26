@@ -56,6 +56,24 @@ test('a change shows before the server has answered', async (t) => {
   assert.ok(!names(list.now())?.includes('README.md'), 'back after asking again');
 });
 
+test('a color shows at once, and a picture once the server has it', async (t) => {
+  const { client } = open(t, { wire: standIn({ wait: 30 }) });
+  const list = await look(t, client, 'list', { ref: 'node:api' });
+  const shown = () => list.now().data?.items.find((one) => one.ref === 'node:contracts')?.look ?? null;
+  const teal = { hue: 180, saturation: 100 };
+  client.do('customize', { ref: 'node:contracts', color: teal, emoji: '⛵' });
+  assert.deepEqual(shown(), { color: teal, emoji: '⛵', picture: null });
+  const { id } = await client.do('upload', {}, { bytes: new Blob(['x']) }).done;
+  // Asked for any sooner, it would not be there, and count as one that is gone.
+  const { done } = client.do('customize', { ref: 'node:contracts', picture: id });
+  assert.equal(shown()?.picture, null, 'shown before it is there');
+  await done;
+  await calm();
+  assert.deepEqual(shown(), { color: teal, emoji: null, picture: id });
+  client.do('customize', { ref: 'node:contracts', color: { hue: 0, saturation: 0 }, picture: '' });
+  assert.equal(shown(), null, 'taken away, but still there');
+});
+
 test('something new does not go away while the list is asked for again', async (t) => {
   const { client } = open(t, { wire: standIn({ wait: 30 }) });
   const list = await look(t, client, 'list', { ref: 'node:api' });

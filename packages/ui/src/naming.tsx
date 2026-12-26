@@ -14,8 +14,11 @@ interface Asked {
 }
 
 const asked = held<Asked | null>(null);
-/** Which component is showing it: a row if there is one, or else the title. */
-const rows = held<ReadonlyMap<string, number>>(new Map());
+/** Which component is showing it: a row if there is one, or else the title, or else
+ * the sidebar. */
+type Spot = 'row' | 'title' | 'side';
+const spots = held<ReadonlyMap<string, number>>(new Map());
+const BEFORE: Readonly<Record<Spot, readonly Spot[]>> = { row: [], title: ['row'], side: ['row', 'title'] };
 
 /** Lets someone type a new name right where the old one is: in its row, or in
  * the title of its page. */
@@ -23,16 +26,19 @@ export function rename(id: string, onName: (name: string) => void, options: Pick
   asked.set(() => ({ id, onName, ...options }));
 }
 
-export function useNaming(id: string | undefined, place: 'row' | 'title'): Omit<NamingProps, 'name'> | null {
+/** Whether a list on this page has a row of it where a name can be typed. */
+export const hasRow = (id: string): boolean => (spots.get().get(`row ${id}`) ?? 0) > 0;
+
+export function useNaming(id: string | undefined, place: Spot): Omit<NamingProps, 'name'> | null {
   const now = asked.use();
-  const mine = rows.use();
+  const mine = spots.use();
   useEffect(() => {
-    if (place !== 'row' || id === undefined) return;
-    const by = (step: number) => rows.set((was) => new Map(was).set(id, (was.get(id) ?? 0) + step));
+    if (place === 'side' || id === undefined) return;
+    const by = (step: number) => spots.set((was) => new Map(was).set(`${place} ${id}`, (was.get(`${place} ${id}`) ?? 0) + step));
     by(1);
     return () => by(-1);
   }, [id, place]);
-  if (!now || now.id !== id || (place === 'title' && (mine.get(id) ?? 0) > 0)) return null;
+  if (!now || now.id !== id || BEFORE[place].some((one) => (mine.get(`${one} ${id}`) ?? 0) > 0)) return null;
   return {
     why: now.why,
     isNew: now.isNew,

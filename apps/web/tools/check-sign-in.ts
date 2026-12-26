@@ -22,7 +22,7 @@ export const SIGN_IN: Check[] = [
       await digits.fill('123 456');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
-      await page.locator('.nb-side').getByRole('link', { name: 'Dana' }).waitFor();
+      await page.locator('.nb-you').getByRole('link', { name: 'Dana' }).waitFor();
     },
   },
   {
@@ -112,6 +112,32 @@ export const SIGN_IN: Check[] = [
       await page.getByRole('button', { name: 'Use a passkey' }).click();
       await page.locator('.nb-shell').waitFor();
       same(await page.getByRole('dialog').count(), 0, 'dialogs of whoever was here before');
+    },
+  },
+  {
+    name: 'sign in: an app leaves a server that is gone, and a browser waits for it', at: '/at/avatars/sam', on: desktop,
+    async run(page) {
+      const plug = (on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
+      const out = page.getByRole('button', { name: 'Sign out', exact: true });
+      await out.waitFor();
+      await plug(false);
+      await page.getByText('No connection').first().waitFor();
+      must(await out.isDisabled(), 'a browser offers what only the server can do');
+      await page.goto(new URL('/at/avatars/sam?app', page.url()).href);
+      await out.waitFor();
+      await plug(false);
+      await page.getByText('No connection').first().waitFor();
+      await out.click();
+      await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+      await page.getByRole('button', { name: 'Use another address' }).click();
+      await page.getByText('Where is your node.black?').waitFor();
+    },
+  },
+  {
+    name: 'sign in: whoever is still signed in goes on by themselves once the server answers', at: '/at/projects/api?gone', on: phone,
+    async run(page) {
+      await page.getByText('The server cannot be reached right now.').waitFor();
+      await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
     },
   },
   {

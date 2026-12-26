@@ -218,6 +218,21 @@ pub(crate) fn children(conn: &Connection, folder: &NodeId) -> Result<Vec<Node>> 
     all(conn, &sql, &[&folder.as_str()], Node::read)
 }
 
+/// Whether there is anything in a folder, as far as this device knows. A folder that was
+/// never opened here is as the server said.
+fn is_filled(conn: &Connection, node: &Node) -> Result<Option<bool>> {
+    if !node.holds {
+        return Ok(None);
+    }
+    let sql = "SELECT 1 FROM nodes WHERE parent = ?1 AND gone = 0 LIMIT 1";
+    let some = one(conn, sql, &[&node.id.as_str()], |_| Ok(()))?.is_some();
+    let told = node.told.as_ref();
+    Ok(match some || node.listed || told.is_none() {
+        true => Some(some),
+        false => told.and_then(|told| told.filled),
+    })
+}
+
 /// Everything in a folder here with one name, or one that a Mac would take for
 /// the same.
 pub(crate) fn named(conn: &Connection, folder: &NodeId, name: &str) -> Result<Vec<Node>> {
@@ -230,6 +245,16 @@ pub(crate) fn named(conn: &Connection, folder: &NodeId, name: &str) -> Result<Ve
 pub(crate) fn told_children(conn: &Connection, folder: &NodeId) -> Result<Vec<NodeId>> {
     let sql = "SELECT id FROM nodes WHERE told_parent = ?1";
     all(conn, sql, &[&folder.as_str()], |r| id(r, 0))
+}
+
+/// Asks again for everything that is in a folder as far as we know. It can be somewhere
+/// else, or shared with us by itself. And if the folder is closed to us, we only know from
+/// an answer before that what is in there.
+pub(crate) fn check_inside(tx: &Tx<'_>, folder: &NodeId) -> Result<()> {
+    for child in told_children(tx, folder)? {
+        todo(tx, "check", &child)?;
+    }
+    Ok(())
 }
 
 /// A node and everything below it here, also what is gone.
@@ -248,6 +273,19 @@ pub(crate) fn told_below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>
                  SELECT nodes.id FROM nodes JOIN below ON nodes.told_parent = below.id)
                SELECT id FROM below";
     all(conn, sql, &[&node.as_str()], |r| id(r, 0))
+}
+
+/// The names that more than one thing has in the same folder, in this folder or further
+/// in, each with the folder it is in.
+pub(crate) fn twice_in(conn: &Connection, folder: &NodeId) -> Result<Vec<(NodeId, String)>> {
+    let sql = "WITH RECURSIVE below (id) AS (
+                 SELECT ?1 UNION
+                 SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id)
+               SELECT parent, name FROM nodes JOIN below ON nodes.parent = below.id
+               WHERE gone = 0 GROUP BY parent, key HAVING COUNT(*) > 1";
+    all(conn, sql, &[&folder.as_str()], |r| {
+        Ok((id(r, 0)?, r.get::<_, String>(1)?))
+    })
 }
 
 /// The way up from a node, itself first. Ends where nothing more is known, and
@@ -506,6 +544,8 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -522,6 +562,7 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
     let mark = mark_of(&entry).cloned();
     entry.hash = node.hash.clone().filter(|hash| Some(hash) != mark.as_ref());
     entry.bytes = node.bytes;
+    entry.filled = is_filled(conn, node)?;
     if !node.holds {
         entry.total = node.bytes;
     }

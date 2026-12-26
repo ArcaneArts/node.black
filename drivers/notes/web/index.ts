@@ -15,6 +15,7 @@ export default driver({
       screen: () => import('./src/note.tsx'),
       look: () => import('./src/look.tsx'),
       embed: () => import('./src/embed.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       opened: { screen: () => import('./src/opened.tsx') },
       now: (status) => (open(status) > 0 ? { tone: 'quiet', text: `${open(status)} to do` } : undefined),
       adds: { label: 'Note', name: 'new note.md' },

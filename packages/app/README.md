@@ -44,6 +44,30 @@ Every field is explained in [`driver.ts`](src/driver.ts). Then add one line to [
 
 If a node of yours is called something else for each who looks, `useNames` in the kind says what. A conversation in [Chat](../../drivers/chat/web/src/called.ts) has the names of the others in it.
 
+## Looking without going there
+
+Space on a row opens a quick look: nearly the whole window, over the page, with what the thing is and what can be done with it at the top. `quick` in a kind fills it. It gets the `node`, and draws a `QuickPage` from `@node-black/ui`:
+
+```tsx
+import type { KindQuick } from '@node-black/app';
+import { useRecords } from '@node-black/client';
+import { List, QuickPage } from '@node-black/ui';
+
+export default function TasksQuick({ node }: KindQuick) {
+  const { records } = useRecords(node.ref, { kind: 'task', limit: 40 });
+  return <QuickPage room="reading"><List label="Tasks" rows={records.map((one) => ({ id: one.id, name: String(one.fields.title) }))} /></QuickPage>;
+}
+```
+
+- **It is to look at.** Serious work is one press away, on the page. Only text is written in it, with `TextQuick`, which is the editor of the page.
+- **Looking changes nothing.** Mark nothing as read, and ask nobody outside for it.
+- **People go through ten of them in two seconds.** Ask for little, stop what plays, and save when it goes. An answer that comes late belongs to a component that is gone.
+- **Whoever stays with it has opened it, if it is all there is.** `useLooked(node.ref)` counts it for Recent after two seconds and tells the others who is there. Use it where people see the same as on the page, such as a note, and not for the next days of a calendar.
+- **Without `quick`** there is the folder if other nodes can be in it, or else the `embed`, or the `look`.
+- **`node` may be something your driver lists**, such as a file in an archive. Then its ref has a path, and `rev` is null.
+
+A list of nodes gets it with `quick={quickNode}`.
+
 ## Colors of a driver's own
 
 A style sheet uses the variables of [`base.css`](../ui/src/base.css), so it follows what somebody chose. A gray that is written out does not: mix it from `--ground` and `--text`. Look at your screens once with a color and once in high contrast (`pnpm --dir apps/web pictures colors` shows how a case asks for that).
@@ -130,7 +154,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | | |
 | --- | --- |
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
-| `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
+| `toPath`, `toRef`, `toApp` | Addresses. What is in the tree is behind the name of the organization, `/tidewater/launch/plan.md`, and `/at/launch/plan.md` always works too. Use `toRef` for a link that somebody keeps: it survives a rename. |
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
 | `useWay()`, `useVisit()` | The address of what a link leads to, and going there. Inside an app, what is of its kind stays in the app. |
 | `useLinks()` | Links that leave the app: `copy(toRef(ref))`, `send` for the sheet of a phone, and `to(address)` to show one. Never `location.origin`: in an app for a phone, the page has another address than the server. |

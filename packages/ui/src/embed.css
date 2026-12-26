@@ -23,7 +23,7 @@
 .nb-embed[data-why] p { margin: 0; display: grid; line-height: 19px; }
 .nb-embed[data-why] b { font-weight: 500; }
 .nb-embed[data-why] small { font-size: 13px; }
-.nb-embed[data-why] i { width: 38%; height: 12px; border-radius: 6px; background: var(--fill-2); animation: nb-breathe 1.4s ease-in-out infinite alternate; }
+.nb-embed[data-why] i { width: 38%; height: 12px; border-radius: 6px; background: var(--fill-2); animation: nb-breathe 1.4s ease-in-out infinite alternate, nb-appear 400ms linear 500ms backwards; }
 
 @media (max-width: 699px) { .nb-embed > header { min-height: 48px; } }
 @media print { .nb-embed-in { max-height: none; overflow: visible; } }

@@ -300,6 +300,21 @@ operations! {
         rename: bool,
     }
 
+    /// Gives a node a color, and an emoji or a small picture in front of its name.
+    /// Everybody who sees the node sees it that way. What is left out stays.
+    Customize "customize" (Changes, Needs::Level(Level::Write), of r#ref) -> Entry {
+        /// The node. For a link, the link itself.
+        r#ref: Target,
+        /// Its color. One with a saturation of 0 takes it away. How light it is, is up
+        /// to whoever shows it.
+        color: Option<Shade>,
+        /// One emoji, in place of a picture. An empty text takes it away.
+        emoji: Option<String>,
+        /// A picture, as an uploaded blob, in place of an emoji: PNG, JPEG, WebP or GIF
+        /// of at most 256 KB, and best a square. An empty text takes it away.
+        picture: Option<String>,
+    }
+
     /// Puts a node in the trash, with everything in it.
     Trash "trash" (Changes, Needs::Level(Level::Write), of r#ref) -> Done {
         /// The node.
@@ -370,9 +385,47 @@ operations! {
         servers: Vec<String>,
     }
 
-    /// How the backups of this organization are doing. Where they go is decided on
-    /// the computer that runs the server, with `nbk backup add`.
+    /// How the backups of this organization are doing, and where they go.
     GetBackups "get_backups" (Looks, Needs::Top) -> Backups {}
+
+    /// Makes backups at a place from now on, and the first one right away. It signs in
+    /// there before it answers, so an error says what is wrong with it. The same place
+    /// again changes how it is reached. Asks for proof that it is you, because a copy
+    /// of everything goes there. All of it is encrypted before it leaves.
+    AddBackup "add_backup" (Changes, Needs::Top) -> Backups {
+        /// What kind of place it is.
+        way: BackupWay,
+        /// The folder. On the computer that runs the server it is the whole path. For a
+        /// bucket it is its name, and perhaps a folder in it: `harbor/backup`.
+        folder: String,
+        /// The server, with a port if it has another one than usual:
+        /// `https://s3.example.org`, `nas.home:22`. For a bucket at Amazon, leave it out
+        /// and say the region.
+        server: Option<String>,
+        /// The access key of a bucket, or the name to sign in with.
+        user: Option<String>,
+        /// The secret key or the password. Nobody can read it again. Left out for a
+        /// place that is there already, it stays the same.
+        password: Option<Hidden>,
+        /// For SFTP, a private key in place of a password: all of its file.
+        key: Option<Hidden>,
+        /// The password of that private key, if it has one.
+        phrase: Option<Hidden>,
+        /// The region of a bucket. Usually it is found by itself.
+        region: Option<String>,
+        /// The key that the SFTP server has to show, as `SHA256:…`. Left out, it is the
+        /// one that it showed the first time. With an empty text, a new one is taken.
+        server_key: Option<String>,
+        /// How many minutes there are between two backups. 60 if left out.
+        every: Option<u32>,
+    }
+
+    /// Makes no more backups at a place. What is there stays. Within an hour,
+    /// `add_backup` still knows its password. Asks for proof that it is you.
+    RemoveBackup "remove_backup" (Changes, Needs::Top) -> Backups {
+        /// Where it is, as `get_backups` says it.
+        path: String,
+    }
 
     /// Makes a backup now, in the background. `get_backups` says when it is done.
     BackupNow "backup_now" (Changes, Needs::Top) -> Done {}

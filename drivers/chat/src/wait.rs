@@ -20,6 +20,9 @@ pub async fn later(cx: &Cx, input: &Fields) -> Result<Outcome> {
     if cx.caller.ai {
         later = later.with("ai", true);
     }
+    if cx.caller.by_itself {
+        later = later.with("by_itself", true);
+    }
     if let Some(through) = &cx.caller.through {
         later = later.with("through", through.as_str());
     }
@@ -68,6 +71,7 @@ pub async fn send_due(cx: &Cx) -> Result<Outcome> {
             // The same ID, so it is never sent twice.
             id: Some(later.id.clone()),
             ai: later.yes("ai"),
+            by_itself: later.yes("by_itself"),
             through: Some(later.text("through").to_owned()).filter(|t| !t.is_empty()),
             fields: later.fields.clone(),
         };

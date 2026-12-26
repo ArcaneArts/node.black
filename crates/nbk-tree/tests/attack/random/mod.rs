@@ -150,6 +150,7 @@ fn entry(model: &Model, seat: &Seat, id: &str) -> Value {
         json!({
             "above": [], "limited": false, "link": null, "total": null, "bytes": null, "rev": null,
             "inside": null, "made": null, "changed": null, "changed_by": null, "trashed": null,
+            "look": null, "filled": null,
         })
     } else {
         let above = model.up(id).into_iter().skip(1);
@@ -159,7 +160,7 @@ fn entry(model: &Model, seat: &Seat, id: &str) -> Value {
         above.reverse();
         let mut more = json!({
             "above": above, "limited": node.limited, "link": node.link,
-            "total": model.total(seat, id),
+            "total": model.total(seat, id), "filled": model.filled(seat, id),
         });
         // Storage counts drafts as well, see docs/KNOWN.md.
         let drafts = |id: &Id| !model.nodes[id].drafts.is_empty();
@@ -714,10 +715,13 @@ impl World {
                 self.scan(n, "watch", &json!(event).to_string());
                 match event {
                     Event::Changed { it, .. } if it.change == number => break,
-                    Event::Changed { it, parent } => {
+                    Event::Changed { it, parent, from } => {
                         let at = it.r#ref.to_string();
-                        let parent = parent.map(|parent| format!("node:{parent}"));
-                        for id in [Some(&at), parent.as_ref()].into_iter().flatten() {
+                        let folder =
+                            |id: Option<nbk_core::NodeId>| id.map(|id| format!("node:{id}"));
+                        let (parent, from) = (folder(parent), folder(from));
+                        let told = [Some(&at), parent.as_ref(), from.as_ref()];
+                        for id in told.into_iter().flatten() {
                             if !self.ears[n].saw.contains(id) && !self.ears[n].late {
                                 self.wrong
                                     .push(format!("EARS {name} heard of {id}: {it:?}"));

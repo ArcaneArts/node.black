@@ -28,6 +28,14 @@ function decode(part: string): string {
   }
 }
 
+/** The server also finds letters in the middle of a name. Whoever types `sa` means
+ * Sam, and not Rosa. */
+export function beginningFirst<T extends { name: string }>(all: readonly T[], typed: string): T[] {
+  const like = typed.toLowerCase();
+  const begins = ({ name }: T) => name.toLowerCase().split(/\s+/).some((word) => word.startsWith(like));
+  return all.toSorted((a, b) => Number(begins(b)) - Number(begins(a)));
+}
+
 /** Markdown as one line of plain words, for where there is no room for more. It
  * may be cut off anywhere, also in the middle of a link. */
 export const plainly = (markdown: string): string => markdown
@@ -48,7 +56,7 @@ export function textHosts(client: Client, node?: Pick<Entry, 'above'>, visit: (r
   const folder = !node ? '/' : parent && hasPath(parent) ? pathOf(parent) : null;
   return {
     find: async (query, want) => {
-      if (want === 'people') return (await client.ask('avatars', { text: query, limit: 8 })).items.map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.handle, person: true }));
+      if (want === 'people') return beginningFirst((await client.ask('avatars', { text: query, limit: 50 })).items, query).slice(0, 8).map((one) => ({ address: `node:${one.id}`, name: one.name, about: one.handle, person: true }));
       const found = (await client.ask('suggest', { text: query, limit: 8 }).catch(() => [])).map((one) => (one.user
         ? { address: `node:${one.user.id}`, name: one.name, about: 'Avatar', person: true }
         : { address: one.ref, name: titleOf(one.name), about: one.above.map((each) => each.name).join(' / ') }));

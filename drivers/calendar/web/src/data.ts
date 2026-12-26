@@ -4,16 +4,17 @@
 import type { Entry, Input } from '@node-black/client';
 import { refToRecord, useAskAll, useClient, useList } from '@node-black/client';
 import { shapeOf } from '@node-black/app';
-import { type Tint, TINTS } from '@node-black/ui';
-import { useMemo } from 'react';
+import { type Shade, type Tint, TINTS } from '@node-black/ui';
+import { useEffect, useMemo } from 'react';
 import { useAway } from './away.ts';
+import { sayColors } from './beside.ts';
 import { addMonths, DAY, type DayNumber, monthOf, toDate, type ZoneClock } from './days.ts';
 import { colored, named, place, type Placed, row, type Seen } from './events.ts';
 
 /** A calendar on the list, with how whoever looks wants to see it. */
 export interface Listed {
   node: Entry;
-  tint: Tint;
+  tint: Tint | Shade;
   hidden: boolean;
   /** Whether new events can go in it. */
   writes: boolean;
@@ -24,7 +25,6 @@ export interface Listed {
 interface LookReply {
   events: Seen[];
   more: boolean;
-  color?: Tint;
   hidden?: boolean;
   follows?: boolean;
 }
@@ -34,8 +34,9 @@ export const lookInput = (ref: string, month: DayNumber, zone: string): Input<'c
 });
 
 /** Every calendar, and everything in it between two days. Months that were seen
- * once are there at once the next time, also without a connection. */
-export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { events: readonly Placed[]; calendars: readonly Listed[]; loading: boolean; old: boolean; error: Error | undefined } {
+ * once are there at once the next time, also without a connection. With `only`, what
+ * is in that one alone, also if it is hidden among the others. */
+export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock, only?: string): { events: readonly Placed[]; calendars: readonly Listed[]; loading: boolean; old: boolean; error: Error | undefined } {
   const { me } = useClient();
   const { items, loading: finding, old, error } = useList('find', { shape: 'events' });
   // Most lists of tasks are both, and some are only this.
@@ -77,19 +78,23 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { ev
       const at = ours.findIndex((one) => one.ref === node.ref);
       const reply = at === -1 ? undefined : answers[at * months.length]?.data?.reply as LookReply | undefined;
       return {
-        node, tint: reply?.color ?? colors.get(node.ref) ?? 'blue', hidden: at === -1 ? away.has(node.ref) : reply?.hidden ?? false,
+        node, tint: node.look?.color ?? colors.get(node.ref) ?? 'blue', hidden: at === -1 ? away.has(node.ref) : reply?.hidden ?? false,
         writes: at !== -1 && node.level !== 'read' && !reply?.follows, other: at === -1,
       };
     });
   }, [nodes, ours, answers, months.length, away]);
 
+  useEffect(() => sayColors(calendars), [calendars]);
+
   const events = useMemo(() => {
     const all = new Map<string, Placed>();
-    const listed = new Map<string, Listed>(calendars.map((one) => [one.node.ref, one]));
+    // One that is gone, or closed to them by now, leaves all the others.
+    const alone = calendars.find((one) => one.node.ref === only);
+    const listed = new Map<string, Listed>((alone ? [alone] : calendars.filter((one) => !one.hidden)).map((one) => [one.node.ref, one]));
     asked.forEach(({ ref }, i) => {
       const calendar = listed.get(ref);
       const reply = answers[i]?.data?.reply as LookReply | undefined;
-      if (!calendar || calendar.hidden || !reply) return;
+      if (!calendar || !reply) return;
       for (const seen of reply.events) {
         const one = place(seen, calendar.node, calendar.tint, zone, calendar.writes);
         all.set(one.uid, one);
@@ -97,14 +102,14 @@ export function useEvents(from: DayNumber, to: DayNumber, zone: ZoneClock): { ev
     });
     queries.forEach(({ node, one }, i) => {
       const calendar = listed.get(node.ref);
-      if (!calendar || calendar.hidden) return;
+      if (!calendar) return;
       for (const record of rows[i]?.data?.items ?? []) {
         const made = row(record, refToRecord(node.ref, record.kind, record.id), one.fields, node, calendar.tint, zone);
         if (made) all.set(made.uid, made);
       }
     });
     return [...all.values()];
-  }, [asked, answers, queries, rows, calendars, zone]);
+  }, [asked, answers, queries, rows, calendars, zone, only]);
 
   return { events, calendars, loading: finding || answers.some((one) => one.loading), old: old || answers.some((one) => one.old), error };
 }

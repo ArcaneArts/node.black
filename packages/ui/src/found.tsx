@@ -7,7 +7,9 @@ import { useLink } from './host.tsx';
 import { scrollerOf } from './lines.ts';
 import { Ago, type Lead, LeadMark, Marked, type Marks } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
+import { useQuickRows, withLook } from './quick.tsx';
 import type { At } from './types.ts';
+import { useWidth } from './width.ts';
 
 /** One thing that was found. */
 export interface FoundLine extends Lead {
@@ -24,9 +26,11 @@ export interface FoundLine extends Lead {
   to: string;
 }
 
+const PLACE = ['data-id', '.nb-found-main'] as const;
+
 /** The results of a search. The arrow down in a search field above goes into the
  * list, and the arrow up at the first one goes back. */
-export function Found<L extends FoundLine>({ label, lines, acts = [], chosen, onOpen, onEnd }: {
+export function Found<L extends FoundLine>({ label, lines, acts: own = [], chosen, onOpen, onEnd, quick }: {
   label: string;
   lines: readonly L[];
   /** Everything that can be done to one of them. */
@@ -36,6 +40,8 @@ export function Found<L extends FoundLine>({ label, lines, acts = [], chosen, on
   onOpen?: (line: L) => void;
   /** Called when the end comes near, to bring more. */
   onEnd?: (() => void) | undefined;
+  /** What Space shows of one: a `QuickLook`. */
+  quick?: ((line: L) => ReactNode) | undefined;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLSpanElement>(null);
@@ -56,6 +62,9 @@ export function Found<L extends FoundLine>({ label, lines, acts = [], chosen, on
   useEffect(() => {
     if (chosen) box.current?.querySelector(`[data-id="${CSS.escape(chosen)}"]`)?.scrollIntoView({ block: 'center' });
   }, []);
+  const looking = useQuickRows(box, lines, quick, PLACE);
+  const phone = useWidth() === 'phone';
+  const acts = quick ? withLook(own, looking.look, phone) : own;
   const near = useRef(onEnd);
   near.current = onEnd;
   useEffect(() => {
@@ -68,6 +77,7 @@ export function Found<L extends FoundLine>({ label, lines, acts = [], chosen, on
     <div
       ref={box} className="nb-found" role="list" aria-label={label}
       onKeyDown={(e) => {
+        if (looking.onKey(e)) return e.preventDefault();
         if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
         const all = links();
         const at = all.indexOf(document.activeElement as HTMLElement);
@@ -78,7 +88,7 @@ export function Found<L extends FoundLine>({ label, lines, acts = [], chosen, on
         else if (at === 0) fieldOf()?.focus();
       }}
     >
-      {lines.map((line) => <LineOf key={line.id} line={line} acts={acts} chosen={line.id === chosen} onOpen={onOpen} />)}
+      {lines.map((line) => <LineOf key={line.id} line={line} acts={acts} chosen={line.id === chosen || line.id === looking.at} onOpen={onOpen} />)}
       <span ref={end} aria-hidden />
     </div>
   );

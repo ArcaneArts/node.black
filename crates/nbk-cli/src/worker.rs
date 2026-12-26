@@ -43,7 +43,7 @@ enum What {
     /// Works for a repository at GitHub, with GitHub's own program in a container.
     /// Without an address, says for which it does
     Github {
-        /// Its address: https://github.com/owner/name
+        /// Its address, such as `https://github.com/owner/name`
         address: Option<String>,
         /// More labels for `runs-on`, next to self-hosted and node.black
         #[arg(long = "label")]

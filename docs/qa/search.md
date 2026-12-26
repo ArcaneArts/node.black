@@ -1,6 +1,6 @@
 # Search
 
-Done step by step on the demo of a fresh copy, on 25 December, as Sam unless a step says otherwise. `nbk find WORDS` in a terminal finds the same.
+All steps were done on 26 December on a fresh demo, as Sam unless a step says otherwise. `nbk find WORDS` in a terminal finds the same.
 
 | Step | Do | Then |
 | --- | --- | --- |

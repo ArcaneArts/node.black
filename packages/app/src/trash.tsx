@@ -7,6 +7,7 @@ import { ArrowRight, Trash2, Undo2 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useOfflineStrip } from './node-screen.tsx';
 import { go, toRef, useRoute } from './route.ts';
+import { NodeQuick } from './quick/node-quick.tsx';
 import { useKinds } from './setup.tsx';
 import { bytesOf } from './tree/rows.ts';
 
@@ -55,7 +56,7 @@ export function Trash() {
     <Screen title="Trash" strip={useOfflineStrip()}>
       {loading ? <Loading /> : items.length === 0 ? <Nothing title="The trash is empty" icon={Trash2} {...(only && { act: ALL })}>What you or others throw away waits here until somebody puts it back.</Nothing> : (
         <Browse
-          label="Trash" things={items} draw={draw} columns={columns} acts={acts} group={(one) => heading(one.trashed?.at ?? 0)}
+          label="Trash" quick={(one) => <NodeQuick node={one} acts={acts} />} things={items} draw={draw} columns={columns} acts={acts} group={(one) => heading(one.trashed?.at ?? 0)}
           many={[{ id: 'trash.back-all', label: 'Put back', does: back }]}
           onOpen={(one) => go(toRef(one.ref))} onEnd={() => { if (more) bringMore(); }} swipe={{ right: 'trash.back' }}
         />

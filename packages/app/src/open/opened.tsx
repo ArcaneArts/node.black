@@ -5,19 +5,20 @@ import { Client, ClientProvider, type Entry, memoryKeep, Problem, Unreachable, u
 import { writing } from '@node-black/editor/small';
 import { Act, type Acts, acts, Browse, type Column, type Host, Loading, Nothing, Offline, type PathPart, PLAIN, Screen, size, type Thing, Ui, useWidth, useWords } from '@node-black/ui';
 import { Download, File, Folder } from 'lucide-react';
-import { lazy, type ReactNode, Suspense, useCallback, useMemo } from 'react';
+import { type ReactNode, useCallback, useMemo } from 'react';
 import type { DriverWeb } from '../driver.ts';
 import { go } from '../route.ts';
-import { load } from '../setup.tsx';
+import { later } from '../later.tsx';
+import { iconOf, load } from '../setup.tsx';
 import { download } from '../node-acts.tsx';
 import { sorted } from '../tree/rows.ts';
 import { type Open, pathIn, toOpen } from './address.ts';
 import { OpenContext, useOpen } from './context.ts';
 
 /** With the editor, which is large. */
-const Text = lazy(() => import('./text.tsx'));
+const Text = later(() => import('./text.tsx'));
 /** A text on the page of a link. For the `opened` of a driver. */
-export const OpenedText = (props: { node: Entry; what: 'page' | 'rich' | 'code' | 'plain'; not: (why: string) => ReactNode }) => <Suspense fallback={<Loading as="page" />}><Text {...props} /></Suspense>;
+export const OpenedText = (props: { node: Entry; what: 'page' | 'rich' | 'code' | 'plain'; not: (why: string) => ReactNode }) => <Text {...props} />;
 
 export function Opened({ open: { link, path }, wire, drivers }: { open: Open; wire: Wire; drivers: readonly DriverWeb[] }) {
   // Nothing stays on this device. The link may end, and it may not be theirs.
@@ -60,7 +61,7 @@ function Page({ path }: { path: string }) {
   const Own = load(own.screen);
   return (
     <Screen {...around} room={own.room?.(node) ?? 'normal'} {...(own.saves !== false && { main: <Save node={node} /> })}>
-      <Suspense fallback={<Loading />}><Own key={node.ref} node={node} /></Suspense>
+      <Own key={node.ref} node={node} />
     </Screen>
   );
 }
@@ -83,8 +84,8 @@ function Inside({ node, around }: { node: Entry; around: { path: PathPart[]; bac
   const things = useMemo(() => (more ? items : sorted(items, BY_NAME)), [items, more]);
   const draw = useCallback((one: Entry): Thing => {
     const kind = drivers.map((each) => each.kinds[one.kind]).find((each) => each !== undefined);
-    return { id: one.ref, name: one.name, icon: kind?.iconOf?.(one) ?? kind?.icon ?? (one.holds_nodes ? Folder : File), note: phone ? about(one, ago) : undefined };
-  }, [drivers, ago, phone]);
+    return { id: one.ref, name: one.name, ...iconOf(client, one, kind?.iconOf?.(one) ?? kind?.icon ?? (one.holds_nodes ? Folder : File)), note: phone ? about(one, ago) : undefined };
+  }, [client, drivers, ago, phone]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'at', name: 'Changed', matters: 5, of: (one) => (one.changed ? ago(one.changed) : '') },
     { id: 'bytes', name: 'Size', size: 'number', matters: 3, of: (one) => (one.bytes ? size(one.bytes) : '') },

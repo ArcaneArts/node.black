@@ -47,6 +47,9 @@ impl Shelf for Door<'_> {
             name: it["name"].as_str().unwrap().to_owned(),
             level: from_value(it["level"].clone()).unwrap(),
             revision: it["inside"].as_i64().unwrap_or_default(),
+            color: from_value(it["look"]["color"].clone())
+                .ok()
+                .map(|color: nbk_core::Shade| (color.hue, color.saturation)),
         };
         Ok(found["items"].as_array().unwrap().iter().map(one).collect())
     }
@@ -71,6 +74,11 @@ impl Shelf for Door<'_> {
     async fn rename(&self, id: &str, name: &str) -> Result<()> {
         let to = json!({ "ref": format!("node:{id}"), "name": name });
         self.run("move", to).await.map(drop)
+    }
+    async fn paint(&self, id: &str, hue: u16, saturation: u8) -> Result<()> {
+        let color = json!({ "hue": hue, "saturation": saturation });
+        let look = json!({ "ref": format!("node:{id}"), "color": color });
+        self.run("customize", look).await.map(drop)
     }
     async fn remove(&self, id: &str) -> Result<()> {
         let gone = json!({ "ref": format!("node:{id}") });

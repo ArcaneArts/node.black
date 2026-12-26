@@ -3904,6 +3904,7 @@ dependencies = [
  "jiff 1.1.1",
  "nbk-core",
  "nbk-driver",
+ "nbk-formats",
  "nbk-reach",
  "nbk-search",
  "nbk-store",
@@ -3919,6 +3920,16 @@ name = "nbk-users"
 version = "0.0.0"
 dependencies = [
  "nbk-driver",
+]
+
+[[package]]
+name = "nbk-vaults"
+version = "0.0.0"
+dependencies = [
+ "nbk-shell",
+ "nbk-shell-build",
+ "serde_json",
+ "tauri",
 ]
 
 [[package]]

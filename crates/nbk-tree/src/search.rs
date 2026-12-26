@@ -11,8 +11,8 @@ use crate::people::Me;
 use crate::talks::{REMARK, TALK};
 use crate::{Inner, Tree, hold, limit, stored};
 use nbk_core::{
-    Caller, Crumb, Done, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested,
-    Suggestion, Time, UserId, UserName, UserState, op,
+    Caller, Done, Error, Hit, Hits, Level, NodeId, OnPage, Part, Result, Suggested, Suggestion,
+    Time, UserId, UserName, UserState, op,
 };
 use nbk_driver::{
     Answer, Ask, Blob, Body, Cx, Fields, Holds, Host, Item, Outcome, Piece, Query, Record, Server,
@@ -182,27 +182,27 @@ impl Inner {
         let suggestion = |found: nbk_search::Suggestion| {
             let id = &found.r#ref.node;
             let person = everybody.all.get(id).filter(|_| found.person);
-            let above = match person {
-                Some(_) => vec![],
-                None => self.above(me, id)?,
+            // It is drawn as in any list, so it needs what that takes.
+            let entry = match person {
+                Some(_) => None,
+                None => Some(self.entry_now(me, id)?),
             };
+            let (above, look, filled) = entry.map_or_else(Default::default, |entry| {
+                (entry.above, entry.look, entry.filled)
+            });
             Ok(Suggestion {
                 user: person.map(|person| person.name()),
                 r#ref: found.r#ref,
                 name: found.name,
                 kind: found.kind,
+                look,
+                filled,
                 above,
                 marks: found.marks,
             })
         };
         let found = index.suggest(&Reading(self), &viewer(me), &ask)?;
         found.into_iter().map(suggestion).collect()
-    }
-
-    /// The folders above something, as far up as somebody can open them.
-    fn above(&self, me: &Me, id: &NodeId) -> Result<Vec<Crumb>> {
-        let (place, stored) = self.place(id)?;
-        Ok(self.entry(me, &place, &stored).above)
     }
 
     fn somebody(&self, who: Option<&str>) -> Result<Option<UserId>> {

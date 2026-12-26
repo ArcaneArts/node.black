@@ -20,6 +20,7 @@ export default driver({
       menu: [],
       look: () => import('./src/look.tsx'),
       embed: () => import('./src/embed.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       screen: () => import('./src/file.tsx'),
       opened: { screen: () => import('./src/opened.tsx'), room: ({ name }) => (['picture', 'video', 'web', 'pdf'].includes(whatIs(name)) ? 'full' : 'normal') },
     },

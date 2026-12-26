@@ -1,6 +1,6 @@
 # Notes
 
-Open the link of Dana, which is printed when the demo starts. Every step here was done on 25 December 2026 on a fresh demo, in Chromium, by a script that uses the app like a person.
+Open the link of Dana, which is printed when the demo starts. Every step was done again on 26 December 2026 on a fresh demo, in Chromium, by a script that uses the app like a person, and the pictures were looked at. NOTE-2 to NOTE-4, NOTE-12, NOTE-24 and NOTE-25 were done in Safari's engine as well.
 
 | Step | Do this | Then |
 | --- | --- | --- |
@@ -14,8 +14,8 @@ Open the link of Dana, which is printed when the demo starts. Every step here wa
 | NOTE-8 | Press the link to "launch brief", then **Open**. Look at the right side. | You are in "launch brief". "Varnish test" is under **Linked from**. Press it to go back. |
 | NOTE-9 | Write `, winter` behind the title of your note. Wait two seconds. | The note and its file are called "Varnish test, winter". |
 | NOTE-10 | Right-click it in the list, **Rename**, and call it `varnish.md`. Change the title in the text again. | The file stays `varnish.md`. Once you gave it a name, it keeps that. |
-| NOTE-11 | Press on an empty place in the list, then `T`. | The page of today, in the **Journal**. |
-| NOTE-12 | Press `Shift` and `N`, type a thought, press Enter. | It is on the page of today, with the time. **Undo** in the message takes it away again. |
+| NOTE-11 | Press a note in the list, then `T`. | The page of today, in the **Journal**. |
+| NOTE-12 | Press a note in the list again, then `Shift` and `N`. Type a thought and press Enter. | It is on the page of today, with the time. **Undo** in the message takes it away again. |
 | NOTE-13 | Search for `without swearing`. | Only "launch brief" is left. The words are in its text. |
 | NOTE-14 | Write `Written on {{day}}.` into "varnish". Open the menu with the three dots at the top of the note, and choose **Make it a template**. | There is a tab called **Templates**. |
 | NOTE-15 | In **Templates**, right-click "varnish" and choose **New note from this**. | A new note. In place of `{{day}}` it has today's date. |
@@ -29,7 +29,7 @@ Open the link of Dana, which is printed when the demo starts. Every step here wa
 | NOTE-23 | Sign in as Jo in another window and open "how it works". Sam writes in it. | Jo cannot write there, and sees Sam's words arrive. |
 | NOTE-24 | Make the window as narrow as a phone and open **Notes**. | The list first, then the page. Back leads to the list. Nothing sticks out at the side. |
 | NOTE-25 | On that narrow page, press the feather, write something, press Enter. | "Written down on today's page". |
-| NOTE-26 | Drop an `.rtf` file into the folder `launch` and open it. Write in it, select words and make them bold. Open it on your Mac afterwards. | A page with a bar for size, color and alignment. Your changes are in the file, and the rest is as it was. |
+| NOTE-26 | Drop an `.rtf` file into the folder `launch` and open it. Write in it, select words and make them bold. Download it, and open it on your Mac. | A page with a bar for size, color and alignment. Your changes are in the file, and the rest is as it was. |
 | NOTE-27 | As Dana, open `launch/launch brief`. On an empty line at the end type `![[photos` and press Enter. | The folder itself is in the note, as a list with six things. |
 | NOTE-28 | The same with `![[06 rowing`. Press play. | The film plays right there. |
 | NOTE-29 | The same with `![[lease`. | The page of the lease, and "page 1 of 1". |

@@ -42,15 +42,15 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
     starts: { label: 'Start with this computer', icon: Power, on: () => settings.starts, does: async () => { await wire.starts(!settings.starts); await again(); } },
     quit: { label: 'Quit', does: () => wire.quit() },
   });
-  const folder = acts<{ folder: Folder }>()('folder', {
-    show: { label: 'Show the files', icon: FolderOpen, fits: ({ folder: on }) => !on.gone, does: ({ folder: on }) => wire.does({ do: 'show', path: on.path }) },
-    open: { label: 'Open in node.black', icon: AppWindow, does: ({ folder: on }) => wire.does({ do: 'open', node: on.node }) },
-    stop: { label: 'Stop syncing', icon: Unlink, fits: ({ folder: on }) => !on.made, does: ({ folder: on }) => wire.does({ do: 'let_go', folder: on.id }) },
-    away: { label: mac ? 'Remove from this Mac' : 'Remove from this computer', icon: CloudOff, fits: ({ folder: on }) => on.made && !on.gone, does: ({ folder: on }) => wire.does({ do: 'put_away', folder: on.id }) },
-    back: { label: 'Bring it back', icon: ArrowDown, fits: ({ folder: on }) => on.gone, does: ({ folder: on }) => wire.does({ do: 'let_go', folder: on.id }) },
+  const folder = acts<{ synced: Folder }>()('folder', {
+    show: { label: 'Show the files', icon: FolderOpen, fits: ({ synced: on }) => !on.gone, does: ({ synced: on }) => wire.does({ do: 'show', path: on.path }) },
+    open: { label: 'Open in node.black', icon: AppWindow, does: ({ synced: on }) => wire.does({ do: 'open', node: on.node }) },
+    stop: { label: 'Stop syncing', icon: Unlink, fits: ({ synced: on }) => !on.made, does: ({ synced: on }) => wire.does({ do: 'let_go', folder: on.id }) },
+    away: { label: mac ? 'Remove from this Mac' : 'Remove from this computer', icon: CloudOff, fits: ({ synced: on }) => on.made && !on.gone, does: ({ synced: on }) => wire.does({ do: 'put_away', folder: on.id }) },
+    back: { label: 'Bring it back', icon: ArrowDown, fits: ({ synced: on }) => on.gone, does: ({ synced: on }) => wire.does({ do: 'let_go', folder: on.id }) },
   });
   const trayActs: Acts<Tray> = [all.open, all.bring, all.folder, '-', all.starts, '-', all.quit];
-  const folderActs: Acts<{ folder: Folder }> = [folder.show, folder.open, '-', folder.stop, folder.away, folder.back];
+  const folderActs: Acts<{ synced: Folder }> = [folder.show, folder.open, '-', folder.stop, folder.away, folder.back];
 
   if (tray.glance === 'signed_out') {
     return (
@@ -122,7 +122,7 @@ export function TrayWindow({ wire, first, start }: { wire: Wire; first: Tray; st
             label="Folders"
             few={5}
             // A list strikes through what is in the trash, and this is only not here.
-            rows={tray.folders.map(({ gone: _, ...one }, at) => ({ ...one, id: String(one.id), folder: tray.folders[at]!, icon: FolderIcon, note: one.says ?? one.place }))}
+            rows={tray.folders.map(({ gone: _, ...one }, at) => ({ ...one, id: String(one.id), synced: tray.folders[at]!, icon: FolderIcon, note: one.says ?? one.place }))}
             acts={folderActs}
             onOpen={folder.show.does}
           />

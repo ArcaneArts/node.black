@@ -6,8 +6,13 @@
 //!
 //! It says how to connect to each, in the words of the form. Everything is in
 //! memory. Stop it, and those folders are on a server that is gone.
+//!
+//! What S3 is like can change while it runs. Type `slow`, `busy` (every fourth question
+//! goes wrong), `full`, or `fine`.
 
 use nbk_mount::stand_in::*;
+use std::io::BufRead;
+use std::time::Duration;
 
 const FILES: &[(&str, &str)] = &[
     (
@@ -22,6 +27,25 @@ const FILES: &[(&str, &str)] = &[
     ("letters/2024/to the harbor office.txt", "Dear all,\n"),
 ];
 
+/// Listens to whoever started this, for as long as they say something.
+fn moods(bucket: &Bucket) {
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let mut now = bucket.now();
+        let size = now.size();
+        match line.trim() {
+            "slow" => (now.delay, now.speed) = (Duration::from_millis(400), 2 << 20),
+            "busy" => now.trips = 4,
+            "full" => now.room = Some(size),
+            "fine" => {
+                (now.delay, now.speed, now.trips) = (Duration::ZERO, 0, 0);
+                now.room = None;
+            }
+            _ => continue,
+        }
+        println!("S3 is {} now, with {size} bytes in it", line.trim());
+    }
+}
+
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let bucket = Bucket::new(FILES);
@@ -31,7 +55,8 @@ async fn main() -> std::io::Result<()> {
         .filter_map(|a| a.parse().ok())
         .collect();
     let port = |n: usize| ports.first().map_or(0, |first| first + n as u16);
-    let s3 = s3_at(bucket, port(0)).await?;
+    let s3 = s3_at(bucket.clone(), port(0)).await?;
+    std::thread::spawn(move || moods(&bucket));
     let dav = dav_at(Disk::new(FILES), port(1)).await?;
     let (sftp, key) = sftp_at(Disk::new(FILES), None, port(2)).await?;
     let ftp = ftp_at(Disk::new(FILES), None, port(3)).await?;

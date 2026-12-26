@@ -6,7 +6,7 @@ import { Act, ActRow, Code, copyText, Form, List, quoted, type Row, say, Section
 import { Copy, Link } from 'lucide-react';
 import { useState } from 'react';
 import { toOpen } from '../open/address.ts';
-import { useLinks } from '../setup.tsx';
+import { useLinks, useSetup } from '../setup.tsx';
 import { called } from './words.ts';
 
 export function LinkList({ node, access, me, onMake }: { node: Entry; access: Access; me: string; onMake: (() => void) | undefined }) {
@@ -39,6 +39,8 @@ export function MakeLink({ node, onClose }: { node: Entry; onClose: () => void }
   const client = useClient();
   const { online } = useGoing();
   const links = useLinks();
+  const { drivers } = useSetup();
+  const says = drivers.flatMap((one) => Object.entries(one.kinds)).find(([kind]) => kind === node.kind)?.[1].opened?.says;
   const [made, setMade] = useState<string | null>(null);
   const copy = (address: string) => void copyText(address).then((worked) => { if (worked) say('Link copied'); });
   if (made) {
@@ -52,12 +54,12 @@ export function MakeLink({ node, onClose }: { node: Entry; onClose: () => void }
   }
   return (
     <>
-      <Text>Anybody who has the link can look and download, without signing in.{node.holds_nodes && ' What has its own list of people stays closed.'}</Text>
+      <Text>{says ?? 'Anybody who has the link can look and download, without signing in.'}{node.holds_nodes && ' What has its own list of people stays closed.'}</Text>
       <Form
         does="Make the link" onCancel={onClose}
         fields={[
           { id: 'name', name: 'What it is for', holds: 'text', help: 'Only you and other Admins read this' },
-          { id: 'until', name: 'Ends', holds: 'time' },
+          { id: 'until', name: 'Ends', holds: 'time', example: 'Never' },
         ]}
         onSave={async ({ name, until }) => {
           if (!online) return { name: 'There is no connection' };

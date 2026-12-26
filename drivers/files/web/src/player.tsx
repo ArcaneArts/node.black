@@ -25,16 +25,33 @@ export function usePlaying(src: string, cannot: () => void, shape?: (ratio: numb
     else if (w && h) shape?.(w / h);
   };
   useEffect(look, [src]);
+  // A film that is not on the page any more would go on loading, and keep what it has.
+  const had = useRef<string | null>(null);
+  useEffect(() => {
+    const el = it.current;
+    if (el && had.current && !el.hasAttribute('src')) el.setAttribute('src', had.current);
+    return () => {
+      if (!el) return;
+      had.current = el.getAttribute('src');
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, [src]);
   return { ref: it, onError: look, onLoadedMetadata: look, onLoadedData: look };
 }
 
-export function Player({ src, name, sound, node }: {
+export function Player({ src, name, sound, node, starts = false, onMedia }: {
   src: string;
   name: string;
   sound: boolean;
   /** To say more and to have a copy made. Left out for an earlier version, which
    * the server makes nothing of. */
   node?: Entry | undefined;
+  /** It begins by itself, if the browser lets it. */
+  starts?: boolean;
+  /** For controls that are somewhere else. Null once it is gone. */
+  onMedia?: (it: HTMLMediaElement | null) => void;
 }) {
   const { online } = useGoing();
   const [silent, setSilent] = useState<string | null>(null);
@@ -44,12 +61,17 @@ export function Player({ src, name, sound, node }: {
   const [ratio, setRatio] = useState(16 / 9);
   // Without a connection nothing plays, and that is not the browser's fault.
   const playing = usePlaying(shown, () => { if (online) setSilent(src); }, setRatio);
-  if (silent === src && shown === src) return <Unplayed name={name} sound={sound} node={node} onCopy={(to) => setCopy({ of: src, src: to })} />;
+  const unplayed = silent === src && shown === src;
+  useEffect(() => {
+    onMedia?.(playing.ref.current);
+    return () => onMedia?.(null);
+  }, [shown, unplayed]);
+  if (unplayed) return <Unplayed name={name} sound={sound} node={node} onCopy={(to) => setCopy({ of: src, src: to })} />;
   return (
     <Canvas reason="The browser plays these itself" label={name} tall={!sound}>
-      {sound ? <audio key={shown} {...playing} src={shown} controls style={{ width: '100%' }} /> : (
+      {sound ? <audio key={shown} {...playing} src={shown} autoPlay={starts} controls style={{ width: '100%' }} /> : (
         <div className="ply fil-whole" style={{ '--ratio': ratio } as CSSProperties}>
-          <video key={shown} {...playing} src={shown} controls playsInline />
+          <video key={shown} {...playing} src={shown} autoPlay={starts} controls playsInline />
         </div>
       )}
     </Canvas>

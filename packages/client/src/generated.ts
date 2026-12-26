@@ -177,12 +177,40 @@ export type BackupPlace = {
   every: number;
   /** Set if it does not work. */
   failing: Failing | null;
+  /** The folder there, or the bucket. For a folder here it is the same as `path`. */
+  folder: string;
   /** Everything until then is safe. Null if there is no backup yet. */
   good: number | null;
-  /** The folder, on the computer that runs the server. */
+  /**
+   * Whether nothing can be removed there, because whoever signs in may not. Then
+   * old moments stay, and it only grows.
+   */
+  keeps_all: boolean;
+  /**
+   * The folder on the computer that runs the server, or an address such as
+   * `sftp://sam@nas.home/srv/backup`. The same one works with `nbk restore`.
+   */
   path: string;
+  /** The region of a bucket. */
+  region: string | null;
+  /**
+   * Whether it is on the same disk as the organization, so that one broken disk
+   * takes both.
+   */
+  same_disk: boolean;
+  /** The server, if it is another one. */
+  server: string | null;
+  /** The key that an SFTP server showed the first time. */
+  server_key: string | null;
   /** How many moments the organization can be brought back to. */
   states: number;
+  /**
+   * The access key of a bucket, or the name to sign in with. The password is
+   * never shown.
+   */
+  user: string | null;
+  /** What kind of place it is. */
+  way: BackupWay;
 };
 
 /** How the backups of an organization are doing. */
@@ -212,6 +240,9 @@ export type Backups = {
    */
   troubles: string[];
 };
+
+/** What kind of place backups go to. */
+export type BackupWay = "folder" | "s3" | "sftp";
 
 /**
  * How people call each other at a node. Whoever can open it sees who is in a
@@ -287,7 +318,8 @@ export type CaughtUp = {
   access: boolean;
   /**
    * Every node in `items`, once, as it is now. One that is missing is
-   * gone, or closed to you.
+   * gone, or closed to you. Also the folders that something came into or went
+   * out of, because they may be empty now, or not any more.
    */
   entries: Entry[];
   /** What happened. */
@@ -526,6 +558,12 @@ export type Entry = {
    * lists.
    */
   facts: { [name: string]: unknown };
+  /**
+   * For a folder: whether you would find anything in it. Null if that is not
+   * known, because nobody has looked into it on another server yet, and for
+   * what a driver lists.
+   */
+  filled: boolean | null;
   /** The hash of its contents, so that a device knows whether it has them. */
   hash: string | null;
   /** Whether other nodes can be in it. */
@@ -546,6 +584,8 @@ export type Entry = {
   limited: boolean;
   /** Where it leads, if it is a link. */
   link: Ref | null;
+  /** How it looks, if somebody chose that. See `customize`. */
+  look: Look | null;
   /** When it was made. */
   made: number | null;
   /** Its name. */
@@ -576,6 +616,11 @@ export type EntryPage = {
 
 /** Something that happens while you watch. */
 export type Event = {
+  /**
+   * The folder it was in before, if it went to another one and was there for
+   * you. There may be nothing left in that.
+   */
+  from?: NodeId | null | undefined;
   /** The change. */
   it: Happened;
   /** The folder it is in now, if you can open that. */
@@ -1207,6 +1252,22 @@ export type LiveDef = {
    * it.
    */
   needs: Level;
+};
+
+/**
+ * How a node looks to everybody who sees it, where somebody chose that. It has an
+ * emoji or a picture, and never both.
+ */
+export type Look = {
+  /** Its color. */
+  color: Shade | null;
+  /** One emoji, in front of its name. */
+  emoji: string | null;
+  /**
+   * A small picture, as a blob. Read it with `read`, the node as `ref` and this
+   * as `blob`.
+   */
+  picture: string | null;
 };
 
 /** Something that was made. */
@@ -1935,6 +1996,17 @@ export type Settings = {
   servers: string[];
 };
 
+/**
+ * A color without how light it is. That is for whoever shows it to work out, so
+ * that it can be seen on what is behind it.
+ */
+export type Shade = {
+  /** The hue in degrees, up to 359, as in OKLCH: 30 is red, 145 green and 260 blue. */
+  hue: number;
+  /** How much of it there is, up to 100. With 0 there is no color. */
+  saturation: number;
+};
+
 /** What one avatar was given at one node. */
 export type Share = {
   /** Their level. */
@@ -2067,8 +2139,12 @@ export type Suggestion = {
    * a person.
    */
   above: Crumb[];
+  /** For a folder: whether you would find anything in it. */
+  filled: boolean | null;
   /** Its kind. Empty for a person. */
   kind: string;
+  /** How it looks, if somebody chose that. */
+  look: Look | null;
   /**
    * Where in the name the letters are that were typed. The first of each,
    * and the one after its last, in units of UTF-16.
@@ -2312,7 +2388,7 @@ export type UserStatus = {
 export type WayKind = "person" | "mcp";
 
 /** What a change changed. */
-export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "account" | "trashed" | "restored" | "deleted" | "nothing";
+export type What = "made" | "contents" | "records" | "place" | "settings" | "access" | "look" | "account" | "trashed" | "restored" | "deleted" | "nothing";
 
 /** When a runner runs. */
 export type When = {
@@ -2581,6 +2657,26 @@ export interface Operations {
     };
     answer: Entry;
   };
+  /** Gives a node a color, and an emoji or a small picture in front of its name. Everybody who sees the node sees it that way. What is left out stays. */
+  customize: {
+    input: {
+      /**
+       * Its color. One with a saturation of 0 takes it away. How light it is, is up
+       * to whoever shows it.
+       */
+      color?: Shade | null | undefined;
+      /** One emoji, in place of a picture. An empty text takes it away. */
+      emoji?: string | null | undefined;
+      /**
+       * A picture, as an uploaded blob, in place of an emoji: PNG, JPEG, WebP or GIF
+       * of at most 256 KB, and best a square. An empty text takes it away.
+       */
+      picture?: string | null | undefined;
+      /** The node. For a link, the link itself. */
+      ref: Target;
+    };
+    answer: Entry;
+  };
   /** Puts a node in the trash, with everything in it. */
   trash: {
     input: {
@@ -2667,9 +2763,56 @@ export interface Operations {
     };
     answer: Settings;
   };
-  /** How the backups of this organization are doing. Where they go is decided on the computer that runs the server, with `nbk backup add`. */
+  /** How the backups of this organization are doing, and where they go. */
   get_backups: {
     input: { [none: string]: never };
+    answer: Backups;
+  };
+  /** Makes backups at a place from now on, and the first one right away. It signs in there before it answers, so an error says what is wrong with it. The same place again changes how it is reached. Asks for proof that it is you, because a copy of everything goes there. All of it is encrypted before it leaves. */
+  add_backup: {
+    input: {
+      /** How many minutes there are between two backups. 60 if left out. */
+      every?: number | null | undefined;
+      /**
+       * The folder. On the computer that runs the server it is the whole path. For a
+       * bucket it is its name, and perhaps a folder in it: `harbor/backup`.
+       */
+      folder: string;
+      /** For SFTP, a private key in place of a password: all of its file. */
+      key?: Hidden | null | undefined;
+      /**
+       * The secret key or the password. Nobody can read it again. Left out for a
+       * place that is there already, it stays the same.
+       */
+      password?: Hidden | null | undefined;
+      /** The password of that private key, if it has one. */
+      phrase?: Hidden | null | undefined;
+      /** The region of a bucket. Usually it is found by itself. */
+      region?: string | null | undefined;
+      /**
+       * The server, with a port if it has another one than usual:
+       * `https://s3.example.org`, `nas.home:22`. For a bucket at Amazon, leave it out
+       * and say the region.
+       */
+      server?: string | null | undefined;
+      /**
+       * The key that the SFTP server has to show, as `SHA256:…`. Left out, it is the
+       * one that it showed the first time. With an empty text, a new one is taken.
+       */
+      server_key?: string | null | undefined;
+      /** The access key of a bucket, or the name to sign in with. */
+      user?: string | null | undefined;
+      /** What kind of place it is. */
+      way: BackupWay;
+    };
+    answer: Backups;
+  };
+  /** Makes no more backups at a place. What is there stays. Within an hour, `add_backup` still knows its password. Asks for proof that it is you. */
+  remove_backup: {
+    input: {
+      /** Where it is, as `get_backups` says it. */
+      path: string;
+    };
     answer: Backups;
   };
   /** Makes a backup now, in the background. `get_backups` says when it is done. */
@@ -3958,6 +4101,7 @@ export const OPERATIONS = {
   create: { does: 'changes', body: 'bytes_in' },
   link: { does: 'changes', body: 'none' },
   move: { does: 'changes', body: 'none' },
+  customize: { does: 'changes', body: 'none' },
   trash: { does: 'changes', body: 'none' },
   list_trash: { does: 'looks', body: 'none' },
   restore: { does: 'changes', body: 'none' },
@@ -3967,6 +4111,8 @@ export const OPERATIONS = {
   set_quota: { does: 'changes', body: 'none' },
   allow_servers: { does: 'changes', body: 'none' },
   get_backups: { does: 'looks', body: 'none' },
+  add_backup: { does: 'changes', body: 'none' },
+  remove_backup: { does: 'changes', body: 'none' },
   backup_now: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },

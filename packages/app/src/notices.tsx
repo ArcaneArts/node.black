@@ -4,7 +4,7 @@
 import { type Notice, type Day, type NoticeSettings, type Said, type Tell, useAsk, useDo, useGoing, useList } from '@node-black/client';
 import { Act, ActRow, type Acts, Browse, Dialog, Form, List, Loading, Nothing, type Row, say, Screen, Section, show, Strip, type Thing, useWords } from '@node-black/ui';
 import { AtSign, Bell, BellOff, Check, CheckCheck, CloudAlert, HardDrive, KeyRound, MessageSquare, Moon, Share2, TriangleAlert, UserRound, VenetianMask } from 'lucide-react';
-import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useOfflineStrip, useSaid } from './node-screen.tsx';
 import { go, toRef } from './route.ts';
 import { load, useHome, useKinds, useSetup } from './setup.tsx';
@@ -22,7 +22,7 @@ export function linesOf(one: Notice, said: (said: Said) => string, when: string)
   const bare = one.said.text.replace(/:?\s*\{text\}\s*$/, '');
   const does = said({ ...one.said, text: bare });
   const name = bare === '' ? (who && who === one.name ? `${who} wrote to you` : words)
-    : who && !/^\{(who|title)\}/.test(bare) && !one.said.who ? `${who} ${does}` : does;
+    : who && !/^(\{(who|by|title)\}|You\b)/.test(bare) && !one.said.who ? `${who} ${does}` : does;
   return {
     name: `${name || who || one.name || 'node.black'}${one.times > 1 ? `, ${one.times} times` : ''}`,
     note: [
@@ -119,7 +119,7 @@ function Brought({ notice, onClose }: { notice: Notice; onClose: () => void }) {
   const Own = own && load(own.body);
   return (
     <Dialog title={`${notice.who?.user?.name ?? notice.name ?? ''} ${said(notice.said)}`.trim()} onClose={onClose}>
-      {Own && text !== null ? <Suspense fallback={<Loading />}><Own notice={notice} text={text} onClose={onClose} /></Suspense> : <Loading />}
+      {Own && text !== null ? <Own notice={notice} text={text} onClose={onClose} /> : <Loading />}
     </Dialog>
   );
 }

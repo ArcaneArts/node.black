@@ -1092,6 +1092,58 @@ fn the_folder_itself_keeps_its_name() {
     assert_eq!(case.here(), tree(&[("list.txt", Some("two towels"))]));
 }
 
+/// Two computers bring a folder with the same name at the same time. The second finds
+/// one there and takes it, with everything that is in both.
+#[test]
+fn a_folder_that_somebody_else_made_first_is_the_same_one() {
+    let mut case = Case::new();
+    let free = case.disks.path().join("Holidays");
+    fs::create_dir_all(free.join("photos")).unwrap();
+    fs::write(free.join("list.txt"), "a towel").unwrap();
+    fs::write(free.join("photos/1.jpg"), "one").unwrap();
+    let number = case.number;
+    case.device(SAM).disconnect(number).unwrap();
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    let new = case.device(SAM).bring(&free, &id(TOP).into(), None);
+    case.number = new.unwrap();
+    case.root = free.canonicalize().unwrap();
+    case.dana_makes("Holidays", None);
+    case.dana_makes("photos", None);
+    case.dana_makes("2.jpg", Some("two"));
+    case.play.actors[DANA].settle().unwrap();
+    case.dana_moves("2.jpg", Some("photos"), None);
+    case.dana_moves("photos", Some("Holidays"), None);
+    case.play.actors[DANA].settle().unwrap();
+    case.play.actors[SAM].line.plug(true);
+    case.settle();
+    let folder = case.folder();
+    assert_eq!((folder.state, folder.left), (FolderState::Fine, 0));
+    let both = [
+        ("list.txt", Some("a towel")),
+        ("photos", None),
+        ("photos/1.jpg", Some("one")),
+        ("photos/2.jpg", Some("two")),
+    ];
+    assert_eq!(case.here(), tree(&both));
+    let there = case.there();
+    let names: Vec<_> = there.keys().map(String::as_str).collect();
+    let all = both.map(|(path, _)| format!("Holidays/{path}"));
+    assert_eq!(names[0], "Holidays");
+    assert_eq!(names[1..], all);
+    // It goes on from there like any other.
+    case.write("list.txt", "two towels");
+    case.settle();
+    assert_eq!(case.there()["Holidays/list.txt"], Some("two towels".into()));
+    // Whoever says what it is called gets that, and not another one like it.
+    let more = case.disks.path().join("more");
+    fs::create_dir(&more).unwrap();
+    let device = case.device(SAM);
+    let taken = device.bring(&more, &id(TOP).into(), Some("Holidays"));
+    assert!(matches!(taken, Err(Error::Taken { .. })), "{taken:?}");
+    assert_eq!(device.folders().unwrap().len(), 1);
+}
+
 /// Whoever shows a folder hears when there is something new to show.
 #[test]
 fn it_says_so_when_less_is_left() {

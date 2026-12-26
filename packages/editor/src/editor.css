@@ -186,7 +186,7 @@
 /* Code and plain text */
 .ed-source { font: 13px/1.65 var(--mono); }
 .ed-source > .cm-scroller { overflow: auto; }
-.ed-source .cm-content { padding: 8px 0 40vh; }
+.ed-source .cm-content { padding: calc(8px + var(--under, 0px)) 0 40vh; }
 .ed-source .cm-line { padding: 0 16px 0 8px; }
 .ed-plain .cm-line { padding: 0 24px; }
 .ed-source .cm-gutters { color: var(--faint); background: var(--ground); border: 0; font-variant-numeric: tabular-nums; }
@@ -219,10 +219,11 @@
 .ed-talk { width: 26px; }
 .ed-face { display: grid; place-items: center; width: 18px; height: 18px; margin: 1.5px 0 0 6px; padding: 0; border: 0; border-radius: 9px 9px 9px 3px; font: 600 10px/1 system-ui, sans-serif; color: var(--text); background: var(--fill-3); cursor: default; }
 .ed-offer { opacity: 0; font-size: 14px; font-weight: 400; background: var(--strong); color: var(--on-strong); }
-.ed-talk .cm-gutterElement:hover .ed-offer { opacity: 1; }
+.ed-talk .cm-gutterElement:is(:hover, [data-near]) .ed-offer { opacity: 1; }
 
 /* Find */
 .ed-editor .cm-panels { color: var(--text); background: var(--ground); border: 0; z-index: 30; }
+[data-scroll]:has(.ed-page .cm-panels-top) { overscroll-behavior-y: none; }
 .ed-page .cm-panels-top { position: sticky !important; top: var(--covered, 0px) !important; }
 .ed-find { display: grid; gap: 4px; padding: 6px 0 10px; font: 13px/1.4 system-ui, sans-serif; }
 .ed-source .ed-find { padding: 6px 10px 8px; }

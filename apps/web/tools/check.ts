@@ -5,18 +5,22 @@
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 import { ALONE } from './check-alone.ts';
+import { BROKEN } from './check-broken.ts';
 import { CALENDAR } from './check-calendar.ts';
 import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { COLORS } from './check-colors.ts';
+import { CUSTOMIZE } from './check-customize.ts';
 import { DOMAIN } from './check-domain.ts';
+import { ENTER } from './check-enter.ts';
 import { EMBED } from './check-embed.ts';
 import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
+import { QUICK } from './check-quick.ts';
 import { SEARCH } from './check-search.ts';
 import { SETTINGS } from './check-settings.ts';
 import { SIDE } from './check-side.ts';
@@ -24,12 +28,13 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
+import { FRAME } from './check-frame.ts';
 import { USER } from './check-user.ts';
 import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Search inside', 'Share', 'Pin to sidebar', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
+const FOLDER = ['Open', 'Quick look', 'Search inside', 'Share', 'Pin to sidebar', 'Customize', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -46,11 +51,11 @@ const CHECKS: Check[] = [
       // have something happen in it.
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
-      await page.waitForURL(/\/at\/projects$/);
+      await page.waitForURL(/\/tidewater\/projects$/);
       await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
-      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+      same(new URL(page.url()).pathname, '/tidewater/projects', 'the address');
     },
   },
   {
@@ -75,6 +80,27 @@ const CHECKS: Check[] = [
       // In one step: on a busy machine a slow tap would count as a hold.
       await page.touchscreen.tap(box.x + 120, box.y + 20);
       await heading(page, 'contracts');
+    },
+  },
+  {
+    name: 'touch: a finger on words chooses them, and on what has a menu opens only that', at: '/at/projects/api/README.md', on: phone,
+    async run(page) {
+      const holdsWords = async (which: string) => {
+        const words = await boxOf(page, '.cm-line:nth-child(3)');
+        await touch(page, words.x + 40, words.y + 12, { hold: 700 });
+        must((await page.getByRole('menu').count()) === 0, `the menu of the page is over the words of a text ${which}`);
+      };
+      await holdsWords('to write in');
+      const chosen = (what: string) => page.locator(what).first().evaluate((el) => getComputedStyle(el).userSelect);
+      const title = await boxOf(page, '.nb-bar h1');
+      await touch(page, title.x + 20, title.y + title.height / 2, { hold: 700 });
+      await page.getByRole('menuitem', { name: 'Copy link' }).waitFor();
+      same(await chosen('.nb-bar h1'), 'none', 'the title');
+      await page.goto(new URL('/at/handbook.md?me=lee', page.url()).href);
+      await holdsWords('to read');
+      await page.goto(new URL('/at/projects/crew/harbor', page.url()).href);
+      await page.locator('.nb-said').first().waitFor();
+      for (const one of ['.nb-said', '.nb-tabbar a']) same(await chosen(one), 'none', one);
     },
   },
   {
@@ -124,6 +150,25 @@ const CHECKS: Check[] = [
       await page.keyboard.press('Enter');
       await page.getByText('There is something called launch brief.md here already').waitFor();
       await page.locator(row('README.md')).waitFor();
+    },
+  },
+  {
+    name: 'tree: what cannot be moved comes back, and nothing says that it moved', at: '/at/projects/api', on: desktop,
+    async run(page) {
+      await page.evaluate(() => {
+        const wire = (window as unknown as { wire: { run: (op: string, ...all: unknown[]) => Promise<unknown> } }).wire;
+        const run = wire.run.bind(wire);
+        wire.run = (op, ...all) => (op === 'move' ? run('move', { ref: 'node:api', to: 'node:api' }) : run(op, ...all));
+      });
+      const box = async (name: string) => boxOf(page, row(name));
+      const [from, to] = [await box('README.md'), await box('interviews')];
+      await page.mouse.move(from.x + 90, from.y + 12);
+      await page.mouse.down();
+      await page.mouse.move(to.x + 90, to.y + 12, { steps: 6 });
+      await page.mouse.up();
+      await page.getByText('A folder cannot go inside itself').waitFor();
+      await page.locator(row('README.md')).waitFor();
+      same(await page.getByText(/ moved to /).count(), 0, 'says that it moved');
     },
   },
   {
@@ -189,7 +234,7 @@ const CHECKS: Check[] = [
       await heading(page, 'contracts');
       await other(page, 'dana', 'move', { ref: 'node:contracts', name: 'papers' });
       await heading(page, 'papers');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/papers');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/papers');
       await page.locator(row('lease 2026.pdf')).waitFor();
     },
   },
@@ -292,7 +337,7 @@ const CHECKS: Check[] = [
     name: 'links: a ref leads to the path, and what is shared alone has none', at: '/node/brief', on: desktop,
     async run(page) {
       await heading(page, 'launch brief.md');
-      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/at/projects/api/launch brief.md');
+      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/tidewater/projects/api/launch brief.md');
       await page.goto(new URL('/node/brief?me=claude', page.url()).href);
       await heading(page, 'launch brief.md');
       must(page.url().includes('/node/brief'), 'it made up a path');
@@ -316,7 +361,7 @@ const CHECKS: Check[] = [
       await page.locator(row('main.rs')).dblclick();
       await heading(page, 'main.rs');
       await page.getByText('let boats = harbor::boats()').waitFor();
-      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(new URL(page.url()).pathname, '/tidewater/projects/api/code/main/src/main.rs', 'address');
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();
@@ -324,10 +369,10 @@ const CHECKS: Check[] = [
       await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
       await heading(page, 'tide table, 2027 & later.md');
       await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
-      await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
+      await page.waitForFunction(() => location.pathname.startsWith('/tidewater/projects/api/code/main/docs/') && location.search === '?line=3');
       await page.goto(new URL('/node/code%23pull/water', page.url()).href);
       await heading(page, 'Let the water rise and fall');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/water');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/code' && location.search === '?on=pull/water');
       await page.reload();
       await heading(page, 'Let the water rise and fall');
     },
@@ -366,13 +411,48 @@ const CHECKS: Check[] = [
     async run(page) {
       const places = page.getByRole('list', { name: 'Where backups go' });
       await places.getByText('Every hour, 41 moments to go back to').waitFor();
-      await page.getByText('is that connected?').waitFor();
+      await page.getByText('the server does not answer').waitFor();
+      await places.getByText('This key may not remove anything there, so old moments stay').waitFor();
       await page.getByText('It is only on the server.').waitFor();
       await page.getByRole('list', { name: 'The key', exact: true }).getByText('/srv/tidewater/key').waitFor();
       await page.getByText('Whoever gets this disk or the whole computer has the key as well.').waitFor();
       await page.getByText('Not encrypted are names, messages').waitFor();
       await page.getByRole('button', { name: 'Make one now' }).click();
       await page.getByText('A backup is being made').waitFor();
+    },
+  },
+  {
+    name: 'organization: backups go to a bucket, and what is wrong stands beside its field', at: '/settings?me=dana', on: desktop,
+    async run(page) {
+      const places = page.getByRole('list', { name: 'Where backups go' });
+      await page.getByRole('button', { name: 'Add a place' }).click();
+      const form = dialog(page);
+      await form.getByText('Everything is encrypted before it leaves this server').waitFor();
+      await form.getByRole('textbox', { name: 'Address' }).fill('https://s3.boats.example');
+      await form.getByRole('textbox', { name: 'Bucket' }).fill('harbor/backup');
+      await form.getByRole('textbox', { name: 'Access key' }).fill('KEY1');
+      await form.getByLabel('Secret key').fill('wrong');
+      await form.getByRole('button', { name: 'Add', exact: true }).click();
+      await form.getByText('The secret does not belong to this key').waitFor();
+      await form.getByLabel('Secret key').fill('right');
+      await form.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByText('The first backup is being made').waitFor();
+      await places.getByText('On s3.boats.example, every hour').waitFor();
+      same(await page.getByText('right', { exact: true }).count(), 0, 'the secret on the screen');
+      // Another time between two backups, and the secret stays as it was.
+      await page.getByRole('button', { name: 'More for harbor/backup' }).click();
+      await page.getByRole('menuitem', { name: 'Change' }).click();
+      same(await form.getByRole('textbox', { name: 'Bucket' }).count(), 0, 'the bucket in the form');
+      await form.getByText('Leave it empty to keep the one from before.').waitFor();
+      await form.getByRole('button', { name: 'Save' }).click();
+      await page.getByText('Saved. A backup is being made').waitFor();
+      // Not using it any more is taken back without the secret.
+      await page.getByRole('button', { name: 'More for harbor/backup' }).click();
+      await page.getByRole('menuitem', { name: 'Stop using it' }).click();
+      await page.getByText('No more backups go to harbor/backup. What is there stays').waitFor();
+      await places.getByText('On s3.boats.example').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+      await places.getByText('On s3.boats.example, every hour').waitFor();
     },
   },
   {
@@ -486,7 +566,7 @@ const CHECKS: Check[] = [
       await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Regatta');
       await dialog(page).getByRole('textbox', { name: /^Starts/ }).fill('2026-12-31');
       await dialog(page).getByRole('button', { name: 'Add event' }).click();
-      await page.getByText('Add event: launch').waitFor();
+      await page.getByText('Add event: Regatta').waitFor();
       await page.goto(new URL('/apps/calendar', page.url()).href);
       await page.getByRole('button', { name: /^Launch call/ }).first().waitFor();
     },
@@ -588,14 +668,14 @@ const CHECKS: Check[] = [
   {
     name: 'notices: say who, lead there, and stop counting once seen', at: '/notices', on: desktop,
     async run(page) {
-      const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
-      same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
+      const place = page.locator('.nb-you').getByRole('link', { name: /^Notices/ });
+      same(await place.getAttribute('aria-label'), 'Notices, 3 new', 'count');
       await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
       await page.goBack();
-      await page.waitForFunction(() => /Notices\s*2/.test(document.querySelector('.nb-side')?.textContent ?? ''));
+      await page.waitForFunction(() => document.querySelector('.nb-you-bell .nb-count')?.textContent === '2');
       await page.getByRole('button', { name: 'Mark all as seen' }).click();
       await page.getByRole('button', { name: 'Mark all as seen' }).waitFor({ state: 'detached' });
       await page.locator('[role=option], [role=row]').filter({ hasText: 'mentioned you' }).click({ button: 'right' });
@@ -650,8 +730,10 @@ const CHECKS: Check[] = [
 // One in a line, so that two people who add one do not meet here.
 const ALL = [
   CHECKS,
+  ENTER,
   ALONE,
   WAY_BACK,
+  QUICK,
   SEARCH,
   CALENDAR,
   FILE,
@@ -672,6 +754,9 @@ const ALL = [
   USER,
   SIGN_IN,
   COLORS,
+  CUSTOMIZE,
   SIDE,
+  BROKEN,
+  FRAME,
 ];
 await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));

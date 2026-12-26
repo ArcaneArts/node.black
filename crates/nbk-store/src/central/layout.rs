@@ -332,6 +332,28 @@ ALTER TABLE about ADD COLUMN key_mark BLOB;
 UPDATE about SET sealed = 0 WHERE EXISTS (SELECT 1 FROM changes);
 ",
         ),
+        Step::Sql(
+            "
+-- How a node looks for everybody, as JSON. NULL if nobody said.
+ALTER TABLE nodes ADD COLUMN look TEXT;
+
+-- Every picture that a node was given to look like, now or before. They are counted
+-- in `usage` with a 2 under `inside`.
+CREATE TABLE pictured (
+  node  TEXT NOT NULL,
+  blob  BLOB NOT NULL,
+  bytes INTEGER NOT NULL,
+  PRIMARY KEY (node, blob)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX pictured_by_blob ON pictured (blob);
+
+-- Whoever looks for a name never means what is in the trash. Without that in here,
+-- finding out whether a folder is empty costs nothing, however much of it was thrown
+-- away.
+DROP INDEX nodes_by_name;
+CREATE INDEX nodes_by_name ON nodes (parent, name_key) WHERE trashed IS NULL;
+",
+        ),
     ],
 };
 

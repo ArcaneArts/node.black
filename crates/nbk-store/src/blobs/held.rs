@@ -18,6 +18,13 @@ pub struct Held {
     hold: Arc<Hold>,
 }
 
+/// The same bytes, whoever holds them.
+impl PartialEq for Held {
+    fn eq(&self, other: &Self) -> bool {
+        (&self.blob, &self.label, self.lies) == (&other.blob, &other.label, other.lies)
+    }
+}
+
 impl Held {
     pub(super) fn new(blob: Blob, label: &str, hold: Hold) -> Self {
         Self {

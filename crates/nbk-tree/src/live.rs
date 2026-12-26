@@ -259,10 +259,22 @@ impl Inner {
         let above = place.above.as_deref();
         let parent = above.filter(|above| me.sees(above));
         let parent = parent.map(|above| above.id.clone());
+        // Where it was, for whoever has that folder on a screen. It may be empty now.
+        let left = || match from
+            .as_ref()
+            .filter(|from| Some(&from.id) != parent.as_ref())
+        {
+            Some(from) if self.was_there(me, changed, &place, from)? => {
+                Ok::<_, Error>(Some(from.id.clone()))
+            }
+            _ => Ok(None),
+        };
         // What they cannot see now is only news for somebody who could see it then.
         let knew = || Ok::<_, Error>(late || !self.let_in_since(me, changed)?);
         if watched(&place) && me.sees(&place) {
-            out.push(self.changed(changed, id.into(), entry.name, what, parent));
+            let from = left()?;
+            let it = Box::new(self.event(changed, id.into(), entry.name, what));
+            out.push(Event::Changed { it, parent, from });
         } else if watched(&place) && me.level(&place).is_some() {
             // It is in the trash, and that is the last they hear of it.
             let now = what == What::Trashed && changed.was["trashed"].is_null();
@@ -284,14 +296,16 @@ impl Inner {
                 name: None,
             };
             it.rev = None;
-            let it = Box::new(it);
-            out.push(Event::Changed { it, parent });
+            let (it, from) = (Box::new(it), left()?);
+            out.push(Event::Changed { it, parent, from });
         } else if what == What::Place
             && let Some(from) = &from
         {
             // It went somewhere they cannot follow.
             if self.was_there(me, changed, &place, from)? && knew()? {
-                out.push(self.changed(changed, id.into(), old_name(), what, None));
+                let it = Box::new(self.event(changed, id.into(), old_name(), what));
+                let (parent, from) = (None, Some(from.id.clone()));
+                out.push(Event::Changed { it, parent, from });
             }
         }
         if self.may_open(me, changed, &place)? {
@@ -410,7 +424,11 @@ impl Inner {
         parent: Option<NodeId>,
     ) -> Event {
         let it = Box::new(self.event(changed, at, name, what));
-        Event::Changed { it, parent }
+        Event::Changed {
+            it,
+            parent,
+            from: None,
+        }
     }
 
     fn event(&self, changed: &Changed, at: Ref, name: String, what: What) -> Happened {
@@ -432,7 +450,7 @@ impl Inner {
         let id = crate::stored::id(&changed.node)?;
         let level = me.level(&self.place(&id)?.0);
         let needs = match &*changed.what {
-            "made" | "contents" | "inside" | "place" | "trashed" => Some(Level::Write),
+            "made" | "contents" | "inside" | "place" | "trashed" | "look" => Some(Level::Write),
             "share" | "limited" | "settings" => Some(Level::Admin),
             _ => None,
         };
@@ -830,6 +848,7 @@ fn what(text: &str) -> What {
         "settings" => What::Settings,
         "share" | "limited" => What::Access,
         "link" => What::Place,
+        "look" => What::Look,
         "trashed" => What::Trashed,
         "secret" => What::Settings,
         "account" => What::Account,

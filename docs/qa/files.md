@@ -2,6 +2,8 @@
 
 Opening files of every kind, changing them, and older versions. [How to start](../QA.md#start). All steps are for Dana, in a browser, unless they say something else. The dates in the demo count from the day it was made, so yours are different.
 
+All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at. The ones about film, sound and a phone were done in Safari's engine as well. A star means that it needs something we do not have, such as a photo from a real camera.
+
 ## Pictures, film and sound
 
 | ID | Do | What should happen |
@@ -12,13 +14,12 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-4 | Open `06 rowing past.mp4`, and drag its bar to the middle | Somebody rows past. It goes on from where you let go |
 | FILE-5 | Open `company / foghorn.wav` and play it | Two low notes |
 | FILE-6 | Open `launch / poster.svg`, and drag the line at the bottom to its start | The first poster. "Back to now" and "Bring this back" appear |
-
-| FILE-51 | Put a photo of an iPhone (`.heic`) in a folder, and open it in Chrome or Firefox | It has a small picture in the list. Its page shows the photo the right way up, and says beside it that this is a copy. The download is the `.heic` |
-| FILE-52 | The same with a file of a camera, such as a `.dng`, `.cr3`, `.nef` or `.arw` | The picture the camera made of it |
-| FILE-53 | Put a picture of 16 by 16 pixels in a folder and open it. Zoom in on a large photo with the plus key | Both have sharp squares and nothing blurred. Zoomed out, the photo is smooth |
-| FILE-54 | In a photo press the target in the comment field, then the plus key, and at once a spot in the picture | The pin is on what was under the mouse |
-| FILE-55 | On a server with `ffmpeg`, open an `.avi` or `.wmv`, and press "Make a copy that plays here" | It says how far it is, and then plays. The file itself is unchanged |
-| FILE-56 | The same on a server without `ffmpeg` | It says what it is and that no browser plays it, and offers the download |
+| FILE-65 * | Put a photo of an iPhone (`.heic`) in a folder, and open it in Chrome or Firefox | It has a small picture in the list. Its page shows the photo the right way up, and says beside it that this is a copy. The download is the `.heic` |
+| FILE-66 * | The same with a file of a camera, such as a `.dng`, `.cr3`, `.nef` or `.arw` | The picture the camera made of it |
+| FILE-67 | Put a picture of 16 by 16 pixels in a folder and open it. Zoom in on a large photo with the plus key | Both have sharp squares and nothing blurred. Zoomed out, the photo is smooth |
+| FILE-68 | In a photo press the target in the comment field, then the plus key, and at once a spot in the picture | The pin is on what was under the mouse |
+| FILE-69 | On a server with `ffmpeg`, open an `.avi` or `.wmv`, and press "Make a copy that plays here" | It says how far it is, and then plays. The file itself is unchanged |
+| FILE-70 * | The same on a computer that has no `ffmpeg` at all | It says what it is and that no browser plays it, and offers the download |
 
 ## Documents
 
@@ -28,10 +29,30 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-8 | Open the same PDF on a phone. Press twice on the table in it | The page is there, and it gets larger where you pressed. Twice again makes it whole |
 | FILE-9 | On the phone, press the open book at the top | The text of the PDF, large enough to read. The button leads back |
 | FILE-10 | On the phone, open `launch / photos / contact sheet.pdf` and scroll | Four pages of photos, and "4 of 4" at the end |
-| FILE-11 | Open `legal / agreement with Aldersund.docx` | The text of the Word file with its table |
+| FILE-11 | Open `legal / agreement with Aldersund.docx` | Its page, with a table, and a bar to change it. [Word files](word.md) has the steps for that |
 | FILE-12 | Open `workshop / our first apprentice.odt` and `launch / talk at the boat fair.pptx` | The text of both. The talk says where each of its four slides starts |
 | FILE-13 | Open `legal / call with the harbor office.rtf` | Headings, a list in a list, a table, a link, and a few words crossed out |
 | FILE-14 | Open `launch / how many kits to cut.ipynb` | A notebook: words, code in color, and what the code printed |
+
+## Quick look
+
+Click a file once, so it is gray, and press Space. On a phone it is "Quick look" in the menu of a thing.
+
+| ID | Do | What should happen |
+| --- | --- | --- |
+| FILE-75 | Choose a photo in a folder and press Space | It grows out of its row and fills nearly the whole window. The page behind it is dimmed, and the address stays |
+| FILE-76 | Press the arrow down a few times, and then hold it | The next things, one after the other. In the list behind it the gray row goes along. Whatever you stop at is what you see |
+| FILE-77 | Press Space. Open it again and press Escape, then the cross, then beside it, then Back in your browser | It goes back into its row each time, and the arrow keys work in the list right away. Back does not leave the folder |
+| FILE-78 | Choose a note, press Space, click in its text and write a sentence with spaces in it. Press Escape and open the note | The buttons for formatting are at the bottom, "Saving" stands at the top for a moment, and your sentence is in the note |
+| FILE-79 | Look at a long note and scroll | The text goes under the bar and gets blurred there |
+| FILE-80 | Choose three things with Command or Control, and press Space | "1 of 3" or so at the top. The arrows only go through those three |
+| FILE-81 | Look at a film, let it play, and press the arrow down | It began by itself, and there is a pause and a sound button at the top. Its sound ends when the next thing comes |
+| FILE-82 | Look at an inbox with unread mail and at a channel with new messages | You see both. They are still unread in the sidebar |
+| FILE-83 | Look at a folder, a calendar, a table, a repository, a form, an automation, a domain, a computer, a small app and a vault | Each shows what is in it or how it is doing. The vault only says its name |
+| FILE-84 | In the bar press Share, close that, and choose Move in the three dots | Both open above it, and it is still there afterwards |
+| FILE-85 | Press a file in the quick look of a folder | You are on the page of that file. Back leads to the list |
+| FILE-86 | Type the beginning of a name with a space in it, such as `launch b`, in a list | It finds it. No quick look opens |
+| FILE-87 | On a phone, open "Quick look" from the menu of a photo and pull it down | It fills the screen, follows your finger and is gone |
 
 ## Tables
 
@@ -67,8 +88,8 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| FILE-51 | Open `booking / settings.toml`, `sample bookings.json` and `wind at the harbor.xml` | Names on the left and their values on the right: switches, numbers, texts. Sections fold |
-| FILE-52 | In `settings.toml` change a text and a number, press a switch, and press `</>` | The code says it, and every comment, empty line and quote is where it was |
+| FILE-51 | Open `booking / settings.toml`, `sample bookings.json`, `wind at the harbor.xml`, and `workshop / steam box.yaml` | Names on the left and their values on the right: switches, numbers, texts. Sections fold |
+| FILE-52 | In `settings.toml` change a text and a number, and press `</>` | The code says it, and every comment, empty line and quote is where it was |
 | FILE-53 | Press Command Z or Control Z there, go back to the values, and press the arrow to the right at the top | The same undo in both. The last change is taken back, and then it is there again |
 | FILE-54 | Open `booking / opening hours.yaml`. Give a text the value `no` | In the code it has quotes, so that nobody reads it as "no" |
 | FILE-55 | Write `x` in a number, and press Tab | "This has to be a number", and the file is as it was. Escape brings the number back |
@@ -86,11 +107,11 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| FILE-36 | Open `booking / errors.log` | It is at its end. Errors have a red mark and warnings a yellow one. The arrow at the top right is on, which means that it follows the end |
+| FILE-36 | Open `booking / errors.log` | It is at its end. Errors have a red mark and warnings a yellow one. The last arrow at the top right is on, which means that it follows the end |
 | FILE-37 | In a terminal, with the address and the key of Claude that `nbk demo` printed: `(curl -s -H "Authorization: Bearer KEY" "ADDRESS/v1/read?ref=/booking/errors.log"; date -u +"%FT%TZ ERROR something new") > /tmp/errors.log`, then `curl -H "Authorization: Bearer KEY" --data-binary @/tmp/errors.log "ADDRESS/v1/write?ref=/booking/errors.log"` | The new line shows up by itself at the end |
-| FILE-38 | Scroll up a little, and do FILE-37 again | Nothing moves. The arrow is off now. "To the end" leads to the new line, and the arrow follows again |
+| FILE-38 | Scroll up a little, and do FILE-37 again | Nothing moves. The arrow is off now. "To the end" leads to the new line. Press the arrow to follow the end again |
 | FILE-39 | Press a line | At the bottom: when it was written, on your own clock if the line names its time zone, and how long after the line before |
-| FILE-40 | Press a number such as `×12` in front of a line | All of these lines, which differ only in the time. Pressing it again makes them one |
+| FILE-40 | Search for `station`, and press the number `×60`, or one like it, in front of a line | All of these lines, which differ only in the time. Pressing it again makes them one |
 | FILE-41 | Press Command F or Control F, write a word, and press Enter a few times | How many lines have it, and it goes from one to the next, also into lines that were folded |
 | FILE-42 | Press the button that wraps lines, and reload | Long lines wrap or go on to the right, and it stays that way on this device |
 | FILE-43 | Press the clock, choose a time and "Go there" | The first line from then on, marked |
@@ -108,18 +129,18 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-48 | Open a file in the archive and press the arrow down at the top | That file is downloaded, and not the archive |
 | FILE-49 | Pack a film of some hundred MB: `zip film.zip film.mp4`. Put it in a folder, open it, open the film and drag its bar to the end | It starts within a second or two, and goes on from where you let go |
 | FILE-50 | `zip -r all.zip` a folder that has a `.zip` or a `.log.gz` in it. Open them in there | An archive in an archive opens the same way, and a log is at its end |
-| FILE-51 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
-| FILE-52 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
-| FILE-53 | Change `HOST` to `two words`, then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
-| FILE-54 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
+| FILE-71 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
+| FILE-72 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
+| FILE-73 | Open the menu beside `HOST`, press "Change", write `two words` as its value and save. Then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
+| FILE-74 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
-| FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
+| FILE-33 | Put a file of a kind nobody knows in a folder and open it. `head -c 3000 /dev/urandom > thing.qqq` makes one | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |
 | FILE-35 | In a terminal, with the address and the key of Claude that `nbk demo` printed: `curl -G ADDRESS/v1/read -H "Authorization: Bearer KEY" --data-urlencode "ref=/launch/talk at the boat fair.pptx/text.md"` | The text of the slides as Markdown, which is what an AI reads. The same with `/legal/lease of the boathouse.pdf/text.md` is refused, because Claude has no access there |
 
 ## What does not work yet
 
-- Word, Excel, PowerPoint and OpenDocument files are for reading here. Changing them happens in the program that made them.
+- Excel, PowerPoint and OpenDocument files are for reading here. Changing them happens in the program that made them.
 - A table cannot be sorted or searched on its page, and a CSV is changed as text.
 - A file in an archive or a letter cannot be changed, and has no history.
 - A letter that is a file never shows pictures from outside.
@@ -129,6 +150,7 @@ More is in [KNOWN.md](../KNOWN.md), under "File formats".
 
 ## Never tested
 
+- A quick look with a real reader for the blind.
 - A real phone or tablet. Steps for a phone were done in a browser window of that size.
 - Photos and films from a real iPhone, and files of real cameras. The ones we tried were made by our own code, by macOS and by ffmpeg.
 - Files saved by a real Word, Excel or PowerPoint. The ones in the demo are made by our own code.

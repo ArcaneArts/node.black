@@ -1,6 +1,7 @@
 // Keeps a long conversation still while messages come and go on both sides.
 
 import { Component, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { shiftOf } from './enter.ts';
 import { scrollerOf } from './lines.ts';
 import { isCalm } from './width.ts';
 
@@ -30,6 +31,8 @@ export class Before extends Component<{ note: () => void }> {
 
 /** This close to the end counts as being there. */
 const NEAR = 60;
+/** What somebody scrolls with. */
+const HAND = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
 /** This close to either side, more is asked for. */
 const SOON = 600;
 
@@ -46,6 +49,9 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
   const tall = useRef(0);
   /** Follows the end, because that is where somebody is reading. */
   const follows = useRef(true);
+  /** Whether somebody did something since they were last at the very end, that can
+   * scroll. */
+  const hand = useRef(false);
   /** Where to go once it is there. */
   const wish = useRef<{ to: string; block: 'middle' | 'upper'; mark: boolean } | 'end' | null>(start ? { to: start, block: 'middle', mark: true } : newFrom ? { to: newFrom, block: 'upper', mark: false } : 'end');
   const asked = useRef<{ older: string | undefined; newer: string | undefined }>({ older: undefined, newer: undefined });
@@ -69,19 +75,21 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       if (spot.bottom <= top) continue;
       if (spot.top >= bottom) break;
       const id = el.dataset.message ?? '';
-      next.push({ id, top: spot.top - top });
+      next.push({ id, top: spot.top - shiftOf(el) - top });
       if (spot.bottom <= bottom + 4 || spot.top <= top) lastWhole = id;
     }
     seen.current = next;
     // Whoever is at the end leaves it by scrolling. If it only grew, such as by a
     // picture that arrived, they are still there and it goes along. It may have been
-    // a little shorter in between, such as with another font, and then the browser
-    // moved it, which looks like scrolling.
+    // shorter in between, such as with another font, and then the browser moved it,
+    // which looks like scrolling. Safari goes all the way up for that.
     const up = scrolled.current - outer.scrollTop;
-    const stays = follows.current && (up === 0 || (outer.scrollHeight !== tall.current && up > 0 && up < NEAR));
+    const stays = follows.current && (up === 0 || (outer.scrollHeight !== tall.current && up > 0 && (!hand.current || up < NEAR)));
     scrolled.current = outer.scrollTop;
     tall.current = outer.scrollHeight;
-    follows.current = (stays || outer.scrollHeight - outer.scrollTop - outer.clientHeight < NEAR) && !more.current;
+    const left = outer.scrollHeight - outer.scrollTop - outer.clientHeight;
+    follows.current = (stays || left < NEAR) && !more.current;
+    if (left < 2) hand.current = false;
     return lastWhole;
   }, []);
 
@@ -154,7 +162,7 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       for (const one of seen.current) {
         const el = elementOf(one.id);
         if (!el) continue;
-        const moved = el.getBoundingClientRect().top - top - (one.top - since);
+        const moved = el.getBoundingClientRect().top - shiftOf(el) - top - (one.top - since);
         if (Math.abs(moved) >= 0.5) outer.scrollTop += moved;
         break;
       }
@@ -173,11 +181,14 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
     size.observe(outer);
     size.observe(box.current);
     outer.addEventListener('scroll', look, { passive: true });
+    const moves = () => { hand.current = true; };
+    for (const one of HAND) outer.addEventListener(one, moves, { passive: true, capture: true });
     addEventListener('focus', look);
     document.addEventListener('visibilitychange', look);
     return () => {
       size.disconnect();
       outer.removeEventListener('scroll', look);
+      for (const one of HAND) outer.removeEventListener(one, moves, { capture: true });
       removeEventListener('focus', look);
       document.removeEventListener('visibilitychange', look);
       clearTimeout(telling.current);

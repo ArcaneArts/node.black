@@ -876,25 +876,6 @@
           "id": "mine",
           "fields": [
             {
-              "id": "color",
-              "name": "Color",
-              "holds": {
-                "one_of": [
-                  "blue",
-                  "orange",
-                  "teal",
-                  "yellow",
-                  "pink",
-                  "green",
-                  "purple",
-                  "red"
-                ]
-              },
-              "required": false,
-              "indexed": false,
-              "worked_out": false
-            },
-            {
               "id": "hidden",
               "name": "Hidden",
               "holds": "bool",
@@ -1948,32 +1929,13 @@
         },
         {
           "id": "look_like",
-          "name": "Color for me",
+          "name": "Hide it for me",
           "needs": "read",
           "anyone": false,
           "adds": null,
           "on": null,
           "below": false,
           "input": [
-            {
-              "id": "color",
-              "name": "Color",
-              "holds": {
-                "one_of": [
-                  "blue",
-                  "orange",
-                  "teal",
-                  "yellow",
-                  "pink",
-                  "green",
-                  "purple",
-                  "red"
-                ]
-              },
-              "required": false,
-              "indexed": false,
-              "worked_out": false
-            },
             {
               "id": "hidden",
               "name": "Hidden",
@@ -2374,25 +2336,6 @@
           "id": "zone",
           "name": "Time zone",
           "holds": "text",
-          "required": false,
-          "indexed": false,
-          "worked_out": false
-        },
-        {
-          "id": "color",
-          "name": "Color",
-          "holds": {
-            "one_of": [
-              "blue",
-              "orange",
-              "teal",
-              "yellow",
-              "pink",
-              "green",
-              "purple",
-              "red"
-            ]
-          },
           "required": false,
           "indexed": false,
           "worked_out": false

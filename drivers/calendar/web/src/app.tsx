@@ -3,11 +3,12 @@
 
 import { type AppScreen, chooseIn, go, replace, toApp, toRef, useBeingAt, useLinks, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
-import { Act, ActMenu, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
+import { Act, ActMenu, ActRow, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
 import { setAway } from './away.ts';
+import { inOrder } from './beside.ts';
 import { add, answer, move, remove, whichOf } from './change.ts';
 import { useEvents } from './data.ts';
 import { addMonths, DAY, type DayNumber, fromDate, monthOf, partsOf, toDate, weekday, weekOf, zoneClock } from './days.ts';
@@ -38,6 +39,8 @@ function showInTree(calendar: Entry): void {
   chooseIn(folder.ref, calendar.ref);
   go(toRef(folder.ref));
 }
+/** A view at a day, of every calendar together or of `one` alone. */
+const toView = (view: View, day: DayNumber, one?: string): string => `${toApp('calendar', `${view}/${toDate(day)}`)}${one === undefined ? '' : `?open=${encodeURIComponent(one)}`}`;
 /** An address that opens one event on its day, and a comment on it. */
 const toEvent = (view: View, day: DayNumber, ref: string, comment?: string | null): string => `${toApp('calendar', `${view}/${toDate(day)}`)}?open=${encodeURIComponent(ref)}${comment ? `&comment=${encodeURIComponent(comment)}` : ''}`;
 /** Where a view starts, so that a day is in it. */
@@ -80,7 +83,10 @@ export default function Calendar({ at, open }: AppScreen) {
   // Scrolling a month writes the Monday it stopped at. Any other day means its
   // month.
   const day: DayNumber = !date ? begin(view, today) : view === 'month' && weekday(asked) !== 0 ? monthOf(asked) : asked;
-  const to = useCallback((next: View, on: DayNumber) => toApp('calendar', `${next}/${toDate(on)}`), []);
+  // One calendar alone. A phone has all of them in one, and nothing that leads back
+  // from one to the others.
+  const just = !phone && open !== undefined && partOf(open).kind === 'node' ? refOf(nodeOf(open)) : undefined;
+  const to = useCallback((next: View, on: DayNumber) => toView(next, on, just), [just]);
   // Scrolling is not going somewhere, so it leaves no steps for Back.
   const onDay = useCallback((on: DayNumber) => replace(to(view, on)), [to, view]);
   /** Where it is going. The page follows a moment later, and a second press
@@ -117,7 +123,9 @@ export default function Calendar({ at, open }: AppScreen) {
     const month = monthOf(day);
     return [view === 'month' || phone ? addMonths(month, -1) : monthOf(day - 14), view === 'month' || phone ? addMonths(month, 3) - 1 : day + 21];
   }, [view, day, phone]);
-  const { events, calendars, loading } = useEvents(from, until, zone);
+  const { events, calendars, loading } = useEvents(from, until, zone, just);
+
+  const single = calendars.find((it) => it.node.ref === just);
 
   const [chosen, setChosen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Times | null>(null);
@@ -249,7 +257,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : alone && year === partsOf(today).year ? new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: roomy || phone ? 'long' : 'short', timeZone: 'UTC' })} ${year}`;
-  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
+  const grid = { events: drawn, waits: loading, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
     const byDay = new Map<DayNumber, Placed['tint'][]>();
@@ -262,9 +270,9 @@ export default function Calendar({ at, open }: AppScreen) {
   const list = (
     <>
       <Month value={null} at={zone.toMoment(Date.UTC(year, month - 1, 15))} band={band} onPick={(moment) => show_(view, begin(view, Math.floor(zone.toClock(moment) / DAY)))} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />
-      {calendars.length > 0 && <Section title="Calendars" quiet>
+      {single ? <Section title={single.node.name} quiet><ActRow><Act do={{ label: 'All calendars', icon: Layers, does: () => go(toView(view, day)) }} /></ActRow></Section> : calendars.length > 0 && <Section title="Calendars" quiet>
         <SomeOf
-          label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
+          label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={inOrder(calendars).map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
           onPick={(on) => {
             for (const it of calendars) {
               if (on.includes(it.node.ref) !== it.hidden) continue;
@@ -282,7 +290,7 @@ export default function Calendar({ at, open }: AppScreen) {
       </Section>}
     </>
   );
-  const panel = draft && into ? { name: 'New event', children: <New key={`${draft.days}`} times={draft} into={into.node.ref} calendars={writable.map((it) => ({ ref: it.node.ref, name: it.node.name }))} zone={zone} people={others} onTimes={setDraft} onClose={close} /> }
+  const panel = draft && into ? { name: 'New event', children: <New key={`${draft.days}`} times={draft} into={into.node.ref} calendars={inOrder(writable).map((it) => ({ ref: it.node.ref, name: it.node.name }))} zone={zone} people={others} onTimes={setDraft} onClose={close} /> }
     : one ? { name: 'Event', children: <EventPanel key={one.uid} one={one} zone={zone} hour12={hour12} onClose={close} onFindTime={() => find(one)} /> }
       : { name: 'Calendars', children: list };
 
@@ -292,7 +300,7 @@ export default function Calendar({ at, open }: AppScreen) {
       if (loading) return <Loading />;
       return <Nothing title="No calendars yet" icon={CalendarDays} act={screen.fresh}>Make one, or ask somebody to share theirs.</Nothing>;
     }
-    if (lists) return <Agenda events={drawn} from={day} days={view === 'agenda' ? 90 : 1} hour12={hour12} menu={menu} onOpen={onOpen} {...(phone && view === 'day' && { above: <Canvas reason="A week of days that folds out into its month" label="Days"><WeekStrip day={day} today={today} marks={marks} onPick={(on) => show_('day', on)} month={(shut) => <Month value={zone.toMoment(day * DAY)} onPick={(moment) => { shut(); show_('day', Math.floor(zone.toClock(moment) / DAY)); }} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />} /></Canvas> })} />;
+    if (lists) return <Agenda events={drawn} waits={loading} from={day} days={view === 'agenda' ? 90 : 1} hour12={hour12} menu={menu} onOpen={onOpen} {...(phone && view === 'day' && { above: <Canvas reason="A week of days that folds out into its month" label="Days"><WeekStrip day={day} today={today} marks={marks} onPick={(on) => show_('day', on)} month={(shut) => <Month value={zone.toMoment(day * DAY)} onPick={(moment) => { shut(); show_('day', Math.floor(zone.toClock(moment) / DAY)); }} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />} /></Canvas> })} />;
     if (view === 'year') return <Canvas tall reason="Twelve months with how full each day is" label={title}><Year events={events} day={day} now={now} onGo={(on) => show_('day', on)} onMonth={(on) => show_('month', on)} /></Canvas>;
     if (HOURS(view)) return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Hours {...grid} count={COUNT[view]} zones={clocks} /></Canvas>;
     return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Weeks {...grid} /></Canvas>;
@@ -333,7 +341,7 @@ function New({ times, into, calendars, zone, people, onTimes, onClose }: {
   const start: Values = { title: '', ...timesToValues(times, zone), repeats: 'never', calendar: into, busy: !times.days, private: false, reminder: 'usual' };
   return (
     <Form
-      key={`${times.from}/${times.to}`} does="Add" start={start} fields={eventFields(times, { calendars, people, fresh: true })} onCancel={onClose}
+      key={`${times.from}/${times.to}`} starts does="Add" start={start} fields={eventFields(times, { calendars, people, fresh: true })} onCancel={onClose}
       onChange={(values) => {
         // The block in the grid follows what is typed.
         if (values.days !== times.days) onTimes({ from: Math.floor(times.from / DAY) * DAY + (values.days ? 0 : 9 * 3_600_000), to: values.days ? (Math.floor(times.from / DAY) + 1) * DAY : Math.floor(times.from / DAY) * DAY + 10 * 3_600_000, days: values.days === true });
@@ -383,7 +391,7 @@ function NewCalendar({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Agenda({ events, from, days, hour12, menu, onOpen, above }: { events: readonly Placed[]; from: DayNumber; days: number; hour12: boolean; menu: Parameters<typeof openMenu<Placed>>[0]['acts']; onOpen: (one: Placed) => void; above?: React.ReactNode }) {
+function Agenda({ events, waits, from, days, hour12, menu, onOpen, above }: { events: readonly Placed[]; waits: boolean; from: DayNumber; days: number; hour12: boolean; menu: Parameters<typeof openMenu<Placed>>[0]['acts']; onOpen: (one: Placed) => void; above?: React.ReactNode }) {
   const { heading } = useWords();
   interface Line { id: string; one: Placed; day: DayNumber }
   const lines = useMemo(() => events.flatMap((one): Line[] => {
@@ -398,7 +406,7 @@ function Agenda({ events, from, days, hour12, menu, onOpen, above }: { events: r
   return (
     <>
       {above}
-      {lines.length === 0 ? <Nothing title={days === 1 ? 'Nothing on this day' : 'Nothing in the next three months'} icon={CalendarDays} /> : (
+      {lines.length === 0 ? waits ? <Loading /> : <Nothing title={days === 1 ? 'Nothing on this day' : 'Nothing in the next three months'} icon={CalendarDays} /> : (
         <Browse label="Events" lines={2} things={lines} draw={draw} {...(days > 1 && { group: ({ day }: Line) => heading(day * DAY + 12 * 3_600_000) })} onOpen={({ one }) => onOpen(one)} acts={menu.map((it) => (it === '-' ? it : { id: it.id, icon: it.icon, keys: it.keys, label: String(it.label), fits: ({ one }: Line) => it.fits?.(one) ?? true, not: ({ one }: Line) => it.not?.(one), does: ({ one }: Line) => it.does(one) }))} />
       )}
     </>

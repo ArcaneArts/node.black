@@ -291,6 +291,8 @@ fn an_old_mark_only_removes_what_was_deleted() {
          ALTER TABLE marks DROP COLUMN gone; ALTER TABLE nodes DROP COLUMN total_trash;
          ALTER TABLE changes DROP COLUMN needs;
          ALTER TABLE contents DROP COLUMN away;
+         DROP TABLE pictured; ALTER TABLE nodes DROP COLUMN look;
+         DROP INDEX nodes_by_name; CREATE INDEX nodes_by_name ON nodes (parent, name_key);
          PRAGMA user_version = 7;
          INSERT OR IGNORE INTO marks VALUES ('gone'), ('kept');",
     );

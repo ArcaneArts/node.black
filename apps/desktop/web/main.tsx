@@ -23,7 +23,7 @@ const ROOM = 20;
 function fit() {
   const inside = document.querySelector('.nb-scroll');
   if (!inside) return;
-  const last = [...inside.children].reduce((most, one) => Math.max(most, (one as HTMLElement).offsetTop + (one as HTMLElement).offsetHeight), 0);
+  const last = [...inside.children].reduce((most, one) => Math.max(most, (one as HTMLElement).offsetTop + (one as HTMLElement).offsetHeight), parseFloat(getComputedStyle(inside).paddingTop));
   void wire.fits(Math.ceil(last) + ROOM);
 }
 const root = document.getElementById('root')!;

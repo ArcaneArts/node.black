@@ -4,6 +4,8 @@ What does not work yet, or not well. One line each, under its area, with what ha
 
 ## Storage
 
+- Two people who save in the same moment can take a folder a little over its quota. The next one is refused.
+- When the last thing in a folder is one that somebody cannot open, and it goes to the trash while their computer is offline, the synced folder shows it until its list is asked for again.
 - Notices that were seen are never removed. One row each, so it takes years to matter.
 - A file that only a notice still needs is in nobody's storage total.
 - Changing contents and records of one node takes two saves.
@@ -16,7 +18,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - After an older `org.db` is put back, records that changed since the backup are missing from the list of what points at a node, until they change again.
 - After an older copy of one node's file is put back, a device that has the newer one is not told until something in that node changes.
 - Saying that blobs an older `org.db` does not know may go is one function in the store. No program has a button for it yet.
-- Backups go to folders only. Buckets come later, and what they need is five small functions.
+- Backups in a bucket or over SFTP were only tried against servers of our own on the same computer, never at a real provider.
+- A bucket is written over a new connection for each pack, four at a time. Over a long line one connection that stays would be faster.
+- The first backup of a repository larger than 1 GB to a slow place keeps people from pushing to it for as long as the rest takes to send.
+- For as long as a backup is sent, files that nothing needs any more stay on the disk of the server, and older files are not encrypted. For the first backup over a slow line that can be hours.
+- What nothing needs any more stays in a bucket or on an SFTP server for one more day than in a folder.
+- If the first file of a backup, `backup.json`, is lost or replaced, that backup cannot be opened, even with the key. In a bucket with versions, bring back the older one.
+- Two servers with the same organization, such as an old one and a restored one, can use the same place, and both make states in one list. If one removes old things in the very moment in which the other writes a state, that state can lack something. The next one has it again.
+- Whoever adds or removes a place for backups is not in the activity of the organization.
+- Backups to WebDAV and FTP are not offered. A share that the computer mounts itself works as a folder.
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
@@ -150,6 +160,7 @@ What GitHub does and we do not, or not the same:
 - A message has cards for the first three things it leads to.
 - There is no list of messages that somebody saved. `Remind me` sends a notice, and that is all it does so far.
 - A poll shows its first 1,000 answers.
+- After a `/`, files such as a web page or a notebook offer `set_value`, although they have no settings to change.
 - Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
@@ -195,7 +206,7 @@ What GitHub does and we do not, or not the same:
 - When a label that only is a mark on a message gets another name, the server keeps the old one.
 - Pictures from outside are fetched again each time somebody looks. They are not kept.
 - Quotes in a page are only folded away if the mail program marked them as quotes. Outlook does not.
-- The screens were only tried in Chromium.
+- Of the screens, writing a letter and reading on a phone were tried in Safari's engine, and the rest only in Chromium.
 - An answer to an invitation is sent, but the screen forgets it when the page is loaded again.
 - Search looks at subjects, names, addresses and the first words. The rest comes from the search of the whole organization, once that is there.
 - A draft that was written without a connection is not in the list of drafts until there is one again.
@@ -218,6 +229,7 @@ What GitHub does and we do not, or not the same:
 - An address that can be called from outside does not start one yet.
 - A form that was sent starts one, like any other new row. The automation cannot tell the two apart.
 - On the page, steps that find, move, link or write something can be moved and removed, and changed only with `save`. The same goes for a condition with several in it.
+- What a step passes on is said with the names of the fields, such as "how it starts", and not with an example of what is in them.
 - A run that waits until a time from a closed place shows that time to everybody who can open the automation.
 - A step on something new that turns out to be a link fails, because it follows only links that it was given.
 - Whoever may change an automation can give it another name, and that name stands beside what it did, also in places they cannot open.
@@ -227,6 +239,8 @@ What GitHub does and we do not, or not the same:
 
 ## Vaults
 
+- Opening the Vaults app opens every vault that does not ask, and within the minute after somebody showed who they are, all others too. "Who looked" has a line for each, also if they came for one of them.
+- The search in the Vaults app finds nothing in a vault that is closed, and says how many it did not look in.
 - Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
 - A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
 - Somebody whose avatar was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
@@ -234,7 +248,6 @@ What GitHub does and we do not, or not the same:
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
-- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
 - An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
@@ -256,8 +269,15 @@ What GitHub does and we do not, or not the same:
 
 ## The look
 
+- The pages of a PDF, a terminal and the screen of a computer do not come in part by part. They are there at once.
+- While a page still waits for something, the one before it stays for up to 120 ms, and a press in that time counts for the page before.
+- Somebody who presses, types or scrolls while a page still loads gets the rest of it at once, without it fading in.
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
+- An app in the sidebar says to a screen reader that it opens up before anybody knows whether there is more than one thing in it. After it was opened once, it says so only if there is.
+- Below Code and Tables stand those that are among the last 50 places somebody was at. Whoever was at 50 other places since finds them in the list of the app.
+- The emoji on a folder is about 12 pixels high in a list. Simple ones can be told apart there, and faces hardly.
+- An emoji looks as the device draws it, so it is another drawing on Windows than on a Mac. A very new one is an empty box on an old device.
 - The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -266,6 +286,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Your own page begins with what works as you, also if you came to change how you sign in. That is at the bottom of the panel.
 - Colors, the time zone and the ways to sign in are at the bottom of the panel of an avatar.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
+- While a window lies over the page, a screen reader does not hear the messages at the bottom right, and cannot reach their Undo.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
 - In an app on a phone or a computer, if somebody was cut off while it was closed, it opens in their colors for the moment until the server has said so. In a browser the server says it together with the page.
@@ -347,6 +368,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - `about.json` of a video over 128 MB does not say how long it is.
 - On a phone or tablet we draw the pages of a PDF ourselves. Forms cannot be filled in there, and notes in the margin are not shown. It was tried in Chromium and WebKit at the size of a phone, and not on a real one.
 - Word files: Word's own comments, text that was taken out with a mark, charts, diagrams and reading aids are kept and not shown.
+- Word files: a line where somebody turned bold on and off again stays thin when it becomes a heading. The editor we use cannot take such looks away.
 - Word files: changes made here are never marked, also in a file that asks for it. The page says so.
 - Word files: closing the window within a second of the last letter makes the browser ask first. In Safari, which cannot move a frame (`moveBefore`), going to another page of the app within about a third of a second loses the last letters.
 - Word files: a long one takes a while. One of 6,000 paragraphs opened in 6.5 seconds and needed 0.06 to 0.3 seconds for a letter, on a very busy Mac (load 550 on 16 cores). It saves less often the longer that takes.
@@ -379,6 +401,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Calendar
 
+- Apple's Calendar knows a few colors. It shows the one closest to what somebody chose here, and a color chosen there becomes the closest of our eight.
 - An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
 - Tasks in a calendar file (`VTODO`) are left out, and the import says so.
 - A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
@@ -386,6 +409,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - One event with a reminder of its own has it for all its times.
 - Everything a program writes about one of our series after "this and later" goes to that part of it, which is an event of its own to every other program.
 - `understand` and `quick_add` know English only.
+- The form of a series that was typed as a sentence says "Another way" under Repeats, with the words beside it, also if it is only every week.
 - "Swim tomorrow", typed without a connection on Friday and sent on Saturday, becomes an event on Sunday. `quick_add` counts from when it arrives, and does not know when it was typed.
 - An event that waits to be sent is not on its day. Only the line at the top says that something goes out later.
 - A link to an event early in the morning shows its details, and the week beside it begins at 7:30.
@@ -406,6 +430,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
+- A person takes back what they just did with the "Undo" in the message about it, and no page offers that later. `nbk op history ref=/some/folder` shows the number of every change, and `nbk op undo changes=NUMBER` takes one back. The page of an AI or an avatar without a person has a line for that, for today.
+- Who opened a file is on no page. An Admin of it reads that with `nbk op opened ref=…`. What one avatar opened is on its page.
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
@@ -417,8 +443,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Search and the command bar call a conversation what its node is called, which is mostly the name of whoever reads it. Chat, Pinned and Recent have the names of the others.
 - Taking back that somebody was removed is only offered right after it, in the notice. The server can do it later as well.
 - A program that asks to be let in was only tried with made-up ones and with a script. No real AI app has used that page yet.
-- An older version of a page does not show what it changed. Code does.
-- The line that says there is no connection scrolls away with the page.
+- The line that says there is no connection scrolls away with the page. In a window with a sidebar, "Offline" stays under your name.
+- In Firefox, the address of a link that was pressed stays in the corner until the mouse leaves it.
+- That the bar stands still while the contents bounce was seen in Safari on a simulated iPhone, and not on a Mac with a trackpad. The checks only make sure that the bar is not in what scrolls, because browsers without a screen do not bounce.
 - A phone has the picture of a laptop in the list of devices.
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
@@ -438,6 +465,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Search
 
+- What was just made is found up to a second later, and not at once. `whoever_cannot_open_the_top_begins_with_what_they_have` in `crates/nbk-cli/tests/terminal.rs` searches right after it made something, so on a busy computer it fails now and then.
 - Of one text, 16 MB are indexed. What comes after that is not found.
 - Two words that are more than 32 KB apart in a long text do not find it together, unless one of them is in its name.
 - How long a search takes says a little about what somebody cannot open. In a debug build, a word in 8,000 closed notes took 0.6 ms, or 1.8 ms for somebody with 110 folders, against 0.1 ms for a word that is nowhere. With 50 closed notes there was no difference.
@@ -476,6 +504,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## The tree
 
+- `nbk export` leaves colors, emoji and pictures out, because files have no place for them. A backup has them.
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
 - Asking for every node of a kind there is very much of, such as all files, goes through all of them, also for somebody who can open few. With 2 million files that took 17 seconds. No app asks that, but a program or an AI can.
 - What points at something from inside a text is found when the search index reads that text. So it can be a moment late, also when that text was just made private, and it is missing for texts above 8 MB.
@@ -499,6 +528,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
 - If you edit something on one device and remove it on another that was away, the edit is gone from the list, and still in history. Between two people the edit wins. Devices do not say yet which changes were their own.
+- A quick look shows a Word file as text, and a file with settings as it is written. Their pages show more.
+- Loading the page again while a quick look is open leaves one step for Back that seems to do nothing.
+- A picture that came with a message does not get larger from the quick look of its channel.
 
 ## Editor
 
@@ -544,6 +576,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Repositories
 
+- Checks that have to pass, approvals and ways to merge are for pull requests. Somebody can still push to that branch directly, unless "Changes only through a pull request" is on in the same form.
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
@@ -657,6 +690,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Tables
 
+- Sorting by a text goes by the number of each letter, so Ä comes after Z.
 - Sorting or filtering by a formula, a count or people reads every row. See the README of the driver for how long that takes.
 - A count over another table cannot look at something that is a count itself there. The cell says so.
 - A running number is given out again if the last row was removed before the next was added.
@@ -677,6 +711,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Forms
 
+- In the tree, the name of an answer ends with its number, such as `Elif tqj150`, because two people can have the same name.
 - The link to a form is shown once. Whoever wants it again makes another one, and the first goes on working.
 - Whoever has a link and has the page open does not hear that the form was changed or closed. They hear it when they send.
 - Choosing something in here offers the first 500 of a kind by name. There is no walking through folders.
@@ -698,11 +733,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Sync
 
+- A folder you may not open shows the name it had when the folder around it was last looked at. If somebody moved it since, it is also still in its old place, or not there at all if you threw that one away.
 - A folder you may not open shows the name it had when the folder around it was last looked at.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
-- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
-- Very rarely, after several devices moved and threw away the same things without a connection, one of them still shows something that is in the trash on the server. One of a few thousand random plays ends like that, seed 320655.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it. The same goes for what is in a folder that somebody moves out of there in that moment, after putting something in it.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
@@ -735,6 +770,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.
 - Behind a proxy that lets no WebSocket through, a device hears of a change within five seconds, because it asks. Notices do not arrive that way.
 - Files below 256 KB always come from the server, also with twenty thousand of them. Asking for many at once would make that quicker in a room, and is not built.
+- A computer that was alone hears within half a minute that another one came. What the new one begins to get before that comes from the server, all of it.
 - Computers in the same building that are in different networks, by their addresses, do not pass files to each other. Neither do those that only see each other through a VPN.
 - Files that are kept on another server, such as in S3, only come through our server. So do checkouts of repositories.
 - If the line to the server is so slow that a question takes more than a second to get there, such as while the same line is full of an upload, a computer stops giving now and then, and the rest comes from the server.

@@ -1,6 +1,6 @@
 // Uses the calendar the way a person would.
 
-import { type Check, desktop, must, phone, same, scrollFrames, touch } from '@node-black/ui/testing';
+import { type Check, desktop, must, phone, rest, same, scrollFrames, touch } from '@node-black/ui/testing';
 import type { Locator, Page } from 'playwright';
 
 const WEEK = '/apps/calendar/week/2026-12-21';
@@ -8,6 +8,8 @@ const event = (page: Page, name: string): Locator => page.locator(`.cal-event[da
 /** What somebody who cannot see hears about each of them. */
 const heard = async (page: Page, name: string): Promise<string[]> => (await event(page, name).evaluateAll((all) => all.map((one) => one.getAttribute('aria-label') ?? ''))).sort();
 const middle = async (it: Locator) => {
+  await it.waitFor({ state: 'attached' });
+  await rest(it.page());
   // One that just got its real ID is drawn anew, and has no place for a moment.
   let box = await it.boundingBox();
   for (let i = 0; !box && i < 100; i += 1) {
@@ -54,6 +56,18 @@ export const CALENDAR: Check[] = [
       await until(page, 'it did not move', async () => (await heard(page, 'Launch call'))[0]?.includes('Friday 25 December, 11:00 to 11:30') ?? false);
       await page.getByRole('button', { name: 'Undo' }).last().click();
       await until(page, 'undo did not put it back', async () => (await heard(page, 'Launch call'))[0]?.includes('Thursday 24 December, 15:00 to 15:30') ?? false);
+    },
+  },
+  {
+    name: 'calendar: a new event takes its title right away', at: WEEK, on: desktop,
+    async run(page) {
+      await event(page, 'Launch call').waitFor();
+      await drag(page, await at(page, 24, 17), await at(page, 24, 18));
+      await page.getByRole('textbox', { name: 'Title' }).waitFor();
+      // Typed without clicking anywhere. Its letters are also keys of this screen.
+      await page.keyboard.type('Paint the oars');
+      await page.keyboard.press('Enter');
+      await until(page, 'it is not there', async () => (await heard(page, 'Paint the oars')).join().includes('Thursday 24 December, 17:00 to 18:00'));
     },
   },
   {
@@ -463,6 +477,9 @@ export const CALENDAR: Check[] = [
       await page.getByRole('group', { name: 'Calendars' }).getByRole('button', { name: 'Harbor work' }).click();
       await event(page, 'Paint the jetty').waitFor({ state: 'detached' });
       await event(page, 'Order ropes').click();
+      // The one that is chosen, with the pointer still on it, can be read.
+      const [letters, ground] = await event(page, 'Order ropes').evaluate((one) => [getComputedStyle(one).color, getComputedStyle(one).backgroundColor]);
+      must(letters === 'rgb(255, 255, 255)' && !/rgba\(.*, 0(\.\d+)?\)|transparent/.test(ground ?? ''), `it is ${letters} on ${ground}`);
       await page.getByRole('button', { name: 'Open', exact: true }).click();
       await page.waitForURL(/ropes/);
     },

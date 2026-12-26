@@ -41,11 +41,11 @@ On the demo, as Sam unless a step says who. The repository is `/booking/boathous
 
 | ID | Do | What should happen |
 | --- | --- | --- |
-| CODE-12 | Press Pull requests | Three are open: one from Claude, one from Lee, and a draft from Sam. |
+| CODE-12 | Press Pull requests | Three are open, each with who made it: Claude, Lee, and Sam. The one from Sam has another picture in front, because it is a draft. |
 | CODE-13 | Open "Say in the evening letter when the tide is low" | Who wants what, why, and what stands in the way: it has no approval, and the tests failed. |
-| CODE-14 | Press Changes. Point at a line, press the plus beside it and write something | Your face stands beside that line, and the comment is on the right. |
+| CODE-14 | Press Changes. Point at a line, or tap it. Press the plus that shows beside its number and write something | Your face stands beside that line, and the comment is on the right. |
 | CODE-15 | Press "Mark as seen" | The file folds away, and the line at the top counts it. |
-| CODE-16 | Press About, then Approve | Your approval is in the list, and the page does not ask for one any more. |
+| CODE-16 | Press About, then Approve | Your approval is under Reviews, and "0 of 1 approvals" is gone. |
 | CODE-17 | Press Merge | Every way is gray and says that the tests failed. |
 | CODE-18 | In the list, choose "Merged and closed", and open "Check the hold again when the name is written" | Claude made it and Sam merged it. The approval says what Sam wrote. |
 | CODE-19 | Sign in as Mika and open "Show both boats side by side" | It is not finished, and what Mika wrote about narrow phones is in the list of reviews. |
@@ -65,7 +65,7 @@ Both `main` and the branch of Lee changed the same places. Steps 31 to 38 belong
 | CODE-36 | As Sam, press `word-of-jo` at `README.md` and "Keep the file" at `docs/door.md`. Press "Save on word-of-jo" | The changes of the pull request, with what you chose in them. Nothing says that it conflicts. |
 | CODE-37 | Press Undo | The three conflicts are back. |
 | CODE-38 | Press "Choose what stays". Under "Wherever you chose nothing", press `main`, and save | It is saved at once. `docs/door.md` is gone on `word-of-jo`. |
-| CODE-39 | Give somebody Read on the repository, and open a conflict as them | They see both versions and can choose nothing. |
+| CODE-39 | As Jo, who can only read here, open a pull request that conflicts, and press Conflicts | Jo sees both versions and can choose nothing. After CODE-38 none conflicts any more, so do this one before, or press Undo there. |
 
 `pnpm --dir apps/web check:code` does these steps and the next ones. After that it pushes conflicts that the demo does not have: two pictures, a file that both renamed, a link, a folder where the other branch has a file, a last line without an end, a very long name of a branch, and 1,200 files at once.
 
@@ -76,19 +76,19 @@ Both `main` and the branch of Lee changed the same places. Steps 31 to 38 belong
 | CODE-40 | Press Branches, then "New release". Write `v1` as the tag, a title and a text | It is in the list of releases, and pressing it shows the text. The tag `v1` is there too. |
 | CODE-41 | Open the three dots of the release, choose "Add a file" and pick one. Then press the file | It is downloaded. |
 | CODE-42 | Look at Protected | `main`, with everything that has to be true before it changes. Its three dots change or end that. |
-| CODE-43 | Clone the repository, and commit something. Choose "Copy link" in its three dots: the link has the ID behind `/node/`. Then `git push http://localhost:4748/git/node:<that ID>.git/unfinished HEAD:refs/heads/laptop/main` | The files of the repository have below them "Not finished, on your computers", with the files. Nobody else sees it, also not somebody with Admin. |
+| CODE-43 | Clone the repository, and commit something. Choose "Copy link" in its three dots: the link has the ID behind `/node/`. Then `git push http://localhost:4748/git/node:<that ID>.git/unfinished HEAD:refs/heads/laptop/main`. Git asks for a name, `sam`, and a password: a key from Sam's page, below "Connect an AI", "A key for a script", which may also change things | The files of the repository have below them "Not finished, on your computers", with the files. Nobody else sees it, also not somebody with Admin. |
 
 ## With git
 
 | ID | Do | What should happen |
 | --- | --- | --- |
 | CODE-21 | Open the three dots of the repository and choose Clone | Two commands to copy: one with an SSH key, one with a name and a password. Both addresses end in `.git`. |
-| CODE-22 | Press "Add an SSH key" there, and paste what the command in the dialog prints | It says that your key can fetch and push now. On your own page it is among what is connected. |
-| CODE-23 | Copy the command under "With an SSH key" into a terminal | It asks whether you know the server and shows a fingerprint. It is the one in the dialog, and the one that `nbk demo` printed. Say yes, and the files arrive. |
-| CODE-24 | Change something, commit, and `git push` | The commit is in the app at once. History says "through" and the name of the key. |
-| CODE-25 | Type `ssh -p 4722 git@localhost` | It says that the key works and for whom, and that there is no shell. |
-| CODE-26 | On your own page, cut the key off, and `git fetch` | "Permission denied (publickey)". |
-| CODE-27 | Clone something that is not there, and a repository you cannot open | The same words for both. |
+| CODE-44 | Press "Add an SSH key" there, and paste what the command in the dialog prints | It says that your key can fetch and push now. On your own page it is among what is connected. |
+| CODE-45 | Copy the command under "With an SSH key" into a terminal | It asks whether you know the server and shows a fingerprint. It is the one in the dialog, and the one that `nbk demo` printed. Say yes, and the files arrive. |
+| CODE-46 | Change something, commit, and `git push` | The commit is in the app at once. History says "through" and the name of the key. |
+| CODE-47 | Type `ssh -p 4722 git@localhost`, or the port that `nbk demo` printed if another program has that one | It says that the key works and for whom, and that there is no shell. |
+| CODE-48 | On your own page, cut the key off, and `git fetch` | "Permission denied (publickey)". |
+| CODE-49 | Clone something that is not there, and a repository you cannot open | The same words for both. |
 
 ## What does not work yet
 

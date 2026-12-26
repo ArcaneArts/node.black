@@ -4,12 +4,14 @@
 import { type Entry, nodeOf, type Part, partOf, refInto, refOf, refToRecord, type Said, type Thread, useAsk, useClient, useGoing, useHere, useList } from '@node-black/client';
 import { Act, type Acts, Comments, type ComposeHandle, type Did, Feed, Keep, type Lead, NoAccess, NotHere, Offline, type Panel, type PathPart, People, type Remark, say, Screen, Strip, type Talk, Text, useWords } from '@node-black/ui';
 import { MessageSquare } from 'lucide-react';
-import { type ReactNode, type Ref, Suspense, useCallback, useMemo, useState } from 'react';
+import { type ReactNode, type Ref, useCallback, useMemo, useState } from 'react';
+import { UNNAMED } from './closed.ts';
 import { TALK } from './find/lines.ts';
 import { useNodeActs } from './node-acts.tsx';
 import { useBeingAt } from './places-side.tsx';
 import { suggestIn } from './places.tsx';
 import { go, toRef, useRoute, withQuery } from './route.ts';
+import { Meanwhile } from './later.tsx';
 import { load, useAddress, useDevice, useKinds, useMe } from './setup.tsx';
 import { sentence } from './tree/now.ts';
 
@@ -117,8 +119,8 @@ export function useTalks(ref: string): readonly Talk[] {
   return useMemo(() => items.flatMap((one): Talk[] => {
     const [first, ...rest] = one.remarks.map(remarkOf);
     const place = one.place as { quote?: unknown } | null;
-    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined }] : [];
-  }), [items]);
+    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined, to: one.ref === ref || place?.quote ? undefined : toRef(one.ref) }] : [];
+  }), [items, ref]);
 }
 
 /** The panel every node can have. */
@@ -228,10 +230,13 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   children: ReactNode;
 }) {
   const client = useClient();
-  const path = usePath(node, at);
+  const way = usePath(node, at);
   const all = useNodeActs();
   const { query } = useRoute();
-  const { nameOf, web, offersOf } = useKinds();
+  const { nameOf, web, offersOf, leadOf } = useKinds();
+  // What somebody gave a color or a sign has it here too. Not a record or a file in it.
+  const looks = node.look !== null && node.level !== null && (at === undefined || at.kind === 'node');
+  const path = useMemo(() => (looks ? way.map((one, i) => (i === way.length - 1 ? { ...one, lead: leadOf(node) } : one)) : way), [way, looks, leadOf, node]);
   const me = useMe();
   const { online } = useGoing();
   const offline = useOfflineStrip();
@@ -253,7 +258,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   // Only on the page of the file itself, and not on the one it leads to.
   const offers = !node.trashed && (at === undefined || at.kind === 'node') && offersOf(node).filter((one) => !query.has(one.id)).map((one) => {
     const Offer = load(one.strip);
-    return <Suspense key={one.id} fallback={null}><Offer node={node} /></Suspense>;
+    return <Meanwhile key={one.id} value={null}><Offer node={node} /></Meanwhile>;
   });
   return (
     <Screen
@@ -274,7 +279,7 @@ export function Closed({ node }: { node: Entry }) {
   const client = useClient();
   // Only its folder can say who decides, and only to someone who can open that.
   const { data } = useAsk('get_access', node.above.length > 0 ? { ref: node.above.at(-1)?.ref ?? '' } : null);
-  return <NoAccess name={node.name} admins={(data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id)} onAsk={() => client.do('ask_access', { ref: node.ref })} />;
+  return <NoAccess name={node.name === UNNAMED ? 'this' : node.name} admins={(data?.users ?? []).filter((one) => one.level === 'admin').map((one) => one.user.id)} onAsk={() => client.do('ask_access', { ref: node.ref })} />;
 }
 
 export { NotHere };

@@ -1,7 +1,7 @@
 // The Tables app: what is mine to do, wherever it is, and below that every
 // table somebody can open.
 
-import { actsOn, type AppScreen, go, replace, toApp, useAddress, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
+import { actsOn, type AppScreen, go, quickNode, replace, toApp, useAddress, useKinds, useNodeActs, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, useAskAll, useClient, useList, useNode } from '@node-black/client';
 import { type Action, ActMenu, type Acts, Canvas, List, Loading, NotHere, Nothing, openMenu, type Row, say, Screen, Section, useWidth, useWords } from '@node-black/ui';
 import { ArrowRight, CircleCheck, Plus, Table2 } from 'lucide-react';
@@ -10,7 +10,7 @@ import { setCells } from './change.ts';
 import { ListLine } from './list-view.tsx';
 import { newTable, newTask } from './make.tsx';
 import { askMine, type Mine, mineIn, sorted, WHENS } from './mine.ts';
-import { type Looked, readField } from './model.ts';
+import { type Field, type Looked, readField } from './model.ts';
 import TableScreen from './screen.tsx';
 import './table.css';
 
@@ -23,8 +23,7 @@ export default function TablesApp({ open }: AppScreen) {
   return open ? <One open={open} /> : <All />;
 }
 
-/** One table, where this is an app of its own. In the main app a table has its
- * own address. */
+/** One table. In the tree it has an address of its own. */
 function One({ open }: { open: string }) {
   const { data: node, error } = useNode(refOf(nodeOf(open)));
   if (error) return <Screen title="Tables" back={HOME}><NotHere name="This table" /></Screen>;
@@ -75,8 +74,10 @@ function All() {
     { id: 'mine.done', label: 'Done', icon: CircleCheck, not: (one) => (mayIn(one) ? undefined : 'Needs Write'), does: tick },
     { id: 'mine.table', label: 'Go to the table', icon: ArrowRight, does: (one) => { const table = tables.find((each) => each.ref === one.table); if (table) go(address(table)); } },
   ];
-  // Lists somebody can add a task to, the one that changed last first.
-  const lists = asked.filter(({ table }) => table.level === 'write' || table.level === 'admin').map(({ table }) => table);
+  // Lists somebody can add a task to, the one that changed last first. Those that
+  // know days come before the others, because people type "tomorrow".
+  const knowsDays = (fields: readonly Field[]) => fields.some((one) => one.type === 'date');
+  const lists = asked.filter(({ table }) => table.level === 'write' || table.level === 'admin').toSorted((a, b) => Number(knowsDays(b.fields)) - Number(knowsDays(a.fields))).map(({ table }) => table);
   const toMake: Action = { id: 'tables.new', label: 'New table', icon: Table2, does: () => { if (home) newTable(home); } };
   const toAdd: Action = { id: 'tables.task', label: 'New task', icon: Plus, keys: 'N', not: () => (lists.length === 0 ? 'Needs a list of tasks' : undefined), does: () => newTask(lists) };
   // From the icon of the app: a task, or a table if there is no list yet.
@@ -89,6 +90,7 @@ function All() {
   // In an app of its own, holding a table offers what the tree would.
   const { only } = useSetup();
   const nodeActs = useNodeActs();
+  const { lookOf } = useKinds();
   const rowActs = only ? actsOn(nodeActs.filter((one) => one === '-' || one.id !== 'node.open'), (row: Row & { node: Entry }) => row.node) : [];
   const path = (one: Entry) => one.above.slice(1).map((each) => each.name).join(' / ') || one.above[0]?.name;
   return (
@@ -113,7 +115,7 @@ function All() {
             </Section>
           ))}
           <Section title="Tables">
-            <List label="Tables" acts={rowActs} rows={tables.map((one) => ({ node: one, id: one.ref, name: one.name, icon: Table2, note: path(one), to: address(one) }))} />
+            <List label="Tables" quick={({ node }) => quickNode(node)} acts={rowActs} rows={tables.map((one) => ({ node: one, id: one.ref, name: one.name, icon: Table2, ...lookOf(one), note: path(one), to: address(one) }))} />
           </Section>
         </>
       )}

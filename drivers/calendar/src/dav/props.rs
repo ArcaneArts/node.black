@@ -6,23 +6,25 @@ use super::save;
 use super::xml::{APPLE, CALDAV, DAV, Name, SERVER, Writer, c, child, d, is, name, name_of, read};
 use super::{Calendar, Someone};
 use crate::ics::Sheet;
-use crate::manifest::COLORS;
 use nbk_driver::{Level, Result};
 
-/// The colors by name, the way Apple writes them.
-const SHADES: [&str; 8] = [
-    "#007AFFFF",
-    "#FF9500FF",
-    "#30B0C7FF",
-    "#FFCC00FF",
-    "#FF2D55FF",
-    "#34C759FF",
-    "#AF52DEFF",
-    "#FF3B30FF",
+/// The colors that people choose from, each with its hue and its saturation, and the way
+/// Apple writes the one closest to it. The screens have the same ones in `colors.ts`.
+const SHADES: [((u16, u8), &str); 8] = [
+    ((24, 82), "#FF3B30FF"),
+    ((48, 90), "#FF9500FF"),
+    ((84, 100), "#FFCC00FF"),
+    ((145, 88), "#34C759FF"),
+    ((180, 100), "#30B0C7FF"),
+    ((255, 88), "#007AFFFF"),
+    ((292, 78), "#AF52DEFF"),
+    ((356, 76), "#FF2D55FF"),
 ];
+/// Less than this is a gray for whoever looks at it.
+const HARDLY: u8 = 12;
 
 /// The one of ours that looks most like another color.
-pub fn nearest(text: &str) -> Option<&'static str> {
+pub fn nearest(text: &str) -> Option<(u16, u8)> {
     let parts = |text: &str| {
         let digits = text.trim().strip_prefix('#')?;
         let one = |at: usize| i64::from_str_radix(digits.get(at..at + 2)?, 16).ok();
@@ -37,11 +39,21 @@ pub fn nearest(text: &str) -> Option<&'static str> {
                 .sum::<i64>()
         })
     };
-    let near = SHADES
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, shade)| far(shade))?;
-    COLORS.get(near.0).copied()
+    let near = SHADES.iter().min_by_key(|(_, shade)| far(shade))?;
+    Some(near.0)
+}
+
+/// The other way round, by the hue. Apps know their own few colors.
+fn as_apple((hue, saturation): (u16, u8)) -> &'static str {
+    if saturation < HARDLY {
+        return "#8E8E93FF";
+    }
+    let far = |one: u16| {
+        let far = one.abs_diff(hue);
+        far.min(360_u16.saturating_sub(far))
+    };
+    let near = SHADES.iter().min_by_key(|((one, _), _)| far(*one));
+    near.map_or(SHADES[0].1, |(_, shade)| shade)
 }
 
 /// What a request wants to know.
@@ -109,7 +121,7 @@ pub fn given(body: &str) -> Result<Vec<(Name, String)>> {
 #[derive(Debug, Clone)]
 pub struct Here {
     pub place: Place,
-    calendar: Option<(Calendar, String, bool)>,
+    calendar: Option<(Calendar, bool)>,
     version: Option<String>,
     text: Option<String>,
     /// Whether nothing here can be changed.
@@ -144,10 +156,10 @@ impl Here {
             fixed: false,
         }
     }
-    pub fn calendar(calendar: Calendar, color: String, follows: bool) -> Self {
+    pub fn calendar(calendar: Calendar, follows: bool) -> Self {
         let place = Place::Calendar(calendar.id.clone());
         Self {
-            calendar: Some((calendar, color, follows)),
+            calendar: Some((calendar, follows)),
             ..Self::at(place)
         }
     }
@@ -239,7 +251,7 @@ impl Here {
         let color = self
             .calendar
             .as_ref()
-            .is_some_and(|(_, color, _)| !color.is_empty());
+            .is_some_and(|(calendar, _)| calendar.color.is_some());
         match (wanted.0.as_str(), wanted.1.as_str()) {
             (APPLE, "calendar-color") => color,
             (CALDAV, "calendar-data") | (DAV, "getcontentlength") => self.text.is_some(),
@@ -250,7 +262,7 @@ impl Here {
 
     pub fn may_write(&self) -> bool {
         let calendar = self.calendar.as_ref();
-        let may = calendar.is_none_or(|(c, _, follows)| c.level >= Level::Write && !follows);
+        let may = calendar.is_none_or(|(c, follows)| c.level >= Level::Write && !follows);
         may && !self.fixed
     }
 
@@ -267,7 +279,7 @@ impl Here {
                 Place::Root | Place::Home => out.empty(&d("collection")),
             }),
             (DAV, "displayname") => {
-                let calendar = self.calendar.as_ref().map(|(c, _, _)| c.name.as_str());
+                let calendar = self.calendar.as_ref().map(|(c, _)| c.name.as_str());
                 out.text(wanted, calendar.unwrap_or(&me.name));
             }
             (DAV, "current-user-principal" | "owner" | "principal-URL") => {
@@ -344,10 +356,8 @@ impl Here {
                 let color = self
                     .calendar
                     .as_ref()
-                    .map(|(_, color, _)| color.as_str())
-                    .unwrap_or_default();
-                let at = COLORS.iter().position(|c| *c == color).unwrap_or(0);
-                out.text(wanted, SHADES[at]);
+                    .and_then(|(calendar, _)| calendar.color);
+                out.text(wanted, color.map_or(SHADES[0].1, as_apple));
             }
             _ => out.empty(wanted),
         }
@@ -356,7 +366,7 @@ impl Here {
     fn revision(&self) -> i64 {
         self.calendar
             .as_ref()
-            .map_or(0, |(calendar, _, _)| calendar.revision)
+            .map_or(0, |(calendar, _)| calendar.revision)
     }
 }
 
@@ -371,12 +381,17 @@ mod tests {
 
     #[test]
     fn colors_there_and_back() {
-        for (name, shade) in COLORS.iter().zip(SHADES) {
-            assert_eq!(nearest(shade), Some(*name));
+        for (color, shade) in SHADES {
+            assert_eq!(nearest(shade), Some(color));
+            assert_eq!(as_apple(color), shade);
         }
+        // Whatever else somebody chose is shown as the one next to it.
+        assert_eq!(as_apple((359, 100)), "#FF2D55FF");
+        assert_eq!(as_apple((7, 100)), as_apple((356, 76)));
+        assert_eq!(as_apple((200, 5)), "#8E8E93FF");
         assert_eq!(
             (nearest("#1D9BF6"), nearest("blue"), nearest("#é")),
-            (Some("blue"), None, None)
+            (Some((255, 88)), None, None)
         );
     }
 }

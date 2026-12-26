@@ -321,14 +321,20 @@ export const CHAT: Check[] = [
       await bar(page).click();
       await page.keyboard.press('ArrowUp');
       await page.getByText('Editing').waitFor();
-      await page.locator('.nb-foot .cm-content').first().click();
-      await page.keyboard.press('End');
+      // Nobody presses into the bar for that. The cursor is behind the last word.
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
       await page.keyboard.type(' Always.');
       await page.keyboard.press('Enter');
       await line(page, 'awake at that time. Always.').getByText('(edited)').waitFor();
       await page.getByText('Editing').waitFor({ state: 'detached' });
       const changed = (await messages(page)).find((one) => String(one.fields.text).endsWith('Always.'));
       must(changed !== undefined && changed.fields.from === 'sam', 'the server has the old text');
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
+      // The same from the menu.
+      await line(page, 'awake at that time. Always.').click({ button: 'right' });
+      await page.getByRole('menuitem', { name: 'Edit' }).click();
+      await page.getByText('Editing').waitFor();
+      await page.locator('.nb-foot .cm-content:focus').waitFor();
     },
   },
   {
@@ -437,7 +443,7 @@ export const CHAT: Check[] = [
       await open(page);
       // Too close to the top to be in the middle, so only that it is there.
       must((await topOf(page, 'm3')) > 60, 'the message is not in sight');
-      await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/harbor%23message/m11r2'));
+      await page.goto(new URL('/node/harbor%23message/m11r2', page.url()).href);
       const panel = page.getByRole('complementary', { name: 'Thread' });
       await panel.getByText('with a saw and a lamp').waitFor();
     },
@@ -523,7 +529,7 @@ export const CHAT: Check[] = [
       await go(400, (all) => all.at(-1) === 100_000);
       must(jump < 3, `something in sight jumped by ${Math.round(jump)} on the way down`);
       must(most <= 320, `${most} messages on the page`);
-      await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/log%23message/l41234?large'));
+      await page.goto(new URL('/node/log%23message/l41234?large', page.url()).href);
       await inSight(page, 'l41234');
       await page.getByRole('button', { name: /newest|below/ }).click();
       await id(page, 'l100000').waitFor();

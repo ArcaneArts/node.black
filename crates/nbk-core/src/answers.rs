@@ -67,6 +67,29 @@ answers! {
         pub name: String,
     }
 
+    /// A color without how light it is. That is for whoever shows it to work out, so
+    /// that it can be seen on what is behind it.
+    #[derive(Copy, Eq, Default)]
+    struct Shade {
+        /// The hue in degrees, up to 359, as in OKLCH: 30 is red, 145 green and 260 blue.
+        pub hue: u16,
+        /// How much of it there is, up to 100. With 0 there is no color.
+        pub saturation: u8,
+    }
+
+    /// How a node looks to everybody who sees it, where somebody chose that. It has an
+    /// emoji or a picture, and never both.
+    #[derive(Eq, Default)]
+    struct Look {
+        /// Its color.
+        pub color: Option<Shade>,
+        /// One emoji, in front of its name.
+        pub emoji: Option<String>,
+        /// A small picture, as a blob. Read it with `read`, the node as `ref` and this
+        /// as `blob`.
+        pub picture: Option<String>,
+    }
+
     /// A node, or something a driver lists inside one.
     struct Entry {
         /// What to point at it with.
@@ -106,6 +129,12 @@ answers! {
         pub limited: bool,
         /// Where it leads, if it is a link.
         pub link: Option<Ref>,
+        /// How it looks, if somebody chose that. See `customize`.
+        pub look: Option<Look>,
+        /// For a folder: whether you would find anything in it. Null if that is not
+        /// known, because nobody has looked into it on another server yet, and for
+        /// what a driver lists.
+        pub filled: Option<bool>,
         /// Set if it is in the trash, by itself or with a folder it is in.
         pub trashed: Option<Trashed>,
         /// What else its driver says about it. Only for something a driver
@@ -235,6 +264,10 @@ answers! {
         pub name: String,
         /// Its kind. Empty for a person.
         pub kind: String,
+        /// How it looks, if somebody chose that.
+        pub look: Option<Look>,
+        /// For a folder: whether you would find anything in it.
+        pub filled: Option<bool>,
         /// Who it is, if it is an avatar.
         pub user: Option<UserName>,
         /// The way to it, starting at the highest folder you can open. Empty for
@@ -290,8 +323,28 @@ answers! {
     /// A place that backups go to.
     #[derive(Eq)]
     struct BackupPlace {
-        /// The folder, on the computer that runs the server.
+        /// The folder on the computer that runs the server, or an address such as
+        /// `sftp://sam@nas.home/srv/backup`. The same one works with `nbk restore`.
         pub path: String,
+        /// What kind of place it is.
+        pub way: BackupWay,
+        /// The server, if it is another one.
+        pub server: Option<String>,
+        /// The folder there, or the bucket. For a folder here it is the same as `path`.
+        pub folder: String,
+        /// The access key of a bucket, or the name to sign in with. The password is
+        /// never shown.
+        pub user: Option<String>,
+        /// The region of a bucket.
+        pub region: Option<String>,
+        /// The key that an SFTP server showed the first time.
+        pub server_key: Option<String>,
+        /// Whether it is on the same disk as the organization, so that one broken disk
+        /// takes both.
+        pub same_disk: bool,
+        /// Whether nothing can be removed there, because whoever signs in may not. Then
+        /// old moments stay, and it only grows.
+        pub keeps_all: bool,
         /// How many minutes there are between two backups.
         pub every: u32,
         /// Everything until then is safe. Null if there is no backup yet.
@@ -300,6 +353,18 @@ answers! {
         pub states: u64,
         /// Set if it does not work.
         pub failing: Option<Failing>,
+    }
+
+    /// What kind of place backups go to.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum BackupWay {
+        /// A folder on the computer that runs the server, best on another disk.
+        Folder,
+        /// A bucket at Amazon, or at any other service that speaks S3.
+        S3,
+        /// A folder on another server, over SSH.
+        Sftp,
     }
 
     /// Something that does not work any more.
@@ -914,7 +979,8 @@ answers! {
         /// What happened.
         pub items: Vec<Happened>,
         /// Every node in `items`, once, as it is now. One that is missing is
-        /// gone, or closed to you.
+        /// gone, or closed to you. Also the folders that something came into or went
+        /// out of, because they may be empty now, or not any more.
         pub entries: Vec<Entry>,
         /// The number this has everything up to, also if the last ones are not
         /// for you to see. Send it as `after` for what comes next.
@@ -965,6 +1031,8 @@ answers! {
         Settings,
         /// Who has access.
         Access,
+        /// Its color, its emoji or its picture.
+        Look,
         /// The avatar it is.
         Account,
         /// It was put in the trash.
@@ -1686,6 +1754,10 @@ answers! {
             it: Box<Happened>,
             /// The folder it is in now, if you can open that.
             parent: Option<NodeId>,
+            /// The folder it was in before, if it went to another one and was there for
+            /// you. There may be nothing left in that.
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            from: Option<NodeId>,
         },
         /// Someone came, moved or left. This is everybody who is there now.
         Here {

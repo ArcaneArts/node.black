@@ -14,6 +14,9 @@ export interface Spot {
   shut?: true;
   /** The avatar cannot get in, whatever it is given. */
   closed?: true;
+  /** Somebody shared it out of their own folder. It is on the map at the top, and
+   * not really in there. */
+  alone?: true;
   /** How many beside it are not shown. */
   more?: number;
 }
@@ -51,7 +54,7 @@ export function mapOf({ top, folders, own, users }: { top: { id: string; name: s
     const shown = depth < DEEP && (all.length > 1 || depth === 0) ? all.slice(0, WIDE) : [];
     return {
       id, name, ...extra, ...(all.length > shown.length && shown.length > 0 && { more: all.length - shown.length }),
-      children: shown.map((one) => spot(nodeOf(one.ref), one.name, depth + 1, one.level === null ? { shut: true, children: [] } : {})),
+      children: shown.map((one) => spot(nodeOf(one.ref), one.name, depth + 1, { ...(one.level === null && { shut: true, children: [] }), ...(one.above.length === 0 && { alone: true }) })),
     };
   };
   const all = spot(top.id, top.name, 0);
@@ -149,7 +152,7 @@ export function called(map: Spot, id: string, own: string | undefined): string {
 
 /** The outermost folders inside one that somebody has, and cannot reach. */
 export function keptOut(spot: Spot, reaches: (id: string) => boolean): Spot[] {
-  return spot.children.flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
+  return spot.children.filter((one) => !one.alone).flatMap((one) => (reaches(one.id) ? keptOut(one, reaches) : [one]));
 }
 
 /** What was given to an avatar, sorted for one sentence. A folder is named only

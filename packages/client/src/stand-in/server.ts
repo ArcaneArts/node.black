@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, BackupPlace, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Look, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -140,6 +140,7 @@ interface Node {
   gone?: boolean;
   called: string | undefined;
   link: string | undefined;
+  look?: Look | undefined;
   trashed: { by: string; at: number } | undefined;
   records: Map<string, NodeRecord>;
   /** The same for what only one person sees, by user. */
@@ -155,6 +156,8 @@ interface Node {
 export interface StandIn extends Wire {
   /** Pulls the plug, or puts it back. */
   plug(on: boolean): void;
+  /** Every answer takes this long from now on, in ms. */
+  slow(by: number): void;
   /** Says that searching has not read everything yet, or that it has. */
   behind(on: boolean): void;
   /** Looks through somebody else's eyes from now on. */
@@ -200,6 +203,26 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   let allowed: string[] = [];
   /** When the last backup was made. */
   let backed = now() - 25 * 60_000;
+  /** Where backups go. */
+  const folderHere = { way: 'folder', server: null, user: null, region: null, server_key: null, keeps_all: false } as const;
+  let copies: BackupPlace[] = [
+    { ...folderHere, path: '/mnt/copies/tidewater', folder: '/mnt/copies/tidewater', same_disk: false, every: 60, good: backed, states: 41, failing: null },
+    {
+      way: 's3', path: 's3://s3.example.org/tidewater/backup', server: 'https://s3.example.org', folder: 'tidewater/backup', user: 'TIDE4WATER', region: 'eu-north-1', server_key: null, same_disk: false, keeps_all: true,
+      every: 60, good: backed, states: 212, failing: null,
+    },
+    {
+      way: 'sftp', path: 'sftp://dana@box.example.org/~/tidewater', server: 'box.example.org', folder: 'tidewater', user: 'dana', region: null, server_key: 'SHA256:wM8Qk2vV1hK0n3p5r7t9xAzCeGiKmOqSuWyBdFhJlNo', same_disk: false, keeps_all: false,
+      every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: 'sftp://dana@box.example.org/~/tidewater: the server does not answer' },
+    },
+  ];
+  /** Places that were removed a moment ago, whose passwords it still knows. */
+  const gone = new Set<string>();
+  const backups = () => {
+    const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+    if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+    return { key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [], places: copies };
+  };
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
@@ -374,13 +397,13 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const level = levelOf(node.id, user);
     const way = chain(node.id).slice(0, -1);
     const from = way.findIndex((one) => levelOf(one.id, user) !== null);
-    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, trashed: null, total: null, away: null };
+    const empty = { rev: null, inside: null, bytes: null, hash: null, made: null, changed: null, changed_by: null, link: null, look: null, filled: null, trashed: null, total: null, away: null };
     const base = { ref: refOf(node.id), name: node.name, kind: node.kind, holds_nodes: holds(node), level, above: from < 0 ? [] : way.slice(from).map(crumb), limited: node.limited, facts: {} };
     if (level === null) return { ...base, ...empty };
     return {
       ...base, name: calledFor(node, user), rev: node.rev, inside: node.records.size > 0 || node.inside > 0 ? node.inside : null, bytes: holds(node) ? null : (node.versions.at(-1)?.bytes ?? null), total: totals(node),
       hash: holds(node) || node.versions.at(-1)?.bytes === undefined ? null : `${node.id}-${node.versions.at(-1)?.rev}`,
-      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
+      made: node.made, changed: node.changed, changed_by: whoIs(node.by), link: node.link ? refOf(node.link) : null, look: node.look ?? null, filled: holds(node) ? inOrder(node.id).length > 0 : null, trashed: node.trashed ? { by: whoIs(node.trashed.by), at: node.trashed.at } : null, away: null,
     };
   };
 
@@ -391,7 +414,7 @@ export function play(world: World, options: { me: string; now?: () => number; wa
     const names = path.split('/');
     const text = node.lists?.[path];
     const up = names.slice(0, -1).map((name, i) => ({ ref: refInto(node.id, names.slice(0, i + 1).join('/')), name }));
-    return { ...entry, ref: refInto(node.id, path), name: names.at(-1) ?? '', kind: text === undefined ? 'folder' : 'file', above: [...entry.above, { ref: entry.ref, name: entry.name }, ...up], rev: null, inside: null, bytes: text === undefined ? null : new TextEncoder().encode(text).length };
+    return { ...entry, look: null, filled: null, ref: refInto(node.id, path), name: names.at(-1) ?? '', kind: text === undefined ? 'folder' : 'file', above: [...entry.above, { ref: entry.ref, name: entry.name }, ...up], rev: null, inside: null, bytes: text === undefined ? null : new TextEncoder().encode(text).length };
   };
   const inLists = (node: Node, path: string): Entry[] => {
     const start = path && `${path}/`;
@@ -664,8 +687,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const offer = (one: Node, name: string, person: boolean): Answer<'suggest'> => {
         const at = like ? name.toLowerCase().search(new RegExp(`(?<![\\p{L}\\p{N}])${like.replace(/[^\p{L}\p{N} ]/gu, '\\$&')}`, 'u')) : 0;
         if (at < 0) return [];
-        const { ref, above } = entryOf(one);
-        return [{ ref, name, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
+        const { ref, above, look, filled } = entryOf(one);
+        return [{ ref, name, look, filled, kind: person ? '' : one.kind, user: person ? userName(one.id) : null, above: person ? [] : above, marks: like ? [[at, at + like.length]] : [] }];
       };
       const people = all === 'all' || all === 'people' ? [...nodes.values()].filter((one) => one.kind === 'user').flatMap((one) => offer(one, one.called ?? one.name, true)) : [];
       const inTree = all === 'people' ? [] : readable(under).filter((one) => one.kind !== 'user' && (!kind || one.kind === kind) && (!of || of.includes(one.kind)) && (all !== 'folders' || holds(one))).flatMap((one) => offer(one, one.name, false));
@@ -722,6 +745,18 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       });
       return entryOf(node);
     },
+    customize: ({ ref, color, emoji, picture }) => {
+      const node = need(ref, 'write');
+      if (node.kind === 'user') fail({ error: 'refused', why: 'an avatar has a picture of its own. Change it with set_avatar' });
+      const was = node.look;
+      const next: Look = { color: null, emoji: null, picture: null, ...was };
+      if (color) next.color = color.saturation > 0 ? color : null;
+      if (typeof emoji === 'string') Object.assign(next, { emoji: emoji || null, ...(emoji && { picture: null }) });
+      if (typeof picture === 'string') Object.assign(next, { picture: picture || null, ...(picture && { emoji: null }) });
+      node.look = next.color || next.emoji || next.picture ? next : undefined;
+      did(node, 'look', 'changed how it looks', {}, () => { node.look = was; });
+      return entryOf(node);
+    },
     trash: ({ ref, base }) => {
       const node = need(ref, 'write');
       if (base !== undefined && base !== null && base !== node.rev) fail({ error: 'conflict', what: node.name, current: node.rev });
@@ -753,20 +788,35 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
     },
-    get_backups: () => {
-      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
-      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
-      return {
-        key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [],
-        places: [
-          { path: '/mnt/copies/tidewater', every: 60, good: backed, states: 41, failing: null },
-          { path: '/Volumes/Drawer/tidewater', every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: '/Volumes/Drawer: is that connected?' } },
-        ],
-      };
-    },
+    get_backups: backups,
     backup_now: () => {
       backed = now();
+      copies = copies.map((one) => (one.failing ? one : { ...one, good: backed }));
       return {};
+    },
+    add_backup: ({ way, folder, server, user, password, key, region, server_key, every }) => {
+      backups();
+      // It tries the place first, as a real one does.
+      if (way === 'folder' && !folder.startsWith('/')) fail({ error: 'bad_input', field: 'folder', why: 'has to be the whole path on the server, such as /mnt/copies' });
+      const host = (server || `https://s3.${region ?? 'us-east-1'}.amazonaws.com`).replace(/^https?:\/\//, '');
+      const path = way === 'folder' ? folder : way === 's3' ? `s3://${host}/${folder}` : `sftp://${user}@${host}/${folder.startsWith('/') ? folder.slice(1) : `~/${folder}`}`;
+      const before = copies.find((one) => one.path === path);
+      if (way !== 'folder' && !before && !gone.has(path) && !password && !key) fail({ error: 'bad_input', field: 'password', why: 'is missing' });
+      if (password === 'wrong') fail({ error: 'bad_input', field: 'password', why: way === 's3' ? 'the secret does not belong to this key' : 'the server does not know this name and password, or this key' });
+      if (host.startsWith('gone')) fail({ error: 'bad_input', field: 'server', why: 'does not answer' });
+      const place: BackupPlace = {
+        way, path, folder, server: way === 'folder' ? null : server ?? null, user: user ?? null, region: region ?? null, server_key: way === 'sftp' ? server_key || before?.server_key || 'SHA256:wM8Qk2vV1hK0n3p5r7t9xAzCeGiKmOqSuWyBdFhJlNo' : null,
+        same_disk: way === 'folder' && !folder.startsWith('/mnt') && !folder.startsWith('/Volumes'), keeps_all: before?.keeps_all ?? false, every: every ?? 60, good: now(), states: before?.states ?? 1, failing: null,
+      };
+      copies = before ? copies.map((one) => (one === before ? place : one)) : [...copies, place];
+      return backups();
+    },
+    remove_backup: ({ path }) => {
+      backups();
+      if (!copies.some((one) => one.path === path)) fail({ error: 'not_found', what: 'this place for backups' });
+      copies = copies.filter((one) => one.path !== path);
+      gone.add(path);
+      return backups();
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
@@ -1005,7 +1055,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const was = { ...one };
       if (name) one.name = name;
       if (level) one.level = level;
-      if (only !== undefined) one.only = only?.map((each) => find1(each).id) ?? null;
+      // Left out it stays as it is. The top is everything.
+      if (only) one.only = only.some((each) => each === '/' || find1(each).parent === null) ? null : only.map((each) => find1(each).id);
       if (on !== undefined && on !== null) one.on = on;
       did(nodes.get(one.user) as Node, 'account', one.on === was.on ? 'changed what {name} may do' : one.on ? 'let {name} back in' : 'cut off {name}', { name: one.name }, () => Object.assign(one, was));
       return connectionOf(one);
@@ -1293,10 +1344,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       request = undefined;
     }
   };
-  const wait = () => new Promise<void>((resolve) => (options.wait ? setTimeout(resolve, options.wait) : queueMicrotask(resolve)));
+  let slow = options.wait ?? 0;
+  const wait = () => new Promise<void>((resolve) => (slow ? setTimeout(resolve, slow) : queueMicrotask(resolve)));
 
   return {
     asked,
+    slow: (by) => { slow = by; },
     async run(op, input, sent = {}) {
       asked.set(op, (asked.get(op) ?? 0) + 1);
       const who = me;

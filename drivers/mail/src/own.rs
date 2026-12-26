@@ -463,7 +463,9 @@ async fn answer(mail: &Mail, work: &mut Work<'_>, it: &Record, no: &Refused) -> 
     let blob = work.cx.put_blob("messages", raw.clone()).await?;
     let read = mail.reader.mail(&raw).await?;
     let read = read.ok_or_else(|| Error::broken("wrote a message that cannot be read"))?;
-    let added = send::add(work, &read, &raw, &blob.id, "inbox", work.cx.now).await?;
+    // The letter it is about is filed in the same moment, and this one comes after it.
+    let after = work.cx.now + 1;
+    let added = send::add(work, &read, &raw, &blob.id, "inbox", after).await?;
     if let Some(mut message) = added {
         message.flag("unread", true);
         work.put(message);

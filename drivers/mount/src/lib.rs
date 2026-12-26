@@ -10,6 +10,7 @@
 //! opens connections of its own.
 
 mod dav;
+pub mod flat;
 mod ftp;
 mod http;
 mod pool;

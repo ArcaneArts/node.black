@@ -5,6 +5,7 @@ use crate::stage::Stage;
 use nbk_core::{Accounts, Bytes, Caller, Core, Error, Event, op};
 use nbk_driver::{Level, Value, json};
 use std::io::Read;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -818,6 +819,156 @@ async fn a_limited_folder_in_it_is_not_there_for_others() {
     assert_eq!(inside, ["far.txt", "hidden (closed)"]);
 }
 
+/// The folder around a limited one is taken apart over there, and the limited one is
+/// somewhere else after that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limited_folder_stays_closed_if_the_one_around_it_goes() {
+    let files = [
+        ("box/one.txt", "one"),
+        ("box/two.txt", "two"),
+        ("box/private/pay.txt", "salaries"),
+        ("work/plan.txt", "the plan"),
+    ];
+    let yard = Yard::with("around", &files, json!({ "inside": true })).await;
+    yard.look().await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    let private = yard.entry("/shed/box/private").await["ref"].clone();
+    yard.ok("limit", json!({ "ref": private, "on": true }))
+        .await;
+    yard.shed.now().rename("box/private", "work/hidden");
+    ["box/one.txt", "box/two.txt", "box"]
+        .iter()
+        .for_each(|it| yard.shed.now().remove(it));
+    // First where it was. So it is in the trash, but only with the folder around it.
+    yard.stage.wait(60_000);
+    let began = Instant::now();
+    while yard.names("/shed").await.contains(&"box".into()) {
+        assert!(began.elapsed() < Duration::from_secs(20), "nobody looks");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    for _ in 0..3 {
+        let names = yard.stage.names(&sam, "/shed/work").await;
+        assert!(!names.contains(&"hidden".into()), "{names:?}");
+        yard.look().await;
+    }
+    let names = yard.stage.names(&sam, "/shed/work").await;
+    assert_eq!(names, ["hidden (closed)", "plan.txt"]);
+    assert_eq!(yard.text("/shed/work/hidden/pay.txt").await, "salaries");
+    assert_eq!(yard.entry("/shed/work/hidden").await["ref"], private);
+}
+
+/// It goes to another folder over there. One look has just seen that it is not in its
+/// old place any more, and the other one throws it away here before the first one gets
+/// to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_limited_folder_is_not_open_between_two_looks() {
+    let files = [("one/a.txt", "a"), ("one/private/pay.txt", "salaries")];
+    let yard = Arc::new(Yard::with("moment", &files, json!({ "inside": true })).await);
+    yard.look().await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    let private = yard.entry("/shed/one/private").await["ref"].clone();
+    yard.ok("limit", json!({ "ref": private, "on": true }))
+        .await;
+    let until = async |yard: &Yard, at: &str, all: &[&str]| {
+        let began = Instant::now();
+        while yard.names(at).await != all {
+            assert!(began.elapsed() < Duration::from_secs(20), "never {all:?}");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    yard.shed.now().put("two/b.txt", "b");
+    yard.shed.now().rename("one/private", "two/private");
+    yard.stage.wait(60_000);
+    until(&yard, "/shed", &["one", "two"]).await;
+    // Nobody has looked into the new one, so whoever opens it waits, and the old one is
+    // looked into at the same time with nobody waiting.
+    let kept = yard.stage.hooks.before_kept.clone();
+    let (then, other) = (kept.clone(), yard.clone());
+    let run = tokio::runtime::Handle::current();
+    let on_look = move || {
+        then.set(move || run.block_on(until(&other, "/shed/one", &["a.txt"])));
+    };
+    yard.shed.now().on_look = Some(("one/private".into(), Box::new(on_look)));
+    // It is there a moment before anybody can look into it.
+    let began = Instant::now();
+    loop {
+        yard.names("/shed/two").await;
+        if yard.shed.now().on_look.is_none() {
+            break;
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "nobody asks for it"
+        );
+    }
+    assert!(kept.is_done());
+    for _ in 0..3 {
+        let names = yard.stage.names(&sam, "/shed/two").await;
+        assert!(!names.contains(&"private".into()), "{names:?}");
+        yard.look().await;
+    }
+    // And it is not lost over that.
+    let names = yard.stage.names(&sam, "/shed/two").await;
+    assert_eq!(names, ["b.txt", "private (closed)"]);
+    assert_eq!(yard.entry("/shed/two/private").await["ref"], private);
+}
+
+/// An Admin limits a folder while somebody waits for the list of another one, where that
+/// folder is by now. When the list was asked for, it was open to everybody.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_is_limited_during_a_look_stays_closed() {
+    let files = [("one/a.txt", "a"), ("one/private/pay.txt", "salaries")];
+    let yard = Arc::new(Yard::with("during", &files, json!({ "inside": true })).await);
+    yard.look().await;
+    let sam = yard.stage.person("Sam").await;
+    yard.stage.share("/shed", "sam", "write").await;
+    let private = yard.entry("/shed/one/private").await["ref"].clone();
+    yard.shed.now().put("two/b.txt", "b");
+    yard.stage.wait(60_000);
+    let began = Instant::now();
+    while yard.names("/shed").await != ["one", "two"] {
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "two is never found"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    yard.shed.now().rename("one/private", "two/private");
+    let lists = {
+        let mut shed = yard.shed.now();
+        shed.slow = Duration::from_millis(400);
+        shed.lists
+    };
+    let looks = loop {
+        let looks = tokio::spawn({
+            let yard = yard.clone();
+            async move { yard.names("/shed/two").await }
+        });
+        while yard.shed.now().lists == lists && !looks.is_finished() {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        if yard.shed.now().lists != lists {
+            break looks;
+        }
+        // Somebody had looked into it a moment ago, so nobody had to ask. Later they do.
+        yard.stage.wait(60_000);
+    };
+    yard.ok("limit", json!({ "ref": private, "on": true }))
+        .await;
+    yard.shed.now().slow = Duration::ZERO;
+    looks.await.unwrap();
+    for _ in 0..3 {
+        let names = yard.stage.names(&sam, "/shed/two").await;
+        assert!(!names.contains(&"private".into()), "{names:?}");
+        yard.look().await;
+    }
+    let names = yard.stage.names(&sam, "/shed/two").await;
+    assert_eq!(names, ["b.txt", "private (closed)"]);
+    assert_eq!(yard.entry("/shed/two/private").await["ref"], private);
+}
+
 /// Somebody has one folder deep inside, and learns nothing of the rest.
 #[tokio::test(flavor = "multi_thread")]
 async fn one_folder_in_it_can_be_shared_alone() {
@@ -1041,6 +1192,45 @@ async fn a_folder_that_gets_another_name_there_stays_the_same() {
     assert_eq!(gone["items"][0]["ref"], trip);
 }
 
+/// A color is ours, and the other server hears nothing of it. It stays with a thing that
+/// gets another name over there. And a folder says whether it is empty once somebody has
+/// looked into it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_color_stays_here_and_with_what_has_it() {
+    let yard = Yard::new("colors").await;
+    let teal = json!({ "hue": 180, "saturation": 100 });
+    yard.names("/shed").await;
+    let work = yard.entry("/shed/work").await;
+    assert_eq!(work["filled"], Value::Null, "nobody has looked into it");
+    yard.look().await;
+    assert_eq!(yard.entry("/shed/work").await["filled"], true);
+    let before = yard.all();
+    for (at, look) in [
+        ("/shed", json!({ "color": teal })),
+        ("/shed/work", json!({ "color": teal, "emoji": "\u{26f5}" })),
+        ("/shed/work/plan.txt", json!({ "color": teal })),
+    ] {
+        let mut ask = look;
+        ask["ref"] = at.into();
+        let entry = yard.ok("customize", ask).await;
+        assert_eq!(entry["look"]["color"], teal, "{at}");
+        assert_eq!(entry["away"]["waiting"], false, "{at}");
+    }
+    yard.carry().await;
+    assert_eq!(yard.all(), before);
+    assert_eq!(yard.text("/shed/work/plan.txt").await, "the plan");
+    yard.shed.now().rename("work", "job");
+    yard.look().await;
+    yard.look().await;
+    let job = yard.entry("/shed/job").await;
+    assert_eq!(
+        (&job["ref"], &job["look"]["emoji"]),
+        (&work["ref"], &json!("\u{26f5}"))
+    );
+    let plan = yard.entry("/shed/job/plan.txt").await;
+    assert_eq!(plan["look"]["color"], teal);
+}
+
 /// What was deleted, thrown away or renamed here is still over there for a moment, and
 /// a page that has it open asks for it by its old path. That brings nothing back.
 #[tokio::test(flavor = "multi_thread")]
@@ -1139,6 +1329,33 @@ async fn everybody_hears_when_the_server_goes_and_comes_back() {
     yard.look().await;
     heard(&mut danas).await.unwrap();
     heard(&mut sams).await.unwrap_err();
+}
+
+/// A file that the server did not want says so in the list of whoever has the folder
+/// open. Once it did arrive, they hear that as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_hears_when_a_refused_file_arrived() {
+    let yard = Yard::new("arrives").await;
+    yard.names("/shed").await;
+    yard.shed.now().forbidden = vec!["late.txt".into()];
+    let new = json!({ "in": "/shed", "name": "late.txt", "text": "hi" });
+    yard.ok("create", new).await;
+    yard.try_to_carry().await;
+    let entry = yard.entry("/shed/late.txt").await;
+    assert!(entry["away"]["trouble"].is_string(), "{entry}");
+    let all = op::Watch {
+        on: vec![],
+        after: None,
+    };
+    let watching = yard.stage.tree.watch(yard.dana(), all).await;
+    let mut events = watching.unwrap();
+    yard.shed.now().forbidden = vec![];
+    yard.carry().await;
+    let entry = yard.entry("/shed/late.txt").await;
+    assert_eq!(entry["away"]["waiting"], false, "{entry}");
+    let away = async { while !matches!(events.next().await, Some(Event::Away { .. })) {} };
+    let heard = tokio::time::timeout(Duration::from_secs(2), away).await;
+    heard.expect("nobody said that it arrived");
 }
 
 /// Windows takes `private.` for `private`, and says so to whoever asks. Then there

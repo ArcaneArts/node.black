@@ -89,11 +89,11 @@ export function useLines(): Lines {
       return names(part.kind === 'node' || (part.kind === 'record' && part.type === TALK) ? entry.above : [...entry.above, entry, ...folders]);
     };
     return {
-      suggested: ({ ref, name, kind, user, above, marks }) => ({
+      suggested: ({ ref, name, kind, user, above, marks, look, filled }) => ({
         id: ref, name, marks,
         // Only what its look needs. Everything else is asked for when it opens.
         ...(user ? { face: user.id, note: 'Avatar', to: toRef(ref) } : {
-          ...leadOf({ ref, name, kind, above, level: 'read', holds_nodes: false, link: null } as Partial<Entry> as Entry), note: names(above), to: isOther(kind) ? toOther(appOf(kind)?.id, toRef(ref)) : address({ ref: ref as Entry['ref'], name, kind, above }),
+          ...leadOf({ ref, name, kind, above, level: 'read', holds_nodes: kind === 'folder', link: null, look, filled } as Partial<Entry> as Entry), note: names(above), to: isOther(kind) ? toOther(appOf(kind)?.id, toRef(ref)) : address({ ref: ref as Entry['ref'], name, kind, above }),
         }),
       }),
       inside: (hit) => {

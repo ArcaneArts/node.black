@@ -4,11 +4,11 @@ import { test } from 'node:test';
 import { load } from './load.ts';
 
 const { refInto, refToRecord } = await load<typeof import('@node-black/client')>('@node-black/client');
-const { below, readRoute, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
+const { below, nameTop, readRoute, takePages, toApp, toPath, toRef } = await load<typeof import('../src/route.ts')>('/src/route.ts');
 const { isMade } = await load<typeof import('../src/setup.tsx')>('/src/setup.tsx');
 const { arriving, changeOf, sorted } = await load<typeof import('../src/tree/rows.ts')>('/src/tree/rows.ts');
 const { called, letIn, levelsFor } = await load<typeof import('../src/sharing/words.ts')>('/src/sharing/words.ts');
-const { plainly, refIn } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
+const { beginningFirst, plainly, refIn } = await load<typeof import('../src/text.tsx')>('/src/text.tsx');
 const { linesOf } = await load<typeof import('../src/notices.tsx')>('/src/notices.tsx');
 const { toInput } = await load<typeof import('../src/call-acts.tsx')>('/src/call-acts.tsx');
 
@@ -44,8 +44,35 @@ test('a place in something open is known without asking', () => {
 test('an address that somebody typed wrong does not stop the app', () => {
   const at = readRoute('/at/%E0%A4%A/x');
   assert.equal(at.is === 'tree' && at.path, '/%E0%A4%A/x');
-  assert.equal(readRoute('/no such page').is, 'page');
+  assert.equal(readRoute('/settings/x').is, 'page');
   assert.equal(readRoute('').is, 'tree');
+});
+
+test('an address begins with the name of the organization', () => {
+  const read = (address: string) => { const at = readRoute(address); return at.is === 'tree' ? [at.path, at.or] : at.is; };
+  try {
+    nameTop('Tidewater Boats & Söhne');
+    assert.equal(toPath('/launch/a b.md'), '/tidewater-boats-s%C3%B6hne/launch/a%20b.md');
+    for (const top of ['/tidewater-boats-s%C3%B6hne', '/at']) assert.deepEqual([read(`${top}/launch/a%20b.md`), read(top)], [['/launch/a b.md', undefined], ['/', undefined]], top);
+    // As somebody types it, or from when the organization had another name.
+    assert.deepEqual(read('/company/harbor.png'), ['/company/harbor.png', '/harbor.png']);
+    // A folder may be called what a page is called.
+    assert.deepEqual(read(toPath('/apps/notices')), ['/apps/notices', undefined]);
+    // An organization may too, and is none the worse for it.
+    for (const name of ['Apps', 'v1', 'MCP', '…', '']) {
+      nameTop(name);
+      assert.equal(toPath('/x'), '/at/x', name);
+    }
+    nameTop('Connect');
+    assert.equal(toPath('/x'), '/connect/x');
+    takePages(['connect']);
+    assert.equal(read('/connect'), 'page');
+    nameTop('');
+    nameTop('Connect');
+    assert.equal(toPath('/x'), '/at/x');
+  } finally {
+    nameTop('');
+  }
 });
 
 test('folders come first, numbers count, and what is closed is last either way', () => {
@@ -91,6 +118,10 @@ test('a notice says who did what, and then where, when and in which words', () =
   assert.deepEqual(lines(from('launch.md', 'commented', { text: 'Down is easy.' })), { name: 'Sam commented', note: 'launch.md · 9:59 pm · "Down is easy."' });
   // The sentence begins with who it was, so the name is not said twice.
   assert.deepEqual(lines(from('boathouse', '{who} asks you to review {title}', { who: 'sam', title: 'Low tide' })), { name: 'Sam asks you to review Low tide', note: 'boathouse · 9:59 pm' });
+  // A letter that an AI sends says which one it is.
+  assert.deepEqual(lines(from('support', '{by} sends {subject} later, unless you stop it', { by: "Claude Code on Sam's laptop", subject: 'Re: Mud' })), { name: "Claude Code on Sam's laptop sends Re: Mud later, unless you stop it", note: 'support · 9:59 pm' });
+  // It speaks to whoever reads it. The name is of who wrote the message.
+  assert.deepEqual(lines(from('lunch', 'You wanted to come back to this: {text}', { text: 'Soup is ready' })), { name: 'You wanted to come back to this', note: 'lunch · Sam · 9:59 pm · "Soup is ready"' });
   // It begins with the thing, so who it was stands below.
   assert.deepEqual(lines(from('bugs', '{title} is yours now', { title: 'Times are cut off' })), { name: 'Times are cut off is yours now', note: 'bugs · Sam · 9:59 pm' });
   assert.deepEqual(lines(from('answers.md', 'shared {name} with you', { name: 'answers.md' }, { times: 3 })), { name: 'Sam shared answers.md with you, 3 times', note: '9:59 pm' });
@@ -98,6 +129,11 @@ test('a notice says who did what, and then where, when and in which words', () =
   assert.deepEqual(lines(from('Sam', '{text}', { text: 'Good. Then I do not have to read along' })), { name: 'Sam wrote to you', note: '9:59 pm · "Good. Then I do not have to read along"' });
   // Nobody did it.
   assert.deepEqual(lines(from('tasks', '{text}', { text: 'Due yesterday: A page' }, { who: null })), { name: 'Due yesterday: A page', note: 'tasks · 9:59 pm' });
+});
+
+test('whoever is called what somebody types comes before those with it in the middle', () => {
+  const named = (...all: string[]) => all.map((name) => ({ name }));
+  assert.deepEqual(beginningFirst(named('Rosa Blum', 'Sam', 'Lee Sander'), 'Sa').map((one) => one.name), ['Sam', 'Lee Sander', 'Rosa Blum']);
 });
 
 test('Markdown becomes plain words, wherever it is cut off', () => {

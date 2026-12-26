@@ -15,6 +15,7 @@ export default driver({
       icon: Globe,
       screen: () => import('./src/screen.tsx'),
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       now: (status) => { const days = stat(status, 'days'); return days !== undefined && days <= 60 ? { tone: 'quiet', text: days === 1 ? 'One day left' : `${days} days left` } : undefined; },
       // The rest has a place on its page.
       menu: ['bring_in', 'fetch_now'],

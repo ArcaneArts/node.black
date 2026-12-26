@@ -79,7 +79,8 @@ pub(crate) fn set_sure(tx: &Tx<'_>, tick: i64) -> Result<()> {
     Ok(())
 }
 
-/// The server confirmed a change of ours just now.
+/// The server confirmed a change of ours just now, or said that something is closed to us or
+/// in the trash. If it is put back to before that, no list of changes says so.
 pub(crate) fn set_sent(tx: &Tx<'_>) -> Result<()> {
     let tick = tx.tick()?;
     run(tx, "UPDATE about SET sent = ?1", &[&tick])?;

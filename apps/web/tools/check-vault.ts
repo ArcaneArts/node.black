@@ -26,7 +26,111 @@ const unlock = async (page: Page) => {
 const SEEN = ['Harbor office', 'Bank of the bay', 'crew@tidewater.example', 'Boats', 'DATABASE_URL', 'Booking service', '3 variables'];
 const SECRET = 'correct-horse-battery-staple';
 
+const side = (page: Page) => page.locator('.nb-side');
+/** Everything this browser keeps for later. */
+const kept = (page: Page) => page.evaluate(async () => {
+  const all = [JSON.stringify(localStorage), JSON.stringify(sessionStorage), JSON.stringify(history.state), document.title, location.href];
+  for (const { name } of await indexedDB.databases()) {
+    const db = await new Promise<IDBDatabase>((done, no) => { const it = indexedDB.open(name ?? ''); it.onsuccess = () => done(it.result); it.onerror = () => no(it.error); });
+    for (const store of db.objectStoreNames) all.push(JSON.stringify(await new Promise((done) => { const it = db.transaction(store).objectStore(store).getAll(); it.onsuccess = () => done(it.result); })));
+    db.close();
+  }
+  return all.join(' ');
+});
+
 export const VAULT: Check[] = [
+  {
+    name: 'vaults: all of them together, and a closed one says its name and nothing else', at: '/apps/vaults', on: { ...desktop, ...still },
+    async run(page) {
+      await row(page, 'LOG_LEVEL').waitFor();
+      same(await side(page).locator('.nb-fold[data-open] a.nb-place').allInnerTexts(), ['Booking server', 'New vault', 'Team'], 'in the sidebar');
+      same(await page.getByRole('list', { name: 'Vaults' }).getByText('Locked', { exact: true }).count(), 2, 'those that ask');
+      const inside = SEEN.filter((one) => one !== 'DATABASE_URL');
+      const says = await everything(page);
+      for (const one of [...inside, SECRET, '9 entries']) must(!says.includes(one), `it says ${one}`);
+      const find = page.getByRole('searchbox', { name: 'Find an entry' });
+      await find.fill('harbor');
+      await page.getByText('2 vaults are locked, so nothing in them is found.').waitFor();
+      same(await page.locator('[role=row]').count(), 0, 'found in a closed one');
+      await find.fill('');
+      // Changing one's mind leaves them as they are.
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Close' }).click();
+      await dialog(page).waitFor({ state: 'detached' });
+      same(await page.getByRole('list', { name: 'Vaults' }).getByText('Locked', { exact: true }).count(), 2, 'still closed');
+      must(!(await kept(page)).includes('Harbor office'), 'something of it is kept');
+    },
+  },
+  {
+    name: 'vaults: open after asking once, found by name, and closed again by themselves', at: '/apps/vaults', on: { ...desktop, ...still },
+    async run(page) {
+      await page.clock.install();
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).click();
+      await dialog(page).waitFor({ state: 'detached' });
+      await row(page, 'Harbor office').waitFor();
+      await page.getByText('9 entries').waitFor();
+      const find = page.getByRole('searchbox', { name: 'Find an entry' });
+      await find.fill('PORT');
+      await page.getByText('2 found').waitFor();
+      await find.fill(SECRET);
+      await page.getByText('Nothing fits').waitFor();
+      await find.fill('Harbor office');
+      await row(page, 'Harbor office').waitFor();
+      const names = await side(page).innerText();
+      for (const one of SEEN) must(!names.includes(one), `the sidebar says ${one}`);
+      const memory = await kept(page);
+      for (const one of ['Harbor office', 'Bank of the bay', SECRET]) must(!memory.includes(one), `this browser keeps ${one}`);
+      // Nobody looks, so nothing is there. What only holds variables goes too.
+      await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await row(page, 'Harbor office').waitFor({ state: 'detached' });
+      await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await row(page, 'Harbor office').waitFor();
+      await page.clock.runFor(61_000);
+      await page.getByRole('button', { name: 'Open Team' }).waitFor();
+      same(await page.getByRole('searchbox', { name: 'Find an entry' }).inputValue(), '', 'what somebody looked for is still there');
+      await page.clock.runFor(300_000);
+      await page.getByRole('button', { name: 'Open all 2' }).waitFor();
+      const after = await everything(page);
+      for (const one of ['Harbor office', 'Bank of the bay', 'Boats']) must(!after.includes(one), `it still says ${one}`);
+    },
+  },
+  {
+    name: 'vaults: an entry opens in its vault in the app, and locking there locks it', at: '/apps/vaults', on: { ...desktop, ...still },
+    async run(page) {
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).click();
+      await row(page, 'Harbor office').click();
+      await page.waitForURL(/\/apps\/vaults\?open=node%3Avault&entry=e1$/);
+      await page.getByRole('button', { name: 'Show Password' }).waitFor();
+      same(await side(page).locator('a[aria-current=page]').innerText(), 'Team', 'marked');
+      await page.getByRole('button', { name: 'Lock it now' }).click();
+      await page.getByText('Team is locked').waitFor();
+      for (const one of SEEN) must(!(await everything(page)).includes(one), `it still says ${one}`);
+      // Whoever locked one is asked again, for all of them.
+      await side(page).getByRole('link', { name: 'Vaults' }).click();
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).click();
+      await row(page, 'Harbor office').waitFor();
+      await page.getByRole('button', { name: 'Lock all now' }).click();
+      await row(page, 'Harbor office').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).waitFor();
+    },
+  },
+  ...([['desktop', desktop], ['phone', phone]] as const).map(([name, on]): Check => ({
+    name: `vaults: something new says which vault it goes in, and that one asks first (${name})`, at: '/apps/vaults?new', on: { ...on, ...still },
+    async run(page) {
+      await dialog(page).getByRole('button', { name: 'Vault' }).click();
+      await page.getByRole('option', { name: 'Team' }).click();
+      await page.getByText('Team is locked').waitFor();
+      await unlock(page).catch(() => {});
+      await dialog(page).getByRole('textbox', { name: 'Title' }).fill('Crane');
+      await dialog(page).getByRole('button', { name: 'Add it' }).click();
+      await page.getByText('Crane added').waitFor();
+      must(!page.url().includes('add='), 'it would begin again');
+    },
+  })),
   {
     name: 'vault: a locked one shows its name and nothing else, and changing one\'s mind leaves it locked', at: TEAM, on: { ...desktop, ...still },
     async run(page) {
@@ -222,8 +326,9 @@ export const VAULT: Check[] = [
       await dialog(page).getByRole('textbox', { name: 'Password' }).fill('egg-basket');
       await dialog(page).getByRole('button', { name: 'Add it' }).click();
       await page.getByText('Plover added').waitFor();
+      // Whoever locks it is asked again, also right after they showed who they are.
       await page.getByRole('button', { name: 'Lock it now' }).click();
-      await page.getByRole('button', { name: 'Open it' }).click();
+      await unlock(page);
       await row(page, 'Plover').click();
       await page.getByRole('button', { name: 'Show Password' }).click();
       await page.getByText('egg-basket').waitFor();

@@ -128,6 +128,103 @@ impl Actor {
         done
     }
 
+    /// Everything that is written in a node, and in what is in it, as this device sees it.
+    /// Also the versions before that, because they go wherever it goes.
+    fn inside(&mut self, node: &NodeId) -> BTreeSet<String> {
+        let read = |c: &rusqlite::Connection| {
+            let mut inside = BTreeSet::new();
+            for id in nodes::below(c, node)? {
+                if let Some(node) = nodes::find(c, &id)? {
+                    inside.extend(node.told.and_then(|told| told.hash));
+                    inside.extend(node.hash);
+                }
+                for wait in waiting::of_node(c, &id)? {
+                    texts(&serde_json::to_value(&wait.what)?, &mut inside);
+                    inside.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
+                }
+                let sql = "SELECT fields FROM records WHERE node = ?1 AND fields NOT NULL";
+                let all = crate::db::all(c, sql, &[&id.as_str()], |r| Ok(r.get::<_, String>(0)?));
+                for fields in all? {
+                    texts(&serde_json::from_str(&fields)?, &mut inside);
+                }
+            }
+            Ok(inside)
+        };
+        self.device().it.db.read(read).unwrap()
+    }
+
+    /// Whoever puts something somewhere shows it to everybody there. Either they do that
+    /// now, or they did before the server is put back.
+    fn shows(
+        &mut self,
+        world: &Mutex<World>,
+        what: &BTreeSet<String>,
+        place: &NodeId,
+        node: Option<&NodeId>,
+        now: bool,
+    ) {
+        // The folder may be new too, and then the one around it says who. A change belongs
+        // to what was changed, so it is also for whoever can open that where the server has
+        // it, or where it was moved to first. It is back there if it cannot be where it is.
+        let read = |c: &rusqlite::Connection| {
+            // If this device has not heard that a folder was closed, it is for whoever could
+            // open that before.
+            let open = |id: &NodeId| {
+                let told = nodes::find(c, id)?.and_then(|node| node.told);
+                Ok::<_, crate::Error>(told.is_some_and(|told| !told.limited))
+            };
+            let ids = |way: Vec<nodes::Node>| way.into_iter().map(|up| up.id).collect::<Vec<_>>();
+            let mut ways = vec![ids(nodes::way_up(c, place)?)];
+            let mut told = vec![place.clone()];
+            while let Some(up) = nodes::find(c, &told[told.len() - 1])?
+                .and_then(|node| node.told_parent().cloned())
+                .filter(|up| !told.contains(up))
+            {
+                told.push(up);
+            }
+            ways.push(told);
+            for into in waiting::of_node(c, place)?
+                .iter()
+                .filter_map(|w| w.into.as_ref())
+            {
+                ways.push(ids(nodes::way_up(c, into)?));
+            }
+            let ways = ways.into_iter().map(|way| {
+                let way = way.into_iter().map(|id| Ok((open(&id)?, id)));
+                way.collect::<crate::Result<Vec<_>>>()
+            });
+            let ways = ways.collect::<crate::Result<Vec<_>>>()?;
+            Ok((ways, crate::about::started(c)?))
+        };
+        let (ways, started) = self.device().it.db.read(read).unwrap();
+        let mut world = crate::hold(world);
+        let known = |way: &[(bool, NodeId)]| {
+            let mut way = way.iter().map(|(_, id)| id);
+            way.find(|up| world.nodes.contains_key(up)).cloned()
+        };
+        let mut places = Vec::new();
+        for way in &ways {
+            places.extend(known(way));
+            let unheard = |(open, id): &(bool, NodeId)| *open && world.is_limited(id);
+            let above = way.iter().rposition(unheard).map(|at| &way[at + 1..]);
+            places.extend(above.and_then(known));
+        }
+        if now && places.is_empty() {
+            // Both this device and the server have lost the folder. So nobody can say who
+            // could open it.
+            return;
+        }
+        for it in what {
+            for node in places.iter().chain(node) {
+                match now {
+                    true => world.shown_in(node, it, started.as_deref()),
+                    false => world.readable_in(node, it),
+                }
+            }
+            world.wrote(it, &self.user);
+        }
+    }
+
     /// Two things with one name in one folder, which may never be. Which of them is
     /// meant, nobody could say.
     pub fn twice(&mut self) -> Option<String> {
@@ -391,6 +488,8 @@ impl Play {
             .collect();
         let device = self.actors[who].device();
         let request = |op: Op| Request { op, id: None };
+        // Where people can see what this is about, and what was moved there.
+        let (mut place, mut moved) = (None, None);
         let what = self.dice.below(100);
         let (said, op, bytes, saved) = if what < 30 {
             // A new version of a file.
@@ -409,6 +508,7 @@ impl Play {
                 base: None,
             };
             let said = format!("writes {} ({}) {}", file.name, file.id, &hash[..6]);
+            place = Some(file.id);
             (said, write.into(), Some(bytes), Some((hash, file.hash)))
         } else if what < 55 {
             let Some(folder) = self.dice.pick(&folders).cloned() else {
@@ -432,6 +532,7 @@ impl Play {
             };
             let hash = hash_of(&bytes);
             let said = format!("makes {name} in {} {}", folder.id, &hash[..6]);
+            place = Some(folder.id.clone());
             let create = op::Create {
                 r#in: Target::from(folder.id),
                 id: None,
@@ -454,6 +555,9 @@ impl Play {
             };
             let name = self.dice.pick(NAMES).unwrap().to_string();
             let to = self.dice.often(70).then(|| Target::from(folder.id.clone()));
+            if to.is_some() {
+                (place, moved) = (Some(folder.id.clone()), Some(node.id.clone()));
+            }
             let r#move = op::Move {
                 r#ref: Target::from(node.id.clone()),
                 to,
@@ -493,9 +597,24 @@ impl Play {
                 }
                 Ok((seen, unseen, values))
             };
-            let (seen, unseen, values) = device.it.db.read(inside).unwrap();
+            let (seen, mut unseen, values) = device.it.db.read(inside).unwrap();
             self.over_fields.extend(values);
             self.thrown.extend(seen);
+            // Whoever throws away a folder that they never opened means what is in it now,
+            // also if somebody moves a part of it somewhere else in the same moment.
+            let world = crate::hold(&self.world);
+            // What is closed to them goes along as well. Nobody tells them that it is there.
+            let user = &self.actors[who].user;
+            let closed = world.nodes.keys().filter(|id| {
+                let inside = world.way(id).contains(&node.id);
+                inside && world.level(user, id).is_none()
+            });
+            unseen.extend(closed.cloned());
+            let within = |id: &NodeId| world.way(id).iter().any(|up| unseen.contains(up));
+            let inside = world.nodes.iter().filter(|(id, _)| within(id));
+            self.thrown
+                .extend(inside.filter_map(|(_, node)| node.hash().cloned()));
+            drop(world);
             self.unseen.extend(unseen);
             (said, trash.into(), None, None)
         } else {
@@ -516,6 +635,17 @@ impl Play {
         match done {
             Ok(_) => {
                 self.tell(format!("{name} {said}"));
+                let actor = &mut self.actors[who];
+                let mut what: BTreeSet<_> = saved.iter().map(|(hash, _)| hash.clone()).collect();
+                if let Some(node) = &moved {
+                    what.extend(actor.inside(node));
+                    // Also what others wrote in there, whether this device knows it or not.
+                    let below = device.it.db.read(|c| nodes::below(c, node)).unwrap();
+                    what.extend(crate::hold(&self.world).ever_in(&below));
+                }
+                if let Some(place) = place {
+                    actor.shows(&self.world, &what, &place, moved.as_ref(), true);
+                }
                 self.saved
                     .extend(saved.map(|(hash, on)| (name, Saved::Contents(hash, on))));
                 Ok(())
@@ -597,6 +727,12 @@ impl Play {
         match device.run(Request::from(Op::from(merge))) {
             Ok(_) => {
                 self.tell(said);
+                let values = saved.iter().filter_map(|saved| match saved {
+                    Saved::Field(value) => Some(value.clone()),
+                    _ => None,
+                });
+                let actor = &mut self.actors[who];
+                actor.shows(&self.world, &values.collect(), &calendar.id, None, true);
                 self.saved.extend(saved.into_iter().map(|it| (name, it)));
                 Ok(())
             }
@@ -662,38 +798,10 @@ impl Play {
                 let mut brings = BTreeSet::new();
                 texts(&serde_json::to_value(&wait.what).unwrap(), &mut brings);
                 if let (Some(_), Some(id)) = (&wait.into, &wait.node) {
-                    // Whoever moves something shows it to everybody there.
-                    let inside = actor.device().it.db.read(|c| {
-                        let mut inside = BTreeSet::new();
-                        for id in nodes::below(c, id)? {
-                            inside.extend(nodes::get(c, &id)?.hash);
-                            let sql = "SELECT fields FROM records
-                                       WHERE node = ?1 AND fields NOT NULL";
-                            let all = crate::db::all(c, sql, &[&id.as_str()], |r| {
-                                Ok(r.get::<_, String>(0)?)
-                            });
-                            for fields in all? {
-                                texts(&serde_json::from_str(&fields)?, &mut inside);
-                            }
-                        }
-                        Ok(inside)
-                    });
-                    brings.extend(inside.map_err(|e| e.to_string())?);
+                    brings.extend(actor.inside(id));
                 }
                 if let Some(place) = wait.into.as_ref().or(wait.node.as_ref()) {
-                    // The folder may be new too, and then the one around it says who.
-                    let up = actor.device().it.db.read(|c| nodes::way_up(c, place));
-                    let up = up.map_err(|e| e.to_string())?;
-                    let mut world = crate::hold(&self.world);
-                    let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
-                    let place = there.map_or(place, |up| &up.id);
-                    for it in &brings {
-                        world.readable_in(place, it);
-                        if let Some(node) = &wait.node {
-                            world.readable_in(node, it);
-                        }
-                        world.wrote(it, &actor.user);
-                    }
+                    actor.shows(&self.world, &brings, place, wait.node.as_ref(), false);
                 }
             }
         }
@@ -1051,8 +1159,15 @@ impl Play {
         let mut seen = found.clone();
         seen.extend(self.thrown.iter().cloned());
         let found_by = |id: &NodeId| {
-            let within = world.way(id).iter().any(|up| self.unseen.contains(up));
-            within || !world.is_trashed(id)
+            let way = world.way(id);
+            let within = way.iter().any(|up| self.unseen.contains(up));
+            // Whoever threw the folder away could not open this, and nobody told them that
+            // it was in there.
+            let closed = way.iter().any(|up| {
+                let by = world.nodes[up].trashed.as_ref();
+                by.is_some_and(|(by, _)| up != id && world.level(by, id).is_none())
+            });
+            within || closed || !world.is_trashed(id)
         };
         let heads = world.nodes.iter().filter(|(id, _)| found_by(id));
         seen.extend(heads.filter_map(|(_, node)| node.hash().cloned()));
@@ -1121,12 +1236,14 @@ impl Play {
         let seen = device.it.db.read(|c| {
             for wait in waiting::everything(c)? {
                 // Only what it may not put there can still be here.
-                let folder = wait.into.clone();
                 let node = wait
                     .node
                     .as_ref()
                     .and_then(|id| nodes::find(c, id).unwrap());
-                let make = node.is_some_and(|node| node.told.is_none());
+                let new = node.filter(|node| node.told.is_none());
+                let make = new.is_some();
+                // Where it was on the way there makes no difference.
+                let folder = new.map_or(wait.into.clone(), |node| node.parent);
                 let may = folder.as_ref().is_some_and(|folder| {
                     let there = world.nodes.contains_key(folder);
                     there && world.level(&user, folder) >= Some(Level::Write)
@@ -1221,6 +1338,11 @@ impl Play {
                         .rev()
                         .skip(1)
                         .all(|up| world.level(&user, up).is_some());
+                    // Nobody hears that something closed to them was moved. They see it
+                    // once they look at the folder again.
+                    if world.level(&user, id).is_none() && world.was_moved(id) {
+                        continue;
+                    }
                     if listed && within && !world.is_trashed(id) && !here.contains_key(id) {
                         let way = world.way(id);
                         let held = way.get(1).and_then(|up| here.get(up));
@@ -1419,6 +1541,23 @@ fn many_plays_in_one_room() {
     let passed = super::near::passed_on() - before;
     println!("{passed} bytes went from one to another");
     assert!(passed > 0);
+}
+
+/// All of it at once: they pass files to each other, access changes, others change
+/// files on another server, and ours is put back from a backup now and then.
+#[test]
+fn many_plays_with_everything() {
+    let trouble = Trouble {
+        room: true,
+        elsewhere: true,
+        ..RESTORES_AND_ACCESS
+    };
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    match play_many(from..from + seeds, rounds, trouble, None) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
+    }
 }
 
 /// Copies of the engine that each do one thing wrong.

@@ -39,7 +39,12 @@ export function callAction({ client, kind, action, node, on, people = [], start 
   start?: Readonly<Record<string, Value>>;
 }): void {
   const call = (input: Record<string, unknown>, quiet = false) => client.do('call', { ref: node.ref, action: action.id, on: on ?? null, input }, { waits: action.can_wait, quiet });
-  const told = (it: ReturnType<typeof call>) => say(`${action.name}: ${node.name}`, action.undo === 'automatic' ? it.undo : undefined);
+  // "New branch: mine" says more than the name of the repository it is in.
+  const named = action.input.find((one) => one.required && one.holds === 'text')?.id;
+  const told = (it: ReturnType<typeof call>, values: Readonly<Record<string, unknown>> = {}) => {
+    const name = named && typeof values[named] === 'string' ? values[named].trim() : '';
+    say(`${action.name}: ${name && name.length <= 60 ? name : node.name}`, action.undo === 'automatic' ? it.undo : undefined);
+  };
   if (action.input.length === 0) {
     told(call({}));
     return;
@@ -61,7 +66,7 @@ export function callAction({ client, kind, action, node, on, people = [], start 
             return { '': e instanceof Error ? e.message : String(e) };
           }
           close();
-          told(it);
+          told(it, values);
           return undefined;
         }}
       />

@@ -1,6 +1,8 @@
 # Bringing things in
 
-`nbk demo --reset`, then sign in as **Dana**. The demo has a file from each service, all with made-up people: in Dana's own folder under `from before`, and in `company`. [IMPORT.md](../IMPORT.md) says what comes over and what does not.
+`nbk demo --reset`, then sign in as **Dana**. The demo has a file from each service, all with made-up people: in Dana's own folder under `from before`, and in `company`. To get to the first, press Dana at the bottom left, then "Open folder". [IMPORT.md](../IMPORT.md) says what comes over and what does not.
+
+All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at.
 
 If you have a real file from one of them, try that one too. We never had one.
 
@@ -8,7 +10,7 @@ If you have a real file from one of them, try that one too. We never had one.
 
 | | Do | Then |
 | --- | --- | --- |
-| `IMP-1` | Open `users`, `dana`, `from before`, and the Slack `.zip` | It lists what is in it. At the top: "This is from Slack." |
+| `IMP-1` | Open `from before` in Dana's folder, and the Slack `.zip` | It lists what is in it. At the top: "This is from Slack." |
 | `IMP-2` | Press **Bring it in** | It says 3 channels, 2 closed conversations, 19 messages, 5 people and 1 file. Nothing is made yet. |
 | `IMP-3` | Read **What does not come along** | The file, the accounts and two lines, each with the reason |
 | `IMP-4` | Press **Change** and choose `launch` | "Where it goes" says `launch` |
@@ -17,10 +19,10 @@ If you have a real file from one of them, try that one too. We never had one.
 | `IMP-7` | Press **Bring it in** at the top | After a moment "Tidewater Slack is here", with two folders |
 | `IMP-8` | Press **Open it**, then `general` | The talk of March 2025, with its dates. Each name has an empty ring, and "from Slack, brought in by Dana". |
 | `IMP-9` | Look for Dana Holt in there | She has no face. She is not the Dana who works here. |
-| `IMP-10` | Point at one of the messages and open its menu | There is no Edit, for anybody |
+| `IMP-10` | Right-click one of the messages | There is no Edit, for anybody. Dana, who brought it in, can delete it |
 | `IMP-11` | Press `#boat-show` in the message about the stand | It opens the other channel that came along |
 | `IMP-12` | Sign in as Mika, in a private window | She sees `Tidewater Slack` in `launch`. Nothing is unread, and she got no notice. |
-| `IMP-13` | As Mika, search for `banner` | She finds the open channel, and nothing from `money` |
+| `IMP-13` | As Mika, search for `banner` | She finds the open channel, and nothing from `money`. The Trello file in `company` has the word as well |
 | `IMP-14` | As Dana, open the `.zip` once more | It remembers what became of it |
 | `IMP-15` | Press **Take it back**, then **Undo** | Both folders are gone, and then both are back |
 
@@ -40,15 +42,15 @@ If you have a real file from one of them, try that one too. We never had one.
 | `IMP-60` | Open `company`, `Export-5b1d0c3e-Tidewater handbook.zip`, and press **Bring it in** | "Notion gave you 2 pages, 4 rows with a page, 2 tables and 3 files." Nothing is made yet. |
 | `IMP-61` | Press **Bring it in** at the top | "Notion is here." One link in a table led to something that is not in the file, and it says so. |
 | `IMP-62` | Press **Open it**, then `Handbook.md` | Text, a list with one thing ticked, a picture of the jetty, and links. No long numbers in any name. |
-| `IMP-63` | Press `Work` in the text, then **Open** | A table. Two rows are called `Sand it`. Under **Boat** they lead to `Plover`, which is a row of the other table. |
+| `IMP-63` | Click `Work` in the text, then **Open** in the small bar below it | A table. Two rows are called `Sand it`. Under **Boat** they lead to `Plover`, which is a row of the other table. |
 | `IMP-64` | Go to the folder `Handbook`, open the table `Boats`, and open the row `Plover` | Under **Work** are both rows. Under **Text** is what its page said, with a picture of the hull. |
 | `IMP-65` | In `Work`, open the first `Sand it`, then the second | "With 120" belongs to the first round, and "With 240" to the second |
-| `IMP-66` | In `Boats`, open `Plover` and take both rows out of **Work** | In the table `Work`, nothing leads to a boat any more |
+| `IMP-66` | In `Boats`, open `Plover` and take both rows out of **Work** with the small crosses | In the table `Work`, nothing leads to a boat any more |
 | `IMP-67` | In `Work`, open a row, and write something below its text. Reload the page. | It is still there. There was no button for saving. |
 
 ## Google
 
-In `users`, `dana`, `from before` are two files of one Takeout.
+In `from before`, in Dana's folder, are two files of one Takeout.
 
 | | Do | Then |
 | --- | --- | --- |
@@ -63,7 +65,7 @@ In `users`, `dana`, `from before` are two files of one Takeout.
 | `IMP-79` | Open `Mail` in the folder that is only for you | An inbox. `Trailer` is unread, and your answer is in the same conversation. Above each letter it says "Brought in from Google by Dana". |
 | `IMP-80` | Press **Reply** there | It cannot be pressed, because this inbox has no address |
 | `IMP-81` | Choose **Archive**, and open `Oak for the keel` | It has the label `Boats` |
-| `IMP-78` | Sign in as Mika, in a private window | She finds nothing of all this, not even by searching for `trailer` |
+| `IMP-78` | Sign in as Mika, in a private window | She finds nothing of all this. Searching for `trailer` shows what else has the word, and nothing from Google |
 
 ## From the Add menu
 
@@ -85,7 +87,7 @@ First `nbk login` with the address that the demo printed.
 
 ## Stopping halfway
 
-The files in the demo are too small for this. Any large board or workspace will do.
+The files in the demo are too small for this. Any board or workspace with some thousand cards or messages will do. Bring it in from the Add menu, as in IMP-31. A file of more than 1 MB does not say on its page where it is from, and "Bring it in" is in its menu.
 
 | | Do | Then |
 | --- | --- | --- |

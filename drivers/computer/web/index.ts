@@ -11,10 +11,11 @@ export default driver({
       icon: Monitor,
       screen: () => import('./src/computer.tsx'),
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       adds: { label: 'Computer', name: 'new computer' },
       // The page does it, where the tags are.
       menu: [],
     },
   },
-  apps: [{ id: 'computers', name: 'Computers', icon: Cpu, finds: { shape: 'machines' }, screen: () => import('./src/app.tsx') }],
+  apps: [{ id: 'computers', name: 'Computers', icon: Cpu, finds: { shape: 'machines' }, screen: () => import('./src/app.tsx'), beside: { which: 'all' } }],
 });

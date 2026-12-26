@@ -87,6 +87,8 @@ function useCalled(all: readonly { ref: string; kind: string }[]): Called {
 
 /** How many stand there at first, and after "Show more". */
 const [FEW, MANY] = [5, 20];
+/** Where they were lately. The sidebar asks this once for all of it. */
+export const LATELY = { text: '', what: 'nodes', limit: 50 } as const;
 
 /** Pinned and Recent. `on` is false where there is no sidebar, and then nothing is
  * asked for. */
@@ -100,7 +102,7 @@ export function usePlacesBeside(on: boolean): { groups: PlaceGroup[]; at: string
   const [more, setMore] = useState(false);
   const now = useSyncExternalStore(listen, () => here);
   const entries = useAskAll('get', on ? pins.all.map(({ ref }) => ({ ref })) : []);
-  const { data: lately } = useAsk('suggest', on ? { text: '', what: 'nodes', limit: 50 } : null);
+  const { data: lately } = useAsk('suggest', on ? LATELY : null);
   // What they cannot open any more is not there, also not as a gap. Without a
   // connection, something can be pinned that was only ever seen in a list.
   const pinned = useMemo(() => entries.flatMap(({ data, error }, i) => {

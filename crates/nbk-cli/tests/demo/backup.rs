@@ -16,7 +16,7 @@ use std::io::{Read, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 /// How many states are made while people work.
@@ -319,6 +319,9 @@ fn every_backup_of_a_busy_organization_is_whole() {
     });
 
     let (sure, stop) = (Mutex::new(Vec::new()), AtomicBool::new(false));
+    // How much may happen until the next state is asked for. On a computer that has a lot
+    // to do, a backup would otherwise never come to an end of what is new.
+    let enough = AtomicUsize::new(0);
     let work = |key: &String| Work {
         address: demo.address.clone(),
         key: key.clone(),
@@ -327,13 +330,20 @@ fn every_backup_of_a_busy_organization_is_whole() {
     let mut states: Vec<(String, Vec<Sure>)> = Vec::new();
     std::thread::scope(|scope| {
         let until = |each: Box<dyn Fn(usize) + Send>| {
-            let stop = &stop;
+            let (stop, sure, enough) = (&stop, &sure, &enough);
             scope.spawn(move || {
                 // Whoever fails must not leave the others at it for good.
                 let ends = Stops(stop);
-                (0..)
-                    .take_while(|_| !stop.load(Ordering::SeqCst))
-                    .for_each(each);
+                let more = |_: &usize| {
+                    while !stop.load(Ordering::SeqCst) {
+                        if sure.lock().unwrap().len() < enough.load(Ordering::SeqCst) {
+                            return true;
+                        }
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    false
+                };
+                (0..).take_while(more).for_each(each);
                 drop(ends);
             });
         };
@@ -350,15 +360,20 @@ fn every_backup_of_a_busy_organization_is_whole() {
         for n in 0..STATES {
             // Something of everything happened since the last one.
             let before = sure.lock().unwrap().len();
+            enough.store(before + 1500, Ordering::SeqCst);
             while sure.lock().unwrap().len() < before + 12 {
                 assert!(!stop.load(Ordering::SeqCst), "somebody could not go on");
                 std::thread::sleep(Duration::from_millis(20));
             }
             let known = sure.lock().unwrap().clone();
-            let said = match n {
+            let mut said = match n {
                 0 => nbk(&["backup", "add"], &[&place], &folder),
                 _ => nbk(&["backup", "now"], &[], &folder),
             };
+            // A busy computer takes longer than anybody is kept waiting.
+            while said.contains("goes on") {
+                said = nbk(&["backup", "now"], &[], &folder);
+            }
             assert!(said.contains("done,"), "{said}");
             assert!(!said.contains("Something is wrong"), "{said}");
             let mut all: Vec<_> = std::fs::read_dir(place.join("states"))

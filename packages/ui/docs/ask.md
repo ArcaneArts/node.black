@@ -90,6 +90,14 @@ A hue and how much of it. How light it is, is not for anybody to choose: that is
 <PickColor name="Accent" note="Buttons, and what is chosen" value={{ hue: 250, saturation: 60 }} clears="Back to the default" onPick={() => {}} />
 ```
 
+## Appearance
+
+How one thing looks to everybody: a color, and an emoji or a picture in front of its name. It shows the thing in the light and in the dark while somebody tries, and says at once what they chose. Pictures can be dropped and pasted, and whoever draws this makes them small. Draw it in a `Dialog`. The colors in the menu are the same: give an action `more`, with `shades`.
+
+```tsx
+<Appearance name="Boats" lead={{ folder: 'filled', shade: { hue: 180, saturation: 100 }, sign: { emoji: '⛵' } }} onShade={() => {}} onEmoji={() => {}} onPicture={() => {}} />
+```
+
 ## OneOf
 
 One of up to five, all in sight. With a `note` on the options they stand under each other. Use `careful` when choosing changes something at once, such as access: the arrow keys then only move.

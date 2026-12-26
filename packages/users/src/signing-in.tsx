@@ -22,8 +22,10 @@ function WaysIn({ auth, handle, signedOut }: { auth: Auth; handle: string; signe
   const [ways, setWays] = useState<Ways | null>(null);
   const look = useCallback(() => { auth.ways().then(setWays, () => {}); }, [auth]);
   useEffect(look, [look, online]);
-  if (!ways) return null;
   const not = () => (online ? undefined : OFFLINE);
+  // Also without a connection, or an app could never leave a server that is gone.
+  const out = <Act do={{ label: 'Sign out', icon: LogOut, not: auth.elsewhere ? undefined : not, does: () => { auth.signOut().then(() => signedOut(), (e: unknown) => say(whyNot(e) ?? 'That did not work')); } }} />;
+  if (!ways) return !online && auth.elsewhere ? <Section title="Signing in"><ActRow>{out}</ActRow></Section> : null;
   const wrong = (e: unknown) => { const why = whyNot(e); if (why) say(why); };
   /** Does it, asks for proof if need be, and says what went wrong. */
   const change = (does: () => Promise<void>, done: string) => {
@@ -63,7 +65,7 @@ function WaysIn({ auth, handle, signedOut }: { auth: Auth; handle: string; signe
         {!ways.authenticator && <Act do={{ label: 'Add an authenticator app', icon: KeyRound, not, does: addApp }} />}
         <Act do={{ label: 'Let a device in', icon: Smartphone, not, does: () => { show((close) => <TypeCode onClose={close} />); } }} />
         <Act do={{ label: 'Sign out everywhere else', not, does: () => change(() => auth.signOutOthers(), 'Every other browser and device is signed out') }} />
-        <Act do={{ label: 'Sign out', icon: LogOut, not, does: () => { auth.signOut().then(() => signedOut(), (e: unknown) => say(whyNot(e) ?? 'That did not work')); } }} />
+        {out}
       </ActRow>
     </Section>
   );

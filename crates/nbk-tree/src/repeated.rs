@@ -40,6 +40,7 @@ impl Inner {
             }),
             Op::Link(_) => Answer::Link(entry()?),
             Op::Move(_) => Answer::Move(entry()?),
+            Op::Customize(_) => Answer::Customize(entry()?),
             Op::Write(_) => Answer::Write(entry()?),
             Op::Restore(_) => Answer::Restore(entry()?),
             Op::Trash(_) => Answer::Trash(Done {}),

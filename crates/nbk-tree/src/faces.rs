@@ -20,7 +20,7 @@ const MOST_LINES: usize = 200_000;
 
 /// What a picture is, by how it starts. Only what every browser shows, and
 /// nothing that can have a program in it.
-fn ending(start: &[u8]) -> Option<&'static str> {
+pub(crate) fn ending(start: &[u8]) -> Option<&'static str> {
     match start {
         [0x89, b'P', b'N', b'G', ..] => Some("png"),
         [0xff, 0xd8, 0xff, ..] => Some("jpg"),
@@ -226,7 +226,7 @@ impl Inner {
                 "must fit on a line of 100 letters",
             ));
         }
-        if emoji.len() > 64 || emoji.contains(|c: char| c.is_whitespace() || c.is_control()) {
+        if !emoji.is_empty() && !crate::look::is_emoji(&emoji) {
             return Err(Error::bad_input("emoji", "must be one emoji"));
         }
         if ask.until.is_some_and(|until| until <= me.now) {

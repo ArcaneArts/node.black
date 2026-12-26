@@ -216,9 +216,9 @@ impl Demo {
         there.then(|| self.folder.join("boathouse disk"))
     }
 
-    /// Whether there is a mail server.
-    pub fn has_mail(&self) -> bool {
-        self.servers.post.is_some()
+    /// The ports of the mail server, if there is one: for reading and for sending.
+    pub fn mail_ports(&self) -> Option<(u16, u16)> {
+        self.servers.post.as_ref().map(Post::ports)
     }
 
     /// Makes the organization in this folder, unless that was done before. After

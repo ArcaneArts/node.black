@@ -55,6 +55,8 @@ impl Inner {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -91,6 +93,8 @@ impl Inner {
         entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
+        entry.look = Some(place.look.clone()).filter(|look| *look != Look::default());
+        entry.filled = self.filled(me, place, stored, entry.away.as_ref());
         entry
     }
 
@@ -221,6 +225,8 @@ impl Inner {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: thing.facts,
             away: None,
@@ -702,7 +708,9 @@ impl Inner {
             self.may_go(me, place, &to, false)?;
         }
         let name = ask.name.unwrap_or_else(|| at.entry.name.clone());
-        if !elsewhere && name == at.entry.name {
+        // With an ID it is remembered, or the same request would move it back later, after
+        // somebody else has moved it.
+        if !elsewhere && name == at.entry.name && by.request.is_none() {
             return Ok(self.entry(me, place, &at.entry));
         }
         let name = self.name_in(&to.id, &name, ask.rename, Some(id))?;

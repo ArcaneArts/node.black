@@ -51,6 +51,11 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             Write,
             json!({ "ref": list, "name": format!("list {n}") }),
         ),
+        (
+            "customize",
+            Write,
+            json!({ "ref": list, "color": { "hue": n % 360, "saturation": 50 } }),
+        ),
         ("trash", Write, at.clone()),
         ("list_trash", Anybody, json!({})),
         ("restore", Write, at.clone()),
@@ -68,6 +73,12 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "servers": ["mail.home.arpa"] }),
         ),
         ("get_backups", Top, json!({})),
+        (
+            "add_backup",
+            Top,
+            json!({ "way": "folder", "folder": "/tmp/copies" }),
+        ),
+        ("remove_backup", Top, json!({ "path": "/tmp/copies" })),
         ("backup_now", Top, json!({})),
         (
             "set_secret",

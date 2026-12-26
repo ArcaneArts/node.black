@@ -95,6 +95,10 @@ echo "wind at eight" > "$boats/from the Mac.md"; theirs switch -qc from-the-mac 
 is 'theirs ls-remote origin from-the-mac 2>> "$said" | grep -q "$(theirs rev-parse HEAD)"' "Git in a terminal pushes, and nobody typed a key"
 key=$(key_of_app); is '[ -n "$key" ] && ! grep -rqF "$key" "$boats/.git"' "and the key is in none of its files"
 soon 'tray | grep -q "boathouse | On from-the-mac"' "the tray says which branch"
+echo "wind at nine" >> "$boats/README.md"; soon 'tray | grep -q "1 changed file not pushed"' "a change that is not committed is no trouble, and is said"
+was=$(theirs rev-parse HEAD); ask sam call '{"ref":"/booking/boathouse/from-the-mac/from the Mac.md","action":"write_file","input":{"text":"from the app\n","message":"From the app"}}' > /dev/null; sleep 75
+is '[ "$(theirs rev-parse HEAD)" = "$was" ] && grep -q "wind at nine" "$boats/README.md"' "a new commit waits as long as that change is there"
+theirs checkout -q README.md; sleep 30; soon '[ "$(theirs rev-parse HEAD)" != "$was" ] && grep -q "from the app" "$boats/from the Mac.md"' "and comes once it is gone"
 
 echo "Without a server, halfway through"
 head -c 40000000 /dev/urandom > "$disk/booking/large.bin"; sleep 1; stop $demo

@@ -6,7 +6,7 @@ use std::path::Path;
 pub enum Error {
     /// The place is not there, such as a disk that is not plugged in. It is never
     /// made again by itself, or the backup would go to the wrong disk.
-    #[error("there is no backup at {place}. If it is on a disk, is that connected?")]
+    #[error("{}", not_there(.place))]
     NotThere {
         /// Where it should be.
         place: String,
@@ -45,6 +45,30 @@ pub enum Error {
         /// What it said.
         why: String,
     },
+    /// The server with the backup does not answer, or says no.
+    #[error("{place}: {why}")]
+    Server {
+        /// Where.
+        place: String,
+        /// What it said, or that it said nothing.
+        why: String,
+    },
+    /// Whoever signs in at the server with the backup may not do this.
+    #[error("{place} does not let us {what}")]
+    NotAllowed {
+        /// Where.
+        place: String,
+        /// Such as `remove states/one`.
+        what: String,
+    },
+    /// Something that was typed is wrong.
+    #[error("{field}: {why}")]
+    Input {
+        /// Which field.
+        field: String,
+        /// Why, for whoever typed it.
+        why: String,
+    },
     /// This cannot be done the way it was asked.
     #[error("{0}")]
     Refused(String),
@@ -54,6 +78,13 @@ pub enum Error {
     /// The organization itself could not be read or written.
     #[error(transparent)]
     Store(#[from] nbk_store::Error),
+}
+
+fn not_there(place: &str) -> String {
+    match place.contains("://") {
+        true => format!("there is no backup at {place}"),
+        false => format!("there is no backup at {place}. If it is on a disk, is that connected?"),
+    }
 }
 
 /// A result with this crate's [`Error`].

@@ -541,6 +541,9 @@ pub(crate) fn forget_below(tx: &Tx<'_>, folder: i64, node: &NodeId) -> Result<()
 
 /// One node turned out to be another one. What is on the disk is now that one.
 pub(crate) fn adopt(tx: &Tx<'_>, ours: &NodeId, theirs: &NodeId) -> Result<()> {
+    // The folder itself, if somebody made one like it elsewhere at the same time.
+    let sql = "UPDATE folders SET node = ?2 WHERE node = ?1";
+    run(tx, sql, &[&ours.as_str(), &theirs.as_str()])?;
     for root in roots(tx)? {
         if row(tx, root.id, theirs)?.is_some() {
             // Both are on the disk. What is in ours belongs to theirs now and moves
@@ -1093,12 +1096,14 @@ impl Device {
     }
 
     /// Makes a node from a folder that somebody has already, and keeps the two in
-    /// step. The folder stays where it is.
+    /// step. The folder stays where it is. Without a name it gets the one of the folder,
+    /// or one like it if there is one already. If a name is given, it is that or nothing.
     pub fn bring(&self, path: &Path, into: &Target, name: Option<&str>) -> nbk_core::Result<i64> {
         self.it.may_show()?;
         let path = path.canonicalize().map_err(|e| Error::io(path, &e))?;
         self.may_connect(&path)?;
         let own = path.file_name().map(names::name_for_node);
+        let rename = name.is_none();
         let name = match (name, own) {
             (Some(name), _) => name.to_owned(),
             (None, Some(Ok(name))) => name,
@@ -1117,7 +1122,7 @@ impl Device {
             input: Default::default(),
             text: None,
             blob: None,
-            rename: true,
+            rename,
             dated: None,
         };
         if let Err(e) = self.run(nbk_core::Request::from(op::Op::from(create))) {
@@ -1125,6 +1130,8 @@ impl Device {
             return Err(e);
         }
         it.save(|tx| {
+            // It can be somebody else's by now, who made the same a moment before.
+            let node = nodes::resolve(tx, &node)?;
             let mut made = nodes::get(tx, &node)?;
             made.chosen = true;
             made.store(tx)?;

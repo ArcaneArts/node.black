@@ -13,6 +13,7 @@ export default driver({
     inbox: {
       icon: Inbox,
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       now: (status) => (stat(status, 'unread') > 0 ? { tone: 'quiet', text: `${stat(status, 'unread')} unread` } : undefined),
       adds: { label: 'Inbox', does: (folder) => { void import('./src/connect.tsx').then(({ askAddress }) => askAddress({ folder })); } },
       menu: ['connect', 'check_now', 'disconnect'],
@@ -28,5 +29,8 @@ export default driver({
     seeks: true,
     screen: () => import('./src/app.tsx'),
     count: (all) => ({ count: all.reduce((sum, { status }) => sum + stat(status, 'unread'), 0) }),
+    // Sent mail stays sent mail in the next inbox. A folder is only in one of them,
+    // and so is the conversation that is open.
+    beside: { which: 'all', stays: (at) => { const [view = ''] = at.split('/'); return view.startsWith('in:') ? '' : view; } },
   }],
 });

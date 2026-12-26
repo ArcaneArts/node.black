@@ -39,8 +39,8 @@ impl Filling {
         self.bytes.extend_from_slice(sealed);
     }
 
-    /// Writes it. Returns its name.
-    pub fn write(&mut self, seals: &Seals, target: &dyn Target) -> Result<String> {
+    /// Adds the list at the end. Returns the name of all of it.
+    fn close(&mut self, seals: &Seals) -> Result<String> {
         let mut list = Vec::with_capacity(self.entries.len() * LINE);
         for entry in &self.entries {
             list.extend_from_slice(&entry.name.0);
@@ -49,16 +49,28 @@ impl Filling {
             list.extend_from_slice(&entry.bytes.to_le_bytes());
         }
         let list = seals.seal(LIST, &list)?;
-        let pieces = self.bytes.len();
         self.bytes.extend_from_slice(&list);
         self.bytes
             .extend_from_slice(&(list.len() as u32).to_le_bytes());
         self.bytes.extend_from_slice(END);
-        let name = name_of(&self.bytes);
+        Ok(name_of(&self.bytes))
+    }
+
+    /// Writes it. Returns its name and how long it is.
+    pub fn write(&mut self, seals: &Seals, target: &dyn Target) -> Result<(String, u64)> {
+        let pieces = self.bytes.len();
+        let name = self.close(seals)?;
         let written = target.put(&name, &self.bytes);
+        let long = self.bytes.len() as u64;
         // Whoever tries again puts another list at the end.
         self.bytes.truncate(pieces);
-        written.map(|()| name)
+        written.map(|()| (name, long))
+    }
+
+    /// All of it, for somebody who writes it later.
+    pub fn take(mut self, seals: &Seals) -> Result<(String, Vec<u8>, Vec<Entry>)> {
+        let name = self.close(seals)?;
+        Ok((name, self.bytes, self.entries))
     }
 }
 
@@ -75,8 +87,23 @@ pub(crate) fn list(
     name: &str,
     bytes: u64,
 ) -> Result<Vec<Entry>> {
-    let wrong = |why: &str| Error::damaged(name, why);
     let end = |want: u64| target.get(name, bytes.saturating_sub(want), want.min(bytes) as usize);
+    list_from(seals, name, bytes, end)
+}
+
+/// The same for whoever has all of the pack.
+pub(crate) fn list_in(seals: &Seals, name: &str, pack: &[u8]) -> Result<Vec<Entry>> {
+    let end = |want: u64| Ok(pack[pack.len().saturating_sub(want as usize)..].to_vec());
+    list_from(seals, name, pack.len() as u64, end)
+}
+
+fn list_from(
+    seals: &Seals,
+    name: &str,
+    bytes: u64,
+    end: impl Fn(u64) -> Result<Vec<u8>>,
+) -> Result<Vec<Entry>> {
+    let wrong = |why: &str| Error::damaged(name, why);
     let mut tail = end(64 << 10)?;
     let foot = tail.len().checked_sub(FOOT);
     let foot = foot.ok_or_else(|| wrong("it is cut off"))?;

@@ -250,6 +250,10 @@ impl Inner {
             "every computer that fits is too small for it",
             "every computer that fits is busy",
         ];
+        // They may have one themselves, and wonder.
+        if wanted.who.through.is_some() {
+            reasons[0] = "no computer is there that the key or AI which started this may use";
+        }
         if wanted.computer.is_some() {
             reasons[0] = "the computer it is for is not there";
         }

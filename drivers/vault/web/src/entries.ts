@@ -4,6 +4,7 @@
 
 export const SORTS = ['login', 'passkey', 'note', 'variable'] as const;
 export type Sort = (typeof SORTS)[number];
+export const isSort = (text: string): text is Sort => (SORTS as readonly string[]).includes(text);
 
 export interface Extra {
   name: string;

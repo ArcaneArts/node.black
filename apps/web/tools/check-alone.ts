@@ -34,6 +34,7 @@ const APPS = [
   { only: 'notes', title: 'Notes', own: ['note'], adds: 'New note' },
   { only: 'code', title: 'Code', own: ['repository'], adds: undefined },
   { only: 'tables', title: 'Tables', own: ['table'], adds: 'New' },
+  { only: 'vaults', title: 'Vaults', own: ['vault'], adds: 'Add' },
 ] as const;
 
 export const ALONE: Check[] = [
@@ -54,7 +55,7 @@ export const ALONE: Check[] = [
       await title(page, 'Notices');
       await arrow(page).tap();
       await title(page, name);
-      for (const [entry, page1] of [['Your avatar', /^\/at\/avatars\/sam/], ['Trash', /^\/trash$/]] as const) {
+      for (const [entry, page1] of [['Your avatar', /^\/tidewater\/avatars\/sam/], ['Trash', /^\/trash$/]] as const) {
         await corner(page).getByRole('button', { name: 'Sam' }).tap();
         await page.getByRole('menuitem', { name: entry }).click();
         await until(page, async () => page1.test(path(page)), `${entry} does not open`);
@@ -185,7 +186,7 @@ export const ALONE: Check[] = [
       await title(page, 'Chat');
     },
   },
-  ...([['chat', '/apps/chat?new', 'dialog'], ['calendar', '/apps/calendar?new', 'dialog'], ['mail', '/apps/mail?new', 'textbox'], ['notes', '/apps/notes?new', 'textbox']] as const).map(([only, address, role]): Check => ({
+  ...([['chat', '/apps/chat?new', 'dialog'], ['calendar', '/apps/calendar?new', 'dialog'], ['mail', '/apps/mail?new', 'textbox'], ['notes', '/apps/notes?new', 'textbox'], ['vaults', '/apps/vaults?new', 'dialog']] as const).map(([only, address, role]): Check => ({
     name: `alone: adding from the icon of ${only} works from the start`, at: `/?only=${only}`, on: phone,
     async run(page) {
       await to(page, address);
@@ -254,8 +255,8 @@ export const ALONE: Check[] = [
   {
     name: 'alone: on a computer it keeps its sidebar, and the bell and the search are its own', at: '/?only=calendar&told', on: desktop,
     async run(page) {
-      const side = page.locator('.nb-side');
-      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'Notices', 'Sam', 'Trash'], 'the sidebar');
+      const side = page.locator('.nb-left');
+      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'boats', 'home', 'launch', 'Trash', 'Sam'], 'the sidebar');
       same(await side.getByRole('link', { name: /^Notices/ }).locator('.nb-count').innerText(), '1', 'its count');
       same(await page.locator('.nb-corner').count(), 0, 'the corner of a phone');
       await page.keyboard.press('ControlOrMeta+k');

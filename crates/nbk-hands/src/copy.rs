@@ -4,7 +4,7 @@
 //! there is no other way in or out here, and it ends when they lose their access.
 
 use crate::{Hands, hold};
-use nbk_core::op::{Create, Get, List, Read};
+use nbk_core::op::{Create, Customize, Get, List, Read, Upload};
 use nbk_core::{
     Answer, Caller, Copying, Core, Entry, Error, LeftOut, Op, Part, Request, Result, Target, Time,
 };
@@ -258,7 +258,9 @@ impl Hands {
                 all: one.clone(),
             };
             let new = Request::from(Op::from(create(contents.name, None)));
-            self.send(caller, new, Box::new(counted)).await?;
+            if let Answer::Create(made) = self.send(caller, new, Box::new(counted)).await? {
+                self.look_like(caller, &from, made.entry.r#ref).await;
+            }
             hold(&one.state).files += 1;
             return Ok(vec![]);
         }
@@ -270,6 +272,8 @@ impl Hands {
         let Answer::Create(made) = self.run(caller, new).await? else {
             return Err(Error::broken("the answer of another operation"));
         };
+        self.look_like(caller, &from, made.entry.r#ref.clone())
+            .await;
         let into = Target::from(made.entry.r#ref);
         let (mut more, mut after) = (Vec::new(), None);
         loop {
@@ -291,6 +295,45 @@ impl Hands {
             if after.is_none() {
                 return Ok(more);
             }
+        }
+    }
+
+    /// Gives a copy the color, the emoji and the picture of what it was made from. A copy
+    /// without them is still one, so nothing is said if it does not work, such as on a
+    /// computer, which has no place for that.
+    async fn look_like(&self, caller: &Caller, from: &Entry, copy: nbk_core::Ref) {
+        let Some(look) = from.look.clone() else {
+            return;
+        };
+        let picture = match &look.picture {
+            Some(blob) => self.picture_of(caller, from, blob).await.ok(),
+            None => None,
+        };
+        let same = Customize {
+            r#ref: copy.into(),
+            color: look.color,
+            emoji: look.emoji,
+            picture,
+        };
+        let _ = self.run(caller, Request::from(Op::from(same))).await;
+    }
+
+    /// Stores the picture of a node once more, for another one.
+    async fn picture_of(&self, caller: &Caller, from: &Entry, blob: &str) -> Result<String> {
+        let read = Read {
+            r#ref: from.r#ref.clone().into(),
+            rev: None,
+            blob: Some(blob.to_owned()),
+            r#as: None,
+            from: None,
+            to: None,
+        };
+        let (_, bytes) = self.open_any(caller, read).await?;
+        let label = Some("picture".into());
+        let upload = Request::from(Op::from(Upload { label }));
+        match self.send(caller, upload, bytes).await? {
+            Answer::Upload(blob) => Ok(blob.id),
+            _ => Err(Error::broken("the answer of another operation")),
         }
     }
 

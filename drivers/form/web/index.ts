@@ -10,7 +10,8 @@ export default driver({
     form: {
       icon: ClipboardList,
       screen: () => import('./src/screen.tsx'),
-      opened: { screen: () => import('./src/opened.tsx'), room: () => 'reading', saves: false },
+      quick: () => import('./src/quick-look.tsx'),
+      opened: { screen: () => import('./src/opened.tsx'), room: () => 'reading', saves: false, says: 'Anybody who has the link can fill it in, without signing in. Nobody sees an answer there but their own.' },
       now: (status) => {
         const count = status.stats.find((one) => one.id === 'answers')?.count ?? 0;
         return count > 0 ? { tone: 'quiet', text: count === 1 ? '1 answer' : `${count.toLocaleString('en')} answers` } : undefined;
@@ -20,6 +21,6 @@ export default driver({
       menu: [],
     },
     /** An answer, where it is listed below its form in the tree. */
-    answer: { icon: ClipboardCheck },
+    answer: { icon: ClipboardCheck, quick: () => import('./src/answer-quick.tsx') },
   },
 });

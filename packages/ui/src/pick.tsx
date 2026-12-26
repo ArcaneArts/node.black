@@ -8,13 +8,16 @@ import './pick.css';
 import { Dialog } from './dialog.tsx';
 import { useHost, useWords } from './host.tsx';
 import { type Lead, LeadMark } from './marks.tsx';
+import { type Shade, tintColor } from './colors.ts';
 import type { Tint } from './types.ts';
 import { PHONE, useMedia } from './width.ts';
 import { readClock } from './words.ts';
 
 /** Opens under its button on a wide window, and as a flyout on a phone. */
-function PickButton({ label, shown, lead, onClear, not, wide = false, children }: {
+function PickButton({ label, empty = label, shown, lead, onClear, not, wide = false, children }: {
   label: string;
+  /** What it says while nothing is picked. */
+  empty?: string | undefined;
   /** What is picked, or null for nothing yet. */
   shown: ReactNode;
   lead?: Lead | undefined;
@@ -28,7 +31,7 @@ function PickButton({ label, shown, lead, onClear, not, wide = false, children }
   const button = (
     <button type="button" className="nb-pick" disabled={not !== undefined} title={not} data-empty={shown === null || undefined} aria-label={label} aria-haspopup="dialog" aria-expanded={open} onClick={phone ? () => setOpen(true) : undefined}>
       {lead && <LeadMark lead={lead} size={16} />}
-      <span>{shown ?? label}</span>
+      <span>{shown ?? empty}</span>
       <ChevronDown size={15} aria-hidden />
     </button>
   );
@@ -110,7 +113,7 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
   const take = (one: Pickable) => {
     onPick(one);
     picked.current = true;
-    if (onDone && text) { setText(''); setAt(0); }
+    if (text) { setText(''); setAt(0); }
   };
   const keys = (e: KeyboardEvent) => {
     const one = shown[at];
@@ -118,7 +121,7 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
     else if (e.key === 'ArrowUp') go(-1);
     else if (e.key === 'Enter' && at === 0 && typeof options === 'function' && brought?.text !== text) early.current = true;
     // Right after picking somebody, Enter is for what comes next.
-    else if (e.key === 'Enter' && onDone && picked.current && value.length > 0) onDone();
+    else if (e.key === 'Enter' && picked.current && value.length > 0) onDone?.();
     else if (e.key === 'Enter' && one && one.not === undefined) take(one);
     else return;
     e.preventDefault();
@@ -260,7 +263,7 @@ export function PickPlace({ title, lead, start, inside, does, onPick, onClose }:
           // It can be entered to look further, even if it cannot be picked.
           const enter = one.holds && one.not !== 'No access' && one.not !== 'Moving this';
           return (
-            <button key={one.id} type="button" disabled={!enter} onClick={() => setPath([...path, one])}>
+            <button key={one.id} type="button" disabled={!enter} onClick={() => setPath((now) => (now.some((each) => each.id === one.id) ? now : [...now, one]))}>
               <LeadMark lead={one} />
               <span>{one.name}</span>
               {one.not && <small>{one.not}</small>}
@@ -284,7 +287,7 @@ export function Month({ value, onPick, marks, min, at, band }: {
   /** Gets the first moment of the day. */
   onPick: (day: number) => void;
   /** The colors of what is on a day. */
-  marks?: (day: number) => readonly (Tint | 'none')[];
+  marks?: (day: number) => readonly (Tint | Shade | 'none')[];
   min?: number | undefined;
   /** Beside something that shows days, such as a week: any moment in the month
    * to turn to. It turns again when this changes. Today is solid then, since
@@ -345,7 +348,7 @@ export function Month({ value, onPick, marks, min, at, band }: {
           return (
             <button key={day} type="button" data-day aria-label={words.weekday(noon(day))} aria-pressed={day === picked} data-today={day === today || undefined} aria-current={day === today ? 'date' : undefined} data-band={from <= day && day <= to || undefined} data-from={day === from || i % 7 === 0 || undefined} data-to={day === to || i % 7 === 6 || undefined} data-outside={outside || undefined} tabIndex={day === focus || (!days.includes(focus) && day === month) ? 0 : -1} disabled={min !== undefined && day < words.midnight(min)} onClick={() => { setFocus(day); onPick(day); }}>
               {numberOf(day)}
-              {has.length > 0 && <i aria-hidden>{has.slice(0, 3).map((tint, i) => <u key={i} style={tint === 'none' ? undefined : { background: `var(--tint-${tint})` }} />)}</i>}
+              {has.length > 0 && <i aria-hidden>{has.slice(0, 3).map((tint, i) => <u key={i} style={tint === 'none' ? undefined : { background: tintColor(tint) }} />)}</i>}
             </button>
           );
         })}
@@ -355,8 +358,10 @@ export function Month({ value, onPick, marks, min, at, band }: {
 }
 
 /** A day, or a day and a time. */
-export function PickTime({ label, value, onPick, clock = false, clears = false, quick = [], min, not }: {
+export function PickTime({ label, empty, value, onPick, clock = false, clears = false, quick = [], min, not }: {
   label: string;
+  /** What it says while nothing is picked, such as `Never`. */
+  empty?: string | undefined;
   value: number | null;
   onPick: (at: number | null) => void;
   /** Also the time of day. */
@@ -376,7 +381,7 @@ export function PickTime({ label, value, onPick, clock = false, clears = false, 
   const day = value === null ? null : words.midnight(value);
   const set = (to: number, minutes: number) => onPick(clock ? to + minutes * 60_000 : to);
   return (
-    <PickButton label={label} shown={shown} lead={{ icon: CalendarDays }} not={not} onClear={clears ? () => onPick(null) : undefined} wide>
+    <PickButton label={label} empty={empty} shown={shown} lead={{ icon: CalendarDays }} not={not} onClear={clears ? () => onPick(null) : undefined} wide>
       {(close) => (
         <div className="nb-pick-time">
           {quick.length > 0 && <div className="nb-some-of">{quick.map((one) => <button key={one.name} type="button" aria-pressed={value === one.at} onClick={() => { onPick(one.at); close(); }}>{one.name}</button>)}</div>}

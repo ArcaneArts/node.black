@@ -35,6 +35,11 @@ test('a key has at most what its avatar has', () => {
 test('what somebody is kept out of is said once, for the outermost folder', () => {
   const reaches = (id: string) => !['api', 'code', 'launch', 'legal'].includes(id);
   assert.deepEqual(names(keptOut(map, reaches)), ['api', 'legal']);
+  // A conversation in the folder of somebody else is not a part of the organization.
+  const talk = { ...folders[0], ref: 'node:talk', name: 'Mika', above: [], level: 'write' } as unknown as (typeof folders)[number];
+  const more = mapOf({ top: TOP, folders: [...folders, talk], own: null, users: 'users' });
+  assert.ok(flat(more).some((one) => one.id === 'talk'));
+  assert.deepEqual(names(keptOut(more, (id) => id !== 'talk' && reaches(id))), ['api', 'legal']);
 });
 
 test('a folder is named only if it says more than the folder around it', () => {
