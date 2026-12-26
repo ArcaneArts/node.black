@@ -21,6 +21,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
+- What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
+- Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.
+- While the server runs, `sqlite3` cannot open its databases. A backup can be restored to look into one.
+- When the disk of a server comes back, only `nbk serve` on macOS and Linux starts itself again in its place. `nbk demo` ends and says so. On Windows a lost disk was never tried.
+- A disk that breaks slowly, so that some of it can still be written, is not taken for one that is gone. Each error is told by itself then.
 
 ## Computers
 

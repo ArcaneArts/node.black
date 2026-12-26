@@ -166,7 +166,15 @@ impl From<rusqlite::Error> for Error {
         match e.sqlite_error_code() {
             Some(DiskFull) => Self::Full { file },
             Some(DatabaseCorrupt | NotADatabase) => Self::Damaged { file, why },
-            _ => Self::Disk { file, why },
+            // "disk I/O error" can be forty things. The number says which one:
+            // <https://www.sqlite.org/rescode.html#extrc>
+            _ => match e.sqlite_error().map(|e| e.extended_code.get()) {
+                Some(code) if code > 0xff => {
+                    let why = format!("{why} (SQLite says {code})");
+                    Self::Disk { file, why }
+                }
+                _ => Self::Disk { file, why },
+            },
         }
     }
 }

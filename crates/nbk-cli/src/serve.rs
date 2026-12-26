@@ -5,6 +5,7 @@ use crate::names::{self, Names};
 use crate::post;
 use crate::programs::Between;
 use crate::reach::Others;
+use crate::said::Said;
 use crate::{drivers, keep, limits, reach, ssh};
 use bytes::Bytes;
 use clap::Args;
@@ -159,10 +160,17 @@ impl Serve {
         limits::raise_open_files();
         let runtime = tokio::runtime::Runtime::new();
         let runtime = runtime.map_err(|e| format!("it cannot start: {e}"))?;
-        runtime.block_on(self.serve())
+        match runtime.block_on(self.serve())? {
+            Over::End => Ok(()),
+            Over::Again => {
+                // Whatever still waits for the old disk is left behind.
+                runtime.shutdown_background();
+                Err(again())
+            }
+        }
     }
 
-    async fn serve(self) -> Result<()> {
+    async fn serve(self) -> Result<Over> {
         let folder = match &self.folder {
             Some(folder) => folder.clone(),
             None => home()?,
@@ -408,7 +416,7 @@ impl Place {
             kinds: drivers::kinds(),
             clock: self.clock.clone(),
             patience: PATIENCE,
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+            trouble: trouble(),
         })
     }
 
@@ -449,14 +457,14 @@ impl Place {
             core: Arc::new(core),
             tree: tree.clone(),
             clock: clock.clone(),
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+            trouble: trouble(),
         };
         let dials = Dials::open(dials, &folder.join("programs.db")).map_err(|e| e.to_string())?;
         let jobs = nbk_jobs::Setup {
             core: Arc::new(dials.clone()),
             dials: dials.clone(),
             clock: clock.clone(),
-            trouble: Arc::new(|text| eprintln!("nbk: {text}")),
+            trouble: trouble(),
             grace: None,
         };
         let jobs = Jobs::open(jobs, &folder.join("jobs")).map_err(|e| e.to_string())?;
@@ -479,6 +487,38 @@ impl Place {
             mail: self.mail,
             settings: self.settings,
         })
+    }
+}
+
+/// Where everything goes that whoever runs the server should know.
+fn trouble() -> Arc<dyn Fn(&str) + Send + Sync> {
+    let said = Said::default();
+    Arc::new(move |text| said.say(text))
+}
+
+/// Why a server stopped answering.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Over {
+    /// Somebody wanted it to.
+    End,
+    /// Its disk was gone and is back, and it has to start again to use it.
+    Again,
+}
+
+/// Starts this program again, as it was started before and in its place. Only comes
+/// back if that did not work.
+fn again() -> String {
+    let start = || {
+        let mut program = std::process::Command::new(std::env::current_exe()?);
+        program.args(std::env::args_os().skip(1));
+        #[cfg(unix)]
+        return Err::<(), _>(std::os::unix::process::CommandExt::exec(&mut program));
+        #[cfg(not(unix))]
+        program.status().map(|_| ())
+    };
+    match start() {
+        Ok(()) => "it was started again and has ended".into(),
+        Err(e) => format!("the disk is back, and it could not start again: {e}"),
     }
 }
 
@@ -562,9 +602,10 @@ impl House {
         out
     }
 
-    /// Opens the doors, says so, and answers until the program has to end.
-    pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<()> {
-        let tended = self.tree.clone();
+    /// Opens the doors, says so, and answers until the program has to end. Says
+    /// whether it only ends to start again.
+    pub async fn serve(self, say: impl FnOnce() -> Result<()>) -> Result<Over> {
+        let (tended, tended_disk) = (self.tree.clone(), self.tree.clone());
         // Everything goes through what stands around the tree, and signing in
         // straight to it.
         let (jobs, dials, tree) = (self.jobs, self.dials, Arc::new(self.tree));
@@ -586,7 +627,16 @@ impl House {
             tokio::spawn(async move { tokio::join!(tended.tend(), dials.tend(), jobs.tend()) });
         // Only a device that gets through proves that others can.
         let (alone, mut came) = (self.at.ip().is_loopback(), BTreeSet::new());
-        let served = nbk_server::serve_and_tell(self.listener, door.clone(), end(), |ip| {
+        // While the disk is gone, whoever asks is told so. Once it is back, what was
+        // open there has to be opened again.
+        let (disk, mut over) = (tended_disk, Over::End);
+        let end = async {
+            tokio::select! {
+                () = end() => {}
+                () = disk.until_the_disk_is_back() => over = Over::Again,
+            }
+        };
+        let served = nbk_server::serve_and_tell(self.listener, door.clone(), end, |ip| {
             if !alone && came.len() < MANY && came.insert(ip) && !reach::is_ours(ip) {
                 got_through(ip);
             }
@@ -606,7 +656,8 @@ impl House {
         let _ = tokio::task::spawn_blocking(move || drop(keeping)).await;
         // Whatever was still running is cut off by then.
         let _ = tending.await;
-        served.map_err(|e| e.to_string())
+        served.map_err(|e| e.to_string())?;
+        Ok(over)
     }
 }
 

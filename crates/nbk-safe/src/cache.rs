@@ -49,7 +49,10 @@ impl Cache {
         }
         let try_it = || {
             let conn = Connection::open(file)?;
-            conn.pragma_update(None, "journal_mode", "wal")?;
+            // Not a log beside it, whose index is a mapped file. If the disk went
+            // away, that would end the whole program. One transaction for each
+            // pack does not need to be faster.
+            conn.pragma_update(None, "journal_mode", "truncate")?;
             Self::set_up(conn)
         };
         match try_it() {

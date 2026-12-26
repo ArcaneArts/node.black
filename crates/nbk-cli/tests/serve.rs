@@ -300,3 +300,153 @@ fn whoever_starts_the_server_can_let_somebody_back_in() {
     let me = again.ok("/v1/me", &new, json!({}));
     assert_eq!(me["level"], "admin");
 }
+
+/// A small disk that is one file. Only a Mac can make one without asking for a
+/// password.
+#[cfg(target_os = "macos")]
+struct SmallDisk {
+    image: std::path::PathBuf,
+    at: std::path::PathBuf,
+}
+
+#[cfg(target_os = "macos")]
+impl SmallDisk {
+    fn new(home: &Path) -> Self {
+        let (image, at) = (home.join("disk.dmg"), home.join("disk"));
+        std::fs::create_dir(&at).unwrap();
+        let disk = Self { image, at };
+        let file = disk.image.to_str().unwrap();
+        Self::hdiutil(&[
+            "create", "-size", "600m", "-fs", "APFS", "-volname", "small", file,
+        ]);
+        disk.connect();
+        disk
+    }
+
+    fn hdiutil(args: &[&str]) {
+        let done = Command::new("hdiutil").args(args).output().unwrap();
+        let said = String::from_utf8_lossy(&done.stderr);
+        assert!(done.status.success(), "{args:?}: {said}");
+    }
+
+    fn connect(&self) {
+        let (at, image) = (self.at.to_str().unwrap(), self.image.to_str().unwrap());
+        Self::hdiutil(&[
+            "attach",
+            "-nobrowse",
+            "-noautoopen",
+            "-mountpoint",
+            at,
+            image,
+        ]);
+    }
+
+    /// As if somebody pulled the cable: every open file is of no use from now on.
+    fn take_away(&self) {
+        Self::hdiutil(&["detach", "-force", self.at.to_str().unwrap()]);
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for SmallDisk {
+    fn drop(&mut self) {
+        use std::os::unix::fs::MetadataExt;
+        // If it was taken away, this is a folder on another disk.
+        let disk = |path: &Path| path.metadata().map(|it| it.dev()).ok();
+        if disk(&self.at) == self.at.parent().and_then(disk) {
+            return;
+        }
+        let mut detach = Command::new("hdiutil");
+        let _ = detach.args(["detach", "-force"]).arg(&self.at).output();
+    }
+}
+
+/// How many seconds of work a program has done so far.
+#[cfg(target_os = "macos")]
+fn worked(child: &Child) -> f64 {
+    let ps = Command::new("ps")
+        .args(["-o", "time=", "-p", &child.id().to_string()])
+        .output()
+        .unwrap();
+    let text = String::from_utf8(ps.stdout).unwrap();
+    let parts = text
+        .trim()
+        .split(':')
+        .map(|part| part.parse::<f64>().unwrap());
+    parts.fold(0.0, |sum, part| sum * 60.0 + part)
+}
+
+/// The disk with everything is taken away under a server at work. It goes on
+/// answering, and what it says is true. Nothing is confirmed that is not saved, the
+/// log has it once, and nothing goes round in circles. Once the disk is back, the
+/// server is as well, with everything that was confirmed.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_disk_that_goes_away_is_said_and_comes_back() {
+    // Not in memory, because the system mounts no disk that is a file on such a one.
+    let home = tempfile::tempdir_in("/private/tmp").unwrap();
+    let disk = SmallDisk::new(home.path());
+    let mut server = Server::start(&disk.at.join("org"));
+    let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+    let (log, err) = (lines.clone(), server.child.stderr.take().unwrap());
+    std::thread::spawn(move || {
+        for line in BufReader::new(err).lines().map_while(Result::ok) {
+            log.lock().unwrap().push(line);
+        }
+    });
+    let code = server.code();
+    let came = common::let_in(&server.address, &code);
+    let key = came["key"].as_str().unwrap().to_owned();
+    let new = |name: &str| json!({ "in": "/", "name": name, "text": "Hello" });
+    for n in 0..30 {
+        let made = server.post("/v1/create", &key, &new(&format!("early {n}.md")));
+        assert_eq!(made.0, 200, "{made:?}");
+    }
+
+    disk.take_away();
+    for n in 0..40 {
+        let made = server.post("/v1/create", &key, &new(&format!("late {n}.md")));
+        let why = "the disk of this server is not answering";
+        assert_eq!((made.0, &made.1["message"]), (503, &json!(why)), "{made:?}");
+        // Whoever only looks gets what there is or the same words. Never that there is
+        // nothing, or that their key does not count any more.
+        let list = json!({ "ref": "/", "limit": 1000 });
+        let list = server.post("/v1/list", &key, &list);
+        match list.0 {
+            200 => assert!(list.1["items"].as_array().unwrap().len() > 30, "{list:?}"),
+            _ => assert_eq!((list.0, &list.1["message"]), (503, &json!(why))),
+        }
+    }
+    let before = worked(&server.child);
+    std::thread::sleep(Duration::from_secs(5));
+    let busy = worked(&server.child) - before;
+    assert!(busy < 2.0, "it works for {busy} of 5 seconds on nothing");
+    let said = lines.lock().unwrap().clone();
+    let gone = said.iter().filter(|line| line.contains("is gone")).count();
+    assert!(gone == 1 && said.len() <= 3, "{said:#?}");
+    assert!(
+        !said.iter().any(|line| line.contains("damaged")),
+        "{said:#?}"
+    );
+
+    disk.connect();
+    let first = server.hear("node.black is at ");
+    server.address = first["node.black is at ".len()..].to_owned();
+    let list = json!({ "ref": "/", "limit": 1000 });
+    let (status, list) = server.post("/v1/list", &key, &list);
+    assert_eq!(status, 200, "{list}");
+    let names = list["items"].as_array().unwrap().iter();
+    let names: Vec<_> = names.map(|it| it["name"].as_str().unwrap()).collect();
+    let early = names
+        .iter()
+        .filter(|name| name.starts_with("early"))
+        .count();
+    assert_eq!(early, 30, "{names:?}");
+    assert!(
+        !names.iter().any(|name| name.starts_with("late")),
+        "{names:?}"
+    );
+    let made = server.post("/v1/create", &key, &new("after.md"));
+    assert_eq!(made.0, 200, "{made:?}");
+    drop(server);
+}

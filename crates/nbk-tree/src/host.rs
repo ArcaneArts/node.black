@@ -894,7 +894,11 @@ impl Inner {
     fn lent(&self, node: &str, to: &str) -> Result<(Node, Arc<dyn Host>)> {
         // The same answer if it is not there, or anybody could try.
         let no = || nbk_core::Error::not_found("a node that gives something to this one");
-        let (place, entry) = self.place(&stored::id(node)?).map_err(|_| no())?;
+        let found = self.place(&stored::id(node)?);
+        let (place, entry) = found.map_err(|e| match e {
+            nbk_core::Error::NotFound { .. } => no(),
+            e => e,
+        })?;
         if place.in_trash().is_some() || !self.names(&entry, to)? {
             return Err(no());
         }

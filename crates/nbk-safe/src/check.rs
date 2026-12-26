@@ -6,7 +6,7 @@ use crate::clean::Needed;
 use crate::packs::name_of;
 use crate::sealed::about;
 use crate::{Error, packs};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// What came of looking.
@@ -20,6 +20,10 @@ pub struct Checked {
     pub bytes: u64,
     /// What is wrong with it, in words.
     pub troubles: Vec<String>,
+    /// What a state lacks because it was wrong with the organization itself when the
+    /// state was made, in words, and in how many states. The backup is good, and
+    /// still that is not in it.
+    pub before: BTreeMap<String, u64>,
 }
 
 impl Backup {
@@ -59,6 +63,9 @@ impl Backup {
             checked.states += 1;
             let mut needed = Needed::default();
             let state = self.state(&found.name);
+            for what in state.iter().flat_map(|state| &state.troubles) {
+                *checked.before.entry(what.clone()).or_default() += 1;
+            }
             let looked = state.and_then(|state| self.need(&state, &mut needed));
             match looked {
                 Err(e) if e.is_about_one_thing() => needed.missing.push(e.to_string()),
