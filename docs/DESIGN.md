@@ -872,10 +872,12 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 | --- | --- | --- |
 | Changed a file | Changed it too | Both stay. Ours is called `plan (from Sam's MacBook).md`. |
 | Made `plan.md` | Made `plan.md` | One file if they are the same, otherwise as above. Two folders become one. |
-| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name |
+| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name, as one file with everything that was written to it |
 | Threw away a folder | Changed something in it, or put something in | That stays, with the folders on the way to it. The rest goes. |
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
+| Moved something out of a folder, and threw the folder away | Closed the place it went to | It is back where it was, and that folder stays with it. The rest goes. |
+| Made something in a folder | Lets us only read that folder | It stays on this device until we may write there. If something else gets its name, ours gets another one. Thrown away, it is in the list of notes, because there is no trash it could be in. |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
 | Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
 | Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
@@ -964,7 +966,7 @@ nbk sync ~/Work /work --once   until both sides are the same
 nbk sync ~/Work /work --forget not any more, and both sides stay as they are
 ```
 
-It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
+If there is no such folder on the server, it is made. Several computers that do this at the same moment share one. It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
 
 ### In a browser and on a phone
 

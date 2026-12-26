@@ -22,6 +22,7 @@ NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer o
 | NEAR-4 | Start the third with `--no-direct`, and put in another film | The third gets it as well, from the server. It never says that it listens. |
 | NEAR-5 | End the first with Ctrl-C while the second is getting something large | The second goes on, and has all of it at the end |
 | NEAR-6 | End all but one, and wait two minutes | "No other computer is near. This one does not listen any more." |
+| NEAR-16 | Start two at the same moment, with new folders and `/New`, which is not on the server yet | One folder `New` is there, and both go on. Whatever was in either folder is in both. |
 
 ## Two computers
 
