@@ -152,9 +152,11 @@ export function stepsIn(text: string): { before: string; steps: PrintedStep[] } 
   let now: PrintedStep | undefined;
   for (const line of text.split(/(?<=\n)/)) {
     if (line.startsWith(SIGN)) {
-      let said: Record<string, unknown> = {};
+      let said: Record<string, unknown>;
       try {
-        said = JSON.parse(line.slice(SIGN.length)) as Record<string, unknown>;
+        const read = JSON.parse(line.slice(SIGN.length)) as unknown;
+        if (typeof read !== 'object' || read === null) continue;
+        said = read as Record<string, unknown>;
       } catch {
         // The end of it has not arrived yet.
         continue;
