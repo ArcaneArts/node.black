@@ -195,7 +195,15 @@ export const SEARCH: Check[] = [
       await page.getByText('They want the two old pontoons gone').first().waitFor();
       // Far down, so the page has to go there by itself.
       await page.goto(new URL('/search?q=receipt', page.url()).href);
+      await results(page).getByText('handbook.md').waitFor();
+      // On a real server the history comes after the text, and takes some of its room.
+      await page.evaluate(() => {
+        const { wire } = window as unknown as { wire: { run: (op: string, ...rest: unknown[]) => Promise<unknown> } };
+        const run = wire.run.bind(wire);
+        wire.run = async (op, ...rest) => { if (op === 'history') await new Promise((go) => { setTimeout(go, 700); }); return run(op, ...rest); };
+      });
       await results(page).getByText('handbook.md').tap();
+      await page.locator('.nb-foot').getByRole('slider').waitFor();
       await page.waitForFunction(() => { const top = document.querySelector('.ed-talk-words[data-on]')?.getBoundingClientRect().top; const foot = document.querySelector('.nb-foot')?.getBoundingClientRect().top ?? innerHeight; return top !== undefined && top > 64 && top < foot - 20 && (document.querySelector('.nb-scroll')?.scrollTop ?? 0) > 100; });
       await page.goto(new URL('/node/handbook%23_talk/log', page.url()).href);
       await page.getByRole('dialog', { name: 'Comments' }).getByText('One of them was me.').waitFor();
