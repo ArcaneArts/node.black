@@ -85,6 +85,7 @@ fn makes(case: &mut Case, name: &str) {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     });
 }
 

@@ -429,6 +429,7 @@ impl Inner {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         let name = folder_name(&job.wanted.title);
         let top = nbk_core::ask(&*self.core, &caller, new(target, name, Some("folder"))).await?;
