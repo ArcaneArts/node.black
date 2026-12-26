@@ -1031,10 +1031,12 @@ A device reaches its server through [`crates/nbk-remote`](../crates/nbk-remote/s
 | --- | --- | --- |
 | Changed a file | Changed it too | Both stay. Ours is called `plan (from Sam's MacBook).md`. |
 | Made `plan.md` | Made `plan.md` | One file if they are the same, otherwise as above. Two folders become one. |
-| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name |
+| Changed a file | Threw it away, or a folder around it | It comes back in a folder with the old name, as one file with everything that was written to it |
 | Threw away a folder | Changed something in it, or put something in | That stays, with the folders on the way to it. The rest goes. |
 | Moved something | Moved it too | The later one stays |
 | Moved A into B | Moved B into A | The first one stays, and the other goes back |
+| Moved something out of a folder, and threw the folder away | Closed the place it went to | It is back where it was, and that folder stays with it. The rest goes. |
+| Made something in a folder | Lets us only read that folder | It stays on this device until we may write there. If something else gets its name, ours gets another one. Thrown away, it is in the list of notes, because there is no trash it could be in. |
 | Changed a file with Read | | Ours goes beside it and stays on this device until we may write there |
 | Changed something that is closed to others | Changed it too, threw it away, or lets us only read it | Theirs stays. Ours stays on this device, in the list of notes. A copy next to it would be open to everybody who can open the folder. |
 | Changed something | Took our access away | The device lets go of everything, also of the contents on its disk, and keeps what we had not sent in the list of notes |
@@ -1053,11 +1055,12 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 | Other contents | Its own | Both stay. Ours is called `plan (before the restore).md`, and there is one, however many devices have it. |
 | A record | Nothing | It goes back in, unless somebody touched it since |
 | A record | A different one, or somebody removed it | The server's stays. Ours is in the list of notes. |
-| Something that waits to go out | Any of these | It goes out after that, on top of what is there |
+| Something that waits to go out | Any of these | It goes out after that, on top of what is there. It changes only what somebody here changed. |
+| A folder that was thrown away, with something in it that cannot go out yet | It is still there | The folder waits as well, so that nothing goes along that was moved out of it first, or that somebody else wrote |
 | Something only we have, in a folder | Somebody threw the folder away | Files come back in a folder with the old name. Records are in the list of notes. |
 | Something that was closed to others, or that we could only read | Nothing | It stays on the device, in the list of notes. Nobody gets to see something because of a backup. |
 
-Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
+A folder that is made again becomes one with a folder of the same name that is there, as always. Then it is open to whoever can open that one. Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
 
 **Who lost access since the backup.** The server has forgotten that as well, so they are in again. That is for whoever restores it to look at, and `nbk restore` says so. What the devices bring back must not make it worse: Lee was taken out of a folder, Sam wrote something in it, and Lee must not find that there now. So with each answer about changes the server says whether somebody else may have lost access to something this person can open: a share that was taken back, a folder that was limited, something that was moved where fewer people get in, an account that was turned off, a link that was ended. It tells them nothing that they could not see under Sharing. A device remembers the last such change. After the server was put back it asks whether the server still knows that one.
 
@@ -1148,7 +1151,7 @@ nbk sync ~/Work /work --once   until both sides are the same
 nbk sync ~/Work /work --forget not any more, and both sides stay as they are
 ```
 
-It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
+If there is no such folder on the server, it is made. Several computers that do this at the same moment share one. It uses the key that `nbk login` got, like every other command. For each folder there is one of these, and each keeps what it knows for itself, so several can run at once. If the server is not there, it goes on with what it knows, and sends the rest later. If the key is cut off, it stops, and the folder stays as it is.
 
 ### In a browser and on a phone
 

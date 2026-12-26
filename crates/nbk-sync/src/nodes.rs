@@ -232,6 +232,16 @@ pub(crate) fn told_children(conn: &Connection, folder: &NodeId) -> Result<Vec<No
     all(conn, sql, &[&folder.as_str()], |r| id(r, 0))
 }
 
+/// Asks again for everything that is in a folder as far as we know. It can be somewhere
+/// else, or shared with us by itself. And if the folder is closed to us, we only know from
+/// an answer before that what is in there.
+pub(crate) fn check_inside(tx: &Tx<'_>, folder: &NodeId) -> Result<()> {
+    for child in told_children(tx, folder)? {
+        todo(tx, "check", &child)?;
+    }
+    Ok(())
+}
+
 /// A node and everything below it here, also what is gone.
 pub(crate) fn below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>> {
     let sql = "WITH RECURSIVE below (id) AS (
@@ -248,6 +258,19 @@ pub(crate) fn told_below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>
                  SELECT nodes.id FROM nodes JOIN below ON nodes.told_parent = below.id)
                SELECT id FROM below";
     all(conn, sql, &[&node.as_str()], |r| id(r, 0))
+}
+
+/// The names that more than one thing has in the same folder, in this folder or further
+/// in, each with the folder it is in.
+pub(crate) fn twice_in(conn: &Connection, folder: &NodeId) -> Result<Vec<(NodeId, String)>> {
+    let sql = "WITH RECURSIVE below (id) AS (
+                 SELECT ?1 UNION
+                 SELECT nodes.id FROM nodes JOIN below ON nodes.parent = below.id)
+               SELECT parent, name FROM nodes JOIN below ON nodes.parent = below.id
+               WHERE gone = 0 GROUP BY parent, key HAVING COUNT(*) > 1";
+    all(conn, sql, &[&folder.as_str()], |r| {
+        Ok((id(r, 0)?, r.get::<_, String>(1)?))
+    })
 }
 
 /// The way up from a node, itself first. Ends where nothing more is known, and

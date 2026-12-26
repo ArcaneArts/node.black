@@ -1,6 +1,7 @@
 //! What the server tells us about nodes.
 
 use crate::Result;
+use crate::about;
 use crate::clash::{self, Here};
 use crate::db::Tx;
 use crate::nodes::{self, Keep, Node, find, parent_of, rebase};
@@ -63,7 +64,8 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     let trashed = entry.trashed.is_some();
     let old = find(tx, &id)?;
     if old.is_none() && trashed && nodes::told_children(tx, &id)?.is_empty() {
-        return Ok(());
+        // That is how it is now, and can be later than the news that we came to.
+        return about::set_sent(tx);
     }
     let mut node = old.unwrap_or_else(|| {
         let parent = parent_of(&entry).cloned();
@@ -90,12 +92,19 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
         } else {
             ours = older::made_there(tx, here, &id)?;
             made = ours.clone();
+            if from == From::Us {
+                // That can be the answer from a while ago, once more. Whatever became of
+                // it since is in no list of changes that we get.
+                nodes::todo(tx, "check", &id)?;
+            }
         }
         if entry.holds_nodes {
-            // No list of changes says what others put in it since. Also if we threw it
-            // away, because then it stays, and if we made it, because that can be the
-            // answer from a while ago.
+            // No list of changes says what others put in it since.
             nodes::todo(tx, "look", &id)?;
+            // If we threw it away, we never saw that. So it is news even if nobody ever
+            // opened the folder here, and stays.
+            let thrown = known && !nodes::is_live(tx, &id)?;
+            node.listed |= thrown && !broken!("throws away what it does not know any more");
         }
         if older::has_records(tx, &id)? {
             nodes::todo(tx, "records", &id)?;
@@ -142,17 +151,17 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     if !rebase(tx, &mut node)? {
         return Ok(());
     }
-    if goes_in_circles(tx, &id)? {
-        undo_circle(tx, here, &id)?;
+    break_circle(tx, here, &id)?;
+    if closed {
+        about::set_sent(tx)?;
+        nodes::check_inside(tx, &id)?;
     }
     if trashed && !was_trashed && older::has_records(tx, &id)? {
         older::keep_records(tx, here, &id)?;
     }
     if unsure && trashed {
         // The same goes for everything in it.
-        for child in nodes::told_children(tx, &id)? {
-            nodes::todo(tx, "check", &child)?;
-        }
+        nodes::check_inside(tx, &id)?;
     }
     if trashed && !was_trashed {
         if !by_us {
@@ -184,7 +193,7 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
 /// Our own trash went through. Whatever was in there and could not be sent
 /// before is set aside.
 fn thrown_away_by_us(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
-    clash::skip_all(tx, node)?;
+    clash::skip_all(tx, here, node)?;
     for id in nodes::below(tx, node)? {
         for wait in waiting::of_node(tx, &id)? {
             clash::set_aside(tx, here, &wait)?;
@@ -199,6 +208,45 @@ fn goes_in_circles(conn: &Connection, node: &NodeId) -> Result<bool> {
     let way = nodes::way_up(conn, node)?;
     let top = way.last().and_then(|top| top.parent.as_ref());
     Ok(top.is_some_and(|parent| way.iter().any(|node| node.id == *parent)))
+}
+
+/// Makes sure that no folder ends up inside itself. This can happen whenever something
+/// is in another place than before, and that is also the case after a move of ours was
+/// taken back.
+pub(crate) fn break_circle(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    if goes_in_circles(tx, node)? {
+        believe_the_way(tx, here, node)?;
+        undo_circle(tx, here, node)?;
+    }
+    Ok(())
+}
+
+/// Two folders changed places on the server, and we have only heard of one yet. What the
+/// server said with it about the folders around it is newer than what we knew of them.
+fn believe_the_way(tx: &Tx<'_>, here: &Here, node: &NodeId) -> Result<()> {
+    let told = find(tx, node)?.and_then(|node| node.told);
+    let way = told.map(|told| told.above).unwrap_or_default();
+    for (at, crumb) in way.iter().enumerate() {
+        let above = &crumb.r#ref.node;
+        let Some(mut node) = find(tx, above)? else {
+            continue;
+        };
+        let now = way[..at].last().map(|above| &above.r#ref.node);
+        let Some(told) = node.told.as_mut().filter(|told| parent_of(told) != now) else {
+            continue;
+        };
+        // Only where it is. Everything else that we know of it is as old as before.
+        told.above = way[..at].to_vec();
+        let name = told.name.clone();
+        rebase(tx, &mut node)?;
+        clash::spare(tx, here, above, false)?;
+        if let Some(folder) = now {
+            clash::make_way(tx, here, folder, &name)?;
+        }
+        nodes::settle(tx, above)?;
+        nodes::todo(tx, "check", above)?;
+    }
+    Ok(())
 }
 
 /// Takes back our own moves on the circle. The server was first, and it would
@@ -225,6 +273,7 @@ pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
         for id in &ids {
             // It may be only here, see `older`.
             waits |= find(tx, id)?.is_some_and(|node| node.before);
+            waits |= older::has_records(tx, id)?;
             waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
             // Somebody can still put something in it on the disk, and then it comes back.
             waits |= crate::folder::is_on_disk(tx, id)?;

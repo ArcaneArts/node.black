@@ -116,6 +116,10 @@ impl Inner {
     fn sent(&self, wait: &Wait, then: impl FnOnce(&Tx<'_>, &Here) -> Result<()>) -> Result<Sent> {
         let here = self.here();
         self.note(|tx| {
+            let was = match &wait.node {
+                Some(node) => find(tx, &nodes::resolve(tx, node)?)?.and_then(|node| node.parent),
+                None => None,
+            };
             // While it was on its way, we may have heard something that made it
             // into something else. That still has to happen.
             let now = waiting::find(tx, wait.seq)?;
@@ -130,7 +134,11 @@ impl Inner {
             crate::about::set_sent(tx)?;
             then(tx, &here)?;
             if let Some(node) = &wait.node {
-                nodes::refresh(tx, &nodes::resolve(tx, node)?)?;
+                let node = nodes::resolve(tx, node)?;
+                nodes::refresh(tx, &node)?;
+                // Somebody else may have moved it or given it another name by now, and until
+                // this was sent, ours was in front of that.
+                clash::lands(tx, &here, &node, was.as_ref())?;
             }
             hear::sweep(tx)
         })?;
@@ -324,7 +332,7 @@ impl Inner {
             if now.as_ref() != Some(wait) {
                 return Ok(Sent::Again);
             }
-            if self.waits_for_moves(wait, id)? {
+            if self.waits_for_others(wait, id)? {
                 return Ok(Sent::Again);
             }
             if looks && !broken!("throws away what it has not looked at again") {
@@ -370,19 +378,46 @@ impl Inner {
 
     /// Something is in this folder on the server, and we are moving it somewhere else.
     /// Perhaps somebody put it there a moment ago. It has to be out before the folder
-    /// goes, or it goes along. So the folder waits its turn once more.
-    fn waits_for_moves(&self, trash: &Wait, folder: &NodeId) -> Result<bool> {
+    /// goes, or it goes along. So the folder waits its turn once more, and if the move
+    /// cannot go out yet, neither can this.
+    ///
+    /// The same with something that we wrote to, if somebody else did too and ours cannot
+    /// go out yet. We never saw theirs, so it stays.
+    fn waits_for_others(&self, trash: &Wait, folder: &NodeId) -> Result<bool> {
         if broken!("throws away what is still being moved out") {
             return Ok(false);
         }
+        let here = self.here();
         self.note(|tx| {
+            let held_up = waiting::held_up(tx)?;
             for id in nodes::told_below(tx, folder)? {
-                let leaves = |wait: &Wait| {
-                    let moves = matches!(wait.what, What::Move { .. }) && wait.stuck.is_none();
-                    moves && wait.seq > trash.seq
+                let Some(node) = find(tx, &id)?.filter(|node| node.id != *folder) else {
+                    continue;
                 };
-                if id != *folder && waiting::of_node(tx, &id)?.iter().any(leaves) {
-                    waiting::put_last(tx, trash)?;
+                let theirs = node.told.and_then(|told| told.hash);
+                for wait in waiting::of_node(tx, &id)? {
+                    match (&wait.what, held_up.get(&wait.seq)) {
+                        (What::Move { .. }, None) if wait.seq > trash.seq => {
+                            waiting::put_last(tx, trash)?;
+                        }
+                        (What::Move { .. }, Some(why)) if nodes::is_live(tx, &id)? => {
+                            let mut trash = trash.clone();
+                            trash.stuck = Some(why.clone());
+                            waiting::store(tx, &trash)?;
+                            older::carries(tx, trash.seq)?;
+                            tx.touch(folder);
+                        }
+                        (What::Write { hash, on, .. }, Some(_))
+                            if theirs != *on && theirs.as_ref() != Some(hash) =>
+                        {
+                            clash::keep_both(tx, &here, &wait)?;
+                        }
+                        // Its folder is still to be made, and that can come after this.
+                        (What::Move { .. }, None) if nodes::is_live(tx, &id)? => {
+                            waiting::put_last(tx, trash)?;
+                        }
+                        _ => continue,
+                    }
                     return Ok(true);
                 }
             }
@@ -492,11 +527,14 @@ impl Inner {
         let here = self.here();
         self.note(|tx| {
             if let Some(mut now) = waiting::find(tx, wait.seq)? {
-                if let (What::Make { .. }, Some(node)) = (&now.what, &now.node)
-                    && clash::make_it_where_it_can_be(tx, &here, node)?
-                {
-                    // Perhaps we may put it where it is by now.
-                    return Ok(());
+                if let (What::Make { .. }, Some(node)) = (&now.what, &now.node) {
+                    if clash::make_it_where_it_can_be(tx, &here, node)? {
+                        // Perhaps we may put it where it is by now.
+                        return Ok(());
+                    }
+                    if find(tx, node)?.is_some_and(|node| node.gone) {
+                        return clash::never_got_away(tx, &here, node);
+                    }
                 }
                 now.stuck = Some(why);
                 waiting::store(tx, &now)?;

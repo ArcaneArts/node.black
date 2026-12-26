@@ -1,6 +1,6 @@
 # A folder on another server
 
-[How to start](../QA.md#start). Most of this was done in a browser by whoever built it, on the demo and with the servers below. AWAY-6, 8, 9, 10, 17 and 21 were only tried in tests of the core. AWAY-28 was tried in a test that plays Windows. AWAY-22 to 26 were not tried at all, because nothing here has met a real provider.
+[How to start](../QA.md#start). Most of this was done in a browser by whoever built it, on the demo and with the servers below. AWAY-6, 8, 9, 10, 17, 21 and 29 were only tried in tests of the core. AWAY-28 was tried in a test that plays Windows. AWAY-22 to 26 were not tried at all, because nothing here has met a real provider.
 
 The demo has one already: `boathouse disk`. It is on a small WebDAV server that the demo starts itself, and its files are in a real folder on this computer. `nbk demo` prints where. Whatever you do in there with Finder is somebody else working on that disk.
 
@@ -14,6 +14,7 @@ The demo has one already: `boathouse disk`. It is on a small WebDAV server that 
 | AWAY-4 | In Finder, rename `photos` to `pictures`, and wait for it to change in the browser | The same folder with a new name. A comment in it from before is still there |
 | AWAY-27 | Open `drawings / older hulls.zip`, and a file in it | It opens where it is. Nothing is unpacked on the disk |
 | AWAY-5 | As Sam, open `boathouse disk` | `wages` is closed. Searching for `first months` finds nothing for Sam, and one file for Dana |
+| AWAY-29 | In Finder, move `wages` into `drawings`. Open `drawings` as Sam while it moves, and after | `wages` is closed there too, at every moment |
 | AWAY-6 | Move something out of it into `workshop`, and back | It is gone from the disk, and then it is there again, with its comments |
 | AWAY-7 | Throw a file away, and press "Undo". Look in Finder both times | It goes, and it comes back |
 | AWAY-8 | Drag a chat channel into it | It says that only files and folders go in there |

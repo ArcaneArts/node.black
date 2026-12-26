@@ -11,7 +11,7 @@ use nbk_core::{NodeId, Rev, Time, name_key};
 use nbk_driver::{Change, Fields, Value};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// One change that waits.
 #[derive(Debug, Clone, PartialEq)]
@@ -338,6 +338,30 @@ pub(crate) fn of_record(
 pub(crate) fn everything(conn: &Connection) -> Result<Vec<Wait>> {
     let sql = format!("SELECT {COLUMNS} FROM waiting ORDER BY seq");
     all(conn, &sql, &[], read)
+}
+
+/// Every change that does not go out for now, by number, with the reason: its own, or
+/// that of something it depends on. See [`next`].
+pub(crate) fn held_up(conn: &Connection) -> Result<HashMap<i64, nbk_core::Error>> {
+    let all = everything(conn)?;
+    let mut nodes: HashMap<NodeId, nbk_core::Error> = HashMap::new();
+    let mut out = HashMap::new();
+    loop {
+        let before = out.len();
+        for wait in &all {
+            let mut on = [&wait.node, &wait.into].into_iter().flatten();
+            let on = on.find_map(|id| nodes.get(id));
+            let Some(why) = wait.stuck.as_ref().or(on).cloned() else {
+                continue;
+            };
+            nodes.extend(wait.node.clone().map(|id| (id, why.clone())));
+            out.insert(wait.seq, why);
+        }
+        // A folder can come later in the list than what goes into it.
+        if out.len() == before {
+            return Ok(out);
+        }
+    }
 }
 
 /// The next change that can go out now. `taken` is what the ones on their way
