@@ -29,8 +29,13 @@ pub(super) struct Docker {
     pub desk: PathBuf,
 }
 
-/// How the way back is called in there.
+/// How the way back is called in there. The programs of GitHub take a name with this
+/// ending for GitHub itself, and refuse to keep files anywhere else.
 pub(super) const DOOR: &str = "nbk.localhost";
+/// This computer, from inside.
+const GATEWAY: &str = "nbk-gateway";
+/// What carries connections from there to here. Small, and there for every processor.
+const CARRIER: &str = "alpine:3";
 
 impl Docker {
     pub fn command(&self) -> Command {
@@ -130,24 +135,36 @@ impl Docker {
         }
     }
 
-    fn door(&self) -> String {
-        format!("{DOOR}:{}", self.gateway)
-    }
 
-    /// The container for the steps. It does nothing by itself.
-    pub fn for_steps(&self, of: &Container) -> Result<()> {
+    /// The container for the steps. It does nothing by itself. `door` is the port where
+    /// this computer waits for the job.
+    pub fn for_steps(&self, of: &Container, door: Option<u16>) -> Result<()> {
         if let Some(login) = &of.login {
             self.sign_in(&of.image, login)?;
         }
         self.run(&["volume", "create", "--label", &self.label, &self.volume()])?;
         let mut command = self.create(&self.name, of, true)?;
-        command.args(["--network", &self.name, "--add-host", &self.door()]);
+        command.args(["--network", &self.name]);
+        command.args(["--add-host", &format!("{DOOR}:127.0.0.1")]);
+        command.args(["--add-host", &format!("{GATEWAY}:{}", self.gateway)]);
         command.args(["--volume", &format!("{}:{}", self.volume(), super::place::INSIDE)]);
         command.args(["--workdir", super::place::INSIDE, "--entrypoint", "tail", "--"]);
         command.arg(&of.image).args(["-f", "/dev/null"]);
         self.finish(command, &of.image)?;
         self.run(&["start", &self.name])
-            .map_err(|why| format!("the container for the steps does not start: {why}"))
+            .map_err(|why| format!("the container for the steps does not start: {why}"))?;
+        // Git and curl take every name with this ending for the place they are in,
+        // whatever else is said about it. So the door has to be in there.
+        if let Some(port) = door {
+            let port = port.to_string();
+            let (name, network) = (format!("{}-door", self.name), format!("container:{}", self.name));
+            let mut args = vec!["run", "--detach", "--name", &name, "--label", &self.label];
+            args.extend(SAFE);
+            args.extend(["--network", &network, "--user", "65534", CARRIER]);
+            args.extend(["nc", "-lk", "-s", "127.0.0.1", "-p", &port, "-e", "nc", GATEWAY, &port]);
+            self.run(&args).map_err(|why| format!("the way back to the server: {why}"))?;
+        }
+        Ok(())
     }
 
     /// Starts a service. `beside` is the container whose `localhost` it is found at.
@@ -170,7 +187,6 @@ impl Docker {
             }
             None => {
                 command.args(["--network", &self.name, "--network-alias", id]);
-                command.args(["--add-host", &self.door()]);
             }
         }
         if here {

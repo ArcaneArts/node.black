@@ -48,7 +48,7 @@ impl Project {
     fn records(&self, kind: &str) -> Vec<Value> {
         let ask = json!({ "ref": self.repository, "query": { "kind": kind } });
         let found = self.house.ok("query", &ask);
-        found["records"].as_array().unwrap_or_else(|| panic!("{found}")).clone()
+        found["items"].as_array().unwrap_or_else(|| panic!("{found}")).clone()
     }
 
     /// Waits until the run with this number is over. Gives it, and everything that its

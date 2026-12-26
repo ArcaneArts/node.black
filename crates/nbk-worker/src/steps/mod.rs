@@ -255,7 +255,7 @@ impl Shop {
         let mut job = json!({ "services": {}, "container": {} });
         if let Some(of) = &container {
             say(format!("##[group]Getting {} ready", of.image));
-            docker.for_steps(of)?;
+            docker.for_steps(of, self.conf.door.as_ref().map(|(port, _)| *port))?;
             let ask = "printf '%s\\n%s\\n' \"$PATH\" \"$HOME\"";
             let said = docker.asks(&["exec", &docker.name, "sh", "-c", ask]);
             let said = said.ok_or("there is no `sh` in the container for the steps, and they need one")?;
