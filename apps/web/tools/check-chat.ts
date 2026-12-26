@@ -529,7 +529,7 @@ export const CHAT: Check[] = [
       await go(400, (all) => all.at(-1) === 100_000);
       must(jump < 3, `something in sight jumped by ${Math.round(jump)} on the way down`);
       must(most <= 320, `${most} messages on the page`);
-      await page.goto(page.url().replace(/\/(at|node)\/.*$/, '/node/log%23message/l41234?large'));
+      await page.goto(new URL('/node/log%23message/l41234?large', page.url()).href);
       await inSight(page, 'l41234');
       await page.getByRole('button', { name: /newest|below/ }).click();
       await id(page, 'l100000').waitFor();
