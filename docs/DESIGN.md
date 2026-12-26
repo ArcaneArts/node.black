@@ -820,6 +820,18 @@ Versioning is not optional at Amazon. Whoever may write can also write over a fi
 ] }
 ```
 
+**How long it takes.** 2.07 GB of films, photos, notes and code that do not get smaller, on a busy Mac with sixteen cores, with a server for S3 on the same computer. So this is what the program itself takes, and over the internet the line decides.
+
+| What | Took | Questions to the bucket |
+| --- | --- | --- |
+| The first backup | 16 s, 126 MB a second. To a folder it is 19 s | 259 |
+| The one after it, when nothing had changed | 0.06 s | 4 |
+| One after an hour of work, 4.4 MB | 0.13 s | 6 |
+| Opened on another computer, with 50 ms for each answer | 3.8 s | 249 |
+| All of it restored from there | 46 s, 45 MB a second | 575 |
+
+`cargo test -p nbk-offsite --release --test offsite -- --ignored --nocapture large` measures it again.
+
 WebDAV and FTP are not offered. Neither can say that a file is safely kept, and FTP cannot say how much of one arrived.
 
 ### Folders and secrets
