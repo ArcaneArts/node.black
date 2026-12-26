@@ -112,7 +112,7 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
   const take = (one: Pickable) => {
     onPick(one);
     picked.current = true;
-    if (onDone && text) { setText(''); setAt(0); }
+    if (text) { setText(''); setAt(0); }
   };
   const keys = (e: KeyboardEvent) => {
     const one = shown[at];
@@ -120,7 +120,7 @@ function Finder({ label, options, value, onPick, onDone, none }: { label: string
     else if (e.key === 'ArrowUp') go(-1);
     else if (e.key === 'Enter' && at === 0 && typeof options === 'function' && brought?.text !== text) early.current = true;
     // Right after picking somebody, Enter is for what comes next.
-    else if (e.key === 'Enter' && onDone && picked.current && value.length > 0) onDone();
+    else if (e.key === 'Enter' && picked.current && value.length > 0) onDone?.();
     else if (e.key === 'Enter' && one && one.not === undefined) take(one);
     else return;
     e.preventDefault();

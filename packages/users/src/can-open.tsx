@@ -78,11 +78,11 @@ const asFolder = (one: Place): Place => (one.entry.kind === 'user' ? { ...one, f
 export function CanOpen({ page: { who, user, self, free, me, map, own: has }, node, through }: { page: AccountPage; node: Entry; through?: Connection | undefined }) {
   const { items: given, loading } = useList('given', { user: who, limit: 500 });
   const shares = useMemo(() => new Map(given.map(({ entry, share }) => [entry.ref as string, share])), [given]);
-  const only = through?.limits.only ?? null;
+  const only = through?.limits.only?.map((id) => refOf(id)) ?? null;
   // The folders a script was held to. What the avatar has in them is asked for one by
   // one, because it can come from any folder above.
-  const chosen = useAskAll('get', (only ?? []).map((id) => ({ ref: refOf(id) })));
-  const access = useAskAll('get_access', (only ?? []).map((id) => ({ ref: refOf(id) })));
+  const chosen = useAskAll('get', (only ?? []).map((ref) => ({ ref })));
+  const access = useAskAll('get_access', (only ?? []).map((ref) => ({ ref })));
   const name = user?.name ?? '';
   const whose: Whose = { who: through ? (self ? 'you' : name) : self ? 'you' : name, given: shares, through };
   const row = useRow(whose);
