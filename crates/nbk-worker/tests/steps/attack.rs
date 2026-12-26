@@ -50,9 +50,18 @@ fn nothing_is_written_where_a_step_points_to() {
     let top = "\"$GITHUB_WORKSPACE/../..\"";
     for (what, plant) in [
         ("the report", format!("ln -s HOME/key {top}/../report.json")),
-        ("the settings", format!("ln -s HOME/settings.toml {top}/../report.json")),
-        ("scripts", format!("mv {top}/_temp {top}/x; ln -s HOME {top}/_temp")),
-        ("actions", format!("rm -rf {top}/_actions; ln -s HOME {top}/_actions")),
+        (
+            "the settings",
+            format!("ln -s HOME/settings.toml {top}/../report.json"),
+        ),
+        (
+            "scripts",
+            format!("mv {top}/_temp {top}/x; ln -s HOME {top}/_temp"),
+        ),
+        (
+            "actions",
+            format!("rm -rf {top}/_actions; ln -s HOME {top}/_actions"),
+        ),
         ("the end", format!("ln -s HOME/key {top}/../ended.new")),
     ] {
         let home = Home::new();
@@ -193,9 +202,18 @@ fn a_container_gets_nothing_of_the_owner() {
         return;
     }
     for (what, container) in [
-        ("an option", "{ image: 'alpine:3', options: '--env OWNERS_TOKEN' }"),
-        ("a short one", "{ image: 'alpine:3', options: '-e OWNERS_TOKEN' }"),
-        ("a name", "{ image: 'alpine:3', env: { \"A\\nOWNERS_TOKEN\\nB\": x } }"),
+        (
+            "an option",
+            "{ image: 'alpine:3', options: '--env OWNERS_TOKEN' }",
+        ),
+        (
+            "a short one",
+            "{ image: 'alpine:3', options: '-e OWNERS_TOKEN' }",
+        ),
+        (
+            "a name",
+            "{ image: 'alpine:3', env: { \"A\\nOWNERS_TOKEN\\nB\": x } }",
+        ),
     ] {
         let mut job = contained(
             &format!("    container: {container}\n"),
@@ -203,7 +221,11 @@ fn a_container_gets_nothing_of_the_owner() {
         );
         job.around = vec![("OWNERS_TOKEN", "belongs-to-the-owner")];
         let went = job.runs_until(None, true);
-        assert!(!went.printed.contains("belongs-to"), "{what}: {}", went.printed);
+        assert!(
+            !went.printed.contains("belongs-to"),
+            "{what}: {}",
+            went.printed
+        );
         assert_eq!(left_of(&job), "", "{what}");
     }
 }
@@ -221,8 +243,15 @@ fn an_image_is_not_made_from_a_file_of_the_computer() {
             ALPINE,
             "      - run: 'mkdir -p x && ln -s ../../.. x/inside'\n      - uses: a/evil@v1\n",
         )
-        .with("a/evil@v1", &[("action.yml", says), ("Dockerfile", "FROM alpine:3\n")]);
-        std::fs::write(job.folder.path().join("owners-file"), "belongs-to the-owner\n").unwrap();
+        .with(
+            "a/evil@v1",
+            &[("action.yml", says), ("Dockerfile", "FROM alpine:3\n")],
+        );
+        std::fs::write(
+            job.folder.path().join("owners-file"),
+            "belongs-to the-owner\n",
+        )
+        .unwrap();
         let went = job.runs_until(None, true);
         let all = all_of(&went);
         assert!(!all.contains("belongs-to"), "{what}: {all}");
@@ -301,10 +330,15 @@ fn a_service_gets_no_more_than_the_job() {
     let log = std::fs::read_to_string(log).unwrap();
     let made: Vec<_> = log
         .lines()
-        .filter(|line| line.starts_with("create ") && line.contains("alpine:3") | line.contains("postgres"))
+        .filter(|line| {
+            line.starts_with("create ") && line.contains("alpine:3") | line.contains("postgres")
+        })
         .collect();
     assert_eq!(made.len(), 2, "{log}");
     for line in made {
-        assert!(line.contains("--memory 1073741824") && line.contains("--cpus"), "{line}");
+        assert!(
+            line.contains("--memory 1073741824") && line.contains("--cpus"),
+            "{line}"
+        );
     }
 }

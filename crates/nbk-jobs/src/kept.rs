@@ -140,6 +140,12 @@ impl Store {
         found.map_err(wrong)
     }
 
+    /// Everything that this job is bringing.
+    pub fn all_arriving(&self, job: &str) -> Result<Vec<i64>> {
+        let sql = "SELECT number FROM kept WHERE job = ?1 AND whole = 0";
+        self.numbers(sql, [job])
+    }
+
     pub fn arriving_called(&self, job: &str, sort: Sort, name: &str) -> Result<Option<Kept>> {
         let sql = format!(
             "SELECT {COLUMNS} FROM kept WHERE job = ?1 AND sort = ?2 AND name = ?3 AND whole = 0

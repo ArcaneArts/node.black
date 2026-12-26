@@ -2,7 +2,7 @@
 
 use super::place::Place;
 use nbk_workflow::expr::Scope;
-use nbk_workflow::script::{End, foreign};
+use nbk_workflow::script::{End, is_theirs};
 use nbk_workflow::when::fits;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,6 +33,9 @@ impl Scope for Look<'_> {
             "env" => Some(json!(self.env)),
             "steps" => Some(Value::Object(self.steps.clone())),
             "inputs" if self.inputs.is_some() => self.inputs.clone().map(Value::Object),
+            // Something ready-made is code from a stranger. It gets the secrets that
+            // somebody hands to it, and cannot ask for the others.
+            "secrets" if self.inputs.is_some() => None,
             "github" => {
                 let mut github = self.fixed.get(name)?.clone();
                 for (name, value) in &self.more {
@@ -88,14 +91,7 @@ impl Scope for Look<'_> {
     }
 
     fn foreign(&self, path: &[String]) -> bool {
-        let inside = path.join(".");
-        let below = |one: &String| {
-            *one == inside
-                || one
-                    .strip_prefix(&*inside)
-                    .is_some_and(|rest| rest.starts_with('.'))
-        };
-        foreign(path) || self.foreign.iter().any(below)
+        is_theirs(&self.foreign, path)
     }
 }
 
@@ -103,8 +99,11 @@ impl Look<'_> {
     /// Adds a variable. Whether somebody else wrote it goes along.
     pub fn set(&mut self, name: &str, value: String, foreign: bool) {
         let path = format!("env.{}", name.to_lowercase());
+        // There can be `TITLE` next to `title`, and they are asked for the same way.
+        let other = |known: &String| known != name && known.eq_ignore_ascii_case(name);
         match foreign {
             true => self.foreign.insert(path),
+            false if self.env.keys().any(other) => false,
             false => self.foreign.remove(&path),
         };
         self.env.insert(name.to_owned(), value);

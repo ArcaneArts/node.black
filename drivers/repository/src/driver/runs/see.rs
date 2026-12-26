@@ -18,7 +18,7 @@ use nbk_driver::*;
 use nbk_workflow::cron::{Cron, written};
 use nbk_workflow::when::{Happened as Sort, On};
 use nbk_workflow::{Workflow, fill, workflow};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// How many files of a change are looked at, to know whether a workflow cares.
 const FILES: usize = 3000;
@@ -92,31 +92,51 @@ fn as_seen(pull: &Record) -> Value {
     json!({
         "head": pull.text("head"), "state": pull.text("state"), "draft": pull.yes("draft"),
         "title": pull.text("title"), "text": pull.text("text"), "into": pull.text("into"),
-        "labels": pull.texts("labels"),
+        "labels": pull.texts("labels"), "changed": pull.number("changed"),
     })
 }
 
-/// What happened to a pull request since then, and whether it was somebody in
-/// particular.
-fn news(pull: &Record, was: Option<&Value>, mover: Option<&str>, me: &str) -> Vec<&'static str> {
+/// Who is behind what is different, if anybody knows. What it starts is written by whoever
+/// pushed to the branch, and runs with the access of this one. So it is never somebody who
+/// only happens to be there.
+fn whose<'a>(pull: &'a Record, was: Option<&Value>, mover: Option<&'a str>) -> Option<&'a str> {
     let Some(was) = was else {
-        let mine = pull.text("author") == me && pull.text("state") == "open";
-        return if mine { vec!["opened"] } else { vec![] };
+        return Some(pull.text("author"));
+    };
+    // With an older time in it, somebody took a change back, and what stands there about
+    // who made it is about the time before.
+    let is_new = pull.number("changed") > was["changed"].as_i64();
+    let touched = Some(pull.text("touched")).filter(|who| is_new && !who.is_empty());
+    let by = Some(pull.text("by")).filter(|who| !who.is_empty());
+    if was["state"] != *pull.text("state") {
+        return if pull.text("state") == "open" {
+            touched
+        } else {
+            by
+        };
+    }
+    if was["head"] != *pull.text("head") {
+        return mover.filter(|who| !who.is_empty());
+    }
+    touched
+}
+
+/// What happened to a pull request since then.
+fn news(pull: &Record, was: Option<&Value>) -> Vec<&'static str> {
+    let Some(was) = was else {
+        let open = pull.text("state") == "open";
+        return if open { vec!["opened"] } else { vec![] };
     };
     let now = as_seen(pull);
     let mut out = Vec::new();
     if was["state"] != now["state"] {
         let open = now["state"] == "open";
-        let by = pull.text("by");
-        if open || by.is_empty() || by == me {
-            out.push(if open { "reopened" } else { "closed" });
-        }
-        return out;
+        return vec![if open { "reopened" } else { "closed" }];
     }
     if now["state"] != "open" {
         return out;
     }
-    if was["head"] != now["head"] && mover == Some(me) {
+    if was["head"] != now["head"] {
         out.push("synchronize");
     }
     if was["draft"] != now["draft"] {
@@ -269,14 +289,15 @@ pub async fn look(cx: &Cx) -> Result<Outcome> {
         if was == Some(&as_seen(&pull)) {
             continue;
         }
-        let happened = news(&pull, was, mover, &me);
-        // Somebody else moved the branch, and will find it.
-        let theirs = was.map_or(pull.text("author") != me, |was| {
-            was["head"] != pull.text("head") && pull.text("state") == "open" && mover != Some(&me)
-        });
-        if theirs {
+        let whose = whose(&pull, was, mover);
+        // Somebody else did it, and will find it.
+        if whose.is_some_and(|who| who != me) {
             continue;
         }
+        let happened = match whose {
+            Some(_) => news(&pull, was),
+            None => vec![],
+        };
         out = out.put(Record::new(SEEN, pull.id.as_str()).with("was", as_seen(&pull)));
         let (repo, called, main, me) = (
             repo.clone(),
@@ -542,6 +563,7 @@ impl<'a> Maker<'a> {
                 ("vars".to_owned(), self.vars.clone()),
                 ("inputs".to_owned(), run.fields["inputs"].clone()),
             ]),
+            foreign: BTreeSet::new(),
             so_far: None,
         };
         let usual = match (what.event, &what.pull) {
@@ -679,7 +701,7 @@ pub async fn times(cx: &Cx, repo: &Repo, at: Id, mut out: Outcome) -> Result<Out
         });
         let all: Vec<String> = all.flatten().collect();
         if !all.is_empty() && !read.notes.iter().any(|note| note.stops) {
-            wanted.insert(path, all);
+            wanted.insert(path, (all, crate::driver::reviewing::id_of(&[&text])));
         }
     }
     for old in &known {
@@ -688,17 +710,17 @@ pub async fn times(cx: &Cx, repo: &Repo, at: Id, mut out: Outcome) -> Result<Out
         }
     }
     let me = cx.caller.user.clone().unwrap_or_default();
-    for (path, times) in wanted {
+    for (path, (times, file)) in wanted {
         let old = known.iter().find(|old| old.text("path") == path);
-        if old.is_some_and(|old| {
-            old.texts("times") == times.iter().map(String::as_str).collect::<Vec<_>>()
-        }) {
+        // Whoever writes what it does is who it runs for, also at the same times.
+        if old.is_some_and(|old| old.text("file") == file) {
             continue;
         }
         let id = crate::driver::reviewing::id_of(&["times", &path]);
         let new = Record::new(TIMES, id)
             .with("path", path)
             .with("times", times)
+            .with("file", file)
             .with("who", me.as_str());
         let new = next_time(cx, new);
         if let Some(next) = new.number("next") {

@@ -201,6 +201,21 @@ pub async fn settle(cx: &Cx, repo: Repo) -> Result<Outcome> {
     Ok(out)
 }
 
+/// Where a branch is, and who moved it there, is something that Git knows. A workflow runs
+/// for whoever that was, so no device ever writes it down.
+pub fn follow(edits: &[Edit]) -> Result<()> {
+    let tip = edits.iter().find_map(|edit| {
+        let record = edit.record();
+        record.filter(|record| record.kind == TIP)
+    });
+    match tip {
+        None => Ok(()),
+        Some(tip) => Err(Error::Conflict {
+            what: short(tip.text("name")).to_owned(),
+        }),
+    }
+}
+
 /// The records say what is in the folder. A device that was offline, or a
 /// program, cannot make them say anything else.
 pub async fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {

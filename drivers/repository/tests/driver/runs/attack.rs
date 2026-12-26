@@ -172,15 +172,11 @@ async fn two_jobs_with_one_name_both_have_to_pass() {
             settled(&rig).await;
         }
         let pull = rig.records("pull")[0].id.clone();
-        let merged = by(
-            &rig,
-            "dana",
-            "merge_pull",
-            Some(("pull", &pull)),
-            json!({}),
-        )
-        .await;
-        assert!(merged.is_err(), "{name}: one of them failed, and it went in");
+        let merged = by(&rig, "dana", "merge_pull", Some(("pull", &pull)), json!({})).await;
+        assert!(
+            merged.is_err(),
+            "{name}: one of them failed, and it went in"
+        );
     }
 }
 
@@ -225,7 +221,13 @@ async fn a_workflow_that_is_used_gives_itself_no_right_to_push() {
     let ours = "name: CI\non: push\npermissions: { contents: read }\njobs:\n  a:\n    uses: ./.github/workflows/used.yml\n";
     let used = "on: workflow_call\njobs:\n  inner:\n    permissions: { contents: write }\n    runs-on: x\n    steps: [{ run: one }]\n";
     let rig = with(ours).await;
-    files(&rig, "dana", "main", &[(".github/workflows/used.yml", used)]).await;
+    files(
+        &rig,
+        "dana",
+        "main",
+        &[(".github/workflows/used.yml", used)],
+    )
+    .await;
     settled(&rig).await;
     let (job, _) = asked(&rig, "inner").await;
     assert!(!job.door.unwrap().write, "it may push");
@@ -274,7 +276,9 @@ async fn what_somebody_types_for_a_run_is_theirs() {
 #[tokio::test]
 async fn a_schedule_that_somebody_else_changed_is_theirs() {
     let times = |run: &str| {
-        format!("name: Night\non: {{ schedule: [{{ cron: '0 3 * * *' }}] }}\njobs:\n  a:\n    runs-on: x\n    steps: [{{ run: {run} }}]\n")
+        format!(
+            "name: Night\non: {{ schedule: [{{ cron: '0 3 * * *' }}] }}\njobs:\n  a:\n    runs-on: x\n    steps: [{{ run: {run} }}]\n"
+        )
     };
     let rig = with(CI).await;
     let path = ".github/workflows/night.yml";

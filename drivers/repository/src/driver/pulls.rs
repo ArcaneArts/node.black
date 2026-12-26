@@ -28,6 +28,21 @@ fn move_of<'a>(moved: &'a [Moved], branch: &str) -> Option<&'a Moved> {
     moved.iter().find(|moved| name(&moved.change))
 }
 
+/// Writes down who changed a pull request, for everything that it starts.
+pub fn touched(cx: &Cx, mut out: Outcome) -> Outcome {
+    let Some(me) = &cx.caller.user else {
+        return out;
+    };
+    for change in &mut out.changes {
+        if let Change::Put(it) = change
+            && it.kind == PULL
+        {
+            it.fields.insert("touched".into(), json!(me));
+        }
+    }
+    out
+}
+
 /// What became of one pull request.
 struct News {
     after: Record,
@@ -100,8 +115,8 @@ fn look_at(
     };
     if let Some(into) = into {
         let Some(tip) = into.change.new else {
-            let after = ended("closed", into.change.old, head)?;
             let by = into.by().map(str::to_owned);
+            let after = closed_by(ended("closed", into.change.old, head)?, by.as_deref());
             return Ok(Some(News {
                 after,
                 line: Some("closed"),
@@ -145,8 +160,8 @@ fn look_at(
     match from {
         Some(from) if from.change.new.is_none() => {
             let target = repo.branch(pull.text("into"))?;
-            let after = ended("closed", target, head)?;
             let by = from.by().map(str::to_owned);
+            let after = closed_by(ended("closed", target, head)?, by.as_deref());
             Ok(Some(News {
                 after,
                 line: Some("closed"),
@@ -159,6 +174,13 @@ fn look_at(
             by: None,
         })),
         None => Ok(None),
+    }
+}
+
+fn closed_by(pull: Record, by: Option<&str>) -> Record {
+    match by {
+        Some(by) => pull.with("by", by),
+        None => pull,
     }
 }
 

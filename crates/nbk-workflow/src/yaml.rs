@@ -2,7 +2,7 @@
 
 use saphyr_parser::{Event, Parser, ScalarStyle};
 use serde_json::{Map, Number, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// How many values one file can have. Aliases can make a small file enormous.
 const MOST: usize = 50_000;
@@ -136,7 +136,14 @@ fn word(text: &str) -> Value {
 
 enum Open {
     List(usize, usize, Vec<Node>),
-    Map(usize, usize, Vec<(String, Node)>, Option<String>),
+    Map(usize, usize, Names, Option<String>),
+}
+
+/// The names of a map, and what they stand for.
+#[derive(Default)]
+struct Names {
+    all: Vec<(String, Node)>,
+    known: HashSet<String>,
 }
 
 /// Reads the one document of a file.
@@ -182,7 +189,7 @@ pub fn read(text: &str) -> Result<Node, Broken> {
                 continue;
             }
             Event::MappingStart(anchor, _) => {
-                open.push(Open::Map(line, anchor, vec![], None));
+                open.push(Open::Map(line, anchor, Names::default(), None));
                 continue;
             }
             Event::SequenceEnd | Event::MappingEnd => match open.pop() {
@@ -196,7 +203,7 @@ pub fn read(text: &str) -> Result<Node, Broken> {
                 Some(Open::Map(line, anchor, all, _)) => (
                     Node {
                         line,
-                        it: It::Map(all),
+                        it: It::Map(all.all),
                     },
                     anchor,
                 ),
@@ -220,10 +227,10 @@ pub fn read(text: &str) -> Result<Node, Broken> {
             None => whole = Some(node),
             Some(Open::List(_, _, all)) => all.push(node),
             Some(Open::Map(_, _, all, name)) => match name.take() {
-                Some(name) => all.push((name, node)),
+                Some(name) => all.all.push((name, node)),
                 None => {
                     let text = node.text().ok_or_else(|| wrong("this cannot be a name"))?;
-                    if all.iter().any(|(known, _)| *known == text) {
+                    if !all.known.insert(text.clone()) {
                         return Err(wrong(&format!("{text} is here twice")));
                     }
                     *name = Some(text);

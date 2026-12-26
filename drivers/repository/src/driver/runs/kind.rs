@@ -114,6 +114,8 @@ pub fn records() -> Vec<RecordDef> {
                 time("began", "Began"),
                 time("ended", "Ended"),
                 any("outputs", "Outputs"),
+                // `matrix.title`, `outputs.version`: what in there somebody else wrote.
+                many("foreign", "By somebody else", Holds::Text),
                 any("steps", "Steps"),
                 any("marks", "Marks"),
                 text("summary", "Summary"),
@@ -167,6 +169,8 @@ pub fn records() -> Vec<RecordDef> {
                 text("path", "Workflow").required(),
                 many("times", "Times", Holds::Text),
                 user("who", "Runs for").required(),
+                // Which contents of the file that was about.
+                text("file", "As it was"),
                 time("next", "Next time").indexed(),
             ],
         ),

@@ -78,7 +78,7 @@ Use a computer that is yours, and sit where you can see both.
 
 | Step | Do | Then |
 | --- | --- | --- |
-| COMP-41 | On the page of the computer, `Screen` | Its screen is there, sharp. On that computer, a red bar at the top says "Sam controls this screen" |
+| COMP-41 | On the page of the computer, `Screen` | Its screen is there, sharp. On that computer, a red bar at the top says "Sam controls this screen", with your handle behind your name if that is another one |
 | COMP-42 | On a Mac, the first time | It says what macOS does not allow yet, and where to change that. After that, open the page again, and it works |
 | COMP-43 | Type a few lines with capitals, `@`, `[`, `~` and umlauts, also with another keyboard layout there | Every sign is the one you typed |
 | COMP-44 | Scroll a long page, drag a window, play a film | The first two are smooth and sharp. The film is rough, and sharp within a second after `Pause` |

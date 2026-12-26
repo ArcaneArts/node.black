@@ -264,6 +264,15 @@ impl Default for Runs {
     }
 }
 
+/// The most that one file can have: jobs, steps of a job, times of a schedule, patterns in
+/// one list, and things that there are to say about it. More is nothing that somebody
+/// wrote to be useful, and each of them keeps the server busy.
+pub const MOST_JOBS: usize = 250;
+const MOST_STEPS: usize = 1000;
+const MOST_TIMES: usize = 100;
+const MOST_PATTERNS: usize = 300;
+const MOST_NOTES: usize = 200;
+
 struct Reader {
     notes: Vec<Note>,
     job: Option<String>,
@@ -353,9 +362,18 @@ impl Reader {
             stops,
             text: text.into(),
         };
-        if !self.notes.contains(&note) {
+        // Those that stop it are counted apart, so that none of them is ever left out.
+        let same = self.notes.iter().filter(|known| known.stops == stops);
+        if same.clone().count() < MOST_NOTES && !same.clone().any(|known| *known == note) {
             self.notes.push(note);
         }
+    }
+
+    fn too_many(&mut self, node: &Node, many: usize, what: &str, most: usize) {
+        self.wrong(
+            node,
+            format!("it has {many} {what}, and {most} are the most"),
+        );
     }
 
     fn wrong(&mut self, node: &Node, text: impl Into<String>) {
@@ -447,9 +465,17 @@ impl Reader {
                 format!("{name} and {name}-ignore cannot be used together"),
             );
         }
+        let mut patterns = |node: Option<&Node>| {
+            let all = self.texts(node, name)?;
+            if let Some(node) = node.filter(|_| all.len() > MOST_PATTERNS) {
+                self.too_many(node, all.len(), "patterns", MOST_PATTERNS);
+                return Some(vec![]);
+            }
+            Some(all)
+        };
         Only {
-            these: self.texts(these, name),
-            not: self.texts(not, name),
+            these: patterns(these),
+            not: patterns(not),
         }
     }
 
@@ -514,6 +540,10 @@ impl Reader {
                         self.wrong(it, "schedule is a list of times, each with `cron`");
                         continue;
                     };
+                    if all.len() > MOST_TIMES {
+                        self.too_many(it, all.len(), "times", MOST_TIMES);
+                        continue;
+                    }
                     for one in all {
                         let text = self.text(one.get("cron"), "cron").unwrap_or_default();
                         match Cron::read(&text) {
@@ -727,6 +757,10 @@ impl Reader {
             self.wrong(node, "steps are a list");
             return vec![];
         };
+        if all.len() > MOST_STEPS {
+            self.too_many(node, all.len(), "steps", MOST_STEPS);
+            return vec![];
+        }
         let mut steps = Vec::new();
         for one in all {
             let Some(group) = one.get("parallel") else {
@@ -933,7 +967,12 @@ pub fn workflow(text: &str) -> Result<Workflow, Broken> {
     let others = node.pairs().iter().filter(|(name, _)| name != "jobs");
     others.for_each(|(_, it)| reader.expressions(it));
     let jobs = node.get("jobs");
-    for (id, it) in jobs.map(Node::pairs).unwrap_or_default() {
+    let mut all = jobs.map(Node::pairs).unwrap_or_default();
+    if let Some(node) = jobs.filter(|_| all.len() > MOST_JOBS) {
+        reader.too_many(node, all.len(), "jobs", MOST_JOBS);
+        all = &all[..MOST_JOBS];
+    }
+    for (id, it) in all {
         reader.job = Some(id.clone());
         let fine = |c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-';
         if !id.chars().all(fine) || !id.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') {

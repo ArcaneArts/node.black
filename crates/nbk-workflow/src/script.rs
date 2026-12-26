@@ -7,7 +7,7 @@ use crate::read::{Action, Container, Defaults, Pairs, Step};
 use crate::said::Mark;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Where this is among the files of a job.
 pub const FILE: &str = "nbk/job.json";
@@ -92,6 +92,8 @@ pub struct Report {
     pub end: End,
     /// What it gives to later jobs.
     pub outputs: Vec<(String, String)>,
+    /// The names of those that have words of a stranger in them.
+    pub foreign: Vec<String>,
     /// Its steps.
     pub steps: Vec<Done>,
     /// What they wanted people to see.
@@ -137,14 +139,13 @@ pub struct Line {
 
 /// The parts of `github` that nobody but the server fills in. Everything else in there
 /// can have words of a stranger in it: the title of a pull request, the name of a
-/// branch, the message of a commit.
+/// branch, the message of a commit, and what somebody calls themselves.
 const OURS: &[&str] = &[
     "action",
     "action_path",
     "action_ref",
     "action_repository",
     "action_status",
-    "actor",
     "actor_id",
     "api_url",
     "env",
@@ -166,7 +167,6 @@ const OURS: &[&str] = &[
     "server_url",
     "sha",
     "token",
-    "triggering_actor",
     "workflow",
     "workflow_sha",
     "workspace",
@@ -179,11 +179,21 @@ const OURS_THERE: &[&str] = &[
     "sha", "state",
 ];
 
+/// The same with paths that somebody found out about before, such as `inputs.title`. With
+/// everything below a path, it is theirs as well.
+pub fn is_theirs(known: &BTreeSet<String>, path: &[String]) -> bool {
+    let inside = path.join(".");
+    let below = |one: &String| {
+        let rest = one.strip_prefix(&*inside);
+        rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+    };
+    foreign(path) || known.iter().any(below)
+}
+
 /// Whether somebody who has nothing to say here could have written what is at this path.
 pub fn foreign(path: &[String]) -> bool {
     let all: Vec<&str> = path.iter().map(String::as_str).collect();
     match all[..] {
-        ["github", "event", "inputs", ..] => false,
         ["github", "event", .., last] => !OURS_THERE.contains(&last),
         ["github", first, ..] => !OURS.contains(&first),
         ["github"] => true,
@@ -211,6 +221,8 @@ mod tests {
             "github.event.head_commit.message",
             "github.event.commits.*.author.name",
             "github.event.something.new",
+            "github.event.inputs.run",
+            "github.actor",
         ] {
             assert!(is(yes), "{yes}");
         }
@@ -219,7 +231,6 @@ mod tests {
             "github.run_id",
             "github.event.number",
             "github.event.pull_request.head.sha",
-            "github.event.inputs.run",
             "matrix.os",
             "secrets.token",
         ] {

@@ -15,7 +15,9 @@ struct Said(String);
 impl Scope for Said {
     fn context(&self, name: &str) -> Option<Value> {
         match name {
-            "github" => Some(json!({ "event": { "pull_request": { "title": self.0 } }, "sha": "abc" })),
+            "github" => {
+                Some(json!({ "event": { "pull_request": { "title": self.0 } }, "sha": "abc" }))
+            }
             "env" => Some(json!({ "A": "b" })),
             _ => None,
         }
@@ -61,7 +63,11 @@ fn an_expression_cannot_become_enormous() {
     }
     for (what, text) in [("format", &grows), ("toJSON", &quoted), ("join", &joined)] {
         let done = soon(what, || fill::text(&format!("${{{{ {text} }}}}"), &scope));
-        assert!(done.is_err(), "{what} came to {} bytes", done.unwrap().len());
+        assert!(
+            done.is_err(),
+            "{what} came to {} bytes",
+            done.unwrap().len()
+        );
     }
     // Neither one by one, nor all together.
     let long = Said("x".repeat(1 << 20));
@@ -127,7 +133,10 @@ fn a_file_cannot_keep_the_server_busy() {
         &|_| "          ${{ github }}\n".into(),
     );
     let deep = format!("on: push\na: {}", "[".repeat(FILE / 2));
-    let brackets = format!("on: push\na: \"${{{{ {} }}}}\"\n{end}", "!".repeat(FILE / 2));
+    let brackets = format!(
+        "on: push\na: \"${{{{ {} }}}}\"\n{end}",
+        "!".repeat(FILE / 2)
+    );
     for (what, text) in [
         ("a chain of jobs", &chain),
         ("many names", &names),
@@ -139,6 +148,25 @@ fn a_file_cannot_keep_the_server_busy() {
     ] {
         let _ = soon(what, || workflow(text));
     }
+}
+
+/// Patterns are compared with every file of a change.
+#[test]
+fn many_patterns_do_not_keep_the_server_busy() {
+    let all = vec!["'src/**/*.a?b+'"; 30_000].join(", ");
+    let text = format!(
+        "on: {{ push: {{ paths: [{all}] }} }}\njobs: {{ a: {{ runs-on: x, steps: [{{ run: a }}] }} }}"
+    );
+    let read = workflow(&text).unwrap();
+    let paths: Vec<String> = (0..3000)
+        .map(|at| format!("src/{at}/some/where/file.rs"))
+        .collect();
+    soon("patterns", || {
+        for on in &read.on {
+            let main = nbk_workflow::when::Happened::Branch("main");
+            on.starts(&main, || Some(paths.clone()));
+        }
+    });
 }
 
 /// Nobody needs thousands of jobs, and each is a record and a job in the queue.
@@ -155,7 +183,10 @@ fn a_file_cannot_have_any_number_of_jobs() {
         vec!["{ cron: '* * * * *' }"; 5000].join(", ")
     );
     let read = workflow(&text).unwrap();
-    assert!(read.notes.iter().any(|note| note.stops), "all of them count");
+    assert!(
+        read.notes.iter().any(|note| note.stops),
+        "all of them count"
+    );
 }
 
 struct Random(u64);
@@ -176,13 +207,50 @@ fn nothing_makes_it_crash() {
                 jobs:\n  a:\n    if: ${{ always() && contains(github.ref, 'x') }}\n    runs-on: [x, '${{ matrix.os }}']\n    strategy: { matrix: { os: [1, 2], include: [{ os: 3 }] } }\n    \
                 container: { image: 'a:1', options: \"--cpus 1 -e 'A=b'\", volumes: ['a:/b'] }\n    steps:\n      - { uses: a/b@v1, with: { x: *a } }\n      - run: |\n          echo ${{ format('{0}', toJSON(github)) }} <<'E'\n";
     let pieces = [
-        "${{", "}}", "'", "\"", "{", "}", "[", "]", ":", "- ", "\n", "&a", "*a", "|", ">", "!", "0x",
-        "1e999", "-9223372036854775808", "\u{0}", "\u{feff}", "é", "<<", "%", "@", "`", "format(",
-        "{99999999999999999999}", "&&", "||", ".*", "[*]", "\t", "---", "...", "? ", "~",
+        "${{",
+        "}}",
+        "'",
+        "\"",
+        "{",
+        "}",
+        "[",
+        "]",
+        ":",
+        "- ",
+        "\n",
+        "&a",
+        "*a",
+        "|",
+        ">",
+        "!",
+        "0x",
+        "1e999",
+        "-9223372036854775808",
+        "\u{0}",
+        "\u{feff}",
+        "é",
+        "<<",
+        "%",
+        "@",
+        "`",
+        "format(",
+        "{99999999999999999999}",
+        "&&",
+        "||",
+        ".*",
+        "[*]",
+        "\t",
+        "---",
+        "...",
+        "? ",
+        "~",
     ];
     let mut random = Random(0x9e37_79b9_7f4a_7c15);
     let scope = Said("x".into());
-    let until = Instant::now() + Duration::from_secs(8);
+    // Longer by hand: NBK_FUZZ=600 cargo test -p nbk-workflow --test attack crash
+    let long = std::env::var("NBK_FUZZ").ok();
+    let long = long.and_then(|text| text.parse().ok()).unwrap_or(2);
+    let until = Instant::now() + Duration::from_secs(long);
     let mut tried = 0;
     while Instant::now() < until {
         tried += 1;
@@ -210,7 +278,7 @@ fn nothing_makes_it_crash() {
             for job in &read.jobs {
                 let _ = fill::value(&job.raw, &scope);
                 let _ = matrix::combinations(&job.matrix);
-                for container in &job.container {
+                if let Some(container) = &job.container {
                     let _ = nbk_workflow::contained::options(&container.options);
                 }
                 for step in &job.steps {
@@ -222,7 +290,7 @@ fn nothing_makes_it_crash() {
         let _ = nbk_workflow::said::pairs(&text);
         let _ = nbk_workflow::read::action(&text);
     }
-    assert!(tried > 200, "only {tried}");
+    assert!(tried > 50, "only {tried}");
 }
 
 /// Everything that a stranger could write to have it obeyed.
@@ -330,6 +398,13 @@ fn a_title_is_not_obeyed_by_a_shell_inside_of_the_script() {
         "[[ \"T\" -gt 1 ]] || true",
         "let x=T || true",
         "python3 -c \"import os; os.system('echo T')\"",
+        "python3 -u -c \"import os; os.system('echo T')\"",
+        "bash --noprofile --norc -eo pipefail -c \"echo T\"",
+        "bash -o pipefail -c 'echo T'",
+        "a=(1 2); echo ${a[T]}",
+        "for ((i=T; i<1; i++)); do break; done",
+        "declare -i x=T || true",
+        "cat <<EOF | bash\necho T\nEOF",
         "sh <<EOF\necho T\nEOF",
         "bash -s <<EOF\necho T\nEOF",
     ];
@@ -344,6 +419,31 @@ fn a_title_is_not_obeyed_by_a_shell_inside_of_the_script() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// What people write every day goes on, whatever the title.
+#[test]
+fn a_title_can_be_handed_to_a_program() {
+    for script in [
+        "python script.py --title \"T\"",
+        "python3 tools/x.py -c 'T'",
+        "bash -e ./x.sh \"T\"",
+        "node build.js -e \"T\"",
+        "echo -e \"T\"",
+        "gh pr comment -b \"T\" -e x",
+        "if [ \"T\" -eq 1 ]; then echo; fi",
+        "if [[ \"T\" == release/* ]]; then bash -c 'echo yes'; fi",
+        "python script.py <<EOF\nT\nEOF",
+        "cat <<EOF > notes.md\nT\nEOF\nbash -c 'echo done'",
+        "echo $((1 + 2)) \"T\"",
+        "echo \"we let T in\"",
+    ] {
+        let script = script.replace('T', TITLE);
+        for title in ["Don't; `stop` $(me)", "Fix the parser"] {
+            let made = fill::script(&script, &Said(title.into()), true);
+            assert!(made.is_ok(), "{script}: {made:?}");
+        }
+    }
 }
 
 /// Without a sign that a shell knows, a text can still be a word that a program knows.

@@ -7,7 +7,9 @@ use crate::driver::{open, wait};
 use crate::git::{self, Id, Repo, RepoPath};
 use nbk_driver::*;
 use nbk_workflow::expr::Scope;
+use nbk_workflow::fill;
 use nbk_workflow::read::{Action, Runs, Step, Uses, action};
+use nbk_workflow::script::is_theirs;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Where workflows are. The second is for those that should not run at GitHub.
@@ -135,6 +137,8 @@ pub struct Here {
     pub contexts: BTreeMap<String, Value>,
     /// Whether everything before it worked, something failed, and somebody stopped it.
     pub so_far: Option<(bool, bool, bool)>,
+    /// What in there somebody else wrote, next to what always is.
+    pub foreign: BTreeSet<String>,
 }
 
 impl Scope for Here {
@@ -149,6 +153,47 @@ impl Scope for Here {
             _ => cancelled,
         })
     }
+    fn foreign(&self, path: &[String]) -> bool {
+        is_theirs(&self.foreign, path)
+    }
+}
+
+/// The names of a matrix that have something in them that somebody else wrote.
+pub fn theirs(matrix: &Value, scope: &Here) -> BTreeSet<String> {
+    fn is(value: &Value, scope: &Here) -> bool {
+        match value {
+            Value::String(text) => fill::found(text, scope).is_ok_and(|found| found.foreign),
+            Value::Array(all) => all.iter().any(|one| is(one, scope)),
+            Value::Object(all) => all.values().any(|one| is(one, scope)),
+            _ => false,
+        }
+    }
+    let mut out = BTreeSet::new();
+    match matrix {
+        Value::Object(all) => {
+            for (name, value) in all {
+                let several = matches!(name.as_str(), "include" | "exclude");
+                match value {
+                    Value::Array(inside) if several => {
+                        out.extend(inside.iter().flat_map(|one| theirs(one, scope)));
+                    }
+                    // A whole list by somebody else. Nobody knows yet which names it has.
+                    value if several && is(value, scope) => {
+                        out.insert("*".into());
+                    }
+                    value if is(value, scope) => {
+                        out.insert(name.to_lowercase());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        value if is(value, scope) => {
+            out.insert("*".into());
+        }
+        _ => {}
+    }
+    out
 }
 
 /// The variables that people set.

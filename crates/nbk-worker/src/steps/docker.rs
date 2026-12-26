@@ -2,14 +2,20 @@
 //! folder, a container for the steps and one for each service.
 
 use crate::Result;
+use crate::jobs::files;
 use nbk_workflow::contained;
 use nbk_workflow::read::Container;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How long a service may take until it says that it is healthy.
 const HEALTHY: Duration = Duration::from_secs(300);
+/// The most that is taken of what a container says, in bytes. The programs in there
+/// belong to whoever wrote the job, and this computer has only so much memory.
+const MOST_SAID: u64 = 64 << 20;
+const MOST_COMPLAINED: u64 = 64 << 10;
 /// What nothing in a container can do: become more than it started as.
 pub(super) const SAFE: [&str; 4] = [
     "--security-opt",
@@ -59,13 +65,35 @@ impl Docker {
     }
 
     pub fn output(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let wrong = |e: std::io::Error| format!("{}: {e}", self.program);
         let mut command = self.command();
-        let done = command.args(args).stdin(Stdio::null()).output();
-        let done = done.map_err(|e| format!("{}: {e}", self.program))?;
-        match done.status.success() {
-            true => Ok(done.stdout),
+        command.args(args).stdin(Stdio::null());
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = command.spawn().map_err(wrong)?;
+        let complains = child.stderr.take().map(|mut from| {
+            std::thread::spawn(move || {
+                let mut said = Vec::new();
+                let _ = from.by_ref().take(MOST_COMPLAINED).read_to_end(&mut said);
+                // The rest is heard and forgotten, or it would wait for somebody.
+                let _ = std::io::copy(&mut from, &mut std::io::sink());
+                said
+            })
+        });
+        let mut said = Vec::new();
+        if let Some(from) = child.stdout.take() {
+            let _ = from.take(MOST_SAID + 1).read_to_end(&mut said);
+        }
+        if said.len() as u64 > MOST_SAID {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("the container says far too much".into());
+        }
+        let status = child.wait().map_err(wrong)?;
+        let complains = complains.and_then(|it| it.join().ok()).unwrap_or_default();
+        match status.success() {
+            true => Ok(said),
             false => {
-                let said = String::from_utf8_lossy(&done.stderr);
+                let said = String::from_utf8_lossy(&complains);
                 let said = said
                     .trim()
                     .trim_start_matches("Error response from daemon: ");
@@ -83,6 +111,18 @@ impl Docker {
         format!("{}-work", self.name)
     }
 
+    /// Writes something down for a container, where only this program reads it. On the
+    /// computer itself, a step could have put a link there.
+    pub fn note(&self, name: &str, text: &str) -> Result<PathBuf> {
+        let (Some(above), Some(desk)) = (self.desk.parent(), self.desk.file_name()) else {
+            return Err("there is no place for notes".into());
+        };
+        let place = Path::new(desk).join(name);
+        files::put_new(above, &place, text.as_bytes(), 0o600, None)
+            .map_err(|e| format!("{}: {e}", place.display()))?;
+        Ok(above.join(place))
+    }
+
     /// Signs in where an image is.
     pub fn sign_in(&self, image: &str, (user, password): &(String, String)) -> Result<()> {
         let folder = self.desk.join("login");
@@ -91,7 +131,7 @@ impl Docker {
         let host = (image.contains('/') && first.contains(['.', ':'])).then_some(first);
         let mut command = self.command();
         command
-            .args(["login", "--username", user, "--password-stdin"])
+            .args(["login", "--username", user, "--password-stdin", "--"])
             .args(host);
         command
             .stdin(Stdio::piped())
@@ -109,20 +149,20 @@ impl Docker {
     }
 
     /// Everything that goes for each container of a job.
-    fn create(&self, name: &str, of: &Container, limits: bool) -> Result<Command> {
+    fn create(&self, name: &str, of: &Container) -> Result<Command> {
         let mut command = self.command();
         command
             .args(["create", "--name", name, "--label", &self.label])
             .args(SAFE);
-        if limits {
-            command.args(["--cpus", &self.cores.to_string()]);
-            if let Some(memory) = self.memory {
-                command.args(["--memory", &memory.to_string()]);
-            }
+        command.args(["--cpus", &self.cores.to_string()]);
+        if let Some(memory) = self.memory {
+            command.args(["--memory", &memory.to_string()]);
         }
-        let env = self.desk.join(format!("env-of-{name}"));
         let mut text = String::new();
         for (name, value) in &of.env {
+            // A name with a line of its own in it would stand for what this computer has
+            // under that name.
+            contained::variable(name)?;
             if value.contains(['\n', '\r']) {
                 return Err(format!(
                     "{name} of a container has several lines, which does not work here"
@@ -130,7 +170,7 @@ impl Docker {
             }
             text += &format!("{name}={value}\n");
         }
-        std::fs::write(&env, text).map_err(|e| e.to_string())?;
+        let env = self.note(&format!("env-of-{name}"), &text)?;
         command.arg("--env-file").arg(env);
         for text in &of.volumes {
             let (volume, place) = contained::volume(text)?;
@@ -138,7 +178,10 @@ impl Docker {
             let volume = if volume.is_empty() {
                 String::new()
             } else {
-                format!("{}-{volume}:", self.name)
+                let volume = format!("{}-{volume}", self.name);
+                // With our mark, or nobody would find it at the end.
+                self.run(&["volume", "create", "--label", &self.label, &volume])?;
+                volume + ":"
             };
             command.args(["--volume", &format!("{volume}{place}")]);
         }
@@ -165,7 +208,7 @@ impl Docker {
             self.sign_in(&of.image, login)?;
         }
         self.run(&["volume", "create", "--label", &self.label, &self.volume()])?;
-        let mut command = self.create(&self.name, of, true)?;
+        let mut command = self.create(&self.name, of)?;
         command.args(["--network", &self.name]);
         command.args(["--add-host", &format!("{DOOR}:127.0.0.1")]);
         command.args(["--add-host", &format!("{GATEWAY}:{}", self.gateway)]);
@@ -226,7 +269,7 @@ impl Docker {
             self.sign_in(&of.image, login)?;
         }
         let name = format!("{}-{}", self.name, id.to_lowercase());
-        let mut command = self.create(&name, of, false)?;
+        let mut command = self.create(&name, of)?;
         match beside {
             Some(other) => {
                 command.args(["--network", &format!("container:{other}")]);
