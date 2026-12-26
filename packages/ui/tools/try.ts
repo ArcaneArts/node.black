@@ -93,9 +93,9 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
       said = await check.run(page);
       await page.context().close();
     } catch (e) {
-      // Only Chromium can be told where a finger is and what it does.
-      if (String(e).includes('CDP session is only available in Chromium')) {
-        console.log(`  -  ${check.name} (needs a finger, which only Chromium has here)`);
+      // Only Chromium can be told where a finger is, and to give away the clipboard.
+      if (['CDP session is only available in Chromium', 'Unknown permission'].some((one) => String(e).includes(one))) {
+        console.log(`  -  ${check.name} (needs something that only Chromium has here)`);
         left += 1;
         return;
       }
