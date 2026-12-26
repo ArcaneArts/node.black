@@ -34,6 +34,7 @@ export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 
 export { type Pin, Picture, Steps } from './picture.tsx';
+export { closeLook, QuickLook, QuickPage } from './quick.tsx';
 
 // Talk
 export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';

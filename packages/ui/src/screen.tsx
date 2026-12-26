@@ -5,6 +5,7 @@ import { type Acts, ActMenu, useOffer } from './acts.tsx';
 import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
 import { Edge, useWide } from './edge.tsx';
+import { useEntrance } from './enter.ts';
 import { useBack } from './host.tsx';
 import { useBar, useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
@@ -127,7 +128,6 @@ export function Screen<T = void>(props: {
   const first = alone?.first === true;
   // Without tabs, a page that every app has needs a way back too.
   const back = given ?? (alone && !first ? alone.home : undefined);
-  const whole = useRef<HTMLDivElement>(null);
   const wide = useWide('panel');
   const scroller = useRef<HTMLDivElement>(null);
   const [beside, setBeside] = useState(!panel?.closed);
@@ -170,7 +170,7 @@ export function Screen<T = void>(props: {
   );
 
   return (
-    <div ref={whole} className="nb-screen" data-room={room} data-beside={showsPanel || undefined} style={wide}>
+    <div className="nb-screen" ref={useEntrance()} data-room={room} data-beside={showsPanel || undefined} style={wide}>
       <div className="nb-screen-main" {...menu}>
         {pulled}
         <header className="nb-bar" ref={bar}>
@@ -201,7 +201,7 @@ export function Screen<T = void>(props: {
           </div>
         )}
       </div>
-      {showsPanel && <Edge side="panel" name={panel.name} box={whole} />}
+      {showsPanel && <Edge side="panel" name={panel.name} />}
       {showsPanel && <aside className="nb-panel" aria-label={panel.name} data-scroll>{panel.children}</aside>}
       {panel && !roomy && narrow !== 'gone' && isOpen && <Dialog title={panel.name} onClose={() => setOpen(false)}><div className="nb-panel-in">{panel.children}</div></Dialog>}
     </div>
@@ -248,9 +248,9 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   children: ReactNode;
 }) {
   const open = children !== null && children !== undefined && children !== false;
-  const whole = useRef<HTMLDivElement>(null);
   const wide = useWide('list');
   const top = useRef<HTMLElement>(null);
+  const enters = useEntrance();
   const bar = useRef<HTMLElement>(null);
   // What is chosen is a screen, and names the tab itself.
   useTitle(open ? null : (title ?? null));
@@ -270,7 +270,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   // One name for the page: the list, or what was chosen from it.
   const Title = open ? 'h2' : 'h1';
   return (
-    <div ref={whole} className="nb-split" data-whole data-open={open || undefined} style={wide}>
+    <div className="nb-split" ref={enters} data-whole data-open={open || undefined} style={wide}>
       <div className="nb-split-side">
         {pulled}
         <header className="nb-bar" ref={bar}>
@@ -283,7 +283,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
         </section>
         {first && main && <div className="nb-float">{main}</div>}
       </div>
-      <Edge side="list" name={title} box={whole} />
+      <Edge side="list" name={title} />
       <div className="nb-split-page" data-none={!open || undefined}><Taken value={LIST}>{open ? children : none}</Taken></div>
     </div>
   );

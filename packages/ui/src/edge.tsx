@@ -1,7 +1,7 @@
 // The edge of what stands beside a page. It can be pulled, within strict limits, and
 // the width is the same on every page and kept for this device.
 
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type KeyboardEvent, type PointerEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './edge.css';
 import { held } from './store.ts';
 
@@ -42,16 +42,17 @@ const TWICE = 400;
 /** How far a key goes, and with Shift. */
 const [STEP, FAR] = [16, 64];
 
-/** Stands between the two in the box, right before a panel or after a list. */
-export function Edge({ side, name, box }: { side: Side; name: string; box: RefObject<HTMLElement | null> }) {
+/** Stands between the two in their box, right before a panel or after a list. */
+export function Edge({ side, name }: { side: Side; name: string }) {
   const { normal, least, way, room } = SIDES[side];
   const line = useRef<HTMLDivElement>(null);
   const hold = useRef<{ x: number; from: number; moved: boolean } | null>(null);
   const last = useRef(0);
   const [now, setNow] = useState<{ wide: number; most: number }>({ wide: normal, most: normal });
+  const box = () => line.current?.parentElement;
   const beside = () => (side === 'panel' ? line.current?.nextElementSibling : line.current?.previousElementSibling) as HTMLElement | null | undefined;
   const wide = () => beside()?.offsetWidth ?? normal;
-  const most = () => Math.max(least, room(box.current?.clientWidth ?? 0));
+  const most = () => Math.max(least, room(box()?.clientWidth ?? 0));
   useLayoutEffect(() => {
     const at = beside();
     if (!at) return;
@@ -59,9 +60,10 @@ export function Edge({ side, name, box }: { side: Side; name: string; box: RefOb
     look();
     const size = new ResizeObserver(look);
     size.observe(at);
-    if (box.current) size.observe(box.current);
+    const both = box();
+    if (both) size.observe(both);
     return () => size.disconnect();
-  }, [side, box]);
+  }, [side]);
   const still = () => { hold.current = null; line.current?.removeAttribute('data-held'); document.documentElement.removeAttribute('data-resizing'); };
   // The page may go away under the hand.
   useEffect(() => () => document.documentElement.removeAttribute('data-resizing'), []);
@@ -69,10 +71,10 @@ export function Edge({ side, name, box }: { side: Side; name: string; box: RefOb
   const put = (to: number) => {
     const next = Math.round(Math.min(most(), Math.max(least, to)));
     // The page is as wide as this right away. What React knows follows at the end.
-    box.current?.style.setProperty(`--${side}-wide`, `${next}px`);
+    box()?.style.setProperty(`--${side}-wide`, `${next}px`);
     return next;
   };
-  const back = () => { box.current?.style.removeProperty(`--${side}-wide`); keep(side, undefined); };
+  const back = () => { box()?.style.removeProperty(`--${side}-wide`); keep(side, undefined); };
   const down = (e: PointerEvent) => {
     if (e.button !== 0) return;
     // Or words are marked on the way.

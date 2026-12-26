@@ -108,6 +108,8 @@ export class Editor {
           // Only "\n" is a line break here. The others were put aside on opening.
           EditorState.lineSeparator.of('\n'),
           keepEnds(odd),
+          // On a new screen each line comes in by itself, and not the whole text as one.
+          EditorView.contentAttributes.of({ 'data-enter': 'each' }),
           coveredBelow,
           EditorView.scrollMargins.of((view) => ({ bottom: view.state.field(coveredBelow) })),
           this.lock.of(this.locks(locked)),

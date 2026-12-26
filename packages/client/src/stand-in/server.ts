@@ -155,6 +155,8 @@ interface Node {
 export interface StandIn extends Wire {
   /** Pulls the plug, or puts it back. */
   plug(on: boolean): void;
+  /** Every answer takes this long from now on, in ms. */
+  slow(by: number): void;
   /** Says that searching has not read everything yet, or that it has. */
   behind(on: boolean): void;
   /** Looks through somebody else's eyes from now on. */
@@ -1328,10 +1330,12 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       request = undefined;
     }
   };
-  const wait = () => new Promise<void>((resolve) => (options.wait ? setTimeout(resolve, options.wait) : queueMicrotask(resolve)));
+  let slow = options.wait ?? 0;
+  const wait = () => new Promise<void>((resolve) => (slow ? setTimeout(resolve, slow) : queueMicrotask(resolve)));
 
   return {
     asked,
+    slow: (by) => { slow = by; },
     async run(op, input, sent = {}) {
       asked.set(op, (asked.get(op) ?? 0) + 1);
       const who = me;

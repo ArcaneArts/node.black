@@ -3,7 +3,7 @@
 import { type Check, desktop, must, phone, same } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 
-const CODE = '/at/projects/api/code';
+const CODE = '/tidewater/projects/api/code';
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true }).waitFor();
 const where = (page: Page) => page.evaluate(() => decodeURIComponent(location.pathname + location.search));
