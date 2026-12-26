@@ -299,7 +299,7 @@ export default function Calendar({ at, open }: AppScreen) {
       if (loading) return <Loading />;
       return <Nothing title="No calendars yet" icon={CalendarDays} act={screen.fresh}>Make one, or ask somebody to share theirs.</Nothing>;
     }
-    if (lists) return <Agenda events={drawn} from={day} days={view === 'agenda' ? 90 : 1} hour12={hour12} menu={menu} onOpen={onOpen} {...(phone && view === 'day' && { above: <Canvas reason="A week of days that folds out into its month" label="Days"><WeekStrip day={day} today={today} marks={marks} onPick={(on) => show_('day', on)} month={(shut) => <Month value={zone.toMoment(day * DAY)} onPick={(moment) => { shut(); show_('day', Math.floor(zone.toClock(moment) / DAY)); }} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />} /></Canvas> })} />;
+    if (lists) return <Agenda events={drawn} waits={loading} from={day} days={view === 'agenda' ? 90 : 1} hour12={hour12} menu={menu} onOpen={onOpen} {...(phone && view === 'day' && { above: <Canvas reason="A week of days that folds out into its month" label="Days"><WeekStrip day={day} today={today} marks={marks} onPick={(on) => show_('day', on)} month={(shut) => <Month value={zone.toMoment(day * DAY)} onPick={(moment) => { shut(); show_('day', Math.floor(zone.toClock(moment) / DAY)); }} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />} /></Canvas> })} />;
     if (view === 'year') return <Canvas tall reason="Twelve months with how full each day is" label={title}><Year events={events} day={day} now={now} onGo={(on) => show_('day', on)} onMonth={(on) => show_('month', on)} /></Canvas>;
     if (HOURS(view)) return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Hours {...grid} count={COUNT[view]} zones={clocks} /></Canvas>;
     return <Canvas tall reason="A grid of time where events are drawn, moved and stretched" label={title}><Weeks {...grid} /></Canvas>;
@@ -390,7 +390,7 @@ function NewCalendar({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Agenda({ events, from, days, hour12, menu, onOpen, above }: { events: readonly Placed[]; from: DayNumber; days: number; hour12: boolean; menu: Parameters<typeof openMenu<Placed>>[0]['acts']; onOpen: (one: Placed) => void; above?: React.ReactNode }) {
+function Agenda({ events, waits, from, days, hour12, menu, onOpen, above }: { events: readonly Placed[]; waits: boolean; from: DayNumber; days: number; hour12: boolean; menu: Parameters<typeof openMenu<Placed>>[0]['acts']; onOpen: (one: Placed) => void; above?: React.ReactNode }) {
   const { heading } = useWords();
   interface Line { id: string; one: Placed; day: DayNumber }
   const lines = useMemo(() => events.flatMap((one): Line[] => {
@@ -405,7 +405,7 @@ function Agenda({ events, from, days, hour12, menu, onOpen, above }: { events: r
   return (
     <>
       {above}
-      {lines.length === 0 ? <Nothing title={days === 1 ? 'Nothing on this day' : 'Nothing in the next three months'} icon={CalendarDays} /> : (
+      {lines.length === 0 ? waits ? <Loading /> : <Nothing title={days === 1 ? 'Nothing on this day' : 'Nothing in the next three months'} icon={CalendarDays} /> : (
         <Browse label="Events" lines={2} things={lines} draw={draw} {...(days > 1 && { group: ({ day }: Line) => heading(day * DAY + 12 * 3_600_000) })} onOpen={({ one }) => onOpen(one)} acts={menu.map((it) => (it === '-' ? it : { id: it.id, icon: it.icon, keys: it.keys, label: String(it.label), fits: ({ one }: Line) => it.fits?.(one) ?? true, not: ({ one }: Line) => it.not?.(one), does: ({ one }: Line) => it.does(one) }))} />
       )}
     </>

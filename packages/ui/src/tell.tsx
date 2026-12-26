@@ -5,7 +5,7 @@ import { CircleAlert, Diamond, KeyRound, type LucideIcon, X } from 'lucide-react
 import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import './tell.css';
 import { Act, type Action, ActRow, isTyping, type Once, pressed } from './acts.tsx';
-import { arrivedAt, useEntrance } from './enter.ts';
+import { arrivedAt, asScreen } from './enter.ts';
 import { useHost, useWords } from './host.tsx';
 import { Faces, SyncMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -171,7 +171,7 @@ export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | '
  * decide. `wide` if there is more on it than a few fields. */
 export function Front({ title, note, wide = false, children }: { title: string; note?: ReactNode; wide?: boolean; children?: ReactNode }) {
   return (
-    <main className="nb-front" ref={useEntrance()} data-wide={wide || undefined} data-scroll>
+    <main className="nb-front" ref={asScreen} data-wide={wide || undefined} data-scroll>
       <div>
         <h1>{title}</h1>
         {note && <p>{note}</p>}

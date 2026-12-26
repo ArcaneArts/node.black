@@ -162,6 +162,16 @@ Everybody can choose light or dark, high contrast, and a hue and a saturation fo
 - **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one avatar, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
 - **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
 
+### How a screen comes in
+
+What is in sight when a screen loads fades up, one part after the other, in the order it is read. [`enter.ts`](../packages/ui/src/enter.ts) does it for every `Screen`, `Split`, `Front` and `Dialog`, so no screen has to. The three times stand in `base.css`: `--enter`, `--enter-step` and `--enter-most`.
+
+- **Only when it loads.** That is a new page, another week, another chat, and what takes the place of a `Loading`. Never by scrolling, typing, sorting or a new message, nor after a gesture that moved the page itself. Whoever goes through a list with the arrow keys sees things change, and nothing moves. The bar at the top, the sidebar and the bar for writing always stand still.
+- **Nothing is drawn while something loads, for half a second.** It is nearly always there by then. After that three small dots fade in, and the contents come in when they are there. No gray shapes. A part below something that is still missing waits for it, at most 300 ms, so it does not jump.
+- **The page before stays for up to 120 ms** if the next one still waits. Going at once was tried too: it left an empty page for a tenth of a second, and was done no sooner.
+- **It stays cheap.** At most 40 things move, and only what is in sight is looked at. With more, whole groups go together, such as the weeks of a full month. It uses the Web Animations API and no classes, because an editor reacts to those.
+- **Drawing by hand** in a `Canvas`, say with `data-enter` what is a part: `one`, `each`, `parts` or `still`. Say `aria-busy` while some of it is on its way. Whoever measures something right after a page appears uses `shiftOf`, or finds it up to 10 pixels lower.
+
 ### Ideas
 
 Ideas to try in the drafts. Each stays only if it survives being looked at.

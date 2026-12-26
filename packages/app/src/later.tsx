@@ -8,12 +8,15 @@ const WAITS = <Loading />;
 /** What stands in for a part of the app while it comes, if it is not `Loading`. */
 export const Meanwhile = createContext<ReactNode>(WAITS);
 
+/** A part that comes later, and can be asked to come before somebody opens it. */
+export type Later<P> = ComponentType<P> & { ahead: () => Promise<void> };
+
 /** A component that is brought once, however often it is shown. */
-export function later<P extends object>(bring: () => Promise<{ default: ComponentType<P> }>): ComponentType<P> {
+export function later<P extends object>(bring: () => Promise<{ default: ComponentType<P> }>): Later<P> {
   let There: ComponentType<P> | undefined;
   let wrong: { why: unknown } | undefined;
   let coming: Promise<void> | undefined;
-  return function Later(props: P) {
+  function Later(props: P) {
     const meanwhile = useContext(Meanwhile);
     const [, again] = useState(false);
     coming ??= bring().then((it) => { There = it.default; }, (why: unknown) => { wrong = { why }; });
@@ -27,5 +30,7 @@ export function later<P extends object>(bring: () => Promise<{ default: Componen
     if (wrong) throw wrong.why;
     // What it brings in turn has nothing to do with this one.
     return There ? <Meanwhile value={WAITS}><There {...props} /></Meanwhile> : meanwhile;
-  };
+  }
+  // If it does not come now, whoever opens it asks again, and hears why.
+  return Object.assign(Later, { ahead: () => bring().then((it) => { There ??= it.default; }, () => {}) });
 }

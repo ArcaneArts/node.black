@@ -8,7 +8,7 @@ export { useBeingAt } from './places-side.tsx';
 export { browserTab, type Device, madeUpDevice } from './device.ts';
 export { backStill, go, isBehind, replace, type Route, toApp, toPath, toRef, toSearch, useRoute, withQuery } from './route.ts';
 export { later, Meanwhile } from './later.tsx';
-export { endingOf, type Kinds, type Links, load, type ShareTo, type Tells, useAddress, useDevice, useEverywhere, useHome, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';
+export { bringAhead, endingOf, type Kinds, type Links, load, type ShareTo, type Tells, useAddress, useDevice, useEverywhere, useHome, useKinds, useLinks, useMe, useSetup, useSync, useVisit, useWay } from './setup.tsx';
 export { addAs, type Added, dayOf, type Shaped, shapeOf, startOf, useShape } from './shapes.ts';
 export { KeepHere, Lately, NodeComments, NodeScreen, remarkOf, useAdmins, useOfflineStrip, usePath, useSaid, useTalks, useThreads, WhoHas } from './node-screen.tsx';
 export { useChoices } from './find/choices.tsx';
