@@ -307,6 +307,12 @@ impl World {
         }
     }
 
+    /// Everything that ever was in these nodes.
+    pub fn ever_in(&self, nodes: &[NodeId]) -> Vec<String> {
+        let all = self.ever_in.iter().filter(|(node, _)| nodes.contains(node));
+        all.map(|(_, what)| what.clone()).collect()
+    }
+
     /// Somebody puts this somewhere now, and shows it to everybody there. But not to those
     /// who are only there because the server was put back, unless it is new and their
     /// device knew that when it last heard that the server `started`: then it goes out as
@@ -424,7 +430,11 @@ impl World {
         older.back_in = std::mem::take(&mut self.back_in);
         for (user, opens) in older.everyone() {
             let could = self.openable(&user);
-            let again = opens.into_keys().filter(|node| !could.contains_key(node));
+            // What was not there at all was closed to nobody.
+            let again = opens
+                .into_keys()
+                .filter(|node| self.nodes.contains_key(node));
+            let again = again.filter(|node| !could.contains_key(node));
             for node in again {
                 older.back_in.insert((user.clone(), node), older.starts);
             }

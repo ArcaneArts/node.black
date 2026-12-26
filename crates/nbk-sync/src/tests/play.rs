@@ -199,14 +199,21 @@ impl Actor {
         let (ways, started) = self.device().it.db.read(read).unwrap();
         let mut world = crate::hold(world);
         let known = |way: &[(bool, NodeId)]| {
-            let unheard = way
-                .iter()
-                .rposition(|(open, id)| *open && world.is_limited(id));
-            let from = unheard.map_or(0, |at| (at + 1).min(way.len() - 1));
-            let mut way = way[from..].iter().map(|(_, id)| id);
+            let mut way = way.iter().map(|(_, id)| id);
             way.find(|up| world.nodes.contains_key(up)).cloned()
         };
-        let places: Vec<_> = ways.iter().filter_map(|way| known(way)).collect();
+        let mut places = Vec::new();
+        for way in &ways {
+            places.extend(known(way));
+            let unheard = |(open, id): &(bool, NodeId)| *open && world.is_limited(id);
+            let above = way.iter().rposition(unheard).map(|at| &way[at + 1..]);
+            places.extend(above.and_then(known));
+        }
+        if now && places.is_empty() {
+            // Both this device and the server have lost the folder. So nobody can say who
+            // could open it.
+            return;
+        }
         for it in what {
             for node in places.iter().chain(node) {
                 match now {
@@ -630,7 +637,12 @@ impl Play {
                 self.tell(format!("{name} {said}"));
                 let actor = &mut self.actors[who];
                 let mut what: BTreeSet<_> = saved.iter().map(|(hash, _)| hash.clone()).collect();
-                what.extend(moved.iter().flat_map(|node| actor.inside(node)));
+                if let Some(node) = &moved {
+                    what.extend(actor.inside(node));
+                    // Also what others wrote in there, whether this device knows it or not.
+                    let below = device.it.db.read(|c| nodes::below(c, node)).unwrap();
+                    what.extend(crate::hold(&self.world).ever_in(&below));
+                }
                 if let Some(place) = place {
                     actor.shows(&self.world, &what, &place, moved.as_ref(), true);
                 }
