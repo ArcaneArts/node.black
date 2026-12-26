@@ -187,7 +187,7 @@ pub(super) async fn bring(
             Err(end) => return Err(end),
         }
     }
-    for (folder, n, _) in some {
+    for (folder, n, facts) in some {
         let Some(same) = photos.same.get(n) else {
             continue;
         };
@@ -206,6 +206,7 @@ pub(super) async fn bring(
             r#in: into.into(),
             name: Some(name_or(items[*n].split().1, "Picture")),
             rename: true,
+            dated: facts.taken.or(items[*n].dated),
         };
         let step = format!("link-{}", hand.id(&["item", &items[*n].path]));
         hand.step(&step, link).await?;

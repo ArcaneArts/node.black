@@ -279,6 +279,8 @@ operations! {
         /// If the name is taken, use a free one.
         #[serde(default)]
         rename: bool,
+        /// The day it has in lists, if what it leads to is older than today.
+        dated: Option<Time>,
     }
 
     /// Moves or renames a node, with everything in it. Refs to it keep working.

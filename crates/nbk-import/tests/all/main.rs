@@ -45,6 +45,7 @@ const TESTS: &[(&str, Test)] = tests![
     google::photos_keep_their_day_and_their_albums,
     google::conversations_only_come_to_whoever_asks,
     google::in_any_language_and_with_a_hole,
+    google::a_part_that_comes_later_counts,
     google::many_photos,
     google::it_goes_on_with_many_files,
     google::odd_files_of_google_cost_only_themselves,

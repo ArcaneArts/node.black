@@ -629,6 +629,7 @@ impl Inner {
         kind: &str,
         also: Vec<To>,
         by: &By,
+        dated: Option<Time>,
     ) -> Result<NodeId> {
         check_name(name)?;
         let kind = match kind {
@@ -646,7 +647,7 @@ impl Inner {
             also,
             said: vec![said("_made", "added it")],
             tell: vec![],
-            dated: None,
+            dated: dated.map(|at| at.clamp(0, by.at)),
         });
         let made = made.map_err(|e| self.wrong(e))?;
         self.tell();
@@ -663,7 +664,7 @@ impl Inner {
         let name = ask.name.unwrap_or_else(|| to.entry.name.clone());
         let name = self.name_in(&folder.place.id, &name, ask.rename, None)?;
         let also = vec![To::Link(Some(to.at().to_string()))];
-        let id = self.make_plain(&folder.place.id, &name, LINK, also, by)?;
+        let id = self.make_plain(&folder.place.id, &name, LINK, also, by, ask.dated)?;
         drop(along);
         self.entry_now(me, &id)
     }

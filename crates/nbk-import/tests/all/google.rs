@@ -200,6 +200,7 @@ pub async fn photos_keep_their_day_and_their_albums() {
     // In the album it is the same file, and not another copy.
     let link = get(&stage, dana, &format!("{photos}/{album}/jetty.jpg")).await;
     assert_eq!(link["link"], jetty["ref"]);
+    assert_eq!(link["changed"], jetty["changed"]);
     // What somebody wrote under it.
     let said = "What was written under them.md";
     let said = text(&stage, &format!("{photos}/Photos from 2024/{said}")).await;
@@ -438,6 +439,24 @@ pub async fn odd_files_of_google_cost_only_themselves() {
     let links = json!({ "ref": "/users/dana" });
     let links = stage.ok(dana, "backlinks", links).await;
     assert_eq!(links["items"], json!([]), "{links}");
+}
+
+/// Somebody opens the first file and notices that the second one is not there yet.
+pub async fn a_part_that_comes_later_counts() {
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let [one, two] = exports::google();
+    let first = stage.put(dana, "/shared", exports::GOOGLE[0], one).await;
+    let seen = stage.look(dana, &first).await;
+    assert!(seen.with.is_empty());
+    let same = stage.look(dana, &first).await;
+    assert_eq!(same.id, seen.id, "nothing changed");
+    stage.put(dana, "/shared", exports::GOOGLE[1], two).await;
+    let again = stage.look(dana, &first).await;
+    assert_ne!(again.id, seen.id);
+    assert_eq!(again.with.len(), 1);
+    // Once something was made of it, it stays that one.
+    done(&stage.bring(dana, &again.id, "/shared", json!({})).await);
 }
 
 /// How long many files take. Run with

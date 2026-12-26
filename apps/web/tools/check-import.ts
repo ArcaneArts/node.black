@@ -208,6 +208,9 @@ try {
     await at(`${GOOGLE}/Google Photos`);
     await page.getByText(/^A week at the harbor/).first().dblclick();
     await row('jetty.jpg').waitFor();
+    // As a picture, and with its day, although it is only a link.
+    await row('jetty.jpg').locator('img').waitFor();
+    await says('4 Jul 2024');
     await show('IMP-75');
   });
   await step('IMP-76', async () => {
