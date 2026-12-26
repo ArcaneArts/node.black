@@ -430,6 +430,19 @@ export const QUICK: Check[] = [
     },
   },
   {
+    name: 'quick: a click in a web page does not take the keys away', at: API, on: desktop,
+    async run(page) {
+      await run(page, 'create', { in: 'node:api', name: 'zz page.html', text: '<h1>Tide</h1>' });
+      await look(page, 'zz page.html');
+      await quick(page).locator('iframe').waitFor();
+      await page.waitForTimeout(500);
+      await quick(page).locator('iframe').click({ position: { x: 300, y: 200 } });
+      await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'dialog');
+      await page.keyboard.press('Space');
+      await gone(page);
+    },
+  },
+  {
     name: 'quick: access that ends while somebody looks takes it away', at: API, on: desktop,
     async run(page) {
       await look(page, 'README.md');

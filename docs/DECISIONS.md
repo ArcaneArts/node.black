@@ -474,6 +474,16 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A340 | What stands beside a page can be from 280 to 520 pixels wide, and a list with a bar of its own from 220 to 380. The page keeps at least 532 pixels, as before. The width is kept for the device and not for the account, because it is about a screen. |
 | A340 | The bar of a page is over what scrolls and not in it, so only the contents bounce, on phones too. Nothing bounces where names of columns, hours or days have to stay in sight, and on the first page of an app for one job, where pulling looks again. |
 | A341 | The browser does not show the address of a link that leads to a place in the app. It does for links in notes, messages, comments, mail and embeds, and for all that leave the app, because there somebody has to see where they would end up. |
+| A342 | Space opens a quick look at what is highlighted, in the tree, search, Shared with me, the trash, archives, repositories, and the files in a message. It has a frame of its own and is no copy of the page. Space, Escape, a press beside it, the cross and Back close it. |
+| A343 | A quick look is no step in the history and has no address. A link in it, and Open, take its place: Back from there leads to the list. Loading the page again closes it. |
+| A344 | A quick look at a file, a note or any text counts as opening it after two seconds, for Recent and for the faces of who is there, because it shows the same as the page. Everything else only shows a part, so looking at it never counts. In the log of who opened what, reading is reading, as everywhere. |
+| A345 | Only text can be changed in a quick look. Tables, calendars, repositories and forms are there to look at. |
+| A346 | Looking at an inbox or a channel marks nothing as read, and no letter is opened. A press on one goes to its page, which does. |
+| A347 | Films and sounds begin by themselves in a quick look, as on a Mac, and stop when somebody goes on or closes it. |
+| A348 | A small app does not run in a quick look. It says who wrote it and which places it uses, since running needs the consent that its page asks for. |
+| A349 | A vault says in a quick look what its row says, its name, and that its page has the rest. Not how much is in it. |
+| A350 | The arrow keys always go to the next thing while a quick look is open, also over a long text or a PDF. Page Up and Page Down scroll those. In a text that somebody types in, a player and the cells of a table they stay there. |
+| A351 | On a phone a quick look is in the menu of a thing, fills the screen and is pulled down. It has no buttons for the one before and after, because the name needs the room. |
 
 ## Open questions
 

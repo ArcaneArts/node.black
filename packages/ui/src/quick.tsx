@@ -4,11 +4,12 @@
 // what is shown here.
 
 import { ChevronLeft, ChevronRight, Eye, X } from 'lucide-react';
-import { createContext, type ReactNode, type RefObject, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, type ReactNode, type RefObject, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import './quick.css';
 import { type Action, ActMenu, type Acts, pressIn } from './acts.tsx';
 import { pullable } from './dialog.tsx';
+import { useEntrance } from './enter.ts';
 import { useHost } from './host.tsx';
 import { type Lead, LeadMark, Status } from './marks.tsx';
 import { held } from './store.ts';
@@ -215,6 +216,15 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
 }) {
   const around = useContext(Frame);
   const panel = useRef<HTMLDivElement>(null);
+  const enters = useEntrance(true);
+  const put = useCallback((el: HTMLDivElement | null) => {
+    panel.current = el;
+    const end = el && enters(el);
+    return () => {
+      panel.current = null;
+      if (typeof end === 'function') end();
+    };
+  }, [enters]);
   const latest = useRef({ around, acts, on });
   latest.current = { around, acts, on };
   const id = around?.lent.id ?? null;
@@ -283,8 +293,18 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
       else if (!(at?.closest('a[href], button') && e.key === 'Enter') && all && pressIn(e, all, it)) { /* It did something. */ } else return;
       e.preventDefault();
     };
+    // A click in a frame gives it the keys, and nobody out here would hear Space again.
+    // The wheel and what was selected work without them.
+    const lost = () => setTimeout(() => {
+      const box = panel.current;
+      if (document.activeElement instanceof HTMLIFrameElement && box?.contains(document.activeElement)) box.focus({ preventScroll: true });
+    });
     addEventListener('keydown', listen);
-    return () => removeEventListener('keydown', listen);
+    addEventListener('blur', lost);
+    return () => {
+      removeEventListener('keydown', listen);
+      removeEventListener('blur', lost);
+    };
   }, [going]);
 
   useEffect(() => {
@@ -300,7 +320,7 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
   return createPortal(
     <>
       <div className="nb-quick-wash" data-going={going || undefined} onClick={() => close()} />
-      <div ref={panel} className="nb-quick" role="dialog" aria-modal aria-label={`Quick look at ${name}`} tabIndex={-1} data-going={going || undefined}>
+      <div ref={put} className="nb-quick" role="dialog" aria-modal aria-label={`Quick look at ${name}`} tabIndex={-1} data-going={going || undefined}>
         <span className="nb-grab" aria-hidden />
         <header className="nb-quick-bar">
           <div className="nb-feather" aria-hidden><i /><i /><i /></div>

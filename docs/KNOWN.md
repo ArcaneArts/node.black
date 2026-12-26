@@ -514,6 +514,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - An invitation goes on working when the person is given more before they come. Whoever made it could use it. Make a new one if that matters.
 - Undoing what a whole team did is one step for each node. If the program ends in between, sending it again does the rest. More than 100,000 changes at once are refused.
 - If you edit something on one device and remove it on another that was away, the edit is gone from the list, and still in history. Between two people the edit wins. Devices do not say yet which changes were their own.
+- A quick look shows a Word file as text, and a file with settings as it is written. Their pages show more.
+- Loading the page again while a quick look is open leaves one step for Back that seems to do nothing.
+- A picture that came with a message does not get larger from the quick look of its channel.
 
 ## Editor
 

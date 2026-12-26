@@ -14,6 +14,7 @@ Many things: a list, a tree or pictures. Only what is in view is drawn, so 50,00
 - `inside`, `open` and `onOpenInside` make it a tree.
 - `group` puts a heading above the first row of each group. Sort the things that way first.
 - `swipe` takes the IDs of two actions, such as `mail.archive`.
+- `quick` is what Space shows of the chosen one: a [`QuickLook`](#quicklook). It gets an entry in the menu by itself.
 
 For a handful of things in a panel use `List`. For things in stages use `Board`.
 
@@ -53,6 +54,35 @@ With `onPlace` people put the rows in order, by a grip at the end of each: with 
   rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }]}
   acts={[{ id: 'device.out', label: 'Sign out', does: () => { say('Signed out'); } }]}
 />
+```
+
+## QuickLook
+
+A look at one thing without going to its page, as Space does on a Mac. It lies over the page and grows out of the row. A list opens it: give `Browse`, `List`, `Found` or `Shots` a `quick` that draws one. Space, the entry in the menu, the arrow keys that go on in the list, the ways to close it and Back all come with that. There is only ever one, and nothing opens another on top of it.
+
+`note` says what the thing is and how large. `does` is what people do most, and `acts` is everything, with its keys. What is in it stands in a `QuickPage`. Give that a `key`, so the next thing begins at its top. For a node, `quickNode` from `@node-black/app` draws all of it.
+
+```tsx
+<Browse
+  label="Contents" things={files} draw={drawFile} acts={fileActs} onOpen={() => {}}
+  quick={(one) => (
+    <QuickLook name={one.name} note={`Document, ${size(one.bytes)}`} lead={{ icon: NotebookText }} acts={fileActs} on={one} does={<Act do={file_.open} on={one} />}>
+      <QuickPage key={one.id} room="reading"><Text>What is in it</Text></QuickPage>
+    </QuickLook>
+  )}
+/>
+```
+
+Where something in it has to go on in the list, such as typing another name, call `closeLook()` first.
+
+## QuickPage
+
+What is inside a `QuickLook`. It scrolls under the bar. `room` is as on a `Screen`: `reading` for text, `full` for something that fills it and scrolls by itself. `under` is `full` for something whose own scrolling goes on below the bar. It leaves room for that at its top, with `var(--under)`. `tools` puts one or two controls in the bar, such as those of a player, and `foot` stays in sight at the bottom.
+
+```tsx
+<QuickPage room="full" tools={<Act quiet do={{ label: 'Play', icon: Mic, does: () => {} }} />}>
+  <Picture src="/harbor.png" name="harbor.png" />
+</QuickPage>
 ```
 
 ## Embed

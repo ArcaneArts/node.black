@@ -1,6 +1,6 @@
 import { ChevronRight, FileText, GitBranch, Laptop, MessageCircle, NotebookText, Smartphone } from 'lucide-react';
 import { useState } from 'react';
-import { Act, ActRow, Ago, Beside, Board, Browse, Canvas, Checklist, Code, Copy, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Go, Heading, Headline, History, Keep, Largest, List, Look, Mark, People, Picture, Printed, Prose, Section, size, type Sort, Status, Steps, Strong, Summary, SyncMark, Tabs, Tag, Text, TINTS, Trend, Used, useWords } from '../../src/index.ts';
+import { Act, ActRow, Ago, Beside, Board, Browse, Canvas, Checklist, Code, Copy, Count, Covered, Embed, EmbedEmpty, EmbedPicture, Face, Faces, Facts, Feed, Figure, Go, Heading, Headline, History, Keep, Largest, List, Look, Mark, People, Picture, Printed, Prose, QuickLook, QuickPage, Section, size, type Sort, Status, Steps, Strong, Summary, SyncMark, Tabs, Tag, Text, TINTS, Trend, Used, useWords } from '../../src/index.ts';
 import { Art } from '../art.tsx';
 import type { Specimen } from '../bench.ts';
 import { ago, DAY, drawNode, HOURS, host, node, nodeActs, type Node, NOW, PICTURES, TREE } from '../sample.tsx';
@@ -21,6 +21,21 @@ function Tree({ as = 'rows', lines = 1 }: { as?: 'rows' | 'pictures'; lines?: 1 
       acts={nodeActs} many={[]} onOpen={(one) => node.open.does(one)} chosen={chosen} onChoose={(one) => setChosen(one.id)}
       inside={(one) => one.inside} open={open} onOpenInside={(one, to) => setOpen((was) => { const next = new Set(was); if (to) next.add(one.id); else next.delete(one.id); return next; })}
       sort={sort} onSort={setSort}
+    />
+  );
+}
+
+/** Choose one and press Space. */
+function Quickly() {
+  const [chosen, setChosen] = useState('hero');
+  return (
+    <Browse
+      label="With a quick look" things={PICTURES.slice(0, 4)} draw={drawNode} looks acts={nodeActs} onOpen={() => {}} chosen={chosen} onChoose={(one) => setChosen(one.id)}
+      quick={(one) => (
+        <QuickLook name={one.name} note={size(one.bytes)} lead={drawNode(one)} acts={nodeActs} on={one} does={<Act do={node.open} on={one} />}>
+          <QuickPage key={one.id} room="reading"><Headline>{one.name}</Headline><Text quiet>The arrow keys go to the next one in the list behind it.</Text></QuickPage>
+        </QuickLook>
+      )}
     />
   );
 }
@@ -65,6 +80,8 @@ export const LISTS: Specimen[] = [
   { of: 'List', state: 'with a menu, a link and something gone', draw: () => <List label="Devices" acts={[{ id: 'device.out', label: 'Sign out', does: () => {} }]} rows={[{ id: 'mac', name: 'MacBook', aside: 'This one', note: 'Keeps 20 GB', icon: Laptop }, { id: 'phone', name: 'Phone', note: '35 min ago, keeps 1.1 GB', icon: Smartphone, to: '/' }, { id: 'old', name: 'Old laptop', note: 'Signed out', icon: Laptop, gone: true }]} /> },
   { of: 'List', state: 'in an order people choose', draw: () => <List label="Questions" onPlace={() => {}} acts={[{ id: 'one.remove', label: 'Remove', does: () => {} }]} rows={[{ id: 'a', name: 'Name', aside: 'Has to be answered', note: 'Text' }, { id: 'b', name: 'Do you come?', note: 'Yes or no' }, { id: 'c', name: 'What do you eat?', note: 'Fish, Soup' }]} /> },
   { of: 'List', state: 'rows that unfold', draw: () => <List label="People" rows={[{ id: 'dana', name: 'Dana', face: 'dana', end: 'Admin' }, { id: 'claude', name: 'Claude', face: 'claude', note: 'Ends in 7 days', end: 'Write' }]} unfold={(one) => <Text quiet>What {one.name} can do here.</Text>} /> },
+  { of: 'QuickLook', state: 'from a list, with Space', draw: () => <Quickly /> },
+  { of: 'QuickPage', state: 'in a quick look, with Space', draw: () => <Quickly /> },
   { of: 'Checklist', state: 'some done', draw: () => <Ticks /> },
   { of: 'Facts', state: 'names and values', draw: () => <Facts facts={[{ name: 'Status', value: <Tag tint="blue">Doing</Tag> }, { name: 'Owner', value: <People who={['dana']} /> }, { name: 'Due', value: 'Mon 28 Dec' }, { name: 'Commit', value: <Code>4cc534b</Code> }]} /> },
   { of: 'Covered', state: 'a sign-in', draw: () => <Covered label="Sign-in" acts={[{ id: 'cover.change', label: 'Change', does: () => {} }]} rows={[{ id: 'user', name: 'User name', value: 'sam@tidewater.example' }, { id: 'password', name: 'Password', get: () => 'correct horse battery staple' }, { id: 'code', name: 'Code', value: '492039', until: NOW + 17_000, every: 30_000 }, { id: 'none', name: 'Recovery key', value: '' }]} /> },
