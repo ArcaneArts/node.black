@@ -555,7 +555,7 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
             }
             if node.gone {
                 // Thrown away here as well, before it ever got to the server.
-                return set_aside(tx, here, wait);
+                return never_got_away(tx, here, id);
             }
             let folder = match &wait.into {
                 Some(into) => live_folder(tx, here, into)?,
@@ -574,8 +574,9 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
             }
         }
         // What it was written to is new, and has a place by now. So this is the next
-        // version of that.
-        What::Write { .. } if node.told.is_none() => {}
+        // version of that. Or it was only moved into what is gone, and is back where the
+        // server has it.
+        What::Write { .. } if node.told.is_none() || is_live(tx, id)? => {}
         What::Write { hash, bytes, .. } => {
             let folder = match &node.parent {
                 Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,
@@ -841,6 +842,23 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
         note(tx, here, &kept)?;
     }
     id.iter().try_for_each(|id| nodes::refresh(tx, id))
+}
+
+/// Something was thrown away here that the server never had and does not take. What was
+/// in it is kept, because there is no trash it could be in. What was moved into it is
+/// still where the server has it.
+pub(crate) fn never_got_away(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
+    for inside in below(tx, id)?.into_iter().rev() {
+        let told = find(tx, &inside)?.is_some_and(|node| node.told.is_some());
+        for wait in waiting::of_node(tx, &inside)? {
+            match (told, &wait.what) {
+                (false, _) => set_aside(tx, here, &wait)?,
+                (true, What::Move { .. }) => take_back(tx, here, wait.seq, &inside)?,
+                (true, _) => {}
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The server said no to a change. It is taken back here, and people get to know

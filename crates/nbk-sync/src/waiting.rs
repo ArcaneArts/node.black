@@ -129,6 +129,11 @@ impl Wait {
         out
     }
 
+    /// Whether the server has nothing of the node before this.
+    pub fn makes(&self) -> bool {
+        matches!(self.what, What::Make { .. })
+    }
+
     /// Whether this can move or remove other nodes along with its own, so that it
     /// has to be alone.
     pub fn is_large(&self) -> bool {

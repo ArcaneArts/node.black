@@ -459,11 +459,14 @@ impl Inner {
         let here = self.here();
         self.note(|tx| {
             if let Some(mut now) = waiting::find(tx, wait.seq)? {
-                if let (What::Make { .. }, Some(node)) = (&now.what, &now.node)
-                    && clash::make_it_where_it_can_be(tx, &here, node)?
-                {
-                    // Perhaps we may put it where it is by now.
-                    return Ok(());
+                if let (What::Make { .. }, Some(node)) = (&now.what, &now.node) {
+                    if clash::make_it_where_it_can_be(tx, &here, node)? {
+                        // Perhaps we may put it where it is by now.
+                        return Ok(());
+                    }
+                    if find(tx, node)?.is_some_and(|node| node.gone) {
+                        return clash::never_got_away(tx, &here, node);
+                    }
                 }
                 now.stuck = Some(why);
                 waiting::store(tx, &now)?;

@@ -567,6 +567,80 @@ fn a_rescued_file_is_there_once_with_all_its_versions() {
     assert_eq!(versions, [3], "one file with three versions");
 }
 
+/// What the server does not take is not on its way, and neither is what is in it. So
+/// whoever waits for the end of it does not wait for ever.
+#[test]
+fn what_cannot_go_out_is_not_waited_for() {
+    let mut desk = Desk::new();
+    desk.on(DANA).line.plug(false);
+    let mine = desk.folder(DANA, &id(TOP), "mine");
+    desk.file(DANA, &mine, "plan.md", "Dana's");
+    let old = desk.file(DANA, &id(TOP), "old.md", "nobody needs this");
+    let trash = op::Trash {
+        r#ref: old.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.world().share(TOP, "dana", Some(Level::Read));
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let status = desk.device(DANA).status().unwrap();
+    let stuck: Vec<_> = status.stuck.iter().map(|one| &*one.name).collect();
+    assert_eq!((status.waiting, stuck), (0, vec!["mine"]));
+    assert_eq!(desk.names(DANA, &id(TOP)), ["mine"]);
+    assert_eq!(desk.text(DANA, "/mine/plan.md").unwrap(), "Dana's");
+    // What was thrown away is nowhere on the server, so it can still be had here.
+    let kept = |note: &(i64, Note)| matches!(&note.1, Note::Kept { name, .. } if name == "/old.md");
+    assert!(status.notes.iter().any(kept), "{:?}", status.notes);
+    // Once Dana may, it all goes out.
+    desk.world().share(TOP, "dana", Some(Level::Write));
+    desk.settle();
+    let status = desk.device(DANA).status().unwrap();
+    assert_eq!((status.waiting, status.stuck), (0, vec![]));
+    assert_eq!(desk.text(MAC, "/mine/plan.md").unwrap(), "Dana's");
+    assert_eq!(desk.names(MAC, &id(TOP)), ["mine"]);
+}
+
+/// A new folder was thrown away before the server heard of it, and others threw away the
+/// folder it was in. A new file in it is kept, and something that was moved into it is
+/// back where it was, with what was written to it.
+#[test]
+fn nothing_is_left_of_a_folder_that_never_got_away() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let new = desk.folder(DANA, &docs, "new");
+    desk.file(DANA, &new, "notes.md", "Dana's notes");
+    let into = op::Move {
+        r#ref: plan.clone().into(),
+        to: Some(new.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, into).unwrap();
+    desk.write(DANA, &plan, "two");
+    let trash = |node: NodeId| op::Trash {
+        r#ref: node.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash(new)).unwrap();
+    desk.do_it(MAC, trash(docs)).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    let status = desk.device(DANA).status().unwrap();
+    assert_eq!((status.waiting, status.stuck), (0, vec![]));
+    let kept = |note: &(i64, Note)| matches!(&note.1, Note::Kept { name, .. } if name.ends_with("notes.md"));
+    assert!(status.notes.iter().any(kept), "{:?}", status.notes);
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["plan.md"]);
+        assert_eq!(desk.text(who, "/plan.md").unwrap(), "two");
+    }
+}
+
 /// The server made a folder of ours, and the connection ended before we heard so.
 /// Others put something in it, and we were cut off for a while. What is in it comes here.
 #[test]
