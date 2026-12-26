@@ -24,7 +24,9 @@ function read(): Partial<Record<Side, number>> {
     return {};
   }
 }
-const kept = held(typeof localStorage === 'undefined' ? {} : read());
+// Even asking whether there is a storage is refused in the frame of a small app, so that
+// is asked in `read` too.
+const kept = held(read());
 function keep(side: Side, wide: number | undefined): void {
   const { [side]: _, ...rest } = kept.get();
   kept.set(() => (wide === undefined ? rest : { ...rest, [side]: wide }));
