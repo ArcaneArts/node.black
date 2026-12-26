@@ -1,6 +1,6 @@
 # Bringing things in
 
-Status: Google, Notion, Slack and Trello work, on exports we wrote ourselves. Google's mail stays a file for now. The code is [`crates/nbk-import`](../crates/nbk-import/src/lib.rs), with the readers in [`nbk-formats`](FORMATS.md#exports-of-other-services) and the screens in [`packages/import`](../packages/import/index.ts).
+Status: Google, Notion, Slack and Trello work, on exports we wrote ourselves. The code is [`crates/nbk-import`](../crates/nbk-import/src/lib.rs), with the readers in [`nbk-formats`](FORMATS.md#exports-of-other-services) and the screens in [`packages/import`](../packages/import/index.ts).
 
 Take your things out at the other service, and bring in the file you got. You see what is in it before anything is made.
 
@@ -41,11 +41,14 @@ What is left out of your file is counted and listed, before and after.
 | **Keep** | A note for each, with labels, pictures and what was ticked. Archived ones are in a folder. |
 | **Tasks** | A table for each list, with what is due and what is a part of what |
 | **Chat** | A channel for each conversation, with threads, reactions and files. Only if you tick them, and then [only for you](#what-was-private-stays-private). |
-| **Contacts**, **Mail** and all others | The files they are. `.vcf` and `.mbox` open here. |
+| **Mail** | An inbox that only you can open, with your labels, what was unread and starred, and the conversations Gmail made. It has no address, so it cannot send. An address can be added to it later. |
+| **Contacts** and all others | The files they are. `.vcf` files open here. |
 
 **It comes in several files.** Bring in all of them at once, or put them in one folder and open any. They are read as one, so a photo in the first finds its date in the third. If a number in the middle is missing, it says which. It cannot know about one that is missing at the end.
 
 **Nothing is copied first.** A Takeout can be several files of 50 GB. We read the list of each and then only the part that is needed, so the server needs room for the files and for what comes out of them, and no more.
+
+**Mail is never unpacked.** All of it is one file in the archive, often the largest. It is read as a stream, cut into pieces of whole letters, and put into the inbox piece by piece. How far it is counts in megabytes, because nobody knows the number of letters before the end. Wherever the rest of the Takeout goes, the inbox goes into your own folder. If somebody else can open everything in there, leave the mail out, or it stops with that reason.
 
 **Folders are known by what is in them.** Google names them in the language of the account: `Photos from 2019` is `Vuosi 2019` in Finnish.
 

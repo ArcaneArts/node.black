@@ -167,7 +167,7 @@ try {
     await at('users/dana/from before/takeout-20250401T080000Z-1-002.zip');
     await says('This is from Google.');
     await press('Bring it in');
-    await says('gave you 8 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks and 1 closed conversation');
+    await says('gave you 7 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks, 1 megabyte of mail and 1 closed conversation');
     await says('2 files belong together');
   });
   await step('IMP-71', async () => {
@@ -225,6 +225,16 @@ try {
     await says('it to the hall');
     await says('the way.png');
     await show('IMP-77');
+  });
+  await step('IMP-79', async () => {
+    await at('users/dana/Google Takeout, only for you/Mail');
+    await page.getByText('Trailer').first().click();
+    await says('Brought in from Google by Dana.');
+    await says('Then I come at eight.');
+    await show('IMP-79');
+    // IMP-80: nothing can be sent from there.
+    const off = await page.getByRole('button', { name: 'Reply', exact: true }).last().evaluate((el) => el.getAttribute('aria-disabled') === 'true' || (el as HTMLButtonElement).disabled);
+    if (!off) throw new Error('an answer can be written');
   });
   await step('IMP-78', async () => {
     const mika = await (await browser.newContext({ viewport: { width: 1300, height: 950 } })).newPage();

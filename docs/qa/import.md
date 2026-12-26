@@ -52,7 +52,7 @@ In `users`, `dana`, `from before` are two files of one Takeout.
 
 | | Do | Then |
 | --- | --- | --- |
-| `IMP-70` | Open the second one, `takeout-…-002.zip`, and press **Bring it in** | "Google gave you 8 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks and 1 closed conversation." Below it says that both files belong together. |
+| `IMP-70` | Open the second one, `takeout-…-002.zip`, and press **Bring it in** | "Google gave you 7 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks, 1 megabyte of mail and 1 closed conversation." Below it says that both files belong together. |
 | `IMP-71` | Read **What does not come along** | Who has access, names of people in photos, and one photo in the trash |
 | `IMP-72` | Turn on **Only for you**, and press **Bring it in** at the top | "Google Takeout is here", with two folders. One is only for you. |
 | `IMP-73` | Open `Google Takeout`, `Drive`, and there `Plan for the stand.docx`, `Costs.xlsx` and `Talk.pptx` | Each opens. The plan was changed on 20 November 2024. |
@@ -60,6 +60,9 @@ In `users`, `dana`, `from before` are two files of one Takeout.
 | `IMP-75` | Open the album, `A week at the harbor` | One picture. It is a link to the first one. |
 | `IMP-76` | Open `Tasks`, `Before the show` | Three rows. `Ask for the price` is a part of `Print the leaflets`. |
 | `IMP-77` | Open the folder that is only for you, and `Tom Beck` in it | Two messages of March 2025, and one more in a thread, with a picture. Nobody can change them. |
+| `IMP-79` | Open `Mail` in the folder that is only for you | An inbox. `Trailer` is unread, and your answer is in the same conversation. Above each letter it says "Brought in from Google by Dana". |
+| `IMP-80` | Press **Reply** there | It cannot be pressed, because this inbox has no address |
+| `IMP-81` | Choose **Archive**, and open `Oak for the keel` | It has the label `Boats` |
 | `IMP-78` | Sign in as Mika, in a private window | She finds nothing of all this, not even by searching for `trailer` |
 
 ## From the Add menu

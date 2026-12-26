@@ -173,7 +173,11 @@ async fn piece(archives: &Archives<'_>, stream: &mut Stream) -> Did<Option<Optio
         let end = usize::try_from(cut.end).unwrap_or(usize::MAX);
         if all || end < stream.held.len() {
             // Something in front of the first letter belongs to none.
-            let end = if cut.messages == 0 { stream.held.len() } else { end };
+            let end = if cut.messages == 0 {
+                stream.held.len()
+            } else {
+                end
+            };
             return Ok(Some(Some(stream.drop_first(end))));
         }
         if stream.held.len() >= LARGEST {

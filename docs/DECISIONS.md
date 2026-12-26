@@ -346,6 +346,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A206 | All conversations of Google Chat are closed ones, also spaces, because the file does not say who could read them. They come along only if somebody asks, and then only for them. |
 | A207 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
 | A208 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
+| A209 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
 
 ## Open questions
 

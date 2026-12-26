@@ -657,8 +657,47 @@ pub fn google() -> [Vec<u8>; 2] {
         json!({ "textContent": "Never mind", "isTrashed": true }),
     );
     let contacts = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Piet de Boer\r\nTEL;TYPE=CELL:+31 6 5550 0101\r\nEND:VCARD\r\n";
-    let mail = "From 1@xxx Mon Mar 03 08:00:00 +0000 2025\r\nFrom: Tom Beck <tom@example.org>\r\nTo: rosa@example.org\r\n\
-         Subject: Trailer\r\nDate: Mon, 3 Mar 2025 08:00:00 +0000\r\n\r\nIt is ready.\r\n\r\n";
+    let letter = |n: u32,
+                  thread: u32,
+                  labels: &str,
+                  people: [&str; 2],
+                  subject: &str,
+                  text: &str| {
+        let [from, to] = people;
+        format!(
+            "From {n}@xxx Mon Mar 0{n} 08:00:00 +0000 2025\r\nX-GM-THRID: {thread}\r\nX-Gmail-Labels: {labels}\r\n\
+             From: {from}\r\nTo: {to}\r\nMessage-ID: <{n}@example.org>\r\nSubject: {subject}\r\n\
+             Date: {n} Mar 2025 08:00:00 +0000\r\n\r\n{text}\r\n\r\n"
+        )
+    };
+    let (tom_at, rosa_at) = ("Tom Beck <tom@example.org>", "Rosa <rosa@example.org>");
+    let mail = [
+        letter(
+            3,
+            17,
+            "Inbox,Important,Unread",
+            [tom_at, rosa_at],
+            "Trailer",
+            "It is ready.",
+        ),
+        letter(
+            4,
+            17,
+            "Sent,Opened",
+            [rosa_at, tom_at],
+            "Re: Trailer",
+            "Then I come at eight.",
+        ),
+        letter(
+            5,
+            18,
+            "Archived,Opened,Boats",
+            [tom_at, rosa_at],
+            "Oak for the keel",
+            "The yard has some.",
+        ),
+    ]
+    .concat();
     let sketch = picture(12);
     let plan = Paper {
         title: "Plan for the stand".into(),

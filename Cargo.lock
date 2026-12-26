@@ -3260,6 +3260,7 @@ dependencies = [
  "nbk-driver",
  "nbk-files",
  "nbk-formats",
+ "nbk-mail",
  "nbk-notes",
  "nbk-store",
  "nbk-table",

@@ -53,12 +53,13 @@ pub async fn each_service_becomes_what_it_was() {
         .map(|one| (one.what.as_str(), one.count))
         .collect();
     let expected = [
-        ("files", 8),
+        ("files", 7),
         ("photos", 3),
         ("album", 1),
         ("calendars", 2),
         ("notes", 4),
         ("tasks", 3),
+        ("megabyte of mail", 1),
         ("closed conversation", 1),
     ];
     assert_eq!(holds, expected);
@@ -76,7 +77,6 @@ pub async fn each_service_becomes_what_it_was() {
         "Drive",
         "Google Photos",
         "Keep",
-        "Mail",
         "Tasks",
     ];
     assert_eq!(names(TOP).await, all);
@@ -149,9 +149,23 @@ pub async fn each_service_becomes_what_it_was() {
     let above = &named["Print the leaflets"]["id"];
     assert_eq!(&named["Ask for the price"]["parent"], above);
 
-    // Mail and contacts are the files they were.
-    let mail = names("/shared/Google Takeout/Mail").await;
-    assert_eq!(mail, ["All mail Including Spam and Trash.mbox"]);
+    // Mail is in an inbox, and nobody else can open that.
+    assert_eq!(stage.names(dana, CLOSED).await, ["Mail"]);
+    let mail = format!("{CLOSED}/Mail");
+    let letters = stage.records(dana, &mail, "message", "at").await;
+    let of = |name: &str| {
+        let mut all = letters.iter();
+        let found = all.find(|one| one["subject"] == name);
+        found.unwrap_or_else(|| panic!("no {name}: {letters:?}"))
+    };
+    assert_eq!(letters.len(), 3);
+    assert_eq!(of("Trailer")["folders"], json!(["inbox"]));
+    assert_eq!(of("Trailer")["unread"], true);
+    assert_eq!(of("Re: Trailer")["folders"], json!(["sent"]));
+    assert_eq!(of("Re: Trailer")["thread"], of("Trailer")["thread"]);
+    let labels = stage.records(dana, &mail, "folder", "name").await;
+    let boats = labels.iter().find(|one| one["name"] == "Boats").unwrap();
+    assert_eq!(of("Oak for the keel")["labels"], json!([boats["id"]]));
     let cards = names("/shared/Google Takeout/Contacts/All Contacts").await;
     assert_eq!(cards, ["All Contacts.vcf"]);
 }
@@ -239,7 +253,7 @@ pub async fn conversations_only_come_to_whoever_asks() {
     done(&import);
     // Called like whoever Dana talked to.
     let names = stage.names(dana, CLOSED).await;
-    assert_eq!(names, ["Tom Beck", "Tom Beck, files"]);
+    assert_eq!(names, ["Mail", "Tom Beck", "Tom Beck, files"]);
     let talk = format!("{CLOSED}/Tom Beck");
     let way = get(
         &stage,
@@ -266,7 +280,8 @@ pub async fn conversations_only_come_to_whoever_asks() {
     // Sam sees what is shared, and nothing of the rest. No name, and no number.
     let seen_by_sam = stage.names(&sam, TOP).await;
     assert!(seen_by_sam.contains(&"Drive".to_owned()));
-    for at in [CLOSED, &talk, way["ref"].as_str().unwrap()] {
+    let mail = format!("{CLOSED}/Mail");
+    for at in [CLOSED, &talk, &mail, way["ref"].as_str().unwrap()] {
         let found = stage.run(&sam, "get", json!({ "ref": at })).await;
         assert!(found.is_err(), "{at}: {found:?}");
     }
@@ -439,6 +454,79 @@ pub async fn odd_files_of_google_cost_only_themselves() {
     let links = json!({ "ref": "/users/dana" });
     let links = stage.ok(dana, "backlinks", links).await;
     assert_eq!(links["items"], json!([]), "{links}");
+}
+
+fn letter(n: usize, more: &str) -> String {
+    format!(
+        "From {n}@xxx Mon Mar 03 08:00:00 +0000 2025\r\nX-GM-THRID: {}\r\nX-Gmail-Labels: Archived,Opened\r\n\
+         From: Tom Beck <tom@example.org>\r\nTo: rosa@example.org\r\nMessage-ID: <{n}@example.org>\r\n\
+         Subject: Letter {n}\r\nDate: Mon, 3 Mar 2025 08:00:00 +0000\r\n\r\nThis is {n}.\r\n{more}\r\n",
+        n / 3 + 1
+    )
+}
+
+/// All mail of many years: killed twice on the way, with one letter that is larger
+/// than a piece.
+pub async fn a_large_mailbox_goes_on_where_it_stopped() {
+    const ALL: usize = 3000;
+    let mut stage = Stage::new().await;
+    let large = "A line of a picture in letters.\r\n".repeat(700_000);
+    let mut all = String::new();
+    for n in 0..ALL {
+        all += &letter(n, if n == 1500 { &large } else { "" });
+    }
+    let zip = pack(&[
+        (
+            "Takeout/Mail/All mail Including Spam and Trash.mbox",
+            all.as_bytes(),
+        ),
+        ("Takeout/Mail/User Settings/Filters.json", b"{}"),
+    ]);
+    let file = stage.put(&stage.dana, "/shared", "takeout.zip", zip).await;
+    let seen = stage.look(&stage.dana, &file).await;
+    assert!(seen.total > 20, "{seen:?}");
+    let run = json!({ "id": seen.id, "to": "/shared" });
+    stage.ok(&stage.dana, "run_import", run).await;
+    let id = json!({ "id": seen.id });
+    stage.ok(&stage.dana, "stop_import", id.clone()).await;
+    // Before the large one, and then again.
+    for more in [0, 0] {
+        stage = stage.killed(&seen.id, more).await;
+    }
+    stage.ok(&stage.dana, "run_import", id).await;
+    let import = stage.wait(&stage.dana, &seen.id).await;
+    done(&import);
+    let mail = format!("{CLOSED}/Mail");
+    let letters = stage.records(&stage.dana, &mail, "message", "at").await;
+    let subjects: std::collections::BTreeSet<_> = letters
+        .iter()
+        .map(|one| one["subject"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!((letters.len(), subjects.len()), (ALL, ALL));
+    let about = stage.records(&stage.dana, &mail, "brought", "at").await;
+    assert_eq!(about[0]["count"], ALL, "none is counted twice");
+    assert_eq!(lost(&import, "letter"), None, "{:?}", import.left);
+}
+
+/// How long all mail of many years takes. Run with
+/// `NBK_MANY=200000 cargo test -p nbk-import --test all many_letters`.
+pub async fn many_letters() {
+    let all = std::env::var("NBK_MANY").ok().and_then(|n| n.parse().ok());
+    let all: usize = all.unwrap_or(1000);
+    let text = "Some words that somebody wrote about a boat.\r\n".repeat(20);
+    let mailbox: String = (0..all).map(|n| letter(n, &text)).collect();
+    let zip = pack(&[("Takeout/Mail/All mail.mbox", mailbox.as_bytes())]);
+    let stage = Stage::new().await;
+    let dana = &stage.dana;
+    let file = stage.put(dana, "/shared", "takeout.zip", zip).await;
+    let start = std::time::Instant::now();
+    let seen = stage.look(dana, &file).await;
+    let import = stage.bring(dana, &seen.id, "/shared", json!({})).await;
+    println!("{all} letters: all there after {:.1?}", start.elapsed());
+    done(&import);
+    let mail = format!("{CLOSED}/Mail");
+    let about = stage.records(dana, &mail, "brought", "at").await;
+    assert_eq!(about[0]["count"], all);
 }
 
 /// Somebody opens the first file and notices that the second one is not there yet.

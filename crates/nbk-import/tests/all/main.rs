@@ -47,6 +47,8 @@ const TESTS: &[(&str, Test)] = tests![
     google::in_any_language_and_with_a_hole,
     google::a_part_that_comes_later_counts,
     google::many_photos,
+    google::a_large_mailbox_goes_on_where_it_stopped,
+    google::many_letters,
     google::it_goes_on_with_many_files,
     google::odd_files_of_google_cost_only_themselves,
     notion::many_pages,

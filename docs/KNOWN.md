@@ -400,6 +400,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - No real export was ever tried. All samples are ours, after what the services say about theirs.
 - Taking an import back also takes along what others added to its folder since. All of it is in the trash.
 - Somebody who brings in the first files of a Takeout, and the rest on another day, gets the first ones twice.
+- A letter of Gmail counts as read if its word for "Unread" is in a language we do not know it in. We know it in English, German and French. The word stays as a label.
+- Filters and other settings of Gmail in a Takeout are left out, and it says so.
 - Of a Takeout as `.tgz`, nothing is read. The steps say to choose `.zip`.
 - Google Chat writes its dates in English. A message with another kind of date gets that of the one before it, and they are counted.
 - Google Chat gives the addresses of whoever reacted, and no names. So a reaction only has a number.
