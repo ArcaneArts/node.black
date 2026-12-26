@@ -389,9 +389,40 @@ fn a_name_that_only_the_server_has_is_taken_too() {
     for who in [MAC, DANA] {
         assert_eq!(desk.names(who, &id(TOP)), ["a.md", "b.md", "plan.md"]);
     }
-    for (at, text) in [("/a.md", "first"), ("/b.md", "second"), ("/plan.md", "Dana's")] {
+    for (at, text) in [
+        ("/a.md", "first"),
+        ("/b.md", "second"),
+        ("/plan.md", "Dana's"),
+    ] {
         assert_eq!(desk.text(DANA, at).unwrap(), text);
     }
+}
+
+/// Something that is closed to us has the name. We know which folder it is in, although
+/// the server does not say it for things like that.
+#[test]
+fn a_closed_thing_keeps_its_name() {
+    let mut desk = Desk::new();
+    desk.on(MAC).line.plug(false);
+    let ours = desk.file(MAC, &id(TOP), "plan (from Sam's Mac).md", "ours");
+    let away = op::Move {
+        r#ref: ours.into(),
+        to: None,
+        name: Some("mine.md".into()),
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, away).unwrap();
+    let closed = desk.folder(DANA, &id(TOP), "plan (from Sam's Mac).md");
+    desk.on(DANA).settle().unwrap();
+    desk.world().limit(&closed, true);
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    let status = desk.device(MAC).status().unwrap();
+    assert_eq!((status.waiting, status.stuck), (0, vec![]));
+    let names = ["mine.md", "plan (from Sam's Mac).md"];
+    assert_eq!(desk.names(MAC, &id(TOP)), names);
+    assert_eq!(desk.text(DANA, "/mine.md").unwrap(), "ours");
 }
 
 #[test]
