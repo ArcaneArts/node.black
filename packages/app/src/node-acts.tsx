@@ -35,7 +35,7 @@ export function useNodeActs(): Acts<Entry> {
   const client = useClient();
   const device = useDevice();
   const address = useAddress();
-  const { leadOf, offersOf, kind } = useKinds();
+  const { leadOf, offersOf } = useKinds();
   const { drivers, only } = useSetup();
   const links = useLinks();
   const calls = useCallActs();
@@ -63,7 +63,7 @@ export function useNodeActs(): Acts<Entry> {
         does: (on) => { const it = { ref: (on.link ?? on.ref) as Entry['ref'], name: on.name }; if (pins.has(it.ref)) pins.unpin(it); else pins.pin(it); },
       },
       customize: {
-        label: 'Customize', icon: Palette, fits: (on) => hasLook(on, kind), not: mayWrite, command: (on) => `nbk look ${quoted(targetOf(on))} …`,
+        label: 'Customize', icon: Palette, fits: hasLook, not: mayWrite, command: (on) => `nbk look ${quoted(targetOf(on))} …`,
         more: (on) => moreLooks(client, [on], leadOf), does: (on) => customize(client, [on], leadOf),
       },
       always: {
@@ -148,7 +148,7 @@ export function useNodeActs(): Acts<Entry> {
       id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
     }));
     return [all.open, all.search, all.share, all.ask, all.settings, '-', all.pin, all.customize, all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, all.copyTo, '-', all.trash, forGood];
-  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, kind, me?.top.ref, route, pins, beside]);
+  }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route, pins, beside]);
 }
 
 /** Has the browser keep a file. */

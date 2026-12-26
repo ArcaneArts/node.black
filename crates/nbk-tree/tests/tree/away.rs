@@ -1041,6 +1041,45 @@ async fn a_folder_that_gets_another_name_there_stays_the_same() {
     assert_eq!(gone["items"][0]["ref"], trip);
 }
 
+/// A color is ours, and the other server hears nothing of it. It stays with a thing that
+/// gets another name over there. And a folder says whether it is empty once somebody has
+/// looked into it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_color_stays_here_and_with_what_has_it() {
+    let yard = Yard::new("colors").await;
+    let teal = json!({ "hue": 180, "saturation": 100 });
+    yard.names("/shed").await;
+    let work = yard.entry("/shed/work").await;
+    assert_eq!(work["filled"], Value::Null, "nobody has looked into it");
+    yard.look().await;
+    assert_eq!(yard.entry("/shed/work").await["filled"], true);
+    let before = yard.all();
+    for (at, look) in [
+        ("/shed", json!({ "color": teal })),
+        ("/shed/work", json!({ "color": teal, "emoji": "\u{26f5}" })),
+        ("/shed/work/plan.txt", json!({ "color": teal })),
+    ] {
+        let mut ask = look;
+        ask["ref"] = at.into();
+        let entry = yard.ok("customize", ask).await;
+        assert_eq!(entry["look"]["color"], teal, "{at}");
+        assert_eq!(entry["away"]["waiting"], false, "{at}");
+    }
+    yard.carry().await;
+    assert_eq!(yard.all(), before);
+    assert_eq!(yard.text("/shed/work/plan.txt").await, "the plan");
+    yard.shed.now().rename("work", "job");
+    yard.look().await;
+    yard.look().await;
+    let job = yard.entry("/shed/job").await;
+    assert_eq!(
+        (&job["ref"], &job["look"]["emoji"]),
+        (&work["ref"], &json!("\u{26f5}"))
+    );
+    let plan = yard.entry("/shed/job/plan.txt").await;
+    assert_eq!(plan["look"]["color"], teal);
+}
+
 /// What was deleted, thrown away or renamed here is still over there for a moment, and
 /// a page that has it open asks for it by its old path. That brings nothing back.
 #[tokio::test(flavor = "multi_thread")]

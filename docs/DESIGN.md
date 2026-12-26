@@ -143,7 +143,7 @@ Any node can have a color, and an emoji or a small picture in front of its name.
 - **A color is a hue and a saturation.** How light it is, is never kept. Whoever shows it works that out from what is behind it, see [UI.md](UI.md#colors-and-signs-of-things).
 - **A picture is a blob** of at most 256 KB and 1024 pixels: PNG, JPEG, WebP or GIF, by how it starts and not by its name. It counts in the storage like other contents, under `picture`. Whoever sees the node can read it, also with a link for anybody. Its hash gives it to nobody else. Every picture a node ever had stays as long as the node does, because undo needs it.
 - **It is in the row of the node** in the central database (`look`), so a list costs nothing more. No driver has anything to do with it.
-- **Not on an avatar**, which has a picture of its own (`set_avatar`), and not on what a driver lists, such as a file in a repository or an archive. Nor on what is inside a folder on another server.
+- **Not on an avatar**, which has a picture of its own (`set_avatar`), and not on what a driver lists, such as a file in a repository or an archive. What is inside a folder on another server is a node of ours, so it can have one. The other server does not hear of it.
 - A calendar has one color, and this is it, also for Apple's Calendar.
 
 **Whether a folder is empty** is in the answer too, as `filled`, because full folders are drawn full. It is about whoever asks: it is true exactly if a list of the folder would have anything for them. So it says nothing that the list does not. Somebody with a link does not hear of what is closed, and a folder with nothing else in it is empty for them. When something goes to another folder, whoever watches also hears which one it left.
