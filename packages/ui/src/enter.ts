@@ -25,7 +25,7 @@ const LOW = 72;
 /** With more children than this, the ones in sight are searched and not counted. */
 const LONG = 64;
 
-const STILL = '.nb-bar, .nb-foot, .nb-footed-foot, .nb-float, .nb-pull, .nb-loading, .nb-hidden, .nb-thread-down, [data-enter=still]';
+const STILL = '.nb-bar, .nb-edge, .nb-foot, .nb-footed-foot, .nb-float, .nb-pull, .nb-loading, .nb-hidden, .nb-thread-down, [data-enter=still]';
 /** One of many. If others are there already, it came later than the screen. */
 const ITEM = '[role=listitem], [role=row], [role=option], [data-enter=one], [data-enter=each] > *, article, .nb-noted';
 const LIST = '[role=list], [role=treegrid], [role=grid], [role=rowgroup], [role=listbox], [role=log], [data-enter=each]';
