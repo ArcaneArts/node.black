@@ -13,6 +13,7 @@ use crate::waiting::{self, Wait, What};
 use crate::{NoPlace, Note, Result};
 use nbk_core::{LONGEST_NAME, NodeId, Time, free_name, name_key};
 use rusqlite::Connection;
+use std::collections::HashSet;
 
 /// What a step needs to know about this device.
 #[derive(Debug, Clone)]
@@ -50,26 +51,25 @@ pub(crate) fn beside_name(name: &str, device: &str) -> String {
     format!("{}{from}{ending}", &stem[..end])
 }
 
-/// A name in a folder that nothing here has, and nothing that waits is going to
-/// have.
+/// A name in a folder that nothing here has, and nothing on the server. Something that
+/// was renamed here has two until that is sent.
 pub(crate) fn free_in(
     conn: &Connection,
     folder: &NodeId,
     name: &str,
     but: Option<&NodeId>,
 ) -> Result<String> {
-    let mut taken = Vec::new();
-    let sql = "SELECT key, id FROM nodes WHERE parent = ?1 AND gone = 0
-               UNION SELECT key, id FROM nodes WHERE told_parent = ?1
-                 AND json_extract(told, '$.trashed') IS NULL";
-    for (key, id) in all(conn, sql, &[&folder.as_str()], |r| {
+    let sql = "SELECT name, id FROM nodes WHERE parent = ?1 AND gone = 0
+               UNION SELECT json_extract(told, '$.name'), id FROM nodes
+                 WHERE told_parent = ?1 AND json_extract(told, '$.trashed') IS NULL";
+    let taken: HashSet<String> = all(conn, sql, &[&folder.as_str()], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
-    })? {
-        if but.is_none_or(|but| but.as_str() != id) {
-            taken.push(key);
-        }
-    }
-    Ok(free_name(name, |key| taken.iter().any(|one| one == key)))
+    })?
+    .into_iter()
+    .filter(|(_, id)| but.is_none_or(|but| but.as_str() != id))
+    .map(|(name, _)| name_key(&name))
+    .collect();
+    Ok(free_name(name, |key| taken.contains(key)))
 }
 
 /// Two things here ended up with the same name in the same folder, because one

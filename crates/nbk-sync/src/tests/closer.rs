@@ -359,6 +359,41 @@ fn both_versions_are_there_with_names_that_say_whose() {
 }
 
 /// An editor that was open while a newer version arrived does not overwrite it.
+/// Something passes by on the server under a name that the next one in the line wants.
+/// Here it is called something else by then, and it only gets that name after the next
+/// one went out.
+#[test]
+fn a_name_that_only_the_server_has_is_taken_too() {
+    let mut desk = Desk::new();
+    desk.on(MAC).line.plug(false);
+    let rename = |desk: &mut Desk, node: NodeId, name: &str| {
+        let away = op::Move {
+            r#ref: node.into(),
+            to: None,
+            name: Some(name.into()),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, away).unwrap();
+    };
+    let first = desk.file(MAC, &id(TOP), "plan.md", "first");
+    let second = desk.file(MAC, &id(TOP), "plan (from Sam's Mac).md", "second");
+    rename(&mut desk, second, "b.md");
+    rename(&mut desk, first, "a.md");
+    desk.file(DANA, &id(TOP), "plan.md", "Dana's");
+    desk.on(DANA).settle().unwrap();
+    desk.on(MAC).line.plug(true);
+    desk.settle();
+    let status = desk.device(MAC).status().unwrap();
+    assert_eq!((status.waiting, status.stuck), (0, vec![]));
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["a.md", "b.md", "plan.md"]);
+    }
+    for (at, text) in [("/a.md", "first"), ("/b.md", "second"), ("/plan.md", "Dana's")] {
+        assert_eq!(desk.text(DANA, at).unwrap(), text);
+    }
+}
+
 #[test]
 fn a_write_says_what_it_was_made_from() {
     let mut desk = Desk::new();
