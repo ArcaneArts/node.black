@@ -924,6 +924,69 @@ fn folders_that_changed_places_are_as_the_server_has_them() {
     });
 }
 
+/// The same with a folder that the Mac let go of: it was thrown away and closed, and the
+/// Mac found that out by itself.
+#[test]
+fn what_we_let_go_of_a_moment_ago_is_there_again() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(DANA, &id(TOP), "docs");
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.web(op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        });
+        desk.world().limit(&docs, true);
+        let device = desk.device(MAC);
+        assert_eq!(device.it.check(&docs).unwrap(), None);
+        device.it.look(&id(TOP)).unwrap();
+        assert!(desk.names(MAC, &id(TOP)).is_empty());
+        desk.world().put_back(backup, skips);
+        desk.all_is_well();
+        assert_eq!(desk.names(MAC, &id(TOP)), ["docs"]);
+    });
+}
+
+/// Dana's device hears that a folder was made, and at the same time that it is in the trash
+/// by now. Then the connection ends, and the server is put back to when it was not.
+#[test]
+fn what_we_only_heard_of_in_the_trash_is_there_again() {
+    // The news comes in parts, and this ends after one of the first questions.
+    for questions in 0..4 {
+        both_ways(|skips| {
+            let mut desk = Desk::new();
+            let closed = desk.folder(MAC, &id(TOP), "closed");
+            desk.settle();
+            desk.world().limit(&closed, true);
+            desk.settle();
+            desk.on(DANA).line.plug(false);
+            let docs = desk.folder(MAC, &id(TOP), "docs");
+            desk.on(MAC).settle().unwrap();
+            // Nothing that Dana hears of, so there is nothing else to doubt.
+            for n in 0..9 {
+                let (into, node) = (Some(closed.as_str()), format!("hidden-{n}"));
+                desk.world().make(into, &node, &node, "folder", &id("sam"));
+            }
+            let backup = desk.world().clone();
+            let trash = op::Trash {
+                r#ref: docs.into(),
+                base: None,
+            };
+            desk.do_it(MAC, trash).unwrap();
+            desk.on(MAC).settle().unwrap();
+            desk.on(DANA).line.plug(true);
+            desk.on(DANA).line.breaks_in(questions, false);
+            desk.device(DANA).nudge();
+            desk.on(DANA).step().unwrap();
+            desk.world().put_back(backup, skips);
+            desk.on(DANA).line.plug(true);
+            desk.all_is_well();
+            assert!(desk.names(DANA, &id(TOP)).contains(&"docs".into()));
+        });
+    }
+}
+
 /// The server lost an event. Before the Mac could compare its own with what is there now,
 /// somebody threw away the folder that the calendar is in. The event is in the notes.
 #[test]

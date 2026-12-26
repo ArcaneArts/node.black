@@ -232,6 +232,16 @@ pub(crate) fn told_children(conn: &Connection, folder: &NodeId) -> Result<Vec<No
     all(conn, sql, &[&folder.as_str()], |r| id(r, 0))
 }
 
+/// Asks again for everything that is in a folder as far as we know. It can be somewhere
+/// else, or shared with us by itself. And if the folder is closed to us, we only know from
+/// an answer before that what is in there.
+pub(crate) fn check_inside(tx: &Tx<'_>, folder: &NodeId) -> Result<()> {
+    for child in told_children(tx, folder)? {
+        todo(tx, "check", &child)?;
+    }
+    Ok(())
+}
+
 /// A node and everything below it here, also what is gone.
 pub(crate) fn below(conn: &Connection, node: &NodeId) -> Result<Vec<NodeId>> {
     let sql = "WITH RECURSIVE below (id) AS (

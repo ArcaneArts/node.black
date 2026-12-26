@@ -408,6 +408,10 @@ impl Inner {
                         {
                             clash::keep_both(tx, &here, &wait)?;
                         }
+                        // Its folder is still to be made, and that can come after this.
+                        (What::Move { .. }, None) if nodes::is_live(tx, &id)? => {
+                            waiting::put_last(tx, trash)?;
+                        }
                         _ => continue,
                     }
                     return Ok(true);

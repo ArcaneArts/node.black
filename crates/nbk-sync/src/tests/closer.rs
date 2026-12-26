@@ -684,6 +684,73 @@ fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
     assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
 }
 
+/// The phone knows already that a folder is closed when such an answer arrives. Once it
+/// asks for the folder again, it asks for what is supposed to be in there as well.
+#[test]
+fn a_late_answer_does_not_last_in_a_closed_folder() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    for folder in [&id(TOP), &docs] {
+        desk.names(PHONE, folder);
+        desk.settle();
+    }
+    let known = |c: &_| crate::nodes::find(c, &plan);
+    let device = desk.device(PHONE);
+    let late = device.it.db.read(known).unwrap().unwrap().told.unwrap();
+    desk.world().limit(&docs, true);
+    desk.settle();
+    assert_eq!(device.it.db.read(known).unwrap(), None);
+    let here = device.it.here();
+    let tell = |tx: &crate::db::Tx<'_>| {
+        crate::hear::tell(tx, &here, late.clone(), crate::hear::From::Others)
+    };
+    device.it.note(tell).unwrap();
+    assert!(device.it.db.read(known).unwrap().is_some());
+    device.it.check(&docs).unwrap();
+    desk.settle();
+    assert_eq!(device.it.db.read(known).unwrap(), None);
+}
+
+/// Dana takes a folder out of another one, puts something else into it that was in a third
+/// one, and throws that away. Others threw away the one that the first was in. So it is
+/// made anew, and what was put into it does not go with the third.
+#[test]
+fn a_folder_waits_for_what_goes_into_a_new_one() {
+    let mut desk = Desk::new();
+    let outer = desk.folder(MAC, &id(TOP), "outer");
+    let work = desk.folder(MAC, &outer, "work");
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    let to = |node: &NodeId, to: NodeId| op::Move {
+        r#ref: node.clone().into(),
+        to: Some(to.into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    let trash = |node: NodeId| op::Trash {
+        r#ref: node.into(),
+        base: None,
+    };
+    desk.do_it(DANA, to(&work, id(TOP))).unwrap();
+    desk.do_it(DANA, to(&plan, work)).unwrap();
+    desk.do_it(DANA, trash(docs)).unwrap();
+    desk.do_it(MAC, trash(outer)).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    assert!(!desk.world().is_trashed(&plan));
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["work"]);
+        assert_eq!(desk.text(who, "/work/plan.md").unwrap(), "one");
+    }
+}
+
 /// Dana renames a folder, and the answer gets lost. Somebody else gives it another name,
 /// and Dana makes something with that very name. Once the answer from before is there, the
 /// folder has the name that it got last, and Dana's new file steps aside.

@@ -242,9 +242,7 @@ fn adopt(tx: &Tx<'_>, here: &Here, ours: &Node, theirs: &Node) -> Result<()> {
         }
     }
     // Only if the server was put back, see `older`.
-    for child in nodes::told_children(tx, &ours.id)? {
-        nodes::todo(tx, "check", &child)?;
-    }
+    nodes::check_inside(tx, &ours.id)?;
     let (old, new) = (ours.id.as_str(), theirs.id.as_str());
     let sql = "INSERT OR REPLACE INTO alias (id, now) VALUES (?1, ?2)";
     run(tx, sql, &[&old, &new])?;
@@ -828,9 +826,7 @@ pub(crate) fn let_go(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
         }
     }
     // Something deeper may have been shared with us by itself.
-    for child in nodes::told_children(tx, id)? {
-        nodes::todo(tx, "check", &child)?;
-    }
+    nodes::check_inside(tx, id)?;
     if node.told.is_some() {
         nodes::forget(tx, id)?;
     }

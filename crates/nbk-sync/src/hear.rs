@@ -1,6 +1,7 @@
 //! What the server tells us about nodes.
 
 use crate::Result;
+use crate::about;
 use crate::clash::{self, Here};
 use crate::db::Tx;
 use crate::nodes::{self, Keep, Node, find, parent_of, rebase};
@@ -63,7 +64,8 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     let trashed = entry.trashed.is_some();
     let old = find(tx, &id)?;
     if old.is_none() && trashed && nodes::told_children(tx, &id)?.is_empty() {
-        return Ok(());
+        // That is how it is now, and can be later than the news that we came to.
+        return about::set_sent(tx);
     }
     let mut node = old.unwrap_or_else(|| {
         let parent = parent_of(&entry).cloned();
@@ -151,20 +153,15 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     }
     break_circle(tx, here, &id)?;
     if closed {
-        // The server never says that something we can open is in there. Whatever we take to
-        // be, we know from an answer that is older than this.
-        for child in nodes::told_children(tx, &id)? {
-            nodes::todo(tx, "check", &child)?;
-        }
+        about::set_sent(tx)?;
+        nodes::check_inside(tx, &id)?;
     }
     if trashed && !was_trashed && older::has_records(tx, &id)? {
         older::keep_records(tx, here, &id)?;
     }
     if unsure && trashed {
         // The same goes for everything in it.
-        for child in nodes::told_children(tx, &id)? {
-            nodes::todo(tx, "check", &child)?;
-        }
+        nodes::check_inside(tx, &id)?;
     }
     if trashed && !was_trashed {
         if !by_us {

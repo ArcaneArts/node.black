@@ -255,8 +255,10 @@ impl Inner {
                         return Ok(None);
                     }
                     if only_a_name && !gone {
+                        nodes::check_inside(tx, node)?;
                         return Ok(None);
                     }
+                    about::set_sent(tx)?;
                     if !gone {
                         clash::spare_closed(tx, &here, node)?;
                     }

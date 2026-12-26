@@ -941,13 +941,20 @@ async fn a_folder_that_is_limited_during_a_look_stays_closed() {
         shed.slow = Duration::from_millis(400);
         shed.lists
     };
-    let looks = tokio::spawn({
-        let yard = yard.clone();
-        async move { yard.names("/shed/two").await }
-    });
-    while yard.shed.now().lists == lists {
-        tokio::time::sleep(Duration::from_millis(2)).await;
-    }
+    let looks = loop {
+        let looks = tokio::spawn({
+            let yard = yard.clone();
+            async move { yard.names("/shed/two").await }
+        });
+        while yard.shed.now().lists == lists && !looks.is_finished() {
+            tokio::time::sleep(Duration::from_millis(2)).await;
+        }
+        if yard.shed.now().lists != lists {
+            break looks;
+        }
+        // Somebody had looked into it a moment ago, so nobody had to ask. Later they do.
+        yard.stage.wait(60_000);
+    };
     yard.ok("limit", json!({ "ref": private, "on": true }))
         .await;
     yard.shed.now().slow = Duration::ZERO;
