@@ -527,6 +527,16 @@ impl Driver for Vaults {
 
     /// Only undo can get here with something an action would not do.
     async fn check(&self, cx: &Cx, edits: &[Edit]) -> Result<()> {
+        // Every action asks for proof. Taking one back does not, and an AI could put
+        // the password from before in the place of the one that somebody just set.
+        let by = &cx.caller;
+        if (by.ai || by.by_itself || by.through.is_some())
+            && let Some(about) = cx.find(ABOUT, ABOUT).await?
+            && (Vault { cx, about }).asks()
+        {
+            let needs = Level::Write;
+            return Err(Error::NoAccess { needs });
+        }
         sealed::check(cx, edits).await
     }
 }
