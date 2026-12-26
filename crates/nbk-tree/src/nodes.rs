@@ -55,6 +55,8 @@ impl Inner {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -91,6 +93,8 @@ impl Inner {
         entry.changed_by = told.then(|| self.who(&stored.changed_by));
         entry.limited = place.limited;
         entry.link = place.link.clone();
+        entry.look = Some(place.look.clone()).filter(|look| *look != Look::default());
+        entry.filled = self.filled(me, place, stored, entry.away.as_ref());
         entry
     }
 
@@ -221,6 +225,8 @@ impl Inner {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: thing.facts,
             away: None,

@@ -1,0 +1,23 @@
+.nb-appearance { display: grid; gap: 10px; padding-bottom: 8px; }
+.nb-appearance h3 { margin-top: 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.nb-appearance-shown { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.nb-appearance-shown > div { display: grid; justify-items: center; align-content: center; gap: 14px; min-width: 0; padding: 22px 12px 14px; border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 0 0 1px var(--fill-3); }
+.nb-appearance-shown span:has(> b) { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.nb-appearance-shown b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+.nb-appearance-picture p { padding: 8px 0 2px; color: var(--muted); }
+.nb-appearance-picture p[data-problem] { color: var(--trouble); }
+
+/* The colors to choose from. The one that is on has a ring, so that nobody has to tell
+ * two colors apart to know. */
+.nb-shades { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -4px; }
+.nb-shades > * { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; outline-offset: -1px; }
+.nb-shades i { display: block; width: 20px; height: 20px; border-radius: 50%; background: var(--own, none); }
+.nb-shades [data-dot='none'] i { background: linear-gradient(to top right, transparent calc(50% - 0.8px), var(--muted) calc(50% - 0.8px) calc(50% + 0.8px), transparent calc(50% + 0.8px)); box-shadow: inset 0 0 0 1.6px var(--muted); }
+.nb-shades [data-dot='custom'] i { background: conic-gradient(from 90deg, #e5484d, #d6a400, #2fa84f, #0aa3a3, #3b82f6, #a35be0, #e5484d); }
+.nb-shades [aria-checked='true'] i { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+.nb-shades [data-dot='none'][aria-checked='true'] i { box-shadow: inset 0 0 0 1.6px var(--muted), 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+@media (hover: hover) { .nb-shades > :hover { background: var(--fill-2); } }
+.nb-menu .nb-shades { padding: 3px 5px; margin: 0; gap: 0; flex-wrap: nowrap; }
+.nb-menu .nb-shades [role^='menuitem'] { min-height: 0; padding: 0; width: 27px; height: 30px; gap: 0; justify-content: center; border-radius: 9px; }
+.nb-menu .nb-shades [role^='menuitem'] > i { width: 17px; height: 17px; }
+@media (max-width: 699px) { .nb-appearance .nb-shades { justify-content: space-between; } .nb-appearance .nb-shades > * { width: 32px; height: 44px; } .nb-appearance .nb-shades i { width: 24px; height: 24px; } }

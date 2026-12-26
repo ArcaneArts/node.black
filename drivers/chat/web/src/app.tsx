@@ -200,7 +200,7 @@ function useRowActs(talks: readonly Talk[]): Acts<Listed> {
       ...one, keys: undefined,
       label: ({ talk }: Listed) => (typeof one.label === 'function' ? one.label(talk.node) : one.label),
       command: one.command && (({ talk }: Listed) => (typeof one.command === 'function' ? one.command(talk.node) : (one.command ?? ''))),
-      fits: ({ talk }: Listed) => fits(talk) && (one.fits?.(talk.node) ?? true), not: ({ talk }: Listed) => one.not?.(talk.node), on: undefined, does: ({ talk }: Listed) => one.does(talk.node),
+      fits: ({ talk }: Listed) => fits(talk) && (one.fits?.(talk.node) ?? true), not: ({ talk }: Listed) => one.not?.(talk.node), on: undefined, more: one.more && (({ talk }: Listed) => one.more?.(talk.node) ?? { acts: [] }), does: ({ talk }: Listed) => one.does(talk.node),
     }]));
     const channels = (talk: Talk) => !talk.direct;
     return [of.read, of.quiet, '-', ...node('node.share', channels), ...node('node.copy'), of.folder, '-', of.up, of.down, of.section, ...node('node.rename', channels), '-', ...node('node.trash', channels)];

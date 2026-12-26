@@ -506,6 +506,8 @@ pub(crate) fn entry(conn: &Connection, node: &Node) -> Result<Entry> {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,

@@ -205,6 +205,22 @@ impl Script {
         self.step(at, who, What::Send { op, input, bytes })
     }
 
+    /// Gives something a small picture in front of its name.
+    pub fn picture(
+        &mut self,
+        at: Time,
+        who: &str,
+        path: &str,
+        bytes: impl Into<Arc<[u8]>>,
+    ) -> &mut Self {
+        let (op, input, bytes) = ("upload", json!({ "label": "picture" }), bytes.into());
+        let name = format!("picture of {path}");
+        self.step(at, who, What::Send { op, input, bytes })
+            .keep(&name, "/id");
+        let input = json!({ "ref": path, "picture": format!("{{{{got {name}}}}}") });
+        self.run(at, who, "customize", input)
+    }
+
     /// Replaces a file.
     pub fn replace(
         &mut self,

@@ -216,6 +216,8 @@ impl State {
             changed_by: None,
             limited: false,
             link: None,
+            look: None,
+            filled: None,
             trashed: None,
             facts: Default::default(),
             away: None,
@@ -753,7 +755,11 @@ fn changed(number: i64, at: &NodeId, node: &Node) -> Event {
     };
     let parent = node.parent.clone();
     let it = Box::new(it);
-    Event::Changed { it, parent }
+    Event::Changed {
+        it,
+        parent,
+        from: None,
+    }
 }
 
 #[async_trait]

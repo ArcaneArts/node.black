@@ -21,6 +21,7 @@ const forNote = (all: Acts<Entry>): Acts<Note> => all.map((one) => (one === '-' 
   fits: one.fits && ((it: Note) => one.fits?.(it.entry) ?? true),
   not: one.not && ((it: Note) => one.not?.(it.entry)),
   on: one.on && ((it: Note) => one.on?.(it.entry) ?? false),
+  more: one.more && ((it: Note) => one.more?.(it.entry) ?? { acts: [] }),
   does: (it: Note) => one.does(it.entry),
 }));
 

@@ -5,6 +5,7 @@ import { CircleAlert, Diamond, File } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import './marks.css';
 import { keyOf, useHost, useWho, useWords } from './host.tsx';
+import { drawnAs, type Shade } from './colors.ts';
 import type { Icon, Live, Sync, Tint, Who } from './types.ts';
 import { listed } from './words.ts';
 
@@ -170,21 +171,57 @@ export interface Lead {
   /** The address of a small picture, or a drawing. */
   picture?: ReactNode;
   tint?: Tint | undefined;
+  /** A folder, which is drawn filled if there is something in it. */
+  folder?: 'filled' | 'empty' | undefined;
+  /** The color that somebody gave it. */
+  shade?: Shade | undefined;
+  /** The emoji that somebody gave it, or the address of the picture. On a folder it is
+   * on the front, and with anything else it stands in place of the icon. */
+  sign?: { emoji: string } | { picture: string } | undefined;
 }
+
+/** What `--shade` is for a thing of this color, for its style. */
+export const shadeStyle = (shade: Shade): CSSProperties => {
+  const { plain, strong } = drawnAs(shade);
+  return { '--shade-plain': plain, '--shade-strong': strong } as CSSProperties;
+};
 
 /** The mark of something whose picture cannot be shown. */
 export const bare = ({ picture: _, ...lead }: Lead): Lead => ({ ...lead, icon: lead.icon ?? File });
 
+const FRONT = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z';
+
+/** What stands on the front of a folder, or in place of an icon. */
+function Sign({ of, px, instead }: { of: NonNullable<Lead['sign']>; px: number; instead?: ReactNode }) {
+  if ('emoji' in of) return <span className="nb-sign" data-emoji style={{ width: px, height: px, fontSize: px * 0.82 }}>{of.emoji}</span>;
+  return <span className="nb-sign" style={{ width: px, height: px, borderRadius: Math.max(3, px * 0.24) }}><Shot src={of.picture} instead={instead} /></span>;
+}
+
+/** A folder: full if there is something in it, and only its outline if not. */
+function FolderMark({ lead: { folder, shade, sign }, size }: { lead: Lead; size: number }) {
+  // Below this there is no room in the front for anything that can be told apart. Then
+  // it sticks out at the corner.
+  const small = size < 24;
+  return (
+    <span className="nb-folder" data-small={small || undefined} data-full={folder === 'filled' || undefined} data-shade={shade ? '' : undefined} style={{ ...(shade && shadeStyle(shade)), width: size, height: size }} aria-hidden>
+      <svg viewBox="0 0 24 24" width={size} height={size} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d={FRONT} /></svg>
+      {sign && <Sign of={sign} px={Math.round(small ? size * 0.68 : size * 0.46)} />}
+    </span>
+  );
+}
+
 export function LeadMark({ lead, size = 18 }: { lead: Lead; size?: number }) {
+  if (lead.folder) return <FolderMark lead={lead} size={size} />;
+  if (lead.sign) return <Sign of={lead.sign} px={size + 4} instead={<LeadMark lead={{ ...lead, sign: undefined }} size={size} />} />;
   if (lead.face) return <FaceAt who={lead.face} px={size + 4} />;
   if (lead.picture) {
     return (
-      <span className="nb-thumb" style={{ width: size + 4, height: size + 4 }}>
+      <span className="nb-thumb" data-shade={lead.shade ? '' : undefined} style={{ width: size + 4, height: size + 4, ...(lead.shade && shadeStyle(lead.shade)) }}>
         {typeof lead.picture === 'string' ? <Shot src={lead.picture} instead={<LeadMark lead={bare(lead)} size={size} />} /> : lead.picture}
       </span>
     );
   }
   const Shape = lead.icon;
-  if (Shape) return <Shape className="nb-lead" size={size} strokeWidth={1.6} aria-hidden style={lead.tint && { color: `var(--tint-${lead.tint})` }} />;
+  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? shadeStyle(lead.shade) : lead.tint && { color: `var(--tint-${lead.tint})` }} />;
   return lead.tint ? <i className="nb-swatch" style={{ background: `var(--tint-${lead.tint})` }} aria-hidden /> : null;
 }

@@ -13,6 +13,7 @@ mod job;
 mod keep;
 mod limits;
 mod login;
+mod look;
 mod names;
 mod post;
 mod programs;
@@ -67,6 +68,9 @@ enum What {
     Mkdir(acts::Mkdir),
     /// Moves or renames something
     Mv(acts::Mv),
+    /// Gives something a color, and an emoji or a picture in front of its name, for
+    /// everybody who sees it: nbk look /projects/boats --color teal --emoji ⛵
+    Look(look::Look),
     /// Copies files and folders, from a computer into the tree, from the tree to a
     /// computer, or anywhere else: nbk cp /workshop/sam/notes /projects
     Cp(copy::Cp),
@@ -140,6 +144,7 @@ fn main() -> ExitCode {
         What::Export(it) => it.run(),
         What::Mkdir(it) => it.run(),
         What::Mv(it) => it.run(),
+        What::Look(it) => it.run(),
         What::Cp(it) => it.run(),
         What::Rm(it) => it.run(),
         What::Import(it) => it.run(),

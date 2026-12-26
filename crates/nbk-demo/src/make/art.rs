@@ -330,6 +330,20 @@ impl Picture {
         [self.rgb[from], self.rgb[from + 1], self.rgb[from + 2]]
     }
 
+    /// The middle of it, as a square.
+    pub fn middle(&self) -> Self {
+        let side = self.width.min(self.height);
+        let left = usize::from((self.width - side) / 2) * 3;
+        let top = usize::from((self.height - side) / 2);
+        let (wide, long) = (usize::from(self.width) * 3, usize::from(side) * 3);
+        let rows = self.rgb.chunks(wide).skip(top).take(usize::from(side));
+        Self {
+            width: side,
+            height: side,
+            rgb: rows.flat_map(|row| &row[left..left + long]).copied().collect(),
+        }
+    }
+
     /// As a photograph.
     pub fn jpeg(&self) -> Vec<u8> {
         let mut out = Vec::new();

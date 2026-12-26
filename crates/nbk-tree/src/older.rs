@@ -133,6 +133,12 @@ impl Inner {
                     let (_, found) = sized(String::new())?;
                     return Ok((self.picture_name(at, &found)?, found));
                 }
+                // Whoever sees the node sees what it looks like. What it looked like
+                // before is over.
+                if at.place.look.picture.as_deref() == Some(blob) {
+                    let (_, found) = sized(String::new())?;
+                    return Ok((self.picture_name(at, &found)?, found));
+                }
                 // Its hash gives nobody a version that they cannot read anyway.
                 let mut all = self.versions_for(me, at)?.into_iter();
                 let found = all.find(|version| version.blob.id == blob);

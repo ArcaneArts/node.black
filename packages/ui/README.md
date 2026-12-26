@@ -37,6 +37,7 @@ Read this page, then the one page below that covers your job. Copy from the [exa
 | One of up to five | `OneOf` |
 | One of many | `PickOne` |
 | A color | `PickColor` |
+| The color, the emoji or the picture of a thing | `Appearance` |
 
 ## Rules
 

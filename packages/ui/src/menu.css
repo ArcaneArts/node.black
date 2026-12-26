@@ -4,7 +4,7 @@
 .nb-menu [role^='menuitem'] > span:not(.nb-switch, .nb-menu-picked) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-menu [role^='menuitem'] > svg { color: var(--muted); }
 .nb-menu [role^='menuitem'] > i { width: 16px; }
-.nb-menu [data-highlighted] { background: var(--fill-2); }
+.nb-menu [data-highlighted], .nb-menu [role='menuitem'][data-state='open'] { background: var(--fill-2); }
 .nb-menu [data-disabled] > :not(kbd) { opacity: 0.45; }
 .nb-menu kbd { font: inherit; font-size: 12px; color: var(--muted); }
 .nb-menu .nb-switch { scale: 0.82; margin-right: -4px; }

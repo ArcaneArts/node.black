@@ -351,13 +351,23 @@ impl Inner {
     /// What every operation has to pass. It goes by the list of operations, so
     /// one that is added there is checked here from the start.
     pub(crate) fn gate(&self, me: &Me, op: &Op) -> Result<Option<Found>> {
-        if me.is_link() {
+        // A picture that a thing looks like is a part of looking at it. Which one that
+        // is, is known once the thing is found.
+        let picture = match op {
+            Op::Read(it) if it.rev.is_none() && it.r#as.is_none() => it.blob.as_deref(),
+            _ => None,
+        };
+        if me.is_link() && picture.is_none() {
             self.may_by_link(me, op)?;
         }
         let at = match op.target() {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
         };
+        let looks_so = |at: &Found| at.part.is_none() && at.place.look.picture.as_deref() == picture;
+        if me.is_link() && picture.is_some() && !at.as_ref().is_some_and(looks_so) {
+            self.may_by_link(me, op)?;
+        }
         let has = |level: Option<Level>, needs: Level| match level >= Some(needs) {
             true => Ok(()),
             false => Err(Error::NoAccess { needs }),
@@ -484,6 +494,7 @@ impl Inner {
             Op::Create(it) => Answer::Create(self.create(me, by, &at()?, it, bytes, work)?),
             Op::Link(it) => Answer::Link(self.link(me, by, &at()?, it)?),
             Op::Move(it) => Answer::Move(self.move_node(me, by, &at()?, it)?),
+            Op::Customize(it) => Answer::Customize(self.customize(me, by, &at()?, &it)?),
             Op::GetSettings(_) => Answer::GetSettings(self.settings(&at()?)?),
             Op::SetSettings(it) => {
                 Answer::SetSettings(self.set_settings(me, by, &at()?, it, work)?)
@@ -642,7 +653,12 @@ impl Inner {
 fn follows(op: &Op) -> bool {
     !matches!(
         op,
-        Op::Get(_) | Op::Move(_) | Op::Trash(_) | Op::Restore(_) | Op::Delete(_)
+        Op::Get(_)
+            | Op::Move(_)
+            | Op::Customize(_)
+            | Op::Trash(_)
+            | Op::Restore(_)
+            | Op::Delete(_)
     )
 }
 

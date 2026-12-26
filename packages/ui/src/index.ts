@@ -4,7 +4,7 @@
 
 // Around the app
 export { tryColors, Ui } from './ui.tsx';
-export { type Colors, PLAIN, type Shade, shadeOf, type Worn } from './colors.ts';
+export { type Colors, PLAIN, PRESETS, sameShade, type Shade, shadeOf, type Worn } from './colors.ts';
 export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
@@ -43,7 +43,7 @@ export { CallBar, CallControls, type Caller, CallStage, Ringing } from './call.t
 export { Letter, type LetterFile, type LetterHandle, type LetterSize, type LetterText } from './letter.tsx';
 
 // Do
-export { Act, ActMenu, ActRow, type Action, type Acts, acts, type Once, Toolbar, useOffer } from './acts.tsx';
+export { type Further, Act, ActMenu, ActRow, type Action, type Acts, acts, type Once, Toolbar, useOffer } from './acts.tsx';
 export { closeMenu, openMenu } from './menu.tsx';
 export { rename } from './naming.tsx';
 export { Dialog, show } from './dialog.tsx';
@@ -56,6 +56,7 @@ export { OneOf, type Option, SomeOf, Switch } from './choose.tsx';
 export { type Address, Addresses, type Reachable, readAddresses, writeAddress, wrongAddress } from './addresses.tsx';
 export { Month, type Pickable, PickOne, PickPerson, PickPlace, PickTime, type PlaceToPick } from './pick.tsx';
 export { PickColor } from './color.tsx';
+export { Appearance } from './appearance.tsx';
 export { type Filter, type FilterOption, Find } from './find.tsx';
 export { Found, type FoundLine } from './found.tsx';
 export { CommandBar, type Hit, type Inside, openCommandBar } from './command.tsx';

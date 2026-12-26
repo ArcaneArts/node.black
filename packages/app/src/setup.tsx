@@ -116,6 +116,12 @@ export function useKinds(): Kinds {
       const there = { ...node, kind: 'file', ref: node.link, link: null };
       return draw?.(there, addressOf(there));
     };
+    /** What somebody chose for this one. */
+    const chosen = (node: Entry): Pick<Lead, 'shade' | 'sign'> => {
+      const { color, emoji, picture } = node.look ?? {};
+      const sign = emoji ? { emoji } : picture ? { picture: client.wire.address({ ref: node.ref, blob: picture }) } : undefined;
+      return { ...(color && { shade: color }), ...(sign && { sign }) };
+    };
     return {
       kind,
       apps,
@@ -135,14 +141,18 @@ export function useKinds(): Kinds {
       leadOf: (node) => {
         const web = webs.get(node.kind);
         if (node.level === null && !web?.open) return { icon: FolderLock };
+        const own = chosen(node);
         const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
-        if (lead) return lead;
+        if (lead) return { ...lead, ...own };
         const there = ofLink(node, webs.get('file')?.lead);
         // If it cannot be opened or is no picture, the sign of a link takes its place.
-        if (there) return { ...there, icon: FileSymlink };
-        return { icon: node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File)) };
+        if (there) return { ...there, icon: FileSymlink, ...own };
+        const icon = node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File));
+        // Of some nobody knows whether they are empty, and hardly any are.
+        return { icon, ...(icon === Folder && { folder: node.filled === false ? 'empty' : 'filled' }), ...own };
       },
-      coverOf: (node) => (node.level === null || !isMade(node) ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),
+      // Whoever gave it a sign wants to see that.
+      coverOf: (node) => (node.level === null || !isMade(node) || node.look?.emoji || node.look?.picture ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;

@@ -4,6 +4,7 @@
 // to look at all of them.
 
 import { contrast, fromHex, hex, over, onScreen, type Rgb, strongest } from './oklch.ts';
+import type { Tint } from './types.ts';
 
 /** A hue in degrees, and how much of it, from 0 to 100. */
 export interface Shade {
@@ -129,6 +130,64 @@ export function side(which: 'light' | 'dark', { contrast: strong, accent, surfac
     strong: act, on: strong ? pure : fromHex(today.on),
     fills: strong ? (dark ? [12, 19, 27] : [7, 12, 20]) : today.fills, glassy: strong ? 100 : today.glassy,
   };
+}
+
+/** The colors to choose from for a thing of one's own, in the order of a rainbow. Each
+ * is close to the `--tint-…` with the same name. */
+export const PRESETS: readonly { id: Tint; name: string; shade: Shade }[] = [
+  { id: 'red', name: 'Red', shade: { hue: 24, saturation: 82 } },
+  { id: 'orange', name: 'Orange', shade: { hue: 48, saturation: 90 } },
+  { id: 'yellow', name: 'Yellow', shade: { hue: 84, saturation: 100 } },
+  { id: 'green', name: 'Green', shade: { hue: 145, saturation: 88 } },
+  { id: 'teal', name: 'Teal', shade: { hue: 180, saturation: 100 } },
+  { id: 'blue', name: 'Blue', shade: { hue: 255, saturation: 88 } },
+  { id: 'purple', name: 'Purple', shade: { hue: 292, saturation: 78 } },
+  { id: 'pink', name: 'Pink', shade: { hue: 356, saturation: 76 } },
+];
+export const sameShade = (one: Shade | null | undefined, other: Shade | null | undefined): boolean => one?.hue === other?.hue && one?.saturation === other?.saturation;
+
+/** What is the hardest to see a color on: whatever surface somebody chose, with a row
+ * on it that is chosen. Of all of them in the light that is the darkest, and in the
+ * dark the lightest. */
+const hardest = (() => {
+  const known = new Map<string, Rgb>();
+  return (which: 'light' | 'dark', strong: boolean): Rgb => {
+    const key = `${which} ${strong}`;
+    let worst = known.get(key);
+    if (!worst) {
+      const all = Array.from({ length: 37 }, (_, i) => side(which, { ...PLAIN, contrast: strong, surface: i === 36 ? null : { hue: i * 10, saturation: 100 } }));
+      const pure = which === 'light' ? BLACK : WHITE;
+      worst = all.flatMap((it) => [filled(which, it, 'ground', 2), filled(which, it, 'panel', 2)]).reduce((a, b) => (contrast(b, pure) < contrast(a, pure) ? b : a));
+      known.set(key, worst);
+    }
+    return worst;
+  };
+})();
+
+/** The color of a thing as it is drawn: the hue and the strength that somebody chose,
+ * as light as it has to be to be seen wherever that thing may stand. So it needs to
+ * know nothing about the page. */
+export function drawn(which: 'light' | 'dark', { hue, saturation }: Shade, strong = false): Rgb {
+  const dark = which === 'dark';
+  const color = (l: number) => onScreen(l, (saturation / 100) * strongest(l, hue), hue);
+  const least = apart(dark, hardest(which, strong), strong ? 4.5 : 3, color);
+  // In the dark it may be lighter than it has to be, or there is little color in it.
+  return color(dark ? Math.max(least, 0.72) : least);
+}
+
+const drawnBefore = new Map<string, { plain: string; strong: string }>();
+/** The same for a style sheet: as usual, and in high contrast. */
+export function drawnAs(shade: Shade): { plain: string; strong: string } {
+  const key = `${shade.hue} ${shade.saturation}`;
+  let all = drawnBefore.get(key);
+  if (!all) {
+    const both = (strong: boolean) => `light-dark(${hex(drawn('light', shade, strong))}, ${hex(drawn('dark', shade, strong))})`;
+    all = { plain: both(false), strong: both(true) };
+    // Somebody who drags a color goes through a few hundred.
+    if (drawnBefore.size > 2000) drawnBefore.clear();
+    drawnBefore.set(key, all);
+  }
+  return all;
 }
 
 /** What the page has to wear for these. */
