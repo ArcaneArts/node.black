@@ -206,6 +206,13 @@ function early(view: EditorView): boolean {
   return true;
 }
 
+/** Right after a letter it looks for what it could offer, and there is no menu to shut
+ * yet. So Escape goes on to whatever is around the page, such as a quick look. */
+function nothingToShut(view: EditorView): boolean {
+  if (completionStatus(view.state) === 'pending') closeCompletion(view);
+  return false;
+}
+
 /** What the bar around a small editor offers after a sign of its own. */
 function signs(context: CompletionContext): CompletionResult | null {
   const { suggest } = context.state.facet(hosts);
@@ -237,7 +244,7 @@ const menu = (sources: ((context: CompletionContext) => CompletionResult | null 
   tooltipClass: () => tooltipClass,
 });
 
-const quick = Prec.highest(keymap.of([{ key: 'Enter', run: early }]));
+const quick = Prec.highest(keymap.of([{ key: 'Enter', run: early }, { key: 'Escape', run: nothingToShut }]));
 export const offers: Extension = [quick, menu([things, links], 'ed-offers')];
 /** Without the menu of things to put in, which is for pages. */
 export const smallOffers: Extension = [quick, menu([signs, links], 'ed-offers')];

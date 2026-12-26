@@ -112,6 +112,9 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
       page = await site.open(check.at, check.on, wrong);
       // Our builder does many jobs at once, and slow is not broken there.
       page.setDefaultTimeout(process.env['CI'] ? 30_000 : 6000);
+      // `SLOW=8` before a check in Chromium makes a fast computer as slow as a busy one.
+      const slow = Number(process.env['SLOW'] ?? 1);
+      if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow });
       said = await check.run(page);
       await page.context().close();
       page = undefined;

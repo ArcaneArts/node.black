@@ -1,6 +1,6 @@
 // Uses mail the way a person would. A part of `pnpm check mail`.
 
-import { boxOf, type Check, desktop, must, phone, same, scrollFrames, touch } from '@node-black/ui/testing';
+import { boxOf, type Check, desktop, must, phone, rest, same, scrollFrames, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 
 const FRIDAY = 'Is the harbor closed on Friday?';
@@ -78,6 +78,7 @@ export const MAIL: Check[] = [
     name: 'mail: the list says what a message is about, right below the tabs', at: '/apps/mail', on: desktop,
     async run(page) {
       await row(page, FRIDAY).getByText('Then we come at ten.').waitFor();
+      await rest(page);
       const [tabs, head] = [await page.getByRole('tab', { name: 'More' }).boundingBox(), await page.getByRole('heading', { name: 'Today' }).boundingBox()];
       must(tabs !== null && head !== null && head.y - (tabs.y + tabs.height) < 20, `${head?.y} is far below ${tabs?.y}`);
       // Every row starts where the one above it ends, also around the headings.

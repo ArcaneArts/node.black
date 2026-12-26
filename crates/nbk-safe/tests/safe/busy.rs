@@ -6,6 +6,7 @@ use nbk_driver::Query;
 use nbk_safe::{Backup, NoFolders, restore};
 use nbk_store::{Delete, Key, Storage, Store};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 static GO: AtomicBool = AtomicBool::new(false);
 
@@ -165,7 +166,13 @@ impl nbk_safe::StillFolders for Pushing<'_> {
                 let (folder, mut began) = (folder.join(to), Some(began.clone()));
                 scope.spawn(move || {
                     // First the commit, then the branch, then something for a moment.
-                    while !done.load(Ordering::Relaxed) {
+                    for pushes in 0.. {
+                        if done.load(Ordering::Relaxed) {
+                            break;
+                        }
+                        // The backup has to read all of them. At full speed there can
+                        // be more every second than it reads, until the disk is full.
+                        std::thread::sleep(Duration::from_micros(pushes * 10));
                         let n = self.last.fetch_add(1, Ordering::Relaxed) + 1;
                         std::fs::write(folder.join(format!("{objects}/{n}")), "a commit").unwrap();
                         for branch in BRANCHES {

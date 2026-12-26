@@ -216,6 +216,7 @@ export const QUICK: Check[] = [
       await page.keyboard.press('Space');
       await page.getByRole('menu').waitFor();
       await page.keyboard.press('Escape');
+      await page.locator('button:focus').waitFor();
       await page.keyboard.press('/');
       await page.keyboard.type('a b');
       same(await page.locator('.nb-command input, .nb-path input').first().inputValue().then((one) => one.endsWith('a b')), true, 'a space in the command bar');
