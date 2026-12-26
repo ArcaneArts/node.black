@@ -13,12 +13,12 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-5 | Open `company / foghorn.wav` and play it | Two low notes |
 | FILE-6 | Open `launch / poster.svg`, and drag the line at the bottom to its start | The first poster. "Back to now" and "Bring this back" appear |
 
-| FILE-51 | Put a photo of an iPhone (`.heic`) in a folder, and open it in Chrome or Firefox | It has a small picture in the list. Its page shows the photo the right way up, and says beside it that this is a copy. The download is the `.heic` |
-| FILE-52 | The same with a file of a camera, such as a `.dng`, `.cr3`, `.nef` or `.arw` | The picture the camera made of it |
-| FILE-53 | Put a picture of 16 by 16 pixels in a folder and open it. Zoom in on a large photo with the plus key | Both have sharp squares and nothing blurred. Zoomed out, the photo is smooth |
-| FILE-54 | In a photo press the target in the comment field, then the plus key, and at once a spot in the picture | The pin is on what was under the mouse |
-| FILE-55 | On a server with `ffmpeg`, open an `.avi` or `.wmv`, and press "Make a copy that plays here" | It says how far it is, and then plays. The file itself is unchanged |
-| FILE-56 | The same on a server without `ffmpeg` | It says what it is and that no browser plays it, and offers the download |
+| FILE-65 | Put a photo of an iPhone (`.heic`) in a folder, and open it in Chrome or Firefox | It has a small picture in the list. Its page shows the photo the right way up, and says beside it that this is a copy. The download is the `.heic` |
+| FILE-66 | The same with a file of a camera, such as a `.dng`, `.cr3`, `.nef` or `.arw` | The picture the camera made of it |
+| FILE-67 | Put a picture of 16 by 16 pixels in a folder and open it. Zoom in on a large photo with the plus key | Both have sharp squares and nothing blurred. Zoomed out, the photo is smooth |
+| FILE-68 | In a photo press the target in the comment field, then the plus key, and at once a spot in the picture | The pin is on what was under the mouse |
+| FILE-69 | On a server with `ffmpeg`, open an `.avi` or `.wmv`, and press "Make a copy that plays here" | It says how far it is, and then plays. The file itself is unchanged |
+| FILE-70 | The same on a server without `ffmpeg` | It says what it is and that no browser plays it, and offers the download |
 
 ## Documents
 
@@ -108,10 +108,10 @@ Opening files of every kind, changing them, and older versions. [How to start](.
 | FILE-48 | Open a file in the archive and press the arrow down at the top | That file is downloaded, and not the archive |
 | FILE-49 | Pack a film of some hundred MB: `zip film.zip film.mp4`. Put it in a folder, open it, open the film and drag its bar to the end | It starts within a second or two, and goes on from where you let go |
 | FILE-50 | `zip -r all.zip` a folder that has a `.zip` or a `.log.gz` in it. Open them in there | An archive in an archive opens the same way, and a log is at its end |
-| FILE-51 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
-| FILE-52 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
-| FILE-53 | Change `HOST` to `two words`, then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
-| FILE-54 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
+| FILE-71 | Make a file called `.env` with this in it, and open it: `# boats`, `export HOST="harbor"`, `PORT=1`, each on a line | Two names with dots where the values are. The eye shows one for half a minute, and it is covered at once when you go to another tab |
+| FILE-72 | Press `HOST`, and paste somewhere. Paste again after a minute | `harbor`, and then nothing. In Safari the clipboard is emptied with the first press in the page after that minute |
+| FILE-73 | Change `HOST` to `two words`, then press the button that shows how it is written | `export HOST="two words"`. The comment, the order and the quotes are what they were |
+| FILE-74 | Pick two variables and press "Copy 2". Paste into a new file `.env.local` | Both as lines of a `.env`. The new file opens the same way |
 | FILE-32 | Open `launch / letters for the bow.ttf` | All letters of the font, and a sentence in five sizes |
 | FILE-33 | Put a file of a kind nobody knows in a folder and open it | "No preview for this kind of file yet", and a button to download it |
 | FILE-34 | Search for `oarlocks` | The price list is found by a word in it |

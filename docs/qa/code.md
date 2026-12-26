@@ -83,12 +83,12 @@ Both `main` and the branch of Lee changed the same places. Steps 31 to 38 belong
 | ID | Do | What should happen |
 | --- | --- | --- |
 | CODE-21 | Open the three dots of the repository and choose Clone | Two commands to copy: one with an SSH key, one with a name and a password. Both addresses end in `.git`. |
-| CODE-22 | Press "Add an SSH key" there, and paste what the command in the dialog prints | It says that your key can fetch and push now. On your own page it is among what is connected. |
-| CODE-23 | Copy the command under "With an SSH key" into a terminal | It asks whether you know the server and shows a fingerprint. It is the one in the dialog, and the one that `nbk demo` printed. Say yes, and the files arrive. |
-| CODE-24 | Change something, commit, and `git push` | The commit is in the app at once. History says "through" and the name of the key. |
-| CODE-25 | Type `ssh -p 4722 git@localhost` | It says that the key works and for whom, and that there is no shell. |
-| CODE-26 | On your own page, cut the key off, and `git fetch` | "Permission denied (publickey)". |
-| CODE-27 | Clone something that is not there, and a repository you cannot open | The same words for both. |
+| CODE-44 | Press "Add an SSH key" there, and paste what the command in the dialog prints | It says that your key can fetch and push now. On your own page it is among what is connected. |
+| CODE-45 | Copy the command under "With an SSH key" into a terminal | It asks whether you know the server and shows a fingerprint. It is the one in the dialog, and the one that `nbk demo` printed. Say yes, and the files arrive. |
+| CODE-46 | Change something, commit, and `git push` | The commit is in the app at once. History says "through" and the name of the key. |
+| CODE-47 | Type `ssh -p 4722 git@localhost` | It says that the key works and for whom, and that there is no shell. |
+| CODE-48 | On your own page, cut the key off, and `git fetch` | "Permission denied (publickey)". |
+| CODE-49 | Clone something that is not there, and a repository you cannot open | The same words for both. |
 
 ## What does not work yet
 
