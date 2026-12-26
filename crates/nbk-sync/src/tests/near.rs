@@ -33,6 +33,8 @@ pub struct Room {
     pub dice: Dice,
     /// Whether access changes while something is on its way.
     access: bool,
+    /// Everything comes to rest, and nobody changes anything any more.
+    pub calm: bool,
     /// What the next ones do, for a test that wants to know. After that they are
     /// honest.
     pub next: Option<Vec<Does>>,
@@ -60,6 +62,7 @@ impl Room {
             shelves: BTreeMap::new(),
             dice: Dice::new(seed ^ 0x0a11),
             access,
+            calm: false,
             next: None,
             given: 0,
             lies: 0,
@@ -79,7 +82,7 @@ impl Room {
             0..5 => Does::Gives,
             5..7 => Does::Lies(at),
             7..9 => Does::Leaves(at),
-            _ if self.access => Does::LosesAccess(at),
+            _ if self.access && !self.calm => Does::LosesAccess(at),
             _ => Does::Gives,
         }
     }

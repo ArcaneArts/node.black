@@ -138,6 +138,11 @@ impl Actor {
                 if !nodes::is_live(c, &id)? || node.is_closed() {
                     continue;
                 }
+                // Somebody can be given two things out of two folders that they cannot see.
+                // Those can have the same name.
+                if node.parent.is_none() {
+                    continue;
+                }
                 let place = (node.parent.clone(), nbk_core::name_key(&node.name));
                 if let Some(other) = names.insert(place, node.id.clone()) {
                     let waits = crate::waiting::of_node(c, &id)?;
@@ -719,6 +724,20 @@ impl Play {
 
     pub fn settle_all(&mut self) -> Result<(), String> {
         self.tell("everything calms down".into());
+        self.calm(true);
+        let done = self.settle_everybody();
+        self.calm(false);
+        done
+    }
+
+    /// Whether those in the same room leave everything as it is for a while.
+    fn calm(&mut self, on: bool) {
+        if let Some(room) = &mut crate::hold(&self.world).room {
+            room.calm = on;
+        }
+    }
+
+    fn settle_everybody(&mut self) -> Result<(), String> {
         for actor in &mut self.actors {
             actor.line.plug(true);
         }
