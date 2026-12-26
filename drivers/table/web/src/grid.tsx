@@ -3,7 +3,7 @@
 // the keyboard: it types into cells, copies, pastes, and speaks to a screen
 // reader. What is selected is drawn over the cells, so moving it draws no row.
 
-import { Canvas, count, say as tell, useWords } from '@node-black/ui';
+import { byFinger, Canvas, count, say as tell, useWords } from '@node-black/ui';
 import { ChevronRight, CornerDownRight, Maximize2 } from 'lucide-react';
 import { type CSSProperties, type KeyboardEvent, memo, type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { dayIn, kept } from './adds.ts';
@@ -459,7 +459,7 @@ export function Grid(props: GridProps) {
     drag(e, (over) => { const next = cellAt(over); to(next.line, next.column); });
   };
   const tap = (e: React.MouseEvent) => {
-    if ((e.nativeEvent as globalThis.PointerEvent).pointerType !== 'touch' || (e.target as Element).closest('button, input, a, [data-own]')) return;
+    if (!byFinger() || (e.target as Element).closest('button, input, a, [data-own]')) return;
     const at = cellAt(e);
     if (!place.cells(at.line)) return;
     // The first tap selects, the second one on the same cell changes it.
@@ -554,7 +554,7 @@ export function Grid(props: GridProps) {
                 style={i < frozen ? { width: column.width, left: starts[i] } : { width: column.width, marginLeft: i === seen.left ? (starts[i] ?? 0) - stay : undefined }}
                 onPointerDown={(e) => dragColumn(e, i)}
               >
-                <button type="button" tabIndex={-1} onClick={(e) => { if (e.detail === 0 || (e.nativeEvent as globalThis.PointerEvent).pointerType === 'touch') { const at = e.currentTarget.getBoundingClientRect(); props.onColumn(column.field, { x: at.left, y: at.bottom }); } }}>{column.field.name}</button>
+                <button type="button" tabIndex={-1} onClick={(e) => { if (e.detail === 0 || byFinger()) { const at = e.currentTarget.getBoundingClientRect(); props.onColumn(column.field, { x: at.left, y: at.bottom }); } }}>{column.field.name}</button>
                 {may && <i data-own aria-hidden onPointerDown={(e) => dragWidth(e, column)} />}
               </div>
             )))}
