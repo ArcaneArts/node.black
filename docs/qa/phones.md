@@ -5,7 +5,7 @@ Only the start was done step by step so far, on 25 December, for all six apps on
 | Step | Do | Then |
 | --- | --- | --- |
 | PHONE-1 | On the computer: `nbk demo --lan` | It lists every address at which a phone finds it, the best one first. Everybody else in that network can reach it as well, so not in a café |
-| PHONE-2 | Install the main app, Calendar, Chat, Code, Mail or Notes, and open it | "Where is your node.black?" |
+| PHONE-2 | On a simulator or an emulator: `node apps/shell/install.ts iphone`, or `android`, on the computer. It builds all of them and puts them there, and with names behind it only those, as in `iphone chat mail`. On a real phone, install the main app, Calendar, Chat, Code, Mail or Notes, and open it | "Where is your node.black?" |
 | PHONE-3 | Type the first of those addresses, without `http://` if you like, and press Continue. A real iPhone asks about devices in your network: Allow | It says that nothing protects this connection. The button is "Go on without protection" now |
 | PHONE-4 | Look at the computer | "A device at … got through", with the address of the phone |
 | PHONE-5 | Press "Go on without protection", and type the code of Dana, which is the end of the first link in the terminal | The main app shows the tree. Each other app opens on its own first page: the week, the channels, the repositories, the inbox, the notes |
