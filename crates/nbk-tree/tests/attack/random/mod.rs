@@ -715,10 +715,13 @@ impl World {
                 self.scan(n, "watch", &json!(event).to_string());
                 match event {
                     Event::Changed { it, .. } if it.change == number => break,
-                    Event::Changed { it, parent } => {
+                    Event::Changed { it, parent, from } => {
                         let at = it.r#ref.to_string();
-                        let parent = parent.map(|parent| format!("node:{parent}"));
-                        for id in [Some(&at), parent.as_ref()].into_iter().flatten() {
+                        let folder =
+                            |id: Option<nbk_core::NodeId>| id.map(|id| format!("node:{id}"));
+                        let (parent, from) = (folder(parent), folder(from));
+                        let told = [Some(&at), parent.as_ref(), from.as_ref()];
+                        for id in told.into_iter().flatten() {
                             if !self.ears[n].saw.contains(id) && !self.ears[n].late {
                                 self.wrong
                                     .push(format!("EARS {name} heard of {id}: {it:?}"));
