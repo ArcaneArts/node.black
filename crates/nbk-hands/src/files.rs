@@ -341,8 +341,21 @@ impl Hands {
         over: bool,
     ) -> Result<Said> {
         let until = Instant::now() + BACK;
+        let mut began = false;
         loop {
-            let mut line = self.line(caller, node, true).await?;
+            let link = self.0.link_of(node);
+            let mut line = match self.line(caller, node, true).await {
+                Ok(line) => line,
+                // One that is not there at all says so at once.
+                Err(e) if link.is_none() && !began => return Err(e),
+                Err(e) => match broke(&e) {
+                    Some(why) if self.0.is_back(node, link.as_deref(), &why, until).await => {
+                        continue;
+                    }
+                    _ => return Err(e),
+                },
+            };
+            began = true;
             let put = Do::Put {
                 at: at.to_owned(),
                 id: id.to_owned(),
@@ -374,10 +387,10 @@ impl Hands {
                     line.done();
                     return Ok(said);
                 }
-                Err(Not::Over(_)) if self.0.is_gone(node) => {
+                Err(Not::Over(why)) => {
                     drop(line);
-                    if !self.0.wait_for(node, until).await {
-                        return Err(Not::Over(String::new()).told(at));
+                    if !self.0.is_back(node, link.as_deref(), &why, until).await {
+                        return Err(Not::Over(why).told(at));
                     }
                 }
                 Err(no) => {
@@ -554,6 +567,7 @@ impl Fetching {
         let mut until = Instant::now() + BACK;
         while self.from < self.to {
             let before = self.from;
+            let link = self.hands.0.link_of(&self.node);
             let no = match self.once().await {
                 Ok(()) => return,
                 Err(Some(no)) => no,
@@ -563,8 +577,17 @@ impl Fetching {
             if self.from > before {
                 until = Instant::now() + BACK;
             }
-            let lost = matches!(&no, Fail::Not(Not::Over(_))) && self.hands.0.is_gone(&self.node);
-            if !lost || !self.hands.0.wait_for(&self.node, until).await {
+            let why = match &no {
+                Fail::Not(Not::Over(why)) => Some(why.clone()),
+                Fail::Not(Not::No(..)) => None,
+                Fail::Error(e) => broke(e),
+            };
+            let (it, link) = (&self.hands.0, link.as_deref());
+            let goes_on = match why {
+                Some(why) => it.is_back(&self.node, link, &why, until).await,
+                None => false,
+            };
+            if !goes_on {
                 let e = match no {
                     Fail::Not(no) => no.told(&self.at),
                     Fail::Error(e) => e,
@@ -620,6 +643,16 @@ impl Fetching {
                 Piece::End => return Err(fail(Not::Over(String::new()))),
             }
         }
+    }
+}
+
+/// What was said at the end of a line that was not there any more, if that is why
+/// something could not begin.
+fn broke(e: &Error) -> Option<String> {
+    match e {
+        Error::Unavailable { .. } => Some(String::new()),
+        Error::Refused { why } => Some(why.clone()),
+        _ => None,
     }
 }
 
