@@ -35,7 +35,10 @@ pub(super) enum Left {
     Taken,
     /// The line broke, or the server let go of it. They may come back.
     Gone,
-    /// Somebody or something ended it, and that is why.
+    /// They ended this one terminal, from inside it. Only it and what it started go.
+    Done,
+    /// Somebody or something ended it, and that is why. Everything of theirs here
+    /// goes, because this is losing access or being cut off.
     Ended(String),
 }
 
@@ -396,7 +399,7 @@ impl Shell {
                     }
                     match tell {
                         Tell::Echo(_) => {}
-                        Tell::End {} => return Left::Ended("they ended it".into()),
+                        Tell::End {} => return Left::Done,
                         Tell::Seen(seen) => {
                             // Nobody has seen what was not printed yet.
                             state.seen = state.seen.max(seen.min(state.past.end()));

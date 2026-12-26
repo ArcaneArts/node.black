@@ -166,8 +166,11 @@ impl Inner {
             }
             None => new_id()?,
         };
-        if let Some(job) = self.store.job(&id)? {
-            return self.job(caller, job).await;
+        // The same request again is the same job, but only for somebody who may
+        // still see it. It can belong to another node than this one asks about, and
+        // whoever lost access to that must not get it back through the same request.
+        if self.store.job(&id)?.is_some() {
+            return self.one(caller, &id).await;
         }
         let mut spec = Spec {
             image: ask

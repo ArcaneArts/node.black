@@ -76,10 +76,20 @@ fn a_container_cannot_write_on_the_computer_through_what_it_leaves() {
          mkdir in; ln -s '{at}' in/dir; echo fine > fine"
     );
     let keep = [
-        "dir", "dir/profile", "dir/new", "file", "File", "made", "MADE", "in", "in/dir/new",
-        "in/dir/profile", "fine",
+        "dir",
+        "dir/profile",
+        "dir/new",
+        "file",
+        "File",
+        "made",
+        "MADE",
+        "in",
+        "in/dir/new",
+        "in/dir/profile",
+        "fine",
     ];
-    let job = json!({ "ref": it.at, "image": "alpine:3", "run": script, "keep": keep, "into": "/out" });
+    let job =
+        json!({ "ref": it.at, "image": "alpine:3", "run": script, "keep": keep, "into": "/out" });
     let id = it.house.start(job);
     let job = it.house.job(&id, is_over);
     let printed = it.house.printed(&id);
@@ -123,6 +133,8 @@ fn a_job_does_not_run_twice_after_its_keeper_was_killed_too() {
     let now = count();
     it.house.ok("stop_job", &json!({ "id": id }));
     // Nothing of this stays, whatever comes of it.
-    let _ = Command::new("pkill").args(["-9", "-f", &format!("^{sleep}")]).status();
+    let _ = Command::new("pkill")
+        .args(["-9", "-f", &format!("^{sleep}")])
+        .status();
     assert_eq!(now, 2, "the first try still runs next to the second");
 }

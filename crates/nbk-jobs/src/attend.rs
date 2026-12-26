@@ -40,6 +40,9 @@ const LATE: Time = 10 * 60 * 1000;
 /// The most that one try may print and give back, in bytes.
 const MOST_PRINTED: u64 = 65 << 20;
 const MOST_LEFT: u64 = 8 << 30;
+/// How many files one try may give back. A computer could otherwise fill the disk
+/// with empty ones.
+const MOST_LEFT_FILES: usize = 10_000;
 /// How much of a file goes at once.
 const PIECE: usize = 64 << 10;
 /// How long to wait before asking a computer again that is there and did not
@@ -97,6 +100,9 @@ impl Inner {
     /// Gives a job to a computer, and stays with it until it is over.
     pub async fn attend(self: Arc<Self>, job: Job, live: Arc<Live>, here: Arc<Here>) {
         let began = self.now();
+        // The program we give it to. Another that takes this node's place later
+        // cannot say whether this one still runs the job.
+        let holder = Some(here.link.them());
         let mut using = match self.using(&job, &live) {
             Ok(using) => using,
             Err(e) => return self.ends(&job, &live, never(&e.to_string()), None),
@@ -104,7 +110,7 @@ impl Inner {
         let how = match self.start(&job, &live, &here).await {
             Ok(stream) => {
                 let heard = self.listen(&job, &live, stream, began).await;
-                self.until_over(&job, &live, heard, began).await
+                self.until_over(&job, &live, heard, began, holder).await
             }
             // It said no, so nothing of it has happened there.
             Err(Start::Refused(why)) => {
@@ -115,7 +121,10 @@ impl Inner {
             }
             Err(Start::Broken(why)) => (never(&why), None),
             // It may have begun.
-            Err(Start::Unknown) => self.until_over(&job, &live, Heard::Lost, began).await,
+            Err(Start::Unknown) => {
+                self.until_over(&job, &live, Heard::Lost, began, holder)
+                    .await
+            }
         };
         if let Some(why) = &how.0.ended.why {
             using.because(tidy(why));
@@ -127,7 +136,9 @@ impl Inner {
     /// The same for one that a computer had when the server was started again.
     pub async fn attend_again(self: Arc<Self>, job: Job, live: Arc<Live>, began: Time) {
         let using = self.using(&job, &live);
-        let (how, stop) = self.until_over(&job, &live, Heard::Lost, began).await;
+        // After a restart we did not see who holds it. The one bound to the node is
+        // asked, as before.
+        let (how, stop) = self.until_over(&job, &live, Heard::Lost, began, None).await;
         if let (Ok(mut using), Some(why)) = (using, &how.ended.why) {
             using.because(tidy(why));
         }
@@ -149,6 +160,7 @@ impl Inner {
         live: &Live,
         mut heard: Heard,
         began: Time,
+        holder: Option<nbk_link::Public>,
     ) -> (How, Option<Stop>) {
         let mut stop = None;
         // When we last knew that it was there.
@@ -191,6 +203,12 @@ impl Inner {
                 let Some(here) = self.dials.here(&live.computer) else {
                     continue;
                 };
+                // A different program may stand for the node by now. It cannot say
+                // whether the one we gave the job to still runs it, which it may for
+                // up to a minute. So only the grace timer counts until then.
+                if holder.is_some_and(|key| here.link.them() != key) {
+                    continue;
+                }
                 let has = here.hello().jobs;
                 if !has
                     .iter()
@@ -362,7 +380,10 @@ impl Inner {
                             let wanted = |keep: &String| {
                                 path == *keep || path.starts_with(&format!("{keep}/"))
                             };
-                            if sum > MOST_LEFT || !job.wanted.spec.keep.iter().any(wanted) {
+                            if sum > MOST_LEFT
+                                || names.len() >= MOST_LEFT_FILES
+                                || !job.wanted.spec.keep.iter().any(wanted)
+                            {
                                 return Err(nonsense());
                             }
                             let place = left.join(&path);

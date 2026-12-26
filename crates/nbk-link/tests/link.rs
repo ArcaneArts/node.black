@@ -367,7 +367,12 @@ async fn liar() -> (Link, Receiver<Heard>, snow::StatelessTransportState, Pipe) 
         panic!("it did not get in");
     };
     let (link, heard) = start(shaken, Side::Server, 0);
-    (link, heard, noise.into_stateless_transport_mode().unwrap(), there)
+    (
+        link,
+        heard,
+        noise.into_stateless_transport_mode().unwrap(),
+        there,
+    )
 }
 
 fn sealed(keys: &snow::StatelessTransportState, count: u64, frame: &[u8]) -> Vec<u8> {

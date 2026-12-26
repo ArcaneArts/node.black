@@ -13,7 +13,6 @@ use crate::Result;
 use nbk_link::words::jobs::Ended;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
@@ -210,7 +209,9 @@ fn keep() -> Result<()> {
     let mut line = String::new();
     pipe.read_line(&mut line).map_err(|e| e.to_string())?;
     let task: Task = serde_json::from_str(&line).map_err(|e| e.to_string())?;
-    let held = File::create(task.folder.join(HELD)).map_err(|e| e.to_string())?;
+    // Not through a link: the job may run as the same account and point these at
+    // the key of the computer, which this program can read.
+    let held = super::files::make(&task.folder.join(HELD)).map_err(|e| e.to_string())?;
     held.try_lock()
         .map_err(|e| format!("this job has a keeper: {e}"))?;
     let (to, waits) = channel();
@@ -234,7 +235,7 @@ fn keep() -> Result<()> {
     let text = serde_json::to_vec(&ended).map_err(|e| e.to_string())?;
     // Whole or not at all, because whoever reads it believes it.
     let (new, place) = (task.folder.join("ended.new"), task.folder.join(ENDED));
-    let done = File::create(&new).and_then(|mut file| {
+    let done = super::files::make(&new).and_then(|mut file| {
         file.write_all(&text)?;
         file.sync_all()
     });
@@ -387,7 +388,9 @@ fn command(
         // If it is gone already, it says why at its end.
         let _ = pipe.write_all(&text);
     }
-    let _ = std::fs::write(task.folder.join(GROUP), child.id().to_string());
+    if let Ok(mut file) = super::files::make(&task.folder.join(GROUP)) {
+        let _ = file.write_all(child.id().to_string().as_bytes());
+    }
     match follow(&mut child, until) {
         Ok(status) => with(status),
         Err(stop) => stopped(&stop, task.limit),
@@ -647,11 +650,15 @@ fn in_container(task: &Task, until: &Until) -> Ended {
     if state == Some("created") {
         return never(error.unwrap_or("the container did not start").to_owned());
     }
+    let out = task.folder.join("out");
     for path in keep {
         let from = format!("{name}:{INSIDE}/{path}");
-        let to = task.folder.join("out").join(path);
-        let above = to.parent().map(std::fs::create_dir_all);
-        if matches!(above, Some(Ok(()))) {
+        let to = out.join(path);
+        // The folders of the way there, with no link among them. A job can leave one
+        // that leads out, and then what is copied would land somewhere else on the
+        // computer.
+        let rel = Path::new(path).parent().unwrap_or(Path::new(""));
+        if super::files::make_dirs(&out, rel).is_ok() {
             // One that is not there is no reason for the job to have failed. The
             // program says so in the output.
             let _ = step(program, &["cp", &from, &to.display().to_string()], until);

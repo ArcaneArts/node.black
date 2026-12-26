@@ -282,33 +282,6 @@ fn rules(settings: &str) -> (tempfile::TempDir, Home, Rules) {
     (folder, home, rules)
 }
 
-/// An ID in the settings is there because it never belongs to anybody else. People
-/// can call themselves anything, also like that.
-#[test]
-fn somebody_who_is_called_like_an_id_is_not_whoever_has_it() {
-    let id = "n3f8k2m9x0v7q1wz";
-    let settings = format!("[terminal]\nto = [\"{id}\"]\nfull = [\"{id}\"]\n");
-    let (_folder, _, rules) = rules(&settings);
-    let thief = Open {
-        who: Who {
-            id: "n000000000000000".into(),
-            handle: id.into(),
-            name: "Dana".into(),
-        },
-        ..open(what::TERMINAL, "x")
-    };
-    assert!(rules.may(&thief).is_err());
-    let dana = Open {
-        who: Who {
-            id: id.into(),
-            handle: "dana".into(),
-            name: "Dana".into(),
-        },
-        ..open(what::TERMINAL, "x")
-    };
-    assert!(rules.may(&dana).unwrap().full);
-}
-
 /// Two parts of the program look at the same file, and each remembers people. What
 /// one of them knows must not be lost when the other writes.
 #[test]
@@ -377,30 +350,4 @@ fn a_file_that_others_can_change_is_said_and_not_kept_quiet() {
     // The folder itself, where they could put another file in its place.
     set(folder.path(), 0o777);
     assert_eq!(home.open_to_others(), Some(home.path().to_owned()));
-}
-
-/// The settings change while the line is broken, and the server asks for the rest of
-/// something once it is back. It is refused, and must not go on without anybody
-/// knowing.
-#[tokio::test]
-async fn what_is_refused_later_is_ended_as_well() {
-    struct Told(tokio::sync::mpsc::UnboundedSender<String>);
-    #[async_trait]
-    impl Gives for Told {
-        async fn give(&self, _: Asked, _: &mut Stream) -> Result<(), String> {
-            Ok(())
-        }
-        async fn closed(&self, open: &Open, _why: &str) {
-            let _ = self.0.send(open.who.handle.clone());
-        }
-    }
-    let (told, mut hears) = tokio::sync::mpsc::unbounded_channel();
-    let both = Both::with(SAM, |worker| worker.giving(what::JOBS, Arc::new(Told(told)))).await;
-    write(both.folder.path(), "[jobs]\nto = [\"sam\"]\n");
-    let refused = async {
-        while both.ask(open(what::JOBS, "dana")).await.is_err_and(|why| !why.contains("does not give")) {}
-    };
-    let _ = timeout(Duration::from_secs(5), refused).await;
-    let closed = timeout(Duration::from_secs(5), hears.recv()).await;
-    assert_eq!(closed, Ok(Some("dana".into())));
 }

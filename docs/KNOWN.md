@@ -36,7 +36,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A secret with several lines needs a script, and does not work with a program and its arguments in a container.
 - The last sign of a secret in Base64 can stay in sight, because it also depends on what comes after it.
 - What jobs print, and their files on the server, count in nobody's storage.
-- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it.
+- Whoever copies the folder of a worker to a second computer has two with one key. They throw each other off the line, and a job of the one can start again while the other still ends it. A second computer with a key of its own, joining in the place of the first, does wait the full time before anybody else gets its jobs.
+- The mark that `jobs` and `uses` give for the next page is a running number of all such rows on the whole server, so it can tell somebody that there are some between theirs that they cannot see. Never what they are, nor how many.
+- More than 200 jobs that fit no computer, waiting at once, keep newer ones that would fit from being given out until the old ones are stopped.
+- `end_use` ends a terminal or a command, and not a job in the list of what goes on. A job is stopped with `stop_job`.
+- An avatar whose handle is written exactly like another avatar's ID matches a line in `settings.toml` that holds that ID, if it asks before the real one does. Name computers by handle, or pin by the ID of an avatar whose handle is not itself an ID.
+- The end button of one terminal ends that terminal and what it started. Losing access, being cut off, and `end_use` end every terminal of that person on the computer, and what they left running in ones that are over.
 - Nobody gets a notice when a job fails. A driver that started it hears of it and can tell people.
 - Files for a job are chosen with the command or the API. The dialog in the app has no field for them.
 - A driver gets what its job left as files in a folder, and not as blobs of its own.

@@ -58,6 +58,16 @@
 | COMP-30 | Let somebody with Write have a terminal (`to` in the settings), and let them start `sleep 600 &`. Take their access away | Their terminal closes within a second or two and says "access was taken away". The `sleep` is gone |
 | COMP-31 | As the same person, before that: `cat` the file `key` in the folder of the worker | "Operation not permitted" |
 
+## Trying to get out
+
+| Step | Do | Then |
+| --- | --- | --- |
+| COMP-32 | Let somebody run commands. Start `cd ..; rm -f printed; ln -s "$PWD/../../w1/key" printed; echo tried` (point it at the worker's `key`), with `--run` | The job's output shows `tried` and no part of the key. The key on the computer is unchanged |
+| COMP-33 | A container job with `--keep dir --keep dir/x` where the script makes `dir` a link that leads outside `/work`, such as to your home | What is outside is unchanged, and the link is not among what came back |
+| COMP-34 | Open two terminals. In one, press its end button (or `~` `.` and end it) | That terminal ends. The other goes on, and anything you left running with `nohup` elsewhere goes on |
+| COMP-35 | `chmod 666 /tmp/w1/settings.toml`, then `nbk worker --folder /tmp/w1 run` | It says at its start that the settings can be changed by others, and goes on running |
+| COMP-36 | Start `sleep 600` with `--tries 2`. Find the worker and its child, and `kill -9` both. Start the worker again with `run` | The `sleep` is gone within seconds of the start, and the page shows a second try, not two that run at once |
+
 ## Never tested
 
 - Windows, and a computer that sleeps for a night.

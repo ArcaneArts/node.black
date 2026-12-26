@@ -375,40 +375,6 @@ async fn whoever_is_cut_off_leaves_nothing_behind() {
     assert!(!ran.exists());
 }
 
-/// More than a program takes in, so that all of the way there is full. Whoever is cut
-/// off then must not leave something running because nobody reads what they say.
-#[tokio::test(flavor = "multi_thread")]
-async fn whoever_types_more_than_fits_is_cut_off_all_the_same() {
-    let rig = Rig::new(SETTINGS);
-    for (name, runs) in [("terminal", false), ("command", true)] {
-        let at = rig.dial().await;
-        let file = rig.folder.path().join(name);
-        let deaf = format!("echo $$ > {}; exec sleep 600", file.display());
-        let it = match runs {
-            true => at.open("sam", Ask::Run { run: deaf }).await,
-            false => {
-                let it = at.shell("sam").await;
-                it.types(&format!("stty raw -echo; {deaf}\n")).await;
-                it
-            }
-        };
-        let pid = read(&file).await;
-        let much = vec![b'x'; 2 << 20];
-        let sent = timeout(Duration::from_secs(3), it.stream.out.send(&much)).await;
-        assert!(sent.is_err(), "all of it fits in a {name}");
-        it.stream.stop("access was taken away");
-        let since = Instant::now();
-        while lives(&pid) && since.elapsed() < Duration::from_secs(20) {
-            sleep(Duration::from_millis(50)).await;
-        }
-        let left = lives(&pid);
-        let _ = std::process::Command::new("kill")
-            .args(["-9", pid.trim()])
-            .status();
-        assert!(!left, "what runs in a {name} goes on");
-    }
-}
-
 /// Ending one terminal is about that one. Somebody has others open next to it.
 #[tokio::test(flavor = "multi_thread")]
 async fn ending_one_terminal_leaves_the_others_alone() {

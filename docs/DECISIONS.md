@@ -395,6 +395,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A250 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
 | A251 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
 | A252 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
+| A253 | `nbk worker` says at its start if its folder or its settings file can be changed by others on that computer, who could then open it to themselves. It does not refuse to run, because that is the owner's to decide. |
+| A254 | The end button of one terminal ends that terminal and what it started, and leaves the person's other terminals alone. Losing access, being cut off, and `end_use` end every terminal of that person on the computer, and what they left running in ones that are over. |
 
 ## Open questions
 
