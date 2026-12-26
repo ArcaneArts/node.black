@@ -196,9 +196,9 @@ function SetupPage({ node, setup, workflows, main }: { node: Entry; setup: Setup
         {secrets.length === 0 ? <Text quiet>None. A secret goes to runs on the branches that it names, and never shows in what they print.</Text>
           : <List label="Secrets" few={20} rows={secrets.map(({ id, fields }): Row => ({ id, name: String(fields.name), icon: KeyRound, note: `For ${branchesOf(fields.branches, main)}`, end: typeof fields.at === 'number' ? ago(fields.at) : undefined }))} acts={[{ id: 'secret.change', label: 'Change', not: admin, does: (row) => askSecret(client, node, main, row.name) }, { id: 'secret.remove', label: 'Remove', not: admin, does: on('remove_secret', 'Removed') }]} />}
       </Section>
-      <Section title="Variables" act={<Act plain do={{ label: 'Add', icon: Plus, not: write, does: () => askVariable(client, node) }} />}>
+      <Section title="Variables" act={<Act plain do={{ label: 'Add', icon: Plus, not: admin, does: () => askVariable(client, node) }} />}>
         {variables.length === 0 ? <Text quiet>None. Everybody who can open this can read them.</Text>
-          : <List label="Variables" few={20} rows={variables.map(({ id, fields }): Row => ({ id, name: String(fields.name), note: String(fields.value ?? '') }))} acts={[{ id: 'variable.change', label: 'Change', not: write, does: (row) => askVariable(client, node, row.name, String(variables.find((one) => one.id === row.id)?.fields.value ?? '')) }, { id: 'variable.remove', label: 'Remove', not: write, does: on('remove_variable', 'Removed') }]} />}
+          : <List label="Variables" few={20} rows={variables.map(({ id, fields }): Row => ({ id, name: String(fields.name), note: String(fields.value ?? '') }))} acts={[{ id: 'variable.change', label: 'Change', not: admin, does: (row) => askVariable(client, node, row.name, String(variables.find((one) => one.id === row.id)?.fields.value ?? '')) }, { id: 'variable.remove', label: 'Remove', not: admin, does: on('remove_variable', 'Removed') }]} />}
       </Section>
       {times.length > 0 && <Section title="By the clock"><Times times={times.map(({ id, fields }) => ({ id, path: String(fields.path), who: String(fields.who), next: typeof fields.next === 'number' ? fields.next : null }))} not={write} onKeep={on('keep_times', 'From now on it runs for you')} /></Section>}
       {pins.length > 0 && (

@@ -154,6 +154,8 @@ async fn records(place: &Place, kind: &str) -> Vec<Value> {
 async fn undo_does_not_make_a_failed_check_go_away() {
     let place = Place::new().await;
     let sam = place.person("Sam", Some("write")).await;
+    let tended = place.tree.clone();
+    let tends = tokio::spawn(async move { tended.tend().await });
     let ci = "on: push\njobs: { test: { runs-on: x, steps: [{ run: make test }] } }\n";
     let write = |who: &str, path: &str, text: &str| {
         let _ = who;
@@ -231,6 +233,7 @@ async fn undo_does_not_make_a_failed_check_go_away() {
         failed,
         "the check is gone: {checks:?}, {reported:?}, {undone:?}"
     );
+    tends.abort();
 }
 
 /// On a Mac and on Windows, `MAIN` and `main` are one file, and Git keeps each branch in

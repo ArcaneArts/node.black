@@ -310,6 +310,15 @@
               "worked_out": false
             },
             {
+              "id": "touched",
+              "name": "Changed by",
+              "holds": "user",
+              "required": false,
+              "indexed": false,
+              "worked_out": false,
+              "keeps_count": true
+            },
+            {
               "id": "ended",
               "name": "Ended",
               "holds": "time",
@@ -1140,6 +1149,16 @@
               "worked_out": false
             },
             {
+              "id": "foreign",
+              "name": "By somebody else",
+              "holds": {
+                "many": "text"
+              },
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "steps",
               "name": "Steps",
               "holds": "any",
@@ -1412,6 +1431,14 @@
               "name": "Runs for",
               "holds": "user",
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "file",
+              "name": "As it was",
+              "holds": "text",
+              "required": false,
               "indexed": false,
               "worked_out": false
             },
