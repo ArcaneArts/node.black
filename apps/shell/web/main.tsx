@@ -1,6 +1,6 @@
 // The page of every app. Rust says which app it is and which server it belongs to.
 
-import { type AppProps, bringAhead, browserTab, go, replace, Start } from '@node-black/app';
+import { type AppProps, browserTab, go, replace, Start } from '@node-black/app';
 import { beDiscreet, closeMenu, openCommandBar, say, type Worn } from '@node-black/ui';
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
@@ -98,6 +98,5 @@ function Shell({ about, last, asks }: { about: About; last: Awaited<ReturnType<t
   return <Start key={place.address} wire={wire} auth={auth} device={device} origin={origin} share={share} onWear={onWear} drivers={DRIVERS} {...(about.only ? { only: about.only } : {})} {...around} titlebar={about.system === 'macos' ? 'mac' : 'browser'} />;
 }
 
-void bringAhead(DRIVERS);
 const root = document.getElementById('root');
 if (root) createRoot(root).render(<StrictMode><Shell about={here} last={await placeNow()} asks={hasFolders && (await isFirst())} /></StrictMode>);

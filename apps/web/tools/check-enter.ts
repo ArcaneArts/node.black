@@ -63,9 +63,6 @@ export const ENTER: Check[] = [
     async run(page) {
       await page.locator('[role=row]').first().waitFor();
       await rest(page);
-      // Its code comes ahead of time. This is about the answers.
-      await page.waitForFunction(() => performance.getEntriesByType('resource').some((one) => /\/user-[^/]*\.js$/.test(one.name)));
-      await page.waitForTimeout(400);
       await slow(page, 15);
       await watch(page);
       await page.evaluate(() => {
@@ -231,17 +228,6 @@ export const ENTER: Check[] = [
       await row('first morning.jpg').click();
       await page.waitForTimeout(700);
       must((await taken(page)).length >= 4, 'nothing came in after the next click');
-    },
-  },
-  {
-    // Pages are brought ahead of time, one by one. Safari puts no style sheet to use
-    // while another one is on its way, and then the grid would open at midnight.
-    name: 'enter: a page has its styles before it measures itself, whatever else is brought', at: '/apps/calendar/week/2026-12-14', on: desktop,
-    async run(page) {
-      await page.locator('.cal-column').first().waitFor({ timeout: 20_000 });
-      await page.waitForTimeout(300);
-      const top = await page.locator('.cal-hours').evaluate((el) => el.scrollTop);
-      must(top > 200, `the day begins at ${top} pixels`);
     },
   },
   {
