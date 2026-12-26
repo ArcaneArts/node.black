@@ -1,13 +1,14 @@
 // What can be done to every node, whatever its kind, because the core does it.
 
 import { type Entry, nodeOf, targetOf, TOP, useClient } from '@node-black/client';
-import { type Action, type Acts, acts, quoted, rename, say, useWidth } from '@node-black/ui';
+import { type Action, type Acts, acts, quoted, rename, say, show, useWidth } from '@node-black/ui';
 import { ArrowRight, CloudOff, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Pencil, Pin, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
 import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
 import { usePins } from './places-side.tsx';
 import { pickFolder } from './places.tsx';
+import { ForGood } from './trash.tsx';
 import { useAddress, useDevice, useKinds, useLinks, useMe, useSetup } from './setup.tsx';
 
 const mayWrite = (node: Entry): string | undefined => (node.level === 'read' ? 'Needs Write' : undefined);
@@ -64,7 +65,7 @@ export function useNodeActs(): Acts<Entry> {
         does: (on) => {
           const was = device.of(on.ref) ?? 'online';
           device.keep?.(on.ref, was === 'always' ? 'here' : 'always');
-          say(was === 'always' ? `${on.name} may be cleared to make room` : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
+          say(was === 'always' ? (device.files ? `${on.name} leaves ${device.name}, and stays on the server` : `${on.name} may be cleared to make room`) : `${on.name} is kept on ${device.name}`, () => device.keep?.(on.ref, was));
         },
       },
       bring: {
@@ -112,7 +113,8 @@ export function useNodeActs(): Acts<Entry> {
         }),
       },
       trash: {
-        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: moves, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
+        // What is too large to be kept can only go for good, and that says so.
+        label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: (on) => moves(on) && !on.away?.no_way_back, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
         does: (on) => {
           const it = client.do('trash', { ref: on.ref });
           // Whoever is looking at it goes back to where it was.
@@ -122,13 +124,17 @@ export function useNodeActs(): Acts<Entry> {
         },
       },
     });
+    const forGood: Action<Entry> = {
+      id: 'node.delete', label: 'Delete for good', icon: Trash2, fits: (on) => moves(on) && on.away?.no_way_back === true, not: (on) => (on.level === 'admin' ? undefined : 'There is no room for a copy, so this needs Admin'),
+      does: (on) => { show((close) => <ForGood node={on} onClose={close} />); },
+    };
     // What a driver adds stands between using a node and moving it.
     const own = drivers.flatMap((one) => Object.entries(one.kinds)).flatMap(([kind, { acts: more = [] }]) =>
       more.map((one) => (one === '-' ? one : { ...one, fits: (on: Entry) => on.kind === kind && on.level !== null && (one.fits?.(on) ?? true) })));
     const offers = drivers.flatMap((one) => one.offers ?? []).map((one): Action<Entry> => ({
       id: `offer.${one.id}`, label: one.label, icon: one.icon, fits: (on) => on.trashed === null && offersOf(on).includes(one), does: (on) => go(address(on, { query: one.id })),
     }));
-    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.pin, all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash];
+    return [all.open, all.search, all.share, all.ask, all.settings, '-', all.pin, all.always, all.bring, all.files, all.clear, '-', ...offers, ...own, ...calls, '-', all.download, all.copy, all.send, all.rename, all.move, '-', all.trash, forGood];
   }, [client, device, device.round(), address, drivers, calls, leadOf, offersOf, me?.top.ref, route, pins, beside]);
 }
 

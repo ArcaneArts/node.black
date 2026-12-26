@@ -16,6 +16,7 @@ jpeg-encoder = "0.7.1"
 nbk-core.workspace = true
 nbk-driver.workspace = true
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
+nbk-mount = { path = "../../drivers/mount", features = ["demo"] }
 nbk-store.workspace = true
 nbk-tree.workspace = true
 serde.workspace = true

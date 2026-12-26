@@ -21,6 +21,7 @@
 .nb-long::after { content: attr(data-value) ' '; visibility: hidden; white-space: pre-wrap; }
 .nb-long > textarea, .nb-long::after { grid-area: 1 / 1; min-width: 0; min-height: 84px; padding: 9px 12px; line-height: 20px; overflow-wrap: anywhere; }
 .nb-long > textarea { width: 100%; resize: none; border: 0; outline: none; background: none; overflow: hidden; border-radius: 10px; }
+.nb-long[data-secret] > textarea { height: 84px; overflow: auto; -webkit-text-security: disc; }
 .nb-files { display: grid; gap: 3px; }
 .nb-files p { display: flex; align-items: center; gap: 10px; min-width: 0; height: 38px; padding: 0 5px 0 12px; border-radius: 10px; background: var(--fill-1); }
 .nb-files b { min-width: 0; font-weight: 450; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

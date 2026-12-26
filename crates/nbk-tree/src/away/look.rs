@@ -19,7 +19,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::RecvTimeoutError;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How often a look begins again because somebody was faster.
 const TRIES: usize = 5;
@@ -85,6 +85,7 @@ struct Looking<'a> {
     thrown: bool,
     /// When it began.
     start: Time,
+    began: Instant,
     /// Limited folders in here, with what was known to be in each.
     closed: Vec<(NodeId, HashSet<String>)>,
 }
@@ -178,19 +179,25 @@ impl Inner {
         if me.is_link() || !can_be_reached(name) {
             return Ok(None);
         }
+        // Something of ours has this name over there, and not here any more: it was
+        // deleted or renamed a moment ago, and that is on its way.
+        let known = self.known_in(&at.place.id)?;
+        if known.iter().any(|(_, known)| known.name == name) {
+            return Ok(None);
+        }
         let Some((root, folder)) = self.way_there(&at.place.id)? else {
             return Ok(None);
         };
         let way = self.way(&root, Lane::Front)?;
         let there = join(&folder, name);
+        let (place, _) = self.place(&root)?;
+        let looking = self.looking(&place, &at.place.id, &way, &folder, false)?;
         let look = way.there()?.look(&way.cx, &there);
         let Some(thing) = self.ask_there(&way, work, look)? else {
             return Ok(None);
         };
         let turn = self.look_turn(&at.place.id);
         let _one = hold(&turn);
-        let (place, _) = self.place(&root)?;
-        let looking = self.looking(&place, &at.place.id, &way, &folder, false)?;
         self.bring_in(&looking, vec![thing], work)?;
         self.tell();
         self.child(&at.place.id, name)
@@ -218,13 +225,8 @@ impl Inner {
             if !place.holds_nodes || place.is_away().is_none_or(|r| r.id != root.id) {
                 continue;
             }
-            let inside = self.known_in(&id)?.into_iter();
-            closed.push((
-                id,
-                inside
-                    .map(|(_, known)| sign(&known.name, known.file.as_ref().map(|f| f.bytes)))
-                    .collect(),
-            ));
+            let inside = self.signs_in(&id)?;
+            closed.push((id, inside));
         }
         Ok(Looking {
             root,
@@ -234,6 +236,7 @@ impl Inner {
             first,
             thrown: self.place(folder)?.0.in_trash().is_some(),
             start: (self.clock)(),
+            began: Instant::now(),
             closed,
         })
     }
@@ -396,7 +399,7 @@ impl Inner {
         for (id, known, is) in changed {
             self.has_changed(it, &id, &known, is, quiet)?;
         }
-        let fresh = self.find_moved(it, &mut gone, fresh)?;
+        let fresh = self.find_moved(it, &mut gone, fresh, work)?;
         for (id, known) in gone {
             self.is_gone(it, &id, &known)?;
         }
@@ -706,19 +709,35 @@ impl Inner {
         it: &Looking<'_>,
         gone: &mut Vec<(NodeId, Known)>,
         fresh: Vec<There>,
+        work: &Work,
     ) -> Result<Vec<There>> {
+        // What was in the folders that are gone, as far as somebody has looked.
+        let mut were = HashMap::new();
+        for (id, _) in gone.iter().filter(|(_, known)| known.is_folder()) {
+            were.insert(id.clone(), self.signs_in(id)?);
+        }
+        were.retain(|_, inside| !inside.is_empty());
         let mut rest = Vec::new();
         for thing in fresh {
+            let inside = match thing.file.is_none() && !were.is_empty() {
+                true => self.signs_there(it, &thing, work)?,
+                false => None,
+            };
             // The same bytes at the same time as something that has just gone from
             // here. Two that are alike are not told apart, so then it is neither.
-            let is_it = |known: &Known| match (&known.file, &thing.file) {
+            // A folder has nothing of its own to compare, so it is what is in it.
+            let is_it = |id: &NodeId, known: &Known| match (&known.file, &thing.file) {
                 (Some(was), Some(is)) => was.version == is.version && is.bytes > 0,
+                (None, None) => {
+                    let was = were.get(id).zip(inside.as_ref());
+                    was.is_some_and(|(was, is)| are_alike(was, is))
+                }
                 _ => false,
             };
             let mut alike = gone
                 .iter()
                 .enumerate()
-                .filter(|(_, (_, known))| is_it(known));
+                .filter(|(_, (id, known))| is_it(id, known));
             let (one, more) = (alike.next().map(|(at, _)| at), alike.next().is_some());
             match one.filter(|_| !more) {
                 Some(at) => {
@@ -801,9 +820,19 @@ impl Inner {
         // should be first every time.
         fresh.sort_by(|a, b| a.name.cmp(&b.name));
         let gone = self.gone_in(&it.root.id)?;
+        let left: HashSet<String> = hold(&self.away.left)
+            .iter()
+            .filter(|(when, root, _)| *when >= it.began && *root == it.root.id)
+            .map(|(_, _, at)| at.clone())
+            .collect();
         let mut taken = HashSet::new();
         let mut new = Vec::new();
         for thing in fresh {
+            // It was there when this look began, and we have taken it away since. If
+            // somebody put another one there, the next look finds that.
+            if left.contains(&join(it.at, &thing.name)) {
+                continue;
+            }
             // Whatever somebody made here since goes before what was there once.
             if self.is_here(it, &thing)? || self.comes_back(it, &gone, &thing)? {
                 continue;
@@ -853,7 +882,7 @@ impl Inner {
             }
             let said = Line {
                 id: "_made".into(),
-                text: "appeared on the other server".into(),
+                text: "found it on the other server".into(),
                 values: Default::default(),
                 by: None,
             };
@@ -868,6 +897,7 @@ impl Inner {
                 also: vec![],
                 said: if quiet { vec![] } else { vec![said] },
                 tell: vec![],
+                dated: None,
             });
             known.push((
                 node,
@@ -1052,6 +1082,32 @@ impl Inner {
         Ok(true)
     }
 
+    /// What is known to be in a folder, to recognize it by.
+    fn signs_in(&self, folder: &NodeId) -> Result<HashSet<String>> {
+        let inside = self.known_in(folder)?.into_iter();
+        let inside =
+            inside.map(|(_, known)| sign(&known.name, known.file.as_ref().map(|f| f.bytes)));
+        Ok(inside.collect())
+    }
+
+    /// What is in a folder over there. `None` if it is gone already.
+    fn signs_there(
+        &self,
+        it: &Looking<'_>,
+        thing: &There,
+        work: &Work,
+    ) -> Result<Option<HashSet<String>>> {
+        let at = join(it.at, &thing.name);
+        let list = it.way.there()?.list(&it.way.cx, &at, None);
+        let page = match self.ask_there(it.way, work, list) {
+            Err(Error::NotFound { .. }) => return Ok(None),
+            page => page?,
+        };
+        let there = page.things.iter();
+        let there = there.map(|t| sign(&t.name, t.file.as_ref().map(|f| f.bytes)));
+        Ok(Some(there.collect()))
+    }
+
     /// Whether a new folder is a limited one that somebody renamed or moved over
     /// there. Going by what is in it, because nothing else tells. Then it stays
     /// limited, and nobody ever sees it open.
@@ -1060,19 +1116,11 @@ impl Inner {
             return Ok(false);
         }
         let at = join(it.at, &thing.name);
-        let list = it.way.there()?.list(&it.way.cx, &at, None);
-        let page = match self.ask_there(it.way, work, list) {
-            Err(Error::NotFound { .. }) => return Ok(true),
-            page => page?,
+        let Some(there) = self.signs_there(it, thing, work)? else {
+            return Ok(true);
         };
-        let there = page.things.iter();
-        let there: HashSet<_> = there
-            .map(|t| sign(&t.name, t.file.as_ref().map(|f| f.bytes)))
-            .collect();
         for (id, inside) in &it.closed {
-            let same = inside.iter().filter(|one| there.contains(*one)).count();
-            // Most of what there is to compare.
-            if same == 0 || same * 2 < inside.len().min(there.len()) {
+            if !could_be(inside, &there) {
                 continue;
             }
             // Somebody may have made a copy of it. Then the first one is still where
@@ -1096,6 +1144,19 @@ impl Inner {
         }
         Ok(false)
     }
+}
+
+/// Whether two folders have most of what is in either of them in common. Whoever may
+/// open one of them can open the other if this is wrong, so it is strict.
+fn are_alike(one: &HashSet<String>, other: &HashSet<String>) -> bool {
+    one.intersection(other).count() * 2 > one.len().max(other.len())
+}
+
+/// Whether one of them could be the other, as far as there is something to compare.
+/// Here a mistake only closes a folder that was open.
+fn could_be(limited: &HashSet<String>, new: &HashSet<String>) -> bool {
+    let same = limited.intersection(new).count();
+    same > 0 && same * 2 >= limited.len().min(new.len())
 }
 
 /// Whether the same people can open what is in two folders, because the same

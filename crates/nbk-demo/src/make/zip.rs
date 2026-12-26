@@ -5,16 +5,22 @@ use std::io::Write;
 
 /// Packs files into one archive. Names can have folders in them.
 pub fn zip(files: &[(&str, &[u8])], day: Date) -> Vec<u8> {
+    let files = files.iter().map(|(name, bytes)| (*name, *bytes, day));
+    zip_dated(&files.collect::<Vec<_>>())
+}
+
+/// The same, with a day for each file.
+pub fn zip_dated(files: &[(&str, &[u8], Date)]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut list = Vec::new();
     let u16_ = |n: usize| (n as u16).to_le_bytes();
     let u32_ = |n: usize| (n as u32).to_le_bytes();
-    let since_1980 = usize::from(day.year().unsigned_abs()).saturating_sub(1980);
-    let (month, date) = (day.month().unsigned_abs(), day.day().unsigned_abs());
-    let day = since_1980 << 9 | usize::from(month) << 5 | usize::from(date);
     // 16:20, in steps of two seconds.
     let time = 16 << 11 | 20 << 5;
-    for (name, bytes) in files {
+    for (name, bytes, day) in files {
+        let since_1980 = usize::from(day.year().unsigned_abs()).saturating_sub(1980);
+        let (month, date) = (day.month().unsigned_abs(), day.day().unsigned_abs());
+        let day = since_1980 << 9 | usize::from(month) << 5 | usize::from(date);
         let mut crc = flate2::Crc::new();
         crc.update(bytes);
         let mut packed = flate2::write::DeflateEncoder::new(Vec::new(), Default::default());

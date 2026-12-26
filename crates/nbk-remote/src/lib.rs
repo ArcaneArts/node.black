@@ -8,6 +8,7 @@
 
 mod contents;
 mod live;
+mod program;
 mod uploads;
 
 use contents::Arriving;
@@ -15,6 +16,7 @@ use nbk_core::op::{Answer, Op, Read, Watch};
 use nbk_core::{Bytes, Contents, Error, Event, Request, Result};
 use nbk_driver::Value;
 use nbk_sync::Server;
+pub use program::{Heard, Program, Says};
 use reqwest::{Client, ClientBuilder, Method, RequestBuilder, Response, StatusCode, header};
 use std::future::Future;
 use std::path::PathBuf;

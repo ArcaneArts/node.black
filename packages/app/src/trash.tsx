@@ -34,7 +34,7 @@ export function Trash() {
     if (all.length > 1) say(`${all.length} things are back where they were`, () => { for (const it of its) it.undo(); });
   }, [client]);
 
-  const who = useCallback((one: Entry) => (one.trashed ? `${one.trashed.by.user?.name ?? 'node.black'}, ${ago(one.trashed.at)}` : ''), [ago]);
+  const who = useCallback((one: Entry) => (one.trashed ? `${one.trashed.by.user?.name ?? (one.away ? 'On the other server' : 'node.black')}, ${ago(one.trashed.at)}` : ''), [ago]);
   const draw = useCallback((one: Entry): Thing => ({ id: one.ref, name: one.name, ...leadOf(one), note: `From ${cameFrom(one)} · ${who(one)}` }), [leadOf, who]);
   const columns = useMemo((): Column<Entry>[] => [
     { id: 'from', name: 'Was in', size: 'long', matters: 9, of: cameFrom },
@@ -66,11 +66,11 @@ export function Trash() {
 }
 
 /** The one thing in here that cannot be taken back, so it says so first. */
-function ForGood({ node, onClose }: { node: Entry; onClose: () => void }) {
+export function ForGood({ node, onClose }: { node: Entry; onClose: () => void }) {
   const client = useClient();
   return (
     <Dialog title={`Delete ${node.name} for good?`} onClose={onClose}>
-      <Text>{node.holds_nodes ? 'Everything in it goes too, with all versions and comments.' : 'All of its versions and comments go too.'} This is the only thing here that cannot be taken back.</Text>
+      <Text>{node.holds_nodes ? 'Everything in it goes too, with all versions and comments.' : 'All of its versions and comments go too.'} {node.away ? 'It is removed from the other server as well. ' : ''}This is the only thing here that cannot be taken back.</Text>
       <ActRow>
         <Act main do={{ label: 'Delete for good', icon: Trash2, does: () => { client.do('delete', { ref: node.ref }, { onDone: () => say(`${node.name} is gone`) }); onClose(); } }} />
         <Act do={{ label: 'Keep it', does: onClose }} />

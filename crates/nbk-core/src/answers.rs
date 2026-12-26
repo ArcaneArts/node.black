@@ -446,6 +446,9 @@ answers! {
         pub id: String,
         /// The file.
         pub file: Crumb,
+        /// The other files that belong to it, if it came in several.
+        #[serde(default)]
+        pub with: Vec<Crumb>,
         /// The service it is from, such as `Slack`. Empty while that is not known.
         pub service: String,
         /// How far it is.
@@ -717,6 +720,18 @@ answers! {
         pub zone: String,
         /// Whether you chose it. If not, it follows the device you used last.
         pub zone_chosen: bool,
+        /// How programs get in over SSH. Null if this server does not listen for it.
+        pub ssh: Option<OverSsh>,
+    }
+
+    /// How programs get in over SSH.
+    struct OverSsh {
+        /// The port, at the same name as everything else.
+        pub port: u16,
+        /// What `ssh` shows the first time, to compare: `SHA256:…`.
+        pub fingerprint: String,
+        /// The public key of the server, for a `known_hosts` file.
+        pub key: String,
     }
 
     /// A way in for someone who cannot sign in yet.
@@ -751,6 +766,9 @@ answers! {
         pub until: Option<Time>,
         /// Whether it works. One that was cut off can be let in again.
         pub on: bool,
+        /// For an SSH key, how `ssh-keygen -l` shows it: `SHA256:…`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pub fingerprint: Option<String>,
     }
 
     /// What a connection is.
@@ -1253,7 +1271,7 @@ answers! {
     }
 
     /// How to pass sound and pictures through this server. This is what browsers
-    /// call a TURN server.
+    /// call a TURN server. It works for as long as you are in the call.
     struct Relay {
         /// Its addresses, such as `turn:black.example:3478?transport=udp`.
         pub urls: Vec<String>,
@@ -1261,8 +1279,6 @@ answers! {
         pub username: String,
         /// The password that goes with it.
         pub credential: String,
-        /// When it stops working.
-        pub until: Time,
     }
 
     /// A code that lets a program join.
@@ -1411,6 +1427,36 @@ answers! {
         pub state: JobState,
     }
 
+    /// What became of a command.
+    struct Ran {
+        /// What it gave back at its end. 0 means that it worked. Null if it was ended.
+        pub code: Option<i32>,
+        /// What it printed.
+        pub out: String,
+        /// What it printed as complaints.
+        pub errors: String,
+        /// Whether there was more than fits. Then a part in the middle is missing.
+        pub cut: bool,
+        /// What there is to say about its end.
+        pub why: Option<String>,
+    }
+
+    /// A terminal that somebody has open.
+    struct OpenTerminal {
+        /// Its ID, for coming back to it.
+        pub id: String,
+        /// What the program in it calls itself.
+        pub title: String,
+        /// When it was opened.
+        pub at: Time,
+        /// When somebody last typed in it.
+        pub used: Time,
+        /// Whether somebody looks at it right now.
+        pub looking: bool,
+        /// Its ID for `end_use`.
+        pub r#use: String,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {
@@ -1454,6 +1500,13 @@ answers! {
         /// you can open, also without naming it.
         Program {
             /// The node.
+            r#ref: Ref,
+        },
+        /// The server that a connected folder is on stopped answering, or answers
+        /// again. Ask again for whatever you show of what is in there. You hear this
+        /// for everything you can open, also without naming it.
+        Away {
+            /// The connected folder.
             r#ref: Ref,
         },
         /// Something about a job is different, such as that a computer has it now.

@@ -1,5 +1,5 @@
-//! What other services give people when they take their things out: Slack and
-//! Trello.
+//! What other services give people when they take their things out: Slack,
+//! Trello, Notion and Google.
 //!
 //! This only says what is in such a file, in plain data and in our own words.
 //! What becomes of it is up to `nbk-import`. Nothing here ever asks the service
@@ -8,6 +8,10 @@
 //! A large export is read in pieces, each in a process of its own: first what
 //! there is, then one stretch after another.
 
+pub mod bits;
+mod cells;
+pub mod google;
+pub mod notion;
 pub mod slack;
 pub mod trello;
 mod words;
@@ -30,6 +34,10 @@ pub enum Service {
     Slack,
     /// A board as JSON.
     Trello,
+    /// Pages as Markdown and databases as CSV, in a zip.
+    Notion,
+    /// A folder for each of its services, in a zip.
+    Google,
 }
 
 /// The most files we list in one export. A busy workspace has a file for each
@@ -43,15 +51,50 @@ pub fn service(mut file: impl ReadSeek) -> Result<Service> {
     let packed = file.read_exact(&mut start).is_ok() && start.starts_with(b"PK");
     file.seek(SeekFrom::Start(0))?;
     if packed {
-        return match slack::is_one(&Zip::open_large(file, FILES)?) {
-            true => Ok(Service::Slack),
-            false => Err(unknown()),
+        let zip = Zip::open_large(file, FILES)?;
+        honest(&zip.listing())?;
+        return match () {
+            () if slack::is_one(&zip) => Ok(Service::Slack),
+            // Before Notion, because somebody may keep such an export there.
+            () if google::is_one(&zip.listing()) => Ok(Service::Google),
+            () if notion::is_one(&zip) => Ok(Service::Notion),
+            () => Err(unknown()),
         };
     }
     match trello::is_one(file) {
         true => Ok(Service::Trello),
         false => Err(unknown()),
     }
+}
+
+/// Everything in a zip, however much that is. An error if it is one of those that
+/// hold the same few bytes thousands of times, and would fill any disk.
+pub fn files(file: impl ReadSeek) -> Result<crate::archive::Listing> {
+    let listing = Zip::open_large(file, FILES)?.listing();
+    honest(&listing)?;
+    Ok(listing)
+}
+
+fn honest(listing: &crate::archive::Listing) -> Result<()> {
+    match listing.overlaps() {
+        true => Err(Error::damaged(
+            "its files lie on top of each other, as in one that is made to fill a disk",
+        )),
+        false => Ok(()),
+    }
+}
+
+/// A stretch of one file in a zip, at most `most` bytes from `from` on. Fewer than
+/// that are the end of it. So a file can come out that is larger than memory.
+pub fn part(file: impl ReadSeek, entry: usize, from: u64, most: u64) -> Result<Vec<u8>> {
+    let mut zip = Zip::open_large(file, FILES)?;
+    let mut reader = zip.open_one(entry, u64::MAX)?;
+    let skipped = std::io::copy(&mut reader.by_ref().take(from), &mut std::io::sink())?;
+    let mut out = Vec::new();
+    if skipped == from {
+        reader.take(most).read_to_end(&mut out)?;
+    }
+    Ok(out)
 }
 
 fn unknown() -> Error {
@@ -169,6 +212,12 @@ fn turns(c: char) -> bool {
 /// A name or any other text from outside as Markdown that shows just that.
 pub fn as_text(text: &str) -> String {
     words::words_only(&one_line(text))
+}
+
+/// A day as people write it, such as `3 March 2025`, from milliseconds since 1970.
+pub fn day(at: i64) -> Option<String> {
+    let at = jiff::Timestamp::from_millisecond(at).ok()?;
+    Some(at.strftime("%-d %B %Y").to_string())
 }
 
 /// A text without what nobody can see and what breaks other programs.

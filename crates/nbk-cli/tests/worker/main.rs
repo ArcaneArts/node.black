@@ -5,5 +5,7 @@
 mod jobs;
 mod joining;
 #[cfg(unix)]
+mod terminal;
+#[cfg(unix)]
 mod workflows;
 mod working;

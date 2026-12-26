@@ -27,6 +27,7 @@ They are in the order a new person would meet things. Each stands alone.
 | [The tree and the first day](qa/tree.md) | `TREE-` | Signing in, moving around, adding, naming, moving, the trash, undo, history |
 | [People, sharing and AIs](qa/people.md) | `WHO-` | Access, limited folders, invitations, avatars, notices, your account |
 | [Files](qa/files.md) | `FILE-` | Opening every format, thumbnails, archives, editing text and tables |
+| [A folder on another server](qa/elsewhere.md) | `AWAY-` | Connecting S3, SFTP, WebDAV or FTP, both sides changing things, a server that is gone |
 | [Word files](qa/word.md) | `WORD-` | Changing a Word file on its pages, versions, two people, what is kept |
 | [Notes](qa/notes.md) | `NOTE-` | Writing, links, pictures, comments, two people in one note |
 | [Calendar](qa/calendar.md) | `CAL-` | Views, repeating events, invitations, free and busy, other calendar apps |
@@ -37,11 +38,17 @@ They are in the order a new person would meet things. Each stands alone.
 | [Tables](qa/tables.md) | `TAB-` | Columns, views, a row as a page, forms, rules, pasting from Excel |
 | [Forms](qa/forms.md) | `FORM-` | Questions with conditions, answers, a link that anybody can fill in |
 | [Chat](qa/chat.md) | `CHAT-` | Channels, threads, direct messages, mentions, cards, files |
+| [Calls](qa/calls.md) | `CALL-` | Talking in a channel or a direct message, cameras, a shared screen |
 | [Automations](qa/automations.md) | `AUTO-` | One that works already, who gets nothing through it, by the clock, one of your own |
 | [Search](qa/search.md) | `FIND-` | Words, filters, what other people must not find |
 | [The desktop app and synced folders](qa/desktop.md) | `DESK-` | The tray, a real folder on disk, no connection, Finder |
 | [The phone apps](qa/phones.md) | `PHONE-` | Seven apps on the iPhone simulator and the Android emulator |
 | [Computers](qa/computers.md) | `COMP-`, `RUN-` | Joining, what a computer allows, who uses it, running jobs, workflows of repositories |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs |
+| [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello, Notion and Google give people who leave |
+| [Bringing things in](qa/import.md) | `IMP-` | What Slack, Trello and Notion give people who leave |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it |
+| [Computers](qa/computers.md) | `COMP-` | Joining, what a computer allows, who uses it, running jobs, terminals |
 | [An app for one job](qa/one-job.md) | `ONE-` | Its list, its bell, its search, and the way to the other apps |
 | [The command line, scripts and AIs](qa/ai.md) | `AI-` | `nbk`, HTTP and MCP |
 | [Small apps](qa/small-apps.md) | `APP-` | Opening one, what it asks for, having an AI make one, and what it must not do |
@@ -72,6 +79,8 @@ These were made without you. Each can still be changed, and the third column say
 | A106 | Every new Markdown file is a note. Older ones stay plain files | All of them are notes, or none is until you say so |
 | A108 | The Calendar, Chat and other single apps have no tray and do not sync folders on a computer. The main app does | Each app does it alone |
 | A112 | An automation acts for whoever turned it on, and stops when somebody changes it | It has an account of its own from the start |
+| A195 | If both sides changed a file on another server, theirs keeps the name and ours stands beside it | Ours keeps the name, and theirs stands beside it |
+| A197 | Words inside files on another server are only found if an Admin of the folder says so | Always, and some providers charge for that |
 
 ## Never tested
 
@@ -79,6 +88,7 @@ Nobody has tried any of this on:
 
 - a real iPhone, iPad or Android phone. Simulators and emulators only
 - a real mail account, or a mail server that is not ours
+- a real S3 bucket, or an SFTP, WebDAV or FTP server that is not ours
 - Apple Calendar, Thunderbird or DAVx5. The calendar door was tried with requests in the shape they send
 - a real passkey or security key. The browser played one
 - a real authenticator app, and a real camera on one of our pictures

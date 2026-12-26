@@ -40,9 +40,11 @@ The tree says how things should be. For each node we remember how it was over th
 - **A folder that somebody has open** is looked at every 20 seconds.
 - **Everything else** is gone around with nobody waiting: about 400 folders an hour for each server, however many there are, because some servers charge for each question. That way search knows names in folders nobody has opened. Beyond 100,000 things that nobody asked for it stops, and the rest shows up when somebody opens it.
 - **Somebody who knows a path** gets there without a list: `nbk cat /bucket/2024/07/report.pdf`. With a link for anybody only what is known already is found, or a stranger could keep the other server busy with names they make up.
+- **What we took away a moment ago** is still there for a second. Neither a list that began before nor somebody who asks for the old path brings it back.
+- **When a server stops answering, or answers again,** every open page hears of it.
 - **One folder shows 100,000 things.** Whatever is beyond that is found by its whole name.
 
-**The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. If two are alike, neither is taken for it.
+**The same thing or another one?** What has the name is the same thing, whatever is in it now, because many programs save by writing a new file. What lost its place is looked for by its size and version, in the same folder and among what has gone from others. A folder is known by what is in it, if most of that is the same and it is still in the same place. If two are alike, neither is taken for it.
 
 **What is gone goes to our trash,** with its comments and with who could open it. If it comes back, all of that does. So a disk that was not there for an hour costs nothing. If the connected folder itself is missing, nothing is believed at all.
 
@@ -78,6 +80,44 @@ Files over there take up nothing here. Only copies do, and what is on its way.
 
 **Words in them are only found if an Admin says so,** with `inside`. It reads every file up to 8 MB, and some servers charge for that. Names are always found.
 
+## The protocols
+
+They are in [`drivers/mount`](../drivers/mount/src/lib.rs), one kind for all of them, with a small client for each. It never opens a connection by itself. The core does, so the address is checked, the password is filled in on the way out, and nothing has to be installed.
+
+| | S3 | SFTP | WebDAV | FTP, with or without TLS |
+| --- | --- | --- | --- | --- |
+| For | Amazon, R2, Backblaze, MinIO, Garage | Anything with SSH, boxes at home | Nextcloud, ownCloud, Apache | Old web space |
+| Signing in | Signed with the secret key, which is never sent | A password, or a private key | A password | A password |
+| Another version is known by | The ETag | Size and the second it was written | The ETag, or size and time | Size and time |
+| A break in the middle of sending | Goes on after the last part of 16 MB | Goes on after the last piece | Starts over | Goes on after the last byte |
+| Renaming a folder | Copies and removes each file | One step | One step | One step |
+| Older versions | If the bucket keeps them | No | No | No |
+
+**What each cannot promise.** We look right before we write, and refuse if it is something else. After that it is up to the server:
+
+- **S3** looks once more by itself, in the same moment as it writes. A server that has never heard of that writes over whatever is there.
+- **WebDAV** does so too if it has ETags. Without them there is a moment between looking and writing.
+- **SFTP and FTP** have that moment always. If somebody else writes in it, theirs is lost over there. A change of the same length within the same second cannot be told apart either.
+- **Whatever is on its way** has a name such as `.nbk-3f2a….part` on SFTP and FTP, and takes the place of the old file in one step. If we never come back, it stays. We never show it. S3 keeps the parts of an unfinished file where nobody sees them, and charges for them. A rule on the bucket can clear them away.
+- **FTP** often says nothing about why. A full disk and a forbidden folder can sound the same. A server that only lists for people, with no `MLSD`, tells the time to the minute, or to the day for older files.
+- **Renaming a large folder on S3** takes a request or two for each file. If it is interrupted it goes on, and until then a part of it is in each place.
+
+**What is left out.** A link on an SFTP server counts as the file it leads to. One that leads to a folder is skipped, because it could lead back up. So are names that are no text. A bucket can have both a file `a` and something in `a/`. Then we show the folder.
+
+**Where it may go.** As with [every server](DESIGN.md#other-servers): on the internet only encrypted, so `http` and plain FTP only work in a private network, and only to a server that an Admin of the organization allowed. An SSH server shows a key, which is kept from the first time on. With another one nothing is sent until an Admin says that it is fine. With FTP the second connection goes to the same server as the first, whatever address it gives.
+
+**When the password changes over there,** or anything else in the settings is not right any more, everything waits as if the server was gone. Admins of the folder hear why and get a button to put it right.
+
+### Why not OpenDAL
+
+[OpenDAL](https://github.com/apache/opendal) speaks all of these and many more, and its license fits. We looked at it first.
+
+- It opens its own connections. Then our checks for private networks do not count, and it has to be given the real passwords. Here a driver never sees one.
+- Its SFTP starts the `ssh` of the computer, which does not exist everywhere and not on Windows.
+- It hides what we need most: conditions on a write, parts that go on after a restart, versions.
+
+What we have instead is about 3,000 lines, and one library for SSH that the core uses. Another protocol means another file like [`dav.rs`](../drivers/mount/src/dav.rs).
+
 ## A server that is slow or dead
 
 Each connected folder has a few places for what is asked of its server: six for people who wait, one for looking around, two for carrying over, and one more for what is larger than 32 MB. So a server that hangs keeps ten threads busy at most, a film on its way does not hold up a note, and nothing outside that folder waits. Everybody who waits for the same folder gets the same answer.
@@ -85,3 +125,5 @@ Each connected folder has a few places for what is asked of its server: six for 
 ## What was tried
 
 [`away_random.rs`](../crates/nbk-tree/tests/tree/away_random.rs) tells random stories: people here and people there change the same few files, answers get lost after the server did what it was told, the server goes away, the program ends. In the end both sides have to be the same, every text somebody wrote here has to be somewhere, and everything we replaced has to be readable. It found thirteen mistakes while this was built, the last ones in one story of a thousand. `AWAY_SEED=17 AWAY_STEPS=80` tells one again.
+
+The protocols are tried against [servers of our own](../drivers/mount/src/stand_in/mod.rs) that run in the test, a new and an old one for each: the same story on each of them, once by itself and once through the real core, with connections that break in the middle of 20 MB. They are strict where real ones are. The one for S3 works out every signature again, and the one for FTP hangs up if the second connection does not go on with the TLS of the first, as vsftpd does. **None of it has met a real provider yet.**

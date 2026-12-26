@@ -31,7 +31,6 @@
     "moving": [
       {
         "id": "1",
-        "node": "k29x",
         "name": "a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop ",
         "up": true,
         "bytes": 2400000000,
@@ -39,7 +38,6 @@
       },
       {
         "id": "2",
-        "node": "k29x",
         "name": "harbor at dusk.png",
         "up": true,
         "bytes": 8400000,
@@ -47,7 +45,6 @@
       },
       {
         "id": "3",
-        "node": "k29x",
         "name": "tide tables 2027.pdf",
         "up": false,
         "bytes": 21000000,
@@ -59,38 +56,52 @@
       {
         "node": "k29x",
         "name": "a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop ",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop a name that somebody made far too long because nobody ever told them to stop ",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": "2 files left"
+        "made": false,
+        "says": "2 files left",
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "Coming, 42%",
+        "gone": false
       }
     ]
   },
@@ -107,38 +118,62 @@
       {
         "node": "k29x",
         "name": "Launch brief.md",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "api",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": null
+        "made": false,
+        "says": null,
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "1 commit, 3 changed files not pushed",
+        "gone": false
+      },
+      {
+        "id": 11,
+        "name": "tide tables",
+        "place": "~/node.black/api/tide tables",
+        "path": "/Users/sam/node.black/api/tide tables",
+        "node": "tide-tables",
+        "made": true,
+        "says": "Not on this Mac",
+        "gone": true
       }
     ]
   },
@@ -152,7 +187,6 @@
     "moving": [
       {
         "id": "1",
-        "node": "k29x",
         "name": "survey flight 3.mov",
         "up": true,
         "bytes": 2400000000,
@@ -160,7 +194,6 @@
       },
       {
         "id": "2",
-        "node": "k29x",
         "name": "harbor at dusk.png",
         "up": true,
         "bytes": 8400000,
@@ -168,7 +201,6 @@
       },
       {
         "id": "3",
-        "node": "k29x",
         "name": "tide tables 2027.pdf",
         "up": false,
         "bytes": 21000000,
@@ -180,38 +212,52 @@
       {
         "node": "k29x",
         "name": "Launch brief.md",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "api",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": "2 files left"
+        "made": false,
+        "says": "2 files left",
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "Coming, 42%",
+        "gone": false
       }
     ]
   },
@@ -240,38 +286,42 @@
       {
         "node": "k29x",
         "name": "Launch brief.md",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "api",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": null
+        "made": false,
+        "says": null,
+        "gone": false
       }
     ]
   },
@@ -288,38 +338,62 @@
       {
         "node": "k29x",
         "name": "Launch brief.md",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "api",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": null
+        "made": false,
+        "says": null,
+        "gone": false
+      },
+      {
+        "id": 9,
+        "name": "boathouse",
+        "place": "~/node.black/api/boathouse",
+        "path": "/Users/sam/node.black/api/boathouse",
+        "node": "boathouse",
+        "made": true,
+        "says": "1 commit, 3 changed files not pushed",
+        "gone": false
+      },
+      {
+        "id": 11,
+        "name": "tide tables",
+        "place": "~/node.black/api/tide tables",
+        "path": "/Users/sam/node.black/api/tide tables",
+        "node": "tide-tables",
+        "made": true,
+        "says": "Not on this Mac",
+        "gone": true
       }
     ]
   },
@@ -332,44 +406,8 @@
     "needs": [],
     "moving": [],
     "more": 0,
-    "lately": [
-      {
-        "node": "k29x",
-        "name": "Launch brief.md",
-        "did": "Changed by Dana",
-        "at": -240000
-      },
-      {
-        "node": "k29x",
-        "name": "harbor at dusk.png",
-        "did": "Added by you",
-        "at": -1560000
-      },
-      {
-        "node": "k29x",
-        "name": "ropes.csv",
-        "did": "Changed by Claude",
-        "at": -10800000
-      }
-    ],
-    "folders": [
-      {
-        "id": "folder-api",
-        "name": "api",
-        "place": "~/node.black/api",
-        "path": "/Users/sam/node.black/api",
-        "node": "api",
-        "says": null
-      },
-      {
-        "id": "folder-Harbor photos",
-        "name": "Harbor photos",
-        "place": "~/Pictures/Harbor photos",
-        "path": "/Users/sam/Pictures/Harbor photos",
-        "node": "harbor-photos",
-        "says": null
-      }
-    ]
+    "lately": [],
+    "folders": []
   },
   "stuck": {
     "glance": "stuck",
@@ -379,7 +417,7 @@
     "resumes": null,
     "needs": [
       {
-        "id": "folder folder-Harbor photos",
+        "id": "folder 13",
         "name": "Harbor photos",
         "why": "All 214 files in ~/Pictures/Harbor photos are gone. The server still has them.",
         "asks": true,
@@ -388,7 +426,7 @@
             "label": "Put them back",
             "does": {
               "do": "decide",
-              "folder": "folder-Harbor photos",
+              "folder": 13,
               "what": "put_back"
             }
           },
@@ -396,7 +434,7 @@
             "label": "Move them to the trash",
             "does": {
               "do": "decide",
-              "folder": "folder-Harbor photos",
+              "folder": 13,
               "what": "remove_everywhere"
             }
           }
@@ -424,16 +462,16 @@
         ]
       },
       {
-        "id": "files folder-api notes: draft.md",
+        "id": "files 3 notes: draft.md",
         "name": "2 files in api",
-        "why": "This Mac cannot have files with these names.",
+        "why": "Not every computer can have these names. The first one has a colon in it, which Windows cannot have.",
         "asks": true,
         "does": [
           {
-            "label": "Open the folder",
+            "label": "Show it",
             "does": {
-              "do": "open",
-              "node": "api"
+              "do": "show",
+              "path": "/Users/sam/node.black/api/notes: draft.md"
             }
           }
         ]
@@ -467,38 +505,42 @@
       {
         "node": "k29x",
         "name": "Launch brief.md",
-        "did": "Changed by Dana",
+        "did": "Dana changed it",
         "at": -240000
       },
       {
         "node": "k29x",
         "name": "harbor at dusk.png",
-        "did": "Added by you",
+        "did": "You added it",
         "at": -1560000
       },
       {
         "node": "k29x",
         "name": "ropes.csv",
-        "did": "Changed by Claude",
+        "did": "Claude changed it",
         "at": -10800000
       }
     ],
     "folders": [
       {
-        "id": "folder-api",
+        "id": 3,
         "name": "api",
         "place": "~/node.black/api",
         "path": "/Users/sam/node.black/api",
         "node": "api",
-        "says": null
+        "made": true,
+        "says": null,
+        "gone": false
       },
       {
-        "id": "folder-Harbor photos",
+        "id": 13,
         "name": "Harbor photos",
         "place": "~/Pictures/Harbor photos",
         "path": "/Users/sam/Pictures/Harbor photos",
         "node": "harbor-photos",
-        "says": "Waits for you"
+        "made": false,
+        "says": "Waits for you",
+        "gone": false
       }
     ]
   }

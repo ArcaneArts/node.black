@@ -11,6 +11,29 @@ const tab = (page: Page, name: RegExp) => page.getByRole('tab', { name });
 const text = (page: Page, words: string) => page.locator('.cm-content', { hasText: words }).first().waitFor();
 
 export const CODE_CHECKS: readonly Check[] = [
+  ...([desktop, phone].map((on, i): Check => ({
+    name: `code: cloning over SSH shows the key of the server, and takes one of yours (${i ? 'phone' : 'desktop'})`, at: '/at/projects/api/code', on,
+    async run(page) {
+      const picture = async (name: string) => { if (process.env.SHOW) for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOW}/ssh ${name} ${i ? 'phone' : 'desktop'} ${colorScheme}.png` }); } };
+      await page.getByRole('main').getByRole('button', { name: 'More' }).first().click();
+      await page.getByRole('menuitem', { name: 'Clone' }).click();
+      const said = (await page.getByRole('dialog').innerText()).replace(/\s/g, '');
+      must(/gitclonessh:\/\/git@[\w.]+:4722\/projects\/api\/code\.gitcode/.test(said), `no address for SSH: ${said}`);
+      must(said.includes('SHA256:jT8GDMZybA61kbQadQhRvMy2iXW6rmYht1x7xMkqWDs'), 'the key of the server is not there');
+      await picture('clone');
+      await page.getByRole('button', { name: 'Add an SSH key' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Add an SSH key' });
+      const key = dialog.getByRole('textbox', { name: 'Public key' });
+      await key.fill('hello');
+      await dialog.getByRole('button', { name: 'Add the key' }).click();
+      await dialog.getByText('This is not a kind of key that works here').waitFor();
+      await picture('a wrong key');
+      await key.fill('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIArpYcwiQykRbGP6U4W4mYTlxO7Ns1Glr6jhit85WZmJ sam@laptop');
+      await dialog.getByRole('button', { name: 'Add the key' }).click();
+      await page.getByText('sam@laptop can fetch and push now').waitFor();
+      await dialog.waitFor({ state: 'detached' });
+    },
+  }))),
   {
     name: 'code: the files with what last changed them, and the README with its picture and links', at: CODE, on: desktop,
     async run(page) {

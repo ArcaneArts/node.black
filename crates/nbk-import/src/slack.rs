@@ -16,19 +16,19 @@ const COUNTED: u64 = 64 << 20;
 const LONGEST: usize = 20_000;
 
 /// What can turn out to be missing on the way, and what to say about it.
-const EMPTY: (&str, &str) = (
+pub(crate) const EMPTY: (&str, &str) = (
     "empty messages",
     "There was nothing in them that we can show.",
 );
-const TWICE: (&str, &str) = (
+pub(crate) const TWICE: (&str, &str) = (
     "messages that were there twice",
     "Two in one channel had the same time to the microsecond, which is how Slack tells them apart. The first one counts.",
 );
-const LOOSE: (&str, &str) = (
+pub(crate) const LOOSE: (&str, &str) = (
     "answers without their thread",
     "The message they answer is not in the file. They stand in the channel instead.",
 );
-const EARLY: (&str, &str) = (
+pub(crate) const EARLY: (&str, &str) = (
     "messages from the future",
     "Their date has not come yet, so they have the time of the import.",
 );
@@ -148,7 +148,7 @@ pub(crate) async fn look(export: &Export, file: &str) -> Did<Found> {
 
 /// Makes the folder for what was closed to others, in the folder of whoever
 /// imports, and makes sure that nobody else can open it.
-async fn closed_folder(work: &Work<'_>, name: &str) -> Did<NodeId> {
+pub(crate) async fn closed_folder(work: &Work<'_>, name: &str) -> Did<NodeId> {
     let hand = work.hand;
     let node = hand.node(&["closed"])?;
     let home = &hand.caller().user;
@@ -294,7 +294,7 @@ async fn talk(
         );
         let page = page.await?;
         let read = page.messages.len() as u64;
-        let (messages, mut lost) = prepare(work, channel, node, page.messages, |text| {
+        let (messages, mut lost) = prepare(work, &channel.id, node, page.messages, |text| {
             lead(&text, &mark, open)
         })
         .await?;
@@ -315,14 +315,14 @@ async fn talk(
 }
 
 /// Messages the way the driver takes them, and what does not fit.
-async fn prepare(
+pub(crate) async fn prepare(
     work: &Work<'_>,
-    channel: &Channel,
+    channel: &str,
     node: &NodeId,
     messages: Vec<Message>,
     lead: impl Fn(String) -> String,
 ) -> Did<(Vec<Value>, Vec<(&'static str, u64)>)> {
-    let id = |ts: &str| work.hand.id(&["message", &channel.id, ts]);
+    let id = |ts: &str| work.hand.id(&["message", channel, ts]);
     // Threads that begin on another page.
     let wanted: Vec<String> = messages
         .iter()

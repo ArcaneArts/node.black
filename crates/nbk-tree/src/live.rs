@@ -63,6 +63,8 @@ pub(crate) enum Bell {
     Call(NodeId, Arc<Option<CallNow>>),
     /// The program that stands for a node came or left, or is used by others now.
     Program(NodeId),
+    /// Nobody gets through to a connected folder any more, or somebody does again.
+    Away(NodeId),
     /// Something about a job of a node is different.
     Job(NodeId, String),
     /// These users were told something.
@@ -317,11 +319,12 @@ impl Inner {
                 None => Ok(false),
             }
         };
+        // What is in the trash is there only for whoever can put it back, and not for
+        // everybody who can open the folder it is in.
+        let there = || me.sees(place) || place.in_trash().is_none() && near();
         Ok(match &*changed.what {
-            "place" => place.holds_nodes && (near() || left()?),
-            // What is in the trash is there only for whoever can put it back, and not
-            // for everybody who can open the folder it is in.
-            "limited" => me.sees(place) || place.in_trash().is_none() && near(),
+            "place" => place.holds_nodes && (there() || left()?),
+            "limited" => there(),
             // Something in it may have been given to them by itself.
             "trashed" => near() || self.has_within(me, place)?,
             // Something that is over already makes no difference.
@@ -478,6 +481,13 @@ impl Inner {
             },
             Bell::Program(node) => match self.place(node) {
                 Ok((place, _)) if me.sees(&place) => vec![Event::Program {
+                    r#ref: node.clone().into(),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
+            Bell::Away(node) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Away {
                     r#ref: node.clone().into(),
                 }],
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],

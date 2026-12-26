@@ -4,12 +4,14 @@ use crate::authenticator::Adding;
 use crate::beside::Beside;
 use crate::connect::Connecting;
 use crate::cookies;
+use crate::crowd::Crowd;
 use crate::crowd::Seat;
 use crate::guard::{Guard, fill};
 use crate::origin;
 use crate::passkeys::Passkeys;
 use crate::programs::Programs;
 use crate::protocols::Keys;
+use crate::relay::Relay;
 use crate::reply::{Fail, Reply};
 use crate::sign_in::Proofs;
 use crate::strangers::Strangers;
@@ -18,8 +20,9 @@ use crate::uploads::Uploads;
 use crate::web::Web;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, Method, StatusCode, header};
+use nbk_core::OverSsh;
 use nbk_core::op::Read;
-use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Request};
+use nbk_core::{Accounts, Answer, Bytes, Caller, Contents, Core, Error, Op, Request};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -39,10 +42,15 @@ pub struct Settings {
     pub texts: PathBuf,
     /// The web app.
     pub web: Web,
+    /// Passes calls on, if somebody wants that.
+    pub relay: Option<Relay>,
     /// How many can be connected at once. Each takes up an open file, and the
     /// store needs some too, so this has to be well below what the system
     /// allows. Left out, there is no end.
     pub connections: Option<usize>,
+    /// How Git gets in over SSH, for people to read. Whoever opens that door as well
+    /// says it here.
+    pub ssh: Option<OverSsh>,
     /// Whether everybody here is made up. Then the codes that the terminal printed
     /// work as often as somebody likes, and nobody has to show who they are again.
     /// Only `nbk demo` sets this.
@@ -58,6 +66,8 @@ pub struct Door {
     pub(crate) texts: Texts,
     pub(crate) guard: Guard,
     pub(crate) strangers: Strangers,
+    /// Everybody who is connected, whichever way they came.
+    pub(crate) crowd: Arc<Crowd>,
     pub(crate) keys: Keys,
     pub(crate) passkeys: Passkeys,
     pub(crate) adding: Adding,
@@ -98,6 +108,7 @@ impl Door {
             core,
             accounts,
             uploads: Uploads::open(settings.uploads.clone())?,
+            crowd: Crowd::new(settings.connections),
             settings,
             guard: Guard::default(),
             strangers: Strangers::default(),
@@ -205,8 +216,23 @@ impl Door {
     /// Does an operation to the end, even if the caller hangs up.
     pub(crate) async fn run(&self, caller: &Caller, request: Request) -> Result<Answer, Error> {
         self.texts.settle(&*self.core, caller, &request.op).await;
+        let screen = match (&self.settings.relay, &request.op) {
+            (Some(relay), Op::JoinCall(join)) => Some((relay, join.screen.clone())),
+            _ => None,
+        };
         let (core, caller) = (self.core.clone(), caller.clone());
-        crate::see_through(async move { core.run(&caller, request).await }).await?
+        let done = crate::see_through(async move { core.run(&caller, request).await });
+        let mut answer = done.await??;
+        // Only the core knows who is in a call, and only a door how to pass it on.
+        if let (Some((relay, screen)), Answer::JoinCall(joined)) = (screen, &mut answer) {
+            joined.relay = Some(relay.told(&joined.call, &screen));
+        }
+        // Where people trust what they read, so they can compare it with what `ssh`
+        // shows them the first time.
+        if let Answer::GetMe(me) = &mut answer {
+            me.ssh.clone_from(&self.settings.ssh);
+        }
+        Ok(answer)
     }
 
     /// The same for one that takes contents.

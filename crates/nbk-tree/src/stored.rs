@@ -52,6 +52,16 @@ impl Inner {
                 let what = "the server".into();
                 Error::Full { what }
             }
+            // Any of these can be all there is to see of a disk that is not there. SQLite
+            // for one says that a database is damaged.
+            Stored::Disk { .. }
+            | Stored::Missing { .. }
+            | Stored::Damaged { .. }
+            | Stored::Interrupted
+                if self.is_the_disk_gone() =>
+            {
+                crate::disk::not_answering()
+            }
             _ => {
                 (self.trouble)(&e.to_string());
                 Error::broken("the server cannot use its storage")

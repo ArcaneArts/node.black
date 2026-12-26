@@ -112,6 +112,10 @@ test('a row says who changed it, also if nobody did', () => {
   assert.equal(changeOf(by({ id: 'sam', name: 'Sam', avatar: false }), ago), 'Sam, just now');
   assert.equal(changeOf(by(null), ago), 'node.black, just now');
   assert.equal(changeOf(entry('closed', { changed: null }), ago), '');
+  // Who it was on another server, nobody knows, and of a folder there not even when.
+  const away = { looked: null, waiting: false, trouble: null, mark: null, no_way_back: false };
+  assert.equal(changeOf({ ...by(null), away }, ago), 'just now');
+  assert.equal(changeOf({ ...by(null), away, holds_nodes: true }, ago), '');
 });
 
 test('an address of ours leads to a thing, and any other does not', () => {

@@ -29,7 +29,7 @@ impl Tree {
             kinds: setup.kinds,
             clock: setup.clock,
             patience: setup.patience,
-            trouble: setup.trouble,
+            trouble: crate::disk::without_echoes(setup.trouble),
             places: Default::default(),
             people: Default::default(),
             uploads: Default::default(),
@@ -48,6 +48,7 @@ impl Tree {
             index: Default::default(),
             safe: Default::default(),
             away: Default::default(),
+            disk: crate::disk::Watched::new(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -60,7 +61,7 @@ impl Tree {
 
     /// Whether there is no organization in here yet.
     pub fn is_new(&self) -> bool {
-        self.0.top().is_err()
+        matches!(self.0.top(), Err(Error::Refused { .. }))
     }
 
     /// A way in for whoever starts the server, as long as nobody who is Admin of
@@ -139,6 +140,7 @@ impl Inner {
                 also: vec![],
                 said: vec![],
                 tell: vec![],
+                dated: None,
             });
             match made {
                 Ok(_) => {}
@@ -511,6 +513,9 @@ impl Inner {
             | Op::JobOutput(_)
             | Op::StopJob(_)
             | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
+            Op::RunCommand(_) | Op::Terminals(_) => {
+                return Err(Error::unsupported("using computers"));
+            }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
@@ -526,6 +531,7 @@ impl Inner {
             Op::TurnUser(it) => Answer::TurnUser(self.turn_user(it, by)?),
             Op::Connections(it) => Answer::Connections(self.connections(me, it)?),
             Op::Connect(it) => Answer::Connect(self.add_connection(me, it, by)?),
+            Op::AddSshKey(it) => Answer::AddSshKey(self.add_ssh_key(me, it, by)?),
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
             Op::Here(_) => Answer::Here(self.here(&at()?)),

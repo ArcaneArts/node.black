@@ -6,6 +6,7 @@ import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollF
 import type { Page } from 'playwright';
 import { ALONE } from './check-alone.ts';
 import { CALENDAR } from './check-calendar.ts';
+import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { COLORS } from './check-colors.ts';
@@ -632,6 +633,7 @@ const ALL = [
   MAIL,
   NOTES,
   CHAT,
+  CALLS,
   CODE_CHECKS,
   TABLE,
   FORM,

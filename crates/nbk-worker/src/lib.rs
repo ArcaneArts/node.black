@@ -20,6 +20,7 @@ mod rules;
 mod run;
 mod settings;
 mod steps;
+pub mod terminal;
 
 pub use dial::address;
 pub use facts::facts;

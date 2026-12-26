@@ -139,6 +139,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | `textHosts(client, node)`, `NodeCard` | What `TextEditor` needs from the app: people and things to link to, pictures, dropped files |
 | `download(address, name)` | Has the browser keep a file |
 | `pickFolder(…)` | "Where to?", with what does not fit shown and why |
+| `CallButton`, `CallStrip`, `useCalls()` | For a page whose kind has `calls`: starting and joining one, who is in it, and all that go on. The bar that stays and the page of a call are in the app already. |
 | `toSearch(words, folder)` | Everything that a search finds, or only what is in a folder |
 | `chooseIn(folder, ref)` | Has a folder open with one of its things chosen |
 

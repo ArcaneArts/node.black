@@ -41,6 +41,7 @@ pub fn all(
         Arc::new(nbk_chat::Chat),
         Arc::new(nbk_repository::Repositories::default()),
         Arc::new(nbk_table::Tables),
+        Arc::new(nbk_mount::Folders::default()),
         Arc::new(nbk_form::Forms),
         Arc::new(nbk_computer::Computers),
         Arc::new(Domains::default().answering(dns).taking_mail(door)),

@@ -62,6 +62,9 @@ impl Storage for Hooked {
         self.hooks.after_save.now();
         saved
     }
+    fn disk(&self) -> DiskIs {
+        self.store.disk()
+    }
     fn edit(&self, edit: Edit) -> Result<Saved> {
         self.store.edit(edit)
     }

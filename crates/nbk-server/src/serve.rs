@@ -1,7 +1,7 @@
 //! Taking connections, and which address leads where.
 
 use crate::contents::WORTH_IT;
-use crate::crowd::{Crowd, Seated};
+use crate::crowd::Seated;
 use crate::door::Door;
 use crate::reply::Reply;
 use crate::sign_in::SESSION_LASTS;
@@ -18,7 +18,7 @@ use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
 use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
-use nbk_core::Error;
+use nbk_core::{Error, Seat};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -185,8 +185,17 @@ pub async fn serve_and_tell(
         .keep_alive_timeout(Duration::from_secs(20))
         .max_concurrent_streams(200)
         .max_header_list_size(64 << 10);
+    // If somebody else has the port, that is worth ending for: whoever turned it on
+    // would wonder why calls do not work.
+    let _relay = match &door.settings.relay {
+        Some(relay) => {
+            let accounts = door.accounts.clone();
+            let present = move |seat: &Seat| accounts.is_in_call(seat);
+            Some(relay.open(Arc::new(present)).await?)
+        }
+        None => None,
+    };
     let ending = GracefulShutdown::new();
-    let crowd = Crowd::new(door.settings.connections);
     let mut tidy = tokio::time::interval(TIDY);
     let mut end = std::pin::pin!(end);
     loop {
@@ -209,7 +218,7 @@ pub async fn serve_and_tell(
             },
         };
         // Full, and everybody in it belongs here.
-        let Some(seat) = crowd.enter() else {
+        let Some(seat) = door.crowd.enter() else {
             continue;
         };
         came(peer.ip());

@@ -94,6 +94,7 @@ pub fn create(id: &str, parent: Option<&str>, kind: Arc<Kind>, by: By) -> Create
         also: vec![],
         said: vec![],
         tell: vec![],
+        dated: None,
     }
 }
 

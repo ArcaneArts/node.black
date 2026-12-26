@@ -264,6 +264,9 @@ operations! {
         /// If the name is taken, use a free one, such as `plan 2.md`.
         #[serde(default)]
         rename: bool,
+        /// When it was last changed, if it comes from somewhere else and is older
+        /// than today. Its history still says who brought it here and when.
+        dated: Option<Time>,
     }
 
     /// Shows a node in a second place. The node itself still decides who can
@@ -278,6 +281,8 @@ operations! {
         /// If the name is taken, use a free one.
         #[serde(default)]
         rename: bool,
+        /// The day it has in lists, if what it leads to is older than today.
+        dated: Option<Time>,
     }
 
     /// Moves or renames a node, with everything in it. Refs to it keep working.
@@ -542,10 +547,11 @@ operations! {
 
     // Bringing things in from another service.
 
-    /// Looks into a file that another service gave somebody, such as Slack or
-    /// Trello, and says what is in it, what would be made of it and what would be
-    /// left out. Makes nothing yet. A large file is still being read when this
-    /// answers. Then ask `imports` how far it is.
+    /// Looks into a file that another service gave somebody, such as Google, Notion,
+    /// Slack or Trello, and says what is in it, what would be made of it and what
+    /// would be left out. Makes nothing yet. A large file is still being read when
+    /// this answers. Then ask `imports` how far it is. If Google gave several, put
+    /// all of them in one folder and give any of them.
     ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
         /// The file.
         r#ref: Target,
@@ -800,6 +806,26 @@ operations! {
         kind: ConnectionKind,
         /// The most it may do. An AI on a person's account gets Write at most.
         level: Level,
+        /// The folders it may use, with everything in them. Left out,
+        /// everything the account can reach.
+        only: Option<Vec<Target>>,
+        /// When it ends by itself, in milliseconds since 1970.
+        until: Option<Time>,
+    }
+
+    /// Adds an SSH key to an account, with what it may use. Whoever has the
+    /// private half of it gets in over SSH. From then on it is one of the
+    /// connections. An AI cannot do this.
+    AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
+        /// Whose account it uses. Left out, yours.
+        user: Option<String>,
+        /// A name to recognize it by. Left out, what is written at the end of the
+        /// key.
+        name: Option<String>,
+        /// The public half: the one line in `id_ed25519.pub`.
+        public_key: String,
+        /// The most it may do. Left out, Write.
+        level: Option<Level>,
         /// The folders it may use, with everything in them. Left out,
         /// everything the account can reach.
         only: Option<Vec<Target>>,
@@ -1345,6 +1371,29 @@ operations! {
     RunJobAgain "run_job_again" (Changes, Needs::SignIn) -> Job {
         /// The job.
         id: String,
+    }
+
+    // Using a computer.
+
+    /// Runs a command on a computer, and gives back what it printed once it is over.
+    /// This is for something short. A job is for what takes long, or has to be tried
+    /// again. It counts as a terminal: the computer decides whether you get one.
+    RunCommand "run_command" (Changes, Needs::Level(Level::Write), of r#ref) -> Ran {
+        /// The computer.
+        r#ref: Target,
+        /// What to run, for the shell there.
+        run: String,
+        /// What it reads.
+        input: Option<String>,
+        /// After how many seconds it is ended, 600 at most. Left out, 60.
+        seconds: Option<u32>,
+    }
+
+    /// The terminals that you have open on a computer, also those you do not look at
+    /// right now. `end_use` ends one.
+    Terminals "terminals" (Looks, Needs::Level(Level::Write), of r#ref) -> Vec<OpenTerminal> {
+        /// The computer.
+        r#ref: Target,
     }
 
     /// Tells you when something changes, as it happens.

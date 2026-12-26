@@ -22,13 +22,16 @@ const SHORTLY: Duration = Duration::from_millis(120);
 /// The desktop's own state, one for the whole app.
 pub(crate) struct Desk {
     engine: Mutex<Option<Arc<dyn Engine>>>,
+    /// Why there is no engine, although somebody is signed in.
+    broken: Mutex<Option<String>>,
     kept: Mutex<Kept>,
     file: PathBuf,
     now: Mutex<Tray>,
+    /// Held while folders are put on the disk or let go, so that neither sees the other half done.
+    arranging: Mutex<()>,
     bell: mpsc::Sender<Wake>,
 }
 
-#[cfg_attr(not(debug_assertions), allow(dead_code))]
 enum Wake {
     Heard(Heard),
     /// Somebody pressed something, or the engine is another one.
@@ -46,9 +49,11 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
     let (bell, rings) = mpsc::channel();
     app.manage(Desk {
         engine: Mutex::default(),
+        broken: Mutex::default(),
         kept: Mutex::new(Kept::read(&file)),
         file,
-        now: Mutex::new(nbk_desktop::tray(&signed_out(), None, None)),
+        now: Mutex::new(nbk_desktop::tray(&without(None), None, None)),
+        arranging: Mutex::default(),
         bell,
     });
     // For looking at the tray without a server: `NBK_SCENE=stuck`.
@@ -58,7 +63,7 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
         .and_then(|it| it.parse().ok())
     {
         app.state::<Desk>()
-            .follow(Some(Arc::new(nbk_desktop::StandIn::new(scene))));
+            .follow(Ok(Some(Arc::new(nbk_desktop::StandIn::new(scene)))));
     }
     let app = app.clone();
     Ok(move || {
@@ -66,33 +71,40 @@ pub(super) fn begin(app: &AppHandle) -> tauri::Result<impl FnOnce() + use<>> {
     })
 }
 
-fn signed_out() -> nbk_desktop::Status {
+/// What is shown without an engine: that somebody has to sign in, or why there is none.
+fn without(broken: Option<String>) -> nbk_desktop::Status {
     nbk_desktop::Status {
-        signed_out: true,
+        signed_out: broken.is_none(),
+        trouble: broken.map(nbk_desktop::Trouble::Broken),
         ..Default::default()
     }
 }
 
 impl Desk {
-    /// Watches this engine from now on, or none after signing out. Only builds for looking at it
-    /// have one until the real engine is here.
-    #[cfg_attr(not(debug_assertions), allow(dead_code))]
-    pub(crate) fn follow(&self, engine: Option<Arc<dyn Engine>>) {
+    /// Watches this engine from now on, or none after signing out. Or says why there is none.
+    pub(crate) fn follow(&self, engine: Result<Option<Arc<dyn Engine>>, String>) {
+        let (engine, broken) = match engine {
+            Ok(engine) => (engine, None),
+            Err(why) => (None, Some(why)),
+        };
         if let Some(engine) = &engine {
             let heard = engine.hear();
             let bell = self.bell.clone();
             // Ends with the engine, which drops the other side.
             thread::spawn(move || heard.iter().try_for_each(|it| bell.send(Wake::Heard(it))));
         }
+        *lock(&self.broken) = broken;
         *lock(&self.engine) = engine;
         self.look();
     }
 
     /// The engine, if somebody is signed in.
     pub(super) fn engine(&self) -> Result<Arc<dyn Engine>, String> {
-        lock(&self.engine)
-            .clone()
-            .ok_or_else(|| "You are signed out".into())
+        let engine = lock(&self.engine).clone();
+        engine.ok_or_else(|| {
+            let broken = lock(&self.broken).clone();
+            broken.unwrap_or_else(|| "You are signed out".into())
+        })
     }
 
     /// What the tray shows right now.
@@ -111,6 +123,35 @@ impl Desk {
             Some(root) => Ok(root.clone()),
             None => Ok(app.path().home_dir()?.join("node.black")),
         }
+    }
+
+    /// Whether this person was asked already what should always be here.
+    pub(super) fn has_asked(&self, user: &str) -> bool {
+        lock(&self.kept).asked.iter().any(|one| one == user)
+    }
+
+    /// Whether there is no engine although somebody is signed in. Then nothing can be kept.
+    pub(super) fn is_broken(&self) -> bool {
+        lock(&self.broken).is_some()
+    }
+
+    /// They were asked, and this is what they chose.
+    pub(super) fn keep_here(&self, user: String, nodes: &[nbk_core::NodeId]) -> Result<(), String> {
+        let engine = self.engine()?;
+        for node in nodes {
+            engine
+                .always(node, true)
+                .map_err(|error| error.to_string())?;
+        }
+        self.remember(|kept| kept.asked.push(user));
+        self.look();
+        Ok(())
+    }
+
+    /// Stops syncing a folder. Its files stay.
+    pub(super) fn let_go(&self, folder: i64) -> Result<(), String> {
+        let _only = lock(&self.arranging);
+        nbk_desktop::let_go(&*self.engine()?, folder).map_err(|error| error.to_string())
     }
 
     /// Pauses for some time, or goes on.
@@ -138,6 +179,7 @@ fn arrange(app: &AppHandle, desk: &Desk, said: &mut Vec<String>) {
     let (Ok(engine), Ok(root)) = (desk.engine(), desk.root(app)) else {
         return;
     };
+    let _only = lock(&desk.arranging);
     let wrong = nbk_desktop::arrange(&*engine, &root);
     let wrong = wrong.unwrap_or_else(|error| vec![error.to_string()]);
     if *said != wrong {
@@ -156,13 +198,14 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
     let mut drawn = None;
     let mut said = Vec::new();
     loop {
+        let began = Instant::now();
         arrange(app, &desk, &mut said);
         let status = match desk.engine() {
             Ok(engine) => engine.status().unwrap_or_else(|error| nbk_desktop::Status {
                 trouble: Some(nbk_desktop::Trouble::Broken(error.to_string())),
                 ..Default::default()
             }),
-            Err(_) => signed_out(),
+            Err(_) => without(lock(&desk.broken).clone()),
         };
         let clock = clock::now();
         let resumes = lock(&desk.kept).resumes;
@@ -183,8 +226,12 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
         if *lock(&desk.now) != now {
             tray::say(app, &now);
             let _ = app.emit_to(tray::WINDOW, NEWS, &now);
-            let settings = desk.engine().map(|engine| engine.quiet()).ok();
-            let quiet = settings.as_ref().is_some_and(|it| is_quiet(it, clock));
+            // The page shows which of them are on the disk.
+            let _ = app.emit_to("main", "changed", ());
+            let quiet = || {
+                let settings = desk.engine().map(|engine| engine.quiet());
+                settings.is_ok_and(|it| is_quiet(&it, clock))
+            };
             // Somebody who never signed in here is not told that they are signed out.
             if desk.engine().is_ok() {
                 let before: Vec<String> = notices.told().cloned().collect();
@@ -202,10 +249,21 @@ fn watch(app: &AppHandle, rings: &mpsc::Receiver<Wake>) {
             (true, _) => FRAME,
             // Not longer than this, because the clock on the wall goes on while a computer sleeps.
             (_, Some(_)) => Duration::from_secs(20),
+            // The engine says that a folder is another one, and not that its last file is there.
+            _ if status
+                .folders
+                .iter()
+                .any(|one| one.own.is_none() && one.left > 0) =>
+            {
+                Duration::from_secs(3)
+            }
             _ => Duration::from_secs(600),
         };
+        // With very many files, looking takes a moment. Then it is done less often, so that most of
+        // the time is left for syncing.
+        let rest = SHORTLY.max(began.elapsed() * 5);
         let mut heard = rings.recv_timeout(wait).ok();
-        let until = Instant::now() + SHORTLY;
+        let until = Instant::now() + rest;
         while let Some(wake) = heard {
             if let Wake::Heard(Heard::Notice(notice)) = wake {
                 tell(app, &desk, &notices, &notice);

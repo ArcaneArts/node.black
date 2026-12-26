@@ -12,7 +12,7 @@ use crate::{Error, Result};
 use nbk_core::{NodeId, free_name, name_key};
 use std::collections::HashMap;
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// The hash of some contents, how long they are, and whether there is a copy of
 /// them aside.
@@ -38,6 +38,11 @@ pub(crate) struct Found {
     /// What somebody removed.
     pub gone: Vec<Row>,
     pub problems: Vec<(PathBuf, Why)>,
+    /// What something else looks after, and somebody moved: the folder it is in, its
+    /// name, and where that is.
+    pub own_moved: Vec<(Root, NodeId, String, PathBuf)>,
+    /// And what somebody removed.
+    pub own_gone: Vec<i64>,
     /// Whether everything was looked at.
     pub whole: bool,
     /// Too much is gone to go on without asking: how many files, out of how many.
@@ -76,6 +81,8 @@ impl Found {
             && self.files.is_empty()
             && self.made_again.is_empty()
             && self.gone.is_empty()
+            && self.own_moved.is_empty()
+            && self.own_gone.is_empty()
     }
 }
 
@@ -145,7 +152,64 @@ impl Taking<'_> {
         for row in found.gone {
             self.gone(&row)?;
         }
+        for (own, parent, name, path) in found.own_moved {
+            self.own_moved(&own, &parent, &name, &path)?;
+        }
+        for own in found.own_gone {
+            // Removing it from this computer says nothing about what everybody else
+            // has. Whoever wants it here again disconnects it.
+            if !broken!("throws a repository away for everybody") {
+                super::set_state(self.tx, own, &super::FolderState::PutAway { kept: 0 })?;
+            } else if let Some(own) = super::root(self.tx, own)? {
+                let node = nodes::get(self.tx, &own.node)?;
+                crate::door::throw_away(self.tx, &self.here, &node, None)?;
+            }
+        }
         Ok(())
+    }
+
+    /// Somebody moved or renamed something that has a way of its own.
+    fn own_moved(&mut self, own: &Root, parent: &NodeId, name: &str, path: &Path) -> Result<()> {
+        super::own::set_place(self.tx, own.id, path, None, self.root.id)?;
+        let Some(node) = find(self.tx, &own.node)? else {
+            return Ok(());
+        };
+        let Some(into) = self.into(parent)? else {
+            return self.only_here(parent, name);
+        };
+        let Some(called) = self.name(&into, name)? else {
+            return Ok(());
+        };
+        let was = own.path.file_name().map(name_for_node);
+        // Only what they changed. Perhaps the folder around it was moved, or the name
+        // on the disk was never the real one.
+        let called = match was {
+            Some(Ok(was)) if was == called => node.name.clone(),
+            _ => called,
+        };
+        self.move_node(&node, into, called)
+    }
+
+    /// Notes that somebody moved a node to a folder, under a name.
+    fn move_node(&self, node: &Node, into: NodeId, called: String) -> Result<()> {
+        let from = node.parent.clone();
+        let there = from.as_ref() == Some(&into) && node.name == called;
+        if there || nodes::is_in(self.tx, &into, &node.id)? {
+            return Ok(());
+        }
+        let taken = nodes::named(self.tx, &into, &called)?;
+        let name = match taken.iter().all(|one| one.id == node.id) {
+            true => called,
+            false => free_in(self.tx, &into, &called, Some(&node.id))?,
+        };
+        let what = What::Move {
+            name: (name != node.name).then_some(name),
+            was: from.clone().map(|from| (from, node.name.clone())),
+        };
+        let into = Some(into).filter(|to| Some(to) != from.as_ref());
+        let now = self.here.now;
+        waiting::add(self.tx, None, Some(&node.id), into.as_ref(), &what, now)?;
+        nodes::refresh(self.tx, &node.id)
     }
 
     /// The node of a folder on the disk that something is in. If somebody else

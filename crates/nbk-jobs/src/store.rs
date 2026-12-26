@@ -8,7 +8,7 @@ use crate::{hold, wrong};
 use nbk_core::{NodeId, Result, Time};
 use nbk_link::words::jobs::{Ended, Spec};
 use nbk_tree::Asker;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, params};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -157,7 +157,14 @@ fn job(r: &Row<'_>) -> Result<Job> {
 impl Store {
     pub fn open(folder: &Path) -> Result<Self> {
         std::fs::create_dir_all(folder).map_err(wrong)?;
-        let conn = Connection::open(folder.join("jobs.db")).map_err(wrong)?;
+        // For this program alone, as in `nbk_dial::log`. Otherwise the whole server ends
+        // without a word if the disk goes away.
+        let file = folder.join("jobs.db");
+        let conn = match cfg!(unix) {
+            true => Connection::open_with_flags_and_vfs(file, OpenFlags::default(), "unix-excl"),
+            false => Connection::open(file),
+        };
+        let conn = conn.map_err(wrong)?;
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;
              PRAGMA synchronous = FULL;

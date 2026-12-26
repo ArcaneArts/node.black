@@ -110,6 +110,12 @@ export function useKinds(): Kinds {
     const files = new Map(drivers.flatMap((one) => Object.entries(one.files ?? {})).flatMap(([endings, body]) => endings.split(' ').map((ending) => [ending, body] as const)));
     const kind = (id: string) => kinds.get(id);
     const addressOf = (node: Entry): AddressOf => ({ rev, below } = {}) => client.wire.address({ ref: below ? `${node.ref}/${below}` : node.ref, rev });
+    /** A link to a picture shows it, as in an album. */
+    const ofLink = <T,>(node: Entry, draw: ((node: Entry, address: AddressOf) => T | undefined) | undefined): T | undefined => {
+      if (!node.link || node.link.includes('#') || !isMade(node)) return undefined;
+      const there = { ...node, kind: 'file', ref: node.link, link: null };
+      return draw?.(there, addressOf(there));
+    };
     return {
       kind,
       apps,
@@ -131,9 +137,12 @@ export function useKinds(): Kinds {
         if (node.level === null && !web?.open) return { icon: FolderLock };
         const lead = isMade(node) ? web?.lead?.(node, addressOf(node)) : undefined;
         if (lead) return lead;
+        const there = ofLink(node, webs.get('file')?.lead);
+        // If it cannot be opened or is no picture, the sign of a link takes its place.
+        if (there) return { ...there, icon: FileSymlink };
         return { icon: node.kind === 'link' ? FileSymlink : (web?.iconOf?.(node) ?? web?.icon ?? (node.holds_nodes ? Folder : File)) };
       },
-      coverOf: (node) => (node.level === null || !isMade(node) ? undefined : webs.get(node.kind)?.cover?.(node, addressOf(node))),
+      coverOf: (node) => (node.level === null || !isMade(node) ? undefined : (webs.get(node.kind)?.cover?.(node, addressOf(node)) ?? ofLink(node, webs.get('file')?.cover))),
       nowOf: (node, status) => {
         if (!status) return undefined;
         const { health } = status;

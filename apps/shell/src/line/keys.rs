@@ -29,6 +29,10 @@ mod place {
     fn entry(app: &AppHandle, name: &str) -> Result<Entry, String> {
         Entry::new(&app.config().identifier, name).map_err(|e| e.to_string())
     }
+    /// Without an app, for a program that Git starts.
+    pub(super) fn of(app: &str, name: &str) -> Option<String> {
+        Entry::new(app, name).ok()?.get_password().ok()
+    }
     pub(super) fn get(app: &AppHandle, name: &str) -> Result<Option<String>, String> {
         match entry(app, name)?.get_password() {
             Ok(value) => Ok(Some(value)),
@@ -50,6 +54,12 @@ mod place {
 
 pub(crate) fn key(app: &AppHandle) -> Result<Option<String>, String> {
     place::get(app, KEY)
+}
+
+/// The key of the app with this identifier.
+#[cfg(desktop)]
+pub(crate) fn key_of(app: &str) -> Option<String> {
+    place::of(app, KEY)
 }
 
 pub(crate) fn keep(app: &AppHandle, key: Option<&str>) -> Result<(), String> {

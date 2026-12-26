@@ -23,7 +23,7 @@ Open `launch/tasks`, and the view **Table**.
 | TAB-7 | Type `Watch Tomorrow Never Dies`, press **Tomorrow** beside the field, then Enter. | The word stays in the name, and the task has no date. |
 | TAB-8 | Copy three rows with two columns out of Excel or Numbers. Click the name of the last task and paste. | The last task is written over, and two new rows are added. A line says so, and its Undo takes all of it back. |
 | TAB-9 | Click a cell under **Priority** and pull its corner two rows down. | All three have the same. |
-| TAB-10 | Click a name and press Space. Add a subtask, tick it off, and write a comment. | The row opens at the side. Everything is kept at once, without a Save button. |
+| TAB-10 | Click a name and press Space. Write something under **Text**, add a subtask, tick it off, and write a comment. | The row opens at the side. Everything is kept at once, without a Save button. |
 | TAB-31 | In the same row, press **Add** beside **Blocked by**, and choose another task. | It stands there with its name, and leads to it. In the other task it says **Blocks**. |
 | TAB-30 | Look at the bottom of the same row, under **History**. | What you just did, and before that what Mika did when the task was made. |
 

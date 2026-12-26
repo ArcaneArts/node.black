@@ -404,7 +404,7 @@ impl One {
             what::JOBS => {
                 before.commands == now.commands && old.jobs.containers == new.jobs.containers
             }
-            what::TERMINAL => true,
+            what::TERMINAL => before.full == now.full,
             what::FILES => old.files.folders == new.files.folders,
             what::DESKTOP => old.desktop.control == new.desktop.control,
             _ => false,

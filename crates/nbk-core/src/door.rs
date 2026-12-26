@@ -4,7 +4,7 @@
 use crate::Target;
 use crate::op::{Answer, Ask, Read, Watch, Write};
 use crate::{Connection, ConnectionKind, Contents, Entry, Error, Event, Limits, Request, Result};
-use crate::{Time, User, UserId, WayIn};
+use crate::{NodeId, Time, User, UserId, WayIn};
 use nbk_driver::{Value, async_trait};
 use std::time::Duration;
 
@@ -70,6 +70,10 @@ pub trait Core: Send + Sync {
     /// HTTP or SSH. The driver says which level it needs. An error is about the
     /// request as a whole. Anything the protocol itself has to say is in the
     /// answer.
+    ///
+    /// `node` may go on below the node, as in `/team/code/info/refs`. What is
+    /// below goes in front of the path in `ask`. So a door does not have to know
+    /// where one ends, which would tell whether something is there.
     async fn answer(
         &self,
         caller: &Caller,
@@ -117,6 +121,15 @@ pub trait Accounts: Send + Sync {
     /// `act_as` is somebody to act as. It needs Admin on the whole organization,
     /// and never works for an AI.
     async fn enter(&self, key: &str, act_as: Option<&str>) -> Result<Caller>;
+
+    /// Finds out who an SSH key belongs to, by its fingerprint: `SHA256:…`. The
+    /// public half is no secret, so [`enter`](Accounts::enter) never lets anybody
+    /// in with it.
+    ///
+    /// Without `proven`, this only says who it would be. A door must not let
+    /// anybody in before it has seen proof of the private half, and then asks
+    /// again.
+    async fn enter_by_ssh_key(&self, fingerprint: &str, proven: bool) -> Result<Caller>;
 
     /// Finds out what the key of a link opens. [`enter`](Accounts::enter) refuses
     /// such a key, because anybody can have it. Whatever is wrong with a link, it is
@@ -166,6 +179,21 @@ pub trait Accounts: Send + Sync {
 
     /// Keeps something about a user, or forgets it if it is null.
     async fn set_secret(&self, user: &UserId, name: &str, value: Value) -> Result<()>;
+
+    /// Whether a screen is in a call at this moment. Whoever passes a call on asks
+    /// this before every packet. So it is quick, and never waits for the disk.
+    fn is_in_call(&self, seat: &Seat) -> bool;
+}
+
+/// The place of one screen in one call.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Seat {
+    /// Where the call is.
+    pub node: NodeId,
+    /// The ID of the call.
+    pub call: String,
+    /// The screen, as it called itself when it joined.
+    pub screen: String,
 }
 
 /// A connection to make for someone who was let in.

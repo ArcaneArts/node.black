@@ -39,5 +39,5 @@ pub use clean::{Cleaned, kept};
 pub use error::{Error, Result};
 pub use keeper::{Keeper, News, Place, Status, Wishes};
 pub use make::{Made, NoFolders, StillFolders};
-pub use restore::{Restored, restore};
+pub use restore::{Missing, Restored, missing, restore};
 pub use target::{Folder, Listed, Target};

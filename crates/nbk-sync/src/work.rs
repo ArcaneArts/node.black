@@ -451,7 +451,7 @@ impl Inner {
             cache::remove(&path)?;
             return Err(Error::Damaged { file: name.into() });
         }
-        cache::flush(&file, &path)?;
+        cache::write_out(&file, &path)?;
         drop(file);
         self.cache.keep(&path, &found)?;
         Ok(Some(found))
@@ -606,6 +606,10 @@ impl Inner {
         if self.live().out != Out::Cut || broken!("keeps its copies after it was cut off") {
             return Ok(());
         }
+        if self.is_at_own() {
+            // They hear that it is over and come to an end, and then this is asked again.
+            return Ok(());
+        }
         self.leave_folders()?;
         // Whoever is in the middle of storing something ends first.
         let _alone = self.storing.write();
@@ -692,6 +696,12 @@ impl Inner {
         self.live().clear_at = now + Duration::from_secs(10 * 60);
         let gone = self.note(|tx| {
             let needed = self.only_here(tx)?;
+            // What nobody opened and nobody keeps is of no use either. Somebody may just
+            // have switched "Always sync" off, because they need the room.
+            let kept = match broken!("keeps what nobody wants here any more") {
+                true => "",
+                false => "AND keep > 0",
+            };
             // Where a copy takes no room, it stays, because it is safer than a file
             // that anybody can change.
             let near = match cache::copies_are_free() {
@@ -700,7 +710,7 @@ impl Inner {
             };
             let sql = format!(
                 "SELECT hash FROM contents WHERE hash NOT IN
-                   (SELECT hash FROM nodes WHERE hash IS NOT NULL) {near}"
+                   (SELECT hash FROM nodes WHERE hash IS NOT NULL {kept}) {near}"
             );
             let mut gone: Vec<String> = all(tx, &sql, &[], |r| Ok(r.get(0)?))?;
             gone.retain(|hash| !needed.contains(hash));

@@ -152,7 +152,7 @@ fn window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .hidden_title(true);
     #[cfg(not(target_os = "macos"))]
     let window = window.decorations(false).shadow(true);
-    let window = window.build()?;
+    let window = super::driven::awake(window).build()?;
     window.set_zoom(ZOOM)?;
     #[cfg(target_os = "macos")]
     without_buttons(&window)?;
@@ -214,6 +214,9 @@ fn clicked(app: &AppHandle, rect: Rect) {
 
 /// Opens the small window under the icon.
 pub(super) fn show_window(app: &AppHandle) {
+    if super::driven::is() {
+        return;
+    }
     let show = || -> tauri::Result<()> {
         let window = window(app)?;
         place(app, &window)?;

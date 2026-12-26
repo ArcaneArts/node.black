@@ -100,8 +100,11 @@ impl Work {
 async fn stay(home: &Home, say: nbk_worker::Say) -> Result<()> {
     let worker = Worker::open(home, say.clone())?;
     let program = std::env::current_exe().map_err(|e| format!("this program: {e}"))?;
+    let terminals = nbk_worker::terminal::Terminals::open(home, program.clone())?;
     let jobs = nbk_worker::jobs::Jobs::open(home, program, say).await?;
-    let worker = worker.giving(what::JOBS, Arc::new(jobs));
+    let worker = worker
+        .giving(what::JOBS, Arc::new(jobs))
+        .giving(what::TERMINAL, Arc::new(terminals));
     tokio::select! {
         done = worker.run() => done,
         () = serve::end() => Ok(()),

@@ -35,6 +35,7 @@ rustix = { workspace = true, features = ["event", "fs", "process"] }
 nbk-core.workspace = true
 nbk-driver-test.workspace = true
 nbk-files = { path = "../files" }
+nbk-safe.workspace = true
 nbk-store.workspace = true
 nbk-tree.workspace = true
 nbk-tree-test.workspace = true

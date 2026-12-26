@@ -15,8 +15,12 @@
 //!
 //! No service is ever asked anything.
 
+mod archives;
+mod google;
 mod hand;
 mod jobs;
+mod notion;
+mod plant;
 mod slack;
 mod trello;
 mod work;
@@ -109,7 +113,9 @@ impl Inner {
             return Err(Error::bad_input("ref", "is not a file"));
         };
         // Somebody who comes back to the page of a file finds what they left.
-        if let Some(job) = self.jobs.about(caller, &scope, &entry.r#ref, rev) {
+        if let Some(job) = self.jobs.about(caller, &scope, &entry.r#ref, rev)
+            && !self.is_out_of_date(caller, &job).await?
+        {
             return self.jobs.import(&job.import.id);
         }
         let job = Job::new(caller, scope, &entry, rev, self.now())?;
@@ -119,6 +125,24 @@ impl Inner {
         let reading = tokio::spawn(async move { it.look_into(&of, caller).await });
         let _ = tokio::time::timeout(MOMENT, reading).await;
         self.jobs.import(&id)
+    }
+
+    /// Whether somebody put another part of a Takeout beside the others since they
+    /// looked into it, or took one away. Nothing was made of it yet then.
+    async fn is_out_of_date(&self, caller: &Caller, job: &Job) -> Result<bool> {
+        if job.import.state != ImportState::Ready || job.import.service != google::NAME {
+            return Ok(false);
+        }
+        let hand = hand::Hand::new(self.core.clone(), caller.clone(), &job.import.id);
+        let now = google::beside(&hand, &job.import.file).await;
+        let now = match now {
+            Ok(now) => now,
+            Err(work::End::Core(e)) => return Err(e),
+            Err(_) => return Ok(true),
+        };
+        let same = |a: &jobs::With, b: &jobs::With| a.file.r#ref == b.file.r#ref && a.rev == b.rev;
+        let all = now.iter().zip(&job.with).all(|(a, b)| same(a, b));
+        Ok(now.len() != job.with.len() || !all)
     }
 
     async fn imports(&self, caller: &Caller, id: Option<String>) -> Result<Vec<Import>> {

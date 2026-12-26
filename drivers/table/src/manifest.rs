@@ -426,6 +426,10 @@ fn reading() -> Vec<ActionDef> {
         "columns",
         "What to make of each column, as read_csv gives it. Change type, name or field, or say skip",
     ));
+    import.push(yes(
+        "with_ids",
+        "Answer with the ID of each new row, in order",
+    ));
     vec![
         ActionDef::new("look", "Show rows")
             .needs(Level::Read)

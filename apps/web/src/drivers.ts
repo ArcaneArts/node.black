@@ -11,10 +11,11 @@ import files from '@node-black/files-web';
 import form from '@node-black/form-web';
 import bringing from '@node-black/import';
 import mail from '@node-black/mail-web';
+import mount from '@node-black/mount-web';
 import repository from '@node-black/repository-web';
 import notes from '@node-black/notes-web';
 import table from '@node-black/table-web';
 import users from '@node-black/users';
 import vault from '@node-black/vault-web';
 
-export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, form, repository, computer, domain, automation, applet, vault, bringing];
+export const DRIVERS: readonly DriverWeb[] = [files, users, notes, mail, calendar, chat, table, form, repository, mount, computer, domain, automation, applet, vault, bringing];

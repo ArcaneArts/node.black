@@ -28,7 +28,7 @@ define_class!(
             // Finder waits for this to return.
             std::thread::spawn(move || {
                 for folder in folders {
-                    if let Err(error) = super::bring(&app, &folder) {
+                    if let Err(error) = super::bring(&app, &folder, None) {
                         eprintln!("could not sync {}: {error}", folder.display());
                     }
                 }

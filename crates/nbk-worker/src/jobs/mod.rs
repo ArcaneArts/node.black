@@ -16,6 +16,9 @@ pub(crate) mod files;
 pub(crate) mod keeper;
 pub(crate) mod mask;
 
+#[cfg(target_os = "linux")]
+pub(crate) use fence::keep_out;
+pub(crate) use keeper::hiding;
 pub use keeper::serve_if_asked;
 pub use mask::SHORTEST;
 

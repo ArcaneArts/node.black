@@ -117,6 +117,8 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);
     const first = shown.find((one) => all[one.id]);
+    // What is about none of them stands below all of them, which can be out of sight.
+    if (!first) requestAnimationFrame(() => box.current?.querySelector('.nb-form > [role=alert]')?.scrollIntoView({ block: 'nearest' }));
     if (first) box.current?.querySelector<HTMLElement>(`[data-field="${CSS.escape(first.id)}"] :is(input, textarea, button)`)?.focus();
   };
   const go = async () => {
@@ -135,7 +137,7 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
       const bad = await onSave(values);
       if (bad && Object.keys(bad).length > 0) tell(bad);
     } catch (e) {
-      setWrong({ '': e instanceof Error ? e.message : String(e) });
+      tell({ '': e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
     }
@@ -239,6 +241,8 @@ function Input({ id, field, value, onSet }: { id: string; field: Field; value: V
     case 'date':
       return <PickTime label={name} value={typeof value === 'string' ? fromDate(value) : null} clears={!field.required} onPick={(at) => onSet(at === null ? null : date(at))} />;
     case 'secret':
+      // Such as a key in a file. A line would lose its line breaks.
+      if (field.long) return <span className="nb-long" data-secret><textarea id={id} rows={3} autoComplete="off" autoCapitalize="none" spellCheck={false} defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} /></span>;
       return <input id={id} type="password" name={field.id} autoComplete="new-password" defaultValue={typeof value === 'string' ? value : ''} placeholder={example} onChange={(e) => onSet(e.target.value)} />;
     case 'user':
       return <PickPerson label={name} people={field.people ?? [me]} value={texts(value)} onPick={([one]) => onSet(one ?? null)} />;

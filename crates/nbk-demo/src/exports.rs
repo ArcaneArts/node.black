@@ -1,12 +1,17 @@
 //! What Tidewater took along from the services it used before: a workspace of
-//! Slack and a board of Trello, as those give them out. Everybody in them is made
+//! Slack, a board of Trello, pages of Notion and a Takeout from Google, as those
+//! give them out. Everybody in them is made
 //! up, and none of them has an account at Tidewater. One is called Dana as well,
 //! and is somebody else.
 //!
 //! The shape follows what the services say about their exports. No real export was
 //! ever looked at.
 
-use crate::make::zip::zip;
+use crate::make::art::Scene;
+use crate::make::office::{Cell, docx, xlsx};
+use crate::make::paper::{Block, Paper};
+use crate::make::pptx::pptx;
+use crate::make::zip::{zip, zip_dated};
 use jiff::Timestamp;
 use jiff::civil::{DateTime, date};
 use jiff::tz::TimeZone;
@@ -18,10 +23,26 @@ pub const SLACK: &str = "Tidewater Slack export Mar 3 2025 - Mar 28 2025.zip";
 /// The name for the board.
 pub const TRELLO: &str = "Spring boat show (Trello).json";
 
+/// The name Notion gives such a file.
+pub const NOTION: &str = "Export-5b1d0c3e-Tidewater handbook.zip";
+/// The names of what Google gives: a large Takeout comes in several files.
+pub const GOOGLE: [&str; 2] = [
+    "takeout-20250401T080000Z-1-001.zip",
+    "takeout-20250401T080000Z-1-002.zip",
+];
+
 /// Packs files into a zip, for tests that need another export than ours. The
 /// names can have folders in them.
 pub fn pack(files: &[(&str, &[u8])]) -> Vec<u8> {
     zip(files, date(2025, 3, 28))
+}
+
+/// The same, with a day for each file: year, month and day.
+pub fn pack_dated(files: &[(&str, &[u8], [i16; 3])]) -> Vec<u8> {
+    let files = files
+        .iter()
+        .map(|(name, bytes, [y, m, d])| (*name, *bytes, date(*y, *m as i8, *d as i8)));
+    zip_dated(&files.collect::<Vec<_>>())
 }
 
 const PEOPLE: [(&str, &str, &str); 5] = [
@@ -452,16 +473,499 @@ pub fn trello() -> Vec<u8> {
     format!("{board:#}").into_bytes()
 }
 
+/// A picture of a boat, small.
+fn picture(seed: u32) -> Vec<u8> {
+    let scene = Scene {
+        seed,
+        sky: 1,
+        sun: (0.7, 0.4),
+        fog: 0.1,
+        boats: &[(0.5, 0.5, true)],
+        jetty: true,
+    };
+    scene.paint(320).png()
+}
+
+/// The files of a few pages of Notion, as "Markdown & CSV".
+pub fn notion_files() -> Vec<(String, Vec<u8>)> {
+    const HOME: &str = "1f0a2b3c4d5e6f708192a3b4c5d6e7f8";
+    const BOATS: &str = "2a0b1c2d3e4f5061728394a5b6c7d8e9";
+    const GLUE: &str = "3b1c2d3e4f5061728394a5b6c7d8e9f0";
+    const PLOVER: &str = "4c2d3e4f5061728394a5b6c7d8e9f0a1";
+    const TERN: &str = "5d3e4f5061728394a5b6c7d8e9f0a1b2";
+    const WORK: &str = "6e4f5061728394a5b6c7d8e9f0a1b2c3";
+    const SAND: [&str; 2] = [
+        "7f5061728394a5b6c7d8e9f0a1b2c3d4",
+        "8061728394a5b6c7d8e9f0a1b2c3d4e5",
+    ];
+    let home = format!(
+        "# Handbook\n\nEverything about how we build boats.\n\n\
+         <aside>\n<img src=\"https://www.notion.so/icons/light-bulb_gray.svg\" alt=\"icon\" width=\"40px\" />\n\n\
+         Ask Piet before you order wood.\n\n</aside>\n\n\
+         - [ ]  Sweep the shed\n- [x]  Buy masks\n\n\
+         [Glue and paint](Handbook/Glue%20and%20paint%20{GLUE}.md)\n\n\
+         [Boats](Handbook/Boats%20{BOATS}.csv)\n\n\
+         [Work](Handbook/Work%20{WORK}.csv)\n\n\
+         ![The jetty](Handbook/jetty.png)\n\n\
+         The first one was the [Plover](https://www.notion.so/Plover-{PLOVER}?pvs=4).\n"
+    );
+    let glue = format!(
+        "# Glue and paint\n\n| What | Hours |\n| --- | --- |\n| Epoxy | 24 |\n| Paint | 6 |\n\n\
+         Back to the [handbook](../Handbook%20{HOME}.md). For the [Tern](Boats/Tern%20{TERN}.md) use less.\n\n\
+         An old page: [prices](https://www.notion.so/Prices-{})\n",
+        "0".repeat(32)
+    );
+    // How a relation stands in a cell.
+    let to = |name: &str, id: &str| {
+        let short = name.replace(' ', "-");
+        format!("{name} (https://www.notion.so/{short}-{id}?pvs=21)")
+    };
+    let work_on_plover = format!("{}, {}", to("Sand it", SAND[0]), to("Sand it", SAND[1]));
+    let plan = "Handbook/Work/Sand%20it/hull.png";
+    let boats = format!(
+        "\u{feff}Name,Status,Length,First row,Tags,Ready,Builder,Work\n\
+         Plover,Doing,3.4,\"March 12, 2025\",\"kit, small\",No,Tom Beck,\"{work_on_plover}\"\n\
+         Tern,Done,4.1,\"June 2, 2024\",small,Yes,Rosa Lindqvist,\n\
+         Gull,To do,5.0,,,No,Tom Beck,\n"
+    );
+    let seen = "\u{feff}Name,Status\nPlover,Doing\n";
+    let plover = "# Plover\n\nStatus: Doing\nLength: 3.4\nFirst row: March 12, 2025\nTags: kit, small\nReady: No\nBuilder: Tom Beck\n\n\
+         Note: 39 kilos, and that is the whole point.\n\n![Hull](Plover/hull.png)\n";
+    let tern = format!(
+        "# Tern\n\nStatus: Done\nLength: 4.1\n\nSister of the [Plover](Plover%20{PLOVER}.md)\n"
+    );
+    let boat = to("Plover", PLOVER);
+    let work = format!(
+        "\u{feff}Task,Title,When,Boat,Picture,See also\n\
+         Sand it,first round,\"March 3, 2025 9:30 AM (GMT+1) → 11:00 AM\",{boat},{plan},\n\
+         Sand it,second round,\"March 5, 2025\",{boat},,\"{}\"\n\
+         Order oars,,\"March 7, 2025\",,,\"{}, {}\"\n",
+        to("Sand it", SAND[0]),
+        to("Tern", TERN),
+        to("Prices", &"0".repeat(32)),
+    );
+    let sand = |round: &str, when: &str, text: &str| {
+        format!("# Sand it\n\nTitle: {round}\nWhen: {when}\nBoat: {boat}\n\n{text}\n").into_bytes()
+    };
+    let at = |path: String, bytes: Vec<u8>| (format!("Private & Shared/{path}"), bytes);
+    vec![
+        at(format!("Handbook {HOME}.md"), home.into_bytes()),
+        at("Handbook/jetty.png".into(), picture(3)),
+        at(
+            format!("Handbook/Glue and paint {GLUE}.md"),
+            glue.into_bytes(),
+        ),
+        at(format!("Handbook/Boats {BOATS}.csv"), seen.into()),
+        at(format!("Handbook/Boats {BOATS}_all.csv"), boats.into()),
+        at(format!("Handbook/Boats/Plover {PLOVER}.md"), plover.into()),
+        at("Handbook/Boats/Plover/hull.png".into(), picture(9)),
+        at(format!("Handbook/Boats/Tern {TERN}.md"), tern.into_bytes()),
+        at(format!("Handbook/Work {WORK}_all.csv"), work.into()),
+        // The second one first, as the IDs of Notion are in no order.
+        at(
+            format!("Handbook/Work/Sand it {}.md", SAND[1]),
+            sand("second round", "March 5, 2025", "With 240, and wet."),
+        ),
+        at(
+            format!("Handbook/Work/Sand it {}.md", SAND[0]),
+            sand(
+                "first round",
+                "March 3, 2025 9:30 AM (GMT+1) → 11:00 AM",
+                "With 120, along the grain.",
+            ),
+        ),
+        at("Handbook/Work/Sand it/hull.png".into(), picture(5)),
+    ]
+}
+
+/// Pages of Notion the way it gives them today: a zip in a zip.
+pub fn notion() -> Vec<u8> {
+    let files = notion_files();
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
+        .collect();
+    let inside = pack(&files);
+    pack(&[("ExportBlock-5b1d0c3e-Part-1.zip", &inside)])
+}
+
+/// What Google's Takeout gives, in two archives: documents, calendars, notes,
+/// photos with an album, a conversation, tasks, contacts and mail. What belongs
+/// together can be in different ones.
+pub fn google() -> [Vec<u8>; 2] {
+    let calendar = |name: &str, events: &str| {
+        format!(
+            "BEGIN:VCALENDAR\r\nPRODID:-//Google Inc//Google Calendar 70.9054//EN\r\nVERSION:2.0\r\n\
+             CALSCALE:GREGORIAN\r\nMETHOD:PUBLISH\r\nX-WR-CALNAME:{name}\r\nX-WR-TIMEZONE:Europe/Amsterdam\r\n\
+             {events}END:VCALENDAR\r\n"
+        )
+    };
+    let event = |uid: &str, start: &str, end: &str, more: &str| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{uid}@google.com\r\nDTSTAMP:20250401T080000Z\r\nDTSTART{start}\r\nDTEND{end}\r\n{more}END:VEVENT\r\n"
+        )
+    };
+    let work = calendar(
+        "Tidewater",
+        &[
+            event("show", ";VALUE=DATE:20250328", ";VALUE=DATE:20250329", "SUMMARY:Boat show\r\nLOCATION:Hall 3\r\n"),
+            event("oil", ":20250305T080000Z", ":20250305T090000Z", "SUMMARY:Oil the winch\r\nRRULE:FREQ=MONTHLY;COUNT=6\r\nATTENDEE;CN=Tom Beck:mailto:tom@example.org\r\n"),
+        ]
+        .concat(),
+    );
+    let family = calendar(
+        "Family",
+        &event(
+            "kite",
+            ":20250409T130000Z",
+            ":20250409T150000Z",
+            "SUMMARY:Kites on the beach\r\n",
+        ),
+    );
+    let note = |title: &str, more: Value| {
+        let mut out = json!({
+            "color": "DEFAULT", "isTrashed": false, "isPinned": false, "isArchived": false,
+            "title": title, "createdTimestampUsec": 1_740_000_000_000_000_i64,
+            "userEditedTimestampUsec": 1_741_000_000_000_000_i64,
+        });
+        if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+            out.extend(more);
+        }
+        out.to_string()
+    };
+    let shopping = note(
+        "Hardware store",
+        json!({
+            "listContent": [{ "text": "Brass screws, 200", "isChecked": true }, { "text": "Sandpaper 120", "isChecked": false }],
+            "labels": [{ "name": "Boat show" }],
+        }),
+    );
+    let idea = note(
+        "",
+        json!({
+            "textContent": "A smaller one for children?\nWith a red stripe.",
+            "attachments": [{ "filePath": "sketch.jpeg", "mimetype": "image/jpeg" }],
+            "annotations": [{ "source": "WEBLINK", "url": "https://boats.example.org/children", "title": "Small boats" }],
+        }),
+    );
+    let old = note(
+        "Old phone numbers",
+        json!({ "textContent": "Not valid any more", "isArchived": true }),
+    );
+    let gone = note(
+        "Thrown away",
+        json!({ "textContent": "Never mind", "isTrashed": true }),
+    );
+    let contacts = "BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Piet de Boer\r\nTEL;TYPE=CELL:+31 6 5550 0101\r\nEND:VCARD\r\n";
+    let letter = |n: u32,
+                  thread: u32,
+                  labels: &str,
+                  people: [&str; 2],
+                  subject: &str,
+                  text: &str| {
+        let [from, to] = people;
+        format!(
+            "From {n}@xxx Mon Mar 0{n} 08:00:00 +0000 2025\r\nX-GM-THRID: {thread}\r\nX-Gmail-Labels: {labels}\r\n\
+             From: {from}\r\nTo: {to}\r\nMessage-ID: <{n}@example.org>\r\nSubject: {subject}\r\n\
+             Date: {n} Mar 2025 08:00:00 +0000\r\n\r\n{text}\r\n\r\n"
+        )
+    };
+    let (tom_at, rosa_at) = ("Tom Beck <tom@example.org>", "Rosa <rosa@example.org>");
+    let mail = [
+        letter(
+            3,
+            17,
+            "Inbox,Important,Unread",
+            [tom_at, rosa_at],
+            "Trailer",
+            "It is ready.",
+        ),
+        letter(
+            4,
+            17,
+            "Sent,Opened",
+            [rosa_at, tom_at],
+            "Re: Trailer",
+            "Then I come at eight.",
+        ),
+        letter(
+            5,
+            18,
+            "Archived,Opened,Boats",
+            [tom_at, rosa_at],
+            "Oak for the keel",
+            "The yard has some.",
+        ),
+    ]
+    .concat();
+    let sketch = picture(12);
+    let plan = Paper {
+        title: "Plan for the stand".into(),
+        author: "Rosa Lindqvist".into(),
+        blocks: vec![
+            Block::Heading("Plan for the stand".into()),
+            Block::Text("The Plover stands in the middle, with room to walk around it.".into()),
+        ],
+    };
+    let plan = docx(&plan, date(2024, 11, 20));
+    let costs = [
+        vec![Cell::Text("What".into()), Cell::Text("Euros".into())],
+        vec![Cell::Text("Stand".into()), Cell::Number(1200.0)],
+        vec![Cell::Text("Leaflets".into()), Cell::Number(180.0)],
+        vec![
+            Cell::Text("Together".into()),
+            Cell::Formula("SUM(B2:B3)".into(), 1380.0),
+        ],
+    ];
+    let costs = xlsx(&[("Costs", costs.into())], date(2025, 1, 14));
+    let talk = [
+        ("Small boats for small harbors", vec!["Boat show, 28 March"]),
+        ("The Plover", vec!["3.4 meters", "39 kilos"]),
+    ];
+    let talk = pptx(&talk, date(2025, 2, 2));
+    // Seconds, as text.
+    let photo = |name: &str, taken: &str, said: &str| {
+        json!({
+            "title": name, "description": said, "imageViews": "3",
+            "creationTime": { "timestamp": "1743000000", "formatted": "26 Mar 2025, 14:40:00 UTC" },
+            "photoTakenTime": { "timestamp": taken, "formatted": "-" },
+            "geoData": { "latitude": 0.0, "longitude": 0.0, "altitude": 0.0 },
+            "people": [{ "name": "Tom Beck" }], "url": "https://photos.example.org/photo/1",
+        })
+    };
+    let jetty = photo(
+        "jetty.jpg",
+        "1720080000",
+        "The first evening, before the *rain*",
+    )
+    .to_string();
+    let again = photo("jetty.jpg", "1720166400", "").to_string();
+    let hall = photo(
+        "the hall on the morning of the boat show in March.jpg",
+        "1743145200",
+        "",
+    )
+    .to_string();
+    let mut blurred = photo("blurred.jpg", "1743145300", "");
+    blurred["trashed"] = true.into();
+    let blurred = blurred.to_string();
+    let album = json!({
+        "title": "A week at the harbor: July", "description": "", "access": "protected",
+        "date": { "timestamp": "1720080000", "formatted": "-" },
+    });
+    let album = album.to_string();
+    let (first, second) = (picture(21), picture(22));
+    let (third, fourth) = (picture(23), picture(24));
+    let person = |name: &str, at: &str| json!({ "name": name, "email": at, "user_type": "Human" });
+    let (rosa, tom) = (
+        person("Rosa Lindqvist", "rosa@example.org"),
+        person("Tom Beck", "tom@example.org"),
+    );
+    let words = |who: &Value, at: &str, topic: &str, id: &str, text: &str| {
+        json!({
+            "creator": who, "created_date": format!("Monday, March 3, 2025 at {at} UTC"),
+            "text": text, "topic_id": topic, "message_id": id,
+        })
+    };
+    let mut trailer = words(
+        &rosa,
+        "8:05:30\u{202f}AM",
+        "a",
+        "x/a/b",
+        "Then I *drive* it to the hall",
+    );
+    trailer["attached_files"] =
+        json!([{ "original_name": "the way.png", "export_name": "File-the way.png" }]);
+    trailer["reactions"] =
+        json!([{ "emoji": { "unicode": "👍" }, "reactor_emails": ["tom@example.org"] }]);
+    let said = json!({ "messages": [
+        words(&tom, "8:00:00\u{202f}AM", "a", "x/a/a", "The trailer is ready"),
+        trailer,
+        words(&tom, "9:00:00\u{202f}AM", "b", "x/b/b", "Who has the key to the shed?"),
+    ] });
+    let group = json!({ "members": [rosa, tom] }).to_string();
+    let owner = json!({ "user": rosa, "membership_info": [] }).to_string();
+    let task = |id: &str, title: &str, more: Value| {
+        let mut out = json!({
+            "id": id, "title": title, "kind": "tasks#task", "status": "needsAction",
+            "updated": "2025-03-20T10:00:00.000000Z",
+        });
+        if let (Some(out), Value::Object(more)) = (out.as_object_mut(), more) {
+            out.extend(more);
+        }
+        out
+    };
+    let tasks = json!({ "kind": "tasks#taskLists", "items": [{
+        "kind": "tasks#tasks", "id": "l1", "title": "Before the show", "updated": "2025-03-20T10:00:00Z",
+        "items": [
+            task("t2", "Print the leaflets", json!({ "due": "2025-03-21T00:00:00Z", "position": "2", "notes": "On thick paper" })),
+            task("t1", "Book the van", json!({ "status": "completed", "completed": "2025-03-10T09:12:00Z", "position": "1" })),
+            task("t3", "Ask for the price", json!({ "parent": "t2", "position": "1" })),
+        ],
+    }] });
+    let (said, tasks) = (said.to_string(), tasks.to_string());
+    let packed = [2025, 4, 1];
+    let one = pack_dated(&[
+        ("Takeout/archive_browser.html", b"<html></html>", packed),
+        (
+            "Takeout/Drive/Leaflet/text.txt",
+            b"Come and see the Plover.\n",
+            [2025, 2, 11],
+        ),
+        (
+            "Takeout/Drive/Leaflet/front.png",
+            &picture(5),
+            [2025, 2, 12],
+        ),
+        (
+            "Takeout/Drive/Plan for the stand.docx",
+            &plan,
+            [2024, 11, 20],
+        ),
+        ("Takeout/Drive/Costs.xlsx", &costs, [2025, 1, 14]),
+        ("Takeout/Drive/Talk.pptx", &talk, [2025, 2, 2]),
+        (
+            "Takeout/Drive/prices.csv",
+            b"What,Price\nPlover,4900\nKit,2150\n",
+            packed,
+        ),
+        ("Takeout/Calendar/Tidewater.ics", work.as_bytes(), packed),
+        ("Takeout/Calendar/Family.ics", family.as_bytes(), packed),
+        (
+            "Takeout/Keep/Hardware store.json",
+            shopping.as_bytes(),
+            packed,
+        ),
+        ("Takeout/Keep/Hardware store.html", b"<html></html>", packed),
+        (
+            "Takeout/Keep/2025-03-03T11_06_40.json",
+            idea.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Keep/2025-03-03T11_06_40.html",
+            b"<html></html>",
+            packed,
+        ),
+        ("Takeout/Keep/sketch.jpg", &sketch, packed),
+        (
+            "Takeout/Keep/Old phone numbers.json",
+            old.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Keep/Old phone numbers.html",
+            b"<html></html>",
+            packed,
+        ),
+        ("Takeout/Keep/Thrown away.json", gone.as_bytes(), packed),
+        ("Takeout/Keep/Labels.txt", b"Boat show\n", packed),
+        (
+            "Takeout/Google Photos/Photos from 2024/jetty.jpg",
+            &first,
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2024/jetty(1).jpg",
+            &second,
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2025/the hall on the morning of the boat show in Mar.jpg",
+            &third,
+            packed,
+        ),
+    ]);
+    let two = pack_dated(&[
+        (
+            "Takeout/Google Photos/Photos from 2024/jetty.jpg.supplemental-metadata.json",
+            jetty.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2024/jetty.jpg.supplemental-metadata(1).json",
+            again.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2025/the hall on the morning of the boat sho.json",
+            hall.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2025/blurred.jpg",
+            &fourth,
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/Photos from 2025/blurred.jpg.supplemental-metadata.json",
+            blurred.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/A week at the harbor_ July/metadata.json",
+            album.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/A week at the harbor_ July/jetty.jpg",
+            &first,
+            packed,
+        ),
+        (
+            "Takeout/Google Photos/A week at the harbor_ July/jetty.jpg.supplemental-metadata.json",
+            jetty.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Chat/Groups/DM x1y2/messages.json",
+            said.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Chat/Groups/DM x1y2/group_info.json",
+            group.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Google Chat/Groups/DM x1y2/File-the way.png",
+            &picture(6),
+            packed,
+        ),
+        (
+            "Takeout/Google Chat/Users/User 1/user_info.json",
+            owner.as_bytes(),
+            packed,
+        ),
+        ("Takeout/Tasks/Tasks.json", tasks.as_bytes(), packed),
+        (
+            "Takeout/Contacts/All Contacts/All Contacts.vcf",
+            contacts.as_bytes(),
+            packed,
+        ),
+        (
+            "Takeout/Mail/All mail Including Spam and Trash.mbox",
+            mail.as_bytes(),
+            packed,
+        ),
+    ]);
+    [one, two]
+}
+
 #[cfg(test)]
 mod tests {
     use nbk_formats::export::{Service, service, slack, trello};
     use std::io::Cursor;
 
     #[test]
-    fn both_are_taken_for_what_they_are() {
+    fn each_is_taken_for_what_it_is() {
         let (space, board) = (super::slack(), super::trello());
         assert_eq!(service(Cursor::new(&space)), Ok(Service::Slack));
         assert_eq!(service(Cursor::new(&board)), Ok(Service::Trello));
+        assert_eq!(service(Cursor::new(super::notion())), Ok(Service::Notion));
+        for part in super::google() {
+            assert_eq!(service(Cursor::new(part)), Ok(Service::Google));
+        }
         let space = slack::read(Cursor::new(&space)).unwrap();
         assert_eq!((space.channels.len(), space.people), (5, 5));
         let board = trello::read(Cursor::new(&board)).unwrap();

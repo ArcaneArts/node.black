@@ -39,9 +39,15 @@ export function Framed({ page, label, address, outside = false }: { page: Page; 
     stop.current = undefined;
     if (!frame) return;
     const look = () => {
+      const root = frame.contentDocument?.documentElement;
       const body = frame.contentDocument?.body;
-      if (!body) return;
-      const sized = new ResizeObserver(() => setHeight(Math.min(body.scrollHeight, 50_000)));
+      if (!root || !body) return;
+      stop.current?.();
+      // The margins of the first and the last paragraph are outside of the body.
+      // What stands beside the flow, such as a picture that sticks out, is only in
+      // its scroll height.
+      const sized = new ResizeObserver(() => setHeight(Math.min(Math.max(Math.ceil(root.getBoundingClientRect().height), body.scrollHeight), 50_000)));
+      sized.observe(root);
       sized.observe(body);
       stop.current = () => sized.disconnect();
     };

@@ -1,8 +1,8 @@
 // Connecting an AI or a script, and later changing what one can reach.
 
-import { useLinks } from '@node-black/app';
+import { AddSshKey, useLinks } from '@node-black/app';
 import { type Connection, type Level, nodeOf, type Ref, refOf, useClient, useDo } from '@node-black/client';
-import { Act, ActRow, Copy, Dialog, Form, listed, say, Section, Strip, Text, type Values } from '@node-black/ui';
+import { Act, ActRow, Copy, Dialog, Form, listed, say, Section, show, Strip, Text, type Values } from '@node-black/ui';
 import { KeyRound, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import { type Lit, Reach } from './map.tsx';
@@ -95,7 +95,7 @@ export function Connect({ account, changing, onClose, onDone }: { account: Accou
         <Text>{user.avatar ? `Paste this address into an AI app. Whatever connects here becomes ${user.name} and can use everything shared with it.` : 'Paste this address into your AI app. It brings you back here, and you choose which folders it may use.'}</Text>
         <Copy text={links.to(addressOf(user.handle, user.avatar))} />
         <Section title="For something that cannot open a browser" quiet>
-          <ActRow><Act do={{ label: 'Make a key instead', icon: Terminal, does: () => setStep('choose') }} /></ActRow>
+          <ActRow><Act do={{ label: 'Make a key instead', icon: Terminal, does: () => setStep('choose') }} /><Act do={{ label: 'Add an SSH key', icon: KeyRound, does: () => { onClose(); show((close) => <AddSshKey user={user.id} onClose={close} />); } }} /></ActRow>
         </Section>
         {!user.avatar && <Section title="For an AI the whole team works with" quiet><Text quiet>Ask whoever manages users for an account of its own. It starts with nothing, and people share folders with it.</Text></Section>}
       </Dialog>
