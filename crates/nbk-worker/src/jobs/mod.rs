@@ -754,10 +754,10 @@ impl One {
         command.arg(keeper::ARGUMENT);
         // Both in one, so that they stay in the order they were printed.
         command.stdout(to.try_clone().map_err(words)?).stderr(to);
-        // It ends when we let go of this, and not before.
         // In a group with the programs that it asks, so that all of them can be ended.
         #[cfg(unix)]
         command.process_group(0);
+        // It ends when we let go of this, and not before.
         let mut keeper = command.stdin(Stdio::piped()).spawn().map_err(words)?;
         // The command holds the other ends of the pipe as well.
         drop(command);

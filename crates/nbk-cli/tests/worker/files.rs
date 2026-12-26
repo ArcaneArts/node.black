@@ -147,14 +147,18 @@ fn no_way_in_leads_out_of_a_folder() {
             assert!(said.is_err(), "{ask}: {said:?}");
             let said = format!("{said:?}{}", mcp("node_read", ask.clone()));
             assert!(!sesame(&said), "{ask}: {said}");
-            let said = mcp("node_write", json!({ "ref": ask["ref"], "text": "x" }));
-            assert!(!sesame(&said), "{said}");
         }
         let (said, code) = house.nbk(&["cat", &path], &[]);
         assert!(code != 0 && !sesame(&said), "{path}: {said}");
+        // It may become a new file in the folder, and nothing else.
+        let said = mcp("node_write", json!({ "ref": path, "text": "x" }));
+        assert!(!sesame(&said), "{said}");
     }
     assert_eq!(
         fs::read_to_string(top.path().join("far")).unwrap(),
         "sesame"
     );
+    assert_eq!(fs::read_dir(top.path()).unwrap().count(), 2);
+    let settings = fs::read_to_string(worker.join("settings.toml")).unwrap();
+    assert!(settings.starts_with("[files]"), "{settings}");
 }
