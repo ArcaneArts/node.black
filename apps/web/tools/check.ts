@@ -46,7 +46,7 @@ const CHECKS: Check[] = [
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
       await page.waitForURL(/\/at\/projects$/);
-      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'team' });
+      await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
       same(new URL(page.url()).pathname, '/at/projects', 'the address');

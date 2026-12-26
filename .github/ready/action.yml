@@ -24,7 +24,10 @@ runs:
         for one in crates/* drivers/* apps/* packages/*; do
           [ -d "$one" ] && [ -z "$(git ls-files "$one" | head -1)" ] && rm -rf "$one"
         done
-        if [ "$(du -sm target 2>/dev/null | cut -f1 || echo 0)" -gt 20000 ]; then rm -rf target; fi
+        # There are 32 places on one disk, and other projects use it as well. Once it
+        # gets tight, every place gives back what it kept to be quicker next time.
+        free=$(df -m . | awk 'NR==2{print $4}')
+        if [ "$free" -lt 100000 ] || [ "$(du -sm target 2>/dev/null | cut -f1 || echo 0)" -gt 15000 ]; then rm -rf target; fi
         echo CARGO_BUILD_JOBS=10 >> "$GITHUB_ENV"
         # In memory. Every save of ours waits for the disk, and this disk is shared:
         # one flush took 2.4 seconds, so a test with a real store took an hour.

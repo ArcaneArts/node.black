@@ -37,7 +37,7 @@ export const VAULT: Check[] = [
       await dialog(page).getByRole('button', { name: 'Close' }).click();
       await page.getByText('Team is locked').waitFor();
       // Nor does the menu offer anything that is inside.
-      await page.getByRole('button', { name: 'More' }).first().click();
+      await page.getByRole('main').getByRole('button', { name: 'More' }).first().click();
       const menu = (await page.getByRole('menu').innerText());
       for (const one of ['Export', 'Lock it now', 'How it asks']) must(!menu.includes(one), `the menu has ${one}`);
     },

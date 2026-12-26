@@ -742,6 +742,9 @@ mod tests {
             assert!(hide.join("key").exists(), "{attack}");
         }
         // Everything next to it is as it was.
-        assert_eq!(run("echo fine > a/new; mv a/new a/newer; cat a/newer"), "fine\n");
+        assert_eq!(
+            run("echo fine > a/new; mv a/new a/newer; cat a/newer"),
+            "fine\n"
+        );
     }
 }
