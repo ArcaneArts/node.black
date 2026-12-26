@@ -195,7 +195,12 @@ fn somebody_of_the_demo_can_add_a_passkey() {
         let ask = ask.header("authorization", format!("Bearer {key}"));
         // Only a page can ask for one.
         let mut got = ask.header("origin", &demo.address).send_json(json!({}));
-        let asked: Value = got.as_mut().expect("a question").body_mut().read_json().unwrap();
+        let asked: Value = got
+            .as_mut()
+            .expect("a question")
+            .body_mut()
+            .read_json()
+            .unwrap();
         assert_eq!(asked["ask"]["publicKey"]["user"]["name"], name, "{asked}");
     }
 }
