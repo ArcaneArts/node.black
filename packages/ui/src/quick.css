@@ -19,9 +19,9 @@
 .nb-quick-bar .nb-steps { margin: 0; }
 
 .nb-quick-page { flex: 1; min-height: 0; height: auto; --edge: 24px; }
-.nb-quick-page .nb-scroll { padding-right: 24px; padding-bottom: 28px; overscroll-behavior: contain; }
-.nb-quick-page[data-room='reading'] .nb-scroll > * { width: 100%; max-width: 660px; margin-inline: auto; }
-.nb-quick-page[data-room='normal'] .nb-scroll > * { width: 100%; max-width: 980px; margin-inline: auto; }
+.nb-quick-page .nb-scroll { padding-top: calc(var(--head) + 6px); padding-right: 24px; padding-bottom: 28px; overscroll-behavior: contain; }
+.nb-quick-page[data-room='reading'] .nb-scroll > :not(.nb-nothing) { width: 100%; max-width: 660px; margin-inline: auto; }
+.nb-quick-page[data-room='normal'] .nb-scroll > :not(.nb-nothing) { width: 100%; max-width: 980px; margin-inline: auto; }
 .nb-quick-page[data-room='full'] .nb-scroll { padding: var(--head) 0 0; }
 /* What fills it begins under the bar, and leaves room for that by itself. */
 .nb-quick-page[data-under] { --under: var(--head); }

@@ -76,7 +76,7 @@ export const closeLook = (): void => close(true);
 
 /** For a list. What it gives here is what the quick look shows, for as long as that is
  * open. */
-export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean } {
+export function useQuick(lent: Lent): { look: () => boolean; isOpen: () => boolean } {
   const { over } = useHost();
   const [list] = useState(() => Symbol('list'));
   const now = useRef(lent);
@@ -97,11 +97,12 @@ export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean 
     look: () => {
       const was = open.get();
       // One at a time, and nothing opens another on top of it.
-      if (was && !was.going) return;
+      if (was && !was.going) return false;
       rounds += 1;
       seen.current = false;
       open.set(() => ({ list, round: rounds, lent: now, going: false }));
       leave = over?.(() => { leave = undefined; close(true); });
+      return true;
     },
     isOpen: () => open.get()?.list === list,
   };
@@ -110,7 +111,7 @@ export function useQuick(lent: Lent): { look: () => void; isOpen: () => boolean 
 /** What stands in the menu of a thing, right after what opens it. */
 export function withLook<T>(acts: Acts<T>, does: (on: T) => void): Acts<T> {
   if (acts.length === 0) return acts;
-  const look: Action<T> = { id: 'quick', label: 'Quick look', icon: Eye, keys: 'Space', does };
+  const look: Action<T> = { id: 'quick', label: 'Quick look', icon: Eye, keys: 'Space', fits: () => open.get()?.going !== false, does };
   const at = acts.findIndex((one) => one !== '-' && /(^|\.)open$/.test(one.id)) + 1;
   return [...acts.slice(0, at), look, ...acts.slice(at)];
 }
@@ -145,8 +146,7 @@ export function useQuickRows<R extends { id: string }>(box: RefObject<HTMLElemen
     },
   });
   const look = (row: R) => {
-    setAt(row.id);
-    quickly.look();
+    if (quickly.look()) setAt(row.id);
   };
   return {
     at, look,
@@ -270,11 +270,10 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
       const typing = at?.closest(TYPES) != null;
       if (e.key === 'Escape') close();
       else if (e.key === 'Tab') {
+        // Safari leaves buttons out, and would go on behind it.
         const all = [...box.querySelectorAll<HTMLElement>(FOCUS)].filter((one) => one.offsetWidth > 0);
-        const [start, end] = [all[0], all.at(-1)];
-        const edge = e.shiftKey ? start : end;
-        if (at !== edge && at !== box && at !== document.body) return;
-        (e.shiftKey ? end : start)?.focus();
+        const now = all.findIndex((one) => one === at);
+        (e.shiftKey ? all.at(now < 0 ? -1 : now - 1) : all[(now + 1) % all.length])?.focus();
       } else if (typing) return;
       else if (e.key === ' ' && plain && !at?.closest(TAKES)) {
         // It was held down since it opened.

@@ -11,6 +11,7 @@ export default driver({
       icon: FolderGit2,
       screen: () => import('./src/repository.tsx'),
       look: () => import('./src/look.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       adds: { label: 'Repository', name: 'code' },
       menu: ['make_branch', 'make_tag', 'make_release', 'add_rule', 'set_mirror', 'remove_mirror'],
     },

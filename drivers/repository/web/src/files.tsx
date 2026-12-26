@@ -1,7 +1,7 @@
 // The files in a folder of a repository, each with what last changed it, and
 // what the README says below them.
 
-import { useKinds } from '@node-black/app';
+import { quickNode, useKinds } from '@node-black/app';
 import { type Entry, refInto, useAsk, useInside } from '@node-black/client';
 import { ActRow, Browse, type Column, Go, Loading, Nothing, PickOne, Section, size, type Thing, useWords } from '@node-black/ui';
 import { File, FileSymlink, Folder, FolderGit2, GitBranch } from 'lucide-react';
@@ -60,7 +60,7 @@ export function Files({ node, place, branches, main }: { node: Entry; place: Pla
     <>
       <ActRow><Versions place={place} branches={branches} onPick={(name) => places.open({ name, path: place.path })} /></ActRow>
       {first && <CommitLine commit={first.commit} to={places.toCommit(first.commit.id)} />}
-      {loading ? <Loading /> : <Browse label={endOf(place.path) || node.name} things={rows} draw={draw} columns={columns} onOpen={({ entry }) => places.open({ name: place.name, path: place.path ? `${place.path}/${entry.name}` : entry.name })} />}
+      {loading ? <Loading /> : <Browse label={endOf(place.path) || node.name} quick={({ entry }) => quickNode(entry)} things={rows} draw={draw} columns={columns} onOpen={({ entry }) => places.open({ name: place.name, path: place.path ? `${place.path}/${entry.name}` : entry.name })} />}
       {place.path === '' && <Unfinished node={node} />}
       {readme && <Readme key={readme.ref} node={node} place={{ ...place, path: place.path ? `${place.path}/${readme.name}` : readme.name }} file={readme} />}
       {place.name !== main && !place.fixed && <Go quiet to={places.to({ name: main, path: place.path })}>The same on {main}</Go>}

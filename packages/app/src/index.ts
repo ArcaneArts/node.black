@@ -31,6 +31,7 @@ export { Sharing } from './sharing/sharing.tsx';
 export { OpenedText } from './open/opened.tsx';
 export type { KindEmbed, KindQuick } from './driver.ts';
 export { NodeQuick, quickNode, quickRef } from './quick/node-quick.tsx';
+export { FolderQuick } from './quick/folder-quick.tsx';
 export { useLooked } from './quick/looked.ts';
 export { readLines } from './embed/address.ts';
 export { EmbedCode, sayLines } from './embed/embed-code.tsx';

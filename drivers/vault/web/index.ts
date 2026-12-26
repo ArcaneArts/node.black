@@ -11,6 +11,7 @@ export default driver({
     vault: {
       icon: KeyRound,
       screen: () => import('./src/screen.tsx'),
+      quick: () => import('./src/quick-look.tsx'),
       // Its page does all of it, once it is open.
       menu: [],
       adds: { label: 'Vault', does: newVault },

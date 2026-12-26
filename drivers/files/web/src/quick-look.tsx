@@ -79,7 +79,7 @@ function Shown({ node, what }: { node: Entry; what: What }) {
     case 'web':
       return <QuickPage room="full"><Boxed src={src} name={node.name} as="web" /></QuickPage>;
     case 'grid':
-      return <QuickPage room="full"><Grid node={node} not={(why) => (writtenAs(node.name) ? <Text quiet>Nothing is in it yet.</Text> : nothing(why))} /></QuickPage>;
+      return <Rows node={node} not={nothing} />;
     case 'reading':
       return <QuickPage room="reading"><Reading node={node} found={null} not={nothing} /></QuickPage>;
     case 'font':
@@ -87,6 +87,17 @@ function Shown({ node, what }: { node: Entry; what: What }) {
     default:
       return viewer ? <QuickPage room={viewer.full ? 'full' : 'normal'}><Suspense fallback={<Loading />}><Viewed node={node} what={what} not={nothing} /></Suspense></QuickPage> : <QuickPage>{nothing('')}</QuickPage>;
   }
+}
+
+/** An empty CSV has no rows, and is text to write in. */
+function Rows({ node, not }: { node: Entry; not: (why: string) => ReactNode }) {
+  const [asText, setAsText] = useState(false);
+  if (asText) return <TextQuick node={node} what="plain" />;
+  return <QuickPage room="full"><Grid node={node} not={(why) => (writtenAs(node.name) ? <Instead does={() => setAsText(true)} /> : not(why))} /></QuickPage>;
+}
+function Instead({ does }: { does: () => void }) {
+  useEffect(does, []);
+  return <Loading />;
 }
 
 /** What is stored may be an archive with this in it. */
