@@ -1111,7 +1111,9 @@ operations! {
     /// chose stays, and whoever takes that back gets this.
     SetDefaults "set_defaults" (Changes, Needs::Top) -> Choices {
         /// The new values, by name, as in `set_choices`. Null takes one back. Only
-        /// `colors/accent` and `colors/surface` can have one.
+        /// `colors/accent` and `colors/surface` can have one, and `files/direct`.
+        /// If that is false, devices in the same network do not pass files to each
+        /// other, whatever somebody chose on theirs.
         values: Fields,
     }
 
@@ -1216,6 +1218,52 @@ operations! {
         /// What it says.
         #[serde(default)]
         values: Fields,
+    }
+
+    // Devices in the same network.
+
+    /// For a device that keeps folders in step. Says where it is in its own
+    /// networks, so that it and others there can pass each other what is in files,
+    /// and it does not have to come through this server every time. Say it again
+    /// twice a minute, or you are not there any more.
+    Meet "meet" (Changes, Needs::SignIn) -> Met {
+        /// The public half of the key it has for this, as 64 letters and digits.
+        key: String,
+        /// Its addresses in private networks, each with how much of it is the
+        /// network, such as `192.168.1.20/24`. With none, it is not there.
+        at: Vec<String>,
+        /// The port it listens on there. Left out while it does not.
+        port: Option<u16>,
+    }
+
+    /// Which devices in the same network may have what is in a file, with a permit
+    /// for each. Only for a device that said where it is with `meet`.
+    Near "near" (Looks, Needs::Level(Level::Read), of r#ref) -> Nearby {
+        /// The file.
+        r#ref: Target,
+        /// The hash of what you look for. If something else is in the file by now,
+        /// nobody has it.
+        hash: String,
+    }
+
+    /// The hashes of the pieces of a file, to check what another device gives you.
+    /// A large file is still being read, so ask again as long as there are more.
+    PieceHashes "piece_hashes" (Looks, Needs::Level(Level::Read), of r#ref) -> PieceList {
+        /// The file.
+        r#ref: Target,
+        /// The hash of all of it.
+        hash: String,
+        /// How many you know already.
+        #[serde(default)]
+        after: u64,
+    }
+
+    /// For a device that others ask for something: whether each of them may have it
+    /// at this very moment. Ask this several times a second for as long as something
+    /// is on its way, and stop when the answers stop.
+    MayGive "may_give" (Looks, Needs::SignIn) -> Allowed {
+        /// What they showed.
+        permits: Vec<Shown>,
     }
 
     // Programs somewhere else.

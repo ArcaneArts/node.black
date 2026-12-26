@@ -1,8 +1,9 @@
 //! The server, as a device sees it.
 
-use crate::Result;
+use crate::{Near, Result, Shelf};
 use nbk_core::op::{Answer, Ask, Read, Watch};
-use nbk_core::{Bytes, Contents, Event, Request};
+use nbk_core::{Bytes, Contents, Event, NodeId, Request};
+use nbk_driver::Blob;
 use std::io::Cursor;
 
 /// The way to the server. An app brings one that talks HTTP, and a test one that
@@ -31,6 +32,17 @@ pub trait Server: Send + Sync {
         &self,
         watch: Watch,
     ) -> nbk_core::Result<Box<dyn Iterator<Item = Option<Event>> + Send>>;
+
+    /// Other computers in the same network that may have the contents of a file, if
+    /// there is a way to them. This is asked before a file is read from the server, and
+    /// the answer is kept until all of it is here.
+    fn near(&self, _node: &NodeId, _blob: &Blob) -> Option<Box<dyn Near>> {
+        None
+    }
+
+    /// The device began to work, and can give this to other computers from now on. Or
+    /// it ends, and gives nothing any more.
+    fn shelf(&self, _shelf: Option<Shelf>) {}
 }
 
 /// Asks something and gives its own type of answer.

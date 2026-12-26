@@ -400,6 +400,16 @@ impl Inner {
         let moving = self
             .moving(name, Way::Down, size, have)
             .of(Some(node), None);
+        // Held until all of it is here, so that others can wait for this computer.
+        let mut near = None;
+        if have < size && mark.is_none() {
+            let (id, bytes) = (hash.to_owned(), size);
+            near = self.server.near(node, &nbk_driver::Blob { id, bytes });
+        }
+        if let Some(near) = &mut near {
+            let to = (&mut file, &*path);
+            have = self.from_near(&mut **near, name, to, &mut hasher, (have, size), &moving)?;
+        }
         if have < size || size == 0 {
             let read = op::Read {
                 r#ref: Target::from(node.clone()),

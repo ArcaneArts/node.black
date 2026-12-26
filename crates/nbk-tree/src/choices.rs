@@ -37,7 +37,10 @@ struct Chosen {
 
 /// What an Admin may choose for everybody. How bright it is and how strong the
 /// contrast is are for each person alone.
-const FOR_ALL: &[&str] = &["colors/accent", "colors/surface"];
+const FOR_ALL: &[&str] = &["colors/accent", "colors/surface", DIRECT];
+/// Whether devices in the same network may pass files to each other. False turns it
+/// off for everybody, and nobody can turn it on for themselves then.
+const DIRECT: &str = "files/direct";
 
 /// Whether something we know by its name is what it should be, so that whoever
 /// sets it hears so, and not nothing. Every other name is for whoever made it up.
@@ -63,7 +66,7 @@ fn check_known(name: &str, value: &Value) -> Result<()> {
                 false => wrong("a hue from 0 to 360 and a saturation from 0 to 100"),
             }
         }
-        ("colors/contrast", value) if !value.is_boolean() => wrong("true or false"),
+        ("colors/contrast" | DIRECT, value) if !value.is_boolean() => wrong("true or false"),
         ("colors/brightness", value) if !["light", "dark"].iter().any(|it| value == it) => {
             wrong("light or dark")
         }
@@ -111,7 +114,7 @@ impl Inner {
     pub fn set_defaults(&self, me: &Me, by: &By, ask: op::SetDefaults) -> Result<Choices> {
         for (name, value) in &ask.values {
             if !FOR_ALL.contains(&name.as_str()) {
-                let why = format!("can only be for {}", FOR_ALL.join(" and "));
+                let why = format!("can only be for {}", FOR_ALL.join(", "));
                 return Err(Error::bad_input("values", why));
             }
             check(name, value)?;

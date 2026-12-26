@@ -15,6 +15,7 @@ nbk-checkout = { path = "crates/nbk-checkout" }
 nbk-core = { path = "crates/nbk-core" }
 nbk-demo = { path = "crates/nbk-demo" }
 nbk-dial = { path = "crates/nbk-dial" }
+nbk-direct = { path = "crates/nbk-direct" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
@@ -23,6 +24,7 @@ nbk-import = { path = "crates/nbk-import" }
 nbk-jobs = { path = "crates/nbk-jobs" }
 nbk-link = { path = "crates/nbk-link" }
 nbk-live = { path = "crates/nbk-live" }
+nbk-near = { path = "crates/nbk-near" }
 nbk-reach = { path = "crates/nbk-reach" }
 nbk-remote = { path = "crates/nbk-remote" }
 nbk-safe = { path = "crates/nbk-safe" }
