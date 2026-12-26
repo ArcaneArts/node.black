@@ -461,6 +461,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A327 | A person hears when an Admin makes a link that signs somebody in as them, as they do when somebody acts as them. |
 | A328 | What is in an avatar counts for the room of whoever made it, as long as nobody signs in to it, also through several of them. A limit would mean nothing if everybody could make another avatar. |
 | A329 | "New task" begins with the list that somebody used last, and before that with one that has a column for a date, because people type "tomorrow". Before, it was whichever table changed last, and the word stayed in the name of a bug. |
+| A330 | "Lock it now" in a vault makes the server ask again, also right after somebody signed in. Before, it only cleared the page, and whoever sat down there could open it again. |
+| A331 | A finger that rests on words of a page chooses them, and does not open the menu of the page. The title and the three dots have that menu. What is in a list, and a message, opens its own menu, and nothing in it is chosen. |
 
 ## Open questions
 
