@@ -6,6 +6,7 @@ use nbk_core::Error;
 use nbk_driver::{Value, json};
 use nbk_mount::stand_in::*;
 use nbk_reach::{Limits, Reach, Roots};
+use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -246,7 +247,16 @@ async fn another_ssh_server_at_the_same_address_is_not_the_same() {
     let sea_settings = sea.settings.clone();
     drop(sea);
     let other = Disk::new(&[("notes.txt", "from somebody else")]);
-    let _running = sftp_at(other.clone(), None, port).await.unwrap();
+    // The first one lets go of its port a moment after it ended.
+    let until = Instant::now() + Duration::from_secs(20);
+    let _running = loop {
+        match sftp_at(other.clone(), None, port).await {
+            Err(e) if e.kind() == ErrorKind::AddrInUse && Instant::now() < until => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            running => break running.unwrap(),
+        }
+    };
     world.look().await;
     assert_eq!(other.now().entered, 0);
     // What was known still is.
