@@ -2,11 +2,11 @@
 // its bytes is drawn. The server takes nothing apart for a stranger, so whatever
 // needs that can be downloaded.
 
-import { download, OpenedText } from '@node-black/app';
+import { download, later, OpenedText } from '@node-black/app';
 import { type Entry, useAsk, useClient } from '@node-black/client';
 import { Loading, Nothing, Picture } from '@node-black/ui';
 import { Download } from 'lucide-react';
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { Boxed } from './boxed.tsx';
 import { EnvPage } from './env-page.tsx';
 import { Font } from './font.tsx';
@@ -15,7 +15,7 @@ import { ICONS } from './icons.ts';
 import { Player } from './player.tsx';
 import { isText, type What, whatIs, writtenAs } from './what.ts';
 
-const Pages = lazy(() => import('./pages.tsx'));
+const Pages = later(() => import('./pages.tsx'));
 
 export default function OpenedFile({ node }: { node: Entry }) {
   const client = useClient();
@@ -39,7 +39,7 @@ export default function OpenedFile({ node }: { node: Entry }) {
     case 'web':
       return <Boxed src={src} name={node.name} as="web" />;
     case 'pdf':
-      return framed ? <Boxed src={src} name={node.name} as="pdf" /> : <Suspense fallback={<Loading />}><Pages src={src} name={node.name} not={nothing} /></Suspense>;
+      return framed ? <Boxed src={src} name={node.name} as="pdf" /> : <Pages src={src} name={node.name} not={nothing} />;
     case 'env':
       return <EnvPage node={node} past={undefined} not={nothing} />;
     case 'font':

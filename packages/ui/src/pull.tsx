@@ -11,9 +11,10 @@ const give = (by: number): number => 108 * (1 - Math.exp(-by / 130));
 /** So short a look that nobody sees it does not look like one. */
 const LEAST = 500;
 
-/** Pulls `scroller` down. `does` is left out where there is nothing to look for
- * again. Draw what it returns at the top of the parent of the scroller. */
-export function usePull(scroller: RefObject<HTMLElement | null>, does: (() => Promise<unknown> | void) | undefined) {
+/** Pulls `scroller` down, also by the bar over it. `does` is left out where there is
+ * nothing to look for again. Draw what it returns at the top of the parent of the
+ * scroller. */
+export function usePull(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, does: (() => Promise<unknown> | void) | undefined) {
   const [state, setState] = useState<'still' | 'near' | 'far' | 'busy'>('still');
   const mark = useRef<HTMLDivElement>(null);
   const now = useRef(does);
@@ -27,7 +28,7 @@ export function usePull(scroller: RefObject<HTMLElement | null>, does: (() => Pr
     let busy = false;
     const draw = (to: number, slowly: boolean) => {
       by = to;
-      const moves = [...box.children].filter((one): one is HTMLElement => one instanceof HTMLElement && !one.classList.contains('nb-bar'));
+      const moves = [...box.children].filter((one): one is HTMLElement => one instanceof HTMLElement);
       const how = slowly && !isCalm() ? 'translate 260ms var(--ease)' : 'none';
       for (const one of moves) {
         one.style.transition = to === 0 && !slowly ? '' : how;
@@ -83,18 +84,25 @@ export function usePull(scroller: RefObject<HTMLElement | null>, does: (() => Pr
     };
     const lift = () => end(true);
     const gone = () => end(false);
-    box.addEventListener('touchstart', start, { passive: true });
-    box.addEventListener('touchmove', move, { passive: false });
-    box.addEventListener('touchend', lift);
-    box.addEventListener('touchcancel', gone);
+    const both = [box, bar.current].filter((one) => one !== null);
+    box.toggleAttribute('data-pulls', true);
+    for (const one of both) {
+      one.addEventListener('touchstart', start, { passive: true });
+      one.addEventListener('touchmove', move, { passive: false });
+      one.addEventListener('touchend', lift);
+      one.addEventListener('touchcancel', gone);
+    }
     return () => {
-      box.removeEventListener('touchstart', start);
-      box.removeEventListener('touchmove', move);
-      box.removeEventListener('touchend', lift);
-      box.removeEventListener('touchcancel', gone);
+      box.removeAttribute('data-pulls');
+      for (const one of both) {
+        one.removeEventListener('touchstart', start);
+        one.removeEventListener('touchmove', move);
+        one.removeEventListener('touchend', lift);
+        one.removeEventListener('touchcancel', gone);
+      }
       draw(0, false);
     };
-  }, [scroller, can]);
+  }, [scroller, bar, can]);
   return can ? (
     <div className="nb-pull" data-state={state} role="status">
       <div ref={mark}><RefreshCw size={18} aria-hidden /></div>
@@ -114,7 +122,7 @@ const ASIDE = 0.22;
 /** A finger that goes sideways over the page goes to the one before or after it.
  * What moves by itself in the page keeps its own ways, and the left edge belongs
  * to the phone. */
-export function useAside(scroller: RefObject<HTMLElement | null>, ways: Aside | undefined): void {
+export function useAside(scroller: RefObject<HTMLElement | null>, bar: RefObject<HTMLElement | null>, ways: Aside | undefined): void {
   const now = useRef(ways);
   now.current = ways;
   const can = ways !== undefined;
@@ -141,15 +149,20 @@ export function useAside(scroller: RefObject<HTMLElement | null>, ways: Aside | 
       from = null;
     };
     const gone = () => { from = null; };
-    box.addEventListener('touchstart', start, { passive: true });
-    box.addEventListener('touchmove', move, { passive: true });
-    box.addEventListener('touchend', end);
-    box.addEventListener('touchcancel', gone);
+    const both = [box, bar.current].filter((one) => one !== null);
+    for (const one of both) {
+      one.addEventListener('touchstart', start, { passive: true });
+      one.addEventListener('touchmove', move, { passive: true });
+      one.addEventListener('touchend', end);
+      one.addEventListener('touchcancel', gone);
+    }
     return () => {
-      box.removeEventListener('touchstart', start);
-      box.removeEventListener('touchmove', move);
-      box.removeEventListener('touchend', end);
-      box.removeEventListener('touchcancel', gone);
+      for (const one of both) {
+        one.removeEventListener('touchstart', start);
+        one.removeEventListener('touchmove', move);
+        one.removeEventListener('touchend', end);
+        one.removeEventListener('touchcancel', gone);
+      }
     };
-  }, [scroller, can]);
+  }, [scroller, bar, can]);
 }

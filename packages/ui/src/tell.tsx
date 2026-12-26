@@ -2,9 +2,10 @@
 // that it is still coming, or that it is not for them.
 
 import { CircleAlert, Diamond, KeyRound, type LucideIcon, X } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useState } from 'react';
 import './tell.css';
 import { Act, type Action, ActRow, isTyping, type Once, pressed } from './acts.tsx';
+import { arrivedAt, useEntrance } from './enter.ts';
 import { useHost, useWords } from './host.tsx';
 import { Faces, SyncMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -141,32 +142,36 @@ export function Offline({ since, children }: {
   return <Strip title="No connection.">{since > 0 && <>This is how it looked {day === 'Today' ? '' : `${day.toLowerCase()} `}at {clock(since)}. </>}{children}</Strip>;
 }
 
-const LINES = [44, 66, 31, 52, 74, 38, 60, 47];
+/** Nearly everything is there before this, and then nobody hears of a wait. */
+const SLOW = 500;
+/** How many wait, since when, and when the last one was done. */
+const wait = { many: 0, since: 0, over: -SLOW };
 
-/** The shape of what is on its way, so nothing jumps when it arrives. */
+/** Something is on its way. For the first half second nothing is drawn, because it
+ * is nearly always there by then. Only a slow line sees a quiet sign of it, for all
+ * that has to come one after the other as one wait. It keeps its place free. */
 export function Loading({ as = 'rows' }: { as?: 'rows' | 'page' | 'pictures' | 'side' }) {
-  if (as === 'pictures') return <div className="nb-loading" data-as="pictures" role="status" aria-label="Loading">{LINES.map((_, i) => <i key={i} />)}</div>;
-  if (as === 'page') {
-    return (
-      <div className="nb-loading" data-as="page" role="status" aria-label="Loading">
-        <i data-big />
-        {[94, 88, 61, 0, 97, 82, 90, 40, 0, 85, 92, 58].map((wide, i) => <i key={i} style={{ width: `${wide}%` }} />)}
-      </div>
-    );
-  }
-  if (as === 'side') return <div className="nb-loading" data-as="side" role="status" aria-label="Loading"><i data-face /><i /><i /><i /></div>;
-  return (
-    <div className="nb-loading" data-as="rows" role="status" aria-label="Loading">
-      {LINES.map((wide, i) => <p key={i}><i /><span style={{ width: `${wide / 2}%` }} /></p>)}
-    </div>
-  );
+  const [since] = useState(() => {
+    const now = performance.now();
+    return wait.many > 0 || now - wait.over < 100 ? Math.max(wait.since, arrivedAt()) : now;
+  });
+  const [after] = useState(() => SLOW - (performance.now() - since));
+  useEffect(() => {
+    if (wait.many === 0) wait.since = since;
+    wait.many += 1;
+    return () => {
+      wait.many -= 1;
+      wait.over = performance.now();
+    };
+  }, [since]);
+  return <div className="nb-loading" data-as={as} role="status" aria-label="Loading" style={{ '--after': `${Math.round(after)}ms` } as CSSProperties}><i /><i /><i /></div>;
 }
 
 /** A page with nothing around it: signing in, an invitation, or something to
  * decide. `wide` if there is more on it than a few fields. */
 export function Front({ title, note, wide = false, children }: { title: string; note?: ReactNode; wide?: boolean; children?: ReactNode }) {
   return (
-    <main className="nb-front" data-wide={wide || undefined} data-scroll>
+    <main className="nb-front" ref={useEntrance()} data-wide={wide || undefined} data-scroll>
       <div>
         <h1>{title}</h1>
         {note && <p>{note}</p>}

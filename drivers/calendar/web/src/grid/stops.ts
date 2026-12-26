@@ -11,7 +11,7 @@ const ECHO = 700;
 
 /** Goes to `day` when it changes, and says where somebody stopped. Give the
  * result to the element that scrolls. */
-export function useStops({ box, along, size, days, base, day, near, onDay, onFirst }: {
+export function useStops({ box, along, size, days, base, day, onDay, onFirst }: {
   box: RefObject<HTMLElement | null>;
   along: 'left' | 'top';
   /** How many pixels one step is, or 0 while that is not known. */
@@ -21,8 +21,6 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
   /** The day at the very beginning. */
   base: DayNumber;
   day: DayNumber;
-  /** Up to how many days away it glides there. */
-  near: number;
   onDay: (day: DayNumber) => void;
   /** The first step in sight, at least in part. */
   onFirst: (day: DayNumber) => void;
@@ -87,17 +85,18 @@ export function useStops({ box, along, size, days, base, day, near, onDay, onFir
     looks.current = settle;
   }, [settle]);
 
-  // Asked to go somewhere else.
-  useEffect(() => {
+  // Asked to go somewhere else. It is there at once, and what is there comes in like
+  // on any other screen. Before anything is drawn, so all of it comes in together.
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el || size === 0 || day === wanted.current) return;
-    const glides = Math.abs(day - wanted.current) <= near && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     wanted.current = day;
     going.current = true;
     last.current = -1;
-    put(el, spot(el, day), glides ? 'smooth' : 'instant');
+    put(el, spot(el, day), 'instant');
+    onFirst(day);
     lookSoon();
-  }, [box, day, size, near, put, spot, lookSoon]);
+  }, [box, day, size, put, spot, onFirst, lookSoon]);
   useEffect(() => () => clearTimeout(quiet.current), []);
 
   const onScroll = useCallback(() => {

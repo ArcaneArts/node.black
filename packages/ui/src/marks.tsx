@@ -191,22 +191,31 @@ export const bare = ({ picture: _, ...lead }: Lead): Lead => ({ ...lead, icon: l
 
 const FRONT = 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z';
 
-/** What stands on the front of a folder, or in place of an icon. */
-function Sign({ of, px, instead }: { of: NonNullable<Lead['sign']>; px: number; instead?: ReactNode }) {
-  if ('emoji' in of) return <span className="nb-sign" data-emoji style={{ width: px, height: px, fontSize: px * 0.82 }}>{of.emoji}</span>;
-  return <span className="nb-sign" style={{ width: px, height: px, borderRadius: Math.max(3, px * 0.24) }}><Shot src={of.picture} instead={instead} /></span>;
+/** An emoji or a picture in place of an icon. */
+function Sign({ of, px, instead }: { of: NonNullable<Lead['sign']>; px: number; instead: ReactNode }) {
+  if ('emoji' in of) return <span className="nb-thumb" data-emoji style={{ width: px, height: px, fontSize: px * 0.82 }}>{of.emoji}</span>;
+  return <span className="nb-thumb" style={{ width: px, height: px }}><Shot src={of.picture} instead={instead} /></span>;
 }
 
-/** A folder: full if there is something in it, and only its outline if not. */
+/** A folder: full if there is something in it, and only its outline if not. All of it is
+ * one drawing, so whatever has room for an icon has room for it. */
 function FolderMark({ lead: { folder, shade, sign }, size }: { lead: Lead; size: number }) {
+  const picture = sign && 'picture' in sign ? sign.picture : undefined;
+  const [broken, onError] = useBroken(picture);
   // Below this there is no room in the front for anything that can be told apart. Then
-  // it sticks out at the corner.
-  const small = size < 24;
+  // it is larger, and sticks out at the corner.
+  const [side, x, y] = size < 24 ? [16, 13, 11.5] : [12, 6, 7.6];
   return (
-    <span className="nb-folder" data-small={small || undefined} data-full={folder === 'filled' || undefined} data-shade={shade ? '' : undefined} style={{ ...(shade && shadeStyle(shade)), width: size, height: size }} aria-hidden>
-      <svg viewBox="0 0 24 24" width={size} height={size} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round"><path d={FRONT} /></svg>
-      {sign && <Sign of={sign} px={Math.round(small ? size * 0.68 : size * 0.46)} />}
-    </span>
+    <svg className="nb-lead nb-folder" data-folder={folder} data-shade={shade ? '' : undefined} viewBox="0 0 24 24" width={size} height={size} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" style={shade && { ...shadeStyle(shade), color: 'var(--own)' }} aria-hidden>
+      <path d={FRONT} />
+      {sign && 'emoji' in sign && <text x={x + side / 2} y={y + side * 0.79} fontSize={side * 0.84} textAnchor="middle">{sign.emoji}</text>}
+      {picture && !broken && (
+        <>
+          {size < 24 && <rect x={x - 1.6} y={y - 1.6} width={side + 3.2} height={side + 3.2} rx={5.4} />}
+          <image href={picture} x={x} y={y} width={side} height={side} preserveAspectRatio="xMidYMid slice" onError={onError} />
+        </>
+      )}
+    </svg>
   );
 }
 
@@ -222,6 +231,6 @@ export function LeadMark({ lead, size = 18 }: { lead: Lead; size?: number }) {
     );
   }
   const Shape = lead.icon;
-  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? shadeStyle(lead.shade) : lead.tint && { color: `var(--tint-${lead.tint})` }} />;
+  if (Shape) return <Shape className="nb-lead" data-shade={lead.shade ? '' : undefined} size={size} strokeWidth={1.6} aria-hidden style={lead.shade ? { ...shadeStyle(lead.shade), color: 'var(--own)' } : lead.tint && { color: `var(--tint-${lead.tint})` }} />;
   return lead.tint ? <i className="nb-swatch" style={{ background: `var(--tint-${lead.tint})` }} aria-hidden /> : null;
 }

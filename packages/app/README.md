@@ -130,7 +130,7 @@ A comment can point at a place in the contents. `NodeComments` takes it as `plac
 | | |
 | --- | --- |
 | `go(address)`, `replace(address)` | Goes somewhere. `replace` leaves no step for Back. |
-| `toPath`, `toRef`, `toApp` | Addresses. Use `toRef` for a link that somebody keeps: it survives a rename. |
+| `toPath`, `toRef`, `toApp` | Addresses. What is in the tree is behind the name of the organization, `/tidewater/launch/plan.md`, and `/at/launch/plan.md` always works too. Use `toRef` for a link that somebody keeps: it survives a rename. |
 | `useAddress()` | The address of a node or a part of it, for a link on this screen |
 | `useWay()`, `useVisit()` | The address of what a link leads to, and going there. Inside an app, what is of its kind stays in the app. |
 | `useLinks()` | Links that leave the app: `copy(toRef(ref))`, `send` for the sheet of a phone, and `to(address)` to show one. Never `location.origin`: in an app for a phone, the page has another address than the server. |

@@ -22,7 +22,7 @@ export const SIGN_IN: Check[] = [
       await digits.fill('123 456');
       await page.keyboard.press('Enter');
       await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
-      await page.locator('.nb-side').getByRole('link', { name: 'Dana' }).waitFor();
+      await page.locator('.nb-you').getByRole('link', { name: 'Dana' }).waitFor();
     },
   },
   {

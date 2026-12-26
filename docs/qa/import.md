@@ -1,6 +1,6 @@
 # Bringing things in
 
-`nbk demo --reset`, then sign in as **Dana**. The demo has a file from each service, all with made-up people: in Dana's own folder under `from before`, and in `company`. To get to the first, press Dana at the left, then "Open folder". [IMPORT.md](../IMPORT.md) says what comes over and what does not.
+`nbk demo --reset`, then sign in as **Dana**. The demo has a file from each service, all with made-up people: in Dana's own folder under `from before`, and in `company`. To get to the first, press Dana at the bottom left, then "Open folder". [IMPORT.md](../IMPORT.md) says what comes over and what does not.
 
 All steps were done on 26 December on a fresh demo, with a browser that a script moved, and the pictures were looked at.
 

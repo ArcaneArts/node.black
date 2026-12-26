@@ -4,7 +4,8 @@ import './shell.css';
 import { Alone, type OneApp } from './alone.tsx';
 import { type Acts, keySigns } from './acts.tsx';
 import { useLink } from './host.tsx';
-import { type Lead, LeadMark } from './marks.tsx';
+import { useBar, useUnder } from './lines.ts';
+import { Count, type Lead, LeadMark } from './marks.tsx';
 import { SideGroup } from './side.tsx';
 import type { Sync } from './types.ts';
 
@@ -34,10 +35,24 @@ export interface PlaceGroup {
   more?: { less: boolean; does: () => void } | undefined;
 }
 
+/** What is about whoever is signed in, and not about a place. */
+export interface You {
+  person?: Place | undefined;
+  /** Below the name, for something they should know wherever they are, such as
+   * `Offline`. One or two words. */
+  note?: string | undefined;
+  /** What waits for them. */
+  bell?: Place | undefined;
+}
+
 /** The window around every screen: places on the left, or tabs at the bottom
  * where it is narrow. One per app. */
-export function Shell({ groups, tabs = [], one = null, at, titlebar = 'browser', onFind, during, children }: {
+export function Shell({ top, groups, you, tabs = [], one = null, at, titlebar = 'browser', onFind, during, children }: {
+  /** Where everything begins. It stays at the top while the places scroll. */
+  top?: Place | undefined;
   groups: readonly PlaceGroup[];
+  /** Stays at the bottom while the places scroll. A phone has it in `tabs`. */
+  you?: You | undefined;
   /** The three to five that matter most, for a phone. Left out in an app for
    * one job. */
   tabs?: readonly Place[];
@@ -50,13 +65,17 @@ export function Shell({ groups, tabs = [], one = null, at, titlebar = 'browser',
   /** Opens the command bar. It stands above the places. For a phone, put a place
    * for searching in `tabs`. */
   onFind?: () => void;
-  /** What goes on while somebody looks around, such as a call. Under the places,
-   * or above the tabs. It stays the same one on every page. */
+  /** What goes on while somebody looks around, such as a call. Above `you`, or
+   * above the tabs. It stays the same one on every page. */
   during?: ReactNode;
   children: ReactNode;
 }) {
   const link = useLink();
   const shell = useRef<HTMLDivElement>(null);
+  const [over, list, below] = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
+  useBar(over, list, { tells: '--over' });
+  useBar(below, list, { tells: '--below' });
+  useUnder(list);
   useEffect(() => {
     const box = shell.current;
     const seen = window.visualViewport;
@@ -90,17 +109,27 @@ export function Shell({ groups, tabs = [], one = null, at, titlebar = 'browser',
     <div ref={shell} className="nb-shell" data-titlebar={titlebar} data-alone={one ? '' : undefined}>
       <div className="nb-left">
         <nav className="nb-side" aria-label="Places">
-          {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
-          {onFind && (
-            <button type="button" className="nb-place nb-place-find" aria-haspopup="dialog" aria-current={at === 'search' ? 'page' : undefined} onClick={onFind}>
-              <Search className="nb-lead" size={17} strokeWidth={1.6} aria-hidden />
-              <span>Search</span>
-              <kbd>{keySigns('Mod+K')}</kbd>
-            </button>
-          )}
-          {groups.filter((one) => one.places.length > 0).map((group, i) => <SideGroup key={group.name ?? i} group={group} at={at} />)}
+          <div className="nb-side-top" ref={over}>
+            <div className="nb-feather" aria-hidden><i /><i /><i /></div>
+            {titlebar === 'mac' && <span className="nb-titlebar" aria-hidden />}
+            {onFind && (
+              <button type="button" className="nb-place nb-place-find" aria-haspopup="dialog" aria-current={at === 'search' ? 'page' : undefined} onClick={onFind}>
+                <Search className="nb-lead" size={17} strokeWidth={1.6} aria-hidden />
+                <span>Search</span>
+                <kbd>{keySigns('Mod+K')}</kbd>
+              </button>
+            )}
+            {top && <SideGroup group={{ places: [top] }} at={at} />}
+          </div>
+          <div className="nb-side-list" ref={list} data-scroll>
+            {groups.filter((one) => one.places.length > 0).map((group, i) => <SideGroup key={group.name ?? i} group={group} at={at} />)}
+          </div>
         </nav>
-        <div className="nb-during">{during}</div>
+        <div className="nb-side-foot" ref={below}>
+          <div className="nb-feather" data-up aria-hidden><i /><i /><i /></div>
+          <div className="nb-during">{during}</div>
+          {you && <YouHere you={you} at={at} />}
+        </div>
       </div>
       <main className="nb-main">{children}</main>
       {tabs.length > 0 && <nav className="nb-tabbar" aria-label="Places" style={{ '--tabs': tabs.length }}>
@@ -117,5 +146,27 @@ export function Shell({ groups, tabs = [], one = null, at, titlebar = 'browser',
       </nav>}
     </div>
     </Alone>
+  );
+}
+
+/** Who is signed in, and what waits for them. */
+function YouHere({ you: { person, note, bell }, at }: { you: You; at: string }) {
+  const link = useLink();
+  const current = (one: Place) => (at === one.id ? 'page' : undefined);
+  return (
+    <nav className="nb-you" aria-label="You">
+      {person && (
+        <a className="nb-place" {...link(person.to)} aria-current={current(person)} title={person.name.length > 9 ? person.name : undefined}>
+          <LeadMark lead={person} size={24} />
+          <span>{person.name}{note && <small>{note}</small>}</span>
+        </a>
+      )}
+      {bell && (
+        <a className="nb-place nb-you-bell" {...link(bell.to)} aria-current={current(bell)} aria-label={bell.count ? `${bell.name}, ${bell.count} new` : bell.name} title={bell.name}>
+          <LeadMark lead={bell} size={18} />
+          {bell.count !== undefined && <Count of={bell.count} loud={bell.loud ?? false} />}
+        </a>
+      )}
+    </nav>
   );
 }

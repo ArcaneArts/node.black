@@ -379,6 +379,11 @@ fn make_now(folder: &Path, keeper: &Keeper) -> Result<()> {
     for place in places {
         let status = status.get(&place.path).cloned().unwrap_or_default();
         let path = place.path.display();
+        if status.began < Some(began) {
+            let how = "`nbk backup list` says when it is done";
+            say(format!("{path}: goes on in the server. {how}."));
+            continue;
+        }
         match status.failing {
             Some((_, why)) => failed.push(format!("{path}: {why}")),
             None => say(format!("{path}: done, {} written.", size(status.written))),
@@ -394,7 +399,8 @@ fn make_now(folder: &Path, keeper: &Keeper) -> Result<()> {
 }
 
 /// Waits until the server has tried every place, and began after that moment. One
-/// that was going on already may lack what changed just before.
+/// that was going on already may lack what changed just before. A first backup can take
+/// hours, and nobody has to wait here for that.
 fn wait_for(keeper: &Keeper, since: i64) -> Result<()> {
     let began = Instant::now();
     loop {
@@ -405,9 +411,7 @@ fn wait_for(keeper: &Keeper, since: i64) -> Result<()> {
         if places.iter().all(|place| last(&place.path) >= Some(since)) {
             return Ok(());
         }
-        if began.elapsed() > Duration::from_secs(60) && began.elapsed().subsec_millis() < 200 {
-            // A first backup can take hours. Nobody has to wait here for that.
-            say("It goes on in the server. `nbk backup list` says when it is done.");
+        if began.elapsed() > Duration::from_secs(60) {
             return Ok(());
         }
     }

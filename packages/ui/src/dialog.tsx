@@ -1,7 +1,9 @@
 import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
-import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
+import { Broken, Caught } from './broken.tsx';
+import { useEntrance } from './enter.ts';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -25,7 +27,12 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
   const before = useRef<Element | null>(null);
   const now = useRef({ onClose, stays });
   now.current = { onClose, stays };
-  const panel = useCallback((el: HTMLDivElement | null) => (el ? pullable(el, () => now.current.onClose(), () => !now.current.stays) : undefined), []);
+  const enters = useEntrance(true);
+  const panel = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const all = [enters(el), pullable(el, () => now.current.onClose(), () => !now.current.stays)];
+    return () => { for (const end of all) end?.(); };
+  }, [enters]);
   return (
     <Base.Root open onOpenChange={(to) => !to && onClose()}>
       <Base.Portal>
@@ -126,12 +133,15 @@ export function DialogHost() {
       for (const one of left) one.gone?.();
     };
   }, [of]);
-  return open.use().filter((one) => one.of === of).map(({ id, draw }) => <Fragment key={id}>{draw(() => open.set((now) => now.filter((one) => one.id !== id)))}</Fragment>);
+  return open.use().filter((one) => one.of === of).map(({ id, draw }) => {
+    const close = () => open.set((now) => now.filter((one) => one.id !== id));
+    return <Caught key={id} broken={(wrong, again) => <Dialog title="This did not open" onClose={close}><Broken wrong={wrong} again={again} /></Dialog>}>{draw(close)}</Caught>;
+  });
 }
 
 /** Lets a finger pull the panel down from anywhere on it. What is inside
  * scrolls back to its top first. */
-function pullable(panel: HTMLElement, close: () => void, may: () => boolean): () => void {
+export function pullable(panel: HTMLElement, close: () => void, may: () => boolean): () => void {
   let from: number | null = null;
   let moved = 0;
   let inside: Element | null = null;

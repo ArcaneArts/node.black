@@ -72,6 +72,34 @@ export function useWidthOf(box: RefObject<HTMLElement | null>, again: unknown = 
   return width;
 }
 
+/** A bar that stands over what scrolls, and is not in it. The wheel goes on to what is
+ * below, unless that is `still`, and the scrollbar keeps its place beside the bar. A
+ * bar that can be higher or lower `tells` the scroller by the name of a property. */
+export function useBar(bar: RefObject<HTMLElement | null>, scroller: RefObject<HTMLElement | null>, { still = false, tells }: { still?: boolean; tells?: `--${string}` } = {}): void {
+  useLayoutEffect(() => {
+    const [at, outer] = [bar.current, scroller.current];
+    if (!at || !outer) return;
+    const look = () => {
+      if (tells) outer.style.setProperty(tells, `${at.offsetHeight}px`);
+      at.style.setProperty('--scrollbar', `${outer.offsetWidth - outer.clientWidth}px`);
+    };
+    look();
+    const size = new ResizeObserver(look);
+    size.observe(outer);
+    if (tells) size.observe(at);
+    const wheel = (e: WheelEvent) => {
+      // With Control it makes the page larger.
+      if (still || e.defaultPrevented || e.ctrlKey) return;
+      outer.scrollTop += e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? outer.clientHeight : 1);
+    };
+    at.addEventListener('wheel', wheel, { passive: true });
+    return () => {
+      size.disconnect();
+      at.removeEventListener('wheel', wheel);
+    };
+  }, [bar, scroller, still, tells]);
+}
+
 /** Marks a bar's parent while something is under it, so it only blurs then. */
 export function useUnder(scroller: RefObject<HTMLElement | null>, again: unknown = null): void {
   useEffect(() => {

@@ -8,7 +8,7 @@ export { type Colors, PLAIN, PRESETS, sameShade, type Shade, shadeOf, type Worn 
 export { keep as keepColors, kept as keptColors, wear as wearColors } from './wear.ts';
 export type { Host, WritingProps } from './host.tsx';
 export { useClock, usePerson, useWords } from './host.tsx';
-export { Shell, type Place, type PlaceGroup } from './shell.tsx';
+export { Shell, type Place, type PlaceGroup, type You } from './shell.tsx';
 export { type OneApp } from './alone.tsx';
 export { travel } from './travel.ts';
 export { byFinger } from './finger.ts';
@@ -23,6 +23,7 @@ export { Canvas, Code, Copy, Go, Headline, Mark, Prose, Strong, Text } from './t
 // Show
 export { Browse, type BrowseProps, type Column, type Sort, type Thing } from './browse.tsx';
 export { Board, type Card, type Lane } from './board.tsx';
+export { Broken, Caught } from './broken.tsx';
 export { Embed, EmbedEmpty, EmbedPicture } from './embed.tsx';
 export { Printed } from './printed.tsx';
 export { Checklist, type Did, Facts, Feed, List, type Row } from './list.tsx';
@@ -33,6 +34,7 @@ export { History, type Version } from './history.tsx';
 export { Ago, Count, Face, Faces, type Lead, type Marks, People, Status, SyncMark, Tag } from './marks.tsx';
 
 export { type Pin, Picture, Steps } from './picture.tsx';
+export { closeLook, QuickLook, QuickPage } from './quick.tsx';
 
 // Talk
 export { Comments, type Message, type Remark, type Shot, Shots, type Talk, Thread, type ThreadHandle } from './talk.tsx';

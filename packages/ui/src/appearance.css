@@ -1,7 +1,7 @@
 .nb-appearance { display: grid; gap: 10px; padding-bottom: 8px; }
 .nb-appearance h3 { margin-top: 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .nb-appearance-shown { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nb-appearance-shown > div { display: grid; justify-items: center; align-content: center; gap: 14px; min-width: 0; padding: 22px 12px 14px; border-radius: 12px; background: var(--ground); color: var(--text); box-shadow: 0 0 0 1px var(--fill-3); }
+.nb-appearance-shown > div { display: grid; justify-items: center; align-content: center; gap: 14px; min-width: 0; padding: 22px 12px 14px; border-radius: 12px; background: var(--ground); color: var(--text); border: 1px solid color-mix(in srgb, var(--text) 14%, transparent); }
 .nb-appearance-shown span:has(> b) { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
 .nb-appearance-shown b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
 .nb-appearance-picture p { padding: 8px 0 2px; color: var(--muted); }

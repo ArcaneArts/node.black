@@ -7,12 +7,13 @@ import { EditorState, type Extension, Prec, StateEffect, StateField, Transaction
 import { Decoration, type DecorationSet, drawSelection, dropCursor, EditorView, keymap, placeholder, WidgetType } from '@codemirror/view';
 import { between } from '../between.ts';
 import { finding } from '../code/find.ts';
+import { type Covered, outFrom } from '../covered.ts';
 import { align as aligned, apply, change, difference, dress, lineAt, type Put, typed, type Wanted } from './edit.ts';
 import { type Align, type Line, type Look, type Rich, read, THING, type Thing } from './read.ts';
 
 export interface RichOptions {
   hint?: string;
-  covered?: { top?: number; bottom?: number };
+  covered?: Covered;
   /** Somebody followed a link. */
   open?: (to: { address: string }) => void;
 }
@@ -309,7 +310,7 @@ const toggle = (name: 'bold' | 'italic' | 'under' | 'strike') => (view: EditorVi
   return true;
 };
 
-export function rich(source: string, { hint, covered = {}, open }: RichOptions): { text: string; extension: Extension } {
+export function rich(source: string, { hint, covered, open }: RichOptions): { text: string; extension: Extension } {
   const first = read(source);
   const fine = typeof matchMedia === 'undefined' || matchMedia('(pointer: fine)').matches;
   const follow1 = (event: MouseEvent, view: EditorView): boolean => {
@@ -344,7 +345,7 @@ export function rich(source: string, { hint, covered = {}, open }: RichOptions):
       EditorView.lineWrapping,
       EditorView.clipboardOutputFilter.of((text) => text.replaceAll(THING, '')),
       EditorView.domEventHandlers({ mousedown: follow1 }),
-      EditorView.scrollMargins.of(() => ({ top: (covered.top ?? 0) + 12, bottom: (covered.bottom ?? 0) + 24 })),
+      outFrom(covered),
       EditorView.editorAttributes.of({ class: 'ed-page ed-rich' }),
       EditorView.contentAttributes.of({ spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
     ],

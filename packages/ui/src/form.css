@@ -29,6 +29,7 @@
 .nb-files svg { color: var(--muted); }
 .nb-form-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 2px; }
 /* In a dialog the buttons stay in sight while a long form scrolls. */
+:is(.nb-dialog-body, .nb-front[data-wide]):has(.nb-form-foot) { overscroll-behavior-y: none; }
 .nb-dialog .nb-form-foot { position: sticky; bottom: -22px; z-index: 2; margin: 0 -22px -22px; padding: 14px 22px 20px; border-radius: 0 0 18px 18px; background: linear-gradient(to bottom, transparent, var(--panel) 14px); }
 /* Something to decide keeps its answers in sight, however much is above them. */
 .nb-front[data-wide] .nb-form-foot { position: sticky; bottom: -32px; z-index: 2; margin-bottom: -32px; padding: 18px 0 32px; background: linear-gradient(to bottom, transparent, var(--ground) 18px); }

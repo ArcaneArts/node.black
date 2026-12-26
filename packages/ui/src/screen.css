@@ -1,16 +1,20 @@
+/* How high the bar over a screen is. It stands over what scrolls and is not in it, so
+ * it stays where it is when a Mac or a phone lets the contents bounce. */
+:root { --head: 64px; }
 .nb-screen { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; --edge: 26px; }
 .nb-screen[data-beside] { grid-template-columns: minmax(0, 1fr) 336px; }
 .nb-screen-main { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; padding: 0 20px 40px var(--edge); container-type: inline-size; }
-.nb-screen[data-room='full'] .nb-scroll { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-.nb-screen[data-room='full'] .nb-bar { margin: 0; }
+.nb-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; padding: var(--head) 20px 40px var(--edge); scroll-padding-top: var(--head); container-type: inline-size; }
+.nb-screen[data-room='full'] .nb-scroll { display: flex; flex-direction: column; padding: var(--head) 0 0; overflow: hidden; }
 .nb-screen[data-room='full'] .nb-scroll > .nb-strip { padding-inline: var(--edge); }
 .nb-screen[data-room='full'] .nb-scroll > .nb-tabs { flex: none; margin: 0 var(--edge) 10px; }
 .nb-screen[data-room='full'] .nb-scroll > .nb-one-of { flex: none; align-self: flex-start; min-width: min(420px, calc(100% - 2 * var(--edge))); max-width: calc(100% - 2 * var(--edge)); margin: 0 var(--edge) 10px; }
-.nb-screen[data-room='reading'] .nb-scroll > :not(.nb-bar) { max-width: 660px; }
+.nb-screen[data-room='reading'] .nb-scroll > * { max-width: 660px; }
 
-.nb-bar { position: sticky; top: 0; z-index: 5; flex: none; display: flex; align-items: center; gap: 8px; height: 64px; margin: 0 -20px 0 calc(-1 * var(--edge)); padding: 0 20px 0 var(--edge); }
-.nb-screen-main:not([data-over]) > .nb-scroll > .nb-bar > .nb-feather, .nb-screen-main:not([data-under]) > .nb-foot > .nb-feather { visibility: hidden; }
+/* The rail at its right belongs to the scrollbar. One that takes room is as wide as
+ * `useBar` says, and one that floats would be under the bar. */
+.nb-bar { --rail: max(var(--scrollbar, 0px), 10px); --end: 20px; position: absolute; inset: 0 var(--rail) auto 0; z-index: 5; display: flex; align-items: center; gap: 8px; height: var(--head); padding: 0 calc(var(--end) + var(--scrollbar, 0px) - var(--rail)) 0 var(--edge); }
+.nb-screen-main:not([data-over]) > .nb-bar > .nb-feather, .nb-screen-main:not([data-under]) > .nb-foot > .nb-feather { visibility: hidden; }
 .nb-title { flex: 1; min-width: 0; font-size: 19px; letter-spacing: -0.01em; line-height: 36px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nb-bar-does { flex: none; display: flex; align-items: center; gap: 6px; }
 .nb-who { padding: 2px 6px; border-radius: 16px; }
@@ -43,10 +47,10 @@
 .nb-dialog-body > .nb-panel-in:has(> .nb-footed) { flex: 1; min-height: 0; }
 .nb-dialog-body .nb-footed > .nb-panel-in { padding: 0 22px 12px; }
 .nb-dialog-body .nb-footed-foot { padding: 8px 22px 20px; }
-.nb-panel > * { animation: nb-fade-up 320ms var(--ease) backwards; }
-.nb-panel > :nth-child(2) { animation-delay: 30ms; }
-.nb-panel > :nth-child(3) { animation-delay: 60ms; }
-.nb-panel > :nth-child(n + 4) { animation-delay: 90ms; }
+.nb-panel > :not(.nb-footed) { animation: nb-fade-up var(--enter) var(--ease) backwards; }
+.nb-panel > :nth-child(2) { animation-delay: var(--enter-step); }
+.nb-panel > :nth-child(3) { animation-delay: calc(2 * var(--enter-step)); }
+.nb-panel > :nth-child(n + 4) { animation-delay: calc(3 * var(--enter-step)); }
 
 .nb-section { min-width: 0; }
 .nb-section > :not(header) + .nb-act-row { margin-top: 10px; }
@@ -55,7 +59,7 @@
 .nb-section > header > .nb-act[data-kind='plain'] { margin-right: 0; font-weight: 400; color: var(--muted); }
 .nb-section[data-quiet] > header { min-height: 20px; }
 .nb-section[data-quiet] h2 { font-size: 12px; font-weight: 500; color: var(--muted); }
-.nb-scroll > .nb-section + .nb-section, .nb-split-page > .nb-section + .nb-section, .nb-split-page > .nb-act-row + .nb-section, .nb-scroll > * + .nb-section:not(:first-child):not(.nb-bar + *) { margin-top: 34px; }
+.nb-scroll > .nb-section + .nb-section, .nb-split-page > .nb-section + .nb-section, .nb-split-page > .nb-act-row + .nb-section, .nb-scroll > * + .nb-section:not(:first-child) { margin-top: 34px; }
 .nb-beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 34px 48px; }
 .nb-scroll > .nb-section + .nb-beside, .nb-scroll > .nb-beside + .nb-section { margin-top: 34px; }
 
@@ -69,10 +73,10 @@
 
 /* A list with a bar of its own, and a whole screen beside it. */
 .nb-split[data-whole] { height: 100%; grid-template-columns: 264px minmax(0, 1fr); }
-.nb-split-side { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.nb-split[data-whole] .nb-split-list { --edge: 18px; padding: 0 6px 24px var(--edge); }
-.nb-split[data-whole] .nb-split-list > .nb-bar { margin-right: -6px; padding-right: 10px; }
-.nb-split-side:not([data-over]) .nb-bar > .nb-feather { visibility: hidden; }
+.nb-split-side { --edge: 18px; position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.nb-split[data-whole] .nb-split-list { padding: var(--head) 6px 24px var(--edge); }
+.nb-split-side > .nb-bar { --end: 10px; }
+.nb-split-side:not([data-over]) > .nb-bar > .nb-feather { visibility: hidden; }
 .nb-split[data-whole] > .nb-split-page { display: block; padding: 0; overflow: hidden; }
 .nb-split[data-whole] > .nb-split-page[data-none] { display: flex; flex-direction: column; }
 @media (min-width: 961px) { .nb-split[data-whole] .nb-split-page .nb-back { display: none; } }
@@ -96,11 +100,10 @@
 
 @media (max-width: 699px) {
   .nb-screen { --edge: 18px; }
-  /* iOS moves sticky headers with the rubber band at the scroll limits. */
-  .nb-scroll, .nb-split-list { overscroll-behavior-y: none; }
-  .nb-scroll { padding: 0 18px calc(96px + var(--during, 0px)); }
+  :root { --head: calc(60px + env(safe-area-inset-top)); }
+  .nb-scroll { padding: var(--head) 18px calc(96px + var(--during, 0px)); }
   .nb-screen:has(.nb-foot) .nb-scroll { padding-bottom: 24px; }
-  .nb-bar { height: calc(60px + env(safe-area-inset-top)); margin: 0 -18px; padding: env(safe-area-inset-top) 12px 0 18px; gap: 4px; }
+  .nb-bar, .nb-split-side > .nb-bar { --rail: max(var(--scrollbar, 0px), 7px); --end: 12px; padding-top: env(safe-area-inset-top); gap: 4px; }
   .nb-bar-does { gap: 2px; }
   .nb-back { margin-left: -8px; }
   .nb-title { font-size: 21px; }
@@ -116,8 +119,7 @@
   body:has(> .ed-keys) .nb-shell .nb-foot { padding-bottom: 56px; }
   .nb-split { grid-template-columns: minmax(0, 1fr); }
   .nb-split-list { padding: 0 18px 96px; }
-  .nb-split[data-whole] .nb-split-list { padding: 0 18px 96px; }
-  .nb-split[data-whole] .nb-split-list > .nb-bar { margin-right: -18px; padding-right: 12px; }
+  .nb-split[data-whole] .nb-split-list { padding: var(--head) 18px 96px; }
   .nb-split-page { display: none; padding: 0 18px 96px; }
   .nb-split[data-open] .nb-split-list, .nb-split[data-open] > .nb-split-in { display: none; }
   .nb-split[data-open]:not([data-whole]) .nb-split-page { display: flex; }
@@ -135,7 +137,9 @@
 .nb-float > .nb-act > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .nb-shell[data-keyboard] .nb-float { display: none; }
 
-.nb-pull { position: absolute; z-index: 4; inset: calc(60px + env(safe-area-inset-top)) 0 auto; display: grid; place-items: center; height: 40px; pointer-events: none; color: var(--muted); }
+/* What a finger pulls down moves by itself, and must not bounce as well. */
+[data-pulls] { overscroll-behavior-y: none; }
+.nb-pull { position: absolute; z-index: 4; inset: var(--head) 0 auto; display: grid; place-items: center; height: 40px; pointer-events: none; color: var(--muted); }
 .nb-pull[data-state='still'] { visibility: hidden; }
 .nb-pull[data-state='far'], .nb-pull[data-state='busy'] { color: var(--text); }
 .nb-pull[data-state='busy'] > div { animation: nb-turn 800ms linear infinite; }

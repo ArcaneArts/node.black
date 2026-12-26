@@ -95,7 +95,7 @@ export const CUSTOMIZE: Check[] = [
       await dialog(page).getByRole('radio', { name: 'Emoji' }).click();
       await dialog(page).getByRole('textbox', { name: 'Find an emoji' }).fill('boat');
       await dialog(page).getByRole('button', { name: 'boat sail' }).click();
-      await folder(page, 'boathouse').locator('[data-emoji]', { hasText: '⛵' }).waitFor();
+      await folder(page, 'boathouse').locator('text', { hasText: '⛵' }).waitFor();
       // Any hue there is, and how much of it.
       await dialog(page).getByRole('radio', { name: 'Custom' }).click();
       await dialog(page).getByRole('slider', { name: 'Custom, hue' }).fill('300');
@@ -114,9 +114,11 @@ export const CUSTOMIZE: Check[] = [
       const dataTransfer = await wide(page);
       await page.dispatchEvent('[role=dialog] .nb-appearance', 'dragenter', { dataTransfer });
       await page.dispatchEvent('[role=dialog] .nb-appearance', 'drop', { dataTransfer });
-      const shown = folder(page, 'boathouse').locator('img');
+      const shown = folder(page, 'boathouse').locator('image');
       await shown.waitFor();
-      const middle = await shown.evaluate(async (el: HTMLImageElement) => {
+      const middle = await shown.evaluate(async (at) => {
+        const el = new Image();
+        el.src = at.getAttribute('href') ?? '';
         await el.decode();
         const canvas = document.createElement('canvas');
         [canvas.width, canvas.height] = [el.naturalWidth, el.naturalHeight];
@@ -146,8 +148,8 @@ export const CUSTOMIZE: Check[] = [
       const pinned = page.locator('.nb-place', { hasText: 'boathouse' });
       await pinned.first().waitFor();
       await other(page, 'dana', 'customize', { ref: 'node:boathouse', color: { hue: 24, saturation: 82 }, emoji: '🚀' });
-      await folder(page, 'boathouse').locator('[data-emoji]', { hasText: '🚀' }).waitFor();
-      await pinned.first().locator('[data-emoji]', { hasText: '🚀' }).waitFor();
+      await folder(page, 'boathouse').locator('text', { hasText: '🚀' }).waitFor();
+      await pinned.first().locator('.nb-folder text', { hasText: '🚀' }).waitFor();
       must((await folder(page, 'boathouse').getAttribute('data-shade')) !== null, 'it has no color');
     },
   },
@@ -155,7 +157,7 @@ export const CUSTOMIZE: Check[] = [
     name: 'customize: a folder is full with the first thing in it, and empty without the last', at: '/at/projects', on: desktop,
     async run(page) {
       const { entry } = await other<{ entry: { ref: string } }>(page, 'dana', 'create', { in: 'node:projects', name: 'fresh', kind: 'folder' });
-      const full = async () => (await folder(page, 'fresh').getAttribute('data-full')) !== null;
+      const full = async () => (await folder(page, 'fresh').getAttribute('data-folder')) === 'filled';
       await folder(page, 'fresh').waitFor();
       must(!(await full()), 'a new folder is full');
       const { entry: file } = await other<{ entry: { ref: string } }>(page, 'dana', 'create', { in: entry.ref, name: 'a.txt', text: 'x' });

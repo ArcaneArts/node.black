@@ -7,7 +7,7 @@ import './appearance.css';
 import { Act, ActRow } from './acts.tsx';
 import { OneOf } from './choose.tsx';
 import { PickColor } from './color.tsx';
-import { PRESETS, sameShade, type Shade } from './colors.ts';
+import { PRESETS, sameShade, type Shade, TODAY } from './colors.ts';
 import { DropArea } from './drop.tsx';
 import { type Lead, LeadMark, shadeStyle } from './marks.tsx';
 import { Signs } from './sign.tsx';
@@ -39,6 +39,14 @@ function Shades({ value, custom, onPick, onCustom }: { value: Shade | null | und
     </div>
   );
 }
+
+/** One of the two brightnesses, in the colors that the page has on. What a style sheet
+ * says is worked out for the page as a whole, so it has to be said again here. */
+const inside = (which: 'light' | 'dark'): CSSProperties => {
+  const worn = document.documentElement.style;
+  const both = (name: 'ground' | 'text' | 'muted') => worn.getPropertyValue(`--${name}`) || `light-dark(${TODAY.light[name]}, ${TODAY.dark[name]})`;
+  return { colorScheme: which, '--ground': both('ground'), '--text': both('text'), '--muted': both('muted') } as CSSProperties;
+};
 
 /** What somebody customizes. Draw it in a `Dialog`. */
 export function Appearance({ name, lead, onShade, onEmoji, onPicture, problem }: {
@@ -80,7 +88,7 @@ export function Appearance({ name, lead, onShade, onEmoji, onPicture, problem }:
       <div className="nb-appearance">
         <div className="nb-appearance-shown" aria-hidden>
           {(['light', 'dark'] as const).map((which) => (
-            <div key={which} style={{ colorScheme: which } as CSSProperties}>
+            <div key={which} style={inside(which)}>
               <LeadMark lead={shown} size={64} />
               <span><LeadMark lead={shown} /><b>{name}</b></span>
             </div>

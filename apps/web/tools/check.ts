@@ -5,6 +5,7 @@
 import { boxOf, type Check, desktop, menu, must, phone, runChecks, same, scrollFrames, start, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 import { ALONE } from './check-alone.ts';
+import { BROKEN } from './check-broken.ts';
 import { CALENDAR } from './check-calendar.ts';
 import { CALLS } from './check-calls.ts';
 import { CHAT } from './check-chat.ts';
@@ -12,12 +13,14 @@ import { CODE_CHECKS } from './check-code.ts';
 import { COLORS } from './check-colors.ts';
 import { CUSTOMIZE } from './check-customize.ts';
 import { DOMAIN } from './check-domain.ts';
+import { ENTER } from './check-enter.ts';
 import { EMBED } from './check-embed.ts';
 import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
 import { LOG } from './check-log.ts';
 import { MAIL } from './check-mail.ts';
 import { NOTES } from './check-notes.ts';
+import { QUICK } from './check-quick.ts';
 import { SEARCH } from './check-search.ts';
 import { SETTINGS } from './check-settings.ts';
 import { SIDE } from './check-side.ts';
@@ -25,12 +28,13 @@ import { SIGN_IN } from './check-sign-in.ts';
 import { AUTOMATION } from './check-automation.ts';
 import { TABLE } from './check-table.ts';
 import { FORM } from './check-form.ts';
+import { FRAME } from './check-frame.ts';
 import { USER } from './check-user.ts';
 import { VAULT } from './check-vault.ts';
 import { WAY_BACK } from './check-way-back.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
-const FOLDER = ['Open', 'Search inside', 'Share', 'Pin to sidebar', 'Customize', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
+const FOLDER = ['Open', 'Quick look', 'Search inside', 'Share', 'Pin to sidebar', 'Customize', 'Always sync', 'Sync a folder here', 'Remove from this Mac', 'Copy link', 'Rename', 'Move', 'Copy to', 'Move to trash'];
 /** The made-up server, to pull its plug or act as somebody else. */
 const other = (page: Page, user: string, op: string, input: unknown) => page.evaluate(([who, what, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(who, what, sent), [user, op, input] as const);
 const plug = (page: Page, on: boolean) => page.evaluate((to) => (window as unknown as { wire: { plug: (on: boolean) => void } }).wire.plug(to), on);
@@ -47,11 +51,11 @@ const CHECKS: Check[] = [
       // have something happen in it.
       await page.evaluate(() => Object.assign(document, { startViewTransition: (change: () => void) => { setTimeout(change, 700); return { ready: Promise.resolve() }; } }));
       await page.evaluate(() => history.back());
-      await page.waitForURL(/\/at\/projects$/);
+      await page.waitForURL(/\/tidewater\/projects$/);
       await other(page, 'dana', 'move', { ref: 'node:crew', name: 'rowers' });
       await heading(page, 'projects');
       await page.waitForTimeout(200);
-      same(new URL(page.url()).pathname, '/at/projects', 'the address');
+      same(new URL(page.url()).pathname, '/tidewater/projects', 'the address');
     },
   },
   {
@@ -190,7 +194,7 @@ const CHECKS: Check[] = [
       await heading(page, 'contracts');
       await other(page, 'dana', 'move', { ref: 'node:contracts', name: 'papers' });
       await heading(page, 'papers');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/papers');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/papers');
       await page.locator(row('lease 2026.pdf')).waitFor();
     },
   },
@@ -293,7 +297,7 @@ const CHECKS: Check[] = [
     name: 'links: a ref leads to the path, and what is shared alone has none', at: '/node/brief', on: desktop,
     async run(page) {
       await heading(page, 'launch brief.md');
-      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/at/projects/api/launch brief.md');
+      await page.waitForFunction(() => decodeURIComponent(location.pathname) === '/tidewater/projects/api/launch brief.md');
       await page.goto(new URL('/node/brief?me=claude', page.url()).href);
       await heading(page, 'launch brief.md');
       must(page.url().includes('/node/brief'), 'it made up a path');
@@ -317,7 +321,7 @@ const CHECKS: Check[] = [
       await page.locator(row('main.rs')).dblclick();
       await heading(page, 'main.rs');
       await page.getByText('let boats = harbor::boats()').waitFor();
-      same(new URL(page.url()).pathname, '/at/projects/api/code/main/src/main.rs', 'address');
+      same(new URL(page.url()).pathname, '/tidewater/projects/api/code/main/src/main.rs', 'address');
       same(await page.locator('.nb-screen[data-same]').count(), 1, 'the same screen');
       await page.goBack();
       await page.locator(row('harbor')).waitFor();
@@ -624,14 +628,14 @@ const CHECKS: Check[] = [
   {
     name: 'notices: say who, lead there, and stop counting once seen', at: '/notices', on: desktop,
     async run(page) {
-      const place = page.locator('.nb-side').getByRole('link', { name: /^Notices/ });
-      same((await place.innerText()).replace(/\s+/g, ' '), 'Notices 3', 'count');
+      const place = page.locator('.nb-you').getByRole('link', { name: /^Notices/ });
+      same(await place.getAttribute('aria-label'), 'Notices, 3 new', 'count');
       await page.getByText('wants access to boathouse, 10 times').dblclick();
       // Whoever is asked wants to answer, so sharing opens.
       await dialog(page).getByText('Share boathouse').waitFor();
       await page.keyboard.press('Escape');
       await page.goBack();
-      await page.waitForFunction(() => /Notices\s*2/.test(document.querySelector('.nb-side')?.textContent ?? ''));
+      await page.waitForFunction(() => document.querySelector('.nb-you-bell .nb-count')?.textContent === '2');
       await page.getByRole('button', { name: 'Mark all as seen' }).click();
       await page.getByRole('button', { name: 'Mark all as seen' }).waitFor({ state: 'detached' });
       await page.locator('[role=option], [role=row]').filter({ hasText: 'mentioned you' }).click({ button: 'right' });
@@ -686,8 +690,10 @@ const CHECKS: Check[] = [
 // One in a line, so that two people who add one do not meet here.
 const ALL = [
   CHECKS,
+  ENTER,
   ALONE,
   WAY_BACK,
+  QUICK,
   SEARCH,
   CALENDAR,
   FILE,
@@ -710,5 +716,7 @@ const ALL = [
   COLORS,
   CUSTOMIZE,
   SIDE,
+  BROKEN,
+  FRAME,
 ];
 await runChecks(ALL.flat(), await start((to) => to.slice(1), { mode: 'made-up' }));
