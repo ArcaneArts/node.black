@@ -37,7 +37,10 @@ function Bring({ session, onClose }: { session: Session; onClose: () => void }) 
                 setGot({ name: file.name, it });
                 return undefined;
               }
-              if (!(await session.add(got.it.entries))) return undefined;
+              const { entries } = got.it;
+              // If the rest goes wrong, trying again must not add these twice.
+              const rest = (many: number) => { if (many < entries.length) setGot({ ...got, it: { ...got.it, entries: entries.slice(many) } }); };
+              if (!(await session.add(entries, rest))) return undefined;
               onClose();
               say(`${inWords(got.it.entries)} added. ${got.name} still has all of it in the open, so remove it.`);
               return undefined;

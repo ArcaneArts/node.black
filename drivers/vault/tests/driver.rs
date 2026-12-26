@@ -71,15 +71,15 @@ async fn passes_what_every_driver_has_to() {
             ("open", json!({})),
             (
                 "let_in",
-                json!({ "user": "sam", "key": KEY, "box": "c", "people": "q", "gen": 1 }),
+                json!({ "user": "sam", "key": KEY, "box": "c", "people": "q", "seen": "p", "gen": 1 }),
             ),
             (
                 "keep_file",
-                json!({ "key": OTHER, "box": "f", "people": "q", "gen": 1 }),
+                json!({ "key": OTHER, "box": "f", "people": "q", "seen": "q", "gen": 1 }),
             ),
             (
                 "turn",
-                json!({ "gen": 1, "boxes": { "sam": "d" }, "link": "l", "people": "r", "file_box": "g" }),
+                json!({ "gen": 1, "seen": "q", "boxes": { "sam": "d" }, "link": "l", "people": "r", "file_box": "g" }),
             ),
         ],
     };
@@ -108,17 +108,17 @@ fn everything(id: &str) -> Vec<(&'static str, Option<String>, Value)> {
         (
             "let_in",
             None,
-            json!({ "user": "sam", "key": KEY, "box": "c", "people": "q", "gen": 1 }),
+            json!({ "user": "sam", "key": KEY, "box": "c", "people": "q", "seen": "p", "gen": 1 }),
         ),
         (
             "turn",
             None,
-            json!({ "gen": 1, "boxes": {}, "link": "l", "people": "r" }),
+            json!({ "gen": 1, "boxes": {}, "link": "l", "people": "r", "seen": "p" }),
         ),
         (
             "keep_file",
             None,
-            json!({ "key": KEY, "box": "f", "people": "q", "gen": 1 }),
+            json!({ "key": KEY, "box": "f", "people": "q", "seen": "p", "gen": 1 }),
         ),
     ]
 }
@@ -570,7 +570,7 @@ async fn an_encrypted_one_takes_and_gives_only_what_is_encrypted() {
         ("knock", json!({ "key": KEY })),
         (
             "keep_file",
-            json!({ "gen": 1, "key": KEY, "box": "b", "people": "p" }),
+            json!({ "gen": 1, "key": KEY, "box": "b", "people": "p", "seen": "p" }),
         ),
     ] {
         let answer = rig.act(Level::Write, action, None, input).await;
@@ -602,7 +602,7 @@ async fn somebody_is_let_in_with_the_key_they_left() {
         keys("dana").await["me"],
         json!({ "key": OTHER, "box": null, "gen": null })
     );
-    let let_in = |key: &str, generation: i64| json!({ "user": "dana", "key": key, "box": "box of dana", "people": "p2", "gen": generation });
+    let let_in = |key: &str, generation: i64| json!({ "user": "dana", "key": key, "box": "box of dana", "people": "p2", "seen": "p1", "gen": generation });
     // With another key than the one that is there, somebody swapped it meanwhile.
     for wrong in [let_in(KEY, 1), let_in(OTHER, 2)] {
         let answer = rig.act(Level::Write, "let_in", None, wrong).await;
@@ -649,10 +649,11 @@ async fn after_the_key_was_changed_nothing_is_saved_with_the_old_one() {
         rig.act_as(user, Level::Read, "knock", None, json!({ "key": OTHER }))
             .await
             .unwrap();
-        let input = json!({ "user": user, "key": OTHER, "box": "b1", "people": "p", "gen": 1 });
+        let seen = rig.records("about")[0].text("people").to_owned();
+        let input = json!({ "user": user, "key": OTHER, "box": "b1", "people": "p", "seen": seen, "gen": 1 });
         rig.act(Level::Write, "let_in", None, input).await.unwrap();
     }
-    let turn = |boxes: Value| json!({ "gen": 1, "boxes": boxes, "link": "l2", "people": "p2" });
+    let turn = |boxes: Value| json!({ "gen": 1, "seen": "p", "boxes": boxes, "link": "l2", "people": "p2" });
     // Nobody locks themselves out, or gives a key to somebody who left none.
     for wrong in [
         json!({ "dana": "b2" }),
@@ -684,7 +685,8 @@ async fn after_the_key_was_changed_nothing_is_saved_with_the_old_one() {
     }
     let next = json!({ "gen": 2, "entries": entry(Value::Null, "v2") });
     rig.act(Level::Write, "write", None, next).await.unwrap();
-    // Taking the change of the key back would bring the old one back.
+    // Taking the change of the key back would leave what was saved with it behind
+    // a key that is in no box any more.
     let link = rig.records("link").pop().unwrap();
     let gone = Edit {
         before: Some(link),
@@ -692,6 +694,118 @@ async fn after_the_key_was_changed_nothing_is_saved_with_the_old_one() {
     };
     let nobody = rig.cx_for(Caller::nobody());
     assert!(Vaults.check(&nobody, &[gone]).await.is_err());
+}
+
+#[tokio::test]
+async fn two_lists_of_who_has_a_key_do_not_write_over_each_other() {
+    let rig = sealed().await;
+    for user in ["dana", "lee"] {
+        rig.act_as(user, Level::Read, "knock", None, json!({ "key": OTHER }))
+            .await
+            .unwrap();
+    }
+    let people = |list: &str, seen: &str| json!({ "gen": 1, "key": OTHER, "box": "b", "people": list, "seen": seen, "user": "dana" });
+    rig.act(Level::Write, "let_in", None, people("with dana", "p1"))
+        .await
+        .unwrap();
+    // Whoever looked before that does not know that Dana is in it.
+    let mut lee = people("with lee", "p1");
+    lee["user"] = json!("lee");
+    let mut file = people("with a file", "p1");
+    file.as_object_mut().unwrap().remove("user");
+    let turn =
+        json!({ "gen": 1, "boxes": { "sam": "s" }, "link": "l", "people": "x", "seen": "p1" });
+    for (action, input) in [("let_in", lee), ("keep_file", file), ("turn", turn)] {
+        let late = rig.act(Level::Write, action, None, input).await;
+        assert!(
+            matches!(late, Err(Error::Conflict { .. })),
+            "{action}: {late:?}"
+        );
+    }
+    assert_eq!(rig.records("about")[0].text("people"), "with dana");
+}
+
+#[tokio::test]
+async fn whoever_had_a_key_is_remembered_until_there_is_a_new_one() {
+    let rig = sealed().await;
+    let had = async || {
+        let said = rig.act(Level::Read, "open", None, json!({})).await.unwrap();
+        let all = said["keys"]["holders"].as_array().unwrap().clone();
+        let lee = all.into_iter().find(|one| one["user"] == "lee");
+        lee.map(|one| (one["gen"].clone(), one["had"].clone()))
+    };
+    let knock = async |key: &str| {
+        rig.act_as("lee", Level::Read, "knock", None, json!({ "key": key }))
+            .await
+            .unwrap()
+    };
+    knock(OTHER).await;
+    assert_eq!(had().await, Some((Value::Null, Value::Null)));
+    let input =
+        json!({ "user": "lee", "key": OTHER, "box": "b", "people": "p2", "seen": "p1", "gen": 1 });
+    rig.act(Level::Write, "let_in", None, input).await.unwrap();
+    assert_eq!(had().await, Some((json!(1), json!(1))));
+    // With another key they have no box, and still know what was in the last one.
+    knock(KEY).await;
+    assert_eq!(had().await, Some((Value::Null, json!(1))));
+    // Nor does taking something back make anybody forget.
+    let lee = rig.records("holder").into_iter().find(|it| it.id == "lee");
+    let gone = Edit {
+        before: lee,
+        after: None,
+    };
+    let nobody = rig.cx_for(Caller::nobody());
+    assert!(Vaults.check(&nobody, &[gone]).await.is_err());
+    let turn =
+        json!({ "gen": 1, "boxes": { "sam": "s" }, "link": "l", "people": "x", "seen": "p2" });
+    rig.act(Level::Write, "turn", None, turn).await.unwrap();
+    assert_eq!(had().await, None);
+}
+
+/// Whoever has Write can send boxes that nobody opens, with or without a key. The
+/// vault would be lost with everything in it.
+#[tokio::test]
+async fn a_new_key_that_nobody_has_can_be_taken_back() {
+    let rig = sealed().await;
+    let write = |generation: i64, id: &str| {
+        let entry = json!([{ "id": id, "show": "a", "hide": "b" }]);
+        json!({ "gen": generation, "entries": entry })
+    };
+    rig.act(Level::Write, "write", None, write(1, ID))
+        .await
+        .unwrap();
+    let turn =
+        json!({ "gen": 1, "boxes": { "sam": "x" }, "link": "x", "people": "x", "seen": "p1" });
+    rig.act(Level::Write, "turn", None, turn.clone())
+        .await
+        .unwrap();
+    let link = rig.records("link").pop().unwrap();
+    let back = || Edit {
+        before: Some(link.clone()),
+        after: None,
+    };
+    let nobody = || rig.cx_for(Caller::nobody());
+    assert_eq!(Vaults.check(&nobody(), &[back()]).await, Ok(()));
+    let turn_of = Vaults.manifest().kinds[0]
+        .action("turn")
+        .unwrap()
+        .undo
+        .clone();
+    assert_eq!(turn_of, Undo::Automatic);
+    // Not once something needs it, unless that goes as well.
+    rig.act(Level::Write, "write", None, write(2, "fedcba9876543210"))
+        .await
+        .unwrap();
+    assert!(Vaults.check(&nobody(), &[back()]).await.is_err());
+    let new = rig.records("entry").into_iter();
+    let new = new.filter(|it| it.number("gen") == Some(2));
+    let mut both = vec![back()];
+    both.extend(new.map(|it| Edit {
+        before: Some(it),
+        after: None,
+    }));
+    assert_eq!(both.len(), 2);
+    assert_eq!(Vaults.check(&nobody(), &both).await, Ok(()));
 }
 
 #[tokio::test]

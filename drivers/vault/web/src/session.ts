@@ -5,10 +5,10 @@
 import { type Auth, proven } from '@node-black/app';
 import { type Client, newId, type PasskeySecret, Problem, Unreachable } from '@node-black/client';
 import { codeAt, readCodes } from './codes.ts';
-import { type Entry, type Hidden, hiddenIn, join, type Seen, sent } from './entries.ts';
+import { type Entry, type Hidden, hiddenIn, hiddenOf, join, type Seen, seenOf, sent, UNOPENED } from './entries.ts';
 import { ASKS_PASSKEY, canEncrypt, codeOf, publicOf, Unopened } from './keys.ts';
 import { MyKey } from './my-key.ts';
-import { type Does, Odd, type Said, Sealed } from './sealed.ts';
+import { type Does, Odd, Older, type Said, Sealed } from './sealed.ts';
 
 export interface Item {
   id: string;
@@ -45,8 +45,9 @@ export interface Open {
 }
 export type State =
   | { at: 'opening' }
-  /** `why` if something went wrong, and nothing if it only has to be opened. */
-  | { at: 'locked'; why?: string | undefined }
+  /** `why` if something went wrong, and nothing if it only has to be opened.
+   * `older` if this device has seen a later key. */
+  | { at: 'locked'; why?: string | undefined; older?: boolean | undefined }
   /** Encrypted, and this browser has no key of theirs. */
   | { at: 'no-key'; hasFile: boolean }
   /** Encrypted, and nobody has let them in yet. */
@@ -100,12 +101,12 @@ export class Session {
   }
 
   /** Forgets everything that was in it. */
-  lock = (why?: string): void => {
+  lock = (why?: string, older?: boolean): void => {
     clearTimeout(this.timer);
     this.turn += 1;
     this.passkey = undefined;
     this.said = undefined;
-    if (!this.over) this.set({ at: 'locked', why });
+    if (!this.over) this.set({ at: 'locked', why, older });
   };
   /** The page is gone. */
   end(): void {
@@ -154,8 +155,13 @@ export class Session {
     } catch (e) {
       if (this.turn !== turn || this.over) return;
       if (e instanceof Problem && e.prove) return this.lock();
-      this.lock(whyNot(e));
+      this.lock(whyNot(e), e instanceof Older);
     }
+  }
+  /** Somebody knows that the server was brought back from a backup. */
+  async believe(): Promise<void> {
+    await Sealed.believe(this.client, this.ref);
+    await this.open(true);
   }
   /** Looks again, while it is open. */
   look = (): Promise<void> => (this.state.at === 'open' || this.state.at === 'waiting' ? this.open(false) : Promise.resolve());
@@ -171,7 +177,7 @@ export class Session {
     if (!identity) return { at: 'no-key', hasFile };
     const sealed = await Sealed.open(this.client, this.ref, said, identity, this.does);
     if (!sealed) return { at: 'waiting', code: codeOf(await publicOf(identity)), hasFile };
-    const items = answer.entries.map((one) => item(sealed.show(one.id, String(one.show)), one));
+    const items = answer.entries.map((one) => item(shown(sealed, one.id, String(one.show)), one));
     return { at: 'open', until, asks, within, sealed, items };
   }
 
@@ -186,7 +192,7 @@ export class Session {
    * it was looked at, whatever of it is used. */
   private async hidden(sealed: Sealed, item: string, why: Why, past?: string): Promise<Hidden | null> {
     const got = await this.use<Sent>('reveal', { field: 'all', why, ...(past && { past }) }, { on: item, reads: true });
-    return got === LEFT ? null : sealed.hide(item, got.hide);
+    return got === LEFT ? null : hiddenOf(sealed.hide(item, got.hide));
   }
 
   /** One hidden thing, or null if they would rather not show who they are. */
@@ -228,7 +234,7 @@ export class Session {
     const { sealed } = this.now;
     const got = await this.use<{ versions: { id: string; show: Seen | string; changed: number; by: string | null }[] }>('past', {}, { on: item, reads: true });
     if (got === LEFT) return null;
-    return got.versions.map((one) => ({ id: one.id, changed: one.changed, by: one.by ?? undefined, seen: sealed ? sealed.show(item, String(one.show)) : (one.show as Seen) }));
+    return got.versions.map((one) => ({ id: one.id, changed: one.changed, by: one.by ?? undefined, seen: sealed ? shown(sealed, item, String(one.show)) : (one.show as Seen) }));
   }
 
   /** Some of them or all, to take them somewhere else. */
@@ -236,17 +242,28 @@ export class Session {
     const { sealed } = this.now;
     const got = await this.use<{ entries: { id: string; entry?: Entry; show?: string; hide?: string }[] }>('export', { as: 'entries', ...(ids && { entries: ids }) }, { reads: true });
     if (got === LEFT) return null;
-    return got.entries.map((one) => one.entry ?? join(sealed!.show(one.id, one.show ?? ''), sealed!.hide(one.id, one.hide ?? '')));
+    return got.entries.map((one) => {
+      if (one.entry || !sealed) return one.entry ?? UNOPENED;
+      // One that does not open is still in there by that name, so that somebody
+      // misses it.
+      try {
+        return join(seenOf(sealed.show(one.id, one.show ?? '')), hiddenOf(sealed.hide(one.id, one.hide ?? '')));
+      } catch {
+        return UNOPENED;
+      }
+    });
   }
 
   // Changing. Each gives false if they would rather not show who they are.
 
-  async add(entries: readonly Entry[]): Promise<boolean> {
-    if (this.now.sealed) return this.write(entries.map((entry) => ({ id: newId(), entry })));
+  /** `saved` hears how many are in it, because the rest may still go wrong. */
+  async add(entries: readonly Entry[], saved: (many: number) => void = () => {}): Promise<boolean> {
+    if (this.now.sealed) return this.write(entries.map((entry) => ({ id: newId(), entry })), saved);
     // The driver takes so many at once.
     for (let i = 0; i < entries.length; i += 1000) {
       const some = entries.slice(i, i + 1000).map(sent);
       if ((await this.use('add_all', { entries: some })) === LEFT) return false;
+      saved(i + some.length);
     }
     await this.look();
     return true;
@@ -265,24 +282,36 @@ export class Session {
 
   /** Encrypted entries. If somebody lost access, there is a new key first. And if
    * somebody else was faster with that, it is done again with theirs. */
-  private async write(all: readonly { id: string; entry: Entry; seen?: string }[]): Promise<boolean> {
+  private async write(all: readonly { id: string; entry: Entry; seen?: string }[], saved: (many: number) => void = () => {}): Promise<boolean> {
+    // What is saved stays, also if the key is another one for the rest.
+    let done = 0;
+    try {
+      await this.withKeys(async (sealed) => {
+        if (await sealed.turnIfSomebodyLeft()) await this.look();
+        const { sealed: next } = this.now;
+        if (!next) throw new Unopened();
+        for (; done < all.length; done = Math.min(done + 200, all.length), saved(done)) await this.does('write', next.sealed(all.slice(done, done + 200)));
+      });
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return false;
+      throw e;
+    }
+    await this.look();
+    return true;
+  }
+  /** Does something with the keys. If somebody else changed them meanwhile, or who
+   * has one, it is done again with what is there then. */
+  private async withKeys<T>(does: (sealed: Sealed) => Promise<T>): Promise<T> {
     for (let tries = 1; ; tries++) {
       const { sealed } = this.now;
       if (!sealed) throw new Unopened();
       try {
-        if (await sealed.turnIfSomebodyLeft()) await this.look();
-        const { sealed: next } = this.now;
-        if (!next) throw new Unopened();
-        for (let i = 0; i < all.length; i += 200) await this.does('write', next.sealed(all.slice(i, i + 200)));
+        return await does(sealed);
       } catch (e) {
-        if (e instanceof DOMException && e.name === 'AbortError') return false;
         const isKey = e instanceof Problem && e.wrong.error === 'conflict' && /key/.test(e.wrong.what);
         if (!isKey || tries > 3) throw e;
         await this.look();
-        continue;
       }
-      await this.look();
-      return true;
     }
   }
 
@@ -311,12 +340,11 @@ export class Session {
   // For one that is encrypted.
 
   async letIn(user: string, key: string): Promise<void> {
-    await this.now.sealed?.letIn({ user, key });
+    await this.withKeys((sealed) => sealed.letIn({ user, key }));
     await this.look();
   }
   async makeFile(name: string, day: string): Promise<string | null> {
-    const { sealed } = this.now;
-    const text = sealed ? await sealed.makeFile(name, day) : null;
+    const text = await this.withKeys((sealed) => sealed.makeFile(name, day));
     if (text) await this.look();
     return text;
   }
@@ -327,7 +355,8 @@ export class Session {
     await this.open(true);
     // Written down inside, by whoever may. Otherwise the next key is not for them.
     const { state } = this;
-    if (state.at === 'open' && state.sealed) await state.sealed.letIn({ user: this.client.me, key: await publicOf(identity) }).catch((e: unknown) => { if (!(e instanceof Problem)) throw e; });
+    const mine = { user: this.client.me, key: await publicOf(identity) };
+    if (state.at === 'open' && state.sealed) await this.withKeys((sealed) => sealed.letIn(mine)).catch((e: unknown) => { if (!(e instanceof Problem)) throw e; });
   }
   /** Whether a passkey may have the key. */
   get asksPasskeys(): boolean { return this.auth?.passkeysWork() ?? false; }
@@ -352,6 +381,16 @@ export class Session {
   async beginAgain(): Promise<void> {
     await this.key.begin();
     await this.open(true);
+  }
+}
+
+/** What is seen of an encrypted entry. One that does not open must not keep
+ * everybody out of the others, and somebody can take it out. */
+function shown(sealed: Sealed, id: string, text: string): Seen {
+  try {
+    return seenOf(sealed.show(id, text));
+  } catch {
+    return seenOf(UNOPENED);
   }
 }
 

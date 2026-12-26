@@ -526,7 +526,7 @@ impl Driver for Vaults {
     }
 
     /// Only undo can get here with something an action would not do.
-    async fn check(&self, _cx: &Cx, edits: &[Edit]) -> Result<()> {
-        sealed::check(edits)
+    async fn check(&self, cx: &Cx, edits: &[Edit]) -> Result<()> {
+        sealed::check(cx, edits).await
     }
 }
