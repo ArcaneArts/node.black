@@ -2,7 +2,7 @@
 
 Two or more computers in the same network that keep the same folder in step. [The design](../DESIGN.md#straight-from-the-next-desk) says how it works.
 
-A script did every step without a star on 25 December, with the real program on one Mac, where three of them stood for three computers. **With a star, you are the first to do it.** Those need two computers in one Wi-Fi.
+A script did every step without a star on 25 December, with the real program on one Mac, where up to four of them stood for computers. Only NEAR-13 it did over the API, and the switch itself was pressed in the made-up app. **With a star, you are the first to do it.** Those need two computers in one Wi-Fi.
 
 ## Three programs on one computer
 
