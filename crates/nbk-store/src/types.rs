@@ -509,6 +509,31 @@ pub struct Cleaned {
     pub bytes: u64,
 }
 
+/// Which of the files that people put in the store are sealed on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SealedSoFar {
+    /// None. Only in a store from before files were sealed.
+    Nothing,
+    /// The new ones, and not every older one yet.
+    NewOnes,
+    /// All of them.
+    Everything,
+}
+
+/// What sealing older files did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sealed {
+    /// How many were sealed.
+    pub blobs: u64,
+    /// How many bytes are in them.
+    pub bytes: u64,
+    /// The SHA-256 of those that are damaged. They stay as they were.
+    pub damaged: Vec<String>,
+    /// Whether it has to be called again: it was told to stop before the end, or
+    /// somebody was still writing a file that is not sealed.
+    pub stopped: bool,
+}
+
 /// Something a user was told.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Notice {

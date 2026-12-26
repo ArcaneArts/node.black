@@ -49,6 +49,8 @@ impl Tree {
             safe: Default::default(),
             away: Default::default(),
             disk: crate::disk::Watched::new(),
+            this_start: crate::ids::key("start")?,
+            mark_key: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);

@@ -166,3 +166,29 @@ fn a_disk_that_is_not_there_is_not_made_again() {
     let into = restore(&backup, &key, None, home.path(), NOW);
     assert!(into.is_err());
 }
+
+/// Somebody types `--folder again`, and what is in the folders of nodes is back all
+/// the same.
+#[test]
+fn it_can_be_restored_into_a_folder_that_is_named_from_here() {
+    let home = tempfile::tempdir().unwrap();
+    let store = make(home.path());
+    let key = Key::read(&home.path().join("key")).unwrap();
+    let place = Place::new();
+    place.open(&key).make(&store, &NoFolders, NOW, &GO).unwrap();
+    let to = tempfile::tempdir().unwrap();
+    let into = to.path().canonicalize().unwrap().join("new");
+    let here = std::env::current_dir().unwrap();
+    let mut from_here = std::path::PathBuf::new();
+    here.components().skip(1).for_each(|_| from_here.push(".."));
+    from_here.push(into.strip_prefix("/").unwrap());
+    assert!(from_here.is_relative());
+    let backup = place.open_elsewhere(&key);
+    let restored = restore(&backup, &key, None, &from_here, NOW).unwrap();
+    assert_eq!(restored.troubles, Vec::<String>::new());
+    assert!(std::fs::read_dir(into.join("folders")).unwrap().count() > 0);
+    same(
+        &everything(&Store::open(&into).unwrap()),
+        &everything(&store),
+    );
+}

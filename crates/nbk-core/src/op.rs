@@ -955,6 +955,10 @@ operations! {
         /// The number of the last change you know. Left out, you get no changes
         /// and only learn the number of the last one there is.
         after: Option<i64>,
+        /// What `mark` was in the answer that had this number. With it the server
+        /// can tell whether it still has the same past as you.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen: Option<String>,
         /// How many at most.
         limit: Option<usize>,
     }

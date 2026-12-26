@@ -227,6 +227,46 @@ ALTER TABLE folders ADD COLUMN was TEXT;
 -- How it stood the last time.
 ALTER TABLE folders ADD COLUMN said TEXT;
 ",
+    "
+-- Stands for the change with the number in `last`, so that the server can tell
+-- whether it still has the same past.
+ALTER TABLE about ADD COLUMN mark TEXT;
+
+-- What the server called its last start, and the tick up to which everything it
+-- told us is in `last`. What came after that is lost if it was put back from a
+-- backup in between, and `last` does not show it.
+ALTER TABLE about ADD COLUMN started TEXT;
+ALTER TABLE about ADD COLUMN sure INTEGER NOT NULL DEFAULT 0;
+
+-- When the server last confirmed a change of ours, and when it last told us
+-- something new about a node, as ticks.
+ALTER TABLE about ADD COLUMN sent INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE nodes ADD COLUMN told_at INTEGER NOT NULL DEFAULT 0;
+
+-- 1 if the server was put back from a backup since it told us about a node. Then
+-- nothing about it is sent before it was asked for again.
+ALTER TABLE nodes ADD COLUMN before INTEGER NOT NULL DEFAULT 0;
+
+-- The number of the last change after which somebody else may have lost access to
+-- something here, and what stands for it. If the server was put back from before
+-- that, `held` is 1 until a person decides: what goes back would be open to them.
+ALTER TABLE about ADD COLUMN closed INTEGER;
+ALTER TABLE about ADD COLUMN closed_mark TEXT;
+ALTER TABLE about ADD COLUMN held INTEGER NOT NULL DEFAULT 0;
+
+-- 1 if what a change brings was written before the server was put back.
+ALTER TABLE waiting ADD COLUMN before INTEGER NOT NULL DEFAULT 0;
+
+-- The records the server had before that, until they were compared with the ones
+-- it has now.
+CREATE TABLE records_before (
+  node   TEXT NOT NULL,
+  kind   TEXT NOT NULL,
+  id     TEXT NOT NULL,
+  fields TEXT NOT NULL,
+  PRIMARY KEY (node, kind, id)
+) STRICT, WITHOUT ROWID;
+",
 ];
 
 /// An open file, with one writer and a few readers.

@@ -16,12 +16,73 @@ pub(crate) fn last(conn: &Connection) -> Result<Option<i64>> {
     field(conn, "last")
 }
 
-pub(crate) fn set_last(tx: &Tx<'_>, last: i64) -> Result<()> {
-    run(
-        tx,
-        "UPDATE about SET last = max(ifnull(last, 0), ?1)",
-        &[&last],
-    )?;
+/// What stands for that change.
+pub(crate) fn mark(conn: &Connection) -> Result<Option<String>> {
+    field(conn, "mark")
+}
+
+pub(crate) fn set_last(tx: &Tx<'_>, last: i64, mark: &str) -> Result<()> {
+    let sql = "UPDATE about SET mark = iif(?1 >= ifnull(last, 0), ?2, mark),
+                 last = max(ifnull(last, 0), ?1)";
+    run(tx, sql, &[&last, &mark])?;
+    Ok(())
+}
+
+/// The numbers of the server mean something else from here on.
+pub(crate) fn set_past(tx: &Tx<'_>, last: i64, mark: &str) -> Result<()> {
+    run(tx, "UPDATE about SET last = ?1, mark = ?2", &[&last, &mark])?;
+    Ok(())
+}
+
+/// After this change somebody else may have lost access to something here.
+pub(crate) fn set_closed(tx: &Tx<'_>, number: i64, mark: &str) -> Result<()> {
+    let sql = "UPDATE about SET closed = ?1, closed_mark = ?2";
+    run(tx, sql, &[&number, &mark])?;
+    Ok(())
+}
+
+/// See [`set_closed`].
+pub(crate) fn closed(conn: &Connection) -> Result<Option<(i64, String)>> {
+    let number = field(conn, "closed")?;
+    Ok(number.zip(field(conn, "closed_mark")?))
+}
+
+/// Whether what is from before the server was put back has to stay here, until
+/// somebody looked at who can open what.
+pub(crate) fn held(conn: &Connection) -> Result<bool> {
+    Ok(field::<bool>(conn, "held")? == Some(true))
+}
+
+pub(crate) fn set_held(tx: &Tx<'_>, held: bool) -> Result<()> {
+    run(tx, "UPDATE about SET held = ?1", &[&held])?;
+    Ok(())
+}
+
+/// The number of the last thing that happened on this device.
+pub(crate) fn tick(conn: &Connection) -> Result<i64> {
+    Ok(field(conn, "tick")?.unwrap_or_default())
+}
+
+/// What the server called its last start.
+pub(crate) fn started(conn: &Connection) -> Result<Option<String>> {
+    field(conn, "started")
+}
+
+pub(crate) fn set_started(tx: &Tx<'_>, started: &str) -> Result<()> {
+    run(tx, "UPDATE about SET started = ?1", &[&started])?;
+    Ok(())
+}
+
+/// Everything the server told us up to a tick is in `last` now.
+pub(crate) fn set_sure(tx: &Tx<'_>, tick: i64) -> Result<()> {
+    run(tx, "UPDATE about SET sure = ?1", &[&tick])?;
+    Ok(())
+}
+
+/// The server confirmed a change of ours just now.
+pub(crate) fn set_sent(tx: &Tx<'_>) -> Result<()> {
+    let tick = tx.tick()?;
+    run(tx, "UPDATE about SET sent = ?1", &[&tick])?;
     Ok(())
 }
 
@@ -69,9 +130,11 @@ pub(crate) fn set_out(tx: &Tx<'_>, out: Out) -> Result<()> {
     Ok(())
 }
 
-/// Forgets how far we are, so that everything is looked at from the start.
+/// Forgets how far we are, so that everything is looked at from the start. Not who may
+/// have lost access, because the server can be another one by the time we are back.
 pub(crate) fn start_over(tx: &Tx<'_>) -> Result<()> {
-    run(tx, "UPDATE about SET last = NULL, again = 1", &[])?;
+    let sql = "UPDATE about SET last = NULL, mark = NULL, started = NULL, again = 1";
+    run(tx, sql, &[])?;
     Ok(())
 }
 

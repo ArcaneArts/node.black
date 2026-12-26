@@ -887,7 +887,7 @@ impl Inner {
 const LINK: &str = "link/";
 
 /// What a link leads to. Nothing for any other connection.
-fn leads_to(one: &Conn) -> Option<&NodeId> {
+pub(crate) fn leads_to(one: &Conn) -> Option<&NodeId> {
     let link = Some(one).filter(|one| one.kind == ConnectionKind::Link)?;
     link.limits.only.as_ref()?.first()
 }

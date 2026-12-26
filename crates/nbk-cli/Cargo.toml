@@ -76,6 +76,7 @@ nbk-checkout.workspace = true
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 portable-pty = "0.9.0"
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
+rusqlite.workspace = true
 tempfile.workspace = true
 tokio-tungstenite = "0.29.0"
 ureq = { version = "3.6.0", default-features = false, features = ["json"] }

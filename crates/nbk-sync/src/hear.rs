@@ -4,6 +4,7 @@ use crate::Result;
 use crate::clash::{self, Here};
 use crate::db::Tx;
 use crate::nodes::{self, Keep, Node, find, parent_of, rebase};
+use crate::older;
 use crate::waiting::{self, What};
 use nbk_core::{Entry, NodeId};
 use rusqlite::Connection;
@@ -40,8 +41,11 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
         entry.hash = Some(nodes::behind_mark(tx, &mark)?.unwrap_or(mark));
     }
     let old = find(tx, &id)?;
+    // What we know of it is from before the server was put back.
+    let unsure = old.as_ref().is_some_and(|node| node.before);
     if let Some(told) = old.as_ref().and_then(|node| node.told.as_ref())
         && *told == entry
+        && !unsure
     {
         return Ok(());
     }
@@ -66,15 +70,47 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
         Node::new(id.clone(), parent, "", "", entry.holds_nodes)
     });
     let before = node.told.take();
+    let entry_is_here = node.parent.as_ref() == parent_of(&entry);
     if let Some(before) = &before {
-        if before.rev > entry.rev && !closed {
+        if before.rev > entry.rev && !closed && !unsure {
             // An answer that took longer than a newer one.
             return Ok(());
         }
-        entry.inside = entry.inside.max(before.inside);
+        if !unsure {
+            entry.inside = entry.inside.max(before.inside);
+        }
+    }
+    node.before = false;
+    node.told_at = tx.tick()?;
+    let (mut ours, mut made) = (None, None);
+    if unsure {
+        if let Some(had) = &before {
+            let bytes = had.bytes.unwrap_or_default();
+            ours = had.hash.clone().map(|hash| (hash, bytes));
+        } else {
+            ours = older::made_there(tx, here, &id)?;
+            made = ours.clone();
+        }
+        if entry.holds_nodes {
+            // No list of changes says what others put in it since. Also if we threw it
+            // away, because then it stays, and if we made it, because that can be the
+            // answer from a while ago.
+            nodes::todo(tx, "look", &id)?;
+        }
+        if older::has_records(tx, &id)? {
+            nodes::todo(tx, "records", &id)?;
+        }
+    } else if known && before.is_none() {
+        // We made it, and the answer got lost.
+        made = older::made_there(tx, here, &id)?;
     }
     let waits = waiting::of_node(tx, &id)?;
-    let changed = before.as_ref().is_some_and(|told| told.hash != entry.hash);
+    // If it is not what we made, somebody has changed it since.
+    let changed = match (&before, made) {
+        (Some(told), _) => told.hash != entry.hash,
+        (None, Some((hash, _))) => entry.hash.as_ref() != Some(&hash),
+        (None, None) => false,
+    };
     // If the answer to our own change got lost, this is how we hear of it.
     let mut contents = waits.iter().filter_map(|wait| wait.contents());
     let waiting = contents.any(|(hash, _)| entry.hash.as_deref() == Some(hash));
@@ -96,9 +132,11 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     if news {
         node.news = tx.tick()?;
     }
+    // Something we were about to make is there, and in another folder than ours.
+    let elsewhere = known && before.is_none() && from == From::Others && !entry_is_here;
     let was_in = before.as_ref().map(parent_of);
     let by_us_too = from == From::Us && node.parent.as_ref() == parent_of(&entry);
-    let moved = was_in.is_some_and(|was| was != parent_of(&entry)) && !by_us_too;
+    let moved = was_in.is_some_and(|was| was != parent_of(&entry)) && !by_us_too || elsewhere;
     let was_trashed = before.as_ref().is_some_and(|told| told.trashed.is_some());
     node.told = Some(entry);
     if !rebase(tx, &mut node)? {
@@ -106,6 +144,15 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
     }
     if goes_in_circles(tx, &id)? {
         undo_circle(tx, here, &id)?;
+    }
+    if trashed && !was_trashed && older::has_records(tx, &id)? {
+        older::keep_records(tx, here, &id)?;
+    }
+    if unsure && trashed {
+        // The same goes for everything in it.
+        for child in nodes::told_children(tx, &id)? {
+            nodes::todo(tx, "check", &child)?;
+        }
     }
     if trashed && !was_trashed {
         if !by_us {
@@ -115,6 +162,10 @@ pub(crate) fn tell(tx: &Tx<'_>, here: &Here, mut entry: Entry, from: From) -> Re
         }
     } else if (news || moved) && !trashed && !broken!("throws away what somebody else changed") {
         clash::spare(tx, here, &id, news)?;
+    }
+    // Not before, because what we threw away may stay after all.
+    if let Some(ours) = ours.filter(|_| !closed && !was_trashed) {
+        older::keep_ours(tx, here, &id, &ours)?;
     }
     if let Some(node) = find(tx, &id)?
         && let (Some(parent), Some(told)) = (node.told_parent(), &node.told)
@@ -172,6 +223,8 @@ pub(crate) fn sweep(tx: &Tx<'_>) -> Result<()> {
         let ids = nodes::below(tx, &id)?;
         let mut waits = false;
         for id in &ids {
+            // It may be only here, see `older`.
+            waits |= find(tx, id)?.is_some_and(|node| node.before);
             waits |= !waiting::of_node(tx, id)?.is_empty() || !waiting::into(tx, id)?.is_empty();
             // Somebody can still put something in it on the disk, and then it comes back.
             waits |= crate::folder::is_on_disk(tx, id)?;

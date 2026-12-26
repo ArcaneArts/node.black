@@ -29,6 +29,7 @@ async fn open(most: Option<usize>) -> (SocketAddr, SocketAddr, tempfile::TempDir
     let folder = tempfile::tempdir().expect("a folder");
     let settings = Settings {
         uploads: folder.path().join("uploads"),
+        uploads_key: None,
         texts: folder.path().join("texts"),
         connections: most,
         ..Settings::default()

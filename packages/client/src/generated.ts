@@ -187,9 +187,21 @@ export type BackupPlace = {
 
 /** How the backups of an organization are doing. */
 export type Backups = {
+  /** Whether files from before they were encrypted are still being encrypted. */
+  encrypting: boolean;
+  /**
+   * Whether that is on another disk than everything else. If it is not,
+   * whoever has the disk has both.
+   */
+  key_apart: boolean;
+  /**
+   * The file with the key, on the computer that runs the server. The key
+   * itself is only shown there, with `nbk key`.
+   */
+  key_at: string;
   /**
    * Whether somebody said that the key is written down somewhere else.
-   * Without it no backup can be opened.
+   * Without it nobody can read the files or open a backup.
    */
   key_saved: boolean;
   /** Where backups go. */
@@ -285,8 +297,33 @@ export type CaughtUp = {
    * for you to see. Send it as `after` for what comes next.
    */
   last: number;
+  /**
+   * Whether somebody else may have lost access to something you can open. A
+   * server that is put back from a backup from before this has forgotten it,
+   * and lets them in again. So whatever is missing there then must not go
+   * back by itself, or they would see what they never could.
+   */
+  lost_access: boolean;
+  /**
+   * Stands for the change with the number `last`. Send it as `seen`,
+   * together with that number.
+   */
+  mark: string;
   /** Whether there is more already. */
   more: boolean;
+  /**
+   * Whether the server was put back from a backup that does not have the
+   * change you know. Then nothing is listed, and every revision you were told
+   * may mean something else now. Look again at everything you keep. What is
+   * missing here may be only on your device.
+   */
+  restored: boolean;
+  /**
+   * Another one each time the server starts. If it is not the one you know,
+   * the same goes for what other answers told you since you last asked for
+   * changes, because no number stands for that yet.
+   */
+  started: string;
 };
 
 /** One change. */
@@ -3265,6 +3302,11 @@ export interface Operations {
       after?: number | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
+      /**
+       * What `mark` was in the answer that had this number. With it the server
+       * can tell whether it still has the same past as you.
+       */
+      seen?: string | null | undefined;
     };
     answer: CaughtUp;
   };

@@ -20,6 +20,9 @@ pub trait Engine: Send + Sync {
     fn pause(&self, on: bool) -> Result<(), Error>;
     /// Tries what is stuck again, now.
     fn again(&self) -> Result<(), Error>;
+    /// The server was put back from a backup, and this person looked who can open what. So it gets
+    /// what only this computer still has.
+    fn give_back(&self) -> Result<(), Error>;
     /// The folders of the tree that somebody chose to always sync.
     fn chosen(&self) -> Result<Vec<Chosen>, Error>;
     /// Chooses whether to always sync a node.
@@ -119,6 +122,8 @@ pub struct Stuck {
     pub name: String,
     /// Why.
     pub why: Error,
+    /// Whether it only waits for somebody to say that it may go: see [`Engine::give_back`].
+    pub held: bool,
 }
 
 /// What it means that much of a folder is gone.

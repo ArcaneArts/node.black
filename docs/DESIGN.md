@@ -668,11 +668,13 @@ A blob is a file's contents or an attachment, stored once under the SHA-256 of i
 
 Storing one takes four steps, in this order: write it to a file with a temporary name, flush that file, give it its real name, flush the folder. Only then may a database mention it. So a file with a blob's name always has the right bytes, and a half-written one is thrown away when the store next opens.
 
-Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
+**Sealed on disk.** Every new organization has a key from its first start, and no file is on disk without it. A blob is encrypted in pieces of 64 KB, so a video can be read from the middle: at most two pieces too many are opened. Each piece knows its number and whether it is the last, and at the end is the hash of the whole. So a piece that was changed, moved, left out or taken from another file gives an error, wherever somebody starts to read. The name of the file is the hash, encrypted, because the hash alone says whether somebody has a file that is known elsewhere. Whoever finds the disk sees how many files there are and how long each is.
+
+What it costs is under [Speed](SPEED.md#files-on-disk). This is XChaCha20-Poly1305 the way [STREAM](https://eprint.iacr.org/2015/189) does it, and AES-KW ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)) for the names, both from the RustCrypto project and with keys made from the one of the organization.
+
+A damaged blob gives an error, and storing the same bytes again repairs it.
 
 **Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It removes nothing if it cannot be certain: if a node file is damaged or is not in the tree, or if [an older central database was put back](#putting-back-an-older-copy).
-
-**Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
 
 **Contents that are somewhere else.** A file in a [folder on another server](ELSEWHERE.md) has contents, and they are not here. Its version says so. It counts for nothing in the totals, cleaning up does not keep anything for it, and a backup does not miss it. If nobody has read those bytes, nobody knows their hash, and the version has a mark in its place, which no real blob can have. Where the bytes of a version are can change without the node getting a new revision, because for whoever looks at it nothing did.
 
@@ -706,7 +708,7 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 
 **Which states stay.** The last one of each of the last 24 hours, 31 days and 13 months that have one. It counts hours that have a state and not how long ago they were, so a clock that was wrong once removes nothing.
 
-**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one that [secrets](#folders-and-secrets) are sealed with, in the file `key`. It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
+**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one of the [organization](#encryption). It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
 
 | If this happens | Then |
 | --- | --- |
@@ -726,7 +728,7 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 
 A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
 
-Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
+Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and [the key](#encryption). A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
 ### Other servers
 
@@ -778,6 +780,8 @@ Killing a program does not imitate losing power, because the operating system st
 | A backup that is cut off costs nothing | Proven at every single step it asks of the disk, with the step done and not done |
 | A damaged backup gives back the rest and says what is lost | Proven with every file of it missing, cut short, changed and empty |
 | An older store is brought up to date, also if it dies halfway. A newer one is refused and not changed. | Proven for the central database, node files and logs |
+| An organization from before is encrypted without losing a file, also if it dies on the way | Proven at every step of the store, for losing power on a stand-in disk, and with a real server that was killed up to 40 times in the middle while somebody wrote and read |
+| A changed, cut, moved or exchanged piece of an encrypted file is noticed, wherever reading starts | Proven with damage in each part of the file |
 | Secrets are in no file in the open | Proven by searching every file, with the store open and closed |
 | Every line reaches the logs once, in the right month | Proven at every step, across the end of a year |
 | Cleaning up never takes a blob that is needed | Proven while several writers store, mention and let go of the same few blobs |
@@ -810,7 +814,52 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted, and [vaults](VAULT.md). What is in a vault is sealed on the disk, and can be encrypted end to end.*
+**In short.** The contents of every file are encrypted on the disk of the server, with a key that each organization has. Names, messages, calendars, tables, repositories and the text that search keeps are not. For those, encrypt the whole disk with the operating system: FileVault, BitLocker or LUKS. An Admin reads the same under Settings, Backups.
+
+**One key.** Every organization has one, 32 random bytes in a file that only its owner can read. It is made when the organization is, or when one from before is first opened, and never again. If it is missing or another one is there, the organization does not open and says so. Files, secrets, uploads and backups are encrypted with keys made from it.
+
+**If the key is lost,** nobody can read the files or a backup again. We cannot help, because we never had it. So whoever runs the server should do this once, on the first day:
+
+1. `nbk key` shows it as 14 groups of four letters and digits. Write it down, or put it in a password manager. Not beside a backup, because whoever has both can read everything.
+2. `nbk key --saved` says that it is done. Until then every start of the server, every command about backups and the Settings of the organization say that the key is only on this computer.
+
+No backup has the key in it. `nbk restore` asks for it. If only the file with the key is gone, `nbk key --put-back` takes it from paper.
+
+**Where the key is, and what that is worth.** It is in the folder of the organization, as `key`, next to what it opens.
+
+| Somebody has | The key is next to the data | The key is on another disk |
+| --- | --- | --- |
+| A backup, or a copy of `blobs` that went to a cloud | Cannot read the files | Cannot read the files |
+| The disk with the organization, stolen or thrown away | Has the key as well, and can read everything | Cannot read the files. Can read what the table below says is open |
+| The whole computer, with every disk | Can read everything | Can read everything |
+| The running server | Can read everything | Can read everything |
+
+`nbk key --move-to <file>` moves it to another disk, such as a USB stick that is pulled out once the server runs. The server then only starts while that disk is there. The old file is removed last, so stopping halfway leaves one copy too many and never one too few. What was removed from an SSD can leave a trace that no program can wipe for certain.
+
+**What is encrypted on disk, and what is not:**
+
+| Place | Encrypted | What it is, and why |
+| --- | --- | --- |
+| `blobs` | Yes | The contents of every file and all its versions, photos, films, attachments, and mail as it arrived. How is under [Blobs](#blobs). Whoever has the disk sees how many there are and how long each is. |
+| `uploads` | Yes | Large files on their way in. A note beside each says who sends it and what it will be called, and that is open. It goes when the upload is done, or after a week. |
+| Passwords for other services, everything in a [vault](VAULT.md) | Yes | One by one, inside the databases |
+| Backups | Yes | Everything in them, names too |
+| `org.db` | **No** | The name of every folder and file, people, who can open what, notices, history. Also the secret of each authenticator app that somebody signs in with. |
+| `nodes/*.db` | **No** | What is inside things: messages, events, the sender and subject of mail, rows of tables, answers to forms |
+| `logs/*.db` | **No** | Who did and opened what, and when |
+| `search.db` | **No** | The text of everything that has any: documents, notes, PDFs, mail, messages. Files are encrypted in `blobs`, and their words can be read here. It can be removed at any time and is made again. |
+| `folders` | **No** | Git repositories, as Git keeps them, because Git reads them itself |
+| `texts` | **No** | What people are typing in a shared text, for the seconds until it is saved |
+| `jobs`, `programs.db` | **No** | What jobs were given, what they printed and what they left, and which program was used when |
+| `imports`, and copies for `ffmpeg` in the system's folder for temporary files | **No** | Other programs read these as files. The copy of an import has no name and is gone when it ends. The films go when the server ends. If it was killed, they stay until the system tidies up. |
+| Small pictures and previews | | Never on the disk of the server. It makes them in memory each time. |
+| Devices that sync | **No** | Real files, for the programs on that computer |
+
+So somebody with the disk and without the key can read what everything is called, who wrote what to whom, the calendars and tables, the code, and the words of documents. They cannot open a photo, a film, a recording, or any file as it was.
+
+The databases stay open because SQLite does not encrypt. [SQLCipher](https://www.zetetic.net/sqlcipher/) does, as a changed SQLite with OpenSSL. That is a change to every database, to how a backup reads them, and to how fast they are, and it was not done here. It is the next step if the disk of the server cannot be encrypted as a whole.
+
+**An organization from before.** The server encrypts its files by itself at the first start, one after the other, while people work. New ones are encrypted from that moment on. Each is there twice for a moment. The open one goes when the encrypted one is safely on disk and was read once more and compared. So the server can be killed anywhere and goes on at the next start. A file that is damaged stays as it is. Everybody who runs the organization gets a notice when it is done. Without a server, `nbk seal` does the same. What was open before leaves traces in the free space of the disk.
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 
@@ -886,6 +935,29 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
 
+**When the server was put back from a backup,** it has forgotten what happened since, and devices may be the only ones who know. With every answer about changes the server sends a mark for the last one, made with a key of its own, and a name for its latest start. A device sends the mark back with the next question. If the server has another change under that number, or none, all of what the device was told is in doubt. If only the start is a new one, that goes for what came in after the last question. Nothing about a node is sent until the device has asked for it again.
+
+| The device has | The server has now | Then |
+| --- | --- | --- |
+| A folder, a file or a calendar | Nothing | The device makes it again, with the same ID, so links to it work. If another device was faster, it goes on with that one. |
+| Other contents | Its own | Both stay. Ours is called `plan (before the restore).md`, and there is one, however many devices have it. |
+| A record | Nothing | It goes back in, unless somebody touched it since |
+| A record | A different one, or somebody removed it | The server's stays. Ours is in the list of notes. |
+| Something that waits to go out | Any of these | It goes out after that, on top of what is there |
+| Something only we have, in a folder | Somebody threw the folder away | Files come back in a folder with the old name. Records are in the list of notes. |
+| Something that was closed to others, or that we could only read | Nothing | It stays on the device, in the list of notes. Nobody gets to see something because of a backup. |
+
+Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
+
+**Who lost access since the backup.** The server has forgotten that as well, so they are in again. That is for whoever restores it to look at, and `nbk restore` says so. What the devices bring back must not make it worse: Lee was taken out of a folder, Sam wrote something in it, and Lee must not find that there now. So with each answer about changes the server says whether somebody else may have lost access to something this person can open: a share that was taken back, a folder that was limited, something that was moved where fewer people get in, an account that was turned off, a link that was ended. It tells them nothing that they could not see under Sharing. A device remembers the last such change. After the server was put back it asks whether the server still knows that one.
+
+| The server | Then |
+| --- | --- |
+| Still knows it | Nobody lost access since the backup, as far as this device was told. Everything goes back by itself. |
+| Does not know it | All that is from before stays on the device, in its place and as it was, with the reason. It goes when somebody says so: "Put it back" in the tray, or `nbk sync --give-back`. |
+
+What somebody writes after that goes out as always, unless it is on top of something that waits. A device that never heard that somebody lost access, because it was offline until after the server was put back, cannot know it.
+
 What a device holds is in a folder that only its owner can open.
 
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
@@ -893,6 +965,8 @@ Contents that only this device has are never cleared to make room: what waits to
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
 
 **What is proven.** A test plays two people with three devices and a server: edits on every side, moves, removing, lost connections before and after the server did something, half a download, devices killed at any step, clocks that jump, access that changes. At the end everything has to be the same everywhere, and every version anybody saved has to be somewhere a person would find it. The same test is run on copies of the engine with one flaw each, such as sending without saying what a version was made from, and has to notice every one.
+
+The same test puts the server back from a backup, again and again, also from the same one twice, with one that goes on counting and one that gives out the same numbers again. Then nothing that any device or the backup has may be lost, nothing may be there twice, and everything has to end up the same everywhere. While access changes as well, a referee in the made-up server notes who could read each text before, and nobody else may ever be able to read it after. With the real server and `nbk sync`, a test does what somebody would do: two computers, a backup, more work on both, a restore onto an empty disk at the same address, and one of the computers killed on the way.
 
 A program that is killed is not a computer that loses power. What somebody wrote here is flushed before the app hears that it was saved. That SQLite and the disk keep what they are told to flush is trusted, as [on the server](#what-is-proven-and-what-is-trusted).
 

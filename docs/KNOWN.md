@@ -20,6 +20,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
+- The databases, the search index and Git repositories are not encrypted on disk, only the contents of files. [DESIGN.md](DESIGN.md#encryption) says what somebody with the disk can read.
+- An organization from before is encrypted one file at a time, about 15 to 100 small files a second, depending on how fast the disk saves for certain. Writing takes up to three times as long meanwhile.
+- Encrypting the largest file needs that much free room for a moment. If there is none, the server says so and tries again an hour later.
+- The key cannot be changed for a new one. Whoever once had it can read every file and backup they get hold of.
+- An upload that was under way while the server was updated to encrypt uploads begins again.
+- A copy of a film that `ffmpeg` made for a browser stays in the system's folder for temporary files if the server was killed.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 - What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
 - Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.
@@ -682,12 +688,19 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- Very rarely, after several devices moved and threw away the same things without a connection, one of them still shows something that is in the trash on the server. One of a few thousand random plays ends like that, seed 320655.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
 - A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
-- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
+- After the server was put back from a backup, whoever lost access since has it again, and so does a device or a program that was cut off since. Somebody has to look at that. What devices still have is not shown to them before a person says so.
+- After that, devices bring back files, folders and records, and not what was moved, renamed or shared since, nor events and messages that no device had.
+- A device that was new after the backup, or offline since before somebody lost access, may ask although nobody did, or not ask although somebody did.
+- After that, a file that somebody changed before a device came back gets a second copy from that device, also if the server still has that version in its history.
+- After that, a device that could only read something keeps it in the list of notes, although somebody else's device may have brought it back.
+- A phone clears what it only opened to make room. It may do that before it hears that the server was put back.
+- After that, a folder that somebody threw away on a device that had never opened it, and that had not told the server yet, is there again with everything in it. The device cannot know what others put in it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
 - `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.

@@ -321,11 +321,10 @@ impl Moment<'_> {
         central.ok_or_else(again)?.pages(each)
     }
 
-    /// The SHA-256 of every blob that begins with this byte, sorted. Read them
-    /// after the databases, and everything those mention is among them.
-    pub fn blobs(&self, start: u8) -> Result<Vec<[u8; 32]>> {
-        let mut all = self.store.blobs.starting_with(start)?;
-        all.sort_unstable();
+    /// The SHA-256 of every blob, sorted. Read them after the databases, and
+    /// everything those mention is among them.
+    pub fn blobs(&self) -> Result<Vec<[u8; 32]>> {
+        let all = self.store.blobs.all()?;
         Ok(all.into_iter().map(Hash::bytes).collect())
     }
 

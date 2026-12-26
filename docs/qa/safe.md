@@ -47,10 +47,49 @@ On a Mac. This only touches a disk that it makes itself.
 | SAFE-11 | `nbk login http://localhost:4748` as Sam, then `nbk export / /tmp/plain` | Plain files in folders like in the tree, and `export.json` that says what each is. `legal` and `money` are not there, because Sam cannot open them |
 | SAFE-12 | `NBK_SERVER=http://localhost:4748 NBK_KEY=KEY nbk export / /tmp/claude` | Only what Claude was given |
 
+## Encrypted files and the key
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-19 | `find DEMO/blobs -type f \| head -3`, and `head -c 8` of one of them | Names of 80 letters and digits that say nothing, and `nbkblob1` |
+| SAFE-20 | Upload a photo in the browser, then `grep -rl JFIF DEMO/blobs DEMO/uploads` | Nothing is found |
+| SAFE-21 | As Sam, press "More" for Tidewater, "Settings", and scroll to the end | "Backups" with every place and how old it is, "Make one now", and "The key": that it is only on the server, where it is, and what is not encrypted |
+| SAFE-22 | Press "Make one now" | "A backup is being made". The time beside the place is new a moment later |
+| SAFE-23 | `nbk key --saved --folder DEMO`, and open Settings again | It no longer says that the key is only on the server |
+| SAFE-24 | End `nbk demo`. `mkdir /tmp/stick`, `nbk key --folder DEMO --move-to /tmp/stick/key`, start `nbk demo` again | Everything is there. `DEMO/key` is gone |
+| SAFE-25 | End it, `mv /tmp/stick /tmp/pulled`, start it again | "the key of this organization is not at /tmp/stick/key". Nothing is made new. After `mv /tmp/pulled /tmp/stick` it starts |
+| SAFE-28 | End it, `rm /tmp/stick/key`, then `nbk key --put-back --folder DEMO` and type what SAFE-3 showed. Before that, try it with another key | Another one is refused. With the right one "The key is back, in DEMO/key", and everything opens |
+
+An organization from before files were encrypted, such as the demo of 25 December:
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-26 | Start it with this version, and use it | It works at once. In the terminal "… files were encrypted", and Admins get a notice that says to keep a copy of the key |
+| SAFE-27 | The same with a copy of it, and end the server with `kill -9` within the first second, a few times | It starts each time, everything can be opened, and at the end every name in `blobs` has 80 letters |
+
+## A restored server and computers that know more
+
+Two folders stand for two computers. `A` is the address of the server and `KEY` a key for Sam, made on Sam's page.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-29 | `nbk serve --folder /tmp/org --listen 127.0.0.1:4797`. Sign in as Sam. Make `/tmp/one` and `/tmp/two`, put `plan.md` in the first, and run `nbk sync /tmp/one /Work --server A --state /tmp/s1` and the same with `two` and `s2`, both with `NBK_KEY=KEY` | Both folders and the server have the file |
+| SAFE-30 | `nbk key --folder /tmp/org > /tmp/paper`, `nbk backup add /tmp/org-copies --folder /tmp/org`. Then change `plan.md` in one folder and add a file in the other | Both have both |
+| SAFE-31 | End the server. `nbk restore /tmp/org-copies --folder /tmp/org2 --key-file /tmp/paper`, then `nbk serve --folder /tmp/org2 --listen 127.0.0.1:4797` | Within a minute the new file is in the app. `plan.md` is as it was in the backup, and `plan (before the restore).md` beside it has the change. The same in both folders, each once |
+| SAFE-32 | Make an avatar Claude, give it Read in `/Work`, make a backup with `nbk backup now`. Then take Claude out, write a new file in a folder, and do SAFE-31 again into `/tmp/org3` | `nbk sync` says that somebody may have access again. The new file is in the folder and not on the server. Under Sharing, Claude is back |
+| SAFE-33 | Take Claude out again. End `nbk sync`, and start it with `--give-back` | The file is on the server now |
+| SAFE-34 | The same with the desktop app in place of `nbk sync` | The tray says "The server was put back from a backup", what is only on this Mac, and has "Put it back" and "See who can open it" |
+
 ## Not there yet
 
-- What is stored on the server is not encrypted there. Backups are.
-- There is no page for backups in the app. Everybody who runs the organization gets a notice when one fails.
+- Databases, search and repositories are not encrypted on the server. [What that means](../DESIGN.md#encryption).
+- Backups are added and removed in a terminal, not in the app.
+
+## How far this was tried
+
+- SAFE-24 to SAFE-27 by hand, on a demo that an older version had made. The server was killed six times while it encrypted.
+- SAFE-28 to SAFE-33 by tests that do the same with the real program.
+- SAFE-21 to SAFE-23 and SAFE-34 only with made-up data on the screen.
 
 ## Never tested
 

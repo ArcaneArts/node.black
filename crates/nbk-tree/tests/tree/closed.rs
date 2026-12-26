@@ -385,17 +385,16 @@ async fn a_lost_key_is_not_replaced_quietly() {
     let kept = std::fs::read(&key).unwrap();
     let me = proved(&stage.dana);
     std::fs::remove_file(&key).unwrap();
-    let stage = stage.again();
+    let stage = stage.after(|folder| {
+        // Everything is sealed with it, so nothing opens, and whoever runs the server
+        // hears why.
+        let opened = nbk_store::Store::open(folder).err();
+        let why = opened.expect("it does not open").to_string();
+        assert!(why.contains("the key of this organization"), "{why}");
+        assert!(!folder.join("key").exists(), "there is a new key");
+        std::fs::write(folder.join("key"), &kept).unwrap();
+    });
     let put = json!({ "ref": "/safe", "action": "put", "input": { "what": "new" } });
-    // Neither for what is sealed nor for a password, and the reason is told to
-    // whoever runs the server.
-    assert!(stage.run(&me, "call", put.clone()).await.is_err());
-    let secret = json!({ "ref": "/safe", "name": "password", "secret": "x" });
-    assert!(stage.run(&me, "set_secret", secret).await.is_err());
-    assert!(look(&stage, &me, &id).await.is_err());
-    assert!(!key.exists(), "there is a new key");
-    std::fs::write(&key, kept).unwrap();
-    let stage = stage.again();
     assert_eq!(look(&stage, &me, &id).await, Ok(HIDDEN.into()));
     stage.ok(&me, "call", put).await;
 }
