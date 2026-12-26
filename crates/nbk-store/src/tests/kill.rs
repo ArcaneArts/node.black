@@ -177,6 +177,17 @@ pub fn die_at(place: &str, scenario: &str, folder: &Path, extra: &[(&str, &str)]
     assert!(faults::was_killed(done.status), "at {place}: {said}");
 }
 
+/// The same for a place that it does not come past every time, such as one more folder
+/// than two files with names nobody chose needed. Then it comes to its end.
+pub fn die_at_or_end(place: &str, scenario: &str, folder: &Path) {
+    let extra = [faults::QUICK, (faults::DIE_AT, place)];
+    let done = start(scenario, folder, &extra);
+    let done = done.wait_with_output().unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    let fine = faults::was_killed(done.status) || done.status.success();
+    assert!(fine, "at {place}: {said}");
+}
+
 /// Kills the child at a moment nobody chose, once it has got something done.
 pub fn kill_after_a_while(mut child: Child, journal: &Path) {
     let lines = || std::fs::read(journal).map_or(0, |j| j.iter().filter(|b| **b == b'\n').count());

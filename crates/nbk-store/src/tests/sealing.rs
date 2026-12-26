@@ -4,7 +4,7 @@
 
 use super::dump::{everything, recount};
 use super::faults::QUICK;
-use super::kill::{die_at, places, side_by_side};
+use super::kill::{die_at, die_at_or_end, places, side_by_side};
 use super::kinds::*;
 use crate::types::*;
 use crate::{Error, Key, Limits, Secret, Storage, Store, key_file, move_key, put_key_back};
@@ -277,7 +277,7 @@ fn dying_while_a_store_is_switched_over_loses_nothing() {
     side_by_side(&places, |place| {
         let folder = tempfile::tempdir_in(home.path()).unwrap();
         let before = make(folder.path());
-        die_at(place, "store: seal", folder.path(), &[QUICK]);
+        die_at_or_end(place, "store: seal", folder.path());
         let store = Store::open(folder.path()).unwrap();
         assert_eq!(attached(&store), 3, "at {place}");
         store.seal_older_files(&mut |_| true, &GO).unwrap();
