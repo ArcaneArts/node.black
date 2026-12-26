@@ -12,13 +12,17 @@
 //! - It is written down that a computer has a job before that computer hears of
 //!   it. If the computer vanishes, nobody else gets the job until it is certain
 //!   that it does not run there any more. See `attend.rs`.
+//! - A job can have a way back to its node, see `door.rs`. It leads through the line of
+//!   its computer, so nobody else can take it.
 //! - Secrets are encrypted here, go to the computer that runs the job, and are gone
 //!   once it is over.
 
 mod attend;
 mod clean;
 mod core;
+mod door;
 mod engine;
+mod kept;
 mod seal;
 mod store;
 
@@ -56,6 +60,8 @@ pub const GRACE: Time = 90 * 1000;
 pub struct Jobs(pub(crate) Arc<Inner>);
 
 pub(crate) struct Inner {
+    /// The same again, for what outlives a borrow.
+    this: std::sync::Weak<Inner>,
     core: Arc<dyn Core>,
     dials: Dials,
     clock: Arc<dyn Fn() -> Time + Send + Sync>,
@@ -69,6 +75,8 @@ pub(crate) struct Inner {
     /// Something is different, and it is worth looking.
     bell: Notify,
     key: OnceCell<seal::Key>,
+    /// What the keys of doors are made with.
+    doors: OnceCell<nbk_core::Hidden>,
     /// How many files are taken in at once.
     taking: Semaphore,
     /// Set once nobody looks after jobs any more, because the program is ending.
@@ -88,17 +96,20 @@ fn wrong(e: impl std::fmt::Display) -> Error {
 impl Jobs {
     /// Stands around `setup.core`. `folder` belongs to jobs alone.
     pub fn open(setup: Setup, folder: &Path) -> nbk_core::Result<Self> {
-        Ok(Self(Arc::new(Inner {
+        let store = Store::open(folder)?;
+        Ok(Self(Arc::new_cyclic(|this| Inner {
+            this: this.clone(),
             core: setup.core,
             dials: setup.dials,
             clock: setup.clock,
             trouble: setup.trouble,
             grace: setup.grace.unwrap_or(GRACE),
-            store: Store::open(folder)?,
+            store,
             live: Mutex::default(),
             refused: Mutex::default(),
             bell: Notify::new(),
             key: OnceCell::new(),
+            doors: OnceCell::new(),
             taking: Semaphore::new(4),
             ending: watch::Sender::new(false),
         })))
@@ -106,6 +117,10 @@ impl Jobs {
 }
 
 impl Inner {
+    fn me(&self) -> Option<Arc<Self>> {
+        self.this.upgrade()
+    }
+
     /// Goes on with something until the program ends. The computers that have a job
     /// then go on with it, and are asked for the rest after the next start.
     fn until_the_end(&self, work: impl Future<Output = ()> + Send + 'static) {

@@ -12,9 +12,9 @@
 
 #[cfg(target_os = "linux")]
 mod fence;
-mod files;
-mod keeper;
-mod mask;
+pub(crate) mod files;
+pub(crate) mod keeper;
+pub(crate) mod mask;
 
 #[cfg(target_os = "linux")]
 pub(crate) use fence::keep_out;
@@ -23,6 +23,7 @@ pub use keeper::serve_if_asked;
 pub use mask::SHORTEST;
 
 use crate::rules::Allowed;
+use crate::steps::{REPORT, listen};
 use crate::{Asked, Gives, Home, Result, Say};
 use async_trait::async_trait;
 use keeper::{How, Task};
@@ -90,6 +91,8 @@ struct Here {
 /// One try of one job.
 struct One {
     which: Which,
+    /// Connections from the job back to the server, for whoever carries them.
+    calls: Option<listen::Calls>,
     folder: PathBuf,
     spec: Spec,
     /// How many bytes it printed so far.
@@ -201,6 +204,7 @@ impl Here {
                 let ended = end.stderr(Stdio::null()).status().await;
                 ended.map_err(|e| format!("containers from before: {e}"))?;
             }
+            listen::clear(program, "nbk-", &self.label).await;
         }
         Ok(())
     }
@@ -234,6 +238,7 @@ impl Here {
         let printed = folder.join(PRINTED).metadata().ok()?.len();
         Some(One {
             which: (job.to_owned(), turn.parse().ok()?),
+            calls: None,
             folder: folder.to_owned(),
             spec,
             printed: watch::Sender::new(printed),
@@ -249,6 +254,7 @@ impl Here {
         spec: Spec,
         allowed: &Allowed,
         asked: &Asked,
+        calls: Option<listen::Calls>,
     ) -> Result<Arc<One>> {
         if let Some(path) = spec.keep.iter().find(|path| !is_below(path)) {
             return Err(format!("{path:?} is no path below the folder of a job"));
@@ -273,10 +279,12 @@ impl Here {
         // Without what is secret, which nobody needs any more after this.
         let kept = Spec {
             secrets: BTreeMap::new(),
+            door: None,
             ..spec
         };
         let one = Arc::new(One {
             which: which.clone(),
+            calls,
             folder,
             spec: kept,
             printed: watch::Sender::new(0),
@@ -364,6 +372,9 @@ fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
     };
     let settings = &asked.allowed.settings.jobs;
     let who = nbk_link::words::tidy(&asked.open.who.handle);
+    if spec.steps {
+        return steps(here, which, spec, asked, &who);
+    }
     if let Some(image) = &spec.image {
         if !settings.containers {
             return Err("containers are switched off on this computer".into());
@@ -404,6 +415,40 @@ fn how(here: &Here, which: &Which, spec: &Spec, asked: &Asked) -> Result<How> {
         hide: settings.hide_key.then(|| asked.home.path().to_owned()),
         user,
     })
+}
+
+/// The same for a job with steps.
+fn steps(here: &Here, which: &Which, spec: &Spec, asked: &Asked, who: &str) -> Result<How> {
+    let settings = &asked.allowed.settings.jobs;
+    let program = asked.facts.containers.split(' ').next().unwrap_or("");
+    let program = if settings.containers { program } else { "" };
+    if spec.image.is_some() && program.is_empty() {
+        return Err("containers are switched off on this computer, or nothing runs them".into());
+    }
+    let commands = asked.allowed.commands && spec.image.is_none();
+    if spec.image.is_none() && !commands {
+        return Err(format!(
+            "this computer runs steps without a container for others, and not for {who}"
+        ));
+    }
+    Ok(How::Steps(Box::new(keeper::Steps {
+        program: program.to_owned(),
+        name: format!("nbk-{}", named(which)?).replace('.', "-"),
+        label: here.label.clone(),
+        cores: spec.cores.max(1),
+        memory: spec.memory,
+        commands,
+        hide: settings.hide_key.then(|| asked.home.path().to_owned()),
+        user: if commands {
+            user(settings.user.as_deref())?
+        } else {
+            None
+        },
+        secrets: BTreeMap::new(),
+        door: None,
+        gateway: "host-gateway".into(),
+        computer: asked.facts.host.clone(),
+    })))
 }
 
 /// Who a command runs as. Only root can choose, and as root the key would be open
@@ -455,6 +500,17 @@ impl Gives for Jobs {
                 let one = one.ok_or("this computer does not have that job any more")?;
                 stream.out.note(&Said::Yes).await.map_err(words)?;
                 one.tell(here, stream, have).await
+            }
+            Ask::Door { .. } => {
+                let one = here.find(&which);
+                let one = one.ok_or("this computer does not have that job any more")?;
+                let calls = one.calls.as_ref().ok_or("this job has no door")?;
+                stream.out.note(&Said::Yes).await.map_err(words)?;
+                let mut over = one.ended.subscribe();
+                tokio::select! {
+                    done = calls.carry(stream) => done,
+                    _ = over.wait_for(Option::is_some) => Ok(()),
+                }
             }
             Ask::Drop { .. } => {
                 stream.out.note(&Said::Yes).await.map_err(words)?;
@@ -521,17 +577,31 @@ impl Here {
         asked: &Asked,
         stream: &mut Stream,
     ) -> Result<Arc<One>> {
-        let how = how(self, which, &spec, asked)?;
-        let mask = Mask::new(spec.secrets.values().map(String::as_str));
+        let mut how = how(self, which, &spec, asked)?;
+        let hidden = spec.secrets.values().chain(&spec.door);
+        let mask = Mask::new(hidden.map(String::as_str));
         let mut env = spec.env.clone();
-        env.extend(spec.secrets.clone());
+        let mut calls = None;
+        match &mut how {
+            // They are no variables there, unless a step makes one of them.
+            How::Steps(steps) => {
+                steps.secrets.clone_from(&spec.secrets);
+                if let Some(key) = &spec.door {
+                    let contained = spec.image.is_some();
+                    let door = listen::open(steps, contained).await?;
+                    steps.door = Some((door.port, key.clone()));
+                    calls = Some(door);
+                }
+            }
+            _ => env.extend(spec.secrets.clone()),
+        }
         let task = Task {
             folder: self.folder.join(named(which)?),
             limit: Duration::from_millis(spec.limit.max(1)),
             env,
             how,
         };
-        let one = self.begin(which, spec, &asked.allowed, asked)?;
+        let one = self.begin(which, spec, &asked.allowed, asked, calls)?;
         let ready = self.get_ready(&one, &task, stream).await;
         if let Err(why) = ready {
             self.forget(which);
@@ -550,6 +620,7 @@ impl Here {
         let (folder, spec) = (one.folder.clone(), one.spec.clone());
         let user = match &task.how {
             How::Command { user, .. } => *user,
+            How::Steps(steps) => steps.user.filter(|_| steps.commands),
             How::Container { .. } => None,
         };
         disk(move || {
@@ -755,17 +826,11 @@ impl One {
                     .stderr(Stdio::null());
                 let _ = end.status().await;
             }
-            How::Command { .. } => {
-                #[cfg(unix)]
-                {
-                    use rustix::process::{Pid, Signal, kill_process_group};
-                    let group = std::fs::read_to_string(self.folder.join(keeper::GROUP));
-                    let group = group.ok().and_then(|text| text.trim().parse().ok());
-                    if let Some(group) = group.and_then(Pid::from_raw) {
-                        let _ = kill_process_group(group, Signal::KILL);
-                    }
-                }
+            How::Steps(steps) => {
+                let (program, name, label) = (&steps.program, &steps.name, &steps.label);
+                listen::clear(program, name, label).await;
             }
+            How::Command { .. } => end_leftover_group(&self.folder),
         }
     }
 
@@ -835,6 +900,12 @@ impl One {
             }
         };
         out.note(&Said::Over(ended)).await?;
+        let report = self.folder.join(REPORT);
+        if let Some(text) = std::fs::read(report).ok().filter(|_| self.spec.steps) {
+            let bytes = text.len() as u64;
+            out.note(&Said::Report { bytes }).await?;
+            out.send(&text).await?;
+        }
         let from = match self.spec.image {
             Some(_) => self.folder.join("out"),
             None => self.folder.join(keeper::WORK),

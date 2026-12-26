@@ -163,7 +163,6 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A12 | One server holds one organization, and the first version is one server. |
 | A13 | Radix sits underneath the components, decided at the break-apart step. |
 | A14 | Syncing needs an account in the organization. A link can open and download in a browser. |
-| A15 | The Git host starts with push, pull, browsing and pull requests. CI stays on GitHub through a mirror. |
 | A16 | Mac first, then Windows, then Linux. |
 | A17 | The first server is one rented machine, with encrypted backups in a bucket from another company. |
 | A18 | Driver actions that touch the outside world, such as restarting a server, need Admin. |
@@ -181,6 +180,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A30 | IDs of nodes are lowercase letters, digits, dashes and underscores, because an ID is also the name of a file and some systems ignore letter case. Two nodes in the same place cannot have exactly the same name. Finer rules for names come with the tree. |
 | A31 | A change can only mention blobs that were stored for it, or that the node already had. Knowing the name of another node's blob is not enough. |
 | A32 | Request IDs and their answers are kept for good. They are small, and a device may be offline for months. |
+| A292 | The Git host starts with push, pull, browsing and pull requests. CI stays on GitHub through a mirror. *Workflows run here as well since round 6, see [COMPUTERS.md](COMPUTERS.md#workflows).* |
 
 | A40 | A channel is a node, and whoever has access to it is in it. A folder of channels works like a server in Discord. Any folder can also have a channel of its own. |
 | A41 | Access cannot be changed without a connection, and neither can cutting off an AI. A change that arrives hours late is worse than an error. |
@@ -413,6 +413,17 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A268 | Files on a computer are no nodes. They have no history, comments or place in the search, and what is on a computer and in the tree is copied and never moved into each other. |
 | A269 | What goes into the trash of a computer is in the trash of its own system. Nobody can undo it from here. |
 | A270 | A server that lost its disk opens no database on it again, also when the disk is back. Until it has started itself again, a second later, it answers with an error and not with something that may be wrong. |
+| A281 | Nothing in the workflows of a repository runs until an Admin of it turns them on. A project from GitHub may publish something, and must not do that twice. |
+| A282 | A run belongs to whoever caused it, and runs with their access. Read starts nothing. Pressing "Run again" makes it yours, and that is how somebody approves one. |
+| A283 | A secret for workflows says which branches it is for. Left out, that is the main one, so a pull request gets none. GitHub gives every secret to every branch. |
+| A284 | `pull_request_target` gets no secrets and a key that only reads, whatever its file says. At GitHub it gets both. |
+| A285 | Text that somebody else wrote, such as the title of a pull request, never becomes a part of a script. In `bash` and `sh` it is put in a variable. In other shells the step stops if there are signs in it that could be obeyed. |
+| A286 | Steps from GitHub are pinned to a commit the first time, and stay there until an Admin presses "Update". The server gets them, and only if an Admin allowed it for the repository. Checking out works without that. |
+| A287 | `ubuntu-latest` is a container here, in an image that imitates the machines of GitHub, made by catthehacker. An Admin can name another one. |
+| A288 | The checks of a pull request run on its newest commit, and not on what merging it would give. A job that was left out because one before it failed counts as failed, where GitHub counts it as passed. |
+| A289 | What a job pushes with its key starts no other run, as at GitHub. |
+| A290 | Our own workflows are in `.node.black/workflows`, written the same way, for those that should not run at GitHub. |
+| A291 | For a repository at GitHub, this computer runs GitHub's own program in a container, with a token that the owner of the repository types in. We do not speak their protocol, which is not described anywhere and changes. |
 
 ## Open questions
 

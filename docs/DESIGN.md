@@ -1066,7 +1066,7 @@ An Admin can protect branches by a pattern such as `release/*`: commits cannot b
 
 A project is an ordinary folder that holds a repository next to its documents and files. Cloning gets the repository and nothing else.
 
-Running CI needs somewhere to run code, and that is part of the parked cloud work. Until then a repository can mirror to GitHub and use its CI.
+Running CI needs somewhere to run code, and that is every [computer](COMPUTERS.md#workflows) that joined. A repository reads the workflows that were written for GitHub Actions. It can also mirror to GitHub and use the CI there.
 
 Anyone who can clone a repository has all of it. We cannot hide one folder inside it.
 

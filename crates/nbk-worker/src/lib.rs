@@ -14,12 +14,14 @@ pub mod desktop;
 mod dial;
 mod facts;
 pub mod files;
+pub mod github;
 mod home;
 pub mod jobs;
 mod log;
 mod rules;
 mod run;
 mod settings;
+mod steps;
 pub mod terminal;
 
 pub use dial::address;

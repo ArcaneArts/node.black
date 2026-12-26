@@ -108,3 +108,29 @@ Use a computer that is yours, and sit where you can see both.
 - Windows, and a computer that sleeps for a night.
 - The screen of a real Mac, COMP-42 and COMP-54 above all.
 - A server behind a proxy of a hosting company.
+
+## Workflows
+
+In the app, signed in as somebody with Admin, with a computer that is connected. `PROJECT` is a repository of yours with a file in `.github/workflows`, such as this one. The steps with a container need Docker.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| RUN-1 | Add a repository, push `PROJECT` to it, and open Runs | "Workflows do not run here", with a list of them. One that cannot run says so in red. Press it, and it says why, with the line |
+| RUN-2 | "Turn on", allow steps from GitHub, Save | "Nothing ran yet". What was pushed before starts nothing |
+| RUN-3 | Push a small change | Within a second or two there is a run for each workflow that waits for a push |
+| RUN-4 | Open one while it goes on | Its jobs. The step that runs is open, and what it prints comes as it is printed. "Waits for a computer" stands behind jobs that none has taken yet |
+| RUN-5 | Make a test fail, and push that | The run is red, you have a notice, and the step that failed is open. For one that works there is no notice |
+| RUN-6 | "Run what failed again" | Only that and what needs it runs. The others stay as they were |
+| RUN-7 | Set up, Secrets, Add: `NPM_TOKEN`, any value, no branches. In a workflow, `run: echo "${{ secrets.NPM_TOKEN }}"`. Push it to the main branch and to another one | On main it prints `***`. On the other it prints nothing, and below "Good to know" the run says that the secret was empty |
+| RUN-8 | Protect the main branch, with the name of a job below "Checks that have to pass". Open a pull request | It cannot be merged before that job has passed. The check leads to the run |
+| RUN-9 | In a pull request, change the workflow itself | On the run, "This pull request changes the workflow" |
+| RUN-10 | A step with `echo "::error file=README.md,line=1::Too short"`, in a pull request that changes that file | The words stand with the file, below Changes, and lead to the line |
+| RUN-11 | A pull request with the title `$(touch /tmp/owned)`, and a step `run: echo "${{ github.event.pull_request.title }}"` | It prints the title. There is no `/tmp/owned` |
+| RUN-12 | A job with `container: { image: alpine, options: --privileged }` | The run fails at once and says that it could reach the computer with it. Nothing was started |
+| RUN-13 | `runs-on: self-hosted`, pushed by somebody who is not in `commands` of the computer | "Waits for a computer". The page of the job says why |
+| RUN-14 | End the worker in the middle of a job in a container, then `docker ps -a`, `docker volume ls` and `docker network ls` | Nothing with `nbk-` in its name is left after twenty seconds |
+| RUN-15 | `on: workflow_dispatch` with inputs, then "Run one" | It asks for them, and the steps get them |
+| RUN-16 | Open a run on a phone | Everything can be read, and nothing has to be moved sideways |
+| RUN-17 | As somebody with Read, open Runs | They see all of it. "Run again" says that it needs Write |
+
+What only you can try, a repository at GitHub, is in [NEEDS-YOU.md](../NEEDS-YOU.md#a-repository-at-github-that-uses-your-computer).

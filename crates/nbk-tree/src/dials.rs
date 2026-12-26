@@ -317,6 +317,8 @@ impl Tree {
             let dials = known.kind.dials.as_ref();
             let dials = dials.ok_or_else(|| Error::unsupported("news"))?;
             tree.tell_runner(Told {
+                user: None,
+                files: vec![],
                 node: node.to_string(),
                 runner: dials.news.clone(),
                 it: news,

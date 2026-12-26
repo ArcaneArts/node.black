@@ -80,6 +80,40 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - Certificates of your own authority are not accepted, only those that browsers trust. Without TLS it works, because the line is encrypted anyway.
 - Never run on Windows, also not the screen. Commands without a container say there that the key cannot be hidden from them.
 
+## Workflows
+
+What GitHub does and we do not, or not the same:
+
+- Tried on a Mac with Docker, where every test of the steps passes, and on Linux only with the worker in a container that shares the network of Docker's own machine. Never on a Linux computer of its own, and never with Podman. Steps on Windows itself will hardly work.
+- A firewall on Linux that keeps containers from reaching their own computer also closes the door of a job in a container. Then checking out fails.
+- There is no Docker inside of a job in a container. `docker build`, `docker/build-push-action` and the like need `runs-on: self-hosted`. The page of the workflows says so for a job that names Docker.
+- No tokens for signing in at a cloud (`id-token`), so no publishing to PyPI or npm without a password, and no provenance.
+- Environments have no reviewers, no rules and no secrets of their own. A deployment that waits for a person at GitHub does not wait here. The page says so.
+- Nobody can write issues, pull requests, packages or checks with the key of a run. Its API only answers questions: about the repository, a commit, a branch, a pull request and the files that it changes. Everything else gets "501" and says why. GraphQL is missing.
+- Steps that ask GitHub about GitHub fail, because that API is not there: CodeQL, Scorecard, and everything that uploads results to the "Security" page.
+- The keys of a run open this repository. Checking out another one of the organization, or a private one at GitHub, needs a token of its own. A public one at GitHub needs `github-server-url: https://github.com` and a `ref` next to its name, because names are looked up here.
+- A step in a container is root, and at GitHub it is an account that may use `sudo`. So a test that wants to be refused something fails, as one of Gin does, and PostgreSQL does not start from a step. As a service it does. `container:` with `options: --user 1001` is another account, without `sudo`. Doing it as GitHub does means that a program in there may become root, which we forbid (`no-new-privileges`).
+- Problem matchers do nothing, so what a compiler prints becomes no mark on a line. `::error` with a file does.
+- `pre` of something ready-made runs right before it, and not before the first step.
+- `hashFiles` gives another hash than GitHub. It only matters to somebody who writes one down.
+- Pushing more than one commit at a time to a branch, or twice within a second, makes one run, for the newest.
+- A branch or a tag that is removed starts nothing. Neither do comments, reviews, issues, releases, deployments and the queue for merging.
+- `github.server_url` is the address at the door of the job, so a link that a step makes from it leads nowhere for people.
+- A secret for a workflow that another one uses can only be handed on as `${{ secrets.NAME }}`, and a job that is a workflow cannot run in several combinations.
+- A service that is reached at `localhost` has the same port on both sides. `8080:80` does not work there.
+- Variables of a container cannot have several lines, and neither can some variables for a step that is a container, such as `HTTP_PROXY`.
+- On a Mac itself, `actions/setup-python` needs the folder `/Users/runner/hostedtoolcache`, made by whoever owns the Mac and open to whoever runs the worker. It is the same with GitHub's own runner.
+- An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
+- An image that somebody has to sign in for needs `credentials` in the file.
+- A run that a push caused is lost if the server ends in the second between the two. The next push runs.
+- Two workflows that wait for each other look every ten seconds whether it is their turn.
+- Somebody whose name changes keeps their runs. What a job left in the caches of a branch that is gone stays until nobody used it for a week.
+- Caches and files on their way do not count in the storage of the repository. The files that a run leaves do.
+- The checks of a pull request are for its newest commit. Whether it still works after merging is only known then.
+- How long a step took is what the clock of the computer said.
+- A workflow is not run again by itself when its computer vanishes in the middle. The run says so, and one press runs what failed again.
+- The programs for `nbk worker github` were tried up to the point where GitHub lets one in. Nobody had a token.
+
 ## Chat
 
 - A status for each person, and quiet hours for everything at once, wait for the core. A single channel can be quiet until a moment.

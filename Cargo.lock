@@ -4123,8 +4123,14 @@ dependencies = [
 name = "nbk-jobs"
 version = "0.0.0"
 dependencies = [
+ "bytes",
  "chacha20poly1305",
+ "futures-util",
  "getrandom 0.4.4",
+ "hmac",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
  "nbk-computer",
  "nbk-core",
  "nbk-dial",
@@ -4134,12 +4140,14 @@ dependencies = [
  "nbk-store",
  "nbk-tree",
  "nbk-users",
+ "nbk-workflow",
  "rusqlite",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]
@@ -4318,6 +4326,7 @@ dependencies = [
  "nbk-tree",
  "nbk-tree-test",
  "nbk-users",
+ "nbk-workflow",
  "rustix 1.1.7",
  "serde",
  "serde_json",
@@ -4557,6 +4566,7 @@ dependencies = [
  "jpeg-encoder",
  "landlock",
  "nbk-link",
+ "nbk-workflow",
  "objc2-core-graphics",
  "png",
  "portable-pty",
@@ -4565,6 +4575,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tempfile",
  "tokio",
@@ -4576,6 +4587,15 @@ dependencies = [
  "x11rb",
  "xcap",
  "zeroize",
+]
+
+[[package]]
+name = "nbk-workflow"
+version = "0.0.0"
+dependencies = [
+ "saphyr-parser",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -6209,6 +6229,8 @@ version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
+ "foldhash 0.2.0",
+ "indexmap 2.15.0",
  "itoa",
  "memchr",
  "serde",

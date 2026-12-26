@@ -131,6 +131,8 @@ pub struct Repo {
     folder: PathBuf,
     /// Whose name goes in the record of where branches were.
     who: Option<String>,
+    /// Whether a job of a workflow does it for them.
+    by_job: bool,
     objects: Arc<gix_odb::Store>,
 }
 
@@ -145,6 +147,7 @@ impl Repo {
             git: git.clone(),
             folder: folder.clone(),
             who: None,
+            by_job: false,
             objects,
         };
         // Every repository has this, also an empty one.
@@ -161,6 +164,12 @@ impl Repo {
     /// next to every branch they move, and [`moves`](Repo::moves) reads it.
     pub fn used_by(mut self, who: &str) -> Self {
         self.who = Some(who.into());
+        self
+    }
+
+    /// The same, when a job does it for them with the key of its run.
+    pub fn by_job(mut self) -> Self {
+        self.by_job = true;
         self
     }
 

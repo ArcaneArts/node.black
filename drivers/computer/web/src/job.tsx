@@ -1,12 +1,11 @@
 // One job: where it is, what it prints, and what it was asked to do.
 
-import { toApp, toRef, useOfflineStrip } from '@node-black/app';
+import { toApp, toRef, useOfflineStrip, usePrinted } from '@node-black/app';
 import { type Job, useAsk, useClient } from '@node-black/client';
 import { Act, Ago, Code, Face, Facts, Go, List, Loading, Nothing, OneOf, Printed, type Row, Screen, Section, Status, Strip, Tag, Text, useWords } from '@node-black/ui';
 import { CircleHelp, Info, SquareTerminal } from 'lucide-react';
 import { Fragment, useEffect, useState } from 'react';
 import { useJobActs } from './jobs.tsx';
-import { usePrinted } from './use-printed.ts';
 import { cores, howOf, isOver, long, memory, stateOf, triesOf, whyOf } from './words.ts';
 
 const BACK = { to: toApp('computers', 'jobs'), name: 'Jobs' };

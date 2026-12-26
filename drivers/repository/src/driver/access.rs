@@ -206,7 +206,7 @@ pub fn check(cx: &Cx, edits: &[Edit]) -> Result<()> {
 }
 
 /// Whether a name fits a pattern, where `*` stands for anything.
-fn fits(pattern: &str, name: &str) -> bool {
+pub fn fits(pattern: &str, name: &str) -> bool {
     let mut parts = pattern.trim().split('*');
     let first = parts.next().unwrap_or_default();
     let Some(mut rest) = name.strip_prefix(first) else {

@@ -12,4 +12,6 @@ mod joining;
 mod screen;
 #[cfg(unix)]
 mod terminal;
+#[cfg(unix)]
+mod workflows;
 mod working;

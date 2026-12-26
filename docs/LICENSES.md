@@ -101,6 +101,14 @@ The calendar holds a table from [Unicode's CLDR](https://github.com/unicode-org/
 | [Git](https://git-scm.com) 2.41 or newer | GPL-2.0 | Hosting repositories. We start it and do not contain it. |
 | [FFmpeg](https://ffmpeg.org), if somebody wants it | LGPL-2.1 or GPL-2.0, as it was built | Copies of films that a browser does not play. Everything else works without it. |
 
+Computers that run workflows get these images when they need them, from whoever makes them. We contain none of them, and an Admin can name others.
+
+| Image | License | For |
+| --- | --- | --- |
+| [catthehacker/ubuntu](https://github.com/catthehacker/docker_images) | MIT, with the licenses of what is in it | What `ubuntu-latest` stands for |
+| [alpine](https://hub.docker.com/_/alpine), [node](https://hub.docker.com/_/node) | MIT, with the licenses of what is in them | The way of a job back to the server, and JavaScript for images that have none |
+| [actions-runner](https://github.com/actions/runner) | MIT | `nbk worker github` |
+
 ## Web
 
 | Library | License | For |
