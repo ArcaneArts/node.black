@@ -471,7 +471,7 @@ export const CASES: readonly Case[] = [
   } },
   // Colors that somebody chose, and where they choose them.
   { id: 'colors-own', to: '/at/avatars/dana?me=dana', then: async (page, phone) => {
-    if (phone) await page.getByRole('button', { name: 'Account' }).tap();
+    if (phone) await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
     await page.getByRole('group', { name: 'Background' }).scrollIntoViewIfNeeded();
   } },
   { id: 'colors-default', to: '/settings?me=dana', then: async (page) => {

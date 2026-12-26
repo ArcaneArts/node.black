@@ -75,7 +75,7 @@ export const USER: Check[] = [
       await page.getByText('Claude on my laptop can do everything you can').waitFor();
       same(await page.getByRole('list', { name: 'What Claude on my laptop can open' }).count(), 0, 'lists of its own');
       same(await page.getByRole('button', { name: 'Open or close folders on a map' }).count(), 0, 'maps');
-      await page.getByRole('button', { name: /^Editor at work/ }).click();
+      await page.getByRole('button', { name: /Editor at work/ }).first().click();
       await page.getByText('Editor at work can open and change projects/api').waitFor();
       same((await page.getByRole('list', { name: 'What Editor at work can open' }).innerText()).replace(/\s*\n\s*/g, ' | ').trim(), 'api | Chosen for Editor at work | Write', 'the list');
       await showMap(page);
@@ -112,7 +112,7 @@ export const USER: Check[] = [
       await page.locator('.nb-main').getByRole('button', { name: 'Cut off', exact: true }).first().click();
       await page.getByText('is cut off, and can reach nothing').waitFor();
       await page.locator('.nb-main').getByRole('button', { name: 'Let it back in' }).click();
-      await map(page, 'Claude on my laptop').locator('[data-id=scans][data-lit]').waitFor();
+      await page.getByText('Claude on my laptop can do everything you can').waitFor();
     },
   },
   {

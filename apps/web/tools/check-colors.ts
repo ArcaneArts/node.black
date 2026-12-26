@@ -53,7 +53,7 @@ export const COLORS: Check[] = [
   {
     name: 'colors: light and dark can be chosen, whatever the device does', at: '/at/avatars/dana?me=dana', on: { ...phone, colorScheme: 'light' },
     async run(page) {
-      await page.getByRole('button', { name: 'Account' }).tap();
+      await page.getByRole('button', { name: 'Avatar', exact: true }).tap();
       await page.getByRole('radio', { name: 'Dark' }).tap();
       await until(page, (now) => now === 'rgb(14, 14, 15)', 'still light');
       same(await page.evaluate(() => [...document.querySelectorAll<HTMLMetaElement>('meta[name=theme-color]')].map((one) => one.content)), ['#0e0e0f', '#0e0e0f'], 'the bar of the browser');

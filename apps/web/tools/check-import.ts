@@ -166,7 +166,7 @@ try {
     await page.keyboard.press('Escape');
   });
   await step('IMP-70', async () => {
-    await at('users/dana/from before/takeout-20250401T080000Z-1-002.zip');
+    await at('avatars/dana/from before/takeout-20250401T080000Z-1-002.zip');
     await says('This is from Google.');
     await press('Bring it in');
     await says('gave you 7 files, 3 photos, 1 album, 2 calendars, 4 notes, 3 tasks, 1 megabyte of mail and 1 closed conversation');
@@ -184,7 +184,7 @@ try {
     await says('Google Takeout, only for you');
     await show('IMP-72');
   });
-  const GOOGLE = 'users/dana/from before/Google Takeout';
+  const GOOGLE = 'avatars/dana/from before/Google Takeout';
   await step('IMP-73', async () => {
     for (const [name, words] of [['Plan for the stand.docx', 'room to walk around it'], ['Costs.xlsx', 'Leaflets'], ['Talk.pptx', 'Small boats for small harbors']] as const) {
       await at(`${GOOGLE}/Drive/${name}`);
@@ -220,7 +220,7 @@ try {
     await show('IMP-76');
   });
   await step('IMP-77', async () => {
-    await at('users/dana/Google Takeout, only for you/Tom Beck');
+    await at('avatars/dana/Google Takeout, only for you/Tom Beck');
     await says('Who has the key to the shed?');
     await page.getByText('1 reply').click();
     await says('it to the hall');
@@ -228,7 +228,7 @@ try {
     await show('IMP-77');
   });
   await step('IMP-79', async () => {
-    await at('users/dana/Google Takeout, only for you/Mail');
+    await at('avatars/dana/Google Takeout, only for you/Mail');
     await page.getByText('Trailer').first().click();
     await says('Brought in from Google by Dana.');
     await says('Then I come at eight.');

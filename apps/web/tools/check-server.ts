@@ -528,7 +528,7 @@ try {
     await anybody.goto(address);
     await anybody.locator(row('launch.md')).waitFor();
     seen.push(await anybody.locator('body').innerText());
-    const told = seen.join('\n').match(/Sam|Lee|payroll|made it|users/);
+    const told = seen.join('\n').match(/Sam|Lee|payroll|made it|users|avatars/);
     if (told) throw new Error(`a stranger reads ${told[0]}`);
     await anybody.goto(`${address}/at/payroll`);
     await anybody.getByText('payroll is not here').waitFor();
