@@ -255,7 +255,9 @@ export const ALONE: Check[] = [
     name: 'alone: on a computer it keeps its sidebar, and the bell and the search are its own', at: '/?only=calendar&told', on: desktop,
     async run(page) {
       const side = page.locator('.nb-left');
-      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'Trash', 'Sam'], 'the sidebar');
+      same(await side.locator('a > span:not(.nb-count, .nb-face)').allInnerTexts(), ['Calendar', 'boats', 'home', 'launch', 'Trash', 'Sam'], 'the sidebar');
+      // What is in the app can be a lot, so it scrolls with the rest.
+      same(await page.locator('.nb-side-top').getByRole('link').count(), 0, 'places that stand still');
       same(await side.getByRole('link', { name: /^Notices/ }).locator('.nb-count').innerText(), '1', 'its count');
       same(await page.locator('.nb-corner').count(), 0, 'the corner of a phone');
       await page.keyboard.press('ControlOrMeta+k');

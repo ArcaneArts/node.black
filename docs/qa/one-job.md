@@ -57,7 +57,7 @@ Without a phone, `pnpm --dir apps/web dev` and a narrow window at `http://localh
 
 | Step | Do | Then |
 | --- | --- | --- |
-| ONE-26 | Open one with a window as wide as usual | The sidebar has the app at the top, the trash, and at the bottom you and the bell. The number at the bell is the one of this app |
+| ONE-26 | Open one with a window as wide as usual | The sidebar has the app with what is in it, the trash, and at the bottom you and the bell. The number at the bell is the one of this app |
 | ONE-27 | Press Command+K and type a word | What belongs to the app. The last line looks everywhere |
 
 What does not work yet is in [KNOWN.md](../KNOWN.md#apps-for-one-job).

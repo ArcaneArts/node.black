@@ -176,7 +176,7 @@ function Window({ titlebar, onWaiting }: Around) {
   const kept = useKept();
   // An app for one job is about that.
   const beside = usePlacesBeside(isWide && only === undefined);
-  const groups: PlaceGroup[] = only ? [{ places: [TRASH] }] : [
+  const groups: PlaceGroup[] = only ? [{ places: appPlaces.filter((one) => one.id === `app-${only}`) }, { places: [TRASH] }] : [
     { places: [shared, TRASH] },
     { name: 'Apps', places: appPlaces },
     ...beside.groups,
@@ -203,7 +203,7 @@ function Window({ titlebar, onWaiting }: Around) {
   };
 
   return (
-    <Shell top={only ? appPlaces.find((one) => one.id === `app-${only}`) : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
+    <Shell top={only ? undefined : top} groups={groups} you={you} tabs={tabs} one={one} at={at} titlebar={titlebar} onFind={openCommandBar} during={<DuringCall />}>
       <Safe><Suspense fallback={<Loading />}><Page /></Suspense></Safe>
       <FindBar />
       <RingingCalls />
