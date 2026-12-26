@@ -143,7 +143,7 @@ function All() {
   const rows = states.filter(({ node }) => !seek || node.name.toLowerCase().includes(seek.toLowerCase())).map(({ node, state }) => ({
     node, id: node.ref, name: node.name, icon: state.at === 'locked' ? Lock : leadOf(node).icon, to: address(node),
     note: node.above.slice(1).map((one) => one.name).join(' / ') || node.above[0]?.name,
-    end: state.at === 'open' ? count(state.items.length, 'entry', 'entries') : SAYS[state.at],
+    end: state.at !== 'open' ? SAYS[state.at] : state.items.length === 0 ? 'Empty' : count(state.items.length, 'entry', 'entries'),
   }));
   const isAny = states.some(({ state }) => state.at === 'open' && state.items.length > 0);
   return page(
