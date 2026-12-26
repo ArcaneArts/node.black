@@ -2,11 +2,17 @@
 
 use crate::Mail;
 use crate::address;
+use crate::gmail::{self, Was};
 use crate::message;
+use crate::net::imap::Got;
 use crate::send::{self, Extra};
+use crate::sync::ACCOUNT;
+use crate::thread;
 use crate::work::{Set, Work};
 use nbk_driver::*;
-use std::collections::BTreeSet;
+use nbk_formats::mail::Mail as Letter;
+use nbk_formats::mbox;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// What somebody writes. The same fields are in a draft and in the outbox.
 const FIELDS: &[&str] = &[
@@ -232,7 +238,7 @@ pub(crate) fn retry(work: &mut Work<'_>, it: &Record) -> Result<()> {
     Ok(())
 }
 
-/// Adds a message from a file.
+/// Adds a message from a file, or all of them from a mailbox.
 pub(crate) async fn bring_in(mail: &Mail, work: &mut Work<'_>, input: &Fields) -> Result<()> {
     let text = |field: &str| input.get(field).and_then(Value::as_str).unwrap_or_default();
     let bytes = match (text("file"), text("text")) {
@@ -240,19 +246,179 @@ pub(crate) async fn bring_in(mail: &Mail, work: &mut Work<'_>, input: &Fields) -
         ("", text) => text.as_bytes().to_vec(),
         (blob, _) => work.cx.blob(blob).await?,
     };
+    let many = bytes.trim_ascii_start().starts_with(b"From ");
     let folder = match text("folder") {
+        // Nobody wants years of old mail in there.
+        "" if many => "archive",
         "" => "inbox",
         folder => folder,
     };
-    if folder != "inbox" {
+    if !matches!(folder, "inbox" | "archive") {
         let found = work.find("folder", folder).await?;
         if found.is_none_or(|f| f.yes("label")) {
             return Err(Error::bad_input("folder", "is not a folder here"));
         }
     }
+    if many {
+        return mailbox(mail, work, &bytes, folder, text("source")).await;
+    }
     let id = take_in(mail, work, bytes, folder).await?;
     work.out.reply = json!({ "id": id });
     Ok(())
+}
+
+/// Adds the messages of a mailbox. A large one comes in pieces, and the same piece
+/// again changes nothing. Nobody is told, no rule applies, and nothing in them
+/// does anything by itself.
+async fn mailbox(
+    mail: &Mail,
+    work: &mut Work<'_>,
+    piece: &[u8],
+    folder: &str,
+    source: &str,
+) -> Result<()> {
+    let source = match source.trim() {
+        "" => "a mailbox",
+        source if source.chars().count() > 100 || source.contains(char::is_control) => {
+            return Err(Error::bad_input("source", "is not a name on one line"));
+        }
+        source => source,
+    };
+    let all = mail.reader.mailbox(piece).await?;
+    let all = all.ok_or_else(|| Error::bad_input("file", "this is not a mailbox"))?;
+    // A letter from a stranger could say that it has labels. Google says it of
+    // every one.
+    let google = is_from_google(&all);
+
+    let count = all.len();
+    let mut found = Vec::with_capacity(count);
+    for (mail, bytes) in all {
+        let Some(mail) = mail else { continue };
+        let got = Got {
+            size: bytes.len() as u64,
+            ..Got::default()
+        };
+        let mut message = message::from_head(&mail, &got, work.cx.now);
+        message::fill(&mut message, &mail);
+        let labels = google.then(|| mbox::gmail_labels(&mail)).flatten();
+        let thread = google.then(|| mbox::gmail_thread(&mail)).flatten();
+        let was = match labels {
+            Some(labels) => gmail::was(&labels),
+            None => Was::default(),
+        };
+        found.push((message, bytes, was, thread.map(str::to_owned)));
+    }
+    let left_out = count - found.len();
+
+    let ids: Vec<_> = found.iter().map(|(m, ..)| m.id.clone()).collect();
+    work.load("message", ids).await?;
+    let records: Vec<_> = found.iter().map(|(m, ..)| m.clone()).collect();
+    let threads: Vec<_> = found.iter().filter_map(|(.., t)| t.clone()).collect();
+    thread::load(work, &records, &threads).await?;
+    let account = work.find(ACCOUNT, ACCOUNT).await?.is_some();
+    let mut labels = Labels::of(work).await?;
+
+    let who = work.cx.caller.user.clone();
+    let brought = message::id("b", &[who.as_deref().unwrap_or_default(), source]);
+    let (mut added, mut known) = (0_i64, 0_i64);
+    for (mut message, bytes, was, thread) in found {
+        // Also if it is in there twice.
+        if work.find("message", &message.id).await?.is_some() {
+            known += 1;
+            continue;
+        }
+        let blob = work.cx.put_blob("messages", bytes).await?;
+        message.set("raw", Some(blob.id));
+        message.set("brought", Some(brought.as_str()));
+        match google {
+            true => message.set("folders", Some(json!(was.folders))),
+            false => message.set("folders", Some(json!([folder]))),
+        }
+        message.flag("mine", was.folders.contains("sent"));
+        message.flag("unread", was.unread);
+        message.flag("starred", was.starred);
+        let ours = labels.ids(work, &was.labels);
+        message.set("labels", (!ours.is_empty()).then_some(ours));
+        message.flag("upload", account);
+        let thread = thread::find(work, &message, thread.as_deref()).await?;
+        message.set("thread", Some(thread));
+        work.put(message);
+        added += 1;
+    }
+
+    let old = work.find("brought", &brought).await?;
+    let mut about = old.unwrap_or_else(|| {
+        Record::new("brought", brought.as_str())
+            .with("source", source)
+            .with("who", who)
+            .with("at", work.cx.now)
+    });
+    let so_far = about.number("count").unwrap_or_default();
+    about.set("count", Some(so_far + added));
+    if added > 0 {
+        work.put(about.clone());
+        about.set("count", Some(added));
+        work.say("brought_in_many", &about);
+    }
+    if account {
+        work.wake("sync", work.cx.now);
+    }
+    work.out.reply = json!({ "added": added, "known": known, "left_out": left_out });
+    Ok(())
+}
+
+fn is_from_google(all: &[(Option<Letter>, Vec<u8>)]) -> bool {
+    let read: Vec<_> = all.iter().filter_map(|(mail, _)| mail.as_ref()).collect();
+    let labelled =
+        |mail: &&Letter| mbox::gmail_labels(mail).is_some() && mbox::gmail_thread(mail).is_some();
+    !read.is_empty() && read.iter().all(labelled)
+}
+
+/// The labels of an inbox, by their names.
+struct Labels {
+    known: BTreeMap<String, String>,
+}
+
+impl Labels {
+    /// More than Gmail allows. A file could make up one for every letter.
+    const MOST: usize = 10_000;
+
+    async fn of(work: &mut Work<'_>) -> Result<Self> {
+        let all = work.all(Query::of("folder", 0)).await?;
+        let all = all.into_iter().filter(|f| f.yes("label"));
+        let known = all.map(|f| (f.text("name").to_lowercase(), f.id));
+        Ok(Self {
+            known: known.collect(),
+        })
+    }
+
+    /// The IDs of these, and makes those that are not there yet.
+    fn ids(&mut self, work: &mut Work<'_>, names: &[String]) -> Vec<String> {
+        let mut out = Vec::new();
+        for name in names {
+            let plain = name.replace(char::is_control, " ");
+            let name = message::cut(plain.trim(), 200);
+            let key = name.to_lowercase();
+            if name.is_empty() {
+                continue;
+            }
+            if !self.known.contains_key(&key) && self.known.len() < Self::MOST {
+                // The same one every time, also if two pieces come at once.
+                let id = message::id("own-", &["label", &key]);
+                work.put(
+                    Record::new("folder", id.as_str())
+                        .with("name", name)
+                        .with("role", "other")
+                        .with("label", true),
+                );
+                self.known.insert(key.clone(), id);
+            }
+            out.extend(self.known.get(&key).cloned());
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
 }
 
 /// The same for bytes. Returns the message's ID, also if we had it already.

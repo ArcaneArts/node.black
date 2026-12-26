@@ -26,6 +26,7 @@ fn create(folder: &NodeId, name: &str, text: Option<&str>) -> Op {
         text: text.map(Into::into),
         blob: None,
         rename: false,
+        dated: None,
     }
     .into()
 }

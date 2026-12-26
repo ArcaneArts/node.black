@@ -264,6 +264,9 @@ operations! {
         /// If the name is taken, use a free one, such as `plan 2.md`.
         #[serde(default)]
         rename: bool,
+        /// When it was last changed, if it comes from somewhere else and is older
+        /// than today. Its history still says who brought it here and when.
+        dated: Option<Time>,
     }
 
     /// Shows a node in a second place. The node itself still decides who can
@@ -278,6 +281,8 @@ operations! {
         /// If the name is taken, use a free one.
         #[serde(default)]
         rename: bool,
+        /// The day it has in lists, if what it leads to is older than today.
+        dated: Option<Time>,
     }
 
     /// Moves or renames a node, with everything in it. Refs to it keep working.
@@ -542,10 +547,11 @@ operations! {
 
     // Bringing things in from another service.
 
-    /// Looks into a file that another service gave somebody, such as Slack or
-    /// Trello, and says what is in it, what would be made of it and what would be
-    /// left out. Makes nothing yet. A large file is still being read when this
-    /// answers. Then ask `imports` how far it is.
+    /// Looks into a file that another service gave somebody, such as Google, Notion,
+    /// Slack or Trello, and says what is in it, what would be made of it and what
+    /// would be left out. Makes nothing yet. A large file is still being read when
+    /// this answers. Then ask `imports` how far it is. If Google gave several, put
+    /// all of them in one folder and give any of them.
     ReadExport "read_export" (Changes, Needs::Level(Level::Read), of r#ref) -> Import {
         /// The file.
         r#ref: Target,

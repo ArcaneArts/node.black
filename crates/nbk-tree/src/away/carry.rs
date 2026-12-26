@@ -962,6 +962,7 @@ impl Inner {
                 by: None,
             }],
             tell: vec![],
+            dated: None,
         });
         let made = stored::id(&made.map_err(|e| self.wrong(e))?.node)?;
         self.write_waits(vec![(made, Some(Waits::default()))])

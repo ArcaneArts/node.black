@@ -37,7 +37,7 @@ const filled = (world: World): World => {
   const events = asked.get('events');
   const noted = withNotes(withRepositories(THEN)(world), { now: THEN, many: Number(asked.get('notes') ?? 0) });
   const tables = withTables(withForms(noted, { now: THEN }), { now: THEN, rows: Number(asked.get('rows') ?? 0) });
-  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own') }));
+  const others = withChannels(THEN, { large: asked.has('large'), beside: asked.has('beside') })(withMail(tables, { now: THEN, big: Number(asked.get('big') ?? 0), tasks: asked.has('tasks'), own: asked.has('own'), old: asked.has('old') }));
   const all = withCalendars(withAutomations(withVaults(THEN, () => provenAt)(withDomains(THEN)(others)), { now: THEN }), { now: THEN, many: Number(events) || 0, invited: asked.has('invited') });
   const told: World['notices'] = [
     { to: 'sam', what: 'driver', id: 'mentioned', on: 'harbor', about: '#message/m5', who: 'lee', at: THEN - 60_000, said: 'mentioned you: "He still talks about it."' },

@@ -139,6 +139,7 @@ impl Inner {
                 also: vec![],
                 said: vec![],
                 tell: vec![],
+                dated: None,
             });
             match made {
                 Ok(_) => {}

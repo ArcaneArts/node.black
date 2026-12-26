@@ -35,7 +35,7 @@ export { NodeCard, NodeEmbed, type OfNode, useOfNode, Within } from './embed/emb
 export { plainly, type TextHosts, textHosts } from './text.tsx';
 export { headOf, nameFor, titleOf } from './text/names.ts';
 export { asFile, type Variable, variablesIn, withName, withNew, without, withValue, wrongName } from './variables.ts';
-export { TextPage } from './text/lazy.tsx';
+export { TextPage, TextPart } from './text/lazy.tsx';
 export type { TextPageProps } from './text/text-page.tsx';
 export { type FileVersion, versionAt } from './text/versions.ts';
 export { useVersions, type Versions } from './text/use-versions.ts';

@@ -108,6 +108,8 @@ pub struct Create {
     pub said: Vec<Line>,
     /// Whom to tell.
     pub tell: Vec<Tell>,
+    /// When it was last changed, if that was before it came here.
+    pub dated: Option<Time>,
 }
 
 /// Saves what a driver returned: all of it or nothing.

@@ -107,6 +107,10 @@ pub(crate) fn create(
         }
     }
     changed_by(conn, &new.id, &new.by)?;
+    if let Some(dated) = new.dated {
+        let sql = "UPDATE nodes SET made_at = ?2, changed_at = ?2 WHERE id = ?1";
+        conn.prepare_cached(sql)?.execute(params![new.id, dated])?;
+    }
     answer(conn, &new.by, &new.id, (1, Some(change)), reply)
 }
 

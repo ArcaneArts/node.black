@@ -280,6 +280,7 @@ impl Put {
                         text: None,
                         blob: None,
                         rename: false,
+                        dated: None,
                     }
                     .into(),
                 )?
@@ -324,6 +325,7 @@ impl Mkdir {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         let done = run(&self.how.there.remote()?, new.into()).map_err(words)?;
         say(&done, self.how.json, || format!("Made {}", plain(&self.at)))

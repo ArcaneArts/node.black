@@ -146,6 +146,12 @@ fn from_before(s: &mut Script) {
     s.file(s.at(-56, 9, 2), "dana", &slack, exports::slack());
     let trello = format!("/company/{}", exports::TRELLO);
     s.file(s.at(-56, 9, 10), "dana", &trello, exports::trello());
+    let notion = format!("/company/{}", exports::NOTION);
+    s.file(s.at(-56, 9, 20), "dana", &notion, exports::notion());
+    // Her own mail is in it.
+    for (name, part) in exports::GOOGLE.iter().zip(exports::google()) {
+        s.file(s.at(-56, 9, 30), "dana", &format!("{home}/{name}"), part);
+    }
 }
 
 pub fn write(s: &mut Script) {

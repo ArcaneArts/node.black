@@ -54,6 +54,7 @@ impl Desk {
             text: Some(text.into()),
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -67,6 +68,7 @@ impl Desk {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -80,6 +82,7 @@ impl Desk {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         };
         made(self.do_it(who, create).unwrap()).node
     }
@@ -863,6 +866,7 @@ fn a_folder_can_be_the_very_first_thing() {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     };
     let made = made(device.run(Request::from(Op::from(create))).unwrap()).node;
     let get = op::Get {
@@ -1498,6 +1502,7 @@ fn any_bytes_are_kept_as_they_are() {
         text: None,
         blob: None,
         rename: false,
+        dated: None,
     };
     let device = desk.device(MAC);
     let request = Request::from(Op::from(create));
@@ -1538,6 +1543,7 @@ fn a_file_is_taken_over_and_says_how_far_it_is() {
             text: None,
             blob: None,
             rename: false,
+            dated: None,
         }),
         id: Some(format!("request of {name}")),
     };

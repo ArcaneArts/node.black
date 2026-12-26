@@ -1117,6 +1117,7 @@ impl Device {
             text: None,
             blob: None,
             rename: true,
+            dated: None,
         };
         if let Err(e) = self.run(nbk_core::Request::from(op::Op::from(create))) {
             it.save(|tx| run(tx, "DELETE FROM folders WHERE id = ?1", &[&id]))?;

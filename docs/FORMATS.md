@@ -268,9 +268,13 @@ Compared with `pdftotext` on eleven files from Chromium, Ghostscript, macOS and 
 
 ## Exports of other services
 
-`export` reads what Slack and Trello give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
+`export` reads what Slack, Trello, Notion and Google give people who take their things out, for [importing](IMPORT.md). `service` says which of them a file is from.
 
 - **A large export is read in pieces**, each in a process of its own: first what channels there are, then 500 messages at a time. A day of messages is read bit by bit, so a file far larger than memory is fine.
+- **Cells of a Notion database** say more than their letters: a relation is `Plover (https://www.notion.so/…)`, and a date has an end and a zone. `cells.rs` lists how each is written. A column only counts as one if every cell of it fits.
+- **Links between pages of Notion** are told apart from the text, by the path or the ID they lead to. So whoever imports can put the real places in.
+- **An archive stays where it is.** `bits` takes files out of a stretch of a zip, hundreds at a time, so whoever imports reads only what is needed from one of 50 GB. This is for Google.
+- **Which picture a JSON file is about** is not simple: Google cuts names off, moves the number of a second `boat.jpg`, and has changed the ending. `photos.rs` lists the ways.
 - **Slack's own marks become Markdown**, and whatever would mean something in Markdown and did not in Slack is escaped.
 - **Nothing in it can lead into our own tree.** `node:dana` in a text would mention Dana, so every pointer like that is broken, also in names and in code, and links only lead to the web.
 - **The key in the addresses of files is taken out.** Slack puts one there that opens every file of the workspace.

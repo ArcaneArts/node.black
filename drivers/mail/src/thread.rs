@@ -71,9 +71,20 @@ fn keys(message: &Record) -> Vec<String> {
     known.iter().map(|mid| key(mid, &topic)).collect()
 }
 
-/// Reads everything that [`find`] will look at for these messages.
-pub(crate) async fn load(work: &mut Work<'_>, messages: &[Record]) -> Result<()> {
-    let all: Vec<_> = messages.iter().flat_map(keys).collect();
+/// What stands for a conversation that Gmail put together.
+fn google(conversation: &str) -> String {
+    id("", &["gmail", conversation])
+}
+
+/// Reads everything that [`find`] will look at for these messages. `google` are
+/// the conversations they were in on Gmail.
+pub(crate) async fn load(
+    work: &mut Work<'_>,
+    messages: &[Record],
+    google_ids: &[String],
+) -> Result<()> {
+    let all = messages.iter().flat_map(keys);
+    let all: Vec<_> = all.chain(google_ids.iter().map(|id| google(id))).collect();
     work.load("link", all.iter().cloned()).await?;
     let threads = all.iter().map(|k| format!("t{k}"));
     work.load("thread", threads).await
@@ -82,14 +93,21 @@ pub(crate) async fn load(work: &mut Work<'_>, messages: &[Record]) -> Result<()>
 /// Finds the conversation of a new message, and joins two if it belongs to
 /// both. Works in whatever order messages arrive, because an import starts with
 /// the newest.
-pub(crate) async fn find(work: &mut Work<'_>, message: &Record) -> Result<String> {
+///
+/// `google_id` is the conversation it was in on Gmail, if it is from there.
+pub(crate) async fn find(
+    work: &mut Work<'_>,
+    message: &Record,
+    google_id: Option<&str>,
+) -> Result<String> {
     let keys = keys(message);
+    let google = google_id.map(google);
     let own = keys[0].clone();
     let root = keys.get(1).unwrap_or(&own).clone();
     let parent = keys.last().unwrap_or(&own).clone();
 
     let mut found: BTreeMap<String, Record> = BTreeMap::new();
-    for key in &keys {
+    for key in keys.iter().chain(&google) {
         let link = work.find("link", key).await?;
         let id = match &link {
             Some(link) => link.text("thread").to_owned(),
@@ -118,7 +136,7 @@ pub(crate) async fn find(work: &mut Work<'_>, message: &Record) -> Result<String
         None if work.find("thread", &format!("t{root}")).await?.is_some() => format!("t{own}"),
         None => format!("t{root}"),
     };
-    for key in [own, parent] {
+    for key in [own, parent].into_iter().chain(google) {
         if format!("t{key}") != thread {
             work.find("link", &key).await?;
             work.put(Record::new("link", key).with("thread", thread.as_str()));

@@ -65,7 +65,8 @@ enum What {
     /// Puts something in the trash
     Rm(acts::Rm),
     /// Brings in what another service gave you when you took your things out:
-    /// Slack or Trello. It says what is in it, and nothing is made twice
+    /// Slack, Trello, Notion or Google. It says what is in it, and nothing is made
+    /// twice
     Import(import::Import),
     /// Finds things by their names and what is in them
     Find(acts::Find),

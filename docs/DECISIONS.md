@@ -383,6 +383,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A205 | No server of somebody else is ever asked for an address. So people in different networks need our relay, which is off until whoever runs the server turns it on. |
 | A206 | `nbk serve` also listens for Git over SSH, at the same address on port 4722, and goes on without it if that is taken. `--no-ssh` turns it off. |
 | A207 | An SSH key is one of the keys of an account, with a level and folders, for Git and scripts. It gets Write unless somebody says otherwise, and is never a way in for an AI, which is MCP (S52). |
+| A202 | A relation that Notion wrote down in both tables becomes one relation with two sides, if both say exactly the same. Otherwise each side is a column of its own. |
+| A203 | A row of a Notion table and its page belong together by name, and by their values if several rows have that name. A page that fits no row stays a note beside the table, so nothing is put in the wrong place without a trace. |
+| A204 | An archive whose files share the same bytes is refused whole. No program packs like that, and 10 MB of it can fill 280 TB. |
+| A205 | Something that is brought here from elsewhere can keep the day it was last changed. Lists and sorting use that day, and the history says when it really came and who brought it. A day in the future becomes now. |
+| A206 | All conversations of Google Chat are closed ones, also spaces, because the file does not say who could read them. They come along only if somebody asks, and then only for them. |
+| A207 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
+| A208 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
+| A209 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
 
 ## Open questions
 

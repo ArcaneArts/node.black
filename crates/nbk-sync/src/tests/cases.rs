@@ -178,6 +178,7 @@ impl Case {
             text: text.map(Into::into),
             blob: None,
             rename: false,
+            dated: None,
         });
     }
 

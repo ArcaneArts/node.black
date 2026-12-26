@@ -446,6 +446,9 @@ answers! {
         pub id: String,
         /// The file.
         pub file: Crumb,
+        /// The other files that belong to it, if it came in several.
+        #[serde(default)]
+        pub with: Vec<Crumb>,
         /// The service it is from, such as `Slack`. Empty while that is not known.
         pub service: String,
         /// How far it is.

@@ -897,6 +897,7 @@ impl Inner {
                 also: vec![],
                 said: if quiet { vec![] } else { vec![said] },
                 tell: vec![],
+                dated: None,
             });
             known.push((
                 node,

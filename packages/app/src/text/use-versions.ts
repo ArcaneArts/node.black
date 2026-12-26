@@ -40,8 +40,12 @@ export function useVersions(node: Entry): Versions {
   const past = rev !== null && index < last ? versions[index] : undefined;
   // The address follows, once the hand that drags the history rests.
   useEffect(() => {
+    const path = location.pathname;
     const timer = setTimeout(() => {
-      const next = withQuery(query, { rev: past ? String(past.rev) : null });
+      // Somebody may have pressed something meanwhile. While the page after this
+      // one is on its way, this one is still here and knows only the old address.
+      if (location.pathname !== path) return;
+      const next = withQuery(new URLSearchParams(location.search), { rev: past ? String(past.rev) : null });
       if (!loading && next !== `${location.pathname}${location.search}`) replace(next);
     }, 300);
     return () => clearTimeout(timer);
