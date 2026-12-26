@@ -3,7 +3,7 @@
 
 import { type AppScreen, chooseIn, go, replace, toApp, toRef, useBeingAt, useLinks, useOfflineStrip, useRoute, useSetup, withQuery } from '@node-black/app';
 import { type Entry, nodeOf, partOf, refOf, refToRecord, useAsk, useClient, useList } from '@node-black/client';
-import { Act, ActMenu, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
+import { Act, ActMenu, ActRow, acts, Browse, Canvas, closeMenu, Dialog, Form, Loading, Month, Nothing, OneOf, openMenu, PickOne, say, Screen, Section, show, SomeOf, type Thing, type Values, useClock, useWidth, useWords } from '@node-black/ui';
 import { CalendarCheck, CalendarDays, CalendarPlus, CalendarSearch, ChevronDown, ChevronLeft, ChevronRight, Copy, FolderSearch, Globe, Layers, Pencil, Plus, Smartphone, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAnswers } from './answers.ts';
@@ -38,6 +38,8 @@ function showInTree(calendar: Entry): void {
   chooseIn(folder.ref, calendar.ref);
   go(toRef(folder.ref));
 }
+/** A view at a day, of every calendar together or of `one` alone. */
+const toView = (view: View, day: DayNumber, one?: string): string => `${toApp('calendar', `${view}/${toDate(day)}`)}${one === undefined ? '' : `?open=${encodeURIComponent(one)}`}`;
 /** An address that opens one event on its day, and a comment on it. */
 const toEvent = (view: View, day: DayNumber, ref: string, comment?: string | null): string => `${toApp('calendar', `${view}/${toDate(day)}`)}?open=${encodeURIComponent(ref)}${comment ? `&comment=${encodeURIComponent(comment)}` : ''}`;
 /** Where a view starts, so that a day is in it. */
@@ -80,7 +82,10 @@ export default function Calendar({ at, open }: AppScreen) {
   // Scrolling a month writes the Monday it stopped at. Any other day means its
   // month.
   const day: DayNumber = !date ? begin(view, today) : view === 'month' && weekday(asked) !== 0 ? monthOf(asked) : asked;
-  const to = useCallback((next: View, on: DayNumber) => toApp('calendar', `${next}/${toDate(on)}`), []);
+  // One calendar alone. A phone has all of them in one, and nothing that leads back
+  // from one to the others.
+  const just = !phone && open !== undefined && partOf(open).kind === 'node' ? refOf(nodeOf(open)) : undefined;
+  const to = useCallback((next: View, on: DayNumber) => toView(next, on, just), [just]);
   // Scrolling is not going somewhere, so it leaves no steps for Back.
   const onDay = useCallback((on: DayNumber) => replace(to(view, on)), [to, view]);
   /** Where it is going. The page follows a moment later, and a second press
@@ -117,7 +122,9 @@ export default function Calendar({ at, open }: AppScreen) {
     const month = monthOf(day);
     return [view === 'month' || phone ? addMonths(month, -1) : monthOf(day - 14), view === 'month' || phone ? addMonths(month, 3) - 1 : day + 21];
   }, [view, day, phone]);
-  const { events, calendars, loading } = useEvents(from, until, zone);
+  const { events, calendars, loading } = useEvents(from, until, zone, just);
+
+  const single = calendars.find((it) => it.node.ref === just);
 
   const [chosen, setChosen] = useState<string | null>(null);
   const [draft, setDraft] = useState<Times | null>(null);
@@ -262,7 +269,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const list = (
     <>
       <Month value={null} at={zone.toMoment(Date.UTC(year, month - 1, 15))} band={band} onPick={(moment) => show_(view, begin(view, Math.floor(zone.toClock(moment) / DAY)))} marks={(moment) => marks.get(Math.floor(zone.toClock(moment) / DAY)) ?? []} />
-      {calendars.length > 0 && <Section title="Calendars" quiet>
+      {single ? <Section title={single.node.name} quiet><ActRow><Act do={{ label: 'All calendars', icon: Layers, does: () => go(toView(view, day)) }} /></ActRow></Section> : calendars.length > 0 && <Section title="Calendars" quiet>
         <SomeOf
           label="Calendars" value={calendars.filter((it) => !it.hidden).map((it) => it.node.ref)} options={calendars.map((it) => ({ id: it.node.ref, name: it.node.name, tint: it.tint }))}
           onPick={(on) => {

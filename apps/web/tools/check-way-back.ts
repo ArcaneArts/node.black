@@ -19,7 +19,7 @@ export const WAY_BACK: Check[] = [
       await page.locator('.nb-side').getByRole('link', { name: 'Trash' }).click();
       await heading(page, 'Trash');
       await page.locator(row('README.md')).click({ button: 'right' });
-      same(await menu(page), ['Open', 'Put back', 'Delete for good'], 'menu');
+      same(await menu(page), ['Open', 'Quick look', 'Put back', 'Delete for good'], 'menu');
       await page.locator(row('README.md')).click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Put back' }).click();
       await page.getByText('README.md is back in api').waitFor();

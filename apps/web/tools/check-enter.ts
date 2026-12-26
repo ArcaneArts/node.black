@@ -33,7 +33,7 @@ const quiet = async (page: Page, after: string) => {
   await page.waitForTimeout(500);
   same((await taken(page)).map((one) => one.text.slice(0, 40)), [], `what came in after ${after}`);
 };
-const side = (page: Page, name: string) => page.locator('.nb-side a').filter({ hasText: name }).first();
+const side = (page: Page, name: string) => page.locator('.nb-side a, .nb-you a').filter({ hasText: name }).first();
 const has = (all: readonly Came[], ...words: string[]) => {
   for (const one of words) same(all.filter(({ text }) => text.includes(one)).length, 1, `how often "${one}" came in`);
 };

@@ -6,7 +6,7 @@ import { type Acts, keySigns } from './acts.tsx';
 import { useLink } from './host.tsx';
 import { useBar, useUnder } from './lines.ts';
 import { Count, type Lead, LeadMark } from './marks.tsx';
-import { SideGroup } from './side.tsx';
+import { type Inside, SideGroup } from './side.tsx';
 import type { Sync } from './types.ts';
 
 /** Somewhere to go, in the sidebar or the bar at the bottom. */
@@ -19,6 +19,8 @@ export interface Place extends Lead {
   /** Someone means this person, and not only everyone. */
   loud?: boolean | undefined;
   sync?: Sync | undefined;
+  /** It opens up below itself, such as an app with several calendars. */
+  inside?: Inside | undefined;
 }
 
 export interface PlaceGroup {

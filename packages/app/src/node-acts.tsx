@@ -4,7 +4,7 @@ import { type Entry, nodeOf, targetOf, TOP, useClient } from '@node-black/client
 import { type Action, type Acts, acts, quoted, rename, say, show, useWidth } from '@node-black/ui';
 import { ArrowRight, CloudOff, Copy, Download, FolderInput, FolderOpen, FolderPlus, KeyRound, Link2, Palette, Pencil, Pin, RefreshCw, Search, Settings2, Share, Trash2, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
-import { go, toRef, toSearch, useRoute, withQuery } from './route.ts';
+import { go, readRoute, toApp, toRef, toSearch, useRoute, withQuery } from './route.ts';
 import { useCallActs } from './call-acts.tsx';
 import { customize, hasLook, moreLooks } from './customize.tsx';
 import { askWhereToCopy } from './copying.ts';
@@ -127,9 +127,12 @@ export function useNodeActs(): Acts<Entry> {
         label: 'Move to trash', icon: Trash2, keys: 'Backspace', fits: (on) => moves(on) && !on.away?.no_way_back, not: mayWrite, command: (on) => `nbk rm ${quoted(targetOf(on))}`,
         does: (on) => {
           const it = client.do('trash', { ref: on.ref });
-          // Whoever is looking at it goes back to where it was.
+          // Whoever is looking at it goes back to where it was, and in an app to all
+          // the others.
           const folder = on.above.at(-1);
-          if (folder && location.pathname === address(on).split('?')[0]) go(address({ ...folder, above: on.above.slice(0, -1), kind: 'folder' }));
+          const home = readRoute(address(on));
+          if (home.is === 'app') { if (route.is === 'app' && route.app === home.app && route.query.get('open') === on.ref) go(toApp(route.app)); }
+          else if (folder && location.pathname === address(on).split('?')[0]) go(address({ ...folder, above: on.above.slice(0, -1), kind: 'folder' }));
           say(`${on.name} is in the trash`, it.undo);
         },
       },
