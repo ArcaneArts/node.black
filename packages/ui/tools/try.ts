@@ -10,6 +10,8 @@ export interface Check {
   run: (page: Page) => Promise<string | void>;
   /** Runs by itself, so nothing else slows it down. */
   alone?: true;
+  /** What the browser is expected to complain about. Anything else is wrong. */
+  breaks?: RegExp;
 }
 
 export function must(ok: boolean, why: string): asserts ok {
@@ -92,6 +94,8 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
       page.setDefaultTimeout(process.env['CI'] ? 30_000 : 6000);
       said = await check.run(page);
       await page.context().close();
+      const { breaks } = check;
+      if (breaks) wrong.splice(0, wrong.length, ...wrong.filter((one) => !breaks.test(one)));
     } catch (e) {
       // Only Chromium can be told where a finger is, and to give away the clipboard.
       if (['CDP session is only available in Chromium', 'Unknown permission'].some((one) => String(e).includes(one))) {
