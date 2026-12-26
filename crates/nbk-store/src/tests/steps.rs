@@ -893,7 +893,8 @@ fn first_version(files: &Files) -> Files {
     };
     sql(
         &folder.path().join("org.db"),
-        "DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
+        "DROP TABLE pictured; ALTER TABLE nodes DROP COLUMN look;
+         DROP TABLE about; ALTER TABLE marks DROP COLUMN gone;
          DROP TABLE kept; DROP TABLE points; ALTER TABLE changes DROP COLUMN undo;
          ALTER TABLE changes DROP COLUMN needs;
          ALTER TABLE contents DROP COLUMN away;
