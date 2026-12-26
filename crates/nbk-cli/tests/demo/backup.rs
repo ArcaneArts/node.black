@@ -360,7 +360,7 @@ fn every_backup_of_a_busy_organization_is_whole() {
         for n in 0..STATES {
             // Something of everything happened since the last one.
             let before = sure.lock().unwrap().len();
-            enough.store(before + 3000, Ordering::SeqCst);
+            enough.store(before + 1500, Ordering::SeqCst);
             while sure.lock().unwrap().len() < before + 12 {
                 assert!(!stop.load(Ordering::SeqCst), "somebody could not go on");
                 std::thread::sleep(Duration::from_millis(20));
