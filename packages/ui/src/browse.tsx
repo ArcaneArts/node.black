@@ -98,7 +98,8 @@ export interface BrowseProps<T> {
   quick?: ((one: T) => ReactNode) | undefined;
 }
 
-type Line<T> = { head: string } | { one: T; thing: Thing; level: number; place: number; of: number };
+/** `nth` tells two headings with the same words apart. */
+type Line<T> = { head: string; nth: number } | { one: T; thing: Thing; level: number; place: number; of: number };
 const WIDE = { number: 68, short: 104, normal: 148, long: 236 } as const;
 const GAP = 14;
 /** Of a heading, and of one at the top, which needs no room above it. */
@@ -127,12 +128,15 @@ export function Browse<T>(props: BrowseProps<T>) {
 
   const lines = useMemo(() => {
     const out: Line<T>[] = [];
+    const heads = new Map<string, number>();
     const add = (all: readonly T[], level: number) => {
       let last: string | null = null;
       all.forEach((one, i) => {
         const head = level === 0 && !pictures ? group?.(one) : undefined;
         if (head !== undefined && head !== last) {
-          out.push({ head });
+          const nth = heads.get(head) ?? 0;
+          heads.set(head, nth + 1);
+          out.push({ head, nth });
           last = head;
         }
         const thing = draw(one);
@@ -327,7 +331,7 @@ export function Browse<T>(props: BrowseProps<T>) {
 
   const shared = { acts, phone, two, three, kept, grid, hasSync, hasMenu, tree, looks: looks && roomy, swipe: props.swipe, onOpen, onOpenInside };
   const cell = (line: Line<T>, i: number) => {
-    if ('head' in line) return <h2 key={`head-${line.head}-${i}`} className="nb-browse-head" style={{ top: topOf(i), height: i === 0 ? FIRST : HEAD }}>{line.head}</h2>;
+    if ('head' in line) return <h2 key={`head-${line.head}-${line.nth}`} className="nb-browse-head" style={{ top: topOf(i), height: i === 0 ? FIRST : HEAD }}>{line.head}</h2>;
     const { id } = line.thing;
     const state = { chosen: at === id, marked: marked.has(id), menu: menuOn === id, open: open?.has(id) ?? false };
     const does = { onPress: (e: MouseEvent) => press(line, i, e), onMenu: (spot: At) => menuAt(line, spot), ids: () => (marked.has(id) ? [...marked] : [id]) };
