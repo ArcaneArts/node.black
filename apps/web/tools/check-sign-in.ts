@@ -201,7 +201,7 @@ export const SIGN_IN: Check[] = [
       must(yes !== null && not !== null && yes.y + yes.height <= height && not.y === yes.y && not.x + not.width <= yes.x && not.x > 200, `the answers are at ${JSON.stringify([not, yes])} of ${height}`);
       // Nothing is picked for them, because it can do everything the avatar can.
       await go.click();
-      await page.getByText('Which avatar does it become? is needed').waitFor();
+      await page.getByText('This needs an answer').waitFor();
       await page.getByRole('radio', { name: /Sam, which is you/ }).click();
       await page.getByText('History shows what it does as yours.').waitFor();
       await page.getByText('Something is connected to Sam now.').waitFor();

@@ -336,12 +336,6 @@ async fn it_does_what_it_was_told_and_signs_it() {
     let last = &history["items"][0];
     assert_eq!(last["who"]["user"]["name"], "Dana");
     assert_eq!(last["who"]["through"]["name"], "Mail to bugs");
-    // It works for Dana and is not Dana, so Dana hears of it like anybody else.
-    let told = it.stage.ok(&it.stage.dana, "notices", json!({})).await;
-    let told = told["items"].as_array().unwrap().iter();
-    let mut told = told.filter(|one| one["name"] == "bugs");
-    assert_eq!(told.next().unwrap()["who"]["user"]["name"], "Dana");
-
     // One request takes it back, by the numbers it wrote down.
     let notes = it.records(&it.robot, "note").await;
     let changes = notes[0]["fields"]["ran"]["changes"].clone();
@@ -353,6 +347,24 @@ async fn it_does_what_it_was_told_and_signs_it() {
         .ok(&it.stage.dana, "undo", json!({ "changes": changes }))
         .await;
     assert_eq!(it.count(&it.bugs).await, 0);
+}
+
+/// It works for Dana and is not Dana. What Dana does themselves is no news to them.
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_it_works_for_hears_what_it_does() {
+    let it = Scene::new().await;
+    let dana = &it.stage.dana;
+    let tell = json!({ "ref": it.bugs, "action": "tell", "input": { "to": "everyone" } });
+    let told = async || {
+        let all = it.stage.ok(dana, "notices", json!({})).await;
+        all.to_string().contains("A boat")
+    };
+    it.stage.ok(dana, "call", tell.clone()).await;
+    assert!(!told().await);
+    it.teach(dana, "say", &tell).await;
+    it.on().await;
+    it.mail().await;
+    assert!(told().await);
 }
 
 /// The first thing somebody would try: change what it does, and let it use what

@@ -30,7 +30,7 @@ What a key may do, and cutting it off, is also in [People, sharing and AIs](peop
 | Step | Do | Then |
 | --- | --- | --- |
 | AI-13 | `claude mcp add --transport http tidewater http://localhost:4748/mcp`, then `claude mcp login tidewater` | The browser asks "Let Claude Code in?". It says that the answer goes to a program on this device, and asks which avatar it becomes: Claude, or Sam, which is you. Nothing is picked |
-| AI-14 | Press "Let it in". Then pick Sam, look at what it says, and press it again. Show that it is you if it asks | First "Which avatar does it become? is needed". Then that history shows what it does as yours. `claude mcp list` says "Connected" |
+| AI-14 | Press "Let it in". Then pick Sam, look at what it says, and press it again. Show that it is you if it asks | First "This needs an answer". Then that history shows what it does as yours. `claude mcp list` says "Connected" |
 | AI-15 | Start `claude` and ask: "What is in tidewater?" | Everything Sam sees. `legal` and `money` are closed to it as well |
 | AI-16 | "Add to 002 no accounts that this is still true in December" | The note changes in the browser, and its history says "Sam" |
 | AI-17 | "Read the lease in /legal" | "No access". It is told that it may ask in Sam's name, and to ask Sam first. Dana has no notice |

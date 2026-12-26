@@ -235,6 +235,9 @@ struct Ear {
     known: BTreeSet<String>,
     /// And every ref.
     refs: BTreeSet<Id>,
+    /// What something was called when its avatar was given it. A key with some folders
+    /// hears that once it can see where that is.
+    given: BTreeMap<Id, BTreeSet<String>>,
     // Since it was last asked what it heard:
     /// What it could see at some moment.
     saw: BTreeSet<Id>,
@@ -260,6 +263,8 @@ impl Ear {
             }
             if model.sees(seat, id) {
                 self.refs.insert(id.clone());
+                self.known
+                    .extend(self.given.get(id).into_iter().flatten().cloned());
                 // A link says where it leads.
                 let to = node.link.clone().filter(|_| model.opens(seat, id));
                 self.refs.extend(to);
@@ -586,10 +591,15 @@ impl World {
                 Some((node.name.clone(), share))
             };
             if let Some((name, _)) = given(model).filter(|now| Some(now) != given(before).as_ref())
-                && seat.only.is_none()
             {
-                ear.known.extend(words_in(&name));
-                ear.refs.insert(about.to_owned());
+                let words = words_in(&name);
+                match seat.only {
+                    None => {
+                        ear.known.extend(words);
+                        ear.refs.insert(about.to_owned());
+                    }
+                    Some(_) => ear.given.entry(about.to_owned()).or_default().extend(words),
+                }
             }
             if !model.works(seat) {
                 ear.gone = true;
