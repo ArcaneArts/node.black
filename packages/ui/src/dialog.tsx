@@ -135,7 +135,7 @@ export function DialogHost() {
 
 /** Lets a finger pull the panel down from anywhere on it. What is inside
  * scrolls back to its top first. */
-function pullable(panel: HTMLElement, close: () => void, may: () => boolean): () => void {
+export function pullable(panel: HTMLElement, close: () => void, may: () => boolean): () => void {
   let from: number | null = null;
   let moved = 0;
   let inside: Element | null = null;

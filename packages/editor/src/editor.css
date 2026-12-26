@@ -186,7 +186,7 @@
 /* Code and plain text */
 .ed-source { font: 13px/1.65 var(--mono); }
 .ed-source > .cm-scroller { overflow: auto; }
-.ed-source .cm-content { padding: 8px 0 40vh; }
+.ed-source .cm-content { padding: calc(8px + var(--under, 0px)) 0 40vh; }
 .ed-source .cm-line { padding: 0 16px 0 8px; }
 .ed-plain .cm-line { padding: 0 24px; }
 .ed-source .cm-gutters { color: var(--faint); background: var(--ground); border: 0; font-variant-numeric: tabular-nums; }

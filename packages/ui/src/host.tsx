@@ -55,6 +55,9 @@ export interface Host extends Clock {
   /** For the arrow at the top. It gets where that leads, or nothing for the page
    * before. Left out, it goes there like any link. */
   back?: ((to?: string) => void) | undefined;
+  /** Something lies over the page now, such as a quick look. Back takes it away with
+   * `close`, and stays on the page. Returns what to call when it closed by itself. */
+  over?: ((close: () => void) => () => void) | undefined;
   /** Turns an address in the app into one a browser can open. */
   href: (to: string) => string;
   person: (id: string) => Person;

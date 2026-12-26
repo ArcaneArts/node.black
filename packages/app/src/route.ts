@@ -98,11 +98,56 @@ if (typeof window !== 'undefined') {
   now = { address: here(), route: readRoute(here()) };
   trail[place()] = here();
   addEventListener('popstate', (e) => {
+    const [over, waits] = [lying, leaving];
+    [lying, leaving] = [null, null];
+    over?.();
+    if ((over || waits) && here() === now.address) {
+      still?.();
+      for (const one of waits ?? []) one();
+      return;
+    }
     // After a swipe, the browser or the app around us has moved the page already.
     travel(arrive, { still: still !== undefined || e.hasUAVisualTransition });
     still?.();
+    for (const one of waits ?? []) one();
   });
 }
+
+/** Closes what lies over the page. It has a step of its own, at the same address, so
+ * Back takes it away and nothing else. */
+let lying: (() => void) | null = null;
+/** It closed by itself, and the browser is on its way back out of that step. What
+ * comes meanwhile waits here. */
+let leaving: (() => void)[] | null = null;
+
+/** For something that lies over a page, such as a quick look. Back closes it. Returns
+ * what to call when it closed in another way. */
+export function over(close: () => void): () => void {
+  let gone = false;
+  const begin = () => {
+    if (gone) return;
+    const step = place() + 1;
+    history.pushState({ step }, '', location.href);
+    trail.length = step;
+    trail[step] = here();
+    lying = close;
+  };
+  if (leaving) leaving.push(begin);
+  else begin();
+  return () => {
+    gone = true;
+    if (lying !== close) return;
+    lying = null;
+    leaving = [];
+    history.back();
+  };
+}
+/** An address without the dialog that is open over it. */
+const bare = (address: string): string => {
+  const { pathname, searchParams } = new URL(address, location.href);
+  searchParams.delete('share');
+  return `${pathname}?${searchParams}`;
+};
 
 let still: (() => void) | undefined;
 /** Goes back a page without moving anything, for an app where a finger has moved
@@ -117,13 +162,20 @@ export const backStill = (): Promise<void> => new Promise((done) => {
 
 /** Use still for a destination that needs focus during the same key or tap. */
 export function go(to: string, options?: { still?: boolean }): void {
+  if (leaving) return void leaving.push(() => go(to, options));
+  // Who has something is a dialog above it, and both stay.
+  if (lying && bare(to) === bare(location.href)) return replace(to);
   travel(() => {
+    // Its step becomes the one of the page that comes.
+    const over = lying;
+    lying = null;
     // Two quick presses on one thing are one step for Back.
-    const same = new URL(to, location.href).href === location.href;
+    const same = over !== null || new URL(to, location.href).href === location.href;
     const step = place() + (same ? 0 : 1);
     history[same ? 'replaceState' : 'pushState']({ step }, '', to);
     trail.length = step;
     trail[step] = here();
+    over?.();
     arrive();
   }, options);
 }
@@ -131,6 +183,7 @@ export function go(to: string, options?: { still?: boolean }): void {
 /** Changes the address without a new step for Back, such as after a rename or
  * when a dialog closes. */
 export function replace(to: string): void {
+  if (leaving) return void leaving.push(() => replace(to));
   // Back was pressed and is being drawn. The address is the one of the page
   // before already, and the page that goes away has no say in it.
   if (here() !== now.address) return;

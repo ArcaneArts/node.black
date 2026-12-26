@@ -10,6 +10,7 @@ import { useLink, useWho } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
 import { openMenu, useMenuOn } from './menu.tsx';
 import { type OnPlace, useOrder } from './order.tsx';
+import { useQuickRows, withLook } from './quick.tsx';
 import type { At, Live, Tint, Who } from './types.ts';
 
 /** One line of a short list. */
@@ -34,7 +35,9 @@ export interface Row extends Lead {
 
 /** A handful of things under each other, each with a name and at most one more
  * line. Rows can open, unfold, or have a menu. */
-export function List<R extends Row>({ label, rows: given, acts = [], onOpen, chosen, unfold, opens = null, few = 10, onPlace }: {
+const PLACE = ['data-row', '.nb-row-main'] as const;
+
+export function List<R extends Row>({ label, rows: given, acts: own = [], onOpen, chosen, unfold, opens = null, few = 10, onPlace, quick }: {
   /** What is in it, for someone who cannot see it. */
   label: string;
   rows: readonly R[];
@@ -51,6 +54,8 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
   few?: number;
   /** People put them in order. Each has a grip then, and all of them are shown. */
   onPlace?: OnPlace<R> | undefined;
+  /** What Space shows of a row: a `QuickLook`. Nothing for a row without one. */
+  quick?: ((row: R) => ReactNode) | undefined;
 }) {
   const [pressed, setOpen] = useState<string | null | undefined>(undefined);
   const open = pressed === undefined ? opens : pressed;
@@ -59,14 +64,16 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
   useEntrance(box, given.length > 0);
   const { rows, styleOf, grip, said } = useOrder(given, box, onPlace);
   const shown = all || onPlace || rows.length <= few + 2 ? rows : rows.slice(0, few);
+  const looking = useQuickRows(box, shown, quick, PLACE);
+  const looks = quick ? withLook(own, looking.look) : own;
   return (
-    <div ref={box} className="nb-list" role="list" aria-label={label}>
+    <div ref={box} className="nb-list" role="list" aria-label={label} onKeyDown={(e) => { if (looking.onKey(e)) { e.preventDefault(); e.stopPropagation(); } }}>
       {shown.map((row) => (
         <RowView
           key={row.id}
           row={row}
-          acts={acts}
-          chosen={chosen === row.id}
+          acts={quick && quick(row) === undefined ? own : looks}
+          chosen={chosen === row.id || looking.at === row.id}
           onPress={unfold && !row.leaf ? () => setOpen(open === row.id ? null : row.id) : onOpen && (() => onOpen(row))}
           open={unfold && !row.leaf ? open === row.id : undefined}
           grip={grip(row)}
