@@ -76,7 +76,7 @@ pub struct May {
 }
 
 /// All screens of a computer, for one person who looks.
-pub trait Screen: Send {
+pub trait Screen {
     /// What the system allows, for somebody who may use it or only look.
     fn may(&mut self, _control: bool) -> May {
         May {
@@ -101,7 +101,7 @@ pub trait Screen: Send {
 }
 
 /// The bar that says that somebody looks. When it is dropped, it is gone.
-pub trait Bar: Send {
+pub trait Bar {
     /// Whether whoever sits there wants it to end. An error if it cannot be seen any
     /// more.
     fn ended(&mut self) -> Result<bool>;

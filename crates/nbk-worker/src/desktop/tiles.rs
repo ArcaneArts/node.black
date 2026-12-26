@@ -643,7 +643,7 @@ mod tests {
             let mut now = eye.before.clone();
             for y in 0..height {
                 for x in 0..width {
-                    if (x / TILE + y / TILE) % 2 == 0 {
+                    if (x / TILE + y / TILE).is_multiple_of(2) {
                         now.dots[y * width + x] ^= 0x10_1010;
                     }
                 }

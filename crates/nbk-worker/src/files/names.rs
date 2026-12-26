@@ -4,12 +4,15 @@ use std::ffi::{OsStr, OsString};
 
 /// A byte that is no text gets a sign from here on, in a part of Unicode that is
 /// nobody's. A name that has one of these signs itself is written byte by byte.
+#[cfg(unix)]
 const ODD: u32 = 0x10_ff00;
 
+#[cfg(unix)]
 fn sign(byte: u8) -> char {
     char::from_u32(ODD + u32::from(byte)).unwrap_or(char::REPLACEMENT_CHARACTER)
 }
 
+#[cfg(unix)]
 fn byte(sign: char) -> Option<u8> {
     u8::try_from(u32::from(sign).checked_sub(ODD)?).ok()
 }

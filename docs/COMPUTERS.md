@@ -354,7 +354,7 @@ With `clipboard = true`, a text goes both ways, up to 8 KB. Only what is copied 
 | Linux with X11 | Built, and tried on a real desktop | `nbk worker` started by whoever is signed in, or with their `DISPLAY` |
 | Linux with Wayland | Not yet. It says so | |
 | macOS | Built, never tried on a real screen | Whoever owns the Mac allows two things under System Settings, Privacy & Security: `Screen & System Audio Recording`, and for the mouse and the keyboard `Accessibility`. For the app that runs `nbk`, which is Terminal if it was started there |
-| Windows | Built, never tried | `nbk worker` started by whoever is signed in |
+| Windows | Built. It compiles, and was never tried | `nbk worker` started by whoever is signed in |
 
 Until macOS allows it, the picture has only the wallpaper in it, or people can look and do nothing. The page says which of the two is missing and where it is. If the app is not in the list there, `+` adds it. A Mac whose display sleeps is woken, and stays awake as long as somebody looks.
 
