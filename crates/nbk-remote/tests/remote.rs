@@ -709,5 +709,5 @@ fn a_server_from_before_marks_is_asked_the_old_way() {
         "items": [], "entries": [], "last": 9, "more": false, "access": false
     });
     let page: nbk_core::CaughtUp = serde_json::from_value(old).unwrap();
-    assert!(!page.restored && !page.closed && page.mark.is_empty());
+    assert!(!page.restored && !page.lost_access && page.mark.is_empty());
 }

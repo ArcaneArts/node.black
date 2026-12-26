@@ -860,7 +860,7 @@ answers! {
         /// and lets them in again. So whatever is missing there then must not go
         /// back by itself, or they would see what they never could.
         #[serde(default)]
-        pub closed: bool,
+        pub lost_access: bool,
         /// Another one each time the server starts. If it is not the one you know,
         /// the same goes for what other answers told you since you last asked for
         /// changes, because no number stands for that yet.

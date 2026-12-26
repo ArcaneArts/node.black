@@ -1145,7 +1145,7 @@ async fn a_device_hears_that_somebody_else_lost_access() {
     stage.share("/other", "noor", "write").await;
     let now = async |who: &nbk_core::Caller| {
         let now = stage.ok(who, "changes", json!({})).await;
-        assert_eq!(now["closed"], false);
+        assert_eq!(now["lost_access"], false);
         now["last"].clone()
     };
     let mut at = Vec::new();
@@ -1160,7 +1160,7 @@ async fn a_device_hears_that_somebody_else_lost_access() {
             let ask = json!({ "after": at, "limit": 1000 });
             let news = stage.ok(who, "changes", ask).await;
             *at = news["last"].clone();
-            heard.push(news["closed"] == true);
+            heard.push(news["lost_access"] == true);
         }
         heard
     };

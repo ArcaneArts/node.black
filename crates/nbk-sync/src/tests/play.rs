@@ -133,7 +133,9 @@ impl Actor {
             let mut names = BTreeMap::new();
             for id in crate::db::all(c, "SELECT id FROM nodes", &[], |r| crate::db::id(r, 0))? {
                 let node = nodes::get(c, &id)?;
-                if !nodes::is_live(c, &id)? || node.is_closed() {
+                // Things from different folders that were shared by themselves may have
+                // the same name.
+                if !nodes::is_live(c, &id)? || node.is_closed() || node.parent.is_none() {
                     continue;
                 }
                 let place = (node.parent.clone(), nbk_core::name_key(&node.name));
@@ -667,8 +669,19 @@ impl Play {
                     brings.extend(inside.map_err(|e| e.to_string())?);
                 }
                 if let Some(place) = wait.into.as_ref().or(wait.node.as_ref()) {
+                    // The folder may be new too, and then the one around it says who.
+                    let up = actor.device().it.db.read(|c| nodes::way_up(c, place));
+                    let up = up.map_err(|e| e.to_string())?;
                     let mut world = crate::hold(&self.world);
-                    brings.iter().for_each(|it| world.readable_in(place, it));
+                    let there = up.iter().find(|up| world.nodes.contains_key(&up.id));
+                    let place = there.map_or(place, |up| &up.id);
+                    for it in &brings {
+                        world.readable_in(place, it);
+                        if let Some(node) = &wait.node {
+                            world.readable_in(node, it);
+                        }
+                        world.wrote(it, &actor.user);
+                    }
                 }
             }
         }
@@ -1088,7 +1101,7 @@ impl Play {
                 });
                 if wait.stuck.is_none() && !make || may {
                     let all = waiting::everything(c)?;
-                    wrong.push(format!("this still waits: {wait:?}, of {all:#?}"));
+                    wrong.push(format!("this still waits: {wait:?}, of {all:?}"));
                 }
             }
             let sql = "SELECT id FROM nodes";
@@ -1377,7 +1390,12 @@ fn every_flaw_is_noticed() {
                     access: *flaw != "goes on from a place it has not reached",
                     ..EVERYTHING
                 };
-                let found = play_many(5000..5400, 120, trouble, Some(flaw));
+                let found = play_many(
+                    5000..5000 + number("NBK_FLAWS", 1500) as u64,
+                    120,
+                    trouble,
+                    Some(flaw),
+                );
                 let found = found.expect_err(&format!("nobody noticed: {flaw}"));
                 let first = found.lines().next().unwrap_or_default();
                 // It has to be because of the flaw.

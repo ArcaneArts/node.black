@@ -92,7 +92,7 @@ impl Inner {
                 }
                 // Without a mark it was a server that does not say so yet.
                 let known = about::closed(tx)?.is_some_and(|(_, mark)| !mark.is_empty());
-                if page.closed || !known {
+                if page.lost_access || !known {
                     // If it is not known yet, somebody may have until now.
                     about::set_closed(tx, page.last, &page.mark)?;
                 }

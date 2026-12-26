@@ -200,10 +200,11 @@ pub(crate) fn pass_by(tx: &Tx<'_>, here: &Here, seq: i64, folder: &NodeId) -> Re
     };
     let wanted = match &mut wait.what {
         What::Make { name, .. } => name,
-        What::Move { name, was } => name.get_or_insert(match was {
-            Some((_, name)) => name.clone(),
-            None => return Ok(()),
-        }),
+        What::Move { name, was } => match (name, was) {
+            (Some(name), _) => name,
+            (name, Some((_, old))) => name.insert(old.clone()),
+            (None, None) => return Ok(()),
+        },
         _ => return Ok(()),
     };
     // The server still has something under the name it had before we changed that.

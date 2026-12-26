@@ -174,6 +174,7 @@ pub(crate) fn made_there(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<Option
     if !waits.iter().any(makes) {
         return Ok(None);
     }
+    let thrown = waits.iter().any(|w| matches!(w.what, What::Trash { .. }));
     // In the same order as before: where it goes, its contents, and all the rest.
     for wait in waits {
         waiting::remove(tx, wait.seq)?;
@@ -188,7 +189,13 @@ pub(crate) fn made_there(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<Option
             again(tx, id, &wait)?;
             continue;
         };
-        if unsent.moved {
+        // Not on its way to the trash, and not into a folder that is closed to us by now:
+        // it never could.
+        let open = match &wait.into {
+            Some(into) => find(tx, into)?.is_some_and(|folder| !folder.is_closed()),
+            None => true,
+        };
+        if unsent.moved && open && !thrown {
             let (name, was) = (Some(name), None);
             let what = What::Move { name, was };
             let seq = waiting::add(tx, None, Some(id), wait.into.as_ref(), &what, here.now)?;

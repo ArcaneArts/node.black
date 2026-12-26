@@ -458,7 +458,7 @@ impl Inner {
             access: false,
             mark: String::new(),
             restored: false,
-            closed: false,
+            lost_access: false,
             started: self.this_start.clone(),
         };
         let newest = self.storage.last_change();
@@ -503,7 +503,7 @@ impl Inner {
                     }
                 }
                 out.access |= self.may_open_or_close(me, &changed, &shared)?;
-                out.closed |= self.may_have_closed(me, &changed, &shared)?;
+                out.lost_access |= self.may_have_closed(me, &changed, &shared)?;
                 if out.items.len() >= limit {
                     break;
                 }

@@ -847,6 +847,61 @@ fn two_folders_that_changed_places_do_not_wait_for_each_other() {
     });
 }
 
+/// The Mac renamed a file without a connection, and hears that the server lost it. Then
+/// the phone is faster and makes it again, and somebody else takes the new name. So
+/// the Mac has to think of a third one, and does not try the second forever.
+#[test]
+fn a_name_from_before_that_is_taken_by_now_is_not_tried_forever() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        desk.settle();
+        let backup = desk.world().clone();
+        let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        let rename = op::Move {
+            r#ref: plan.clone().into(),
+            to: Some(id(TOP).into()),
+            name: Some("work".into()),
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, rename).unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(MAC).line.plug(true);
+        desk.device(MAC).nudge();
+        let decided = |device: &crate::Device| {
+            let waits = device.it.db.read(|c| crate::waiting::of_node(c, &plan));
+            let waits = waits.unwrap();
+            let make =
+                |w: &crate::waiting::Wait| matches!(w.what, crate::waiting::What::Make { .. });
+            waits.iter().any(make)
+        };
+        for _ in 0..50 {
+            if decided(&desk.device(MAC)) {
+                break;
+            }
+            desk.on(MAC).step().unwrap();
+        }
+        assert!(decided(&desk.device(MAC)), "it is going to make it again");
+        desk.on(MAC).line.plug(false);
+        desk.on(PHONE).settle().unwrap();
+        desk.on(DANA).settle().unwrap();
+        desk.file(DANA, &id(TOP), "work", "by Dana");
+        desk.on(DANA).settle().unwrap();
+        desk.on(MAC).line.plug(true);
+        desk.all_is_well();
+        assert_eq!(desk.says("/work"), "by Dana");
+        let there = desk.there();
+        assert!(
+            there.len() == 2 && there[0].starts_with("/work"),
+            "{there:?}"
+        );
+        let ours = there.iter().find(|path| *path != "/work").unwrap();
+        assert_eq!(desk.says(ours), "one");
+    });
+}
+
 /// Somebody else took the name since.
 #[test]
 fn a_name_that_was_given_away_is_not_taken_back() {
