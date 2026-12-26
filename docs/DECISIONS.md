@@ -473,6 +473,15 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A339 | At the bottom of the sidebar stands who is signed in, which leads to their page, and the bell with its number. Search and the organization stay at the top. Without a connection it says "Offline" under the name. An app for one job has itself at the top. |
 | A340 | The bar of a page is over what scrolls and not in it, so only the contents bounce, on phones too. Nothing bounces where names of columns, hours or days have to stay in sight, and on the first page of an app for one job, where pulling looks again. |
 | A341 | The browser does not show the address of a link that leads to a place in the app. It does for links in notes, messages, comments, mail and embeds, and for all that leave the app, because there somebody has to see where they would end up. |
+| A342 | A color, an emoji and a picture belong to the node and not to whoever looks, and changing them takes Write. They are one thing for undo: what somebody chose since stays, and the older change is skipped. |
+| A343 | Eight colors to press, any other in the dialog. They are the ones of labels and calendars. A color that is chosen has 3 to 1 to whatever is behind it, so orange and yellow are darker in the light than one might paint them. |
+| A344 | A folder is full exactly if a list of it would have something for whoever looks. Something closed to them stands in that list with its name, so such a folder is full. With a link for anybody it does not, and there the folder is empty. |
+| A345 | A folder of which nobody knows whether it is empty is drawn full: on another server before somebody looked, and in a repository or an archive. |
+| A346 | A picture stands in place of an icon with round corners and not as a circle, because what is round is a person. On a folder it is on the front, and at the size of a list at the corner. |
+| A347 | An emoji or a picture that somebody chose for a file takes the place of its thumbnail. A color alone does not, and is a line around it. |
+| A348 | A calendar has one color, for everybody. The setting of its own is gone, and so is a color only for oneself. Choosing one in Apple's Calendar changes it for everybody, if one has Write, and is refused otherwise. A calendar without one gets a color by itself in the app, as before. |
+| A349 | An avatar cannot be customized. Its picture is the one everybody sees beside its name. |
+| A350 | What is inside a folder on another server cannot be customized. The connected folder itself can. |
 
 ## Open questions
 

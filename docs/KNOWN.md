@@ -268,6 +268,8 @@ What GitHub does and we do not, or not the same:
 
 Found by looking at every screen as somebody new, and left because it is small, a matter of taste, or somebody else's to decide.
 
+- The emoji on a folder is about 12 pixels high in a list. Simple ones can be told apart there, and faces hardly.
+- An emoji looks as the device draws it, so it is another drawing on Windows than on a Mac. A very new one is an empty box on an old device.
 - The keyboard passes Search and every place in the sidebar before it reaches the page. With what is pinned and what is recent that is more than twenty. There is no key that skips them.
 - Taking something away has four names: "Move to trash" for files, "Remove" for events, "Delete" for messages, "Done" for comments. Only the first can be found again later.
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
@@ -391,6 +393,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Calendar
 
+- Apple's Calendar knows a few colors. It shows the one closest to what somebody chose here, and a color chosen there becomes the closest of our eight.
 - An invitation to one time of a series, without the series, is an event by itself. If the rest arrives later, that is a second event.
 - Tasks in a calendar file (`VTODO`) are left out, and the import says so.
 - A file that repeats in two ways at once, with two rules or with `EXRULE`, is refused. Programs stopped writing those long ago.
@@ -491,6 +494,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## The tree
 
+- A color, an emoji or a picture cannot be given to what is inside a folder on another server, although those are nodes of ours and could keep it.
+- `nbk export` leaves colors, emoji and pictures out, because files have no place for them. A backup has them.
 - An action that needs only Read and reaches another server does so too when something that looks around uses it. Whoever looks could use that action themselves.
 - Asking for every node of a kind there is very much of, such as all files, goes through all of them, also for somebody who can open few. With 2 million files that took 17 seconds. No app asks that, but a program or an AI can.
 - What points at something from inside a text is found when the search index reads that text. So it can be a moment late, also when that text was just made private, and it is missing for texts above 8 MB.

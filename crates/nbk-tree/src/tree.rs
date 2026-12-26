@@ -364,7 +364,8 @@ impl Inner {
             None => None,
             Some(target) => Some(self.find(me, target, follows(op))?),
         };
-        let looks_so = |at: &Found| at.part.is_none() && at.place.look.picture.as_deref() == picture;
+        let looks_so =
+            |at: &Found| at.part.is_none() && at.place.look.picture.as_deref() == picture;
         if me.is_link() && picture.is_some() && !at.as_ref().is_some_and(looks_so) {
             self.may_by_link(me, op)?;
         }
@@ -653,12 +654,7 @@ impl Inner {
 fn follows(op: &Op) -> bool {
     !matches!(
         op,
-        Op::Get(_)
-            | Op::Move(_)
-            | Op::Customize(_)
-            | Op::Trash(_)
-            | Op::Restore(_)
-            | Op::Delete(_)
+        Op::Get(_) | Op::Move(_) | Op::Customize(_) | Op::Trash(_) | Op::Restore(_) | Op::Delete(_)
     )
 }
 

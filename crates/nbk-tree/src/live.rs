@@ -260,7 +260,10 @@ impl Inner {
         let parent = above.filter(|above| me.sees(above));
         let parent = parent.map(|above| above.id.clone());
         // Where it was, for whoever has that folder on a screen. It may be empty now.
-        let left = || match from.as_ref().filter(|from| Some(&from.id) != parent.as_ref()) {
+        let left = || match from
+            .as_ref()
+            .filter(|from| Some(&from.id) != parent.as_ref())
+        {
             Some(from) if self.was_there(me, changed, &place, from)? => {
                 Ok::<_, Error>(Some(from.id.clone()))
             }

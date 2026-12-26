@@ -136,6 +136,18 @@ Every node has exactly one parent. To show it in a second place, create a link n
 
 Because saved pointers are refs, the server knows what points at what. Before you delete a file, it can list the documents that embed it.
 
+### How a node looks
+
+Any node can have a color, and an emoji or a small picture in front of its name. It belongs to the node, so everybody who sees the node sees it that way. `customize` changes it and needs Write. It is in the history like a new name, can be undone, and goes along with a copy, with a synced device and with a backup. An export of files has no place for it.
+
+- **A color is a hue and a saturation.** How light it is, is never kept. Whoever shows it works that out from what is behind it, see [UI.md](UI.md#colors-and-signs-of-things).
+- **A picture is a blob** of at most 256 KB and 1024 pixels: PNG, JPEG, WebP or GIF, by how it starts and not by its name. It counts in the storage like other contents, under `picture`. Whoever sees the node can read it, also with a link for anybody. Its hash gives it to nobody else. Every picture a node ever had stays as long as the node does, because undo needs it.
+- **It is in the row of the node** in the central database (`look`), so a list costs nothing more. No driver has anything to do with it.
+- **Not on an avatar**, which has a picture of its own (`set_avatar`), and not on what a driver lists, such as a file in a repository or an archive. Nor on what is inside a folder on another server.
+- A calendar has one color, and this is it, also for Apple's Calendar.
+
+**Whether a folder is empty** is in the answer too, as `filled`, because full folders are drawn full. It is about whoever asks: it is true exactly if a list of the folder would have anything for them. So it says nothing that the list does not. Somebody with a link does not hear of what is closed, and a folder with nothing else in it is empty for them. When something goes to another folder, whoever watches also hears which one it left.
+
 ### Three kinds of backing
 
 This decides what move, copy and delete mean, so every driver must declare it.
@@ -306,6 +318,7 @@ nbk put plan.md /projects              # a new file, or a new version of it
 nbk cat /projects/plan.md
 nbk share /projects dana --as write --until friday
 nbk link /press --until friday         # a link for anybody
+nbk look /projects --color teal --emoji ⛵   # how it looks, for everybody
 nbk import "Slack export.zip" /projects  # what another service gave you
 nbk do /team/calendar                  # what this node can do
 nbk do /team/calendar add --title Launch --start "2027-01-08 09:00"

@@ -325,6 +325,56 @@ fn a_change_shows_at_once_and_waits_its_turn() {
 }
 
 /// Two people wrote in the same file while apart.
+/// The phone has only looked at the top. It never opened the folders there, and still
+/// draws them full or empty as they are.
+#[test]
+fn a_folder_that_was_never_opened_here_says_whether_it_is_empty() {
+    let mut desk = Desk::new();
+    let boats = desk.folder(MAC, &id(TOP), "boats");
+    let other = desk.folder(MAC, &id(TOP), "other");
+    desk.settle();
+    let full = |desk: &mut Desk, who: usize| {
+        let list = op::List {
+            r#ref: id(TOP).into(),
+            after: None,
+            limit: None,
+        };
+        let Ran::Done(Answer::List(page)) = desk.do_it(who, list).unwrap() else {
+            panic!("another answer");
+        };
+        let of = |id: &NodeId| {
+            let found = page.items.iter().find(|entry| entry.r#ref.node == *id);
+            found.unwrap().filled.unwrap()
+        };
+        (of(&boats), of(&other))
+    };
+    assert_eq!(full(&mut desk, PHONE), (false, false));
+    let file = desk.file(MAC, &boats, "a.md", "one");
+    // Whoever makes something sees that at once, and the others when they hear of it.
+    assert_eq!(full(&mut desk, MAC), (true, false));
+    desk.settle();
+    assert_eq!(full(&mut desk, PHONE), (true, false));
+    let to = op::Move {
+        r#ref: file.clone().into(),
+        to: Some(other.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(MAC, to).unwrap();
+    desk.settle();
+    assert_eq!(full(&mut desk, PHONE), (false, true));
+    let trash = op::Trash {
+        r#ref: file.into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.settle();
+    for who in [MAC, DANA, PHONE] {
+        assert_eq!(full(&mut desk, who), (false, false), "{who}");
+    }
+}
+
 #[test]
 fn both_versions_are_there_with_names_that_say_whose() {
     let mut desk = Desk::new();

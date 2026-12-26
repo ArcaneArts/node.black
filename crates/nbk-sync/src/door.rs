@@ -868,7 +868,7 @@ impl Inner {
     /// An answer that passes through says what something is now.
     fn learn_from(&self, answer: &Answer) -> Result<()> {
         let entry = match answer {
-            Answer::Link(entry) | Answer::Restore(entry) => entry,
+            Answer::Link(entry) | Answer::Restore(entry) | Answer::Customize(entry) => entry,
             Answer::Kinds(kinds) => return self.note(|tx| about::set_kinds(tx, kinds)),
             Answer::GetMe(me) => return self.note(|tx| about::set_me(tx, me)),
             // Everything else is heard about with the next news.

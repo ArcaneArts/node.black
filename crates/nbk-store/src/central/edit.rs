@@ -264,9 +264,7 @@ fn look(
         }
     }
     let usage = BTreeMap::from([(PICTURE.to_owned(), usage)]);
-    keep_up(conn, node, || {
-        set_usage(conn, node, Counted::Look, &usage)
-    })?;
+    keep_up(conn, node, || set_usage(conn, node, Counted::Look, &usage))?;
     let text = (!new.is_null()).then(|| write_json(new)).transpose()?;
     let sql = "UPDATE nodes SET look = ?2 WHERE id = ?1";
     conn.prepare_cached(sql)?.execute(params![node, text])?;

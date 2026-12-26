@@ -162,6 +162,16 @@ Everybody can choose light or dark, high contrast, and a hue and a saturation fo
 - **A page never appears in other colors first.** `early.ts` runs before anything is drawn and puts on what this device had on last. It belongs to one avatar, and is forgotten when that signs out. With each page the server says in a cookie who is signed in (`nbk_who`), so whoever was cut off meanwhile leaves no colors behind. Signing in, an invitation, a code and a link for anybody are always plain: other colors would say whose server it is, or who was here before.
 - **The phone apps** paint their bars and the space behind the page in the same colors, and remember them for the next start. The picture an app starts with is fixed when it is built, so that one is always the plain one.
 
+### Colors and signs of things
+
+Any node can have a color, and an emoji or a picture ([what is kept](DESIGN.md#how-a-node-looks)). `leadOf` in the app says what stands in front of a name, and `LeadMark` draws it, everywhere. A screen that draws an icon of its own adds `lookOf(node)` to it.
+
+- **A folder with something in it is full, and an empty one is an outline**, with or without a color. If nobody knows yet, it is drawn full, because hardly any are empty.
+- **An emoji or a picture stands on the front of a folder.** Below 24 pixels it could not be told apart there, so it is larger and sticks out at the corner.
+- **With anything else it stands in place of the icon.** Pictures have round corners, like the thumbnails of files, because what is round is a person. A sign that somebody chose also takes the place of a thumbnail. A color alone is a line around one.
+- **`drawn` in `colors.ts` works out how light a color is**, from the hardest surface there is: a chosen row on any background that somebody may have. It has 3 to 1 there and 4.5 to 1 in high contrast, and `colors.test.ts` tries every hue. So orange and yellow are darker in the light.
+- **Color is never all there is.** The name stands beside it, the color that is chosen has a ring, and each has a name for screen readers.
+
 ### Ideas
 
 Ideas to try in the drafts. Each stays only if it survives being looked at.

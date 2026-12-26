@@ -353,7 +353,10 @@ impl Here {
             }),
             (CALDAV, "max-resource-size") => out.text(wanted, &super::LARGEST.to_string()),
             (APPLE, "calendar-color") => {
-                let color = self.calendar.as_ref().and_then(|(calendar, _)| calendar.color);
+                let color = self
+                    .calendar
+                    .as_ref()
+                    .and_then(|(calendar, _)| calendar.color);
                 out.text(wanted, color.map_or(SHADES[0].1, as_apple));
             }
             _ => out.empty(wanted),

@@ -87,7 +87,10 @@ async fn a_folder_with_only_what_is_hidden_is_empty() {
         .ok(&sam, "list", json!({ "ref": "/work/secret" }))
         .await;
     let closed = &page["items"][0];
-    assert_eq!((&closed["filled"], &closed["look"]), (&Value::Null, &Value::Null));
+    assert_eq!(
+        (&closed["filled"], &closed["look"]),
+        (&Value::Null, &Value::Null)
+    );
     assert_eq!(filled(&stage, &stage.dana, "/work", "secret").await, true);
 
     // In the trash there is only what somebody could take out again.
@@ -126,7 +129,10 @@ async fn a_folder_is_full_from_the_first_thing_to_the_last() {
     assert_eq!(is("boats").await, true);
     let to = json!({ "ref": file, "to": other });
     stage.ok(&stage.dana, "move", to).await;
-    assert_eq!((is("boats").await, is("other").await), (json!(false), json!(true)));
+    assert_eq!(
+        (is("boats").await, is("other").await),
+        (json!(false), json!(true))
+    );
     // Whoever has both on a screen hears which one it left.
     let id = |at: &str| at.strip_prefix("node:").unwrap().to_owned();
     let left = loop {
@@ -141,7 +147,9 @@ async fn a_folder_is_full_from_the_first_thing_to_the_last() {
     };
     assert_eq!(left, (id(&other), id(&boats)));
     stage.ok(&stage.dana, "trash", json!({ "ref": file })).await;
-    stage.ok(&stage.dana, "delete", json!({ "ref": file })).await;
+    stage
+        .ok(&stage.dana, "delete", json!({ "ref": file }))
+        .await;
     assert_eq!(is("other").await, false);
 }
 
@@ -174,7 +182,10 @@ async fn everybody_sees_the_color_and_only_write_changes_it() {
     // What is left out stays, and nothing of it is nothing at all.
     let gray = json!({ "ref": boats, "color": { "hue": 9, "saturation": 0 } });
     let entry = stage.ok(&sam, "customize", gray).await;
-    assert_eq!(entry["look"], json!({ "color": null, "emoji": "⛵", "picture": null }));
+    assert_eq!(
+        entry["look"],
+        json!({ "color": null, "emoji": "⛵", "picture": null })
+    );
     let entry = stage
         .ok(&sam, "customize", json!({ "ref": boats, "emoji": "" }))
         .await;
@@ -213,7 +224,9 @@ async fn a_picture_is_small_safe_and_only_for_whoever_sees_the_thing() {
     stage.share(&other, "sam", "write").await;
     let bytes = png(256, 5000);
     let blob = upload(&stage, &sam, bytes.clone()).await;
-    let before = get(&stage, &stage.dana, &boats).await["total"].as_u64().unwrap();
+    let before = get(&stage, &stage.dana, &boats).await["total"]
+        .as_u64()
+        .unwrap();
     let set = json!({ "ref": boats, "picture": blob });
     let entry = stage.ok(&sam, "customize", set.clone()).await;
     assert_eq!(entry["look"]["picture"], blob.as_str());
@@ -221,11 +234,17 @@ async fn a_picture_is_small_safe_and_only_for_whoever_sees_the_thing() {
     let total = entry["total"].as_u64().unwrap();
     assert_eq!(total - before, bytes.len() as u64);
 
-    assert_eq!(picture(&stage, &sam, &boats, &blob).await, Ok(bytes.clone()));
+    assert_eq!(
+        picture(&stage, &sam, &boats, &blob).await,
+        Ok(bytes.clone())
+    );
     assert_eq!(picture(&stage, &lee, &boats, &blob).await, Err(NO));
     // Its name gives it to nobody anywhere else.
     let elsewhere = picture(&stage, &sam, &other, &blob).await;
-    assert!(matches!(elsewhere, Err(Error::NotFound { .. })), "{elsewhere:?}");
+    assert!(
+        matches!(elsewhere, Err(Error::NotFound { .. })),
+        "{elsewhere:?}"
+    );
     let steals = json!({ "ref": other, "picture": blob });
     let steals = stage.run(&stage.dana, "customize", steals).await;
     assert!(matches!(steals, Err(Error::BadInput { .. })), "{steals:?}");
@@ -241,7 +260,10 @@ async fn a_picture_is_small_safe_and_only_for_whoever_sees_the_thing() {
     assert_eq!(guess, Err(NO));
 
     for (wrong, why) in [
-        (b"<svg xmlns='http://www.w3.org/2000/svg' onload='x()'/>".to_vec(), "a page"),
+        (
+            b"<svg xmlns='http://www.w3.org/2000/svg' onload='x()'/>".to_vec(),
+            "a page",
+        ),
         (png(256, 256 * 1024), "too many bytes"),
         (png(20_000, 10), "too wide"),
         (png(0, 10), "no size"),
@@ -251,14 +273,20 @@ async fn a_picture_is_small_safe_and_only_for_whoever_sees_the_thing() {
         let blob = upload(&stage, &sam, wrong).await;
         let set = json!({ "ref": boats, "picture": blob });
         let answer = stage.run(&sam, "customize", set).await;
-        assert!(matches!(answer, Err(Error::BadInput { .. })), "{why}: {answer:?}");
+        assert!(
+            matches!(answer, Err(Error::BadInput { .. })),
+            "{why}: {answer:?}"
+        );
     }
 
     // An emoji takes its place. The picture stays for whoever takes that back, and is
     // not shown any more. After a new start all of it is the same.
     let boat = json!({ "ref": boats, "emoji": "⛵" });
     let boat = stage.ok(&sam, "customize", boat).await;
-    assert_eq!(boat["look"], json!({ "color": null, "emoji": "⛵", "picture": null }));
+    assert_eq!(
+        boat["look"],
+        json!({ "color": null, "emoji": "⛵", "picture": null })
+    );
     assert_eq!(boat["total"].as_u64(), Some(before));
     assert!(picture(&stage, &sam, &boats, &blob).await.is_err());
     let stage = stage.again();
@@ -305,17 +333,34 @@ async fn the_past_says_who_did_it_and_each_can_be_taken_back() {
         // An answer that got lost is asked for again, and nothing is done twice.
         stage.tree.run(&sam, ask).await.unwrap();
     }
-    let past = stage.ok(&stage.dana, "history", json!({ "ref": boats })).await;
+    let past = stage
+        .ok(&stage.dana, "history", json!({ "ref": boats }))
+        .await;
     let items = past["items"].as_array().unwrap();
-    let said = |i: usize| (&items[i]["what"], &items[i]["said"][0]["text"], &items[i]["who"]["user"]["name"]);
-    assert_eq!(said(0), (&json!("look"), &json!("gave it {emoji}"), &json!("Sam")));
-    assert_eq!(said(1), (&json!("look"), &json!("changed its color"), &json!("Sam")));
+    let said = |i: usize| {
+        (
+            &items[i]["what"],
+            &items[i]["said"][0]["text"],
+            &items[i]["who"]["user"]["name"],
+        )
+    };
+    assert_eq!(
+        said(0),
+        (&json!("look"), &json!("gave it {emoji}"), &json!("Sam"))
+    );
+    assert_eq!(
+        said(1),
+        (&json!("look"), &json!("changed its color"), &json!("Sam"))
+    );
     assert_eq!(items[0]["said"][0]["values"], json!({ "emoji": "⛵" }));
     assert_eq!(items[0]["can_undo"], true);
 
     let back = json!({ "requests": ["a", "b", "c"] });
     let done = stage.ok(&sam, "undo", back).await;
-    assert_eq!((done["changes"].as_array().unwrap().len(), &done["skipped"]), (3, &json!([])));
+    assert_eq!(
+        (done["changes"].as_array().unwrap().len(), &done["skipped"]),
+        (3, &json!([]))
+    );
     for at in [&boats, &cars] {
         assert_eq!(get(&stage, &sam, at).await["look"], Value::Null);
     }
@@ -332,7 +377,12 @@ async fn the_past_says_who_did_it_and_each_can_be_taken_back() {
     let blue = json!({ "ref": boats, "color": { "hue": 255, "saturation": 88 } });
     stage.ok(&stage.dana, "customize", blue).await;
     let done = stage.ok(&sam, "undo", json!({ "changes": [mine] })).await;
-    assert!(done["skipped"][0]["why"].to_string().contains("changed_since"), "{done}");
+    assert!(
+        done["skipped"][0]["why"]
+            .to_string()
+            .contains("changed_since"),
+        "{done}"
+    );
     assert_eq!(get(&stage, &sam, &boats).await["look"]["color"]["hue"], 255);
     assert!(one["rev"].as_i64() > Some(0));
 }
@@ -346,9 +396,15 @@ async fn a_link_has_its_own_look() {
     let link = json!({ "to": boats, "in": "/work" });
     let link = stage.ok(&stage.dana, "link", link).await["ref"].clone();
     stage
-        .ok(&stage.dana, "customize", json!({ "ref": link, "emoji": "⛵" }))
+        .ok(
+            &stage.dana,
+            "customize",
+            json!({ "ref": link, "emoji": "⛵" }),
+        )
         .await;
     assert_eq!(get(&stage, &stage.dana, &boats).await["look"], Value::Null);
-    let page = stage.ok(&stage.dana, "list", json!({ "ref": "/work" })).await;
+    let page = stage
+        .ok(&stage.dana, "list", json!({ "ref": "/work" }))
+        .await;
     assert_eq!(page["items"][0]["look"]["emoji"], "⛵");
 }

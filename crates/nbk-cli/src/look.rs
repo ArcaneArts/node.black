@@ -49,10 +49,12 @@ fn shade(text: &str) -> Result<Shade> {
         return Ok(of(*hue, *saturation));
     }
     let two = text.split_once(',');
-    let two = two.and_then(|(hue, much)| Some((hue.trim().parse().ok()?, much.trim().parse().ok()?)));
+    let two =
+        two.and_then(|(hue, much)| Some((hue.trim().parse().ok()?, much.trim().parse().ok()?)));
     let names = NAMED.map(|(name, ..)| name).join(", ");
-    let (hue, saturation) =
-        two.ok_or_else(|| format!("{text} is no color. Use {names}, none, or a hue and a saturation such as 200,60"))?;
+    let (hue, saturation) = two.ok_or_else(|| {
+        format!("{text} is no color. Use {names}, none, or a hue and a saturation such as 200,60")
+    })?;
     Ok(of(hue, saturation))
 }
 
@@ -83,7 +85,9 @@ impl Look {
             Answer::Customize(entry) => plain(&entry.name).to_string(),
             _ => plain(&self.at).to_string(),
         };
-        plain_or_json(&done, self.how.json, || format!("{name} looks different now"))
+        plain_or_json(&done, self.how.json, || {
+            format!("{name} looks different now")
+        })
     }
 }
 

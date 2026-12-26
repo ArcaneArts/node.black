@@ -35,6 +35,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 
 **The boathouse disk** is a [folder on another server](ELSEWHERE.md): a small WebDAV server that the demo starts itself, on port 4751 or another one. Its files are in a real folder beside the rest of the demo, and `nbk demo` says where. Whoever changes one there, in Finder for example, is somebody else who works on that disk.
 
+**Three folders look different**: `workshop` is teal, `launch` is orange with a boat on it, and `booking` has a small picture.
+
 **A domain** of the new boat, `plover.example`, in the launch folder. The demo is its name server, at `127.0.0.1:4753` or at a free port if that is taken, and only this computer can ask: `dig @127.0.0.1 -p 4753 www.plover.example`.
 
 **Two vaults.** `Team` in the launch folder has the sign-ins of the team, and asks who you are. `Booking service` in the booking folder has the variables of the service, and does not. Every password in them is made up.

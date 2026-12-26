@@ -202,23 +202,49 @@ mod tests {
 
     #[test]
     fn an_emoji_is_no_word() {
-        for one in ["⛵", "🧑‍💻", "❤️", "🇩🇪", "👨‍👩‍👧‍👦", "1️⃣"] {
+        for one in ["⛵", "🧑‍💻", "❤️", "🇩🇪", "👨‍👩‍👧‍👦", "1️⃣"]
+        {
             assert!(is_emoji(one), "{one}");
         }
         let long = "⛵".repeat(30);
-        for other in ["a", "12", "#", "ab⛵", "⛵ ", "é", "<b>", "\u{1b}[31m", &long] {
+        for other in [
+            "a",
+            "12",
+            "#",
+            "ab⛵",
+            "⛵ ",
+            "é",
+            "<b>",
+            "\u{1b}[31m",
+            &long,
+        ] {
             assert!(!is_emoji(other), "{other}");
         }
     }
 
     #[test]
     fn the_history_says_what_somebody_did() {
-        let color = Some(Shade { hue: 30, saturation: 80 });
+        let color = Some(Shade {
+            hue: 30,
+            saturation: 80,
+        });
         let none = Look::default();
-        let red = Look { color, ..none.clone() };
-        let boat = Look { emoji: Some("⛵".into()), ..none.clone() };
-        let face = Look { picture: Some("a".into()), ..none.clone() };
-        let both = Look { color, ..boat.clone() };
+        let red = Look {
+            color,
+            ..none.clone()
+        };
+        let boat = Look {
+            emoji: Some("⛵".into()),
+            ..none.clone()
+        };
+        let face = Look {
+            picture: Some("a".into()),
+            ..none.clone()
+        };
+        let both = Look {
+            color,
+            ..boat.clone()
+        };
         assert_eq!(words(&none, &red), "changed its color");
         assert_eq!(words(&red, &none), "took its color away");
         assert_eq!(words(&red, &both), "gave it {emoji}");

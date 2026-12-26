@@ -340,7 +340,10 @@ impl Picture {
         Self {
             width: side,
             height: side,
-            rgb: rows.flat_map(|row| &row[left..left + long]).copied().collect(),
+            rgb: rows
+                .flat_map(|row| &row[left..left + long])
+                .copied()
+                .collect(),
         }
     }
 
