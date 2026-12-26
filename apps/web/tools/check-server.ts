@@ -777,7 +777,7 @@ try {
   await step('a thought goes on the page of today, twice', sam, async () => {
     const today = await sam.evaluate(() => { const now = new Date(); return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((one) => String(one).padStart(2, '0')).join('-'); });
     for (const thought of ['The lamp is out', 'Ice on the jetty']) {
-      await sam.locator('.nb-split-list').click({ position: { x: 5, y: 5 } });
+      await sam.locator(row('Winter storage')).click();
       await sam.keyboard.press('Shift+N');
       await sam.getByRole('dialog').getByRole('textbox').fill(thought);
       await sam.keyboard.press('Enter');
@@ -787,7 +787,7 @@ try {
   await step('a note that is written offline arrives, with its name', sam, async () => {
     await sam.context().setOffline(true);
     await sam.getByText('No connection.').first().waitFor();
-    await sam.locator('.nb-split-list').click({ position: { x: 5, y: 5 } });
+    await sam.locator(row('Winter storage')).click();
     await sam.keyboard.press('n');
     await sam.locator('.cm-content:focus').waitFor();
     await sam.keyboard.type('On the train\nNo signal here.');
