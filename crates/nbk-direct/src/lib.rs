@@ -287,6 +287,8 @@ impl Inner {
             let mut next = Duration::ZERO;
             // The last thing the server heard was that we are somewhere.
             let mut there = false;
+            // At first it looks often, so that the first files already come from others.
+            let mut nap = Duration::from_millis(100);
             loop {
                 let (on, soon) = {
                     let mut now = hold(&self.now);
@@ -305,6 +307,7 @@ impl Inner {
                     before.clone_from(&at);
                 }
                 self.ways.tidy();
+                nap = if there { LOOKS } else { (nap * 2).min(LOOKS) };
                 if (moved || soon || clock::now() >= next) && (there || !at.is_empty()) {
                     let port = listens.as_ref().map(|one| one.port);
                     let mut met = self.meet(&at, port).await;
@@ -344,7 +347,7 @@ impl Inner {
                     next = clock::now() + wait;
                 }
                 tokio::select! {
-                    () = sleep(LOOKS.min(self.often)) => {}
+                    () = sleep(nap.min(LOOKS).min(self.often)) => {}
                     () = self.changed.notified() => {}
                     () = leases.out.notified() => next = Duration::ZERO,
                 }

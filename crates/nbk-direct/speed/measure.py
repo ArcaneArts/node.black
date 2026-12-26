@@ -4,7 +4,7 @@ listens in its network. Prints one line of JSON.
     python3 -I measure.py <nbk> <what> <MB/s> <ms> <mode>
 
 what   film:<MB>            one puts a film in, and two get it
-       many:<count>:<KB>    one has very many files, and two new ones come at once
+       many:<count>:<KB>    a folder with very many files comes to two at once, and one has it
 mode   before               everything from the server, with --no-direct
        after                as it is
        all                  also the smallest files from others
@@ -45,12 +45,12 @@ try:
     procs.append(line)
     def carried():
         line.stdin.write("\n"); line.stdin.flush(); return json.loads(line.stdout.readline())
-    def computer(i, through):
+    def computer(i, through, to="/Work"):
         name = "one two three".split()[i]
         folder = f"{place}/{name}"; os.makedirs(folder, exist_ok=True)
         key = post(at, "/auth/code", {"code": came["codes"][i], "app": name})["key"]
         env = {"NBK_KEY": key, "NBK_LOGINS": f"{place}/{name}.logins", "NBK_DIRECT_ALONE": "1"}
-        args = [nbk, "sync", folder, "/Work", "--server", f"http://127.0.0.1:{through}", "--computer", name, "--state", f"{place}/{name}.state"]
+        args = [nbk, "sync", folder, to, "--server", f"http://127.0.0.1:{through}", "--computer", name, "--state", f"{place}/{name}.state"]
         if mode == "before": args.append("--no-direct")
         if mode == "all": env["NBK_DIRECT_FROM"] = "1"
         start(args, env, name); return folder
@@ -86,19 +86,23 @@ try:
         for f in folders[1:]: assert subprocess.run(["cmp", folders[0] + "/film.mp4", f + "/film.mp4"]).returncode == 0
     else:
         count, kb = size
+        # The first one keeps more in step than the others, and has everything already.
         first = f"{place}/one"; os.makedirs(first)
         for n in range(count):
-            d = f"{first}/{n // 500}"; os.makedirs(d, exist_ok=True)
+            d = f"{first}/before/many/{n // 500}"; os.makedirs(d, exist_ok=True)
             with open(f"{d}/{n}.bin", "wb") as f: f.write(os.urandom(kb * 1024))
-        computer(0, real)
+        computer(0, real, "/Work")
         def on_server():
             try: got = post(at, "/v1/get", {"ref": "/Work"}, came["key"])
             except urllib.error.HTTPError: return False
             return said("one", "in step") and open(f"{place}/one.log").read().rstrip().endswith("in step") and got["total"] is not None
         time.sleep(3); wait(on_server); time.sleep(1); wait(on_server)
-        # Two more come at once, over the slow line.
-        before = carried()
-        folders = [computer(i, slow) for i in (1, 2)]; began = time.monotonic()
+        post(at, "/v1/create", {"in": "/Work", "name": "after", "kind": "folder"}, came["key"])
+        folders = [computer(i, slow, "/Work/after") for i in (1, 2)]
+        wait(lambda: all(said(n, "in step") for n in ("two", "three")))
+        if mode != "before": wait(lambda: all(said(n, "listens for it") for n in ("one", "two", "three")))
+        before = carried(); began = time.monotonic()
+        post(at, "/v1/move", {"ref": "/Work/before/many", "to": "/Work/after"}, came["key"])
         ends = {}
         def count_in(folder): return sum(len(fs) for d, _, fs in os.walk(folder) if ".node.black" not in d)
         def look():

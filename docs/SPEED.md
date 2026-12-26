@@ -70,6 +70,22 @@ The usual time, then the slowest 1%, then the first time after a start with noth
 - **On a Mac only a small store was measured,** with 22,000 files. There it was like Linux for looking, and up to twice as slow for what waits for the disk.
 - **An hour of use** was three minutes, in which each of the 50 people did about 120 things.
 
+## Straight from computer to computer
+
+A film of 5 GB that somebody puts into a folder two others keep in step, with a line to the server of 1 Gbit/s and 10 ms. Three real `nbk sync` and `nbk serve`, all on one Mac that was busy with other work, on 25 December.
+
+| | From the server | From [the next desk](DESIGN.md#straight-from-the-next-desk) |
+| --- | --- | --- |
+| Until it is on the server | 96 s | 95 s |
+| After that, until both have it | 84.5 s | **19.8 s** |
+| What the server sent for that | 10,001 MB | **1 MB** |
+
+The line is all that counts in the first column: at 100 Mbit/s it is 13 minutes. In the second, it was the Mac: 250 MB a second to each, which is more than a cable of 1 Gbit/s carries. The film is encrypted on the way, hashed twice, and written to the disk.
+
+SIZES
+
+It is measured with [`measure.py`](../crates/nbk-direct/speed/measure.py), such as `python3 -I measure.py target/release/nbk film:5000 125 10 after`.
+
 ## What is slow, and why
 
 | What | Why |
