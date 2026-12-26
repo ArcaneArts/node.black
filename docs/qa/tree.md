@@ -79,6 +79,24 @@ Most steps end in a message at the bottom right with **Undo** in it. Press it, a
 | TREE-31 | Open "workshop" in a window as narrow as a phone. Press `cutting list.csv`, then the arrow at the top left | The file, and then the folder again. The five places are at the bottom |
 | TREE-32 | Press the three dots of a row | The same menu as with the right button of the mouse, with larger lines |
 
+## Apps that open up
+
+In a window as wide as usual, as somebody with several calendars and inboxes.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| TREE-47 | Press Calendar at the left | All calendars together, and each one opens up below it with its color. The room grows softly |
+| TREE-48 | Go to the next week, and press one of the calendars | Only what is in that one, in the same week. It is marked gray, and Calendar has a firmer name |
+| TREE-49 | Press Calendar again | All of them, still in that week |
+| TREE-50 | Press Mail | The calendars close while the inboxes open. Each says how much is unread |
+| TREE-51 | Press one inbox, then "More" and "Sent", then the other inbox. Go back with the browser | Sent mail of the other one, and then of the first again |
+| TREE-52 | Make four more calendars | Five are there, and "Show more" opens the rest. "Show fewer" closes them |
+| TREE-53 | Go through the sidebar with the arrows up and down. Press right on Mail, right again, and left | It opens, then the first inbox is chosen, then Mail |
+| TREE-54 | Right-click a calendar there | The menu it has in the tree. "Rename" lets you type right there |
+| TREE-55 | Press Tables, and one of them. Then another one from the list | Below Tables stand those you were at, and nothing before that. They keep their places when you press them |
+| TREE-56 | As somebody with a single calendar, press Calendar | Nothing opens up |
+| TREE-57 | Switch on "Reduce motion" in your system, and go from Calendar to Mail | Nothing moves |
+
 ## Pinned and Recent
 
 In a window as wide as usual.

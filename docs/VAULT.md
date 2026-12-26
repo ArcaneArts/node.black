@@ -44,8 +44,12 @@ On top of that, no field of a closed record says anything in the open. What some
 | The memory of a request | An answer with a value in it is not kept, so sending the request again asks for proof again |
 | The clipboard | Emptied after a minute |
 | The screen | Covered when the time is over, when the page goes out of sight, and in the app switcher of a phone |
+| The Vaults app | The names of all vaults, and what is in those that are open right now. A closed one says "Locked" and nothing else, no number either. The search looks only in the browser, and only in what is open. |
+| The sidebar | The names of vaults, never of what is in one |
 
 **Time.** It counts from the last proof and not from the last press. The server decides, and the screen covers itself at the same moment. A form that somebody is filling in is covered too, and is still there once they have shown who they are.
+
+**All of them together.** The Vaults app has a session for each vault, as its own page has. When the app is opened, each one is asked for once without a question, and the server gives out those that do not ask, or that somebody showed who they are for a moment ago. The others stay closed until somebody presses "Open". One proof opens all of them, and each locks when its own time is over. The log has a line for each that was opened this way.
 
 ## What is in it
 

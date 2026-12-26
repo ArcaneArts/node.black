@@ -156,7 +156,7 @@ function All() {
         </ActRow>
       )}
       {rows.length > 0 && <Section title="Vaults"><List label="Vaults" rows={rows} acts={actsOn(nodeActs, (row: (typeof rows)[number]) => row.node)} /></Section>}
-      {lines.length > 0 ? <Browse label="Entries" lines={2} things={lines} draw={draw} group={({ vault }) => vault.name} onOpen={({ vault, entry }) => go(address(vault, { query: `entry=${encodeURIComponent(entry)}` }))} />
+      {lines.length > 0 ? <Section title="Entries"><Browse label="Entries" lines={2} things={lines} draw={draw} group={({ vault }) => vault.name} onOpen={({ vault, entry }) => go(address(vault, { query: `entry=${encodeURIComponent(entry)}` }))} /></Section>
         : seek && isAny ? <Nothing title="Nothing fits" /> : null}
     </>,
   );

@@ -22,6 +22,20 @@ As **Mika**.
 | VAULT-10 | Remove it, and press Undo | It is back |
 | VAULT-11 | Press "Who looked" in the menu | Every time something was shown or copied, by whom, and which entry |
 
+## All vaults together
+
+As **Mika**, more than a few minutes after you last showed who you are.
+
+| | Do this | Then |
+| --- | --- | --- |
+| VAULT-35 | Press Vaults at the left | Every vault. `Team` says "Locked", and nothing of it is on the page. What is in one with only variables is there |
+| VAULT-36 | Type `boat` in the field | Nothing of `Team`, and a line that says it is locked and was not looked in |
+| VAULT-37 | Press "Open", and close the question. Press it again and show who you are | Still locked. Then what is in it is there, and with several, all of them after one question |
+| VAULT-38 | Type `boat`, and press what is found | The vault opens at that entry, in the app |
+| VAULT-39 | Go back to all of them, type something and wait until the time is over | It is locked again, and the field is empty |
+| VAULT-40 | Look at the sidebar and at the address during all of this | The names of vaults, and IDs. Never what is in one |
+| VAULT-41 | Press "Add", then "Sign-in" | It asks which vault, and that one asks who you are |
+
 ## Variables
 
 As **Sam**.
