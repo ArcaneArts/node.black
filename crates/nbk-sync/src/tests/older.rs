@@ -902,6 +902,33 @@ fn a_name_from_before_that_is_taken_by_now_is_not_tried_forever() {
     });
 }
 
+/// Two versions of ours that do not know of each other: one that the server had, and one
+/// that somebody wrote while they still saw the version before. Both stay, beside what
+/// the server has.
+#[test]
+fn a_version_that_goes_on_from_another_one_does_not_replace_ours() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let plan = desk.file(MAC, &id(TOP), "plan.md", "one");
+        desk.settle();
+        let seen = desk.world().nodes[&plan].rev;
+        let backup = desk.world().clone();
+        // Nobody else has seen this one.
+        desk.write(MAC, &plan, "two");
+        desk.on(MAC).settle().unwrap();
+        desk.on(MAC).line.plug(false);
+        desk.try_write(MAC, &plan, "three, on top of one", Some(seen))
+            .unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(MAC).line.plug(true);
+        desk.all_is_well();
+        let all: Vec<_> = desk.there().iter().map(|path| desk.says(path)).collect();
+        for text in ["two", "three, on top of one"] {
+            assert_eq!(all.iter().filter(|one| *one == text).count(), 1, "{all:?}");
+        }
+    });
+}
+
 /// Somebody else took the name since.
 #[test]
 fn a_name_that_was_given_away_is_not_taken_back() {
@@ -939,7 +966,11 @@ fn a_name_that_was_given_away_is_not_taken_back() {
 #[test]
 fn these_flaws_are_noticed() {
     type Test = fn();
-    let others: [(&str, Test); 5] = [
+    let others: [(&str, Test); 6] = [
+        (
+            "takes any version of ours for all of them",
+            a_version_that_goes_on_from_another_one_does_not_replace_ours,
+        ),
         (
             "forgets who lost access when it is cut off",
             a_device_that_was_cut_off_meanwhile_minds_who_got_in_again,

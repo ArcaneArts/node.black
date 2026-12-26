@@ -622,8 +622,9 @@ impl Play {
                     for told in all?.into_iter().flatten() {
                         texts(&serde_json::from_str(&told)?, &mut values);
                     }
-                    let told = node.told.and_then(|told| told.hash);
-                    held.extend([node.hash, told].into_iter().flatten().filter(|_| keeps));
+                    // With an edit on top, what the server had may be cleared until the
+                    // device hears of this, because it was safe there.
+                    held.extend(node.hash.filter(|_| keeps));
                 }
                 for wait in waiting::everything(c)? {
                     held.extend(wait.contents().map(|(hash, _)| hash.to_owned()));

@@ -225,6 +225,15 @@ fn again(tx: &Tx<'_>, id: &NodeId, wait: &Wait) -> Result<()> {
     }
 }
 
+/// Whether a change brings these contents, or was written on top of them.
+fn goes_on(wait: &Wait, hash: &String) -> bool {
+    match &wait.what {
+        What::Make { hash: its, .. } => its.as_ref() == Some(hash),
+        What::Write { hash: its, on, .. } => its == hash || on.as_ref() == Some(hash),
+        _ => false,
+    }
+}
+
 /// The server has a node that we knew from before, when it had these contents. If
 /// it has others now, these may be only here.
 pub(crate) fn keep_ours(
@@ -240,11 +249,15 @@ pub(crate) fn keep_ours(
         return Ok(());
     };
     // What we wrote on top of it goes beside the server's by itself, and what we
-    // threw away does not have to come back.
+    // threw away does not have to come back. Something that was written on another
+    // version, such as in a file on the disk, says nothing about this one.
     let wrote = waiting::of_node(tx, id)?;
+    let any = broken!("takes any version of ours for all of them");
     if told.hash.as_ref() == Some(hash)
         || !is_near(tx, hash)?
-        || wrote.iter().any(|wait| wait.contents().is_some())
+        || wrote
+            .iter()
+            .any(|wait| goes_on(wait, hash) || any && wait.contents().is_some())
         || is_thrown(tx, id)?
         || broken!("lets a restored server take what is only here")
     {
@@ -443,8 +456,8 @@ fn can_make(conn: &Connection, node: &Node, kind: Option<&Kind>) -> Result<bool>
 fn leave(tx: &Tx<'_>, here: &Here, node: &Node, thrown: bool) -> Result<()> {
     let had = node.told.as_ref().and_then(|told| told.hash.clone());
     let wrote = waiting::of_node(tx, &node.id)?;
-    let wrote = wrote.iter().any(|wait| wait.contents().is_some());
-    if let Some(hash) = had.filter(|_| !thrown && !wrote)
+    if let Some(hash) = had.filter(|_| !thrown)
+        && !wrote.iter().any(|wait| goes_on(wait, &hash))
         && is_near(tx, &hash)?
     {
         let bytes = node.told.as_ref().and_then(|told| told.bytes);

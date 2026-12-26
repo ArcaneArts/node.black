@@ -741,9 +741,12 @@ impl Inner {
 
     /// The hashes of contents that may not be cleared.
     fn needed(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
-        // The last are from before the server was put back, see `older`.
-        let sql = "SELECT DISTINCT hash FROM nodes
-                   WHERE (keep = 2 OR before = 1) AND hash IS NOT NULL";
+        // The others are from before the server was put back, see `older`: what is seen
+        // here, and what it had then.
+        let sql = "SELECT hash FROM nodes
+                   WHERE (keep = 2 OR before = 1) AND hash IS NOT NULL
+                   UNION SELECT json_extract(told, '$.hash') FROM nodes
+                   WHERE before = 1 AND json_extract(told, '$.hash') IS NOT NULL";
         let mut out = self.only_here(conn)?;
         out.extend(all(conn, sql, &[], |r| Ok(r.get::<_, String>(0)?))?);
         Ok(out)
