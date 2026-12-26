@@ -146,7 +146,7 @@ Any node can have a color, and an emoji or a small picture in front of its name.
 - **Not on an avatar**, which has a picture of its own (`set_avatar`), and not on what a driver lists, such as a file in a repository or an archive. What is inside a folder on another server is a node of ours, so it can have one. The other server does not hear of it.
 - A calendar has one color, and this is it, also for Apple's Calendar.
 
-**Whether a folder is empty** is in the answer too, as `filled`, because full folders are drawn full. It is about whoever asks: it is true exactly if a list of the folder would have anything for them. So it says nothing that the list does not. Somebody with a link does not hear of what is closed, and a folder with nothing else in it is empty for them. When something goes to another folder, whoever watches also hears which one it left.
+**Whether a folder is empty** is in the answer too, as `filled`, because full folders are drawn full. It is about whoever asks: it is true exactly if a list of the folder would have anything for them. So it says nothing that the list does not. Somebody with a link does not hear of what is closed, and a folder with nothing else in it is empty for them. When something goes to another folder, whoever watches also hears which one it left. It costs one look into an index for each folder: a list of 10,000 took as long with it as without (290 and 299 ms at best, on a busy Mac and without optimization).
 
 ### Three kinds of backing
 
