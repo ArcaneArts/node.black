@@ -96,6 +96,25 @@ pub struct Concurrency {
     pub all: bool,
 }
 
+/// The names in a matrix in the order of the file, also those that only something
+/// included has.
+fn order(matrix: &Node) -> Vec<String> {
+    let included = matrix.get("include").map(|node| &node.it);
+    let included = match included {
+        Some(It::List(all)) => &**all,
+        _ => &[],
+    };
+    let own = matrix.pairs().iter();
+    let own = own.filter(|(name, _)| name != "include" && name != "exclude");
+    let mut out: Vec<String> = Vec::new();
+    for (name, _) in own.chain(included.iter().flat_map(Node::pairs)) {
+        if !out.contains(name) {
+            out.push(name.clone());
+        }
+    }
+    out
+}
+
 /// One job.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Job {
@@ -127,6 +146,9 @@ pub struct Job {
     pub outputs: Pairs,
     /// The combinations it runs in, or an expression that gives them.
     pub matrix: Value,
+    /// The names in the matrix as they stand in the file, which is how the names of
+    /// the combinations are put together.
+    pub order: Vec<String>,
     /// Whether the others end when one combination fails.
     pub fail_fast: Value,
     /// How many combinations at a time.
@@ -805,6 +827,7 @@ impl Reader {
             defaults: self.defaults(node.get("defaults")),
             outputs: self.pairs(node.get("outputs"), "outputs"),
             matrix: of_strategy("matrix").map(Node::value).unwrap_or_default(),
+            order: of_strategy("matrix").map(order).unwrap_or_default(),
             fail_fast: of_strategy("fail-fast")
                 .map(Node::value)
                 .unwrap_or(true.into()),

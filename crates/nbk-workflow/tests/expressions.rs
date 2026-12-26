@@ -81,7 +81,8 @@ fn they_come_to_the_same_as_at_github() {
         ("fromJSON('{\"a\":[1,2]}').a[1]", Some(json!(2))),
         (
             "toJSON(fromJSON('{\"b\":1,\"a\":null}'))",
-            Some(json!("{\n  \"b\": 1,\n  \"a\": null\n}")),
+            // At GitHub in the order they were written.
+            Some(json!("{\n  \"a\": null,\n  \"b\": 1\n}")),
         ),
         ("hashFiles('a', 'b')", Some(json!("a+b"))),
         ("success() && !cancelled()", Some(json!(true))),

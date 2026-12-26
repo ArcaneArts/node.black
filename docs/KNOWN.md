@@ -106,6 +106,7 @@ What GitHub does and we do not, or not the same:
 - An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
 - An image that somebody has to sign in for needs `credentials` in the file.
 - A run that a push caused is lost if the server ends in the second between the two. The next push runs.
+- What `toJSON` gives, and a matrix that comes out of `fromJSON`, has its names in the order of the alphabet and not as they were written. So a job of such a matrix can be called `20, linux` where GitHub says `linux, 20`.
 - Two workflows that wait for each other look every ten seconds whether it is their turn.
 - Somebody whose name changes keeps their runs. What a job left in the caches of a branch that is gone stays until nobody used it for a week.
 - Caches and files on their way do not count in the storage of the repository. The files that a run leaves do.
