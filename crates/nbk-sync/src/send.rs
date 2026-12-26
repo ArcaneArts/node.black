@@ -8,6 +8,7 @@ use crate::db::Tx;
 use crate::device::{Inner, Job};
 use crate::hear::{self, From};
 use crate::nodes::{self, find};
+use crate::older::{self, First};
 use crate::records;
 use crate::server::{ask, send, send_from};
 use crate::status::{OnItsWay, Way};
@@ -17,7 +18,7 @@ use nbk_core::{Entry, NodeId, Request, Target, Trashed, name_key, op};
 use std::io::{Read, Seek, SeekFrom};
 
 /// How often one change is tried in one go, when each answer teaches something.
-const TRIES: usize = 6;
+const TRIES: usize = 9;
 
 /// How often something may be broken before it is put aside for a while.
 const BROKEN: u32 = 4;
@@ -30,8 +31,17 @@ impl Inner {
             let Some(wait) = self.db.read(|c| waiting::find(c, seq))? else {
                 return Ok(());
             };
-            if wait.stuck.is_some() || !self.is_ready(&wait)? {
+            if wait.stuck.is_some() {
                 return Ok(());
+            }
+            if self.ask_again(&wait)? {
+                continue;
+            }
+            if !self.is_ready(&wait)? {
+                return Ok(());
+            }
+            if self.db.read(|c| older::stays(c, &wait))? {
+                return self.stuck(&wait, older::why_it_stays());
             }
             let sent = match &wait.what {
                 What::Make { .. } => self.send_make(&wait),
@@ -58,6 +68,23 @@ impl Inner {
         Err(Error::Busy {
             file: "the server".into(),
         })
+    }
+
+    /// If the server was put back from a backup, asks it what it has now, before
+    /// anything is sent on top of what it had then. Says whether it had to.
+    fn ask_again(&self, wait: &Wait) -> Result<bool> {
+        let mut asked = false;
+        while let Some(first) = self.db.read(|c| older::ask_first(c, wait))? {
+            asked = true;
+            match first {
+                First::Node(node) => _ = self.check(&node)?,
+                First::Records(node) => {
+                    self.fetch_records(&node)?;
+                    self.compare_records(&node)?;
+                }
+            }
+        }
+        Ok(asked)
     }
 
     /// Whether the folder it goes in is on the server by now.
@@ -100,6 +127,7 @@ impl Inner {
                     crate::db::run(tx, sql, &[&hash, &wait.tick])?;
                 }
             }
+            crate::about::set_sent(tx)?;
             then(tx, &here)?;
             if let Some(node) = &wait.node {
                 nodes::refresh(tx, &nodes::resolve(tx, node)?)?;
@@ -141,14 +169,7 @@ impl Inner {
         };
         let e = match self.request(wait, create.into()) {
             Ok(op::Answer::Create(made)) => {
-                return self.sent(wait, |tx, here| {
-                    let unsure = nodes::was_unsure(tx, node)?;
-                    hear::tell(tx, here, made.entry, From::Us)?;
-                    match unsure {
-                        true => nodes::todo(tx, "check", node),
-                        false => Ok(()),
-                    }
-                });
+                return self.sent(wait, |tx, here| hear::tell(tx, here, made.entry, From::Us));
             }
             Ok(_) => return Err(wrong_answer()),
             Err(e) => e,
@@ -162,6 +183,9 @@ impl Inner {
                 // Perhaps the folder is gone, or closed to us. Then this has
                 // become something else.
                 self.check(folder)?;
+                // Or it is there: the answer got lost, and another device made it again
+                // after the server was put back.
+                self.check(node)?;
                 let now = self.db.read(|c| waiting::find(c, wait.seq))?;
                 match now {
                     Some(now) if now == *wait => self.stuck(wait, e).map(|()| Sent::Done),
@@ -324,7 +348,6 @@ impl Inner {
                             user: me.map(|me| nbk_core::UserName {
                                 id: me.user.id,
                                 name: me.user.name,
-                                avatar: me.user.avatar,
                             }),
                             through: None,
                             really: None,
@@ -368,9 +391,12 @@ impl Inner {
     }
 
     fn send_merge(&self, wait: &Wait) -> Result<Sent> {
-        let (Some(id), What::Merge { base, changes }) = (&wait.node, &wait.what) else {
+        let (Some(id), What::Merge { base, changes, .. }) = (&wait.node, &wait.what) else {
             return Ok(Sent::Done);
         };
+        if !self.still_missing(wait, id)? {
+            return Ok(Sent::Again);
+        }
         let merge = op::Merge {
             r#ref: Target::from(id.clone()),
             base: *base,
@@ -520,8 +546,11 @@ impl Inner {
         self.note(|tx| {
             if let Some(there) = there {
                 if Some(&there.r#ref.node) == wait.node.as_ref() {
-                    // It is ours after all, from a time that we do not remember.
-                    return hear::tell(tx, &here, there, From::Us);
+                    // It is ours after all, from a time that we do not remember. Or
+                    // another device made it again, perhaps with more in it.
+                    let ours = find(tx, &there.r#ref.node)?.is_none_or(|node| !node.before);
+                    let from = if ours { From::Us } else { From::Others };
+                    return hear::tell(tx, &here, there, from);
                 }
                 hear::tell(tx, &here, there, From::Others)?;
             }

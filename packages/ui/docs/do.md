@@ -58,7 +58,7 @@ Icons in a line that belong together, such as the marks in an editor.
 
 ## Dialog
 
-Something short that belongs to the page behind it. A flyout on a phone. Open it with `show`, from an action. A click outside closes it, except with `stays`, which is for a form with several fields. Not for asking "are you sure", and not for something people come for, which is a `Screen`.
+Something short that belongs to the page behind it. A flyout on a phone. Open it with `show`, from an action. It closes by itself when somebody is signed out. A click outside closes it, except with `stays`, which is for a form with several fields. Not for asking "are you sure", and not for something people come for, which is a `Screen`.
 
 ```tsx
 const open = () => show((close) => (

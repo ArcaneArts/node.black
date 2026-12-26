@@ -186,7 +186,7 @@ impl World {
 
     /// Adds a person who is signed in.
     pub async fn person(&self, name: &str) -> Caller {
-        self.ok("add_user", json!({ "name": name })).await;
+        self.ok("add_avatar", json!({ "name": name })).await;
         let user = json!({ "user": name.to_lowercase() });
         let code = self.ok("invite", user).await["code"].clone();
         enter(&self.tree, code.as_str().unwrap()).await
@@ -251,5 +251,9 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    Caller {
+        // They just did.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }

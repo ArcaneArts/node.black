@@ -549,7 +549,6 @@ impl Host for Eyes {
             id: person.id.to_string(),
             name: person.account.name.clone(),
             email: person.email(),
-            ai: person.account.avatar,
             zone: person.zone(),
         });
         Ok(shown.collect())
@@ -838,6 +837,10 @@ impl Host for Eyes {
         reach.fetch(ask, &allowed, secrets).await
     }
 
+    async fn still_in(&self, user: &str, mark: &str) -> Answered<bool> {
+        Ok(self.tree.still_in(user, mark))
+    }
+
     async fn behind(&self, _node: &str) -> Answered<Option<Behind>> {
         self.acts()?;
         if self.new {
@@ -986,7 +989,7 @@ impl Inner {
             return Caller::stranger();
         }
         let named =
-            |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Ai | ConnectionKind::Key);
+            |c: &&nbk_core::Connection| matches!(c.kind, ConnectionKind::Mcp | ConnectionKind::Key);
         let connection = me.connection.as_ref();
         let connection = connection.map(|one| self.connection(&me.person, one));
         Caller {
@@ -999,6 +1002,7 @@ impl Inner {
             by_itself: me.is_errand(),
             level,
             proved: me.proved(),
+            mark: me.mark(),
         }
     }
 

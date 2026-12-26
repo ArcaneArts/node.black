@@ -51,7 +51,7 @@ impl Changes {
 #[derive(Clone)]
 pub(crate) enum Bell {
     Changed(Arc<Changed>),
-    /// An account or a connection is different now.
+    /// An avatar or a connection is different now.
     Accounts,
     /// People have other names, pictures or statuses now.
     People,
@@ -67,7 +67,7 @@ pub(crate) enum Bell {
     Away(NodeId),
     /// Something about a job of a node is different.
     Job(NodeId, String),
-    /// These users were told something.
+    /// These avatars were told something.
     Told(Arc<Vec<String>>),
     /// This user chose something for themselves.
     Chose(NodeId),
@@ -123,7 +123,7 @@ impl Live {
         let _ = self.bells.send(bell);
     }
 
-    /// Rings for users who were told something.
+    /// Rings for avatars who were told something.
     pub fn told(&self, users: Vec<String>) {
         if !users.is_empty() {
             let _ = self.bells.send(Bell::Told(Arc::new(users)));
@@ -579,9 +579,9 @@ impl Inner {
         };
         drop(here);
         // Whoever looks at something has seen what they were told about it. An AI
-        // that looks for them has not, and neither has somebody who acts as them.
-        let on_a_person = me.ai && !me.person.account.avatar;
-        if news && !on_a_person && !me.only_looks() && me.really.is_none() {
+        // that looks has not shown it to them, and neither has somebody who acts as
+        // them.
+        if news && !me.beside_a_person() && !me.only_looks() && me.really.is_none() {
             let which = nbk_store::Which::Node(node.to_string());
             let _ = self.storage.see(me.id().as_str(), which, me.now);
         }

@@ -10,7 +10,7 @@ import { calledAfter, othersIn } from './list.ts';
 export const useNames: NonNullable<KindWeb['useNames']> = (refs) => {
   const { me } = useClient();
   const abouts = useAskAll('get_record', refs.map((ref) => ({ ref: refToRecord(ref, 'about', 'about') })));
-  const { items: users, loading } = useList('users', refs.length > 0 ? {} : null);
+  const { items: users, loading } = useList('avatars', refs.length > 0 ? {} : null);
   const key = refs.join(' ');
   return useMemo(() => {
     const nameOf = (id: string) => users.find((one) => one.id === id)?.name ?? 'Somebody';

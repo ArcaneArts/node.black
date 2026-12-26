@@ -38,7 +38,7 @@ pub struct Node {
 /// Who is asking.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Caller {
-    /// The user's ID, or `None` when a runner is working by itself.
+    /// The avatar's ID, or `None` when a runner is working by itself.
     pub user: Option<String>,
     /// What people call them.
     pub name: String,
@@ -48,9 +48,10 @@ pub struct Caller {
     /// Their time zone, such as `Europe/Berlin`, for "today" and "at nine". For a
     /// runner it is `UTC`.
     pub zone: String,
-    /// The app or AI they are using, if it has a name.
+    /// The program they are using, if it has a name.
     pub through: Option<String>,
-    /// Whether an AI is doing this, on somebody's account or on its own.
+    /// Whether this came over MCP, so an AI is doing it and nobody is there to ask.
+    /// It may do what its avatar may, so never say no because of this.
     pub ai: bool,
     /// Whether a node does this for them, such as an automation. Nobody has seen
     /// what it does, so what reaches people outside waits for somebody who has.
@@ -60,7 +61,19 @@ pub struct Caller {
     /// When they last showed who they are, if that was within the last hour. Use
     /// [`Cx::proved`].
     pub proved: Option<Time>,
+    /// Letters that are the same as long as they come in the same way: a person who
+    /// signs in, whatever device they use, or one AI, or one key. Whoever signs in to
+    /// the same avatar later has others. For what goes on later, such as with
+    /// [`wake_me`](crate::Outcome::wake_me): keep it as [`MARK`] beside the avatar, and
+    /// look with [`asked_for`](Caller::asked_for) before going on. Otherwise somebody
+    /// new would go on with what the one before them began. Empty for nobody.
+    #[serde(default)]
+    pub mark: String,
 }
+
+/// The field that [`Caller::mark`] is kept in, in a record that says for whom something
+/// goes on.
+pub const MARK: &str = "mark";
 
 impl Caller {
     /// Nobody, for a runner that works by itself.
@@ -75,12 +88,20 @@ impl Caller {
             by_itself: false,
             level: Level::Write,
             proved: None,
+            mark: String::new(),
         }
+    }
+    /// Whether it was them who asked for this. `user` is the field with the avatar. A
+    /// record from before there were marks has none, and then the avatar has to do.
+    pub fn asked_for(&self, record: &Record, user: &str) -> bool {
+        let mark = record.text(MARK);
+        let same = mark.is_empty() || mark == self.mark;
+        same && self.user.as_deref() == Some(record.text(user))
     }
 }
 
 impl Caller {
-    /// Somebody without an account, who has a link that leads to this node. See
+    /// Somebody without an avatar here, who has a link that leads to this node. See
     /// [`ActionDef::by_link`](crate::ActionDef::by_link).
     pub fn stranger() -> Self {
         Self {
@@ -88,13 +109,13 @@ impl Caller {
             ..Self::nobody()
         }
     }
-    /// Whether this is somebody without an account, and not a runner.
+    /// Whether this is somebody without an avatar here, and not a runner.
     pub fn is_stranger(&self) -> bool {
         self.user.is_none() && self.level == Level::Read
     }
 }
 
-/// A user of the organization, as everyone here may know them.
+/// An avatar of the organization, as everyone here may know it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Person {
     /// Their ID.
@@ -103,9 +124,7 @@ pub struct Person {
     pub name: String,
     /// See [`Caller::email`].
     pub email: String,
-    /// Whether it is an avatar, the account of an AI.
-    pub ai: bool,
-    /// The time zone of their account, as in [`Caller::zone`]. For a runner that
+    /// The time zone of their avatar, as in [`Caller::zone`]. For a runner that
     /// works for everybody and does something at an hour of their day.
     pub zone: String,
 }
@@ -233,7 +252,7 @@ pub trait Host: Send + Sync {
     async fn look(&self, _operation: &str, _input: Value) -> Result<Value> {
         Err(Error::unsupported("looking around in other nodes"))
     }
-    /// Users with this ID, or with this in their name or address.
+    /// Avatars with this ID, or with this in their name or address.
     async fn people(&self, text: &str) -> Result<Vec<Person>>;
     /// Which records changed after a revision.
     async fn changed(&self, node: &str, kind: &str, after: i64, limit: usize)
@@ -254,6 +273,10 @@ pub trait Host: Send + Sync {
     async fn folder(&self, node: &str) -> Result<PathBuf>;
     /// Whether the caller still has this level.
     async fn still(&self, node: &str, needs: Level) -> Result<()>;
+    /// Whether somebody still comes in the way that left this mark.
+    async fn still_in(&self, _user: &str, _mark: &str) -> Result<bool> {
+        Ok(true)
+    }
     /// A stand-in for a secret.
     async fn secret(&self, node: &str, name: &str) -> Result<Option<String>>;
     /// Keeps what was typed in a field under another name.
@@ -376,7 +399,7 @@ impl Cx {
     }
     /// Everybody's records of a [`personal`](crate::RecordDef::personal) type,
     /// with whose they are. Only for a runner, such as one that sends reminders
-    /// or a message somebody wrote for later. Sorted by user after what the
+    /// or a message somebody wrote for later. Sorted by avatar after what the
     /// query sorts by, and without [`Query::after`].
     pub async fn everyones(&self, query: &Query) -> Result<Vec<(String, Record)>> {
         if self.caller.user.is_some() {
@@ -431,12 +454,12 @@ impl Cx {
     pub async fn look(&self, operation: &str, input: Value) -> Result<Value> {
         self.host.look(operation, input).await
     }
-    /// A user by ID.
+    /// An avatar by ID.
     pub async fn person(&self, id: &str) -> Result<Option<Person>> {
         let found = self.host.people(id).await?;
         Ok(found.into_iter().find(|p| p.id == id))
     }
-    /// Users with this in their name or address, in any letter case. For a CSV or
+    /// Avatars with this in their name or address, in any letter case. For a CSV or
     /// a mail that says "Dana".
     pub async fn people(&self, text: &str) -> Result<Vec<Person>> {
         self.host.people(text).await
@@ -544,6 +567,11 @@ impl Cx {
             Some(ago) if (0..=within).contains(&ago) && !self.caller.ai => Ok(()),
             _ => Err(Error::Prove),
         }
+    }
+    /// Whether whoever left this [`mark`](Caller::mark) still comes in that way. If not,
+    /// nobody will ever go on with what they asked for, and it can say so.
+    pub async fn still_in(&self, user: &str, mark: &str) -> Result<bool> {
+        self.host.still_in(user, mark).await
     }
     /// A stand-in for a secret somebody typed in a field that holds a
     /// [`Secret`](crate::Holds::Secret), by that field's ID. It is text that

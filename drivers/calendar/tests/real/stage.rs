@@ -76,7 +76,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Stage {
@@ -137,10 +141,10 @@ impl Stage {
     /// Adds somebody who is signed in, with a calendar in their own folder.
     pub async fn person(&self, name: &str) -> (Caller, String) {
         let user = name.to_lowercase();
-        self.ok("add_user", json!({ "name": name })).await;
+        self.ok("add_avatar", json!({ "name": name })).await;
         let link = self.ok("invite", json!({ "user": user })).await;
         let who = enter(&self.tree, link["code"].as_str().unwrap()).await;
-        let new = json!({ "in": format!("/users/{user}"), "name": "mine", "kind": "calendar" });
+        let new = json!({ "in": format!("/avatars/{user}"), "name": "mine", "kind": "calendar" });
         let made = self.ok_as(&who, "create", new).await;
         (who, made["entry"]["ref"].as_str().unwrap().to_owned())
     }

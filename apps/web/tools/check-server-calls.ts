@@ -563,7 +563,7 @@ try {
   }
   if (PART === 'ring') {
     await step('a direct message rings, and can be declined and answered', async () => {
-      const { entry } = await run<{ entry: { ref: string } }>(mika, 'create', { in: '/users/mika', name: 'Jo', kind: 'direct', input: { people: ['jo'] }, rename: true });
+      const { entry } = await run<{ entry: { ref: string } }>(mika, 'create', { in: '/avatars/mika', name: 'Jo', kind: 'direct', input: { people: ['jo'] }, rename: true });
       await run(mika, 'share', { ref: entry.ref, user: 'jo', level: 'write' }).catch(() => {});
       await jo.page.goto(`${origin}/notices`);
       await mika.page.goto(`${origin}/node/${entry.ref.replace('node:', '')}`);

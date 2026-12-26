@@ -34,6 +34,9 @@ pub struct Status {
     pub moving: Vec<Moving>,
     /// What does not go out, and why.
     pub stuck: Vec<Stuck>,
+    /// Whether some of that is only kept back because the server was put back from a
+    /// backup, and forgot who lost access since. It goes with [`Device::give_back`].
+    pub held: bool,
     /// What people should know, by number.
     pub notes: Vec<(i64, Note)>,
     /// The bytes on this device, without what is in connected folders.
@@ -85,6 +88,8 @@ pub struct Stuck {
     pub name: String,
     /// Why.
     pub why: nbk_core::Error,
+    /// Whether it only waits for somebody to say that it may go: see [`Status::held`].
+    pub held: bool,
 }
 
 /// Something that happened on this device.
@@ -190,6 +195,19 @@ impl Device {
         Ok(())
     }
 
+    /// The server was put back from a backup, and somebody looked at who can open what
+    /// by now. So what only this device has may go back to it.
+    pub fn give_back(&self) -> Result<()> {
+        self.it.may_show()?;
+        self.it.note(|tx| {
+            about::set_held(tx, false)?;
+            crate::db::run(tx, "UPDATE waiting SET stuck = NULL WHERE before = 1", &[])?;
+            Ok(())
+        })?;
+        self.nudge();
+        Ok(())
+    }
+
     /// How this device is doing.
     pub fn status(&self) -> Result<Status> {
         let (online, out, moving) = {
@@ -212,6 +230,7 @@ impl Device {
             let mut waiting = 0;
             // What the server does not take, with everything that goes into it.
             let mut stays = HashSet::new();
+            let held = about::held(c)?;
             for wait in waiting::everything(c)? {
                 let is_in = |id: &Option<NodeId>| id.as_ref().is_some_and(|id| stays.contains(id));
                 let blocked = is_in(&wait.node) || is_in(&wait.into);
@@ -230,6 +249,7 @@ impl Device {
                     node: wait.node,
                     name: node.map(|node| node.name).unwrap_or_default(),
                     why,
+                    held: held && wait.before,
                 });
             }
             Ok(Status {
@@ -242,6 +262,7 @@ impl Device {
                     as usize,
                 moving,
                 folders,
+                held: stuck.iter().any(|one| one.held),
                 stuck,
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,
@@ -253,6 +274,7 @@ impl Device {
             _ => Status {
                 moving: Vec::new(),
                 stuck: Vec::new(),
+                held: false,
                 notes: Vec::new(),
                 ..status
             },

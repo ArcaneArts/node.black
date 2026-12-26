@@ -98,7 +98,7 @@ async fn the_account_follows_the_device_somebody_uses() {
     assert_eq!(zone(&stage, &sam).await, (EAST.into(), false));
 
     // Nobody else moves it: not an AI, not a script, not Dana as Sam.
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let script = json!({ "name": "Script", "kind": "key", "level": "write" });
     let script = stage.ok(&sam, "connect", script).await["key"].clone();
     let script = stage
@@ -117,7 +117,7 @@ async fn the_account_follows_the_device_somebody_uses() {
         assert_eq!(today(&stage, &caller).await, "2026-12-25 06:00", "{who}");
         // And they do not choose one for Sam.
         let set = json!({ "zone": WEST });
-        let no = stage.run(&caller, "set_user", set).await;
+        let no = stage.run(&caller, "set_avatar", set).await;
         assert_eq!(
             no,
             Err(Error::NoAccess {
@@ -135,7 +135,7 @@ async fn a_zone_that_was_chosen_stays() {
     let (stage, sam) = list().await;
     let home = at(&sam, "Europe/Berlin");
     let set = |zone: &str| json!({ "zone": zone });
-    stage.ok(&home, "set_user", set("america/new_york")).await;
+    stage.ok(&home, "set_avatar", set("america/new_york")).await;
     assert_eq!(zone(&stage, &home).await, ("America/New_York".into(), true));
     let add = json!({ "ref": "/list", "action": "add", "input": { "title": "a" } });
     stage.ok(&home, "call", add).await;
@@ -145,13 +145,13 @@ async fn a_zone_that_was_chosen_stays() {
     assert_eq!(today(&stage, &sam).await, "2026-12-24 11:00");
 
     for wrong in ["Mars/Base", "+01:00", "Berlin"] {
-        let answer = stage.run(&home, "set_user", set(wrong)).await;
+        let answer = stage.run(&home, "set_avatar", set(wrong)).await;
         let named = matches!(&answer, Err(Error::BadInput { field, .. }) if field == "zone");
         assert!(named, "{wrong}: {answer:?}");
     }
     // Whoever manages users corrects a name, and does not say where Sam lives.
     let other = json!({ "user": "sam", "zone": "UTC" });
-    let no = stage.run(&stage.dana, "set_user", other).await;
+    let no = stage.run(&stage.dana, "set_avatar", other).await;
     assert_eq!(
         no,
         Err(Error::NoAccess {
@@ -160,7 +160,7 @@ async fn a_zone_that_was_chosen_stays() {
     );
 
     // Taken back, it follows the device again, starting with this one.
-    stage.ok(&home, "set_user", set("")).await;
+    stage.ok(&home, "set_avatar", set("")).await;
     assert_eq!(zone(&stage, &home).await, ("Europe/Berlin".into(), false));
 }
 

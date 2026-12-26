@@ -70,6 +70,14 @@
               "required": false,
               "indexed": false,
               "worked_out": false
+            },
+            {
+              "id": "mark",
+              "name": "How they came in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
             }
           ],
           "personal": false,
@@ -216,6 +224,14 @@
               "name": "Author",
               "holds": "user",
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mark",
+              "name": "How they came in",
+              "holds": "text",
+              "required": false,
               "indexed": false,
               "worked_out": false
             },
@@ -930,6 +946,14 @@
               "worked_out": false
             },
             {
+              "id": "mark",
+              "name": "How they came in",
+              "holds": "text",
+              "required": false,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
               "id": "at",
               "name": "When",
               "holds": "time",
@@ -1431,6 +1455,14 @@
               "name": "Runs for",
               "holds": "user",
               "required": true,
+              "indexed": false,
+              "worked_out": false
+            },
+            {
+              "id": "mark",
+              "name": "How they came in",
+              "holds": "text",
+              "required": false,
               "indexed": false,
               "worked_out": false
             },

@@ -151,8 +151,8 @@ fn a_vault_gives_nothing_away_and_comes_back() {
     assert_eq!((status, &shown["reply"]["value"]), (200, &json!(PASSWORD)));
 
     // A script and an AI, with everything that a person may do.
-    for kind in ["key", "ai"] {
-        let new = json!({ "name": "A script", "kind": kind, "level": "admin" });
+    for kind in ["key", "mcp"] {
+        let new = json!({ "name": "A script", "kind": kind });
         let script = server.ok("/v1/connect", &key, &new)["key"].clone();
         let script = script.as_str().unwrap();
         for (action, on, input) in [
@@ -184,12 +184,7 @@ fn a_vault_gives_nothing_away_and_comes_back() {
     // Nor do they get to change something by taking a step of somebody back.
     let (status, changed) = server.act(&key, "change", Some(&id), json!({ "notes": "x" }));
     assert_eq!(status, 200, "{changed}");
-    for (kind, level) in [
-        ("key", "write"),
-        ("ai", "write"),
-        ("key", "admin"),
-        ("ai", "admin"),
-    ] {
+    for (kind, level) in [("key", "write"), ("key", "admin"), ("mcp", "admin")] {
         let new = json!({ "name": "A script", "kind": kind, "level": level });
         let script = server.ok("/v1/connect", &key, &new)["key"].clone();
         let undo = json!({ "changes": [changed["change"]] });
@@ -319,7 +314,7 @@ fn nobody_loses_an_encrypted_vault_for_everybody() {
     let keys = || server.act(key, "open", None, json!({})).1["reply"]["keys"].clone();
     let before = keys();
 
-    let dana = server.ok("/v1/add_user", key, &json!({ "name": "Dana" }))["id"].clone();
+    let dana = server.ok("/v1/add_avatar", key, &json!({ "name": "Dana" }))["id"].clone();
     let share = json!({ "ref": "/Team", "user": dana, "level": "write" });
     server.ok("/v1/share", key, &share);
     let invite = server.ok("/v1/invite", key, &json!({ "user": dana }));

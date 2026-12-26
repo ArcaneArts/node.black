@@ -65,7 +65,7 @@ async fn an_attachment_is_read_through_what_it_goes_with() {
     for at in [
         json!(record),
         json!(list),
-        json!("/users/sam"),
+        json!("/avatars/sam"),
         json!(format!("{list}/{id}")),
     ] {
         let ask = json!({ "ref": at, "blob": hash });

@@ -19,7 +19,7 @@ interface Line {
   replies?: readonly Line[];
   edited?: true;
   gone?: true;
-  /** Written by an AI on somebody's own account. */
+  /** Written by an AI as somebody. */
   through?: string;
   /** IDs of files in the tree. */
   files?: readonly string[];

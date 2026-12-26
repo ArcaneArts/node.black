@@ -877,7 +877,7 @@ struct Hears<'a> {
 
 /// Telling people about conversations.
 impl Inner {
-    /// The users a text mentions.
+    /// The avatars a text mentions.
     pub fn mentioned(&self, text: &str) -> BTreeSet<NodeId> {
         let everybody = self.everybody();
         let all = Ref::all_in(text).into_iter();
@@ -904,8 +904,7 @@ impl Inner {
         let others = it.others.iter().map(|user| (user, true, in_it));
         let maker = it.maker.iter().map(|user| (user, false, "commented"));
         for (user, personal, text) in mentioned.chain(others).chain(maker) {
-            // What an AI writes on somebody's account was not them.
-            let doer = !me.ai && me.id() == user;
+            let doer = me.did() == Some(user);
             let everybody = self.everybody();
             let person = everybody.all.get(user);
             let on = person.is_some_and(|person| person.account.state == UserState::On);

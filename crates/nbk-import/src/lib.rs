@@ -28,8 +28,8 @@ mod work;
 use jobs::{Job, Jobs};
 use nbk_core::op::{self, Read, Write};
 use nbk_core::{
-    Answer, Bytes, Caller, ConnectionKind, Contents, Core, Entry, Error, Events, Import,
-    ImportState, Limits, Op, Request, Result, Target, Time,
+    Answer, Bytes, Caller, Contents, Core, Entry, Error, Events, Import, ImportState, Limits, Op,
+    Request, Result, Target, Time,
 };
 use nbk_driver::async_trait;
 use nbk_formats::Apart;
@@ -83,12 +83,10 @@ impl Importing {
     }
 }
 
-/// Which connection an import belongs to, if that one sees less than its owner.
-/// What an AI looked into is its own, and it does not hear of the others.
+/// Which connection an import belongs to, if that one sees less than its avatar.
 async fn scope(core: &dyn Core, caller: &Caller) -> Result<Option<String>> {
     let me = nbk_core::ask(core, caller, op::GetMe {}).await?;
-    let limited =
-        |c: &nbk_core::Connection| c.kind == ConnectionKind::Ai || c.limits != Limits::NONE;
+    let limited = |c: &nbk_core::Connection| c.limits != Limits::NONE;
     Ok(me.through.filter(limited).map(|c| c.id))
 }
 

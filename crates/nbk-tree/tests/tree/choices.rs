@@ -51,9 +51,9 @@ async fn a_choice_stays_with_the_account() {
     for who in [&stage.dana, &lee] {
         for (op, input) in [
             ("activity", json!({ "user": "sam" })),
-            ("history", json!({ "ref": "/users/sam" })),
+            ("history", json!({ "ref": "/avatars/sam" })),
             ("changes", json!({ "after": 0 })),
-            ("users", json!({})),
+            ("avatars", json!({})),
         ] {
             if let Ok(said) = stage.run(who, op, input).await {
                 let said = said.to_string();
@@ -114,7 +114,7 @@ async fn a_choice_made_now_counts_whatever_the_clock_says() {
 async fn only_ones_own_devices_hear_of_it() {
     let stage = Stage::new().await;
     let (sam, lee) = (stage.person("Sam").await, stage.person("Lee").await);
-    let small = stage.connected(&sam, None, "write", Some(&["/users/sam"]));
+    let small = stage.key(&sam, "write", Some(&["/avatars/sam"]));
     let small = small.await;
     let watch = async |who: &Caller| {
         let all = op::Watch {
@@ -152,10 +152,10 @@ async fn an_ai_with_some_folders_neither_sees_nor_makes_choices() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     choose(&stage, &sam, json!({ "pin/secret": 1 })).await;
-    let small = stage.connected(&sam, None, "write", Some(&["/users/sam"]));
+    let small = stage.key(&sam, "write", Some(&["/avatars/sam"]));
     let small = small.await;
-    let reads = stage.connected(&sam, None, "read", None).await;
-    let writes = stage.connected(&sam, None, "write", None).await;
+    let reads = stage.key(&sam, "read", None).await;
+    let writes = stage.key(&sam, "write", None).await;
     let set = json!({ "values": { "contrast": true } });
     let no = |needs| Err(Error::NoAccess { needs });
     let seen = stage.run(&small, "get_choices", json!({})).await;

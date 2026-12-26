@@ -163,7 +163,7 @@ function Jobs({ node }: { node: Entry }) {
 /** What its owner lets people do. It decides on the computer, so it is not to be
  * changed here. */
 function Allows({ it }: { it: About }) {
-  const { data: users } = useAsk('users', {});
+  const { data: users } = useAsk('avatars', {});
   const nameOf = (handle: string) => users?.items.find((one) => one.handle === handle || one.id === handle)?.name ?? handle;
   if (!it.gives) return null;
   const { to, commands } = it.gives;

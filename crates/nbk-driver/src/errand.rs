@@ -26,8 +26,8 @@ pub enum Stand {
         /// Write there, and finds out now and not at the first run.
         #[serde(default)]
         changes: Vec<String>,
-        /// An avatar to act as, in place of whoever uses the action. They have to
-        /// be an Admin of it, the same as for connecting an AI to it.
+        /// Another avatar to act as, in place of whoever uses the action. It has to
+        /// be one they look after, the same as for connecting an AI to it.
         #[serde(default)]
         avatar: Option<String>,
     },
@@ -38,9 +38,9 @@ pub enum Stand {
 /// Who a node acts for right now, from [`Cx::behind`](crate::Cx::behind).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Behind {
-    /// The user it acts as, by ID.
+    /// The avatar it acts as, by ID.
     pub user: String,
-    /// The user who said so. Another one if it acts as an avatar.
+    /// Who said so. Another one if it acts as an avatar that somebody looks after.
     pub by: String,
     /// When they said so.
     pub at: Time,
@@ -68,7 +68,7 @@ pub enum Stopped {
 pub struct Errand {
     /// The operation, by its name in the list that everybody uses, such as
     /// `call` or `create`. Not all of them can be used: nothing that decides who
-    /// has access, that is about accounts or passwords, that deletes for good, or
+    /// has access, that is about avatars or passwords, that deletes for good, or
     /// that changes another node of this sort.
     pub op: String,
     /// Its input.

@@ -777,6 +777,47 @@ async fn the_clock_runs_for_whoever_pushed_the_times() {
     );
 }
 
+/// Dana has a run that waits, times that run by the clock, and a push and a pull request
+/// that nobody looked at yet, and leaves the avatar. Whoever comes to it goes on with none of that.
+#[tokio::test]
+async fn nothing_goes_on_for_whoever_comes_to_the_avatar_later() {
+    let line = "on: { push: {}, pull_request: {}, schedule: [{ cron: '0 * * * *' }] }\nconcurrency: one\n\
+                jobs: { a: { runs-on: ubuntu-latest, steps: [{ run: x }] } }";
+    let rig = with(line).await;
+    // The first one runs, so what Dana pushes waits for it.
+    files(&rig, "sam", "main", &[("a.txt", "1")]).await;
+    settled(&rig).await;
+    files(&rig, "dana", "main", &[("a.txt", "2")]).await;
+    settled(&rig).await;
+    let times = rig.records("run_times")[0].clone();
+    let keep = Some(("run_times", &*times.id));
+    by(&rig, "dana", "keep_times", keep, json!({}))
+        .await
+        .unwrap();
+    files(&rig, "dana", "side", &[("b.txt", "1")]).await;
+    let pull = json!({ "title": "Mine", "from": "side", "into": "main" });
+    by(&rig, "dana", "open_pull", None, pull).await.unwrap();
+
+    rig.is_somebody_else("dana");
+    ends(&rig, "sam", "a", End::Success, &[]).await;
+    let next = times.number("next").unwrap();
+    rig.wait(next - rig.now());
+    let all = async |expected: &[(&str, &str)]| {
+        for runner in ["run_look", "run_fetch", "run_go", "run_clock"] {
+            rig.run_as("dana", runner).await.unwrap();
+        }
+        settled(&rig).await;
+        let all = runs(&rig);
+        let all = all.iter().map(|run| (run.text("why"), run.text("state")));
+        assert_eq!(all.collect::<Vec<_>>(), expected);
+    };
+    all(&[("", "passed"), ("", "waiting")]).await;
+    // Only what the new one pushes is theirs, and it need not wait for what is left.
+    files(&rig, "dana", "main", &[("c.txt", "1")]).await;
+    let newer = "a newer one took its place";
+    all(&[("", "passed"), (newer, "stopped"), ("", "running")]).await;
+}
+
 #[tokio::test]
 async fn a_device_cannot_say_that_something_passed() {
     let rig = with(CI).await;

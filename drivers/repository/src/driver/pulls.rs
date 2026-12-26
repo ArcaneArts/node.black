@@ -38,6 +38,7 @@ pub fn touched(cx: &Cx, mut out: Outcome) -> Outcome {
             && it.kind == PULL
         {
             it.fields.insert("touched".into(), json!(me));
+            it.fields.insert(MARK.into(), json!(cx.caller.mark));
         }
     }
     out
@@ -103,7 +104,11 @@ pub async fn follow(cx: &Cx, repo: Repo, moved: &[Moved]) -> Result<Outcome> {
             let author = To::User(one.after.text("author").to_owned());
             out = out.tell(author, line, &one.after);
         }
-        out = out.put(one.after);
+        let mut after = one.after;
+        if cx.caller.user.as_deref() == Some(after.text("by")) {
+            after = after.with(MARK, cx.caller.mark.as_str());
+        }
+        out = out.put(after);
     }
     Ok(out)
 }

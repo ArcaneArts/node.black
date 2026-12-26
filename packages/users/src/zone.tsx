@@ -23,7 +23,7 @@ export function Zone() {
   const options = useMemo(() => (me ? zonesWith(me.zone) : []), [me?.zone]);
   if (!me) return null;
   const now = me.zone_chosen ? me.zone : null;
-  const set = (zone: string | null) => act('set_user', { user: me.user.id, zone: zone ?? '' });
+  const set = (zone: string | null) => act('set_avatar', { user: me.user.id, zone: zone ?? '' });
   return (
     <Section title="Time zone">
       <PickOne

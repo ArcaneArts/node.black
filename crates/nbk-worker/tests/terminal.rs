@@ -49,6 +49,7 @@ fn who(name: &str) -> Who {
         id: format!("id-of-{name}"),
         handle: name.into(),
         name: name.into(),
+        person: Some(format!("person-{name}")),
     }
 }
 
@@ -125,9 +126,13 @@ struct View {
 
 impl At {
     async fn try_open(&self, name: &str, ask: Value) -> Result<View, String> {
+        self.try_as(who(name), ask).await
+    }
+
+    async fn try_as(&self, who: Who, ask: Value) -> Result<View, String> {
         let open = Open {
             what: what::TERMINAL.into(),
-            who: who(name),
+            who,
             ask,
         };
         let mut stream = self.link.open(&open).await.unwrap();
@@ -530,6 +535,25 @@ async fn the_settings_close_what_nobody_looks_at() {
     rig.set(SETTINGS);
     let at = rig.dial().await;
     assert!(at.again("sam", &id, None).await.is_err());
+}
+
+/// The computer was away while Sam left the avatar. Whoever signs in to that one now
+/// may use the computer as well, and does not get the shell that Sam left there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shell_is_only_for_the_person_who_opened_it() {
+    let rig = Rig::new("[terminal]\nto = [\"*\"]\nfull = [\"id-of-sam\"]\n");
+    let at = rig.dial().await;
+    let id = at.shell("sam").await.id.unwrap();
+    drop(at);
+    let at = rig.dial().await;
+    let ask = json!({ "again": { "id": id, "size": SIZE } });
+    let next = Who {
+        person: Some("somebody else".into()),
+        ..who("sam")
+    };
+    let got = at.try_as(next, ask.clone()).await.err().unwrap();
+    assert!(got.contains("not there any more"), "{got}");
+    at.try_as(who("sam"), ask).await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -16,9 +16,10 @@ use nbk_hands::Hands;
 use nbk_import::Importing;
 use nbk_jobs::Jobs;
 use nbk_near::Nears;
+use nbk_safe::Keeper;
 use nbk_search::Index;
 use nbk_server::{Door, HostKey, Relay, Settings, Web};
-use nbk_store::Store;
+use nbk_store::{Key, Store};
 use nbk_tree::{Setup, Tree};
 use std::collections::BTreeSet;
 use std::io::{IsTerminal as _, Write as _};
@@ -291,6 +292,15 @@ fn greet(
                 folder.display()
             )?;
         }
+        if !Keeper::new(folder).wishes().is_ok_and(|it| it.key_is_saved) {
+            writeln!(
+                out,
+                "Its files are encrypted, and the key is only on this computer. Without it nobody \
+                 can read them again. This shows it, to keep a copy somewhere else:\n  \
+                 nbk key --folder '{}'",
+                folder.display()
+            )?;
+        }
         if let Some((about, code)) = first {
             writeln!(out, "\n{about}\n{address}/invite/{code}")?;
             writeln!(out, "Or type this code on the first page: {code}")?;
@@ -386,6 +396,7 @@ impl Place {
             settings: Settings {
                 address,
                 uploads: folder.join("uploads"),
+                uploads_key: None,
                 texts: folder.join("texts"),
                 web,
                 relay: None,
@@ -422,10 +433,14 @@ impl Place {
     }
 
     /// Opens the store and the tree in the folder.
-    pub fn open(self) -> Result<House> {
-        let folder = &self.folder;
+    pub fn open(mut self) -> Result<House> {
+        let folder = &self.folder.clone();
         let store = Store::open(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let store = Arc::new(store);
+        // An older organization whose key is lost still opens. Its uploads begin again
+        // after a start.
+        let key = Key::of(folder).ok();
+        self.settings.uploads_key = key.map(|key| *key.derive("node.black uploads", b""));
         let tree = self.grow(store.clone()).map_err(|e| e.to_string())?;
         let mut names: Arc<dyn nbk_reach::Names> = match self.resolver {
             None => Arc::new(nbk_reach::System::default()),

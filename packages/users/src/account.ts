@@ -1,15 +1,23 @@
-// Everything the page of an account reads, in one place.
+// Everything the page of an avatar reads, in one place.
 
 import { useMe } from '@node-black/app';
-import { type Connection, type Entry, nodeOf, type Opened, refOf, useAsk, useAskAll, useGoing, useList, useNode } from '@node-black/client';
+import { type Connection, type Entry, nodeOf, type Opened, refOf, useAsk, useAskAll, useGoing, useList, useNode, type User } from '@node-black/client';
 import { useWords } from '@node-black/ui';
 import { useMemo } from 'react';
 import type { Lit } from './map.tsx';
 import { called, flat, type Has, hasIn, mapOf, openedBy, type Spot, throughLimits } from './reach.ts';
 
+/** Where an AI connects, for `useLinks().to`. There is one address. Which avatar it
+ * becomes is picked on the way in. */
+export const MCP = '/mcp';
+
 const DAY = 86_400_000;
 const NOTHING: Has = { level: null, given: undefined, through: [], asked: 0 };
 const NONE: readonly Connection[] = [];
+
+/** Whether somebody may connect to an avatar, and move ways in to it. They are it, or
+ * nobody signs in to it and they look after it. */
+export const looksAfter = (me: string, user: User): boolean => user.state !== 'off' && user.state !== 'gone' && (user.id === me || user.connects.some((one) => one.id === me));
 
 export function useAccount(node: Entry) {
   const who = nodeOf(node.ref);
@@ -19,13 +27,14 @@ export function useAccount(node: Entry) {
   const { data: manifests } = useAsk('kinds', {});
   const now = since || Date.now();
   const today = midnight(now);
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const user = users.find((one) => one.id === who);
   const { data: usersFolder } = useNode(me ? me.users : null);
   const self = me?.user.id === who;
-  const avatar = user?.avatar ?? false;
+  /** Nobody signs in to it, so somebody looks after it. */
+  const free = user !== undefined && !user.person;
   const manages = usersFolder?.level === 'admin' && !self;
-  const keeps = self || (avatar && node.level === 'admin');
+  const keeps = self || (free && node.level === 'admin');
 
   // The map: every kind that is a place, and not a file.
   const places = useMemo(() => ['folder', ...(manifests ?? []).flatMap((one) => one.kinds).filter((one) => one.id !== 'file' && one.id !== 'folder' && one.id !== 'user' && (one.extensions.length === 0 || one.records.length > 0)).map((one) => one.id)], [manifests]);
@@ -42,18 +51,21 @@ export function useAccount(node: Entry) {
   const has = useMemo(() => new Map(asked.map((one, i) => [one.id, hasIn(lists[i]?.data, who)])), [asked, lists, who]);
   const own = (id: string): Has => has.get(id) ?? (id === who ? { ...NOTHING, level: 'admin' } : NOTHING);
   const entries = useMemo(() => new Map(found.flatMap((one) => one.data?.items ?? []).map((one) => [nodeOf(one.ref), one])), [found]);
-  /** The same map, with a lock on each folder that keeps this account out. */
+  /** The same map, with a lock on each folder that keeps this avatar out. */
   const locked = useMemo((): Spot | null => {
     const lock = (at: Spot): Spot => ({ ...at, ...(own(at.id).level === null && at.id !== who && (at.shut || entries.get(at.id)?.limited) && { closed: true as const }), children: at.children.map(lock).toSorted((a, b) => Number(a.closed ?? false) - Number(b.closed ?? false)) });
     return map && lock(map);
   }, [map, has, entries]);
 
   const ways = useAsk('connections', user && (keeps || manages) ? { user: who } : null).data ?? NONE;
-  const ais = useMemo(() => ways.filter((one) => one.kind === 'ai' || one.kind === 'key'), [ways]);
+  /** What works as it without a person at it: an AI over MCP first, and keys. */
+  const programs = useMemo(() => ways.filter((one) => one.kind === 'mcp' || one.kind === 'key').toSorted((a, b) => Number(b.kind === 'mcp') - Number(a.kind === 'mcp') || Number(b.on) - Number(a.on)), [ways]);
+  /** The one way in over MCP, if something is connected. */
+  const mcp = programs.find((one) => one.kind === 'mcp' && one.on);
   const devices = useMemo(() => ways.filter((one) => one.kind === 'device' || (one.kind === 'browser' && one.on)).toSorted((a, b) => (b.used ?? b.made) - (a.used ?? a.made)), [ways]);
 
   const month = today - 30 * DAY;
-  const looks = user && (keeps || manages) ? (avatar ? [undefined] : ais.map((one) => one.id)) : [];
+  const looks = user && (keeps || manages) ? (free ? [undefined] : programs.map((one) => one.id)) : [];
   const opened = useAskAll('opened_by', looks.map((through) => ({ user: who, ...(through && { through }), since: month, limit: 1000 })));
   const openedOf = useMemo(() => new Map(looks.map((through, i) => {
     const items: readonly Opened[] = opened[i]?.data?.items ?? [];
@@ -75,6 +87,6 @@ export function useAccount(node: Entry) {
     const names = only.map((id) => (flat(map).some((one) => one.id === id) ? called(map, id, who) : 'a folder you cannot see'));
     return names.length === 0 ? 'nothing' : names.length <= 3 ? new Intl.ListFormat('en').format(names) : `${names.length} folders`;
   };
-  return { who, user, users, me, self, avatar, manages, keeps, online, now, today, map: locked, entries, own, ais, devices, openedOf, look, said, usersFolder };
+  return { who, user, users, me, self, free, manages, keeps, online, now, today, map: locked, entries, own, programs, mcp, devices, openedOf, look, said, usersFolder };
 }
 export type AccountPage = ReturnType<typeof useAccount>;

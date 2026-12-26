@@ -7,7 +7,7 @@
 // is not changed. It is said, and checked by the same rules as in a browser.
 
 import { setClock, tick } from './bare.ts';
-import type { Description, Kind } from '@node-black/client';
+import type { Description, Kind, OpId } from '@node-black/client';
 import type { Drawn, Page } from './draw.ts';
 import { type Answer, type Made, Refused, start } from './kit.ts';
 import { NAMES } from './parts.ts';
@@ -59,7 +59,7 @@ const places = new Map<string, Place & { def: Kind | null }>();
 /** What it wants to use and never can, whoever agrees. */
 const closed = new Set<string>();
 
-function want(op: string, asks: unknown): Answer | undefined {
+function want(op: OpId, asks: unknown): Answer | undefined {
   const key = `${op} ${JSON.stringify(asks)}`;
   const had = input.answers[key];
   if (!had && !out.wants.some((one) => one.key === key)) out.wants.push({ key, op, input: asks });
@@ -78,9 +78,9 @@ export function begin(text: string): void {
     out.wrong = (e as Error).message;
     return;
   }
-  const [me, users] = [want('me', {}), want('users', { limit: 1000 })];
-  const who = me?.ok as { user?: { id?: string }; top?: { ref?: string } } | undefined;
-  const known = { me: String(who?.user?.id ?? ''), top: who?.top?.ref, users: new Set(((users?.ok as { items?: { id: string }[] })?.items ?? []).map((one) => one.id)) };
+  const [me, users] = [want('me', {}), want('avatars', { limit: 1000 })];
+  const who = me?.ok as { user?: { id?: string }; top?: { ref?: string }; users?: string } | undefined;
+  const known = { me: String(who?.user?.id ?? ''), top: who?.top?.ref, avatars: who?.users, users: new Set(((users?.ok as { items?: { id: string }[] })?.items ?? []).map((one) => one.id)) };
   for (const use of app.uses) {
     const it = want('describe', { ref: use.at });
     if (!it) continue;

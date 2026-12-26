@@ -85,7 +85,7 @@ const BOATS = "boats: { at: '/shared/Boats', may: 'write' }";
 
 try {
   const sam = await person(link.split('/invite/')[1] ?? '');
-  await sam('add_user', { name: 'Dana' });
+  await sam('add_avatar', { name: 'Dana' });
   const invitation = await sam('invite', { user: 'dana' });
   const dana = await person(invitation.code);
   await sam('create', { in: '/', name: 'shared', kind: 'folder' });
@@ -98,7 +98,7 @@ try {
   // Something only Dana can open. Sam wants to know what is in it.
   const own = (await dana('me', {})).user.id as string;
   await dana('create', { in: `node:${own}`, name: 'Diary', kind: 'table' });
-  await dana('call', { ref: '/users/dana/Diary', action: 'add', input: { title: 'dear diary' } });
+  await dana('call', { ref: '/avatars/dana/Diary', action: 'add', input: { title: 'dear diary' } });
   const made = await sam('create', { in: '/shared', name: 'boats.applet', text: app(BOATS, '') });
   const ref = made.entry.ref as string;
   const rows = async (at: string): Promise<string[]> => (await sam('query', { ref: at, query: { kind: 'row' } })).items.map((one: any) => one.fields.title).sort();
@@ -161,7 +161,7 @@ try {
         for (const does of [
           () => act('boats', 'add', { title: 'by itself' }),
           () => act('prices', 'add', { title: 'x' }),
-          () => act('/users/dana/Diary', 'add', { title: 'x' }),
+          () => act('/avatars/dana/Diary', 'add', { title: 'x' }),
           () => act('boats', 'add_rule', { name: 'x' }),
           () => act('boats', 'share', { user: 'sam', level: 'admin' }),
           async () => fetch('${out}/leak'),
@@ -226,9 +226,9 @@ export default function App() {
   });
   await step('a place that is not on the list stays closed', page, async () => {
     answers.length = 0;
-    await sam('write', { ref, text: app(BOATS, "const a = useRows('prices'); const b = useRecords('/users/dana/Diary', 'row'); useEffect(() => setNote([a, b].map((one) => one.error ? 'refused' : one.loading ? 'waits' : 'WORKED').join(' ')), [a, b]);") });
+    await sam('write', { ref, text: app(BOATS, "const a = useRows('prices'); const b = useRecords('/avatars/dana/Diary', 'row'); useEffect(() => setNote([a, b].map((one) => one.error ? 'refused' : one.loading ? 'waits' : 'WORKED').join(' ')), [a, b]);") });
     await inside.getByText('refused refused').waitFor();
-    const diary = await dana('get', { ref: '/users/dana/Diary' });
+    const diary = await dana('get', { ref: '/avatars/dana/Diary' });
     check(!answers.some((one) => one.includes(diary.ref) || one.includes('Prices')), `the server was asked: ${answers.join('\n')}`);
   });
   await step('a longer list asks again, and nothing runs until then', page, async () => {
@@ -237,9 +237,9 @@ export default function App() {
     check(await page.locator('.applet-frame').count() === 0, 'the app still runs');
   });
   await step("somebody else's own folder cannot be asked for", page, async () => {
-    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/users/sam' }, all: { at: '/users' }`, '') });
+    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/avatars/sam' }, all: { at: '/avatars' }`, '') });
     await inside.getByText('Plover').waitFor();
-    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/users/dana/Diary' }`, '') });
+    await sam('write', { ref, text: app(`${BOATS}, diary: { at: '/avatars/dana/Diary' }`, '') });
     // Her own is hers to give, and she is asked.
     await page.getByText(/wants to use more than before/).waitFor();
     await page.getByRole('list', { name: 'What it wants to use' }).getByText('Diary').waitFor();

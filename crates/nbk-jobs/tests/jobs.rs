@@ -2,7 +2,7 @@
 
 mod stage;
 
-use nbk_core::{Core as _, Error, Level};
+use nbk_core::{Caller, Core as _, Error, Level};
 use nbk_driver::{Value, json};
 use nbk_link::words::Having;
 use nbk_link::words::jobs::{Ask, Ended, Said};
@@ -382,7 +382,7 @@ async fn stopping_ends_it_there_and_it_is_not_tried_again() {
 }
 
 /// Sam has a job running, and then something happens to Sam.
-async fn stopped_by(happens: impl AsyncFn(&Stage)) {
+async fn stopped_by(happens: impl AsyncFn(&Stage, &Caller)) {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
     stage.make("/", "machines", "folder").await;
@@ -392,7 +392,7 @@ async fn stopped_by(happens: impl AsyncFn(&Stage)) {
     let mut computer = stage.computer("/machines", "box", hello(1)).await;
     let id = stage.start(&sam, json!({ "run": "x", "tries": 9 })).await;
     let mut have = computer.take().await;
-    happens(&stage).await;
+    happens(&stage, &sam).await;
     // Every two seconds, by the clock of the server.
     stage.wait(3_000);
     let ended = tokio::time::timeout(Duration::from_secs(20), have.stream.into.next()).await;
@@ -409,21 +409,68 @@ async fn stopped_by(happens: impl AsyncFn(&Stage)) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_loses_the_folder_loses_the_job() {
-    stopped_by(async |stage| stage.unshare("/work", "sam").await).await;
+    stopped_by(async |stage, _| stage.unshare("/work", "sam").await).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_loses_the_computer_loses_the_job() {
-    stopped_by(async |stage| stage.share("/machines", "sam", "read").await).await;
+    stopped_by(async |stage, _| stage.share("/machines", "sam", "read").await).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn whoever_is_removed_leaves_nothing_running() {
-    stopped_by(async |stage| {
+    stopped_by(async |stage, _| {
         let off = json!({ "user": "sam", "on": false });
-        stage.ok(&stage.dana, "turn_user", off).await;
+        stage.ok(&stage.dana, "turn_avatar", off).await;
     })
     .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_leaves_the_avatar_leaves_nothing_running() {
+    stopped_by(async |stage, sam| {
+        let off = json!({ "way": "person" });
+        stage.ok(sam, "take_way_in", off).await;
+    })
+    .await;
+    stopped_by(async |stage, sam| {
+        stage.ok(sam, "add_avatar", json!({ "name": "Next" })).await;
+        let to = json!({ "way": "person", "to": "next" });
+        stage.ok(sam, "take_way_in", to).await;
+        // Somebody else signs in there. It is not their job.
+        stage.comes_to("sam").await;
+    })
+    .await;
+}
+
+/// It waits for a computer, and is not started for whoever came after Sam, or after an
+/// AI on Sam's avatar.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_job_that_waits_ends_with_the_way_in() {
+    let stage = Stage::new().await;
+    let sam = stage.person("Sam").await;
+    stage.share("/work", "sam", "write").await;
+    let ai = stage.ai(&sam).await;
+    let from_ai = stage.start(&ai, json!({ "run": "x" })).await;
+    stage.ok(&sam, "take_way_in", json!({ "way": "mcp" })).await;
+    let from_sam = stage.start(&sam, json!({ "run": "x" })).await;
+    stage
+        .ok(&sam, "add_avatar", json!({ "name": "Next" }))
+        .await;
+    let to = json!({ "way": "person", "to": "next" });
+    stage.ok(&sam, "take_way_in", to).await;
+    let other = stage.comes_to("sam").await;
+    let mut computer = stage.computer("/work", "box", hello(8)).await;
+    stage.wait(3_000);
+    for id in [&from_ai, &from_sam] {
+        let job = stage.soon(id, |job| job["state"] == "stopped").await;
+        assert_eq!(job["turns"], json!([]), "{job}");
+    }
+    assert!(computer.is_idle().await);
+    // The new one can run it, in their own name.
+    let again = json!({ "id": from_sam });
+    stage.ok(&other, "run_job_again", again).await;
+    computer.take().await.end(0).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -432,7 +479,7 @@ async fn somebodys_own_computer_only_takes_what_is_meant_for_it() {
     let sam = stage.person("Sam").await;
     stage.share("/work", "sam", "write").await;
     let mut laptop = stage
-        .computer_of(&sam, "/users/sam", "laptop", hello(8))
+        .computer_of(&sam, "/avatars/sam", "laptop", hello(8))
         .await;
     // Sam started it, and what it runs may be from somebody else.
     let shared = stage.start(&sam, json!({ "run": "x" })).await;
@@ -451,7 +498,7 @@ async fn somebodys_own_computer_only_takes_what_is_meant_for_it() {
         .await;
     laptop.take().await.end(0).await;
     stage
-        .start(&sam, json!({ "ref": "/users/sam", "run": "x" }))
+        .start(&sam, json!({ "ref": "/avatars/sam", "run": "x" }))
         .await;
     laptop.take().await.end(0).await;
 }

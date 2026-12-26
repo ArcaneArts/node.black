@@ -5,7 +5,7 @@
 //! were at that moment. So a form can change, and old answers still make sense.
 //!
 //! Whoever fills in a form may only be able to read it, or have nothing but a link
-//! and no account. They are told what is asked, and whether it worked. Never what
+//! and no avatar. They are told what is asked, and whether it worked. Never what
 //! others said.
 
 mod answers;
@@ -30,7 +30,7 @@ pub(crate) async fn about(cx: &Cx) -> Result<Record> {
     Ok(found.unwrap_or_else(|| Record::new(ABOUT, ABOUT)))
 }
 
-/// Whether nobody with an account is asking, but somebody with a link.
+/// Whether nobody with an avatar is asking, but somebody with a link.
 pub(crate) fn is_stranger(cx: &Cx) -> bool {
     cx.caller.user.is_none()
 }

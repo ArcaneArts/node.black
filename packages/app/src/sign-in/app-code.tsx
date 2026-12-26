@@ -33,7 +33,7 @@ export function AddApp({ auth, code, onAdded, onCancel }: { auth: Auth; code?: s
     <>
       {here && <Act main do={{ label: 'Open my authenticator app', icon: Smartphone, does: () => { if (auth.outside) void auth.outside(made.link); else location.href = made.link; } }} />}
       <Text>{here ? 'Or type this key into it:' : 'Scan this with an authenticator app, such as the one in your password manager or on your phone. Or type this key into it:'}</Text>
-      {!here && <Scan rows={made.picture} label="Adds this account to an authenticator app" />}
+      {!here && <Scan rows={made.picture} label="Adds this avatar to an authenticator app" />}
       <Copy text={made.secret.replace(/(.{4})(?=.)/g, '$1 ')} />
       <Form
         fields={[{ ...DIGITS, name: 'What the app shows now' }]} does="Continue" {...(onCancel && { onCancel })}

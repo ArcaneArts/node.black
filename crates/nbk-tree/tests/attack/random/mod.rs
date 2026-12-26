@@ -5,7 +5,8 @@
 //! somebody is told, by any operation, an error or an event, can be searched for
 //! words that they were never allowed to know.
 //!
-//! `ATTACK_SEED` repeats a run, and `ATTACK_STEPS` makes it longer.
+//! `ATTACK_SEED` repeats a run, `ATTACK_STEPS` makes it longer, and `ATTACK_LOG` is
+//! how many lines of what happened it shows when something is wrong.
 
 mod bringing;
 mod doing;
@@ -234,6 +235,9 @@ struct Ear {
     known: BTreeSet<String>,
     /// And every ref.
     refs: BTreeSet<Id>,
+    /// What something was called when its avatar was given it. A key with some folders
+    /// hears that once it can see where that is.
+    given: BTreeMap<Id, BTreeSet<String>>,
     // Since it was last asked what it heard:
     /// What it could see at some moment.
     saw: BTreeSet<Id>,
@@ -254,14 +258,19 @@ impl Ear {
         let told = openings.iter().filter(|one| one.is_told_to(model, seat));
         self.known.extend(told.flat_map(|one| words_in(&one.name)));
         for (id, node) in &model.nodes {
-            if model.is_user(id) || *id == model.top || node.name == "users" {
+            if model.is_user(id) || *id == model.top || node.name == "avatars" {
                 self.refs.insert(id.clone());
             }
             if model.sees(seat, id) {
                 self.refs.insert(id.clone());
+                self.known
+                    .extend(self.given.get(id).into_iter().flatten().cloned());
                 // A link says where it leads.
                 let to = node.link.clone().filter(|_| model.opens(seat, id));
                 self.refs.extend(to);
+                if model.opens(seat, id) {
+                    self.refs.extend(model.above(seat, id));
+                }
             }
         }
     }
@@ -310,14 +319,14 @@ impl World {
         let (dana, sams, lees) = (id(&ground.dana.user), id(&sam.user), id(&lee.user));
         ground.avatar("Claude").await;
         let claude = json!({ "text": "claude" });
-        let claude = ground.ok(&ground.dana, "users", claude).await;
+        let claude = ground.ok(&ground.dana, "avatars", claude).await;
         let claude = format!("node:{}", claude["items"][0]["id"].as_str().unwrap());
 
         let mut nodes = BTreeMap::new();
         let mut first = bare(None, "Tidewater", What::Folder);
         first.shares.insert(dana.clone(), FOR_GOOD);
         nodes.insert(top.clone(), first);
-        nodes.insert(users.clone(), bare(Some(&top), "users", What::Folder));
+        nodes.insert(users.clone(), bare(Some(&top), "avatars", What::Folder));
         for (user, name, what) in [
             (&dana, "dana", What::Person),
             (&sams, "sam", What::Person),
@@ -349,7 +358,6 @@ impl World {
             name,
             caller: caller.clone(),
             user: id(&caller.user),
-            ai: false,
             most: Level::Admin,
             only: None,
             connection: None,
@@ -395,23 +403,22 @@ impl World {
             made.push(new.unwrap());
         }
         let connections = [
-            ("Claude", 0, Some(&claude), "ai", Level::Admin, None),
-            ("Sam's AI", 1, None, "ai", Level::Admin, None),
-            ("Sam's small AI", 1, None, "ai", Level::Read, Some(2)),
+            ("Claude", 0, Some(&claude), "mcp", Level::Admin, None),
+            ("Sam's AI", 1, None, "mcp", Level::Admin, None),
+            ("Sam's small key", 1, None, "key", Level::Read, Some(2)),
             ("Lee's script", 2, None, "key", Level::Write, None),
             ("Dana's script", 0, None, "key", Level::Admin, Some(0)),
         ];
         for (name, by, user, kind, most, only) in connections {
             let only = only.map(|n: usize| vec![made[n].clone(), world.pulse.clone()]);
             let new = json!({
-                "user": user.map(|user| &user[5..]), "name": name, "kind": kind, "level": most,
-                "only": only,
+                "user": user.map(|user| &user[5..]), "name": name, "kind": kind, "only": only,
+                "level": (kind == "key").then_some(most),
             });
             let made = ground.ok(&world.seats[by].caller, "connect", new).await;
             let key = made["key"].as_str().unwrap();
             let caller = ground.tree.enter(key, None).await.unwrap();
             world.seats.push(Seat {
-                ai: kind == "ai",
                 most,
                 only: only.map(BTreeSet::from_iter),
                 connection: made["connection"]["id"].as_str().map(str::to_owned),
@@ -582,10 +589,15 @@ impl World {
                 Some((node.name.clone(), share))
             };
             if let Some((name, _)) = given(model).filter(|now| Some(now) != given(before).as_ref())
-                && seat.only.is_none()
             {
-                ear.known.extend(words_in(&name));
-                ear.refs.insert(about.to_owned());
+                let words = words_in(&name);
+                match seat.only {
+                    None => {
+                        ear.known.extend(words);
+                        ear.refs.insert(about.to_owned());
+                    }
+                    Some(_) => ear.given.entry(about.to_owned()).or_default().extend(words),
+                }
             }
             if !model.works(seat) {
                 ear.gone = true;
@@ -781,7 +793,8 @@ async fn nobody_is_told_more_than_the_rules_say() {
         }
     }
     if !world.wrong.is_empty() {
-        let first = world.log.len().saturating_sub(60);
+        let lines = number("ATTACK_LOG").unwrap_or(60) as usize;
+        let first = world.log.len().saturating_sub(lines);
         println!("{}", world.log[first..].join("\n"));
         for (id, node) in &world.model.nodes {
             let (path, thrown) = (world.model.path(id), node.trashed);

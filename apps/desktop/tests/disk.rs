@@ -315,7 +315,7 @@ fn a_folder_can_be_the_very_first_thing() {
     let there = format!("{}/a.txt", brought.place);
     stage.until("on the server", |_| stage.text(&there).is_some());
     stage.in_step();
-    let mine = stage.ask("list", json!({ "ref": "/users/sam" })).unwrap();
+    let mine = stage.ask("list", json!({ "ref": "/avatars/sam" })).unwrap();
     assert_eq!(mine["items"].as_array().unwrap().len(), 1, "{mine}");
 }
 
@@ -324,9 +324,9 @@ fn a_folder_can_be_the_very_first_thing() {
 #[test]
 fn a_folder_somebody_has_is_not_there_twice() {
     let stage = Stage::new();
-    let sam = stage.ask("get", json!({ "ref": "/users/sam" })).unwrap();
+    let sam = stage.ask("get", json!({ "ref": "/avatars/sam" })).unwrap();
     let sam: Entry = serde_json::from_value(sam).unwrap();
-    stage.make("/users/sam", "diary.txt", Some("monday"));
+    stage.make("/avatars/sam", "diary.txt", Some("monday"));
     stage.engine.always(&sam.r#ref.node, true).unwrap();
     stage.until("in a folder", |_| {
         stage.arrange();
@@ -337,8 +337,8 @@ fn a_folder_somebody_has_is_not_there_twice() {
     fs::create_dir(&photos).unwrap();
     fs::write(photos.join("list.txt"), "dusk").unwrap();
     let brought = stage.engine.bring(&photos, None).unwrap();
-    assert_eq!(brought.place, "/users/sam/Harbor photos");
-    let list = "/users/sam/Harbor photos/list.txt";
+    assert_eq!(brought.place, "/avatars/sam/Harbor photos");
+    let list = "/avatars/sam/Harbor photos/list.txt";
     stage.until("on the server", |_| {
         stage.text(list).as_deref() == Some("dusk")
     });
@@ -350,7 +350,7 @@ fn a_folder_somebody_has_is_not_there_twice() {
     fs::write(stage.root.join("sam/diary.txt"), "tuesday").unwrap();
     stage.until("changed on the server", |_| {
         stage.text(list).as_deref() == Some("dawn")
-            && stage.text("/users/sam/diary.txt").as_deref() == Some("tuesday")
+            && stage.text("/avatars/sam/diary.txt").as_deref() == Some("tuesday")
     });
     stage.arrange();
     let now = stage.in_step();
@@ -369,7 +369,7 @@ fn a_folder_that_cannot_be_synced_leaves_nothing_behind() {
     stage.in_step();
     // It is inside of one that is synced already.
     assert!(stage.engine.bring(&photos.join("boats"), None).is_err());
-    let mine = stage.ask("list", json!({ "ref": "/users/sam" })).unwrap();
+    let mine = stage.ask("list", json!({ "ref": "/avatars/sam" })).unwrap();
     assert_eq!(mine["items"].as_array().unwrap().len(), 1, "{mine}");
 }
 
@@ -437,9 +437,9 @@ fn what_is_always_synced_stands_in_a_folder_of_its_name() {
 #[test]
 fn signing_out_and_in_again_leaves_every_folder_in_step() {
     let stage = Stage::new();
-    let sam = stage.ask("get", json!({ "ref": "/users/sam" })).unwrap();
+    let sam = stage.ask("get", json!({ "ref": "/avatars/sam" })).unwrap();
     let sam: Entry = serde_json::from_value(sam).unwrap();
-    stage.make("/users/sam", "diary.txt", Some("monday"));
+    stage.make("/avatars/sam", "diary.txt", Some("monday"));
     stage.engine.always(&sam.r#ref.node, true).unwrap();
     let diary = stage.root.join("sam/diary.txt");
     stage.until("on the disk", |_| {
@@ -465,8 +465,8 @@ fn signing_out_and_in_again_leaves_every_folder_in_step() {
 
     let stage = stage.sign_in_again();
     stage.until("it goes on", |_| {
-        stage.text("/users/sam/diary.txt").as_deref() == Some("tuesday, signed out")
-            && stage.text("/users/sam/Sail plans/main.txt").as_deref() == Some("large")
+        stage.text("/avatars/sam/diary.txt").as_deref() == Some("tuesday, signed out")
+            && stage.text("/avatars/sam/Sail plans/main.txt").as_deref() == Some("large")
     });
     stage.arrange();
     let now = stage.in_step();

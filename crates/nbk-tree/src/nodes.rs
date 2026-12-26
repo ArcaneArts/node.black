@@ -394,7 +394,7 @@ impl Inner {
             return Err(Error::refused(why));
         }
         if at.place.id.as_str() == USERS {
-            let why = "only accounts are in here. Add a user instead";
+            let why = "only avatars are in here. Add one with add_avatar";
             return Err(Error::refused(why));
         }
         if at.place.up().count() > DEEPEST {
@@ -499,10 +499,17 @@ impl Inner {
         let vetted = self.vet(&cx, &host, known, &known.kind, outcome, From::Driver, work)?;
         let more = weight(&vetted.outcome, &host.held());
         self.has_room(me, &folder.place, more)?;
-        let doer = (!me.ai).then(|| me.id());
         let kind = &vetted.kind;
         let notices = &vetted.notices;
-        let tell = self.tells(doer, &folder.place, &cx.node, known, kind, notices, work)?;
+        let tell = self.tells(
+            me.did(),
+            &folder.place,
+            &cx.node,
+            known,
+            kind,
+            notices,
+            work,
+        )?;
         let told: Vec<_> = tell.iter().map(|tell| tell.user.clone()).collect();
         // A lot can happen while a large file arrives.
         let along = self.along();
@@ -790,16 +797,28 @@ impl Inner {
     /// An error if a node does not fit where it goes. Folders that it is in
     /// already count it.
     fn has_room_for(&self, me: &Me, place: &Place, to: &Place) -> Result<()> {
-        let new = |folder: &&Place| folder.bag.quota.is_some() && !place.is_in(&folder.id);
+        let everybody = self.everybody();
+        let before = place.owner().map(|avatar| everybody.pays_for(avatar));
+        // Something that goes to another avatar of the same maker takes up no more.
+        let others = |folder: &Place| {
+            folder.bag.user.is_some() && before != Some(everybody.pays_for(&folder.id))
+        };
+        let new = |folder: &&Place| {
+            !place.is_in(&folder.id) && (folder.bag.quota.is_some() || others(folder))
+        };
         if !to.up().any(|folder| new(&folder)) {
             return Ok(());
         }
         let total = self.storage.total(place.id.as_str());
         let total = total.map_err(|e| self.wrong(e))?;
         let more = total.now + total.old;
-        to.up()
-            .filter(new)
-            .try_for_each(|folder| self.fits_in(me, folder, more))
+        to.up().filter(new).try_for_each(|folder| {
+            self.fits_in(me, folder, more)?;
+            match others(folder) {
+                true => self.fits_with_maker(folder, more),
+                false => Ok(()),
+            }
+        })
     }
 
     pub fn set_settings(

@@ -68,20 +68,16 @@ struct One<'a> {
 
 /// Goes on with every run of whoever is asking.
 pub async fn go(cx: &Cx) -> Result<Outcome> {
-    let Some(me) = cx
-        .caller
-        .user
-        .clone()
-        .filter(|_| cx.caller.level >= Level::Write)
-    else {
+    if cx.caller.user.is_none() || cx.caller.level < Level::Write {
         return Ok(Outcome::default());
-    };
+    }
     let settings = Settings::of(cx).await?;
     let repo = open(cx).await?;
     let live = Query::of(RUN, 0).only("state", Is::OneOf, vec![WAITING, RUNNING]);
     let mut live = cx.all(live).await?;
     live.sort_by_key(|run| run.number("number"));
-    if !live.iter().any(|run| run.text("who") == me) {
+    // Not those of whoever was on this avatar before them.
+    if !live.iter().any(|run| cx.caller.asked_for(run, "who")) {
         return Ok(Outcome::default());
     }
     let (vars, known) = (plan::variables(cx).await?, plan::secrets(cx).await?);
@@ -93,7 +89,7 @@ pub async fn go(cx: &Cx) -> Result<Outcome> {
     let (mut out, mut again) = (Outcome::default(), false);
     for at in 0..live.len() {
         let run = live[at].clone();
-        if run.text("who") != me || !run.yes("ready") || is_over(&run) {
+        if !cx.caller.asked_for(&run, "who") || !run.yes("ready") || is_over(&run) {
             continue;
         }
         let new = !matches!(run.number("began"), Some(began) if began > 0);

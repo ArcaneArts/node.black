@@ -2,7 +2,7 @@
 //! MCP, the command line and the clients are made from. A new driver never adds
 //! to it.
 //!
-//! Where an input takes a user, it can be their ID or the name of their folder.
+//! Where an input takes an avatar, it can be their ID or the name of their folder.
 //! Times are in milliseconds since 1970, and say so, because an AI only sees the
 //! description of the one field.
 
@@ -189,7 +189,7 @@ operations! {
         /// Only in these kinds of node, with the comments there. `kind` leaves
         /// comments out.
         kinds: Option<Vec<String>>,
-        /// Only what this user wrote, sent or made.
+        /// Only what this avatar wrote, sent or made.
         by: Option<String>,
         /// Only what comes with something: `file`, `link`, `picture`.
         has: Option<String>,
@@ -352,7 +352,7 @@ operations! {
         base: Option<Rev>,
     }
 
-    /// Limits how much can be in a folder. A user's quota is the one on their
+    /// Limits how much can be in a folder. An avatar's quota is the one on their
     /// folder.
     SetQuota "set_quota" (Changes, Needs::Above, of r#ref) -> Settings {
         /// The folder.
@@ -363,7 +363,7 @@ operations! {
 
     /// Says which servers in private networks the drivers of this organization
     /// may connect to, such as one at home. They reach the public
-    /// internet without this. An AI cannot do it.
+    /// internet without this. A new one asks for proof that it is you.
     AllowServers "allow_servers" (Changes, Needs::Top) -> Settings {
         /// All of them, as names or addresses, with a port if only one service
         /// is meant: `nas.home.arpa`, `192.168.1.10:993`.
@@ -599,12 +599,12 @@ operations! {
         r#ref: Target,
     }
 
-    /// Gives a user access to a node and to everything in it, or changes what
+    /// Gives an avatar access to a node and to everything in it, or changes what
     /// they were given there. This cannot take away what they have from above.
     Share "share" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
         /// The node.
         r#ref: Target,
-        /// The user.
+        /// The avatar.
         user: String,
         /// What they may do.
         level: Level,
@@ -615,11 +615,11 @@ operations! {
         until: Option<Time>,
     }
 
-    /// Takes back what a user was given at a node.
+    /// Takes back what an avatar was given at a node.
     Unshare "unshare" (Changes, Needs::Level(Level::Admin), of r#ref) -> Access {
         /// The node.
         r#ref: Target,
-        /// The user.
+        /// The avatar.
         user: String,
     }
 
@@ -633,7 +633,7 @@ operations! {
     }
 
     /// Makes a link that shows a node, and what is in it, to anybody who has the
-    /// link. They need no account, and can look and download. A folder in it with a
+    /// link. They need no avatar, and can look and download. A folder in it with a
     /// list of its own stays closed. The answer has the secret part of the link,
     /// once: `/open/` and the key.
     MakeLink "make_link" (Changes, Needs::Level(Level::Admin), of r#ref) -> Connected {
@@ -682,12 +682,12 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// What a user was given, one line for each place, with what they may do there.
+    /// What an avatar was given, one line for each place, with what they may do there.
     /// Whatever is in it goes with it, apart from folders with a list of people of
-    /// their own. Only places that you can open too. A user can always open their
-    /// own folder, and it is not in here.
+    /// their own. Only places that you can open too. An avatar can always open its
+    /// own folder, and that is not in here.
     Given "given" (Looks, Needs::SignIn) -> Page<crate::answers::Given> {
-        /// The user. Left out, you.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// Where the last page ended.
         after: Option<String>,
@@ -695,16 +695,16 @@ operations! {
         limit: Option<usize>,
     }
 
-    // People and AIs.
+    // Avatars, and what lets somebody in to one.
 
     /// Who you are here, and what you are connected through.
     GetMe "me" (Looks, Needs::SignIn) -> Me {}
 
     /// Everybody in the organization, by name.
-    Users "users" (Looks, Needs::SignIn) -> Page<User> {
+    Avatars "avatars" (Looks, Needs::SignIn) -> Page<User> {
         /// Only names with this in them.
         text: Option<String>,
-        /// Also those who were removed, for the names in history.
+        /// Also those that were removed, for the names in history.
         #[serde(default)]
         gone: bool,
         /// Where the last page ended.
@@ -713,33 +713,31 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// Adds a person, or an avatar for an AI. Both get a folder of their own and
-    /// nothing else. A person needs an invitation next.
-    AddUser "add_user" (Changes, Needs::Users) -> User {
-        /// What people call them.
+    /// Adds an avatar, with a folder of its own and nothing else. It needs a way in
+    /// next: an invitation for a person, or an AI that connects to it over MCP.
+    /// Until a person signs in to it, whoever made it looks after it.
+    AddAvatar "add_avatar" (Changes, Needs::SignIn) -> User {
+        /// What people call it.
         name: String,
-        /// The name of their folder, which they also sign in with. Left out, it
-        /// is made from their name.
+        /// The name of its folder, which a person also signs in with. Left out, it
+        /// is made from the name.
         handle: Option<String>,
-        /// Whether this is an avatar.
-        #[serde(default)]
-        avatar: bool,
     }
 
-    /// Changes a user's name, picture or time zone. What is left out stays.
-    SetUser "set_user" (Changes, Needs::Account) -> User {
-        /// The user. Left out, you.
+    /// Changes the name, picture or time zone of an avatar. What is left out stays.
+    SetAvatar "set_avatar" (Changes, Needs::Account) -> User {
+        /// The avatar. Left out, you.
         user: Option<String>,
-        /// What people call them.
+        /// What people call it.
         name: Option<String>,
-        /// The name of their folder.
+        /// The name of its folder.
         handle: Option<String>,
         /// A picture, as an uploaded blob: PNG, JPEG, WebP or GIF. An empty text
-        /// takes it away. Everybody here can read it, as the `blob` of the user.
+        /// takes it away. Everybody here can read it, as the `blob` of the avatar.
         picture: Option<String>,
         /// The time zone for what happens while they are away, such as
         /// `Europe/Berlin`. An empty text lets it follow the device they used
-        /// last, as it does until one is chosen. An AI or a script cannot set it.
+        /// last, as it does until one is chosen. Only a person can set it.
         zone: Option<String>,
     }
 
@@ -756,68 +754,83 @@ operations! {
         until: Option<Time>,
     }
 
-    /// Makes a link that lets a person in for the first time, or back in if they
-    /// lost every way to sign in. It replaces an earlier link. For somebody who
-    /// has signed in before this needs Admin on the whole organization, because
-    /// the link opens everything they have.
+    /// Makes a link that lets a person in to an avatar, for the first time or
+    /// because they lost every way in. It replaces an earlier link. If somebody signs
+    /// in to it already, this needs Admin on the whole organization, because the link
+    /// opens everything they have. Asks for proof that it is you.
     Invite "invite" (Changes, Needs::Users) -> Invitation {
-        /// The person.
+        /// The avatar.
         user: String,
         /// How many days it works. Left out, 7.
         days: Option<u32>,
     }
 
-    /// Turns an account off or back on. Nothing they have is lost.
-    TurnUser "turn_user" (Changes, Needs::Users) -> User {
-        /// The user.
+    /// Turns an avatar off or back on. Nothing it has is lost.
+    TurnAvatar "turn_avatar" (Changes, Needs::Users) -> User {
+        /// The avatar.
         user: String,
-        /// Whether they can use it.
+        /// Whether it can be used.
         on: bool,
     }
 
-    /// Removes a user and gives what they have to someone else. Their folder
-    /// arrives as "From Sam", and where they were Admin the other person is. Their
-    /// connections, their keys and everything shared with them end at once.
-    /// History keeps their name. `undo` brings them back.
-    RemoveUser "remove_user" (Changes, Needs::Top) -> Removal {
+    /// Removes an avatar and gives what it has to another one. Its folder arrives as
+    /// "From Sam", and where it was Admin the other one is. Every way in to it and
+    /// everything shared with it end at once. History keeps the name. `undo` brings
+    /// it back.
+    RemoveAvatar "remove_avatar" (Changes, Needs::Top) -> Removal {
         /// Who to remove.
         user: String,
-        /// Who gets what they have.
+        /// Who gets what it has.
         to: String,
         /// Only say what would happen.
         #[serde(default)]
         preview: bool,
     }
 
-    /// The AIs, scripts, devices and browsers that act as a user.
+    /// The browsers, devices, keys and the one MCP connection that act as an avatar.
     Connections "connections" (Looks, Needs::Account) -> Vec<Connection> {
-        /// The user. Left out, you.
+        /// The avatar. Left out, you.
         user: Option<String>,
     }
 
-    /// Connects an AI, a script or a device to an account, with what it may use.
-    /// The answer has its key, once. An AI cannot do this.
+    /// Connects something to an avatar: an AI over MCP, or a key for a script or
+    /// another program. The answer has its key, once. An avatar has one MCP
+    /// connection, so the one before is cut off. Asks for proof that it is you.
     Connect "connect" (Changes, Needs::Account) -> Connected {
-        /// Whose account it uses. Left out, yours.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// A name to recognize it by.
         name: String,
         /// What it is.
         kind: ConnectionKind,
-        /// The most it may do. An AI on a person's account gets Write at most.
-        level: Level,
-        /// The folders it may use, with everything in them. Left out,
-        /// everything the account can reach.
+        /// The most a key may do. Left out, everything the avatar can. MCP always
+        /// can. For less, make another avatar.
+        level: Option<Level>,
+        /// The folders a key may use, with everything in them. Left out,
+        /// everything the avatar can reach.
         only: Option<Vec<Target>>,
         /// When it ends by itself, in milliseconds since 1970.
         until: Option<Time>,
     }
 
-    /// Adds an SSH key to an account, with what it may use. Whoever has the
+    /// Takes a way in off an avatar: what a person signs in with, or MCP. It ends,
+    /// or it goes to another avatar that you look after and that has none of that
+    /// kind. Everything that was signed in or connected that way is out at once.
+    /// Asks for proof that it is you.
+    TakeWayIn "take_way_in" (Changes, Needs::Account) -> User {
+        /// The avatar. Left out, you.
+        user: Option<String>,
+        /// Which one.
+        way: WayKind,
+        /// The avatar that gets it. Left out, nobody does.
+        to: Option<String>,
+    }
+
+    /// Adds an SSH key to an avatar, with what it may use. Whoever has the
     /// private half of it gets in over SSH. From then on it is one of the
-    /// connections. An AI cannot do this.
+    /// connections. Asks for proof that it is you.
     AddSshKey "add_ssh_key" (Changes, Needs::Account) -> Connection {
-        /// Whose account it uses. Left out, yours.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// A name to recognize it by. Left out, what is written at the end of the
         /// key.
@@ -827,23 +840,24 @@ operations! {
         /// The most it may do. Left out, Write.
         level: Option<Level>,
         /// The folders it may use, with everything in them. Left out,
-        /// everything the account can reach.
+        /// everything the avatar can reach.
         only: Option<Vec<Target>>,
         /// When it ends by itself, in milliseconds since 1970.
         until: Option<Time>,
     }
 
     /// Changes a connection, cuts it off, or lets it back in. What is left out
-    /// stays.
+    /// stays. Letting it back in or changing what it may do asks for proof that it
+    /// is you. Cutting it off does not.
     SetConnection "set_connection" (Changes, Needs::Account) -> Connection {
         /// Its ID.
         id: String,
         /// Its new name.
         name: Option<String>,
-        /// The most it may do.
+        /// The most a key may do.
         level: Option<Level>,
-        /// The folders it may use, with everything in them. `/` is everything
-        /// the account can reach.
+        /// The folders a key may use, with everything in them. `/` is everything
+        /// the avatar can reach.
         only: Option<Vec<Target>>,
         /// Whether it works.
         on: Option<bool>,
@@ -876,12 +890,12 @@ operations! {
         preview: bool,
     }
 
-    /// Takes back everything a user or one of their connections did since a
+    /// Takes back everything an avatar or one of its connections did since a
     /// moment. What somebody else changed afterwards stays, and is listed.
     UndoSince "undo_since" (Changes, Needs::SignIn) -> Undone {
         /// The moment, in milliseconds since 1970.
         since: Time,
-        /// The user. Left out, you.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// Only through this connection.
         through: Option<String>,
@@ -896,7 +910,7 @@ operations! {
     Activity "activity" (Looks, Needs::SignIn) -> Page<Happened> {
         /// Only what is somewhere below this.
         under: Option<Target>,
-        /// Only what this user did.
+        /// Only what this avatar did.
         user: Option<String>,
         /// Only through this connection.
         through: Option<String>,
@@ -910,7 +924,7 @@ operations! {
     Opened "opened" (Looks, Needs::Level(Level::Admin), of r#ref) -> Page<crate::answers::Opened> {
         /// The folder or node.
         r#ref: Target,
-        /// Only this user.
+        /// Only this avatar.
         user: Option<String>,
         /// Where the last page ended.
         after: Option<String>,
@@ -918,9 +932,9 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// What a user or one of their connections opened, newest first.
+    /// What an avatar or one of its connections opened, newest first.
     OpenedBy "opened_by" (Looks, Needs::Account) -> Page<crate::answers::Opened> {
-        /// The user. Left out, you.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// Only through this connection.
         through: Option<String>,
@@ -932,10 +946,10 @@ operations! {
         limit: Option<usize>,
     }
 
-    /// In which folders a user or one of their connections opened things, and how
+    /// In which folders an avatar or one of their connections opened things, and how
     /// often. Each folder counts with everything in it, most used first.
     OpenedIn "opened_in" (Looks, Needs::Account) -> Vec<crate::answers::OpenedIn> {
-        /// The user. Left out, you.
+        /// The avatar. Left out, you.
         user: Option<String>,
         /// Only through this connection.
         through: Option<String>,
@@ -955,6 +969,10 @@ operations! {
         /// The number of the last change you know. Left out, you get no changes
         /// and only learn the number of the last one there is.
         after: Option<i64>,
+        /// What `mark` was in the answer that had this number. With it the server
+        /// can tell whether it still has the same past as you.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        seen: Option<String>,
         /// How many at most.
         limit: Option<usize>,
     }
@@ -982,7 +1000,7 @@ operations! {
     Comment "comment" (Changes, Needs::Level(Level::Write), of r#ref) -> Thread {
         /// The node, or something in it.
         r#ref: Target,
-        /// The text. A link to a user in it mentions them: `[@Dana](node:dana)`.
+        /// The text. A link to an avatar in it mentions them: `[@Dana](node:dana)`.
         text: String,
         /// The conversation to reply in. Left out, this starts one.
         thread: Option<String>,

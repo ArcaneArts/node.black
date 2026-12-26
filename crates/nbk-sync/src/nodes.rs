@@ -40,10 +40,14 @@ pub(crate) struct Node {
     pub whole: bool,
     pub news: i64,
     pub used: i64,
+    /// The tick at which the server last told us something new about it.
+    pub told_at: i64,
+    /// Whether `told` is from before the server was put back, see `older`.
+    pub before: bool,
 }
 
 const COLUMNS: &str = "id, told, parent, name, kind, holds, hash, bytes, gone, listed, chosen, \
-                       keep, have, whole, news, used, since";
+                       keep, have, whole, news, used, since, told_at, before";
 
 impl Node {
     /// A node nobody has seen before.
@@ -66,6 +70,8 @@ impl Node {
             whole: false,
             news: 0,
             used: 0,
+            told_at: 0,
+            before: false,
         }
     }
 
@@ -112,6 +118,8 @@ impl Node {
             news: r.get(14)?,
             used: r.get(15)?,
             since: r.get(16)?,
+            told_at: r.get(17)?,
+            before: r.get(18)?,
         })
     }
 
@@ -120,9 +128,10 @@ impl Node {
         let told = self.told.as_ref().map(serde_json::to_string).transpose()?;
         let told_parent = self.told_parent().map(NodeId::as_str);
         let sql = "INSERT OR REPLACE INTO nodes (id, told, told_parent, parent, name, key, kind,
-                     holds, hash, bytes, gone, listed, chosen, keep, have, whole, news, used, since)
+                     holds, hash, bytes, gone, listed, chosen, keep, have, whole, news, used, since,
+                     told_at, before)
                    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                     ?17, ?18, ?19)";
+                     ?17, ?18, ?19, ?20, ?21)";
         run(
             tx,
             sql,
@@ -146,6 +155,8 @@ impl Node {
                 &self.news,
                 &self.used,
                 &self.since,
+                &self.told_at,
+                &self.before,
             ],
         )?;
         tx.touch(&self.id);
@@ -295,6 +306,7 @@ pub(crate) fn forget(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
     for sql in [
         "DELETE FROM nodes WHERE id = ?1",
         "DELETE FROM records WHERE node = ?1",
+        "DELETE FROM records_before WHERE node = ?1",
         "DELETE FROM kinds WHERE node = ?1",
         "DELETE FROM todo WHERE node = ?1",
     ] {
@@ -468,16 +480,6 @@ pub(crate) fn done(tx: &Tx<'_>, what: &str, node: &NodeId) -> Result<()> {
     let sql = "DELETE FROM todo WHERE what = ?1 AND node = ?2";
     run(tx, sql, &[&what, &node.as_str()])?;
     Ok(())
-}
-
-/// Something that was made here and may be on the server already, in a list with what
-/// there is to do. Nothing is done about it until the server has said that it has it.
-pub(crate) const UNSURE: &str = "unsure";
-
-/// Whether something was unsure until now.
-pub(crate) fn was_unsure(tx: &Tx<'_>, node: &NodeId) -> Result<bool> {
-    let sql = "DELETE FROM todo WHERE what = ?1 AND node = ?2";
-    Ok(run(tx, sql, &[&UNSURE, &node.as_str()])? > 0)
 }
 
 /// A node the way the server would describe it, with what waits on top.

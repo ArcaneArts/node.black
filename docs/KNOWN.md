@@ -20,6 +20,12 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - A backup reads all of `org.db` each time, about 1 GB for 2 million nodes. Everything else is only read if it changed.
 - If something in an older state of a backup is damaged, old states still go, and the room they took is not given back until that state goes as well.
 - A mail or a message that was waiting to be sent when a backup was made is sent again after restoring it, even if it had gone out since.
+- The databases, the search index and Git repositories are not encrypted on disk, only the contents of files. [DESIGN.md](DESIGN.md#encryption) says what somebody with the disk can read.
+- An organization from before is encrypted one file at a time, about 15 to 100 small files a second, depending on how fast the disk saves for certain. Writing takes up to three times as long meanwhile.
+- Encrypting the largest file needs that much free room for a moment. If there is none, the server says so and tries again an hour later.
+- The key cannot be changed for a new one. Whoever once had it can read every file and backup they get hold of.
+- An upload that was under way while the server was updated to encrypt uploads begins again.
+- A copy of a film that `ffmpeg` made for a browser stays in the system's folder for temporary files if the server was killed.
 - Restoring starts over if it was interrupted. It does not go on from where it was.
 - What was typed in a shared text in the last seconds before a backup, ten at most, is not in it. If nobody who typed may save it any more, it can be missing for longer, until somebody else changes something there.
 - Who used which program (`programs.db`), uploads that are not finished and imports that are under way are not in a backup.
@@ -56,7 +62,11 @@ What does not work yet, or not well. One line each, under its area, with what ha
 - On Linux, a command without a container cannot make something new right in the home folder of whoever runs the worker, only in what is in there. `sudo` does not work in one.
 - Jobs of many nodes that somebody cannot open make their list of jobs slower to read.
 - A program that somebody starts in a terminal with `sudo` belongs to root, and can stay when they are cut off. So can one on a Mac that hides from whoever started it within a second.
-- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access, it goes on, like something they started with SSH.
+- Somebody with an account can say that their computer has any address in a private network, also one it does not have. Others who may read the same file then try to connect there, eight addresses at most, and send the start of an encrypted greeting. They never connect to anything outside of their own networks.
+- With a made-up address, somebody with an account can also find out whether a computer of somebody here is in that network, and not whose.
+- Somebody who says that they have the key of another computer keeps others from getting files from that one for five minutes. They come from the server then. Nobody gets anything wrong.
+- Whoever may read one large file that others have can hold all 64 places of a computer that gives files. Everybody else gets them from the server.
+- What somebody left running in a terminal with `nohup` or `tmux` ends when a terminal of theirs is cut off. If they have none open when they lose access or leave the avatar, it goes on, like something they started with SSH.
 - In a terminal, an AI can run commands and read what they print. It cannot use a program that fills the screen.
 - A terminal does not read its text aloud to somebody who cannot see it.
 - Somebody who types in a terminal over a slow line sees each letter once it came back.
@@ -142,7 +152,6 @@ What GitHub does and we do not, or not the same:
 - A poll shows its first 1,000 answers.
 - Commands are for things straight in the folder of a channel, and there are none in a thread. What happens in the folder is shown for the latest 100 lines.
 - In a command, `quick_add` of a calendar reads `friday 9:00`. Its `add` wants a time such as `2027-01-08T09:00`, and opens its form for anything else.
-- A reaction or a vote that an AI made on somebody's account is marked in the data, and not on screen yet.
 - Offline, the line that says so is at the top of the page, and a channel opens at its end. Each message that waits says so itself.
 
 ## Calls
@@ -220,13 +229,13 @@ What GitHub does and we do not, or not the same:
 
 - Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
 - A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
-- Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
+- Somebody whose avatar was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
 - Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
 - Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
-- An AI or a script that may write on somebody's account can change their choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
+- An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
 - A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
@@ -254,8 +263,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - "New channel" and "New message" in Chat are a plus and a pencil without words. "Add" in the tree and "New event" in the calendar have words.
 - A search shows the source of a drawing (`.svg`) as if it were text.
 - The search page says "Search" three times, one next to the other.
-- Colors, the time zone and the ways to sign in are at the bottom of the panel of an account.
-- The page of an account begins with AIs, also for somebody who has none and came to change how they sign in. That is at the bottom of the panel.
+- Your own page begins with what works as you, also if you came to change how you sign in. That is at the bottom of the panel.
+- Colors, the time zone and the ways to sign in are at the bottom of the panel of an avatar.
 - The folder of all people shows the short names, and everywhere else people have their real ones.
 - Dates are written with the weekday on a board and without it in a list.
 - Signing in does not say which organization it is for.
@@ -289,9 +298,9 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Nobody has scrolled a long list on a real Android phone. On GitHub's emulator, which has no graphics card, our own work takes 1 to 7 ms of a frame, and drawing takes the rest.
 - On Windows and Linux the app was started once and photographed, and nothing else was tried. On Linux nobody has seen the tray.
 - Tauri cannot build for a simulator that is older than Xcode. `app.ts` can. `tauri ios dev`, which reloads while you work, does not get past it.
-- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an account has one line for all of them.
+- One sign-in for all of our apps on a phone only works on an iPhone. On Android each app asks by itself. It is one key, so signing out in one app signs out all of them, and an avatar has one line for all of them.
 - An app cannot use a passkey itself. It opens the browser of the device for that, and somebody comes back to it by hand. The browser does not close by itself.
-- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their account, "Let a device in".
+- No app reads a picture with the camera. The camera of the phone does, and opens the browser. Whoever is signed in in the app and not in the browser types the code under the picture into the app: their own page, "Let a device in".
 - An app trusts the certificates that browsers trust. A server with a certificate from a company's own authority cannot be reached.
 - A web view from 144 on tells a page about the edges of the screen, and older ones do not. On Android only the older kind was tried. The emulators with a newer one lost their own system services on GitHub and here.
 - When Android ends the only screen of an app and somebody opens the app in the same moment, it closes again and has to be opened once more. Tauri ends an app with its last screen.
@@ -414,7 +423,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - When two people change the same line at the same moment, the second text is kept as a file beside the first. There is no screen for picking one yet.
 - Going to the next picture works for the first 5,000 things in a folder, and says "3 of 12" only once the whole folder is known.
 - Trouble, such as a failing pull request, shows on its own row and beside the list of the folder it is in. It does not show on a closed folder, or further up.
-- Someone who shares with an avatar and cannot open its page is told that its Admins can connect AIs to it, without their names. The core does not say who they are.
 - Above 300 things in a folder, rows do not say what is going on with them.
 - Sorting by date or size brings the whole folder first. With 50,000 files that took 1.7 seconds, and 8.5 the first time after a start. See [SPEED.md](SPEED.md).
 
@@ -441,7 +449,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A typing mistake in the first two letters of a word is only found if those two were swapped or the first is missing.
 - `before:` and `after:` read years, months and days. `last week` is looked for as text.
 - Of a repository, the names of the files on its main branch are found, up to 100,000, and not what is in them. A repository has its own search for code. Those names have no time, so `after:` leaves them out. The first time, 100,000 of them took 4 seconds, and what else is new waits that long to be found. A push after that took 0.2 seconds (load 300).
-- If somebody's account is turned off while the index is being made, their personal records are read after the next start.
+- If somebody's avatar is turned off while the index is being made, their personal records are read after the next start.
 
 ## Folders on another server
 
@@ -479,7 +487,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Each runner that runs all the time takes up one thread, so a few hundred of them at once are too many.
 - A file that came with a notice can only be read as text, up to 1 MB.
 - What only somebody who was removed could see, such as drafts of mail in a shared inbox, is kept and nobody can open it. It is there again if they are brought back.
-- Comments on the folder of somebody who was removed stay with their account, where nobody sees them.
+- Comments on the folder of somebody who was removed stay with their avatar, where nobody sees them.
 - A comment on a file in a repository does not follow the file when that gets another name.
 - Whoever writes a comment on something in a repository or a table is the only one who hears of the first answer. The core does not know who wrote a line of code.
 - What a driver started in a folder cannot be stopped. After five minutes the core gives up on it, and looks at the folder again 20 seconds and 10 minutes later.
@@ -566,7 +574,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A comment can be about a line of a pull request, and of a file only about all of it.
 - The changes of a pull request are shown in one column. Two beside each other are not offered yet.
 - With more than 500 branches, the list has the first 500 by name. A link to a file on another one says that there is no such branch.
-- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an account. Anybody can write any name into a commit.
+- Whoever is in a commit is shown by the name in it, with an empty ring and not the face of an avatar. Anybody can write any name into a commit.
 - Where a folder has a very long history, the last change of some files is left out, because looking for it stops after five seconds.
 
 ## Bringing things in
@@ -583,7 +591,6 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Google Chat gives the addresses of whoever reacted, and no names. So a reaction only has a number.
 - Where a photo was taken is only known if the camera wrote it into the picture. A place that somebody added by hand is left out.
 - `-info.json` files that Drive can add stay files beside the documents.
-- An AI that brings in a board on somebody's account tells them about each comment it writes.
 - Two rows of a Notion database that are the same in every value get their pages in order, which can be the wrong way around.
 - Notion does not say what type a column has, so it is guessed. A column with dates of which only some have a time shows midnight for the others.
 - A Notion export without "Create folders for subpages" comes in as notes beside the tables, because nothing says which page belongs to which row.
@@ -599,22 +606,35 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Showing again that it is you is forgotten when the server restarts, so changing how you sign in then asks once more.
 - At most half of the open files the system allows are connections; the other half is for the store and for uploads and downloads. When that many are open and all belong to people who are signed in, a new one is turned away. When some are strangers who have not signed in, the stranger who has been connected longest makes room.
 - A stranger who guesses codes makes their owner type two in a row on a new computer, and goes on doing so until a right one comes. From the owner's own network they can also make a new browser wait, half a minute at most each time.
-- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each account, because anything stricter would lock the owner out.
+- A stranger with thousands of computers could try pairs of codes for years. Nothing counts those apart from each network and one try a second for each avatar, because anything stricter would lock the owner out.
 - The secret of an authenticator app is in the central database as it is. Whoever can read the folder of the server can make codes. Passwords for other services are sealed there, and this is not.
-- Whoever scans a picture first can say yes with their own account, so the computer that shows it is signed in as them. It says whose account it is, and does not ask before.
-- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one account or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
+- Whoever scans a picture first can say yes with their own avatar, so the computer that shows it is signed in as them. It says who it is signed in as, and does not ask before.
+- A program that signs in with a key, such as a Git or calendar app, and anybody holding a link, is remembered only while the server runs, not across a restart the way a signed-in browser is. So just after a restart, while a stranger guesses the tries of that one avatar or link from many places, the program or the holder may be told to wait, at most half a minute at a time, until one try gets through and it is remembered again. Its own network's tries are counted apart, so the guessing from elsewhere only delays it and cannot shut it out.
 - Work that a driver does by itself, such as sending a reminder, does not run in `nbk serve` yet. The tree can do it and has to be started. Fetching mail also needs connections to other servers, which the tree does not open so far.
-- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one account. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
+- Only the number of connections limits how many Git programs run on the server at once. There is no limit for one avatar. Pushes to one repository take turns, but somebody with a key can keep many running for different ones.
 - A connection that takes nothing of what the server sends for five minutes is closed. Bytes in either direction count, so a slow download, a long clone or a long push is fine as long as something keeps moving.
 - Reading the text of a crafted office file (a tiny `.docx` whose XML is enormous) can take up to half a gigabyte in the reader, and the few readers that run at once can be busy with it for several seconds. Somebody with Read on a folder that holds such a file could ask for its text many times and make everyone's file reads wait a few seconds. The readers are limited in number and memory, so it ends. This is in `nbk-formats`.
 - SSH keys that are on a security key, such as `sk-ssh-ed25519`, and SSH certificates do not work.
-- Nobody is told when somebody adds an SSH key to their account. It is in the list of connections.
-- Whoever adds an SSH key to their account first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
-- `ssh git@host -p 4722` says whose account a key is on, so somebody can check that.
+- Nobody is told when somebody adds an SSH key to their avatar. It is in the list of connections.
+- Whoever adds an SSH key to their avatar first has it. Somebody could add the public half of yours before you do. You would then get in as them, with what they can open, and could not add it yourself. Adding a key asks for no proof that the other half is there.
+- `ssh git@host -p 4722` says whose avatar a key is on, so somebody can check that.
 - The library for SSH is `russh` 0.66.1, because 0.67.1 is younger than two weeks. From 5 January 2027 it can be updated. What 0.67.1 closes for servers is closed in `ssh.rs` as well, but for one thing: somebody who has signed in can make the server hold up to about half a gigabyte for one connection, by opening channels while both sides agree on new keys.
-- Whether a key is on some account here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
+- Whether a key is on some avatar here can be found out by whoever has the public half, without the other one. It is not told whose it is. `ssh` works like that everywhere, and servers that do not say it make people sign with every key they have.
 - Something that is closed takes about 15 microseconds longer to say no than something that is not there, in every operation. That was measured on one computer, where it varies by 450.
 - If somebody loses their access to a file within about two seconds of typing in it, their last words wait, and are saved together with those of whoever types next.
+- An AI that was replaced or taken off is only told that its key does not work. It does not say why.
+- Moving a way in, or taking it off, cannot be taken back with Undo. Moving it back does the same.
+- No test cuts somebody off in the middle of an import or of a copy between computers. By the code both ask as their connection at every step, and end.
+- Mail that waits in the outbox goes out, also if whoever wrote it leaves the avatar before that. It belongs to the inbox, and everybody who can open that can stop it.
+- Whoever signs in to another avatar cannot take the key for encrypted vaults along. The app says so before, for any vault, because it cannot see which ones only they can open.
+- What an avatar was called in `Sam, through Claude` before there was one kind of account stays in the data, and is not shown any more.
+- Anybody can make avatars, and nothing limits how many. What is in them counts for whoever made them, but not in one from before that was counted.
+- When an avatar is turned on again, every browser, app and key it had is in again. If it was off because a computer was stolen, cut that one off first.
+- Two avatars can have the same name, and handles that look alike with letters of another alphabet. Where it matters, such as on the bar of a shared screen, the handle is there as well.
+- A handle that somebody gave up can be taken by anybody. What was shared stays with the one it was shared with, but an address that somebody wrote down leads to the new one.
+- Somebody who comes to an avatar sees the list of imports of the one before, with the names of the files. They cannot be run as the one before.
+- After a restore, invitations and codes on paper that were used since the backup work once more. Make new ones for whoever that is about.
+- A stranger in the same network as somebody who signs in can push out their question for a passkey, by asking hundreds of times. Trying again works.
 - What an AI program says about itself on its own page was only read in tests. No real program was let in that way yet.
 - The key an AI program gets does not end by itself, and is not changed for a new one from time to time.
 - Through a link for anybody, a folder cannot be downloaded in one piece.
@@ -682,12 +702,20 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it. The same goes for what is in a folder that somebody moves out of there in that moment, after putting something in it.
+- If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it.
+- Very rarely, after several devices moved and threw away the same things without a connection, one of them still shows something that is in the trash on the server. One of a few thousand random plays ends like that, seed 320655.
 - What you changed in something closed to others, while somebody else changed it too, is only on that device until you put it somewhere.
 - A device that was cut off by mistake has to be told again what to always sync.
 - A device that is never online again never hears that it was cut off, and keeps what it has.
 - A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
-- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
+- After the server was put back from a backup, whoever lost access since has it again, and so does a device or a program that was cut off since. Somebody has to look at that. What devices still have is not shown to them before a person says so.
+- After that, devices bring back files, folders and records, and not what was moved, renamed or shared since, nor events and messages that no device had.
+- A device that was new after the backup, or offline since before somebody lost access, may ask although nobody did, or not ask although somebody did.
+- After that, a file that somebody changed before a device came back gets a second copy from that device, also if the server still has that version in its history.
+- After that, a device that could only read something keeps it in the list of notes, although somebody else's device may have brought it back.
+- A phone clears what it only opened to make room. It may do that before it hears that the server was put back.
+- After that, a folder that somebody threw away on a device that had never opened it, and that had not told the server yet, is there again with everything in it. The device cannot know what others put in it.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
 - `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.

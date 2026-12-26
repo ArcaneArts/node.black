@@ -40,6 +40,8 @@ struct Memory {
     here: Mutex<BTreeSet<String>>,
     /// The time zones of people who are not in UTC.
     zones: Mutex<BTreeMap<String, String>>,
+    /// How many people signed in to an avatar before the one who does now.
+    earlier: Mutex<BTreeMap<String, u32>>,
     /// When somebody last showed who they are.
     proved: Mutex<BTreeMap<String, Time>>,
     /// By runner, and by the person it runs as.
@@ -82,6 +84,11 @@ struct Memory {
 }
 
 impl Memory {
+    fn mark(&self, user: &str) -> String {
+        let nth = hold(&self.earlier).get(user).copied();
+        format!("{user}-{}", nth.unwrap_or_default())
+    }
+
     fn zone(&self, user: &str) -> String {
         let zone = hold(&self.zones).get(user).cloned();
         zone.unwrap_or_else(|| Caller::nobody().zone)
@@ -180,6 +187,7 @@ impl Rig {
             level,
             zone: self.host.zone(user),
             proved: hold(&self.host.proved).get(user).copied(),
+            mark: self.host.mark(user),
             ..Caller::nobody()
         })
     }
@@ -191,7 +199,13 @@ impl Rig {
         hold(&self.host.proved).insert(user.into(), now);
     }
 
-    /// Sets the time zone of somebody's account. It is UTC until then.
+    /// Somebody else signs in to this avatar from now on. See [`Caller::mark`].
+    pub fn is_somebody_else(&self, user: &str) {
+        let mut earlier = hold(&self.host.earlier);
+        *earlier.entry(user.into()).or_default() += 1;
+    }
+
+    /// Sets the time zone of somebody's avatar. It is UTC until then.
     pub fn lives_in(&self, user: &str, zone: &str) {
         hold(&self.host.zones).insert(user.into(), zone.into());
     }
@@ -734,7 +748,7 @@ impl Rig {
             *at = wake.at.min(*at);
         }
         let did_it = cx.caller.user.as_ref();
-        let did_it = did_it.filter(|_| !by_itself && !cx.caller.ai);
+        let did_it = did_it.filter(|_| !by_itself);
         let mut heard = BTreeSet::new();
         for (notice, (_, text)) in outcome.notices.iter().zip(&told) {
             self.deliver(notice, text, did_it, &mut heard).await;
@@ -1259,6 +1273,10 @@ pub(crate) fn as_fields(input: Value) -> Result<Fields> {
 
 #[async_trait]
 impl Host for Eyes {
+    async fn still_in(&self, user: &str, mark: &str) -> Result<bool> {
+        Ok(self.of.mark(user) == mark)
+    }
+
     async fn record(&self, _node: &str, kind: &str, id: &str) -> Result<Option<Record>> {
         let id = if self.of.is_personal(kind) {
             format!("{}/{id}", self.user)
@@ -1355,19 +1373,13 @@ impl Host for Eyes {
 
     async fn people(&self, text: &str) -> Result<Vec<Person>> {
         // Everybody in the made-up organization.
-        let all = [
-            ("sam", false),
-            ("dana", false),
-            ("lee", false),
-            ("claude", true),
-        ];
+        let all = ["sam", "dana", "lee", "claude"];
         let text = text.to_lowercase();
-        let found = all.into_iter().filter(|(id, _)| id.contains(&text));
-        let found = found.map(|(id, ai)| Person {
+        let found = all.into_iter().filter(|id| id.contains(&text));
+        let found = found.map(|id| Person {
             id: id.into(),
             name: id[..1].to_uppercase() + &id[1..],
             email: format!("{id}@example.com"),
-            ai,
             zone: self.of.zone(id),
         });
         Ok(found.collect())

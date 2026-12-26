@@ -134,7 +134,7 @@ async fn deleting_for_good_needs_admin_and_the_trash() {
         stage.ok(&stage.dana, "list_trash", json!({})).await["items"],
         json!([])
     );
-    for fixed in ["/", "/users", "/users/sam"] {
+    for fixed in ["/", "/avatars", "/avatars/sam"] {
         let answer = stage
             .run(&stage.dana, "trash", json!({ "ref": fixed }))
             .await;
@@ -151,7 +151,7 @@ async fn everything_an_ai_did_is_taken_back_except_what_others_changed() {
     write(&stage, &sam, "/work/plan.txt", "by Sam").await;
     stage.wait(60_000);
     let since = stage.now();
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
 
     write(&stage, &ai, "/work/plan.txt", "by an AI").await;
@@ -229,7 +229,7 @@ async fn everything_an_ai_did_is_taken_back_except_what_others_changed() {
 async fn what_somebody_did_by_hand_does_not_go_with_their_ai() {
     let (stage, sam) = office().await;
     let since = stage.now();
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let through = stage.ok(&ai, "me", json!({})).await["through"]["id"].clone();
     let new = |folder: &str, name: &str| json!({ "in": folder, "name": name, "kind": "folder" });
     let file = |folder: &str, name: &str| json!({ "in": folder, "name": name, "text": "AI" });
@@ -518,7 +518,7 @@ async fn a_few_things_have_the_same_past_for_everybody() {
 
     // An AI on Dana's account that was given one file hears only of that.
     let only = [note.as_str()];
-    let helper = stage.connected(&stage.dana, None, "read", Some(&only));
+    let helper = stage.key(&stage.dana, "read", Some(&only));
     let helper = helper.await;
     let of_note = expected.iter().filter(|line| line["ref"] == json!(note));
     let of_note: Vec<_> = of_note.cloned().collect();
@@ -654,8 +654,8 @@ async fn a_device_hears_that_a_share_ran_out() {
 async fn the_access_log_tells_no_more_than_it_should() {
     let (stage, sam) = office().await;
     let max = stage.person("Max").await;
-    stage.share("/users", "max", "admin").await;
-    let new = json!({ "in": "/users/sam", "name": "diary.txt", "text": "x" });
+    stage.share("/avatars", "max", "admin").await;
+    let new = json!({ "in": "/avatars/sam", "name": "diary.txt", "text": "x" });
     let diary = stage.ok(&sam, "create", new).await["entry"]["ref"].clone();
     stage.ok(&sam, "read", json!({ "ref": diary })).await;
     for _ in 0..3 {
@@ -729,11 +729,11 @@ async fn a_folder_with_a_quota_fills_up() {
         no
     );
     stage
-        .ok(&stage.dana, "set_quota", quota("/users/sam", json!(10)))
+        .ok(&stage.dana, "set_quota", quota("/avatars/sam", json!(10)))
         .await;
     assert_eq!(
         stage
-            .run(&sam, "set_quota", quota("/users/sam", Value::Null))
+            .run(&sam, "set_quota", quota("/avatars/sam", Value::Null))
             .await,
         no
     );
@@ -1065,4 +1065,161 @@ async fn whoever_reads_all_of_it_is_in_the_log() {
     let opened = json!({ "ref": list, "user": "sam" });
     let opened = stage.ok(&stage.dana, "opened", opened).await;
     assert_eq!(opened["items"], json!([]));
+}
+
+/// Copies everything in a folder. Whatever was there before goes.
+fn copy(from: &std::path::Path, to: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(to);
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let place = to.join(entry.file_name());
+        match entry.file_type().unwrap().is_dir() {
+            true => copy(&entry.path(), &place),
+            false => _ = std::fs::copy(entry.path(), place).unwrap(),
+        }
+    }
+}
+
+/// A device says up to where it knows what happened. If the server was put back
+/// from before that, it has to say so, or the device waits for changes with
+/// numbers that others got, and believes in what is gone.
+#[tokio::test]
+async fn a_device_learns_that_the_server_was_put_back() {
+    let backup = tempfile::tempdir().unwrap();
+    // All of it, or only the central file. Then the storage notices by itself.
+    for all_of_it in [true, false] {
+        let mut stage = Stage::new().await;
+        let sam = stage.person("sam").await;
+        stage.make("/", "work", "folder").await;
+        stage.share("/work", "sam", "write").await;
+        for name in ["plan.txt", "other.txt"] {
+            stage.make("/work", name, "text").await;
+        }
+        write(&stage, &stage.dana, "/work/plan.txt", "one").await;
+        let news = async |stage: &Stage, from: &Value| {
+            let ask = json!({ "after": from["last"], "seen": from["mark"] });
+            stage.ok(&sam, "changes", ask).await
+        };
+        let first = stage.ok(&sam, "changes", json!({})).await;
+        assert_eq!(first["restored"], false);
+        stage = stage.after(|folder| copy(folder, backup.path()));
+
+        // Starting again is not being put back.
+        let start = news(&stage, &first).await;
+        assert_eq!(start["restored"], false);
+        assert_eq!(start["mark"], first["mark"]);
+        assert_ne!(start["started"], first["started"]);
+        assert_eq!(start["started"], news(&stage, &start).await["started"]);
+
+        for text in ["two", "three", "four"] {
+            write(&stage, &stage.dana, "/work/plan.txt", text).await;
+        }
+        let known = news(&stage, &first).await;
+        assert_eq!(known["items"].as_array().unwrap().len(), 3);
+        assert_eq!(known["restored"], false);
+        assert_ne!(known["mark"], first["mark"]);
+
+        stage = stage.after(|folder| match all_of_it {
+            true => copy(backup.path(), folder),
+            false => {
+                for more in ["-wal", "-shm"] {
+                    let _ = std::fs::remove_file(folder.join(format!("org.db{more}")));
+                }
+                let place = "org.db";
+                std::fs::copy(backup.path().join(place), folder.join(place)).unwrap();
+            }
+        });
+        // Others go on, up to the very same number and further.
+        for n in 0..5 {
+            let late = news(&stage, &known).await;
+            assert_eq!(late["restored"], true, "{n} later, {all_of_it}: {late}");
+            assert_eq!(
+                (&late["items"], &late["access"]),
+                (&json!([]), &json!(true))
+            );
+            // From there it goes on as always.
+            assert_eq!(news(&stage, &late).await["restored"], false);
+            stage.wait(1000);
+            write(&stage, &stage.dana, "/work/other.txt", &n.to_string()).await;
+            let next = news(&stage, &late).await;
+            assert_eq!(next["items"].as_array().unwrap().len(), 1, "{next}");
+        }
+        // Whoever only knows what the backup has too missed nothing.
+        assert_eq!(news(&stage, &first).await["restored"], false);
+    }
+}
+
+/// Somebody loses access. A server that is put back from before that has forgotten
+/// it, so whoever can open the same thing is told now. Nobody else is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_hears_that_somebody_else_lost_access() {
+    let stage = Stage::new().await;
+    let (sam, lee, noor) = (
+        stage.person("sam").await,
+        stage.person("lee").await,
+        stage.person("noor").await,
+    );
+    stage.make("/", "work", "folder").await;
+    stage.make("/work", "plans", "folder").await;
+    stage.make("/work", "open", "folder").await;
+    stage.make("/work/open", "boat.txt", "text").await;
+    stage.make("/", "other", "folder").await;
+    stage.share("/work", "sam", "write").await;
+    stage.share("/other", "noor", "write").await;
+    let now = async |who: &nbk_core::Caller| {
+        let now = stage.ok(who, "changes", json!({})).await;
+        assert_eq!(now["lost_access"], false);
+        now["last"].clone()
+    };
+    let mut at = Vec::new();
+    for who in [&stage.dana, &sam, &noor] {
+        at.push(now(who).await);
+    }
+    // Who hears it after something was done: Dana, Sam and Noor.
+    let mut hears = async |what: &str, input: Value| {
+        stage.ok(&stage.dana, what, input).await;
+        let mut heard = Vec::new();
+        for (who, at) in [&stage.dana, &sam, &noor].into_iter().zip(&mut at) {
+            let ask = json!({ "after": at, "limit": 1000 });
+            let news = stage.ok(who, "changes", ask).await;
+            *at = news["last"].clone();
+            heard.push(news["lost_access"] == true);
+        }
+        heard
+    };
+    let (nobody, both) = ([false; 3], [true, true, false]);
+    let share = |level: &str| json!({ "ref": "/work/open", "user": "lee", "level": level });
+    assert_eq!(hears("share", share("write")).await, nobody, "somebody new");
+    assert_eq!(hears("share", share("read")).await, nobody, "still gets in");
+    let lee_out = json!({ "ref": "/work/open", "user": "lee" });
+    assert_eq!(hears("unshare", lee_out).await, both);
+    assert_eq!(hears("share", share("read")).await, nobody);
+
+    // Into a folder that Lee cannot open, and around in there.
+    let to = |from: &str, to: &str| json!({ "ref": from, "to": to });
+    let moved = to("/work/open/boat.txt", "/work/plans");
+    assert_eq!(hears("move", moved).await, both);
+    let renamed = json!({ "ref": "/work/plans/boat.txt", "name": "ship.txt" });
+    assert_eq!(hears("move", renamed).await, nobody);
+    let moved = to("/work/plans/ship.txt", "/work/open");
+    assert_eq!(hears("move", moved).await, nobody);
+
+    // Its own list of people, and Sam is not on it any more.
+    let limit = json!({ "ref": "/work/plans", "on": true });
+    let limited = hears("limit", limit).await;
+    assert_eq!((limited[0], limited[2]), (true, false));
+
+    // An account that is turned off.
+    let off = json!({ "user": "lee", "on": false });
+    assert_eq!(hears("turn_avatar", off).await, both);
+    let on = json!({ "user": "lee", "on": true });
+    assert_eq!(hears("turn_avatar", on).await, nobody);
+
+    // A link for anybody.
+    let link = json!({ "ref": "/work/open", "name": "for the printer" });
+    let link = stage.ok(&stage.dana, "make_link", link).await["connection"]["id"].clone();
+    let end = json!({ "ref": "/work/open", "id": link });
+    assert_eq!(hears("end_link", end).await, both);
+    let _ = lee;
 }

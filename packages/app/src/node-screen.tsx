@@ -35,7 +35,7 @@ export function usePath(node: Entry, at?: Part): readonly PathPart[] {
 export function useSaid(): (said: Said) => string {
   const { moment, day, fromDate } = useWords();
   // Also those who were removed, because history still speaks of them.
-  const { items: users } = useList('users', { gone: true });
+  const { items: users } = useList('avatars', { gone: true });
   return useCallback((said) => {
     const words = said.text.replace(/\{(\w+)\}/g, (_, name: string) => {
       const value = said.values[name];
@@ -242,7 +242,7 @@ export function NodeScreen({ node, at, title, lead, back, main, tools, acts, pan
   const address = useAddress();
   const up = path.at(-2);
   const suggest = useMemo(() => suggestIn(client), [client]);
-  // Such as somebody's account, which says who they are to anyone.
+  // Such as an avatar, which says who it is to anyone.
   const closed = node.level === null && !web(node.kind)?.open;
   // Somebody came for a comment. On a narrow screen those are behind a button.
   const [open, setOpen] = useState<boolean | undefined>(query.has('comment') || undefined);

@@ -33,7 +33,7 @@ pub(super) struct Bringing {
 /// Whether a seat sees only a part of what its user has. Imports of the others
 /// are none of its business then.
 fn limited(seat: &Seat) -> bool {
-    seat.ai || seat.most != Level::Admin || seat.only.is_some()
+    seat.most != Level::Admin || seat.only.is_some()
 }
 
 /// An import as it is kept between two starts of the server.

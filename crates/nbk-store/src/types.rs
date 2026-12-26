@@ -26,8 +26,8 @@ pub struct By {
     /// saved before, nothing is done and the first answer is given again.
     #[serde(skip)]
     pub request: Option<String>,
-    /// What a wake that is [theirs](nbk_driver::Wake::mine) is kept with, in place
-    /// of `through`. For something that says more about who it is than people read.
+    /// What a wake that is [theirs](nbk_driver::Wake::mine) and a job are kept with, in
+    /// place of `through`. It says more about who it is than people read.
     #[serde(skip)]
     pub way: Option<String>,
 }
@@ -222,11 +222,9 @@ pub struct Share {
     pub until: Option<Time>,
 }
 
-/// A user of the organization.
+/// An avatar of the organization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Account {
-    /// Whether this is an avatar, the account of an AI.
-    pub avatar: bool,
     /// When it was disabled, if it is.
     pub disabled: Option<Time>,
 }
@@ -507,6 +505,31 @@ pub struct Cleaned {
     pub blobs: u64,
     /// How many bytes they took.
     pub bytes: u64,
+}
+
+/// Which of the files that people put in the store are sealed on disk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SealedSoFar {
+    /// None. Only in a store from before files were sealed.
+    Nothing,
+    /// The new ones, and not every older one yet.
+    NewOnes,
+    /// All of them.
+    Everything,
+}
+
+/// What sealing older files did.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Sealed {
+    /// How many were sealed.
+    pub blobs: u64,
+    /// How many bytes are in them.
+    pub bytes: u64,
+    /// The SHA-256 of those that are damaged. They stay as they were.
+    pub damaged: Vec<String>,
+    /// Whether it has to be called again: it was told to stop before the end, or
+    /// somebody was still writing a file that is not sealed.
+    pub stopped: bool,
 }
 
 /// Something a user was told.

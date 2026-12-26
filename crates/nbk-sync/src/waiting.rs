@@ -29,6 +29,9 @@ pub(crate) struct Wait {
     pub tick: i64,
     /// Why the server does not take it, if it stays here all the same.
     pub stuck: Option<nbk_core::Error>,
+    /// Whether what it brings was written before the server was put back from a
+    /// backup, see `older`.
+    pub before: bool,
 }
 
 /// What a change does.
@@ -46,6 +49,9 @@ pub(crate) enum What {
         holds: bool,
         hash: Option<String>,
         bytes: Option<u64>,
+        /// What of this was done here and never sent, see `older`.
+        #[serde(default, skip_serializing_if = "Unsent::is_nothing")]
+        unsent: Unsent,
     },
     /// Replaces contents.
     Write {
@@ -68,9 +74,34 @@ pub(crate) enum What {
         was: Option<(NodeId, String)>,
     },
     /// Changes records.
-    Merge { base: Rev, changes: Vec<Change> },
+    Merge {
+        base: Rev,
+        changes: Vec<Change>,
+        /// They were on the server before it was put back, see `older`. Only the ones
+        /// that nobody touched since `base` go out.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
     /// Any other operation that may wait, as it is.
     Ask { op: String, input: Value },
+}
+
+/// Something is made again that the server lost, and was changed here before that
+/// was known. If somebody else makes it first, these changes still have to go out.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Unsent {
+    /// The contents are a change to these.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<String>,
+    /// It was moved to this place, or got this name.
+    #[serde(default)]
+    pub moved: bool,
+}
+
+impl Unsent {
+    fn is_nothing(&self) -> bool {
+        *self == Self::default()
+    }
 }
 
 impl Wait {
@@ -158,7 +189,7 @@ pub(crate) fn hashes(value: &Value, out: &mut Vec<String>) {
     }
 }
 
-const COLUMNS: &str = "seq, request, node, into_, what, at, tick, stuck";
+const COLUMNS: &str = "seq, request, node, into_, what, at, tick, stuck, before";
 
 fn read(r: &rusqlite::Row<'_>) -> Result<Wait> {
     let stuck: Option<String> = r.get(7)?;
@@ -171,6 +202,7 @@ fn read(r: &rusqlite::Row<'_>) -> Result<Wait> {
         at: r.get(5)?,
         tick: r.get(6)?,
         stuck: stuck.map(|text| serde_json::from_str(&text)).transpose()?,
+        before: r.get(8)?,
     })
 }
 
@@ -188,8 +220,11 @@ pub(crate) fn add(
         None => crate::nodes::random_id(tx)?,
     };
     let tick = tx.tick()?;
-    let sql = "INSERT INTO waiting (request, node, into_, what, at, tick)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6) RETURNING seq";
+    // Whoever does this may not know yet that the server was put back.
+    let sql = "INSERT INTO waiting (request, node, into_, what, at, tick, before)
+               VALUES (?1, ?2, ?3, ?4, ?5, ?6,
+                 EXISTS (SELECT 1 FROM nodes WHERE id IN (?2, ?3) AND before = 1))
+               RETURNING seq";
     let mut add = tx.prepare_cached(sql)?;
     let seq = add.query_row(
         rusqlite::params![
@@ -204,6 +239,12 @@ pub(crate) fn add(
     )?;
     note_records(tx, seq, node, what)?;
     Ok(seq)
+}
+
+/// What a change brings is from before the server was put back.
+pub(crate) fn is_from_before(tx: &Tx<'_>, seq: i64) -> Result<()> {
+    run(tx, "UPDATE waiting SET before = 1 WHERE seq = ?1", &[&seq])?;
+    Ok(())
 }
 
 /// Remembers which records a change is about.

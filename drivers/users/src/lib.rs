@@ -1,5 +1,5 @@
-//! An account in the tree. It opens as the folder of whoever it belongs to. The
-//! account itself is the core's, because every access check needs it.
+//! An avatar in the tree. It opens as the folder of whoever it belongs to. The
+//! avatar itself is the core's, because every access check needs it.
 
 use nbk_driver::*;
 
@@ -14,7 +14,7 @@ impl Driver for Users {
             contract: CONTRACT,
             kinds: vec![Kind {
                 holds_nodes: true,
-                ..Kind::file("user", "Person")
+                ..Kind::file("user", "Avatar")
             }],
         }
     }

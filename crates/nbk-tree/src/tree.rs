@@ -49,6 +49,8 @@ impl Tree {
             safe: Default::default(),
             away: Default::default(),
             disk: crate::disk::Watched::new(),
+            this_start: crate::ids::key("start")?,
+            mark_key: Default::default(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -84,11 +86,11 @@ impl Tree {
         let who = who.to_owned();
         self.wait(move |tree, _| {
             let person = tree.person(&who)?;
-            if person.account.avatar || person.account.state == UserState::Off {
-                let why = format!("{} is turned off, or is an avatar", person.account.name);
+            if person.account.state == UserState::Off {
+                let why = format!("{} is turned off", person.account.name);
                 return Err(Error::refused(why));
             }
-            tree.invitation(&person.id, 1, &tree.nobody())
+            tree.invitation(&person.id, 1, &tree.nobody(), None)
         })
         .await
     }
@@ -127,7 +129,7 @@ impl Inner {
         let by = self.nobody();
         for (id, parent, name, kind) in [
             (TOP, None, name, &self.kinds.top),
-            (USERS, Some(TOP), "users", &self.kinds.users),
+            (USERS, Some(TOP), "avatars", &self.kinds.users),
         ] {
             let made = self.storage.create(Create {
                 id: id.into(),
@@ -158,9 +160,9 @@ impl Inner {
         if admins.iter().any(|person| person.can_sign_in()) {
             return Err(Error::refused("somebody here can sign in already"));
         }
-        let able = |p: &&&Arc<Person>| !p.account.avatar && p.account.state != UserState::Off;
+        let able = |p: &&&Arc<Person>| p.account.state != UserState::Off;
         if let Some(admin) = admins.iter().find(able) {
-            return self.invitation(&admin.id, 7, &by);
+            return self.invitation(&admin.id, 7, &by, None);
         }
         if !self.nobody_came() {
             let why = "nobody here can sign in and is Admin of everything";
@@ -171,7 +173,6 @@ impl Inner {
             None => {
                 let account = Account {
                     name: first.to_owned(),
-                    avatar: false,
                     state: UserState::New,
                     never_came: false,
                     left: None,
@@ -180,8 +181,12 @@ impl Inner {
                     zone: None,
                     zone_chosen: false,
                     invited: None,
+                    invited_by: None,
+                    maker: None,
                     connections: vec![],
                     way_in: WayIn::default(),
+                    came: by.at,
+                    before: None,
                     secrets: BTreeMap::new(),
                 };
                 let handle = handle_for(first);
@@ -201,7 +206,7 @@ impl Inner {
         let alone = self.alone();
         self.edit(&place, &by, entry.rev, to)?;
         drop(alone);
-        self.invitation(&person.id, 7, &by)
+        self.invitation(&person.id, 7, &by, None)
     }
 
     /// Names the organization and its first person, while nobody has come yet.
@@ -534,14 +539,15 @@ impl Inner {
             Op::Limit(it) => Answer::Limit(self.limit(me, by, &at()?, it.on)?),
 
             Op::GetMe(_) => Answer::GetMe(self.get_me(me)?),
-            Op::Users(it) => Answer::Users(self.users(it)),
+            Op::Avatars(it) => Answer::Avatars(self.users(it)),
             Op::SetStatus(it) => Answer::SetStatus(self.set_status(me, it)?),
-            Op::AddUser(it) => Answer::AddUser(self.add_user(me, it, by)?),
-            Op::SetUser(it) => Answer::SetUser(self.set_user(me, it, by)?),
+            Op::AddAvatar(it) => Answer::AddAvatar(self.add_avatar(me, it, by)?),
+            Op::SetAvatar(it) => Answer::SetAvatar(self.set_avatar(me, it, by)?),
             Op::Invite(it) => Answer::Invite(self.invite(me, it, by)?),
-            Op::TurnUser(it) => Answer::TurnUser(self.turn_user(it, by)?),
+            Op::TurnAvatar(it) => Answer::TurnAvatar(self.turn_avatar(it, by)?),
             Op::Connections(it) => Answer::Connections(self.connections(me, it)?),
             Op::Connect(it) => Answer::Connect(self.add_connection(me, it, by)?),
+            Op::TakeWayIn(it) => Answer::TakeWayIn(self.take_way_in(me, it, by)?),
             Op::AddSshKey(it) => Answer::AddSshKey(self.add_ssh_key(me, it, by)?),
             Op::SetConnection(it) => Answer::SetConnection(self.set_connection(me, it, by)?),
 
@@ -598,7 +604,7 @@ impl Inner {
             }
             Op::AskAccess(it) => Answer::AskAccess(self.ask_access(me, &it)?),
             Op::RefuseAccess(it) => Answer::RefuseAccess(self.refuse(me, &at()?, &it.user)?),
-            Op::RemoveUser(it) => Answer::RemoveUser(self.remove_user(me, by, &it)?),
+            Op::RemoveAvatar(it) => Answer::RemoveAvatar(self.remove_avatar(me, by, &it)?),
             Op::Comments(it) => Answer::Comments(self.comments(me, &at()?, &it, work)?),
             Op::Comment(it) => Answer::Comment(self.comment(me, by, &at()?, it, work)?),
             Op::SetComment(it) => {

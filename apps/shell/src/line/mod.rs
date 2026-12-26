@@ -420,7 +420,7 @@ async fn forget(app: &AppHandle, line: &Line) -> Reply<()> {
     Ok(())
 }
 
-/// What this is called in the list of what is connected to an account.
+/// What this is called in the list of what is connected to an avatar.
 fn here(app: &AppHandle) -> String {
     let name = app.config().product_name.clone().unwrap_or_default();
     // Somebody with two Macs has to know which one to cut off.

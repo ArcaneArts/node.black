@@ -75,9 +75,9 @@ pub fn write(s: &mut Script) {
     s.folder(s.at(-46, 9, 2), "lee", "/workshop/first boats");
     s.folder(s.at(-13, 8, 0), "dana", "/company/weekly");
     s.folder(s.at(-13, 10, 54), "ines", "/company/weekly/templates");
-    s.folder(s.at(-10, 16, 0), "sam", "/users/sam/templates");
-    s.folder(s.at(-29, 16, 0), "sam", "/users/sam/journal");
-    s.folder(s.at(-32, 16, 0), "lee", "/users/lee/drawings");
+    s.folder(s.at(-10, 16, 0), "sam", "/avatars/sam/templates");
+    s.folder(s.at(-29, 16, 0), "sam", "/avatars/sam/journal");
+    s.folder(s.at(-32, 16, 0), "lee", "/avatars/lee/drawings");
     // The rest of a folder of a gigabyte is nobody's business but Noor's.
     let quota = json!({ "ref": "/launch/photos", "bytes": 1_000_000_000_u64 });
     s.run(s.at(-14, 11, 30), "mika", "set_quota", quota);
@@ -88,10 +88,10 @@ pub fn write(s: &mut Script) {
             9,
             "dana",
             "/launch/launch brief.md",
-            "/users/dana",
+            "/avatars/dana",
             "brief",
         ),
-        (-28, 10, "sam", "/booking", "/users/sam", "booking"),
+        (-28, 10, "sam", "/booking", "/avatars/sam", "booking"),
         (
             -19,
             10,
@@ -109,7 +109,14 @@ pub fn write(s: &mut Script) {
             "building manual",
         ),
         (-6, 15, "ines", "/launch/price list.csv", "/money", "prices"),
-        (-8, 9, "noor", "/launch/photos", "/users/noor", "Tidewater"),
+        (
+            -8,
+            9,
+            "noor",
+            "/launch/photos",
+            "/avatars/noor",
+            "Tidewater",
+        ),
     ] {
         let link = json!({ "to": to, "in": folder, "name": name });
         s.run(s.at(days, hour, 45), who, "link", link);

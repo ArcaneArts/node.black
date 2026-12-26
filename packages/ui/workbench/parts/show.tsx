@@ -98,7 +98,7 @@ export const LOOKS: Specimen[] = [
 export const MARKS: Specimen[] = [
   { of: 'Tabs', state: 'the second one', draw: () => <Sides /> },
   { of: 'Section', state: 'with something at its end', draw: () => <Section title="Devices" act={<Go quiet to="/">See all</Go>}><Text>Three devices keep a copy.</Text></Section> },
-  { of: 'Face', state: 'a person, an avatar, here now', draw: () => <ActRow><Face who="sam" /><Face who="claude" /><Face who="dana" here /><Face who="lee" size="large" /></ActRow> },
+  { of: 'Face', state: 'somebody, here now', draw: () => <ActRow><Face who="sam" /><Face who="claude" /><Face who="dana" here /><Face who="lee" size="large" /></ActRow> },
   { of: 'Face', state: 'somebody without an account', draw: () => <ActRow><Face who={{ name: 'Noor Aziz', address: 'noor@gullrock.example' }} /><Face who={{ name: 'sam', address: 'sam@elsewhere.example' }} size="large" /></ActRow> },
   { of: 'Faces', state: 'more than four', draw: () => <Faces who={['dana', 'sam', 'lee', 'claude', 'mika', 'noor']} here={['claude']} /> },
   { of: 'People', state: 'who has it', draw: () => <People who={['dana', 'sam', 'lee', 'claude']} onPress={() => {}} /> },
@@ -114,7 +114,7 @@ export const MARKS: Specimen[] = [
   { of: 'Code', state: 'in a line', draw: () => <Text>Lee merged <Code>4cc534b</Code> into <Code>main</Code>.</Text> },
   { of: 'Go', state: 'in a line, and at the end of a section', draw: () => <ActRow><Go to="/">Dana</Go><Go quiet to="/">See all</Go></ActRow> },
   { of: 'Beside', state: 'two parts', wide: true, draw: () => <Beside><Section title="Devices"><Text quiet>Three keep a copy.</Text></Section><Section title="Signing in"><Text quiet>With a passkey.</Text></Section></Beside> },
-  { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp/claude" /> },
+  { of: 'Copy', state: 'an address', draw: () => <Copy text="https://tidewater.example/mcp" /> },
   { of: 'Embed', state: 'part of a file, with something to do', wide: true, draw: () => <Embed name="lease.pdf" note="page 3 of 12" to="/lease.pdf" lead={{ icon: FileText }} end={<Act quiet do={{ label: 'Next page', icon: ChevronRight, does: () => {} }} />}><Prose text={'The boathouse is let until the end of March.\n\n- Rent on the first\n- Heating is on us'} /></Embed> },
   { of: 'Embed', state: 'only a name, and what is going on', wide: true, draw: () => <Embed name="talk" to="/talk" lead={{ icon: MessageCircle }} live={{ tone: 'quiet', text: '4 new' }} /> },
   { of: 'EmbedPicture', state: 'nothing around it', wide: true, draw: () => <EmbedPicture src={HARBOR} name="harbor at dusk.png" to="/harbor" instead={<Text>harbor at dusk.png</Text>} /> },

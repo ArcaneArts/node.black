@@ -258,7 +258,12 @@ async fn nobody_finds_one() {
 async fn what_it_shows_is_in_the_log_and_kept_nowhere() {
     let (stage, id) = safe().await;
     let me = proved(&stage.dana);
-    assert_eq!(look(&stage, &stage.dana, &id).await, Err(Error::Prove));
+    // Signed in, and it is long ago that they showed who they are.
+    let later = nbk_core::Caller {
+        proved: None,
+        ..me.clone()
+    };
+    assert_eq!(look(&stage, &later, &id).await, Err(Error::Prove));
 
     // With everything that makes storage keep an answer.
     let base = stage.ok(&me, "get", json!({ "ref": "/safe" })).await["inside"].clone();
@@ -273,7 +278,7 @@ async fn what_it_shows_is_in_the_log_and_kept_nowhere() {
         let first = serde_json::to_value(first).unwrap();
         assert_eq!(first["reply"]["what"], HIDDEN);
         // The same request from somebody who shows nothing.
-        let again = stage.tree.run(&stage.dana, request(&ask)).await;
+        let again = stage.tree.run(&later, request(&ask)).await;
         assert_eq!(again.map(drop), Err(Error::Prove));
     }
 
@@ -385,17 +390,16 @@ async fn a_lost_key_is_not_replaced_quietly() {
     let kept = std::fs::read(&key).unwrap();
     let me = proved(&stage.dana);
     std::fs::remove_file(&key).unwrap();
-    let stage = stage.again();
+    let stage = stage.after(|folder| {
+        // Everything is sealed with it, so nothing opens, and whoever runs the server
+        // hears why.
+        let opened = nbk_store::Store::open(folder).err();
+        let why = opened.expect("it does not open").to_string();
+        assert!(why.contains("the key of this organization"), "{why}");
+        assert!(!folder.join("key").exists(), "there is a new key");
+        std::fs::write(folder.join("key"), &kept).unwrap();
+    });
     let put = json!({ "ref": "/safe", "action": "put", "input": { "what": "new" } });
-    // Neither for what is sealed nor for a password, and the reason is told to
-    // whoever runs the server.
-    assert!(stage.run(&me, "call", put.clone()).await.is_err());
-    let secret = json!({ "ref": "/safe", "name": "password", "secret": "x" });
-    assert!(stage.run(&me, "set_secret", secret).await.is_err());
-    assert!(look(&stage, &me, &id).await.is_err());
-    assert!(!key.exists(), "there is a new key");
-    std::fs::write(&key, kept).unwrap();
-    let stage = stage.again();
     assert_eq!(look(&stage, &me, &id).await, Ok(HIDDEN.into()));
     stage.ok(&me, "call", put).await;
 }

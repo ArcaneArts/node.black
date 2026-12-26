@@ -199,10 +199,10 @@ async fn a_visit_is_listed_once() {
 async fn a_quota_does_not_bring_back_an_account_as_it_was() {
     let stage = Stage::new().await;
     let sam = stage.person("Sam").await;
-    let ai = stage.connected(&sam, None, "write", None).await;
+    let ai = stage.key(&sam, "write", None).await;
     let connection = ai.connection.clone().unwrap();
     // Somebody looked at it before, so it is remembered.
-    let folder = json!({ "ref": "/users/sam" });
+    let folder = json!({ "ref": "/avatars/sam" });
     stage.ok(&sam, "get", folder).await;
 
     let (tree, dana) = (stage.tree.clone(), stage.dana.clone());
@@ -212,7 +212,7 @@ async fn a_quota_does_not_bring_back_an_account_as_it_was() {
     let hook = move || {
         let op = Op::parse(
             "set_quota",
-            json!({ "ref": "/users/sam", "bytes": 1_000_000 }),
+            json!({ "ref": "/avatars/sam", "bytes": 1_000_000 }),
         );
         std::thread::spawn(move || {
             // It may be refused, because somebody else was first.

@@ -95,7 +95,11 @@ async fn come_in(tree: &Tree, code: &str) -> Result<Caller> {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await?;
-    tree.enter(&key, None).await
+    Ok(Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await?
+    })
 }
 
 impl Stage {
@@ -112,7 +116,7 @@ impl Stage {
             ("lee", Some(Level::Read)),
             ("nora", None),
         ] {
-            run(&tree, &dana, "add_user", json!({ "name": name })).await?;
+            run(&tree, &dana, "add_avatar", json!({ "name": name })).await?;
             let made = run(&tree, &dana, "invite", json!({ "user": name })).await?;
             others.push(come_in(&tree, made["code"].as_str().unwrap_or_default()).await?);
             if let Some(level) = level {

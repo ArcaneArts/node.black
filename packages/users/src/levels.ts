@@ -1,11 +1,11 @@
-// What an account may do in a folder and in what is in it, the way the core works it
+// What an avatar may do in a folder and in what is in it, the way the core works it
 // out. Without a screen, so it can be tested alone.
 
 import type { Entry, Level, Limits, Share } from '@node-black/client';
 
 const RANK: Record<Level, number> = { read: 1, write: 2, admin: 3 };
 
-/** What an account may do at one place, and why. */
+/** What an avatar may do at one place, and why. */
 export interface Standing {
   level: Level | null;
   /** Where that comes from: this very place, or the name of one above it. */
@@ -15,10 +15,10 @@ export interface Standing {
   until: number | null;
 }
 
-/** At a place that the account was given. */
+/** At a place that the avatar was given. */
 export const standsAt = ({ level, only_here: onlyHere, until }: Share): Standing => ({ level, from: 'here', onlyHere, until });
 
-/** At something straight inside a place. `given` is everything the account was given,
+/** At something straight inside a place. `given` is everything the avatar was given,
  * by ref. */
 export function standsIn(one: Pick<Entry, 'ref' | 'holds_nodes' | 'limited'>, around: Standing & { name: string }, given: ReadonlyMap<string, Share>): Standing {
   const here = given.get(one.ref);
@@ -30,7 +30,7 @@ export function standsIn(one: Pick<Entry, 'ref' | 'holds_nodes' | 'limited'>, ar
   return { level: above, from: around.from === 'here' ? { name: around.name } : around.from, onlyHere: false, until: above === null ? null : around.until };
 }
 
-/** An AI on somebody's account has at most what that has, and never decides who gets
+/** A key for a script has at most what its avatar has, and never decides who gets
  * in. */
 export const atMost = (level: Level | null, limits: Pick<Limits, 'level'> | undefined): Level | null => {
   if (level === null || !limits) return level;

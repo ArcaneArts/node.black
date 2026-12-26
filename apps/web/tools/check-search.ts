@@ -63,7 +63,7 @@ export const SEARCH: Check[] = [
       await page.locator('[role=row] b').first().waitFor();
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+K' : 'Control+K');
       await bar(page).fill('dan');
-      await page.getByRole('option', { name: /Dana.*Person/ }).waitFor();
+      await page.getByRole('option', { name: /Dana.*Avatar/ }).waitFor();
       await bar(page).fill('slipway');
       const inside = page.getByRole('option', { name: /lease 2026\.pdf/ });
       await inside.waitFor();

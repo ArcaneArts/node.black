@@ -119,9 +119,9 @@ pub struct Past {
 /// Who did something that the core has not seen happen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Author {
-    /// The ID of the user, if the driver knows that it was one of them.
+    /// The ID of the avatar, if the driver knows that it was one of them.
     pub user: Option<String>,
-    /// What they are called where it happened. Often somebody without an account
+    /// What they are called where it happened. Often somebody without an avatar
     /// here, such as the author of a commit that was imported.
     pub name: String,
 }

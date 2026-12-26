@@ -49,7 +49,7 @@ impl Allowed {
         let at = input["ref"].as_str().unwrap_or_default();
         let place = self.places.iter().any(|place| place == at);
         match op {
-            "me" | "users" | "describe" => first,
+            "me" | "avatars" | "describe" => first,
             "query" | "read" | "list" => place,
             "call" => place && input["action"] == "look",
             _ => false,

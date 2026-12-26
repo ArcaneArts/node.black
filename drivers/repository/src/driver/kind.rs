@@ -129,6 +129,7 @@ fn records() -> Vec<RecordDef> {
                 text("commit", "Commit").required(),
                 FieldDef::new("moved", "Moved", Holds::Time).indexed(),
                 FieldDef::new("by", "By", Holds::User),
+                text(MARK, "How they came in"),
             ],
         ),
         // There is one of these.
@@ -141,6 +142,7 @@ fn records() -> Vec<RecordDef> {
                 text("title", "Title").required(),
                 text("text", "Text"),
                 FieldDef::new("author", "Author", Holds::User).required(),
+                text(MARK, "How they came in"),
                 text("from", "From").required(),
                 text("into", "Into").required(),
                 // Its newest commit. Once it is over, the last one it had.

@@ -102,7 +102,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    // The door says that they showed who they are just now.
+    Caller {
+        proved: Some(Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 /// A mail with a PDF, as it comes from a server.
@@ -147,7 +151,7 @@ impl Stage {
             trouble,
             folder,
         };
-        stage.ok("add_user", json!({ "name": "Jo" })).await;
+        stage.ok("add_avatar", json!({ "name": "Jo" })).await;
         let code = stage.ok("invite", json!({ "user": "jo" })).await["code"].clone();
         stage.jo = enter(&stage.tree, code.as_str().unwrap()).await;
         for (name, kind, input) in [

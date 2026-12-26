@@ -1,7 +1,8 @@
 //! Passkeys. The checking is done by `webauthn-rs`. This remembers what was
-//! asked until the answer comes, and finds the account a passkey belongs to.
+//! asked until the answer comes, and finds the avatar a passkey belongs to.
 
 use crate::door::random_id;
+use crate::guard::Network;
 use nbk_core::{Error, Passkey as Kept, Result, UserId};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -18,10 +19,13 @@ use webauthn_rs::prelude::{
 const LASTS: Duration = Duration::from_secs(5 * 60);
 /// How many can be open at once. Strangers can start one, so there is an end.
 const MOST: usize = 10_000;
+/// How many of them from one network, so that nobody pushes out what others were
+/// asked. An office behind one address has plenty.
+const FROM_ONE: usize = 200;
 
 /// A question that was asked.
 enum Open {
-    /// To make a passkey for this user, for the way in with this ID.
+    /// To make a passkey for this avatar, for the way in with this ID.
     New(UserId, String, PasskeyRegistration),
     /// To use one, whoever it belongs to.
     Use(DiscoverableAuthentication),
@@ -29,7 +33,14 @@ enum Open {
 
 /// Questions that wait for their answer.
 #[derive(Default)]
-pub(crate) struct Passkeys(Mutex<HashMap<String, (Instant, Url, Open)>>);
+pub(crate) struct Passkeys(Mutex<HashMap<String, Asked>>);
+
+struct Asked {
+    at: Instant,
+    from: Network,
+    page: Url,
+    open: Open,
+}
 
 fn failed(e: WebauthnError) -> Error {
     Error::refused(format!("this passkey did not work: {e}"))
@@ -60,18 +71,40 @@ fn site(page: &Url) -> Result<Webauthn> {
     site.map_err(|e| Error::unsupported(format!("passkeys at {page}: {e}")))
 }
 
+/// Which one makes room for another from this network: the oldest from there if there
+/// are many, or the oldest of all.
+pub(crate) fn too_many<T>(
+    all: &HashMap<String, T>,
+    of: impl Fn(&T) -> (Instant, Network),
+    from: Network,
+    from_one: usize,
+    most: usize,
+) -> Option<String> {
+    let there = || all.iter().filter(|(_, one)| of(one).1 == from);
+    let first = match there().count() >= from_one {
+        true => there().min_by_key(|(_, one)| of(one).0),
+        false if all.len() >= most => all.iter().min_by_key(|(_, one)| of(one).0),
+        false => None,
+    };
+    first.map(|(id, _)| id.clone())
+}
+
 impl Passkeys {
-    fn keep(&self, page: &Url, open: Open) -> Result<String> {
+    fn keep(&self, page: &Url, from: Network, open: Open) -> Result<String> {
         let id = random_id()?;
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.retain(|_, (since, ..)| since.elapsed() < LASTS);
-        if all.len() >= MOST {
-            let oldest = all.iter().min_by_key(|(_, (since, ..))| *since);
-            if let Some(oldest) = oldest.map(|(id, _)| id.clone()) {
-                all.remove(&oldest);
-            }
+        all.retain(|_, one| one.at.elapsed() < LASTS);
+        let goes = too_many(&all, |one| (one.at, one.from), from, FROM_ONE, MOST);
+        if let Some(goes) = goes {
+            all.remove(&goes);
         }
-        all.insert(id.clone(), (Instant::now(), page.clone(), open));
+        let one = Asked {
+            at: Instant::now(),
+            from,
+            page: page.clone(),
+            open,
+        };
+        all.insert(id.clone(), one);
         Ok(id)
     }
 
@@ -79,7 +112,7 @@ impl Passkeys {
     fn take(&self, id: &str, page: &Url) -> Result<Open> {
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         match all.remove(id) {
-            Some((since, asked, open)) if since.elapsed() < LASTS && asked == *page => Ok(open),
+            Some(one) if one.at.elapsed() < LASTS && one.page == *page => Ok(one.open),
             _ => Err(Error::refused("this took too long. Try again")),
         }
     }
@@ -87,11 +120,12 @@ impl Passkeys {
     /// Asks a browser to make a passkey. Gives the ID of the question, and what
     /// goes into `navigator.credentials.create`.
     ///
-    /// The passkey remembers `way`, the ID of the way in, and not the account. So
+    /// The passkey remembers `way`, the ID of the way in, and not the avatar. So
     /// it still works when that is moved to another one.
     pub(crate) fn begin_new(
         &self,
         page: &Url,
+        from: Network,
         user: &nbk_core::User,
         way: &str,
         have: &[Kept],
@@ -110,11 +144,15 @@ impl Passkeys {
             which.insert("residentKey".into(), "required".into());
             which.insert("requireResidentKey".into(), true.into());
         }
-        let id = self.keep(page, Open::New(user.id.clone(), way.to_owned(), state))?;
+        let id = self.keep(
+            page,
+            from,
+            Open::New(user.id.clone(), way.to_owned(), state),
+        )?;
         Ok((id, ask))
     }
 
-    /// Checks the new passkey. It has to be for the user who was asked. Gives the
+    /// Checks the new passkey. It has to be for the avatar who was asked. Gives the
     /// ID of the way in as well that it remembers.
     pub(crate) fn finish_new(
         &self,
@@ -133,13 +171,13 @@ impl Passkeys {
     }
 
     /// Asks a browser for any passkey it has for this site.
-    pub(crate) fn begin_use(&self, page: &Url) -> Result<(String, Value)> {
+    pub(crate) fn begin_use(&self, page: &Url, from: Network) -> Result<(String, Value)> {
         let (ask, state) = site(page)?
             .start_discoverable_authentication()
             .map_err(failed)?;
         let ask = serde_json::to_value(ask)
             .map_err(|e| Error::broken(format!("a passkey question: {e}")))?;
-        Ok((self.keep(page, Open::Use(state))?, ask))
+        Ok((self.keep(page, from, Open::Use(state))?, ask))
     }
 
     /// The ID of the way in it says it belongs to. Nothing is checked yet.
@@ -151,7 +189,7 @@ impl Passkeys {
         Ok(number.simple().to_string())
     }
 
-    /// Checks it against the ones this user has. Gives which one it was, brought
+    /// Checks it against the ones this avatar has. Gives which one it was, brought
     /// up to date.
     pub(crate) fn finish_use(
         &self,
@@ -172,5 +210,25 @@ impl Passkeys {
             .map_err(failed)?;
         key.update_credential(&done);
         Ok((at, key))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::IpAddr;
+
+    #[test]
+    fn a_stranger_pushes_out_no_question_of_others() {
+        let passkeys = Passkeys::default();
+        let page = Url::parse("http://localhost:4747").unwrap();
+        let from = |text: &str| Network::from(text.parse::<IpAddr>().unwrap());
+        let ask = |at: &str| passkeys.begin_use(&page, from(at)).unwrap().0;
+        let sam = ask("203.0.113.7");
+        for _ in 0..=MOST {
+            ask("198.51.100.9");
+        }
+        assert_eq!(passkeys.0.lock().unwrap().len(), FROM_ONE + 1);
+        assert!(passkeys.take(&sam, &page).is_ok());
     }
 }

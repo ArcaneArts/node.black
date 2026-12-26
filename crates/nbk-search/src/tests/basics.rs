@@ -9,8 +9,8 @@ use nbk_driver::{Fields, Piece, json};
 /// A few things that Dana can open, and Sam not.
 fn office() -> World {
     let world = World::new();
-    world.user("dana", "Dana Reyes", false);
-    world.user("sam", "Sam Okafor", false);
+    world.user("dana", "Dana Reyes");
+    world.user("sam", "Sam Okafor");
     world.share("top", "dana", Some(share(Level::Admin)));
     world.node("projects", Some("top"), "Projects", "folder");
     world.node("plan", Some("projects"), "Harbor plan.md", "file");
@@ -327,7 +327,7 @@ fn by_a_person_and_with_a_file() {
 fn what_you_open_comes_first_for_you_only() {
     let world = World::new();
     for user in ["dana", "sam"] {
-        world.user(user, user, false);
+        world.user(user, user);
         world.share("top", user, Some(share(Level::Read)));
     }
     for nr in 0..400 {

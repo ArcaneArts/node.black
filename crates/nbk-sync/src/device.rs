@@ -157,7 +157,8 @@ pub(crate) enum Job {
     Send(i64),
     /// Bring a folder on this computer in step.
     Tend(i64),
-    /// Something about one node: `check`, `look`, `kind`, `records` or `fetch`.
+    /// Something about one node: `check`, `look`, `kind`, `records`, `compare` or
+    /// `fetch`.
     Node(&'static str, NodeId),
 }
 
@@ -168,7 +169,7 @@ const LISTEN: Duration = Duration::from_secs(60);
 const ASK: Duration = Duration::from_secs(5);
 
 /// What there is to do about nodes, in the order that it matters.
-const TODO: [&str; 5] = ["check", "look", "kind", "records", "fetch"];
+const TODO: [&str; 6] = ["check", "look", "kind", "records", "compare", "fetch"];
 
 /// What came of a [`step`](Device::step).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -509,8 +510,10 @@ impl Inner {
             live.busy.insert(Job::CatchUp);
             return Ok(Ok(Job::CatchUp));
         }
-        if unsure {
-            // Another thread is finding out, or has to wait.
+        if behind {
+            // Another thread is finding out, or has to wait. What others did comes
+            // first, so that nothing is sent on top of something we could have known,
+            // and nothing is believed of a server that was put back from a backup.
             return Ok(Err(soonest.map(|at| at.saturating_sub(now))));
         }
         if again && !live.busy.contains(&Job::Again) && !waits(&mut soonest, live, &Job::Again) {
@@ -520,12 +523,7 @@ impl Inner {
         let busy: HashSet<i64> = live.sending.keys().copied().collect();
         let taken = live.sending.values().flatten().cloned().collect();
         let soon = std::cell::Cell::new(None);
-        // What others did comes first, so that nothing is sent on top of something
-        // we could have known.
         let next = self.db.read(|c| {
-            if behind {
-                return Ok(None);
-            }
             waiting::next(c, &busy, taken, live.alone, |seq| {
                 let mut at = soon.get();
                 let late = waits(&mut at, live, &Job::Send(seq));
@@ -567,6 +565,7 @@ impl Inner {
             Job::Node("look", node) => self.look(node),
             Job::Node("kind", node) => self.learn_kind(node),
             Job::Node("records", node) => self.fetch_records(node),
+            Job::Node("compare", node) => self.compare_records(node),
             Job::Node(_, node) => self.fetch(node),
         }?;
         self.clear_useless()

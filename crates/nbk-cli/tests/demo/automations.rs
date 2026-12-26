@@ -79,7 +79,7 @@ fn a_mail_becomes_a_row_and_a_message() {
     // The demo is full of letters, and none of them has just arrived.
     let letter = json!({ "to": ["support@tidewater.example"],
                          "subject": "The rudder is loose", "text": "It wobbles." });
-    it.call("/users/dana/mail", "send", letter);
+    it.call("/avatars/dana/mail", "send", letter);
     let row = it.wait("the row", || it.records("/work/found", "row").pop());
     assert_eq!(row["fields"]["title"], "The rudder is loose");
     let said = it.wait("the message", || it.records("/work/talk", "message").pop());

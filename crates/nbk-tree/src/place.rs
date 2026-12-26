@@ -28,12 +28,12 @@ pub(crate) struct Place {
     pub trashed: Option<Time>,
     pub shares: BTreeMap<NodeId, Share>,
     pub bag: Bag,
-    /// What each user may do here, worked out when first asked.
+    /// What each avatar may do here, worked out when first asked.
     reaches: Mutex<HashMap<NodeId, Reach>>,
 }
 
 impl Place {
-    /// What a user may do here, apart from any limits on how they are connected.
+    /// What an avatar may do here, apart from any limits on how they are connected.
     pub fn reach(&self, user: &NodeId) -> Reach {
         // Up to where it is known, and down again from there. Not by calling
         // itself: anybody can make folders in folders, and with enough of them
@@ -59,10 +59,7 @@ impl Place {
     /// What the rules have to know about this one node.
     fn spot(&self) -> Spot<'_> {
         let gate = match &self.bag.user {
-            Some(account) => Gate::Personal {
-                owner: &self.id,
-                avatar: account.avatar,
-            },
+            Some(_) => Gate::Personal { owner: &self.id },
             None if self.limited => Gate::Limited,
             None => Gate::Open,
         };
@@ -73,7 +70,7 @@ impl Place {
         }
     }
 
-    /// What a user would have here if it was in another folder.
+    /// What an avatar would have here if it was in another folder.
     pub fn reach_in(&self, folder: &Place, user: &NodeId) -> Reach {
         Reach::enter(Some(&folder.reach(user)), self.spot(), user)
     }
@@ -103,7 +100,7 @@ impl Place {
         self.up().any(|place| place.id == *node)
     }
 
-    /// The user whose folder this is in, or is.
+    /// The avatar whose folder this is in, or is.
     pub fn owner(&self) -> Option<&NodeId> {
         self.up().find(|p| p.bag.user.is_some()).map(|p| &p.id)
     }

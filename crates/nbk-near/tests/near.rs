@@ -51,7 +51,11 @@ impl Stage {
             .accept(&code, WayIn::with_codes(vec!["kept".into()]))
             .await
             .unwrap();
-        let dana = device(&tree, &user.id, Limits::NONE).await;
+        let dana = Caller {
+            // They did that a moment ago.
+            proved: Some(Duration::ZERO),
+            ..device(&tree, &user.id, Limits::NONE).await
+        };
         let nears = Nears::new(Arc::new(tree.clone()), tree.clone()).unwrap();
         Self {
             tree,
@@ -78,7 +82,7 @@ impl Stage {
     /// Somebody new, with a device of theirs.
     async fn person(&self, name: &str) -> Caller {
         let user = self
-            .ok(&self.dana, "add_user", json!({ "name": name }))
+            .ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let code = self
             .ok(&self.dana, "invite", json!({ "user": user["id"] }))
@@ -292,7 +296,7 @@ async fn a_permit_is_worth_nothing_once_access_is_gone() {
             }
             "off" => {
                 let off = json!({ "user": sam.user, "on": false });
-                stage.ok(dana, "turn_user", off).await;
+                stage.ok(dana, "turn_avatar", off).await;
             }
             "cut" => {
                 let off = json!({ "id": sam.connection, "on": false });

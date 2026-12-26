@@ -123,7 +123,7 @@ async fn what_was_just_closed_is_not_found() {
     let board = ground.make("/work/inner", "board", "board").await;
     let add = json!({ "ref": board, "action": "add", "input": { "title": "a zebra" } });
     ground.ok(&ground.dana, "call", add).await;
-    let link = json!({ "in": "/users/sam", "to": board, "name": "zebra link" });
+    let link = json!({ "in": "/avatars/sam", "to": board, "name": "zebra link" });
     ground.share("/work", "sam", "read").await;
     ground.ok(&sam, "link", link).await;
     ground.settle().await;
@@ -184,13 +184,13 @@ async fn drafts_and_closed_folders_are_found_by_nobody_else() {
         json!({ "ref": board, "action": "draft", "input": { "text": "a zebra of my own" } });
     ground.ok(&sam, "call", draft).await;
     ground
-        .make_as(&sam, "/users/sam", "zebra folder", "folder")
+        .make_as(&sam, "/avatars/sam", "zebra folder", "folder")
         .await;
     ground
-        .make_as(&sam, "/users/sam", "for the AI", "folder")
+        .make_as(&sam, "/avatars/sam", "for the AI", "folder")
         .await;
     let new =
-        json!({ "name": "x", "kind": "ai", "level": "read", "only": ["/users/sam/for the AI"] });
+        json!({ "name": "x", "kind": "key", "level": "read", "only": ["/avatars/sam/for the AI"] });
     let (_, ai) = ground.connect(&sam, new).await.unwrap();
     ground.settle().await;
     assert!(told(&ground, &sam, "zebra").await.contains("of my own"));
@@ -213,7 +213,7 @@ async fn drafts_and_closed_folders_are_found_by_nobody_else() {
     }
     // Neither does naming what to look in.
     let at = ground
-        .ok(&sam, "get", json!({ "ref": "/users/sam/zebra folder" }))
+        .ok(&sam, "get", json!({ "ref": "/avatars/sam/zebra folder" }))
         .await["ref"]
         .clone();
     let ask = json!({ "text": "x", "under": at });

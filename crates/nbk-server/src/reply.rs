@@ -52,7 +52,7 @@ impl Fail {
     pub(crate) fn in_words(self) -> Response {
         let words = match &self.error {
             Error::SignedOut => {
-                "sign in with the name of your account, and with a key made for this app on its \
+                "sign in with the name of your avatar, and with a key made for this app on its \
                  page. Nothing else works here"
                     .to_owned()
             }

@@ -5,8 +5,7 @@ use crate::sealed::{Kind, Name, hex, unhex};
 use crate::state::{Database, InFolder, It, State, blobs, lines};
 use crate::stream::Stream;
 use crate::{Error, Result};
-use nbk_store::{Key, Store, Unfinished};
-use sha2::{Digest, Sha256};
+use nbk_store::{Key, NewBlobs, Store, Unfinished};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io::Write;
@@ -51,10 +50,7 @@ pub fn missing(store: &Store) -> Result<Missing> {
             missing.nodes.extend(node_of(&database.name));
         }
     }
-    let mut there = HashSet::new();
-    for start in 0..=255 {
-        there.extend(moment.blobs(start)?);
-    }
+    let there: HashSet<_> = moment.blobs()?.into_iter().collect();
     let mentioned = moment.mentioned()?.into_iter();
     let gone = mentioned.filter(|blob| !there.contains(blob));
     missing.files = gone.map(|blob| hex(&blob)).collect();
@@ -97,6 +93,8 @@ pub fn restore(
     into: &Path,
     now: i64,
 ) -> Result<Restored> {
+    // Paths are joined to it more than once on the way.
+    let into = &std::path::absolute(into).map_err(|e| Error::io(into, &e))?;
     let all = from.states()?;
     let nothing = || Error::Missing {
         what: "a state in this backup".into(),
@@ -129,7 +127,7 @@ pub fn restore(
         make_folder(&into.join(folder))?;
     }
     restoring.databases(&found, &chosen)?;
-    restoring.blobs(&chosen)?;
+    restoring.blobs(&chosen, &new.blobs(key)?)?;
     restoring.folders(&chosen)?;
     key.write(&into.join("key"))?;
     let Restoring {
@@ -271,7 +269,7 @@ impl Restoring<'_> {
         Ok(())
     }
 
-    fn blobs(&mut self, state: &State) -> Result<()> {
+    fn blobs(&mut self, state: &State, into: &NewBlobs) -> Result<()> {
         let all = match blobs(self.from, &state.blobs) {
             Err(e) if e.is_about_one_thing() => {
                 self.troubles.push(format!(
@@ -290,7 +288,7 @@ impl Restoring<'_> {
         }
         order.sort_unstable_by(|a, b| a.0.cmp(&b.0));
         for (_, blob, name) in order {
-            match self.blob(blob, name) {
+            match self.blob(blob, name, into) {
                 Err(e) if e.is_about_one_thing() => self.lost.push(hex(&blob)),
                 done => done?,
             }
@@ -305,35 +303,24 @@ impl Restoring<'_> {
         Ok(())
     }
 
-    fn blob(&mut self, blob: [u8; 32], name: Name) -> Result<()> {
-        let text = hex(&blob);
-        let folder = self.into.join("blobs").join(&text[..2]);
-        make_folder(&folder)?;
-        let path = folder.join(&text[2..]);
-        let about = |e| Error::io(&path, &e);
+    fn blob(&mut self, blob: [u8; 32], name: Name, into: &NewBlobs) -> Result<()> {
         let (kind, bytes) = self.from.any_piece(name)?;
-        let mut hash = Sha256::new();
+        let mut new = into.begin()?;
         let mut long = 0;
-        let written = File::create(&path).map_err(about).and_then(|mut file| {
-            let mut write = |part: &[u8]| {
-                hash.update(part);
-                long += part.len() as u64;
-                file.write_all(part).map_err(about)
-            };
-            match kind {
-                Kind::LongBlob => {
-                    let stream = self.from.long_blob(&bytes)?;
-                    stream.read(self.from, &mut write)
-                }
-                _ => write(&bytes),
+        let mut write = |part: &[u8]| {
+            long += part.len() as u64;
+            Ok(new.write(part)?)
+        };
+        match kind {
+            Kind::LongBlob => {
+                let stream = self.from.long_blob(&bytes)?;
+                stream.read(self.from, &mut write)?;
             }
-        });
+            _ => write(&bytes)?,
+        }
         // It is named by what is in it, so this compares it with the original.
-        let right = <[u8; 32]>::from(hash.finalize()) == blob;
-        if written.is_err() || !right {
-            let _ = std::fs::remove_file(&path);
-            written?;
-            return Err(Error::damaged(text, "it has other bytes"));
+        if !new.finish(blob)? {
+            return Err(Error::damaged(hex(&blob), "it has other bytes"));
         }
         self.files += 1;
         self.bytes += long;

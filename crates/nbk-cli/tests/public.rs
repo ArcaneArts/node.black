@@ -156,7 +156,7 @@ fn anybody_with_the_link_looks_and_downloads() {
     let home = server.ok("/v1/get", json!({"ref": "/"}))["ref"].clone();
     for (op, input) in [
         ("me", json!({})),
-        ("users", json!({})),
+        ("avatars", json!({})),
         ("write", json!({"ref": "/kit.md", "text": "mine"})),
         ("create", json!({"in": "/", "name": "mine"})),
         ("history", json!({"ref": "/"})),

@@ -16,5 +16,5 @@
 -4 11:40 sam Read it, like it, merged. Thank you both, also for being impatient on two phones.
 -4 11:41 +🙌 jo
 -1 09:02 claude Errors since yesterday: 3. Two are a phone that lost its connection on the jetty, one is the weather station answering after 31 seconds. The log is [here]({{ref /booking/errors.log}}).
-~64 sam [tide] [@Jo]({{ref /users/jo}}) should the letter say when the tide is low? People keep asking about the mud
+~64 sam [tide] [@Jo]({{ref /avatars/jo}}) should the letter say when the tide is low? People keep asking about the mud
 ~58 jo >tide Yes. And that boots are a good idea

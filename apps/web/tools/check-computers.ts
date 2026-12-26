@@ -156,7 +156,7 @@ try {
     await sam.getByText('Try 1', { exact: true }).click();
     await sam.getByRole('log', { name: 'What it printed' }).getByText('try it').waitFor();
   });
-  await ask(sam, 'start_job', { ref: `/users/sam`, run: 'true', tags: ['gpu'], title: 'Train the lighthouse to tell a very long story about every boat that ever came into the harbor, in all weathers, and back again' });
+  await ask(sam, 'start_job', { ref: `/avatars/sam`, run: 'true', tags: ['gpu'], title: 'Train the lighthouse to tell a very long story about every boat that ever came into the harbor, in all weathers, and back again' });
   await step('all jobs are in a list', sam, async () => {
     await sam.goto(`${origin}/apps/computers/jobs`);
     await sam.locator('[role=row]:has(b:text-is("Tide tables"))').first().waitFor();

@@ -179,7 +179,7 @@ export interface Later {
 export const LATER: Query = { kind: 'later', limit: 100 };
 export const readLater = ({ id, fields }: NodeRecord): Later => ({
   id, at: number(fields.at) ?? null, why: text(fields.why), text: text(fields.text) ?? '', thread: text(fields.thread), answers: text(fields.answers),
-  files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), through: fields.ai === true ? (text(fields.through) ?? 'AI') : undefined,
+  files: texts(fields.files), attached: readAttached(fields.blobs, fields.attached), through: fields.ai === true ? undefined : text(fields.through),
 });
 
 export const PINNED: Query = { kind: 'message', limit: 50, sort: [{ field: 'pinned', down: true }], only: [{ field: 'pinned', is: 'there' }] };

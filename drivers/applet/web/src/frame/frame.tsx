@@ -18,7 +18,7 @@ declare const __KIT__: string;
 
 /** What the page says to the frame. */
 export type ToFrame =
-  | { t: 'open'; code: string; people: readonly Person[]; avatars: readonly string[]; me: string; colors: Colors; device: string }
+  | { t: 'open'; code: string; people: readonly Person[]; me: string; colors: Colors; device: string }
   | { t: 'colors'; colors: Colors }
   | { t: 'answer'; id: number; answer: { ok?: unknown; error?: string } };
 /** What the frame says to the page. `open` is sent once, to get the line. */
@@ -111,10 +111,9 @@ function App({ open, colors, port }: { open: Open; colors: Colors; port: Message
   const ids = useMemo(() => open.people.map((one) => one.id), [open]);
   const host = useMemo((): Host => {
     const people = new Map(open.people.map((one) => [one.id, one]));
-    const avatars = new Set(open.avatars);
     return {
       now: Date.now, go: () => {}, href: () => '#', me: open.me, device: open.device,
-      person: (id) => ({ id, name: people.get(id)?.name ?? 'Somebody', is: avatars.has(id) ? 'avatar' : people.has(id) ? 'person' : 'stranger' }),
+      person: (id) => ({ id, name: people.get(id)?.name ?? 'Somebody', is: people.has(id) ? 'person' : 'stranger' }),
     } as Host;
   }, [open]);
   return (

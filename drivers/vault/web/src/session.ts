@@ -119,7 +119,7 @@ export class Session {
    * server wants that, and gives `LEFT` if they would rather not. */
   private async use<T>(action: string, input: object, { on, reads = false, asks = true }: { on?: string; reads?: boolean; asks?: boolean } = {}): Promise<T | typeof LEFT> {
     const call = { ref: this.ref, action, input, ...(on && { on }) } as never;
-    const run = async () => ({ reply: (reads ? await this.client.wire.run('call', call) : await this.client.do('call', call, { quiet: true, waits: false }).done).reply as T });
+    const run = async () => ({ reply: (reads ? await this.client.wire.run('call', call, { provesItself: true }) : await this.client.do('call', call, { quiet: true, waits: false, provesItself: true }).done).reply as T });
     try {
       return (await run()).reply;
     } catch (e) {
@@ -333,7 +333,7 @@ export class Session {
     if (!first) return null;
     let undo: (() => void) | null = null;
     const run = async () => {
-      const it = this.client.do('call', { ref: this.ref, action: 'remove', on: first, input: { also } } as never, { quiet: true, waits: false });
+      const it = this.client.do('call', { ref: this.ref, action: 'remove', on: first, input: { also } } as never, { quiet: true, waits: false, provesItself: true });
       await it.done;
       undo = it.undo;
       return true;

@@ -68,7 +68,11 @@ async fn enter(tree: &Tree, code: &str) -> Caller {
         until: None,
     };
     let (_, key) = tree.admit(&user.id, browser).await.unwrap();
-    tree.enter(&key, None).await.unwrap()
+    nbk_core::Caller {
+        // They did that a moment ago.
+        proved: Some(std::time::Duration::ZERO),
+        ..tree.enter(&key, None).await.unwrap()
+    }
 }
 
 impl Place {
@@ -120,7 +124,7 @@ impl Place {
     /// A person who may do this much with the repository.
     async fn person(&self, name: &str, level: Option<&str>) -> Caller {
         let user = name.to_lowercase();
-        self.ok(&self.dana, "add_user", json!({ "name": name }))
+        self.ok(&self.dana, "add_avatar", json!({ "name": name }))
             .await;
         let code = self.ok(&self.dana, "invite", json!({ "user": user })).await["code"].clone();
         if let Some(level) = level {
@@ -291,7 +295,7 @@ async fn git_gets_what_a_person_gets() {
     place.in_line().await;
 
     let off = json!({ "user": "lee", "on": false });
-    place.ok(&place.dana, "turn_user", off).await;
+    place.ok(&place.dana, "turn_avatar", off).await;
     refused(&run(&work.folder, ["fetch", "-q"]).await, "500");
 }
 
@@ -507,7 +511,7 @@ async fn one_is_made_from_an_uploaded_bundle() {
 
     // Somebody else cannot use what they did not upload.
     let sam = place.person("Sam", None).await;
-    let theirs = json!({ "in": "/users/sam", "name": "x", "kind": "repository", "input": { "bundle": blob["id"] } });
+    let theirs = json!({ "in": "/avatars/sam", "name": "x", "kind": "repository", "input": { "bundle": blob["id"] } });
     let refused = place.run(&sam, "create", theirs).await;
     assert_eq!(refused, Err(Error::bad_input("blob", "upload it first")));
 }

@@ -2,8 +2,8 @@
 //! has. Dana lets a puppet act for them. Jo may change the puppet and the folder
 //! it is in, and cannot open the vault.
 
-use crate::ground::{Door, Ground};
-use nbk_core::Caller;
+use crate::ground::{Door, Ground, come_in, sign_in};
+use nbk_core::{Accounts, Caller};
 use nbk_driver::*;
 use std::sync::Arc;
 
@@ -162,11 +162,37 @@ impl Scene {
     }
 
     async fn on(&self, places: Value) {
+        self.on_for(&self.ground.dana, places).await;
+    }
+
+    async fn on_for(&self, who: &Caller, places: Value) {
         let rules = json!({ "ref": self.puppet, "query": { "kind": "rule" } });
-        let seen = self.ground.ok(&self.ground.dana, "query", rules).await["rev"].clone();
+        let seen = self.ground.ok(who, "query", rules).await["rev"].clone();
         let input = json!({ "places": places });
         let on = json!({ "ref": self.puppet, "action": "on", "input": input, "base": seen });
-        self.ground.ok(&self.ground.dana, "call", on).await;
+        self.ground.ok(who, "call", on).await;
+    }
+
+    /// Jo presses it, posts something a little later, and it acts for Jo. All of it
+    /// ends up in a list.
+    async fn busy_for(&self, jo: &Caller, list: &str) {
+        self.merge(jo, json!([rule("r", &add(list, "copied"))]))
+            .await;
+        self.on_for(jo, json!([self.inbox, list])).await;
+        let later = json!({ "ref": list, "action": "post_later", "input": { "text": "posted" } });
+        self.ground.ok(jo, "call", later).await;
+        let fields = json!({ "op": "call", "input": add(list, "pressed") });
+        let press = json!([{ "put": { "kind": "press", "id": "p", "fields": fields } }]);
+        self.merge(jo, press).await;
+        self.arrives().await;
+    }
+
+    /// How a person signs in goes from one avatar to another.
+    async fn move_person(&self, who: &Caller, from: &str, to: &str) -> Caller {
+        let to = json!({ "user": from, "way": "person", "to": to });
+        self.ground.ok(who, "take_way_in", to.clone()).await;
+        let to = self.ground.tree.account(to["to"].as_str().unwrap()).await;
+        sign_in(&self.ground.tree, &to.unwrap().id).await
     }
 
     async fn stopped(&self) -> Value {
@@ -426,7 +452,7 @@ async fn moving_what_is_around_it_lends_nothing() {
     it.tend().await;
     assert_eq!(it.titles(&new).await, [""; 0]);
     // Home, where only Jo decides, is closed to it.
-    let home = json!({ "ref": it.puppet, "to": "/users/jo" });
+    let home = json!({ "ref": it.puppet, "to": "/avatars/jo" });
     let moved = it.ground.run(&it.jo, "move", home).await;
     assert!(moved.is_err(), "{moved:?}");
     assert_eq!(it.titles(&it.vault).await, [""; 0]);
@@ -455,5 +481,97 @@ async fn a_name_leads_nowhere_that_is_closed() {
     ] {
         let (named, got) = (name(at).await, it.ground.level(&it.jo, at).await);
         assert_eq!((named, got), (Err(crate::ground::NO_READ), None), "{at}");
+    }
+}
+
+/// "What goes on without somebody ends with the way they came in." Jo leaves an
+/// automation, a post that waits and a press behind, and signs in to another avatar.
+/// None of it is done as whoever comes to Jo's avatar next, and none while nobody does.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_goes_on_for_whoever_left_the_avatar() {
+    for newcomer in [false, true] {
+        let it = Scene::new().await;
+        let list = it.ground.make("/shared", "list", "board").await;
+        it.ground.share(&it.inbox, "jo", "write").await;
+        let next = json!({ "name": "Next" });
+        it.ground.ok(&it.jo, "add_avatar", next).await;
+        it.busy_for(&it.jo, &list).await;
+        let jo = it.move_person(&it.jo, "jo", "next").await;
+        if newcomer {
+            let code = it.ground.code(&it.ground.dana, "jo").await.unwrap();
+            come_in(&it.ground.tree, &code).await;
+        }
+        it.tend().await;
+        it.arrives().await;
+        it.tend().await;
+        assert_eq!(it.titles(&list).await, [""; 0], "a newcomer: {newcomer}");
+        assert_eq!(it.stopped().await, "gone", "a newcomer: {newcomer}");
+        if newcomer {
+            continue;
+        }
+        // The same person comes back, and not only somebody.
+        let again = json!({ "user": "next", "way": "person", "to": "jo" });
+        it.ground.ok(&jo, "take_way_in", again).await;
+        assert_eq!(it.stopped().await, Value::Null);
+        it.arrives().await;
+        it.tend().await;
+        assert!(it.titles(&list).await.contains(&"copied".to_owned()));
+    }
+}
+
+/// The same for an AI, whose way in is moved, taken off, cut off, or taken by another
+/// one.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_goes_on_for_an_ai_that_is_out() {
+    for (op, input) in [
+        ("take_way_in", json!({ "way": "mcp", "to": "helper" })),
+        ("take_way_in", json!({ "way": "mcp" })),
+        ("set_connection", json!({ "on": false })),
+        ("connect", json!({ "name": "Another one", "kind": "mcp" })),
+    ] {
+        let it = Scene::new().await;
+        let list = it.ground.make("/shared", "list", "board").await;
+        it.ground.share(&it.inbox, "jo", "write").await;
+        let helper = json!({ "name": "Helper" });
+        it.ground.ok(&it.jo, "add_avatar", helper).await;
+        let ai = json!({ "name": "Claude", "kind": "mcp" });
+        let (_, ai) = it.ground.connect(&it.jo, ai).await.unwrap();
+        it.busy_for(&ai, &list).await;
+        let mut input = input;
+        if op == "set_connection" {
+            input["id"] = json!(ai.connection);
+        }
+        it.ground.ok(&it.jo, op, input.clone()).await;
+        it.tend().await;
+        it.arrives().await;
+        it.tend().await;
+        assert_eq!(it.titles(&list).await, [""; 0], "{op} {input}");
+        assert_eq!(it.stopped().await, "gone", "{op} {input}");
+    }
+}
+
+/// Dana acts as Jo, and does not run the organization any more, or not as Dana. What
+/// waits in the name of Jo ends as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_goes_on_for_whoever_acted_as_somebody() {
+    for moves in [false, true] {
+        let it = Scene::new().await;
+        let ada = it.ground.person("Ada").await;
+        it.ground.share("/", "ada", "admin").await;
+        let list = it.ground.make("/shared", "list", "board").await;
+        let as_jo = it.ground.dana_as("jo").await;
+        let later = json!({ "ref": list, "action": "post_later", "input": { "text": "posted" } });
+        it.ground.ok(&as_jo, "call", later).await;
+        if moves {
+            let next = json!({ "name": "Next" });
+            it.ground.ok(&it.ground.dana, "add_avatar", next).await;
+            it.move_person(&it.ground.dana, "dana", "next").await;
+        } else {
+            it.ground.unshare("/", "dana").await;
+        }
+        it.tend().await;
+        let notes = json!({ "ref": list, "query": { "kind": "note" } });
+        let notes = it.ground.ok(&ada, "query", notes).await;
+        assert_eq!(notes["items"], json!([]), "Dana moved: {moves}");
     }
 }

@@ -71,7 +71,7 @@ async function open(page: Page, message: object, address = `/${PAGE}`): Promise<
       const line = new MessageChannel();
       (window as any).said = [];
       line.port1.onmessage = ({ data }) => (window as any).said.push(data);
-      box.contentWindow!.postMessage({ t: 'open', people: [{ id: 'sam', name: 'Sam' }], avatars: [], me: 'sam', theme: 'light', device: 'this Mac', ...message }, '*', [line.port2]);
+      box.contentWindow!.postMessage({ t: 'open', people: [{ id: 'sam', name: 'Sam' }], me: 'sam', theme: 'light', device: 'this Mac', ...message }, '*', [line.port2]);
     });
     box.src = address;
     document.body.append(box);

@@ -112,7 +112,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 
 ### What round 6 changed
 
-- S52 replaces A6 and A111: an AI on your account is no longer held to fewer folders or to Read. The two addresses for MCP become one.
+- S52 ends the difference between a user and an avatar that S16 and S34 made. An AI that works as you is no longer held to fewer folders or to Read, and the two addresses for MCP are one. A6, A7, A45, A46, A52, A60, A86, A93, A95 and A111 say how it is now.
 - S53 replaces every place that offers a password, for signing in and for proving who one is.
 - S55 moves computers out of [LATER.md](LATER.md).
 
@@ -154,8 +154,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A3 | The client and driver kits get a permissive license, so other people's code can use them. |
 | A4 | Content is named by SHA-256. |
 | A5 | Commenting needs Write, since there is no level between Read and Write. |
-| A6 | An AI connected to your account can be limited to certain folders and to Read. It never uses your Admin rights. |
-| A7 | Whoever has Admin on an avatar's node can connect AIs to it, so they can see what it sees. The sharing dialog names them. |
+| A6 | A key for a script can be held to some folders and to Read, and never has more than its avatar. What comes over MCP has no limits of its own (S52). |
+| A7 | Whoever is Admin of the folder of an avatar that no person signs in to looks after it: they can connect to it, and so see what it sees. The sharing dialog names them. |
 | A8 | Whoever runs the server can read what is stored on it, and every invite says so. Sealed folders come later. |
 | A9 | Unfinished code goes only between one person's own computers, and picking it up takes a click. |
 | A10 | Every kind of node with contents has a form on disk that other programs can open, such as `.ics` and `.eml`. |
@@ -167,7 +167,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A16 | Mac first, then Windows, then Linux. |
 | A17 | The first server is one rented machine, with encrypted backups in a bucket from another company. |
 | A18 | Driver actions that touch the outside world, such as restarting a server, need Admin. |
-| A19 | Impersonating needs Admin on the whole organization, is logged as "Dana, as Sam", and Sam can see it. An AI can never do it. |
+| A19 | Impersonating needs Admin on the whole organization, is logged as "Dana, as Sam", and Sam can see it. An AI can never do it, because a person has to be named for it. |
 | A20 | Transferred things arrive as one folder, "From Sam", in the new person's folder. |
 | A21 | The desktop shell is Tauri. |
 | A22 | The contract is version 0 until files, records, repositories and tables have all been built on it. |
@@ -187,14 +187,14 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A42 | "Only this folder" exists on folders, and not on repositories, inboxes or files. |
 | A43 | The last Admin of something cannot step down. |
 | A44 | Opening a user shows the account. Their folder is one press away. |
-| A45 | Someone who manages users sees what a person's AI can reach and what it did in shared folders, and nothing from the person's own folder. The Admins of a folder see what an avatar did in it. |
-| A46 | An AI that reaches everything and then loses one folder gets a list of folders in its place. New folders are closed to it. |
+| A45 | Someone who manages avatars sees what an AI or a key of somebody can reach and what it did in shared folders, and nothing from the personal folder. The Admins of a folder see what was done in it. |
+| A46 | A key that reaches everything and then loses one folder gets a list of folders in its place. New folders are closed to it. |
 | A47 | A Markdown file stays the text people wrote. The editor hides the marks and shows the result, and never rewrites what nobody touched. |
 | A48 | Web packages live in one pnpm workspace, with each version named once in `pnpm-workspace.yaml`. |
 | A49 | GitHub runs the same checks as our own computers: Linux for every pull request, Linux and macOS for `main`. Nothing is blocked by them. |
 | A50 | A file from outside is read in a process of its own that can open nothing and reach nothing, with at most 10 seconds, 512 MB of memory and 64 MB of answer. |
 | A51 | A change is undone whole or not at all. It is skipped, and listed, if something it touched was changed since. Undo by an Admin may bring back what a driver's own rules would not let somebody else remove. |
-| A52 | What an AI does on your account counts as not you when it comes to notices, so you hear about it. |
+| A52 | What an AI does as an avatar, that avatar did. So nobody is told of what an AI did as them. |
 | A53 | People may answer for themselves with only Read: whether they come, a vote, a review. Reactions in a channel follow the channel's own rule. |
 | A54 | People here without access can use an action such as "when is Dana free" or a form, once an Admin of that node switches it on. Off by default. |
 | A55 | Somebody without an account is drawn as an empty ring with their address, and never with the face of a user who has the same name. |
@@ -202,7 +202,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A57 | A link to a node in a Markdown file is an ordinary link: `[Launch brief](node:k29x)`. HTML in a Markdown file is shown as text and never run. |
 | A58 | Git's own program does the serving, merging, history, blame and search, so the answers are the ones people get from their own Git. Our code reads commits, folders and files. The server needs Git installed. |
 | A59 | Every app is built with Tauri 2, in a Cargo workspace of its own, with one phone plugin of ours. [APPS.md](APPS.md) has what was tried. This answers A21. |
-| A60 | An avatar has Write in its own folder, not Admin. So it cannot share what it was given. |
+| A60 | An avatar is Admin of its own folder, whoever is behind it. So an AI can share what it keeps there. |
 | A61 | Moving a folder needs Admin of everything inside that is limited, because a move changes who gets in. |
 | A62 | A path through a folder you cannot open always answers "no access", whether or not there is something behind it. |
 | A63 | When two devices meet and one changed a field of something the other removed, the change wins and the thing comes back. Losing work is worse than seeing something twice. |
@@ -228,16 +228,16 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A83 | Several people edit one text without Yjs or Loro. The server puts all changes in one order and keeps nothing beside the file, so an AI, a script or another program can rewrite it at any time. The price: two people without any server cannot work on one text together. |
 | A84 | A device that is signed out shows nothing until the same person signs in again, and keeps everything. A device that was cut off, or whose account was turned off, also removes the copies the server has. What was never sent is always set aside. In a real folder on disk, signing out only stops syncing. |
 | A85 | A key or connection with Read changes nothing at all, not even what belongs to its owner, such as marking something as read. |
-| A86 | An AI, script or device that an Admin connected to an avatar stops when that person is not its Admin any more. |
+| A86 | What somebody connected to an avatar they look after stops when they are not its Admin any more. |
 | A87 | Deleting something for good needs Admin of everything inside it. Putting it in the trash needs Write. |
 | A88 | If something came from a folder you cannot open, you see its history and older versions only from the move on. |
 | A89 | Folders can be at most 250 deep in each other. |
 | A90 | The server does not run as root, because a file made to take over its reader could then reach the whole computer. `NBK_ALLOW_ROOT=1` is for containers that gave up that power. |
 | A91 | Your version of something you may not open any more, or that others changed at the same time, stays on your device as a note until you put it somewhere. It is not copied to your own folder by itself. |
 | A92 | What you type counts in the time zone of the device you use. What happens by itself, such as reminders, rules and quiet hours, uses the zone of your account. That follows your last device until you choose one. |
-| A93 | Something you just changed is found by the search a moment later. What an AI opens on your account does not count as used by you. |
+| A93 | Something you just changed is found by the search a moment later. What an AI opens as you does not count as used by you, and a notice it reads is still new to you. |
 | A94 | On the first start of the desktop app your own folder is already chosen for syncing, unless it takes more than a quarter of the free space. |
-| A95 | Only an Admin of the whole organization, as a person and not through an AI, can let the server connect to private addresses, such as a mail server at home. |
+| A95 | Only an Admin of the whole organization can let the server connect to private addresses, such as a mail server at home. Adding one asks for a passkey or a code, so neither an AI nor a stolen key can do it alone. |
 | A96 | A password for another service only goes to the servers it was tried with when somebody typed it. Pointing an inbox at another server means typing it again. |
 | A97 | In a table, Enter begins to change the cell you are on, and Enter again goes to the one below. |
 | A98 | Whoever cannot open the top of the organization starts in their own folder. |
@@ -253,7 +253,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A108 | An app for one job has no tray, no syncing and no notices on a computer. The main app does that for all of them. |
 | A109 | In the phone and desktop apps, the page never talks to the server. The Rust part does, and keeps the key where a page cannot read it. |
 | A110 | Git and calendar apps get in with a key made for that one app, never with what a person signs in with. A closed repository and one that does not exist get the same answer. |
-| A111 | An AI connects to `/mcp` on your account, and to `/mcp/<name>` as an avatar. A key only works at its own address. |
+| A111 | There is one address for MCP. Whoever lets a program in picks the avatar on that page, and the key says which one it is. A key for a script does not open it. |
 | A112 | An automation acts for whoever turned it on, with Write at most and only in the places it names, and only while it is exactly what they turned on. Whoever changes it has to turn it on again, with their own access. An avatar can be chosen instead, for one that should outlive a person. |
 | A113 | Every import makes one new folder, and undo puts that folder in the trash. Private channels and direct messages are left out unless somebody asks for them, and then go into a closed folder of their own. |
 | A114 | What was brought in from another service shows the name of whoever wrote it there. It never counts as written by an account here, also if the address fits. |
@@ -271,7 +271,6 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A126 | Our checks run on our own machine only, never on machines of GitHub, and never for a pull request from a fork. Builds for Mac, Windows and phones are made by hand until that changes. |
 | A127 | At most five of our jobs run on our machine at once: two for Rust, one for the web, two that somebody started by hand. The others wait in line on GitHub. A draft pull request runs no checks. |
 | A128 | An action of a driver may look around in other nodes if it says so. It sees what whoever uses it can open, only replies to them, and nothing of it is kept. |
-| A129 | An AI cannot make a link for anybody, also not as an avatar that is Admin. A text that it reads could talk it into opening a folder to everybody. S52 says that MCP can do what the avatar can, so this ends when there is one kind of account, unless somebody decides otherwise. |
 | A130 | A link for anybody has no password. S53 ends them everywhere, and the key in the address cannot be guessed. Whoever wants to close a link ends it. |
 | A131 | What somebody chose for themselves is kept by name with their account. For each name the later choice stays, by when it was made and not by when it arrived. Whoever acts as somebody sees and changes it as they would. An AI that was given some folders does neither, and one with Read only looks. |
 | A132 | A mistake in the settings file of a computer closes everything on it until the mistake is gone. |
@@ -435,6 +434,32 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A300 | Only computers in the same network, by their addresses, are told of each other. Two parts of an office with a router in between use the server. |
 | A301 | Somebody who loses access while a file comes from another computer gets nothing more within a second. A download from the server that has begun goes on to its end, as before. |
 | A302 | A file comes from one computer at a time. Ten that want the same line up behind each other, which is as fast in a network and much simpler than collecting pieces from all of them. |
+| A303 | The one exception: if somebody may have lost access to something since the backup, what only a device has stays there until a person says that it may go back. One yes for all of it, on that device. |
+| A304 | An organization from before files were encrypted is switched over by the server itself, at its first start and without asking. S6 settled that everything is encrypted, and nobody would type a command they never heard of. `nbk seal` is for one whose server does not run. |
+| A305 | The key of an organization is in its own folder unless somebody moves it. That does not help against a stolen computer, and we say so where the key is shown. Asking for a key or a password at every start would mean that a server does not come back by itself after losing power. |
+| A306 | The key is only shown in a terminal on the server, never in the app, over the API or to an AI. The app says where it is and what to type. |
+| A307 | Databases, the search index and repositories stay unencrypted for now, and Settings, the docs and [KNOWN.md](KNOWN.md) say what that means. Encrypting them means another SQLite. |
+| A308 | A server that was put back from a backup is right about names, places and access. What devices know better about contents goes beside it as `plan (before the restore).md`, and what it lacks is made again with the same ID. Nobody is asked. |
+| A309 | An AI that was connected with limits before S52 does not come in any more and has to be connected again. It would otherwise have more than somebody once chose. A demo from before has to be made again. |
+| A310 | What somebody asked for ends with the way in they asked through: a job, a terminal, an automation, a message for later, a call. That is so when it is cut off, taken off, moved or replaced, and it is not done for whoever signs in to that avatar later. An automation goes on if the same person comes back. |
+| A311 | A link for anybody that an AI or a script made ends with that. Otherwise whoever had taken over an AI could make a link to everything and go on looking after it was cut off. A link that a person made stays with the avatar. |
+| A312 | A computer that gives something to a name in `settings.toml` means the person who signed in to that avatar when it first saw the name. Whoever comes to the avatar later is refused until somebody writes the ID of the avatar there. Otherwise a new person would have a shell on the laptop of the one who left. |
+| A313 | An encrypted vault gets a new key once somebody else signs in to an avatar that had it, or nobody does, and always when a different key of the same avatar is let in. The key does not go along to another avatar, and the app says so before. |
+| A314 | What somebody chose for themselves is forgotten when another person signs in to the avatar: colors, pins, and the keys for vaults that only the passkeys of the one before open. |
+| A315 | The folder, the operations and the screens say avatar. In answers and records the field is still called `user`. Another word there would change every driver and give nobody anything. |
+| A316 | Anybody makes avatars. Whoever makes one looks after it. Otherwise "make another avatar" would mean asking an Admin each time. Letting a person in to one still takes managing avatars. |
+| A317 | About the ways in to an avatar decides whoever signs in to it, and nobody else, also not whoever runs everything. Where no person signs in, whoever looks after it decides. |
+| A318 | A second AI for the same avatar replaces the first, after the page said so. To refuse it would send people to another page to cut off the first one. |
+| A319 | When a person signs in to an avatar that nobody signed in to, it is theirs alone. Everything that was connected, linked or shared in its folder before ends. Whoever had it before could have left a way in for themselves. |
+| A320 | Connecting something, letting it back in, giving a key more, inviting somebody and moving a way in ask for a passkey or a code from the last ten minutes. An AI may do anything else its avatar may, and cannot make more of itself, so it is out once it is cut off. |
+| A321 | Whoever moves to another avatar looks after the one they left. Others who were Admin of its folder keep Write there. Otherwise they would suddenly be able to act as somebody they never were. |
+| A322 | "Cut off" can be taken back, and "Take off" cannot. Cutting off never asks for anything. |
+| A323 | An AI can do everything its avatar can, except what takes a passkey, and acting as somebody else, because a person has to be named for that. So it can also make a link for anybody and join a call, which it could not before S52. Beside a person it does two things less by itself: what it looked at does not count as seen, and running into a closed folder asks nobody for access. |
+| A324 | An invitation ends with whoever made it: when they are removed, turned off, leave their avatar, or do not manage avatars any more. Otherwise somebody could keep the link and come in after they were let go. |
+| A325 | What somebody connected to an avatar they look after ends when another person signs in to their own. It is what removing them does already. If the same person comes back, it goes on. |
+| A326 | Managing avatars is not enough to let somebody in to an avatar with something in its folder, unless one is Admin there. Otherwise whoever manages avatars could read what is in any that nobody signs in to. An empty one is as before. |
+| A327 | A person hears when an Admin makes a link that signs somebody in as them, as they do when somebody acts as them. |
+| A328 | What is in an avatar counts for the room of whoever made it, as long as nobody signs in to it, also through several of them. A limit would mean nothing if everybody could make another avatar. |
 
 ## Open questions
 

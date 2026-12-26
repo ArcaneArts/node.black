@@ -18,7 +18,7 @@ import { count } from './words.ts';
 export interface Remark {
   id: string;
   who: string;
-  /** The AI or script that wrote it on their account, by its name. */
+  /** The script that wrote it as them, by its name. */
   through?: string | undefined;
   at: number;
   text: string;
@@ -93,7 +93,7 @@ function TalkView({ talk, on, can, onChoose, onReply, onDone }: {
       {talk.remarks.map((one) => (
         <div key={one.id} className="nb-remark">
           <FaceAt who={one.who} px={24} />
-          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <i title={`${one.through} wrote this on the account of ${person(one.who).name}`}>{one.through}</i>}<Ago at={one.at} /></p>
+          <p className="nb-remark-head"><b>{person(one.who).name}</b>{one.through && <i title={`${one.through} wrote this as ${person(one.who).name}`}>{one.through}</i>}<Ago at={one.at} /></p>
           {one === first && talk.quote && <q>{talk.quote}</q>}
           <div><SaidText text={one.text} /></div>
           {one.waiting && <Status live={{ tone: 'attention', text: 'Waiting to send' }} />}
@@ -256,7 +256,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
   const { me } = useHost();
   const person = useWho();
   const { clock, weekday, ago } = useWords();
-  const { name, is, address } = person(message.who);
+  const { name, address } = person(message.who);
   const [menu, setMenu] = useState(false);
   const spot = useRef({ x: 0, y: 0 });
   // A finger has no bar to point at, so reacting is in the menu as well.
@@ -274,7 +274,7 @@ function Said<M extends Message>({ message, joined, marked, acts: given, quick, 
       {message.answers && <p className="nb-said-answers"><CornerDownRight size={13} aria-hidden /><b>{person(message.answers.who).name}</b><span>{message.answers.text}</span></p>}
       {joined ? <time className="nb-said-time" title={weekday(message.at)}>{clock(message.at)}</time> : <FaceAt who={message.who} px={32} />}
       <div className="nb-said-in">
-        {!joined && <p className="nb-said-head"><b>{name}</b>{is === 'avatar' ? <i>AI</i> : message.through && <i title={`${message.through} wrote this on the account of ${name}`}>{message.through}</i>}{(message.aside ?? (address !== name && address)) && <small>{message.aside ?? address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
+        {!joined && <p className="nb-said-head"><b>{name}</b>{message.through && <i title={`${message.through} wrote this as ${name}`}>{message.through}</i>}{(message.aside ?? (address !== name && address)) && <small>{message.aside ?? address}</small>}<time title={weekday(message.at)}>{clock(message.at)}</time></p>}
         {message.body !== '' && <div className="nb-said-body">{typeof message.body === 'string' ? <SaidText text={message.body} /> : message.body}{message.edited && <small> (edited)</small>}</div>}
         {message.under && <div className="nb-said-under">{message.under}</div>}
         {message.state && <Status live={typeof message.state === 'object' ? message.state : STATE[message.state]} />}

@@ -953,8 +953,11 @@ impl Inner {
                 if before.quota != at.place.bag.quota && self.runs_above(me, &at.place).is_err() {
                     return Ok(Err(Skip::NoAccess));
                 }
-                // Nor does an AI open the private network again.
-                if before.servers != at.place.bag.servers && self.needs_top(me).is_err() {
+                // Nor does it open the private network again for more than who could.
+                let now = &at.place.bag.servers;
+                let opens = before.servers.iter().any(|one| !now.contains(one));
+                let may = || self.needs_top(me).is_ok() && (!opens || me.is_really_them().is_ok());
+                if before.servers != *now && !may() {
                     return Ok(Err(Skip::NoAccess));
                 }
                 To::Settings(was("settings"))

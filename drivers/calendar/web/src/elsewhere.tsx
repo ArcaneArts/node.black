@@ -21,7 +21,7 @@ export function Elsewhere({ calendars, onClose }: { calendars: readonly { ref: s
         <Section title="Server" quiet><Copy text={server} /></Section>
         <Section title="User name" quiet><Copy text={me.user.handle} /></Section>
         <Section title="Password" quiet><Copy text={made.key} /></Section>
-        <Text quiet>This password is only for that app, and is shown once. If you lose the device, cut it off on the page of your account.</Text>
+        <Text quiet>This password is only for that app, and is shown once. If you lose the device, cut it off on your own page.</Text>
       </Dialog>
     );
   }

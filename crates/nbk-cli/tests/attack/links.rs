@@ -122,39 +122,38 @@ fn a_link_tells_nothing_of_the_people_behind_it() {
     assert!(wrong.is_empty(), "{many}:\n{}", wrong.join("\n"));
 }
 
-/// "An AI cannot make one." Not on an account, and not as an avatar that is an
-/// Admin of the folder either.
+/// "An AI can do what its avatar can", and that is all. "A link that it made ends with
+/// it."
 #[test]
-fn no_ai_opens_something_to_everybody() {
+fn a_link_of_an_ai_ends_with_the_ai() {
     let (_server, sam) = start();
     let work = sam.make("/", "work", "folder", json!({}));
     let text = json!({ "in": work, "name": "plan.md", "text": "Not for all" });
     sam.ok("create", text);
-    sam.ok("add_user", json!({ "name": "Claude", "avatar": true }));
-    let share = json!({ "ref": work, "user": "claude", "level": "admin" });
-    sam.ok("share", share);
-    let mut wrong = Vec::new();
-    for (name, level) in [("write", "write"), ("admin", "admin")] {
-        let new = json!({ "user": "claude", "name": "Claude", "kind": "ai", "level": level });
-        let made = sam.run("connect", new);
-        if made.status != 200 {
-            continue;
-        }
-        let claude = Person {
-            key: made.json()["key"].as_str().unwrap().to_owned(),
-            ..sam.clone()
-        };
-        let got = claude.run("make_link", json!({ "ref": work }));
-        if got.status == 200 {
-            wrong.push(format!("an avatar with {name}: {got:?}"));
-        }
-    }
-    let ai = sam.connect("ai", "admin");
-    let got = ai.run("make_link", json!({ "ref": work }));
-    if got.status == 200 {
-        wrong.push(format!("an AI of Sam's: {got:?}"));
-    }
-    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    sam.ok("add_avatar", json!({ "name": "Claude" }));
+    let share = |level: &str| {
+        sam.ok(
+            "share",
+            json!({ "ref": work, "user": "claude", "level": level }),
+        )
+    };
+    share("write");
+    let new = json!({ "user": "claude", "name": "Claude", "kind": "mcp" });
+    let made = sam.ok("connect", new);
+    let claude = Person {
+        key: made["key"].as_str().unwrap().to_owned(),
+        ..sam.clone()
+    };
+    let got = claude.run("make_link", json!({ "ref": work }));
+    assert_eq!(got.status, 403, "{got:?}");
+    share("admin");
+    let link = link(&claude, &work);
+    let look = || stranger(&sam, &link, "list", &json!({ "ref": "/" })).status;
+    assert_eq!(look(), 200);
+    let cut = json!({ "id": made["connection"]["id"], "on": false });
+    sam.ok("set_connection", cut);
+    // The same answer as for one that never was.
+    assert_eq!(look(), 404);
 }
 
 /// "The server takes such a key at `/open/link_…` and at no other address, because
@@ -288,7 +287,7 @@ fn nobody_acts_as_somebody_with_a_link() {
     for at in [
         "/",
         "/diary.txt",
-        "/users/eve/diary.txt",
+        "/avatars/eve/diary.txt",
         diary.as_str().unwrap(),
     ] {
         for op in ["get", "list", "read"] {

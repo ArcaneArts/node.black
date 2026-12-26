@@ -4,7 +4,7 @@
 //! There are only a million codes, and three of them count at any moment. Making
 //! everybody wait after a few wrong ones would let a stranger lock somebody out,
 //! and counting by address does not stop somebody who has many. So wrong codes
-//! are counted for the account, on disk, until a right one comes. After
+//! are counted for the avatar, on disk, until a right one comes. After
 //! [a few](FREE), one code is not enough any more: it takes two in a row, this
 //! one and the next. Nobody guesses those, and whoever has the app only waits for
 //! half a minute.
@@ -28,7 +28,7 @@ const FREE: u32 = 10;
 /// The same from where somebody signed in before, or is signed in now. Strangers
 /// never use these up.
 const FREE_KNOWN: u32 = 50;
-/// How long somebody may take to put a new account into their app.
+/// How long somebody may take to put a new avatar into their app.
 const LASTS: Duration = Duration::from_secs(15 * 60);
 /// How many can be doing that at once. Only people who were invited can.
 const MOST: usize = 1_000;

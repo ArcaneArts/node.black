@@ -3,16 +3,17 @@
 use crate::about::Out;
 use crate::cache::{self, PART, is_hash};
 use crate::clash;
-use crate::db::{all, id, one, run};
+use crate::db::{Tx, all, id, one, run};
 use crate::device::Inner;
 use crate::hear::{self, From};
 use crate::nodes::{self, Keep, done, find, todo};
+use crate::older;
 use crate::records;
 use crate::server::ask;
 use crate::status::Way;
-use crate::waiting::What;
+use crate::waiting::{Wait, What};
 use crate::{Error, Result, about, query};
-use nbk_core::{Entry, NodeId, Target, op};
+use nbk_core::{ChangedRecord, Entry, NodeId, Rev, Target, op};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::File;
@@ -35,17 +36,45 @@ impl Inner {
         };
         loop {
             let limit = Some(PAGE);
+            let (tick, known) = self
+                .db
+                .read(|c| Ok((about::tick(c)?, about::started(c)?)))?;
             let changes = op::Changes {
                 after: Some(after),
+                seen: self.db.read(about::mark)?.filter(|mark| !mark.is_empty()),
                 limit,
             };
             let page = ask(server, changes, None)?;
+            if page.restored && !broken!("does not notice that the server was put back") {
+                let forgot = self.forgot_who_lost_access()?;
+                self.note(|tx| {
+                    older::start_over(tx, true, forgot)?;
+                    about::set_started(tx, &page.started)?;
+                    // Nobody tells us what happened up to here since it was put back.
+                    if !broken!("takes it that nobody lost access since") {
+                        about::set_closed(tx, page.last, &page.mark)?;
+                    }
+                    about::set_past(tx, page.last, &page.mark)
+                })?;
+                passed!("everything is from before");
+                return Ok(());
+            }
             let here = self.here();
             if broken!("goes on from a place it has not reached") {
-                self.note(|tx| about::set_last(tx, page.last))?;
+                self.note(|tx| about::set_last(tx, page.last, &page.mark))?;
                 passed!("some news was written down as read");
             }
             self.note(|tx| {
+                if known.is_some_and(|known| known != page.started)
+                    && !broken!("does not doubt what it heard a moment ago")
+                {
+                    // It knows everything that it told us about access.
+                    older::start_over(tx, false, false)?;
+                }
+                about::set_started(tx, &page.started)?;
+                if !page.more {
+                    about::set_sure(tx, tick)?;
+                }
                 let there: HashSet<_> = page.entries.iter().map(|e| e.r#ref.clone()).collect();
                 for entry in page.entries {
                     if hear::follows(tx, &entry)? {
@@ -61,8 +90,17 @@ impl Inner {
                 if page.access && !broken!("does not notice that access was taken") {
                     about::set_again(tx, true)?;
                 }
+                // Without a mark it was a server that does not say so yet.
+                let known = about::closed(tx)?.is_some_and(|(_, mark)| !mark.is_empty());
+                if page.lost_access || !known {
+                    // If it is not known yet, somebody may have until now.
+                    about::set_closed(tx, page.last, &page.mark)?;
+                }
+                if !page.more {
+                    older::is_over(tx)?;
+                }
                 hear::sweep(tx)?;
-                about::set_last(tx, page.last)
+                about::set_last(tx, page.last, &page.mark)
             })?;
             passed!("some news was taken in");
             after = page.last;
@@ -71,6 +109,21 @@ impl Inner {
             }
         }
         self.unstick()
+    }
+
+    /// The server was put back. Whether that was from before the last time that
+    /// somebody may have lost access to something here.
+    fn forgot_who_lost_access(&self) -> Result<bool> {
+        let closed = self.db.read(about::closed)?;
+        let Some((number, mark)) = closed.filter(|(_, mark)| !mark.is_empty()) else {
+            return Ok(true);
+        };
+        let changes = op::Changes {
+            after: Some(number),
+            seen: Some(mark),
+            limit: Some(1),
+        };
+        Ok(ask(&*self.server, changes, None)?.restored)
     }
 
     /// Makes sure that the server takes us for the person whose things are here.
@@ -118,15 +171,27 @@ impl Inner {
         // and what we look at next.
         let changes = op::Changes {
             after: None,
+            seen: None,
             limit: None,
         };
-        let last = ask(server, changes, None)?.last;
+        let now = ask(server, changes, None)?;
         let me = ask(server, op::GetMe {}, None)?;
         let kinds = ask(server, op::Kinds {}, None)?;
+        // We were cut off for a while, and it was put back meanwhile.
+        let was_here = self.db.read(about::closed)?.is_some();
+        let forgot = was_here
+            && !broken!("forgets who lost access when it is cut off")
+            && self.forgot_who_lost_access()?;
         self.note(|tx| {
+            if forgot {
+                about::set_held(tx, true)?;
+                run(tx, "UPDATE waiting SET before = 1", &[])?;
+            }
             about::set_me(tx, &me)?;
             about::set_kinds(tx, &kinds)?;
-            about::set_last(tx, last)
+            about::set_started(tx, &now.started)?;
+            about::set_closed(tx, now.last, &now.mark)?;
+            about::set_last(tx, now.last, &now.mark)
         })
     }
 
@@ -145,7 +210,8 @@ impl Inner {
             let sql = "INSERT OR IGNORE INTO todo (what, node)
                        SELECT 'check', id FROM nodes WHERE told IS NOT NULL
                        AND NOT EXISTS (SELECT 1 FROM nodes AS folder
-                         WHERE folder.id = nodes.told_parent AND folder.listed = 1)";
+                         WHERE folder.id = nodes.told_parent AND folder.listed = 1
+                           AND folder.told IS NOT NULL)";
             run(tx, sql, &[])?;
             run(tx, "UPDATE waiting SET stuck = NULL", &[])?;
             about::set_again(tx, false)
@@ -159,6 +225,14 @@ impl Inner {
             r#ref: Target::from(node.clone()),
         };
         let found = ask(&*self.server, get, None);
+        if matches!(&found, Err(Error::Server(nbk_core::Error::NotFound { .. })))
+            && let Some(known) = self.db.read(|c| find(c, node))?
+            && known.told.is_some()
+            && !known.before
+        {
+            // Perhaps the server was put back, and this is the only copy.
+            self.catch_up()?;
+        }
         let here = self.here();
         self.note(|tx| {
             done(tx, "check", node)?;
@@ -171,11 +245,22 @@ impl Inner {
                     let old = find(tx, node)?;
                     let only_a_name = old.as_ref().is_some_and(nodes::Node::is_closed);
                     let gone = matches!(e, Error::Server(nbk_core::Error::NotFound { .. }));
+                    if gone && old.as_ref().is_some_and(|node| node.told.is_none()) {
+                        // It was never there, and still waits to be made.
+                        return Ok(None);
+                    }
+                    if gone && old.as_ref().is_some_and(|node| node.before) {
+                        older::make_again(tx, &here, node)?;
+                        return Ok(None);
+                    }
                     if only_a_name && !gone {
                         return Ok(None);
                     }
                     if !gone {
                         clash::spare_closed(tx, &here, node)?;
+                    }
+                    if gone && older::has_records(tx, node)? {
+                        older::keep_records(tx, &here, node)?;
                     }
                     clash::let_go(tx, &here, node)?;
                     // Its name may still be there to see.
@@ -226,7 +311,7 @@ impl Inner {
         let listed = match self.list(folder) {
             Ok(listed) => listed,
             Err(e) if is_closed(&e) => {
-                self.note(|tx| done(tx, "look", folder))?;
+                self.note(|tx| instead(tx, "look", folder))?;
                 return self.check(folder).map(|_| ());
             }
             Err(e) => return Err(e),
@@ -297,12 +382,15 @@ impl Inner {
             let page = match ask(&*self.server, changes, None) {
                 Ok(page) => page,
                 Err(e) if is_closed(&e) => {
-                    self.note(|tx| done(tx, "records", node))?;
+                    self.note(|tx| instead(tx, "records", node))?;
                     return self.check(node).map(|_| ());
                 }
                 // This kind keeps none, whatever we thought.
                 Err(Error::Server(nbk_core::Error::Unsupported { .. })) => {
-                    return self.note(|tx| done(tx, "records", node));
+                    return self.note(|tx| {
+                        done(tx, "records", node)?;
+                        older::no_records(tx, node)
+                    });
                 }
                 Err(e) => return Err(e),
             };
@@ -318,6 +406,86 @@ impl Inner {
                 return Ok(());
             }
         }
+    }
+
+    /// Compares the records a node had before the server was put back with the ones
+    /// it has now. The server says which ones were removed since, so that nobody
+    /// brings those back.
+    pub fn compare_records(&self, node: &NodeId) -> Result<()> {
+        let is_whole = |c: &rusqlite::Connection| Ok(find(c, node)?.is_some_and(|n| n.whole));
+        if !self.db.read(is_whole)? {
+            return self.note(|tx| {
+                done(tx, "compare", node)?;
+                todo(tx, "records", node)
+            });
+        }
+        // From the first revision on, because from 0 it only says what is there.
+        let since = match self.touched_since(node, 1) {
+            Ok((items, _)) => items,
+            Err(e) if is_closed(&e) => {
+                self.note(|tx| instead(tx, "compare", node))?;
+                return self.check(node).map(|_| ());
+            }
+            Err(e) => return Err(e),
+        };
+        let removed = since.into_iter().filter(|item| item.record.is_none());
+        let removed = removed.map(|item| (item.kind, item.id)).collect();
+        let here = self.here();
+        self.note(|tx| older::compare(tx, &here, node, &removed))?;
+        passed!("records were compared");
+        Ok(())
+    }
+
+    /// Every record that was changed or removed after a revision, and the newest one.
+    fn touched_since(&self, node: &NodeId, mut after: Rev) -> Result<(Vec<ChangedRecord>, Rev)> {
+        let mut out = Vec::new();
+        loop {
+            let changes = op::RecordChanges {
+                r#ref: Target::from(node.clone()),
+                after,
+                limit: Some(PAGE),
+            };
+            let page = ask(&*self.server, changes, None)?;
+            out.extend(page.items);
+            after = page.rev;
+            if !page.more {
+                return Ok((out, after));
+            }
+        }
+    }
+
+    /// Whether everything in a change that puts records back in is still missing.
+    /// What somebody touched since we compared them is taken out of it.
+    pub fn still_missing(&self, wait: &Wait, node: &NodeId) -> Result<bool> {
+        let What::Merge { base, again, .. } = &wait.what else {
+            return Ok(true);
+        };
+        if !again || broken!("puts records back over what is newer") {
+            return Ok(true);
+        }
+        let since = self
+            .touched_since(node, *base)
+            .and_then(|(mut items, rev)| {
+                if *base == 0 {
+                    // From 0 it only says what is there, and not what was removed.
+                    items.extend(self.touched_since(node, 1)?.0);
+                }
+                Ok((items, rev))
+            });
+        let (items, rev) = match since {
+            Ok(since) => since,
+            Err(e) if is_closed(&e) => {
+                self.check(node)?;
+                return Ok(false);
+            }
+            Err(e) => return Err(e),
+        };
+        let touched = items.into_iter().map(|item| (item.kind, item.id));
+        let touched = touched.collect();
+        let here = self.here();
+        let all_go = self.note(|tx| older::drop_touched(tx, &here, wait, &touched, rev))?;
+        passed!("what goes back in was looked at once more");
+        Ok(all_go)
     }
 
     /// Gets the contents of a node. Goes on where the last try ended.
@@ -345,7 +513,7 @@ impl Inner {
         };
         let Some(hash) = arrived else {
             // It is something else by now. Looking may ask for that at once.
-            nothing()?;
+            self.note(|tx| instead(tx, "fetch", node))?;
             return self.check(node).map(|_| ());
         };
         passed!("contents arrived");
@@ -482,6 +650,13 @@ fn todo_kind(tx: &crate::db::Tx<'_>, id: &NodeId) -> Result<()> {
     Ok(())
 }
 
+/// Crosses something off the list, because the node itself has to be looked at
+/// first. That is on the list then, in case we are cut off before it is done.
+fn instead(tx: &Tx<'_>, what: &str, node: &NodeId) -> Result<()> {
+    done(tx, what, node)?;
+    todo(tx, "check", node)
+}
+
 /// Whether an error means that we cannot open something, or that it is gone.
 pub(crate) fn is_closed(e: &Error) -> bool {
     use nbk_core::Error as Server;
@@ -578,7 +753,12 @@ impl Inner {
 
     /// The hashes of contents that may not be cleared.
     fn needed(&self, conn: &rusqlite::Connection) -> Result<HashSet<String>> {
-        let sql = "SELECT DISTINCT hash FROM nodes WHERE keep = 2 AND hash IS NOT NULL";
+        // The others are from before the server was put back, see `older`: what is seen
+        // here, and what it had then.
+        let sql = "SELECT hash FROM nodes
+                   WHERE (keep = 2 OR before = 1) AND hash IS NOT NULL
+                   UNION SELECT json_extract(told, '$.hash') FROM nodes
+                   WHERE before = 1 AND json_extract(told, '$.hash') IS NOT NULL";
         let mut out = self.only_here(conn)?;
         out.extend(all(conn, sql, &[], |r| Ok(r.get::<_, String>(0)?))?);
         Ok(out)
@@ -653,16 +833,22 @@ impl Inner {
             }
             // The rest is looked at from the start.
             for sql in [
-                "UPDATE nodes SET have = NULL, whole = 0 WHERE told IS NOT NULL",
-                // Also a folder that was made here. The server may have it, although we never
-                // heard so, and others may have put something in it.
-                "UPDATE nodes SET listed = 0",
+                "UPDATE nodes SET listed = 0, have = NULL, whole = 0 WHERE told IS NOT NULL",
                 // Nothing is kept until somebody says so again, and then everything in it
                 // is looked at.
                 match broken!("takes what is left for all there is") {
                     true => "UPDATE nodes SET chosen = 0",
                     false => "UPDATE nodes SET chosen = 0, keep = 0",
                 },
+                // The server may be another one by then, see `older`.
+                match broken!("takes what is left for all there is") {
+                    true => "UPDATE nodes SET before = 0",
+                    false => {
+                        "UPDATE nodes SET before = 1
+                         WHERE told IS NULL OR json_extract(told, '$.level') IS NOT NULL"
+                    }
+                },
+                "DELETE FROM records_before",
                 "DELETE FROM records",
                 "DELETE FROM kinds",
                 "DELETE FROM todo",
@@ -674,13 +860,6 @@ impl Inner {
                     for change in changes {
                         records::rebase(tx, node, change)?;
                     }
-                }
-            }
-            // The server may have what was made here, and only repeat its first answer to
-            // that. What became of it since is in news that we never get.
-            for wait in waits.iter().filter(|wait| wait.makes()) {
-                if let Some(node) = &wait.node {
-                    todo(tx, nodes::UNSURE, node)?;
                 }
             }
             about::start_over(tx)?;

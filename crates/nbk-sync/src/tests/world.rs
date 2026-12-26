@@ -36,24 +36,45 @@ impl Node {
     }
 }
 
+#[derive(Clone)]
 struct Done {
     node: NodeId,
     what: What,
     by: UserId,
+    /// A number that no other change ever has.
+    mark: u64,
 }
 
 /// The whole server.
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct World {
     pub nodes: BTreeMap<NodeId, Node>,
     pub blobs: HashMap<String, Vec<u8>>,
     changes: Vec<Done>,
+    /// How many changes there ever were, also the ones that a backup does not
+    /// have.
+    ever: u64,
+    /// How often it started.
+    starts: u64,
     requests: HashMap<(UserId, String), Answer>,
     /// Blobs that somebody uploaded, by user. They do not survive a restart.
     uploads: BTreeSet<(UserId, String)>,
     parts: HashMap<(UserId, String), Vec<u8>>,
     /// The changes after which what a user can open was different.
     access: Vec<(i64, UserId)>,
+    /// The changes after which somebody else could open less of what a user can.
+    closed: Vec<(i64, UserId)>,
+    /// Who lost access to something, and after which change.
+    lost: Vec<(i64, UserId)>,
+    /// Who ever wrote or could read contents and values, also those that a backup does
+    /// not have.
+    readers: BTreeMap<String, BTreeSet<UserId>>,
+    /// What ever was in which node. Whoever is let in there can read all of it.
+    ever_in: BTreeSet<(NodeId, String)>,
+    /// Whether it was put back, and nobody said yet that everything may go back.
+    is_older: bool,
+    /// What somebody can read because the server was put back, and never could before.
+    pub leaks: Vec<String>,
     /// Whole merges that arrived, and the ones that were done twice.
     merges: BTreeSet<String>,
     pub twice: Vec<String>,
@@ -140,7 +161,14 @@ impl World {
     fn did(&mut self, node: &NodeId, what: What, by: &UserId) {
         self.now += 1000;
         let (node, by) = (node.clone(), by.clone());
-        self.changes.push(Done { node, what, by });
+        self.ever += 1;
+        let mark = self.ever;
+        self.changes.push(Done {
+            node,
+            what,
+            by,
+            mark,
+        });
     }
 
     fn last(&self) -> i64 {
@@ -204,6 +232,7 @@ impl World {
     }
 
     fn note_access(&mut self, before: BTreeMap<UserId, BTreeMap<NodeId, Level>>) {
+        self.note_readers();
         let after = self.everyone();
         for user in before
             .keys()
@@ -211,10 +240,112 @@ impl World {
             .cloned()
             .collect::<BTreeSet<_>>()
         {
-            if before.get(&user) != after.get(&user) {
-                self.access.push((self.last(), user));
+            if before.get(&user) == after.get(&user) {
+                continue;
+            }
+            self.access.push((self.last(), user.clone()));
+            let nothing = BTreeMap::new();
+            let had = before.get(&user).unwrap_or(&nothing);
+            let has = after.get(&user).unwrap_or(&nothing);
+            let lost: Vec<_> = had.keys().filter(|id| !has.contains_key(*id)).collect();
+            if !lost.is_empty() {
+                self.lost.push((self.last(), user.clone()));
+            }
+            let sees = |all: &BTreeMap<NodeId, Level>| lost.iter().any(|id| all.contains_key(*id));
+            for (other, all) in before.iter().chain(&after) {
+                if *other != user && sees(all) {
+                    self.closed.push((self.last(), other.clone()));
+                }
+            }
+            if self.is_older && has.keys().any(|id| !had.contains_key(id)) {
+                // Somebody decided that, so it is nobody's mistake.
+                self.nobody_minds_that(&user);
             }
         }
+    }
+
+    /// From now on somebody may read whatever comes back.
+    pub fn nobody_minds_that(&mut self, user: &UserId) {
+        for readers in self.readers.values_mut() {
+            readers.insert(user.clone());
+        }
+    }
+
+    /// Who lost access to something after the change that a device heard of last. All
+    /// of them, if that is not a change of this server any more.
+    pub fn lost_since(&self, number: i64, mark: Option<&str>) -> Vec<UserId> {
+        let ours = mark == Some(&*self.stands_for(number));
+        let since = self.lost.iter().filter(|(at, _)| !ours || *at > number);
+        since.map(|(_, user)| user.clone()).collect()
+    }
+
+    /// Everybody who can read a node.
+    fn readers_of(&self, node: &NodeId) -> BTreeSet<UserId> {
+        let shares = self.nodes.values().flat_map(|node| node.shares.keys());
+        let users: BTreeSet<UserId> = shares.cloned().collect();
+        let can = |user: &UserId| self.level(user, node).is_some();
+        users.into_iter().filter(can).collect()
+    }
+
+    /// Everybody who can open a node may read this, for what is only on a device when
+    /// the server is put back.
+    pub fn readable_in(&mut self, node: &NodeId, what: &str) {
+        self.ever_in.insert((node.clone(), what.to_owned()));
+        if self.nodes.contains_key(node) {
+            let readers = self.readers_of(node);
+            self.readers
+                .entry(what.to_owned())
+                .or_default()
+                .extend(readers);
+        }
+    }
+
+    /// Remembers who can read what is here now.
+    fn note_readers(&mut self) {
+        let mut all: Vec<(NodeId, String)> = self.ever_in.iter().cloned().collect();
+        for (id, node) in &self.nodes {
+            all.extend(
+                node.versions
+                    .iter()
+                    .map(|(_, hash)| (id.clone(), hash.clone())),
+            );
+        }
+        let values = self.values.iter();
+        all.extend(values.map(|(node, .., value)| (node.clone(), value.clone())));
+        for (node, what) in all {
+            self.readable_in(&node, &what);
+        }
+    }
+
+    /// Somebody writes something to a node. If it is from before the server was put
+    /// back, nobody may read it now who never could.
+    fn look_who_reads(&mut self, node: &NodeId, what: &str, by: &UserId) {
+        // Two people wrote this by themselves, and it says nothing about either.
+        if what == hash_of(b"the same everywhere") {
+            return;
+        }
+        if let Some(could) = self.readers.get(what).filter(|_| self.is_older) {
+            let new = self.readers_of(node);
+            let new: Vec<_> = new.difference(could).filter(|one| *one != by).collect();
+            if !new.is_empty() {
+                let way = self.way(node);
+                let leak = format!("{new:?} can read {what} in {way:?}, and could not before");
+                self.leaks.push(leak);
+            }
+        }
+        self.wrote(what, by);
+        self.readable_in(node, what);
+    }
+
+    /// Whoever wrote something knows it.
+    pub fn wrote(&mut self, what: &str, by: &UserId) {
+        let readers = self.readers.entry(what.to_owned()).or_default();
+        readers.insert(by.clone());
+    }
+
+    /// Somebody looked at who can open what, and let it all go back.
+    pub fn nobody_minds(&mut self) {
+        self.is_older = false;
     }
 
     /// Gives somebody access to a node, or takes it away.
@@ -246,8 +377,40 @@ impl World {
         self.note_access(before);
     }
 
+    /// The server is put back from a backup. With `skips`, the numbers of changes go
+    /// on after the ones that were given out, the way the store does it if it
+    /// notices. Otherwise they are given out again.
+    pub fn put_back(&mut self, mut older: Self, skips: bool) {
+        older.ever = self.ever;
+        older.starts = self.starts;
+        older.restart();
+        older.now = self.now;
+        // Those of an earlier time stay, because devices may still have what that was
+        // about.
+        self.note_readers();
+        older.readers = std::mem::take(&mut self.readers);
+        older.ever_in = std::mem::take(&mut self.ever_in);
+        older.leaks = std::mem::take(&mut self.leaks);
+        // The other computers are where they were.
+        older.room = self.room.take();
+        older.is_older = true;
+        older.note_readers();
+        while skips && older.changes.len() < self.changes.len() + 5 {
+            older.did(&id(TOP), What::Nothing, &id("system"));
+        }
+        *self = older;
+    }
+
+    /// Stands for one change, see `CaughtUp`.
+    fn stands_for(&self, number: i64) -> String {
+        let done = usize::try_from(number - 1).ok();
+        let done = done.and_then(|number| self.changes.get(number));
+        done.map_or_else(String::new, |done| format!("mark {}", done.mark))
+    }
+
     /// Forgets what a server only keeps in memory.
     pub fn restart(&mut self) {
+        self.starts += 1;
         self.uploads.clear();
     }
 
@@ -255,7 +418,6 @@ impl World {
         let user = UserName {
             id: user.clone(),
             name: user.to_string(),
-            avatar: false,
         };
         Who {
             user: Some(user),
@@ -441,7 +603,9 @@ impl World {
                     id: user.clone(),
                     handle: user.to_string(),
                     name: user.to_string(),
-                    avatar: false,
+                    person: true,
+                    since: Some(0),
+                    mcp: false,
                     state: UserState::On,
                     picture: None,
                     status: None,
@@ -456,7 +620,7 @@ impl World {
                     name: String::new(),
                 },
                 level: self.level(user, &id(TOP)),
-                users: id(TOP).into(),
+                users: id("people").into(),
                 unseen: 0,
                 zone: "UTC".into(),
                 zone_chosen: false,
@@ -511,6 +675,7 @@ impl World {
                 self.make(Some(&parent), &new, &it.name, &kind, user);
                 let new = id(&new);
                 if let Some(blob) = it.blob {
+                    self.look_who_reads(&new, &blob, user);
                     self.nodes.get_mut(&new).unwrap().versions.push((1, blob));
                 }
                 let entry = self.entry(user, &new);
@@ -529,7 +694,8 @@ impl World {
                     return Err(Error::Conflict { what, current });
                 }
                 now.rev += 1;
-                now.versions.push((now.rev, blob));
+                now.versions.push((now.rev, blob.clone()));
+                self.look_who_reads(&node, &blob, user);
                 self.did(&node, What::Contents, user);
                 Answer::Write(self.entry(user, &node))
             }
@@ -603,7 +769,7 @@ impl World {
                 }
                 Answer::UploadPart(Uploaded { have, blob })
             }
-            Op::Changes(it) => Answer::Changes(self.changes(user, it.after)),
+            Op::Changes(it) => Answer::Changes(self.changes(user, &it)),
             Op::RecordChanges(it) => {
                 let node = self.find(&it.r#ref)?;
                 self.may(user, &node, Level::Read)?;
@@ -614,7 +780,7 @@ impl World {
                 self.may_change(user, &node)?;
                 let all = format!("{user} {node} {:?}", it.changes);
                 self.has_files(user, &node, &it.changes)?;
-                self.merge(&node, it.changes)?;
+                self.merge(&node, it.changes, user)?;
                 // Every value is only ever written once, so this can be no accident.
                 if all.contains("String(") && !self.merges.insert(all.clone()) {
                     self.twice.push(all);
@@ -660,7 +826,7 @@ impl World {
     }
 
     /// All or nothing, field by field, and the later value stays.
-    fn merge(&mut self, at: &NodeId, changes: Vec<Change>) -> Result<()> {
+    fn merge(&mut self, at: &NodeId, changes: Vec<Change>, by: &UserId) -> Result<()> {
         let node = self.nodes.get_mut(at).unwrap();
         let mut records = node.records.clone();
         let mut removed = node.removed.clone();
@@ -668,6 +834,13 @@ impl World {
         let mut values = Vec::new();
         for change in changes {
             match change {
+                Change::Patch(record)
+                    if ![&records, &removed]
+                        .iter()
+                        .any(|all| all.contains_key(&(record.kind.clone(), record.id.clone()))) =>
+                {
+                    return Err(Error::not_found(format!("{} {}", record.kind, record.id)));
+                }
                 Change::Put(record) | Change::Patch(record) => {
                     // The way a driver says no.
                     if record.text("title").contains("forbidden") {
@@ -701,6 +874,9 @@ impl World {
             }
         }
         (node.records, node.removed, node.inside) = (records, removed, rev);
+        for (.., value) in &values {
+            self.look_who_reads(at, value, by);
+        }
         self.values.extend(values);
         Ok(())
     }
@@ -741,9 +917,23 @@ impl World {
         }
     }
 
-    fn changes(&self, user: &UserId, after: Option<i64>) -> CaughtUp {
+    fn changes(&self, user: &UserId, ask: &op::Changes) -> CaughtUp {
         let end = self.last();
-        let after = after.unwrap_or(end);
+        let after = ask.after.unwrap_or(end);
+        let other = |seen: &String| *seen != self.stands_for(after);
+        if after > end || ask.seen.as_ref().is_some_and(other) {
+            return CaughtUp {
+                items: vec![],
+                entries: vec![],
+                last: end,
+                more: false,
+                access: true,
+                mark: self.stands_for(end),
+                restored: true,
+                lost_access: false,
+                started: self.starts.to_string(),
+            };
+        }
         // Short pages here too.
         let last = end.min(after + 4);
         let mut items = Vec::new();
@@ -775,6 +965,10 @@ impl World {
             last,
             more: last < end,
             access: self.access.iter().any(since),
+            lost_access: self.closed.iter().any(since),
+            mark: self.stands_for(last),
+            restored: false,
+            started: self.starts.to_string(),
         }
     }
 

@@ -8,7 +8,7 @@ nbk demo --reset    # starts over
 nbk demo --lan      # also for phones and computers in the same network, and says where
 ```
 
-It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for the avatar. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
+It prints a link for each person, such as `http://localhost:4748/in/dana-k7qf93`, and a key for an AI that works as Claude. Opening a link is all it takes to be that person, as often as you like and until you start over. On another device or in an app, type only the end of it as the code. With `--lan` the terminal also shows a picture that the camera of a phone reads.
 
 Nobody here has an authenticator app, and nobody needs one. Where a real organization asks whether it is still you, the demo has a button for that. You can add a passkey or an app to one of these people, and it works like a real one. A demo from before 25 December 2026, when there were passwords, has to be made again with `--reset`.
 
@@ -23,13 +23,13 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 | Who | What they can do | Good for trying |
 | --- | --- | --- |
 | Dana | Admin of everything | What even an Admin cannot open: other people's own folders |
-| Sam | Admin of the booking folder and of the avatar Claude | Code, and what an AI did |
+| Sam | Admin of the booking folder, and looks after Claude | Code, and what an AI did |
 | Lee | Admin of the workshop | "Only this folder": sees the files in `money`, and not the invoices |
 | Mika | Admin of the launch folder | Sharing with somebody from outside |
-| Ines | Admin of users and money | Adding people without running everything |
+| Ines | Admin of avatars and money | Letting people in without running everything |
 | Jo | Reads most things, writes in some | Read next to Write |
 | Noor | From outside, one folder, until a week after the launch | How little a guest sees |
-| Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | An avatar. A second AI works on Lee's own account, in the workshop only |
+| Claude | Write in `booking` and `launch`, Read in `workshop`, nothing else | No person signs in here, only an AI. Lee has one as well, beside them, which can do what Lee can |
 
 **Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. A fifth one, `hello` in the launch folder, has no account there. Its address, `hello@plover.example`, is on the domain below, and only what it sends goes out through that server. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
 

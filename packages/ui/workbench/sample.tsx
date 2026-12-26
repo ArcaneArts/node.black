@@ -15,11 +15,11 @@ const PEOPLE: Person[] = [
   { id: 'sam', name: 'Sam', is: 'person' },
   { id: 'dana', name: 'Dana', is: 'person' },
   { id: 'lee', name: 'Lee', is: 'person' },
-  { id: 'claude', name: 'Claude', is: 'avatar' },
+  { id: 'claude', name: 'Claude', is: 'person' },
   { id: 'mika', name: 'Mika Holm', is: 'person' },
   { id: 'noor', name: 'Noor Aziz', is: 'person' },
   { id: 'milo', name: 'Milo Brandt', is: 'person' },
-  { id: 'skipper', name: 'Skipper', is: 'avatar' },
+  { id: 'skipper', name: 'Skipper', is: 'person' },
 ];
 export const EVERYONE = PEOPLE.map((one) => one.id);
 

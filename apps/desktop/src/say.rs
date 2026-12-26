@@ -86,7 +86,7 @@ pub(crate) fn sentence(text: &str) -> String {
 pub(crate) fn refused(why: &Error) -> String {
     match why {
         Error::SignedOut => "You are signed out.".into(),
-        Error::CutOff => "This computer was cut off from your account.".into(),
+        Error::CutOff => "This computer was cut off from your avatar.".into(),
         Error::Prove => "Show in the app that it is you first.".into(),
         Error::NotFound { .. } => "It is not on the server any more.".into(),
         Error::NoAccess {

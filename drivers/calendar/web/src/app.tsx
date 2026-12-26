@@ -57,7 +57,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const client = useClient();
   const links = useLinks();
   const { me } = client;
-  const { items: users } = useList('users', {});
+  const { items: users } = useList('avatars', {});
   const others = useMemo(() => users.filter((it) => it.id !== me).map((it) => it.id), [users, me]);
   const phone = useWidth() === 'phone';
   // An app of its own on a phone has searching, the bell and the account in the

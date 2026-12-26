@@ -891,6 +891,7 @@ impl Inner {
         })?;
         for hash in only_there {
             let Some(path) = self.find_contents(&hash)? else {
+                self.note(|tx| crate::older::forget_note(tx, &hash))?;
                 continue;
             };
             let Ok(Some(seen)) = self.disk.look(&path) else {

@@ -28,6 +28,7 @@ pub fn passed_on() -> u64 {
 }
 
 /// The network that all of them are in.
+#[derive(Clone)]
 pub struct Room {
     shelves: BTreeMap<usize, (UserId, Shelf)>,
     pub dice: Dice,

@@ -81,6 +81,7 @@ pub fn records() -> Vec<RecordDef> {
                 one_of("state", "State", &STATES).required().indexed(),
                 text("why", "Why"),
                 user("who", "For").required(),
+                text(MARK, "How they came in"),
                 time("at", "When").indexed(),
                 time("began", "Began"),
                 time("ended", "Ended"),
@@ -169,6 +170,7 @@ pub fn records() -> Vec<RecordDef> {
                 text("path", "Workflow").required(),
                 many("times", "Times", Holds::Text),
                 user("who", "Runs for").required(),
+                text(MARK, "How they came in"),
                 // Which contents of the file that was about.
                 text("file", "As it was"),
                 time("next", "Next time").indexed(),

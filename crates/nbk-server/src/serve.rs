@@ -99,8 +99,7 @@ fn routes(door: Arc<Door>) -> Router {
             "/.well-known/oauth-protected-resource/{*path}",
             get(connect::protected),
         )
-        .route("/mcp", any(mcp::on_an_account))
-        .route("/mcp/{avatar}", any(mcp::as_an_avatar))
+        .route("/mcp", any(mcp::mcp))
         .route("/auth/about", get(sign_in::about))
         .route("/auth/{step}", post(sign_in::step))
         .route("/git/{*rest}", any(protocols::git))
