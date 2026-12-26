@@ -4,10 +4,13 @@ use super::web::{Asked, Says, part, web};
 use super::{PASSWORD, Running, USER};
 use crate::s3::sign::{self, Unsigned};
 use crate::words::{from_an_address, in_an_address};
+use bytes::Bytes;
 use hmac::{Hmac, KeyInit, Mac};
+use nbk_driver::Time;
 use sha2::Sha256;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 /// Its name.
 pub const NAME: &str = "harbor";
@@ -20,9 +23,12 @@ pub struct Bucket(Arc<Mutex<Inside>>);
 
 #[derive(Clone)]
 struct Object {
-    bytes: Vec<u8>,
+    bytes: Bytes,
+    /// Its hash, which every list has in it.
+    tag: String,
     id: u64,
     from: Option<String>,
+    written: Option<Time>,
 }
 
 #[derive(Default)]
@@ -46,6 +52,23 @@ pub struct Inside {
     pub came: usize,
     /// How many keys are on a page at most.
     pub page: usize,
+    /// Takes this long to answer.
+    pub delay: Duration,
+    /// And this many bytes of a file in a second, if it is not zero.
+    pub speed: u64,
+    /// How much fits in it.
+    pub room: Option<u64>,
+    /// Every so many requests something goes wrong: it is busy, it does what was asked
+    /// and hangs up before it says so, or it hangs up in the middle of a file.
+    pub trips: u64,
+    /// Lists are this many changes old.
+    pub lags: usize,
+    /// Whoever has the key may not remove anything.
+    pub keeps_all: bool,
+    /// What time it is there. Without one it is always the same afternoon.
+    pub time: Option<Time>,
+    /// What was there before each change, the last one at the end.
+    before: Vec<(String, Option<Object>)>,
     /// Every request, by its method and what it was for.
     pub asked: Vec<String>,
 }
@@ -73,7 +96,7 @@ impl Bucket {
 
     /// Removes one, as another program would.
     pub fn remove(&self, key: &str) {
-        self.now().objects.remove(key);
+        self.now().take(key);
     }
 
     /// Everything in it: keys with their text.
@@ -107,7 +130,15 @@ fn escaped(text: &str) -> String {
 
 impl Object {
     fn tag(&self) -> String {
-        format!("\"{}\"", &sign::hash(&self.bytes)[..32])
+        self.tag.clone()
+    }
+
+    fn written(&self) -> String {
+        let at = self.written.map(jiff::Timestamp::from_millisecond);
+        let at = at.and_then(Result::ok);
+        at.map_or(WRITTEN.into(), |at| {
+            at.strftime("%Y-%m-%dT%H:%M:%S.000Z").to_string()
+        })
     }
 }
 
@@ -116,13 +147,57 @@ const WRITTEN: &str = "2026-12-24T12:30:00.000Z";
 impl Inside {
     fn put(&mut self, key: &str, bytes: Vec<u8>, from: Option<String>) -> Object {
         self.count += 1;
-        let id = self.count;
-        let object = Object { bytes, id, from };
-        self.objects.insert(key.into(), object.clone());
+        let object = Object {
+            tag: format!("\"{}\"", &sign::hash(&bytes)[..32]),
+            bytes: bytes.into(),
+            id: self.count,
+            from,
+            written: self.time,
+        };
+        let had = self.objects.insert(key.into(), object.clone());
+        self.before.push((key.into(), had));
         if self.keeps {
             self.versions.push((key.into(), object.clone()));
         }
         object
+    }
+
+    fn take(&mut self, key: &str) {
+        let had = self.objects.remove(key);
+        self.before.push((key.into(), had));
+    }
+
+    /// What a list shows, which can be how it was a while ago.
+    fn seen(&self) -> BTreeMap<String, Object> {
+        let mut seen = self.objects.clone();
+        for (key, had) in self.before.iter().rev().take(self.lags) {
+            match had {
+                Some(object) => seen.insert(key.clone(), object.clone()),
+                None => seen.remove(key),
+            };
+        }
+        seen
+    }
+
+    /// How many bytes are in it.
+    pub fn size(&self) -> u64 {
+        self.objects.values().map(|it| it.bytes.len() as u64).sum()
+    }
+
+    /// Changes a byte in the middle of a file, as a bad disk does.
+    pub fn damage(&mut self, key: &str) {
+        if let Some(object) = self.objects.get_mut(key) {
+            let mut bytes = object.bytes.to_vec();
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 1;
+            object.bytes = bytes.into();
+        }
+    }
+
+    /// The names of everything in it that begins like this.
+    pub fn names(&self, start: &str) -> Vec<String> {
+        let names = self.objects.keys().filter(|key| key.starts_with(start));
+        names.cloned().collect()
     }
 
     /// Whether the conditions hold. An old server says that it cannot do that.
@@ -149,7 +224,8 @@ impl Inside {
         let (mut keys, mut folders) = (Vec::new(), BTreeSet::new());
         let mut last = String::new();
         let mut more = false;
-        for (key, object) in &self.objects {
+        let seen = self.seen();
+        for (key, object) in &seen {
             let Some(rest) = key.strip_prefix(prefix) else {
                 continue;
             };
@@ -178,8 +254,9 @@ impl Inside {
         );
         for (key, object) in keys {
             out += &format!(
-                "<Contents><Key>{}</Key><LastModified>{WRITTEN}</LastModified><ETag>{}</ETag><Size>{}</Size></Contents>",
+                "<Contents><Key>{}</Key><LastModified>{}</LastModified><ETag>{}</ETag><Size>{}</Size></Contents>",
                 in_an_address(&key, true),
+                object.written(),
                 escaped(&object.tag()),
                 object.bytes.len()
             );
@@ -218,7 +295,26 @@ impl Inside {
         )
     }
 
+    /// Answers like a real server: late, and not always.
     fn answer(&mut self, asked: &Asked) -> Says {
+        let number = self.asked.len() as u64;
+        let trips = self.trips > 0 && number % self.trips == self.trips - 1;
+        let how = if trips { number / self.trips % 3 } else { 3 };
+        let mut says = match how {
+            0 => {
+                self.asked.push(format!("{} (busy)", asked.method));
+                no(503, "SlowDown")
+            }
+            _ => self.really(asked),
+        };
+        says.silent = how == 1;
+        says.breaks |= how == 2 && asked.method == "GET" && says.body.len() > 1000;
+        let moved = (asked.body.len() + says.body.len()) as u64 * 1000;
+        says.after = self.delay + Duration::from_millis(moved.checked_div(self.speed).unwrap_or(0));
+        says
+    }
+
+    fn really(&mut self, asked: &Asked) -> Says {
         let query: BTreeMap<String, String> = asked
             .query
             .split('&')
@@ -330,6 +426,11 @@ impl Inside {
                 if let Err(says) = self.may(asked, key) {
                     return says;
                 }
+                let more = asked.body.len() as u64;
+                if self.room.is_some_and(|room| self.size() + more > room) {
+                    return no(507, "XMinioStorageFull");
+                }
+                self.came += asked.body.len();
                 let bytes = match asked.header("x-amz-copy-source") {
                     None => asked.body.clone(),
                     Some(source) => {
@@ -346,7 +447,7 @@ impl Inside {
                         if seen.is_some_and(|seen| seen != object.tag()) {
                             return no(412, "PreconditionFailed");
                         }
-                        object.bytes.clone()
+                        object.bytes.to_vec()
                     }
                 };
                 let from = asked.header("x-amz-meta-nbk-from").map(str::to_owned);
@@ -364,11 +465,12 @@ impl Inside {
                 self.uploads.remove(&query["uploadId"]);
                 Says::only(204)
             }
+            ("DELETE", _) if self.keeps_all => no(403, "AccessDenied"),
             ("DELETE", key) => {
                 if let Err(says) = self.may(asked, key) {
                     return says;
                 }
-                self.objects.remove(key);
+                self.take(key);
                 Says::only(204)
             }
             ("POST", key) if has("uploads") => {

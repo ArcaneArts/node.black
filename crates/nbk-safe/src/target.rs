@@ -12,7 +12,13 @@ use std::time::UNIX_EPOCH;
 pub trait Target: Send + Sync {
     /// Keeps a file, all of it or nothing. It is safely there when this returns.
     fn put(&self, name: &str, bytes: &[u8]) -> Result<()>;
-    /// A part of a file. Shorter if the file ends before that.
+    /// The same, and one that has this name already stays as it is. Where nobody can
+    /// tell, whoever writes last wins.
+    fn put_new(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        self.put(name, bytes)
+    }
+    /// A part of a file. Shorter if the file ends before that, and never because a line
+    /// broke.
     fn get(&self, name: &str, from: u64, bytes: usize) -> Result<Vec<u8>>;
     /// Everything in a folder, also further down, in any order.
     fn list(&self, folder: &str) -> Result<Vec<Listed>>;
@@ -20,6 +26,15 @@ pub trait Target: Send + Sync {
     fn remove(&self, name: &str) -> Result<()>;
     /// Where this is, for people.
     fn place(&self) -> String;
+    /// Whether this is somewhere else. Then every question takes a while, so more is
+    /// read at once and several things are sent at the same time.
+    ///
+    /// A list may be an old one there: without what was just written, or with what was
+    /// just removed. Only asking for a file by its name says for certain whether it is
+    /// there.
+    fn is_far(&self) -> bool {
+        false
+    }
 }
 
 /// A file in a [`Target`].

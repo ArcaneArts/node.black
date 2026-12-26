@@ -444,7 +444,10 @@ impl Backup {
             let mut read = Ok(Vec::new());
             let last = still.copy_last(&node);
             let went = still.while_still(&node, &mut || {
+                // Nobody can work in it until this is done.
+                self.hurry = true;
                 read = self.folder(making, &node, &folder, &last, old);
+                self.hurry = false;
             });
             if let Err(why) = went {
                 // One folder that is always busy does not keep the rest from being

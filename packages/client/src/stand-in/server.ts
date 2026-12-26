@@ -3,7 +3,7 @@
 // leaves out says so with "unsupported".
 
 import { openedIn, type PlayedConnection } from './accounts.ts';
-import type { Access, Answer, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
+import type { Access, Answer, BackupPlace, CallNow, Change, Connection, Entry, Event, Happened, Has, Input, Kind, Level, Manifest, NodeRecord, Notice, NoticeSettings, OpenLink, OpId, Present, Said, Share, Thread, What, Who, Wrong } from '../generated.ts';
 import { isRef, nodeOf, partOf, refInto, refOf, refToRecord } from '../refs.ts';
 import { Problem, type RunOptions, Unreachable, type Wire } from '../wire.ts';
 import { find, tally } from './query.ts';
@@ -200,6 +200,26 @@ export function play(world: World, options: { me: string; now?: () => number; wa
   let allowed: string[] = [];
   /** When the last backup was made. */
   let backed = now() - 25 * 60_000;
+  /** Where backups go. */
+  const folderHere = { way: 'folder', server: null, user: null, region: null, server_key: null, keeps_all: false } as const;
+  let copies: BackupPlace[] = [
+    { ...folderHere, path: '/mnt/copies/tidewater', folder: '/mnt/copies/tidewater', same_disk: false, every: 60, good: backed, states: 41, failing: null },
+    {
+      way: 's3', path: 's3://s3.example.org/tidewater/backup', server: 'https://s3.example.org', folder: 'tidewater/backup', user: 'TIDE4WATER', region: 'eu-north-1', server_key: null, same_disk: false, keeps_all: true,
+      every: 60, good: backed, states: 212, failing: null,
+    },
+    {
+      way: 'sftp', path: 'sftp://dana@box.example.org/~/tidewater', server: 'box.example.org', folder: 'tidewater', user: 'dana', region: null, server_key: 'SHA256:wM8Qk2vV1hK0n3p5r7t9xAzCeGiKmOqSuWyBdFhJlNo', same_disk: false, keeps_all: false,
+      every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: 'sftp://dana@box.example.org/~/tidewater: the server does not answer' },
+    },
+  ];
+  /** Places that were removed a moment ago, whose passwords it still knows. */
+  const gone = new Set<string>();
+  const backups = () => {
+    const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
+    if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
+    return { key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [], places: copies };
+  };
   const settings = new Map<string, NoticeSettings>();
   /** What each of them chose for themselves, and when. */
   const choices = new Map<string, Map<string, { value: unknown; at: number }>>();
@@ -753,20 +773,35 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       else need(ref, 'read');
       return { rev: node.rev, quota: node.quota, servers: node.parent === null && reach(node.id, caller) === 3 ? allowed : [], own: node.settings };
     },
-    get_backups: () => {
-      const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;
-      if (reach(top.id, caller) < 3) fail({ error: 'no_access', needs: 'admin' });
-      return {
-        key_saved: false, key_at: '/srv/tidewater/key', key_apart: false, encrypting: false, troubles: [],
-        places: [
-          { path: '/mnt/copies/tidewater', every: 60, good: backed, states: 41, failing: null },
-          { path: '/Volumes/Drawer/tidewater', every: 1440, good: now() - 9 * 86_400_000, states: 6, failing: { since: now() - 8 * 86_400_000, why: '/Volumes/Drawer: is that connected?' } },
-        ],
-      };
-    },
+    get_backups: backups,
     backup_now: () => {
       backed = now();
+      copies = copies.map((one) => (one.failing ? one : { ...one, good: backed }));
       return {};
+    },
+    add_backup: ({ way, folder, server, user, password, key, region, server_key, every }) => {
+      backups();
+      // It tries the place first, as a real one does.
+      if (way === 'folder' && !folder.startsWith('/')) fail({ error: 'bad_input', field: 'folder', why: 'has to be the whole path on the server, such as /mnt/copies' });
+      const host = (server || `https://s3.${region ?? 'us-east-1'}.amazonaws.com`).replace(/^https?:\/\//, '');
+      const path = way === 'folder' ? folder : way === 's3' ? `s3://${host}/${folder}` : `sftp://${user}@${host}/${folder.startsWith('/') ? folder.slice(1) : `~/${folder}`}`;
+      const before = copies.find((one) => one.path === path);
+      if (way !== 'folder' && !before && !gone.has(path) && !password && !key) fail({ error: 'bad_input', field: 'password', why: 'is missing' });
+      if (password === 'wrong') fail({ error: 'bad_input', field: 'password', why: way === 's3' ? 'the secret does not belong to this key' : 'the server does not know this name and password, or this key' });
+      if (host.startsWith('gone')) fail({ error: 'bad_input', field: 'server', why: 'does not answer' });
+      const place: BackupPlace = {
+        way, path, folder, server: way === 'folder' ? null : server ?? null, user: user ?? null, region: region ?? null, server_key: way === 'sftp' ? server_key || before?.server_key || 'SHA256:wM8Qk2vV1hK0n3p5r7t9xAzCeGiKmOqSuWyBdFhJlNo' : null,
+        same_disk: way === 'folder' && !folder.startsWith('/mnt') && !folder.startsWith('/Volumes'), keeps_all: before?.keeps_all ?? false, every: every ?? 60, good: now(), states: before?.states ?? 1, failing: null,
+      };
+      copies = before ? copies.map((one) => (one === before ? place : one)) : [...copies, place];
+      return backups();
+    },
+    remove_backup: ({ path }) => {
+      backups();
+      if (!copies.some((one) => one.path === path)) fail({ error: 'not_found', what: 'this place for backups' });
+      copies = copies.filter((one) => one.path !== path);
+      gone.add(path);
+      return backups();
     },
     allow_servers: ({ servers }) => {
       const top = [...nodes.values()].find((one) => one.parent === null && one.kind === 'folder') as Node;

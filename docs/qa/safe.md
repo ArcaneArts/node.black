@@ -23,6 +23,24 @@ Done step by step on the demo of a fresh copy, on 25 December. The steps are for
 | SAFE-9 | Change a byte in the largest file below `/tmp/copies/packs`, then SAFE-4 again | It names the damaged file and what is missing |
 | SAFE-10 | `nbk backup now --folder DEMO`, then SAFE-4 again | What was damaged was copied again. All states are whole |
 
+## In another house
+
+A server for S3 and one for SFTP run on your computer. Start both in a terminal of their own: `cargo run -p nbk-mount --features stand-in --example servers 9400`. It prints the name, the password, the bucket `harbor` and the key of the SFTP server. Everything in them is gone when it ends.
+
+| Step | Do | Then |
+| --- | --- | --- |
+| SAFE-36 | As Sam, "Settings", "Backups", "Add a place". Choose "A bucket", address `http://127.0.0.1:9400`, bucket `harbor/backup`, and a wrong secret key | "The secret does not belong to this key" stands below that field. Nothing was added |
+| SAFE-37 | The right secret key | "The first backup is being made". The place is in the list with "On 127.0.0.1:9400, every hour", and a moment later how old it is |
+| SAFE-38 | `nbk backup add sftp://sam@127.0.0.1:9402/copies/backup --folder DEMO` | It asks for the password and does not show it. It says which key the server shows, the same as the servers printed. "done, … written" |
+| SAFE-39 | `nbk backup list --folder DEMO`, and `grep -r "correct horse" DEMO/backup` | Both places, and the command that restores each from any computer. The password is nowhere |
+| SAFE-40 | `nbk backup check --all s3+http://sam@127.0.0.1:9400/harbor/backup --folder /tmp/nothing --key-file /tmp/key.txt` | It asks for the secret key, and all states are whole. There is no organization in that folder |
+| SAFE-41 | `nbk restore s3+http://127.0.0.1:9400/harbor/backup --user sam --folder /tmp/from-the-bucket --key-file /tmp/key.txt`, and start it as in SAFE-6 | "Everything is as it was at …", and it is |
+| SAFE-45 | Type `busy` in the terminal of the servers, then "Make one now". The same with `slow` | The backup is made, only later |
+| SAFE-46 | Type `full`, add a large file, "Make one now". Then `fine`, and "Make one now" | Settings says since when it does not work, and that the server is full. Older moments are still there. After `fine` it works again |
+| SAFE-42 | End the servers, wait until the next backup is due or press "Make one now" | Within a minute Settings says since when it does not work, and that the server does not answer. An hour later everybody who runs the organization gets one notice, and no second one |
+| SAFE-43 | Start the servers again | The bucket is empty now, so it says that there is no backup there. It does not begin a new one by itself. "Change" and "Save" do |
+| SAFE-44 | In the menu of a place, "Stop using it", then "Undo" | It is gone from the list, and back without asking for its password |
+
 ## Something is missing
 
 | Step | Do | Then |
@@ -84,7 +102,7 @@ Two folders stand for two computers. `A` is the address of the server and `KEY` 
 ## Not there yet
 
 - Databases, search and repositories are not encrypted on the server. [What that means](../DESIGN.md#encryption).
-- Backups are added and removed in a terminal, not in the app.
+- Backups to WebDAV or FTP.
 
 ## How far this was tried
 
@@ -94,5 +112,6 @@ Two folders stand for two computers. `A` is the address of the server and `KEY` 
 
 ## Never tested
 
-- A real disk that is pulled out by hand, a mounted share, and a backup larger than a demo.
+- A real bucket, and an SFTP server that is not ours. That needs an account of yours: SAFE-36 to SAFE-41 with it.
+- A real disk that is pulled out by hand, and a mounted share.
 - Restoring on another computer.

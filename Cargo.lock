@@ -3829,6 +3829,7 @@ dependencies = [
  "nbk-mount",
  "nbk-near",
  "nbk-notes",
+ "nbk-offsite",
  "nbk-reach",
  "nbk-remote",
  "nbk-repository",
@@ -4296,6 +4297,23 @@ dependencies = [
  "nbk-tree-test",
  "pulldown-cmark",
  "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "nbk-offsite"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "getrandom 0.4.4",
+ "nbk-driver",
+ "nbk-mount",
+ "nbk-reach",
+ "nbk-safe",
+ "nbk-store",
+ "serde_json",
+ "sha2",
+ "tempfile",
  "tokio",
 ]
 

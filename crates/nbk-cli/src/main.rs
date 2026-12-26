@@ -2,6 +2,7 @@
 //! do from a terminal.
 
 mod acts;
+mod away;
 mod backup;
 mod copy;
 mod demo;
@@ -99,7 +100,8 @@ enum What {
     /// Makes this computer a part of an organization: a terminal, files, the screen
     /// and jobs, for whom you say
     Worker(worker::Work),
-    /// Copies of the organization on another disk, always encrypted
+    /// Copies of the organization on another disk, in a bucket or on another server,
+    /// always encrypted
     Backup(backup::Backups),
     /// Shows the key that opens the files and the backups, or moves it
     Key(backup::ShowKey),

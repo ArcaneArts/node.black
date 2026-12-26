@@ -10,6 +10,7 @@ mod beside;
 mod calls;
 mod choices;
 mod closed;
+mod copies;
 mod disk;
 mod drivers;
 mod errands;

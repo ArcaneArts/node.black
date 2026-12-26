@@ -3,7 +3,7 @@
 //! A file arrives under another name and takes its place in one step. So nobody
 //! over there ever sees half of one, and what was there stays until the end.
 
-mod talk;
+pub(crate) mod talk;
 
 use crate::Speaks;
 use crate::settings::Place;
@@ -63,7 +63,7 @@ async fn sign_in(cx: &Cx, place: &Place, silence: Duration) -> Result<(Talk, Str
 }
 
 impl Sftp<'_> {
-    fn key(&self) -> String {
+    pub(crate) fn key(&self) -> String {
         format!(
             "{} {} {}",
             self.cx.node.id,
@@ -74,7 +74,7 @@ impl Sftp<'_> {
 
     /// Somebody who is signed in. One that waited may have been hung up on, so a
     /// short question finds out.
-    async fn talk(&self) -> Result<Talk> {
+    pub(crate) async fn talk(&self) -> Result<Talk> {
         while let Some(mut talk) = self.pool.take(&self.key()) {
             if talk.attrs(asks::STAT, ".").await.is_ok() {
                 return Ok(talk);

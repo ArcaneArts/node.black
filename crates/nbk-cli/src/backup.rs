@@ -1,18 +1,23 @@
 //! `nbk backup`, `nbk key` and `nbk restore`: copies of an organization, and
 //! getting it back. They work beside a server that runs and without one.
 
+use crate::away::{self, SignIn, how_to_restore, is_address};
 use crate::seal::Sealing;
 use crate::serve;
 use clap::{Args, Subcommand};
-use nbk_core::{BackupPlace, Failing};
-use nbk_safe::{Backup, Folder, Keeper, Missing, News, NoFolders, StillFolders, restore};
-use nbk_store::{Key, SealedSoFar, Store};
+use nbk_core::op::AddBackup;
+use nbk_core::{BackupPlace, BackupWay, Error as CoreError, Failing};
+use nbk_safe::{
+    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, Places, StillFolders, Target, Way,
+    restore,
+};
+use nbk_store::{Key, SealedSoFar, Secret, Store};
 use nbk_tree::{Safekeeping, Tree};
 use std::collections::BTreeSet;
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 type Result<T> = std::result::Result<T, String>;
@@ -39,7 +44,7 @@ impl Here {
 
     fn keeper(&self) -> Result<(PathBuf, Keeper)> {
         let folder = self.folder()?;
-        let keeper = Keeper::new(&folder);
+        let keeper = Keeper::new(&folder).with(away::doors(Arc::default()));
         Ok((folder, keeper))
     }
 }
@@ -52,14 +57,24 @@ pub struct Backups {
 
 #[derive(Subcommand)]
 enum What {
-    /// Makes backups in a folder from now on, and the first one right away. Best is
-    /// one on another disk, or on another computer
+    /// Makes backups at a place from now on, and the first one right away. Best is one in
+    /// another house.
+    ///
+    /// The place is a folder, such as one on another disk, or an address:
+    ///
+    ///   s3://s3.eu-central-1.amazonaws.com/harbor/backup   a bucket, and a folder in it
+    ///   sftp://sam@nas.home/srv/backup                     another server, over SSH
+    ///
+    /// It asks for the password. The same place again changes the password.
+    #[command(verbatim_doc_comment)]
     Add {
-        /// The folder
+        /// The folder, or the address
         place: PathBuf,
         /// How many minutes there are between two backups
         #[arg(long, default_value_t = 60)]
         every: u32,
+        #[command(flatten)]
+        sign_in: SignIn,
         #[command(flatten)]
         here: Here,
     },
@@ -73,19 +88,26 @@ enum What {
         #[command(flatten)]
         here: Here,
     },
-    /// Looks whether a backup could be restored
+    /// Looks whether a backup could be restored. Also on a computer without the
+    /// organization, with the key and the address
     Check {
-        /// The folder. Left out, every one there is
+        /// The folder or the address. Left out, every one there is
         place: Option<PathBuf>,
+        /// A file with the key in it, on a computer without the organization. Left out,
+        /// it asks for the key
+        #[arg(long)]
+        key_file: Option<PathBuf>,
+        #[command(flatten)]
+        sign_in: SignIn,
         /// Reads every byte. This finds what a disk has damaged, and takes a while
         #[arg(long)]
         all: bool,
         #[command(flatten)]
         here: Here,
     },
-    /// Makes no more backups in a folder. What is there stays
+    /// Makes no more backups at a place. What is there stays
     Remove {
-        /// The folder
+        /// The folder or the address
         place: PathBuf,
         #[command(flatten)]
         here: Here,
@@ -111,8 +133,10 @@ pub struct ShowKey {
 
 #[derive(Args)]
 pub struct Restore {
-    /// The folder with the backup
+    /// The folder with the backup, or its address: s3://… or sftp://…
     place: PathBuf,
+    #[command(flatten)]
+    sign_in: SignIn,
     /// Where to put the organization. The folder must be new or empty
     #[arg(long, env = "NBK_FOLDER")]
     folder: Option<PathBuf>,
@@ -203,9 +227,20 @@ fn remind(keeper: &Keeper) -> Result<()> {
 impl Backups {
     pub fn run(self) -> Result<()> {
         match self.what {
-            What::Add { place, every, here } => {
+            What::Add {
+                place,
+                every,
+                sign_in,
+                here,
+            } => {
                 let (folder, keeper) = here.keeper()?;
-                keeper.add(&place, every).map_err(wrong)?;
+                let place = match is_address(&place) {
+                    Some(address) => add_away(&keeper, address, every, &sign_in)?,
+                    None => {
+                        keeper.add(&place, every).map_err(wrong)?;
+                        place
+                    }
+                };
                 say(format!("Backups go to {} from now on.", place.display()));
                 if keeper.is_on_the_same_disk(&place) {
                     say(
@@ -226,15 +261,37 @@ impl Backups {
                 make_now(&folder, &keeper)?;
                 remind(&keeper)
             }
-            What::Check { place, all, here } => {
-                let (_, keeper) = here.keeper()?;
-                check(&keeper, place, all)
+            What::Check {
+                place,
+                key_file,
+                sign_in,
+                all,
+                here,
+            } => {
+                let Some(place) = place else {
+                    let (_, keeper) = here.keeper()?;
+                    let places = keeper.wishes().map_err(wrong)?.places.into_iter();
+                    return check(
+                        places.map(|place| (keeper.open(&place.path), place.path)),
+                        all,
+                    );
+                };
+                // The organization knows the way, if it is here.
+                if let (Ok((_, keeper)), None) = (here.keeper(), &key_file)
+                    && let Some(place) = on_the_list(&keeper, &place)?
+                {
+                    return check([(keeper.open(&place), place)], all);
+                }
+                let key = given_key(key_file.as_deref())?;
+                let target = there(&place, &sign_in)?;
+                check([(Backup::open(target, &key, None), place)], all)
             }
             What::Remove { place, here } => {
                 let (_, keeper) = here.keeper()?;
-                let had = keeper.forget(&place).map_err(wrong)?;
-                if !had {
-                    return Err(format!("no backups go to {}", place.display()));
+                let none = || format!("no backups go to {}", place.display());
+                let place = on_the_list(&keeper, &place)?.ok_or_else(none)?;
+                if !keeper.forget(&place).map_err(wrong)? {
+                    return Err(none());
                 }
                 say(format!(
                     "No more backups go to {}. What is there stays.",
@@ -244,6 +301,58 @@ impl Backups {
             }
         }
     }
+}
+
+/// Adds a place on another server. Gives what it is called.
+fn add_away(keeper: &Keeper, address: &str, every: u32, sign_in: &SignIn) -> Result<PathBuf> {
+    let known = on_the_list(keeper, Path::new(address))?.is_some();
+    let way = sign_in.way(address, known)?;
+    let shown = way.settings.contains_key("server_key");
+    let path = keeper.add_away(way, every).map_err(wrong)?;
+    let places = keeper.wishes().map_err(wrong)?.places;
+    let place = places.into_iter().find(|place| place.path == path);
+    let settings = place.and_then(|place| place.away).map(|away| away.settings);
+    if let (false, Some(key)) = (shown, settings.and_then(|it| it.get("server_key").cloned())) {
+        say_key(&key);
+    }
+    Ok(path)
+}
+
+fn say_key(key: &str) {
+    say(format!(
+        "The server shows this key: {key}\nWith another one, nothing is sent there. To be sure \
+         that it is the right server, compare it with\n  ssh-keygen -lf \
+         /etc/ssh/ssh_host_ed25519_key.pub\non that server."
+    ));
+}
+
+/// The place on the list that somebody means, by the folder or the address.
+fn on_the_list(keeper: &Keeper, place: &Path) -> Result<Option<PathBuf>> {
+    let path = match is_address(place) {
+        Some(address) => {
+            let way = nbk_offsite::Address::read(address).map_err(wrong)?.way();
+            let name = away::doors(Arc::default()).name(&way);
+            PathBuf::from(name.map_err(wrong)?)
+        }
+        None => std::path::absolute(place).map_err(wrong)?,
+    };
+    let places = keeper.wishes().map_err(wrong)?.places;
+    Ok(places.into_iter().map(|it| it.path).find(|it| *it == path))
+}
+
+/// The place with a backup, for whoever has no organization here.
+fn there(place: &Path, sign_in: &SignIn) -> Result<Box<dyn Target>> {
+    let Some(address) = is_address(place) else {
+        return Ok(Box::new(Folder::new(place)));
+    };
+    let way = sign_in.way(address, false)?;
+    let shown = way.settings.contains_key("server_key");
+    let looked = away::doors(Arc::default()).look(&way);
+    let (settings, target) = looked.map_err(wrong)?;
+    if let (false, Some(key)) = (shown, settings.get("server_key")) {
+        say_key(key);
+    }
+    Ok(target)
 }
 
 /// Makes every backup now, here or in the server that runs.
@@ -308,7 +417,7 @@ fn list(keeper: &Keeper) -> Result<()> {
     let places = keeper.wishes().map_err(wrong)?.places;
     if places.is_empty() {
         say(
-            "Nothing makes backups of this organization yet. Begin with\n  nbk backup add <folder>",
+            "Nothing makes backups of this organization yet. Begin with\n  nbk backup add <folder or address>",
         );
         return Ok(());
     }
@@ -324,6 +433,12 @@ fn list(keeper: &Keeper) -> Result<()> {
         if let Some((since, why)) = status.failing {
             say(format!("  It does not work since {}: {why}", date(since)));
         }
+        if status.keeps_all {
+            say("  Nothing can be removed there, so old states stay and it only grows");
+        }
+        if place.away.is_some() {
+            say(format!("  From any computer: {}", how_to_restore(&place)));
+        }
         match keeper.states(&place.path) {
             Ok(states) => {
                 for state in states {
@@ -336,18 +451,14 @@ fn list(keeper: &Keeper) -> Result<()> {
     Ok(())
 }
 
-fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
-    let places = match place {
-        Some(place) => vec![place],
-        None => {
-            let places = keeper.wishes().map_err(wrong)?.places.into_iter();
-            places.map(|place| place.path).collect()
-        }
-    };
+fn check(
+    places: impl IntoIterator<Item = (nbk_safe::Result<Backup>, PathBuf)>,
+    all: bool,
+) -> Result<()> {
     let go = AtomicBool::new(false);
     let mut bad = false;
-    for place in places {
-        let mut backup = keeper.open(&place).map_err(wrong)?;
+    for (backup, place) in places {
+        let mut backup = backup.map_err(wrong)?;
         let checked = backup.check(all, &go).map_err(wrong)?;
         let (states, whole) = (checked.states, checked.whole);
         say(format!(
@@ -416,6 +527,18 @@ impl ShowKey {
                  nobody can read any of them again, not even you.\n\
                  Once it is saved:  nbk key --saved",
             );
+            let places = keeper.wishes().map_err(wrong)?.places;
+            let away: Vec<_> = places.iter().filter(|it| it.away.is_some()).collect();
+            if !away.is_empty() {
+                say(
+                    "\nIf this computer is lost, you also need the way to a backup, and the \
+                     password for it or a new one from whoever runs that server. Write this down \
+                     as well:",
+                );
+                for place in away {
+                    say(format!("  {}", how_to_restore(place)));
+                }
+            }
             say(format!(
                 "\nIt is in {}",
                 keeper.key_file().map_err(wrong)?.display()
@@ -451,9 +574,9 @@ impl Restore {
                 into.display()
             ));
         }
-        let key = self.key()?;
-        let backup = Backup::open(Box::new(Folder::new(&self.place)), &key, None);
-        let backup = backup.map_err(wrong)?;
+        let key = given_key(self.key_file.as_deref())?;
+        let target = there(&self.place, &self.sign_in)?;
+        let backup = Backup::open(target, &key, None).map_err(wrong)?;
         let states = backup.states().map_err(wrong)?;
         if self.list {
             for state in states {
@@ -510,27 +633,25 @@ impl Restore {
              Computers and phones that sync bring back what only they have, once they are \
              online.\n\n\
              Start it with\n  nbk serve --folder '{0}'\n\
-             It makes no backups yet:\n  nbk backup add <folder> --folder '{0}'",
+             It makes no backups yet:\n  nbk backup add <folder or address> --folder '{0}'",
             into.display()
         ));
         Ok(())
     }
+}
 
-    fn key(&self) -> Result<Key> {
-        let text = match &self.key_file {
-            Some(file) => {
-                let bytes = std::fs::read(file);
-                let bytes = bytes.map_err(|e| format!("{}: {e}", file.display()))?;
-                if bytes.len() == 32 {
-                    // The file as the organization keeps it.
-                    return Key::read(file).map_err(wrong);
-                }
-                String::from_utf8(bytes).map_err(|_| "there is no key in that file".to_owned())?
-            }
-            None => return typed_key(),
-        };
-        Key::from_text(&text).map_err(wrong)
+/// The key from a file, or as somebody types it.
+fn given_key(file: Option<&Path>) -> Result<Key> {
+    let Some(file) = file else {
+        return typed_key();
+    };
+    let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if bytes.len() == 32 {
+        // The file as the organization keeps it.
+        return Key::read(file).map_err(wrong);
     }
+    let text = String::from_utf8(bytes).map_err(|_| "there is no key in that file".to_owned())?;
+    Key::from_text(&text).map_err(wrong)
 }
 
 /// The key as somebody types it, from paper.
@@ -571,8 +692,28 @@ impl Safekeeping for Told {
             // The same is wrong at every place.
             troubles.extend(status.troubles.into_iter());
             let failing = status.failing.map(|(since, why)| Failing { since, why });
+            let path = place.path.display().to_string();
+            let set = |name: &str| {
+                let away = place.away.as_ref()?;
+                away.settings.get(name).filter(|it| !it.is_empty()).cloned()
+            };
             places.push(BackupPlace {
-                path: place.path.display().to_string(),
+                way: match set("way").as_deref() {
+                    Some("s3") => BackupWay::S3,
+                    Some("sftp") => BackupWay::Sftp,
+                    _ => BackupWay::Folder,
+                },
+                server: set("server"),
+                folder: match place.away {
+                    Some(_) => set("folder").unwrap_or_default(),
+                    None => path.clone(),
+                },
+                user: set("user"),
+                region: set("region"),
+                server_key: set("server_key"),
+                same_disk: place.away.is_none() && self.0.is_on_the_same_disk(&place.path),
+                keeps_all: status.keeps_all,
+                path,
                 every: place.every,
                 good: status.good,
                 states: status.states,
@@ -595,58 +736,169 @@ impl Safekeeping for Told {
     fn make_one(&self) -> Result<()> {
         self.0.ask().map_err(wrong)
     }
+
+    fn add(&self, place: AddBackup) -> nbk_core::Result<()> {
+        let every = place.every.unwrap_or(60);
+        if place.way == BackupWay::Folder {
+            let path = PathBuf::from(place.folder.trim());
+            if !path.is_absolute() {
+                let why = "has to be the whole path on the server, such as /mnt/copies";
+                return Err(CoreError::bad_input("folder", why));
+            }
+            return self.0.add(&path, every).map_err(for_the_app);
+        }
+        let way = way_of(place);
+        // It waits for another server, and brings its own threads for that. They do not
+        // work on one that belongs to this server.
+        let added = std::thread::scope(|scope| {
+            let add = scope.spawn(|| self.0.add_away(way, every));
+            add.join()
+        });
+        let broken = |_| CoreError::broken("adding a place for backups stopped halfway");
+        added.map_err(broken)?.map(|_| ()).map_err(for_the_app)
+    }
+
+    fn remove(&self, path: &str) -> nbk_core::Result<()> {
+        match self.0.forget(Path::new(path)).map_err(for_the_app)? {
+            true => Ok(()),
+            false => Err(CoreError::not_found("this place for backups")),
+        }
+    }
 }
 
-/// Makes backups for as long as the server runs, on a thread of its own.
+/// How to get to a place that somebody typed in the app.
+fn way_of(place: AddBackup) -> Way {
+    let mut way = Way::default();
+    let settings = [
+        ("server", place.server),
+        ("folder", Some(place.folder)),
+        ("user", place.user),
+        ("region", place.region),
+        ("server_key", place.server_key),
+    ];
+    for (name, value) in settings {
+        if let Some(value) = value {
+            way.settings.insert(name.into(), value.trim().to_owned());
+        }
+    }
+    let is = if place.way == BackupWay::S3 {
+        "s3"
+    } else {
+        "sftp"
+    };
+    way.settings.insert("way".into(), is.into());
+    let secrets = [
+        ("password", place.password),
+        ("key", place.key),
+        ("phrase", place.phrase),
+    ];
+    for (name, secret) in secrets {
+        if let Some(secret) = secret.filter(|secret| !secret.reveal().is_empty()) {
+            way.secrets
+                .insert(name.into(), Secret::new(secret.reveal()));
+        }
+    }
+    way
+}
+
+/// What went wrong, beside the field it is about.
+fn for_the_app(e: nbk_safe::Error) -> CoreError {
+    match e {
+        nbk_safe::Error::Input { field, why } => CoreError::bad_input(field, why),
+        nbk_safe::Error::WrongKey => CoreError::bad_input(
+            "folder",
+            "has the backup of another organization in it. Choose another one",
+        ),
+        e => CoreError::refused(e.to_string()),
+    }
+}
+
+/// Makes backups for as long as the server runs, on threads of their own: one for folders
+/// here, and one for places on other servers, which can take a long time.
 pub struct Keeping {
     stop: Arc<AtomicBool>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    threads: Vec<std::thread::JoinHandle<()>>,
+}
+
+/// What both threads need.
+struct Shared {
+    keeper: Keeper,
+    store: Arc<Store>,
+    tree: Tree,
+    stop: Arc<AtomicBool>,
+    /// Held while something goes to another server.
+    away: Mutex<()>,
+}
+
+impl Shared {
+    /// Looks every few seconds whether something is due, until the server ends.
+    fn keep(&self, which: Places) {
+        let mut sealing = Sealing::default();
+        let mut said = None;
+        while !self.stop.load(Ordering::Relaxed) {
+            // Files from before are encrypted only while nobody reads all of them.
+            if which == Places::Here
+                && let Ok(_nobody) = self.away.try_lock()
+                && let Some(text) = sealing.go_on(&self.store, &self.stop)
+            {
+                tell(&self.tree, &text);
+            }
+            let still = InUse(&self.tree);
+            let busy = (which == Places::Away).then(|| self.away.lock());
+            let news = self
+                .keeper
+                .run_only(which, &self.store, &still, &now, &self.stop);
+            drop(busy);
+            match news {
+                Ok(news) => {
+                    said = None;
+                    news.iter()
+                        .for_each(|news| tell(&self.tree, &in_words(news)));
+                }
+                Err(e) if said.as_ref() == Some(&e) => {}
+                Err(e) => {
+                    eprintln!("nbk: backups: {e}");
+                    said = Some(e);
+                }
+            }
+            std::thread::park_timeout(Duration::from_secs(5));
+        }
+    }
 }
 
 impl Keeping {
     /// Begins. Has to be called from within the runtime.
     pub fn begin(folder: &Path, store: Arc<Store>, tree: Tree) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
-        let (stopped, keeper) = (stop.clone(), Keeper::new(folder));
-        let told = Told(Keeper::new(folder), store.clone());
+        let doors = away::doors(stop.clone());
+        let keeper = Keeper::new(folder).with(doors.clone());
+        let stopped = stop.clone();
+        let told = Told(Keeper::new(folder).with(doors), store.clone());
         if let Err(e) = tree.is_kept_by(Arc::new(told)) {
             eprintln!("nbk: backups: {e}");
         }
-        let mut sealing = Sealing::default();
-        let runtime = tokio::runtime::Handle::current();
-        let keep = move || {
-            // For the tree, which waits for its turn at a folder.
-            let _in = runtime.enter();
-            let mut said = None;
-            while !stopped.load(Ordering::Relaxed) {
-                if let Some(text) = sealing.go_on(&store, &stopped) {
-                    tell(&tree, &text);
-                }
-                let news = keeper.run(&store, &InUse(&tree), &now, &stopped);
-                match news {
-                    Ok(news) => {
-                        said = None;
-                        news.iter().for_each(|news| tell(&tree, &in_words(news)));
-                    }
-                    Err(e) if said.as_ref() == Some(&e) => {}
-                    Err(e) => {
-                        eprintln!("nbk: backups: {e}");
-                        said = Some(e);
-                    }
-                }
-                std::thread::park_timeout(Duration::from_secs(5));
-            }
-        };
-        let thread = std::thread::Builder::new().name("backups".into());
-        // Without the thread there are no backups, and the server is still worth more
-        // than none.
-        let thread = thread
-            .spawn(keep)
-            .inspect_err(|e| eprintln!("nbk: no backups: {e}"));
-        Self {
-            stop,
-            thread: thread.ok(),
+        let shared = Arc::new(Shared {
+            keeper,
+            store,
+            tree,
+            stop: stopped,
+            away: Mutex::default(),
+        });
+        let mut threads = Vec::new();
+        for (name, which) in [("backups", Places::Here), ("backups-away", Places::Away)] {
+            let (shared, runtime) = (shared.clone(), tokio::runtime::Handle::current());
+            let keep = move || {
+                // For the tree, which waits for its turn at a folder.
+                let _in = runtime.enter();
+                shared.keep(which);
+            };
+            // Without the thread there are no backups, and the server is still worth more
+            // than none.
+            let thread = std::thread::Builder::new().name(name.into()).spawn(keep);
+            let thread = thread.inspect_err(|e| eprintln!("nbk: no backups: {e}"));
+            threads.extend(thread);
         }
+        Self { stop, threads }
     }
 }
 
@@ -655,8 +907,8 @@ impl Drop for Keeping {
     /// the next time.
     fn drop(&mut self) {
         self.stop.store(true, Ordering::Relaxed);
-        if let Some(thread) = self.thread.take() {
-            thread.thread().unpark();
+        self.threads.iter().for_each(|it| it.thread().unpark());
+        for thread in self.threads.drain(..) {
             let _ = thread.join();
         }
     }

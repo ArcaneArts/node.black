@@ -68,6 +68,12 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
             json!({ "servers": ["mail.home.arpa"] }),
         ),
         ("get_backups", Top, json!({})),
+        (
+            "add_backup",
+            Top,
+            json!({ "way": "folder", "folder": "/tmp/copies" }),
+        ),
+        ("remove_backup", Top, json!({ "path": "/tmp/copies" })),
         ("backup_now", Top, json!({})),
         (
             "set_secret",

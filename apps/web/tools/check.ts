@@ -366,13 +366,48 @@ const CHECKS: Check[] = [
     async run(page) {
       const places = page.getByRole('list', { name: 'Where backups go' });
       await places.getByText('Every hour, 41 moments to go back to').waitFor();
-      await page.getByText('is that connected?').waitFor();
+      await page.getByText('the server does not answer').waitFor();
+      await places.getByText('This key may not remove anything there, so old moments stay').waitFor();
       await page.getByText('It is only on the server.').waitFor();
       await page.getByRole('list', { name: 'The key', exact: true }).getByText('/srv/tidewater/key').waitFor();
       await page.getByText('Whoever gets this disk or the whole computer has the key as well.').waitFor();
       await page.getByText('Not encrypted are names, messages').waitFor();
       await page.getByRole('button', { name: 'Make one now' }).click();
       await page.getByText('A backup is being made').waitFor();
+    },
+  },
+  {
+    name: 'organization: backups go to a bucket, and what is wrong stands beside its field', at: '/settings?me=dana', on: desktop,
+    async run(page) {
+      const places = page.getByRole('list', { name: 'Where backups go' });
+      await page.getByRole('button', { name: 'Add a place' }).click();
+      const form = dialog(page);
+      await form.getByText('Everything is encrypted before it leaves this server').waitFor();
+      await form.getByRole('textbox', { name: 'Address' }).fill('https://s3.boats.example');
+      await form.getByRole('textbox', { name: 'Bucket' }).fill('harbor/backup');
+      await form.getByRole('textbox', { name: 'Access key' }).fill('KEY1');
+      await form.getByLabel('Secret key').fill('wrong');
+      await form.getByRole('button', { name: 'Add', exact: true }).click();
+      await form.getByText('The secret does not belong to this key').waitFor();
+      await form.getByLabel('Secret key').fill('right');
+      await form.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByText('The first backup is being made').waitFor();
+      await places.getByText('On s3.boats.example, every hour').waitFor();
+      same(await page.getByText('right', { exact: true }).count(), 0, 'the secret on the screen');
+      // Another time between two backups, and the secret stays as it was.
+      await page.getByRole('button', { name: 'More for harbor/backup' }).click();
+      await page.getByRole('menuitem', { name: 'Change' }).click();
+      same(await form.getByRole('textbox', { name: 'Bucket' }).count(), 0, 'the bucket in the form');
+      await form.getByText('Leave it empty to keep the one from before.').waitFor();
+      await form.getByRole('button', { name: 'Save' }).click();
+      await page.getByText('Saved. A backup is being made').waitFor();
+      // Not using it any more is taken back without the secret.
+      await page.getByRole('button', { name: 'More for harbor/backup' }).click();
+      await page.getByRole('menuitem', { name: 'Stop using it' }).click();
+      await page.getByText('No more backups go to harbor/backup. What is there stays').waitFor();
+      await places.getByText('On s3.boats.example').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+      await places.getByText('On s3.boats.example, every hour').waitFor();
     },
   },
   {

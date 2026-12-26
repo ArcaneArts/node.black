@@ -177,12 +177,40 @@ export type BackupPlace = {
   every: number;
   /** Set if it does not work. */
   failing: Failing | null;
+  /** The folder there, or the bucket. For a folder here it is the same as `path`. */
+  folder: string;
   /** Everything until then is safe. Null if there is no backup yet. */
   good: number | null;
-  /** The folder, on the computer that runs the server. */
+  /**
+   * Whether nothing can be removed there, because whoever signs in may not. Then
+   * old moments stay, and it only grows.
+   */
+  keeps_all: boolean;
+  /**
+   * The folder on the computer that runs the server, or an address such as
+   * `sftp://sam@nas.home/srv/backup`. The same one works with `nbk restore`.
+   */
   path: string;
+  /** The region of a bucket. */
+  region: string | null;
+  /**
+   * Whether it is on the same disk as the organization, so that one broken disk
+   * takes both.
+   */
+  same_disk: boolean;
+  /** The server, if it is another one. */
+  server: string | null;
+  /** The key that an SFTP server showed the first time. */
+  server_key: string | null;
   /** How many moments the organization can be brought back to. */
   states: number;
+  /**
+   * The access key of a bucket, or the name to sign in with. The password is
+   * never shown.
+   */
+  user: string | null;
+  /** What kind of place it is. */
+  way: BackupWay;
 };
 
 /** How the backups of an organization are doing. */
@@ -212,6 +240,9 @@ export type Backups = {
    */
   troubles: string[];
 };
+
+/** What kind of place backups go to. */
+export type BackupWay = "folder" | "s3" | "sftp";
 
 /**
  * How people call each other at a node. Whoever can open it sees who is in a
@@ -2667,9 +2698,56 @@ export interface Operations {
     };
     answer: Settings;
   };
-  /** How the backups of this organization are doing. Where they go is decided on the computer that runs the server, with `nbk backup add`. */
+  /** How the backups of this organization are doing, and where they go. */
   get_backups: {
     input: { [none: string]: never };
+    answer: Backups;
+  };
+  /** Makes backups at a place from now on, and the first one right away. It signs in there before it answers, so an error says what is wrong with it. The same place again changes how it is reached. Asks for proof that it is you, because a copy of everything goes there. All of it is encrypted before it leaves. */
+  add_backup: {
+    input: {
+      /** How many minutes there are between two backups. 60 if left out. */
+      every?: number | null | undefined;
+      /**
+       * The folder. On the computer that runs the server it is the whole path. For a
+       * bucket it is its name, and perhaps a folder in it: `harbor/backup`.
+       */
+      folder: string;
+      /** For SFTP, a private key in place of a password: all of its file. */
+      key?: Hidden | null | undefined;
+      /**
+       * The secret key or the password. Nobody can read it again. Left out for a
+       * place that is there already, it stays the same.
+       */
+      password?: Hidden | null | undefined;
+      /** The password of that private key, if it has one. */
+      phrase?: Hidden | null | undefined;
+      /** The region of a bucket. Usually it is found by itself. */
+      region?: string | null | undefined;
+      /**
+       * The server, with a port if it has another one than usual:
+       * `https://s3.example.org`, `nas.home:22`. For a bucket at Amazon, leave it out
+       * and say the region.
+       */
+      server?: string | null | undefined;
+      /**
+       * The key that the SFTP server has to show, as `SHA256:…`. Left out, it is the
+       * one that it showed the first time. With an empty text, a new one is taken.
+       */
+      server_key?: string | null | undefined;
+      /** The access key of a bucket, or the name to sign in with. */
+      user?: string | null | undefined;
+      /** What kind of place it is. */
+      way: BackupWay;
+    };
+    answer: Backups;
+  };
+  /** Makes no more backups at a place. What is there stays. Within an hour, `add_backup` still knows its password. Asks for proof that it is you. */
+  remove_backup: {
+    input: {
+      /** Where it is, as `get_backups` says it. */
+      path: string;
+    };
     answer: Backups;
   };
   /** Makes a backup now, in the background. `get_backups` says when it is done. */
@@ -3967,6 +4045,8 @@ export const OPERATIONS = {
   set_quota: { does: 'changes', body: 'none' },
   allow_servers: { does: 'changes', body: 'none' },
   get_backups: { does: 'looks', body: 'none' },
+  add_backup: { does: 'changes', body: 'none' },
+  remove_backup: { does: 'changes', body: 'none' },
   backup_now: { does: 'changes', body: 'none' },
   set_secret: { does: 'changes', body: 'none' },
   read: { does: 'looks', body: 'bytes_out' },
