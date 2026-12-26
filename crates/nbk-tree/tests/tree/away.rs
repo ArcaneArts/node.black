@@ -1292,6 +1292,33 @@ async fn everybody_hears_when_the_server_goes_and_comes_back() {
     heard(&mut sams).await.unwrap_err();
 }
 
+/// A file that the server did not want says so in the list of whoever has the folder
+/// open. Once it did arrive, they hear that as well.
+#[tokio::test(flavor = "multi_thread")]
+async fn everybody_hears_when_a_refused_file_arrived() {
+    let yard = Yard::new("arrives").await;
+    yard.names("/shed").await;
+    yard.shed.now().forbidden = vec!["late.txt".into()];
+    let new = json!({ "in": "/shed", "name": "late.txt", "text": "hi" });
+    yard.ok("create", new).await;
+    yard.try_to_carry().await;
+    let entry = yard.entry("/shed/late.txt").await;
+    assert!(entry["away"]["trouble"].is_string(), "{entry}");
+    let all = op::Watch {
+        on: vec![],
+        after: None,
+    };
+    let watching = yard.stage.tree.watch(yard.dana(), all).await;
+    let mut events = watching.unwrap();
+    yard.shed.now().forbidden = vec![];
+    yard.carry().await;
+    let entry = yard.entry("/shed/late.txt").await;
+    assert_eq!(entry["away"]["waiting"], false, "{entry}");
+    let away = async { while !matches!(events.next().await, Some(Event::Away { .. })) {} };
+    let heard = tokio::time::timeout(Duration::from_secs(2), away).await;
+    heard.expect("nobody said that it arrived");
+}
+
 /// Windows takes `private.` for `private`, and says so to whoever asks. Then there
 /// would be a second way into a limited folder that nobody has limited.
 #[tokio::test(flavor = "multi_thread")]

@@ -278,7 +278,7 @@ impl Backup {
                     let kept = old.databases(self)?.get(&db.name);
                     let rest = match kept {
                         Some(_) => "The backup keeps it as it was before.",
-                        None => "No backup has it.",
+                        None => "This backup does not have it.",
                     };
                     making.troubles.push(format!("{}: {e}. {rest}", db.name));
                     match kept {
@@ -396,8 +396,10 @@ impl Backup {
         }
         if lost > 0 {
             making.troubles.push(match lost {
-                1 => "1 file is missing here, and no backup has it".into(),
-                _ => format!("{lost} files are missing here, and no backup has them"),
+                1 => "1 file is missing here, and this backup does not have it either".into(),
+                _ => format!(
+                    "{lost} files are missing here, and this backup does not have them either"
+                ),
             });
         }
         list.finish(self)
@@ -454,7 +456,7 @@ impl Backup {
                 // safe.
                 let kept = old.folder(self, &node)?;
                 let rest = match kept.is_empty() {
-                    true => "No backup has it.",
+                    true => "This backup does not have it.",
                     false => "The backup keeps it as it was before.",
                 };
                 making.troubles.push(format!(
@@ -547,7 +549,7 @@ impl Backup {
                                 kept.filter(|old| (&old.path, &old.raw) == (&this.path, &this.raw));
                             let Some(kept) = kept.next() else {
                                 making.troubles.push(format!(
-                                    "{name} cannot be read: {why}. No backup has it."
+                                    "{name} cannot be read: {why}. This backup does not have it."
                                 ));
                                 continue;
                             };

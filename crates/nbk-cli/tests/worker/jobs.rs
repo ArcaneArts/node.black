@@ -71,8 +71,16 @@ fn the_command_shows_what_a_job_prints_and_ends_like_it() {
     assert!(said.contains("took longer than 1 second"), "{said}");
     let (said, code) = run(&["--", "no-such-program-here"]);
     assert_eq!(code, 127, "{said}");
+    // Each try takes no time at all, and is there with all it printed.
+    let tried = "--tries 3 --wait 0 --run".split(' ').collect::<Vec<_>>();
+    let (said, code) = run(&[&tried[..], &["echo a try; exit 3"]].concat());
+    assert_eq!(code, 3, "{said}");
+    assert_eq!(said.matches("a try\n").count(), 3, "{said}");
+    for n in 1..=3 {
+        assert!(said.contains(&format!("try {n} of 3")), "{said}");
+    }
     let (said, _) = it.house.nbk(&["job", "list"], &[]);
-    assert_eq!(said.lines().count(), 4, "{said}");
+    assert_eq!(said.lines().count(), 5, "{said}");
 }
 
 /// Whoever may run commands can do a lot, and never become this computer.

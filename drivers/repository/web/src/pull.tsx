@@ -11,6 +11,7 @@ import { Changes } from './changes.tsx';
 import { Conflicts } from './conflicts.tsx';
 import { type Commit, missingIn, type Pull, pullOf, type PullState, type Review, reviewOf, short, type Spot, spotOf, useLook, type Way, whoIs, whyNot } from './data.ts';
 import { usePlaces } from './places.ts';
+import { eventOf, runOf } from './runs-model.ts';
 import { usePeople } from './pulls.tsx';
 
 const WAYS: Readonly<Record<Way, { label: string; said: string }>> = {
@@ -194,6 +195,10 @@ function askReview(says: 'changes' | 'comment', { head }: Pull, does: Does): voi
  * missing. */
 function Checks({ node, pull, state }: { node: Entry; pull: Pull; state: PullState | undefined }) {
   const { records } = useRecords(node.ref, { kind: 'check', only: [{ field: 'commit', is: 'equal', value: pull.head }], limit: 100 });
+  // Two workflows can have a job of the same name, and one runs for the push and for
+  // the pull request.
+  const { records: runs } = useRecords(node.ref, { kind: 'run', only: [{ field: 'commit', is: 'equal', value: pull.head }], limit: 100 });
+  const from = new Map(runs.map(runOf).map((one) => [one.id, `${one.name}, for ${eventOf(one.event)}`]));
   const places = usePlaces(node);
   const missing = (state?.missing ?? []).filter((one) => one.what !== 'how' && one.what !== 'draft' && !(one.what === 'check' && records.some(({ fields }) => one.why.startsWith(`${String(fields.name)} is `))));
   if (pull.state !== 'open' || (records.length === 0 && missing.length === 0)) return null;
@@ -206,7 +211,7 @@ function Checks({ node, pull, state }: { node: Entry; pull: Pull; state: PullSta
           ...records.map(({ id, fields }) => {
             const { icon, text } = CHECKS[fields.state as keyof typeof CHECKS] ?? CHECKS.waiting;
             return {
-              id, name: String(fields.name ?? ''), icon, note: [fields.text, fields.link].filter((one) => typeof one === 'string' && one).join(', ') || undefined,
+              id, name: String(fields.name ?? ''), icon, note: [fields.text, fields.link, from.get(String(fields.run))].filter((one) => typeof one === 'string' && one).join(', ') || undefined,
               ...(typeof fields.run === 'string' && { to: places.toRun(fields.run, typeof fields.job === 'string' ? fields.job : undefined) }),
               end: fields.state === 'failed' ? <Status live={{ tone: 'trouble', text }} /> : text,
             };

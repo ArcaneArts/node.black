@@ -119,8 +119,8 @@ export function useTalks(ref: string): readonly Talk[] {
   return useMemo(() => items.flatMap((one): Talk[] => {
     const [first, ...rest] = one.remarks.map(remarkOf);
     const place = one.place as { quote?: unknown } | null;
-    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined }] : [];
-  }), [items]);
+    return first ? [{ id: one.id, remarks: [first, ...rest], quote: typeof place?.quote === 'string' ? place.quote : undefined, to: one.ref === ref || place?.quote ? undefined : toRef(one.ref) }] : [];
+  }), [items, ref]);
 }
 
 /** The panel every node can have. */

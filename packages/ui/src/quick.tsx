@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import './quick.css';
 import { type Action, ActMenu, type Acts, pressIn } from './acts.tsx';
 import { pullable } from './dialog.tsx';
-import { useEntrance } from './enter.ts';
+import { asDialog } from './enter.ts';
 import { useHost } from './host.tsx';
 import { type Lead, LeadMark, Status } from './marks.tsx';
 import { held } from './store.ts';
@@ -217,15 +217,14 @@ export function QuickLook<T>({ name, lead, note, live, does, acts, on, children 
 }) {
   const around = useContext(Frame);
   const panel = useRef<HTMLDivElement>(null);
-  const enters = useEntrance(true);
   const put = useCallback((el: HTMLDivElement | null) => {
     panel.current = el;
-    const end = el && enters(el);
+    const end = asDialog(el);
     return () => {
       panel.current = null;
-      if (typeof end === 'function') end();
+      end?.();
     };
-  }, [enters]);
+  }, []);
   const latest = useRef({ around, acts, on });
   latest.current = { around, acts, on };
   const id = around?.lent.id ?? null;

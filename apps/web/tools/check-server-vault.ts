@@ -3,8 +3,8 @@
 //   cargo build -p nbk-cli && pnpm --dir apps/web check:server-vault
 // NBK is another path to it, and SHOW keeps pictures of every step there.
 
-import { spawn } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -16,9 +16,13 @@ const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk'
 const WEB = fileURLToPath(new URL('../dist', import.meta.url));
 const { SHOW } = process.env;
 const folder = mkdtempSync(join(tmpdir(), 'nbk-vault-'));
-const nbk = spawn(NBK, ['serve', '--listen', '127.0.0.1:0', '--folder', folder, '--person', 'Sam', '--web', WEB], { stdio: ['ignore', 'pipe', 'pipe'] });
+const serve = (listen: string, at: string) => {
+  const it = spawn(NBK, ['serve', '--listen', listen, '--folder', at, '--person', 'Sam', '--web', WEB], { stdio: ['ignore', 'pipe', 'pipe'] });
+  it.stderr.on('data', (some: Buffer) => { log += some.toString(); });
+  return it;
+};
 let log = '';
-nbk.stderr.on('data', (some: Buffer) => { log += some.toString(); });
+let nbk = serve('127.0.0.1:0', folder);
 let link = '';
 for await (const line of createInterface(nbk.stdout)) {
   link = /http:\S+\/invite\/\S+/.exec(line)?.[0] ?? '';
@@ -28,6 +32,11 @@ if (!link) throw new Error('nbk ended before it gave a link');
 // Passkeys belong to a name, and this computer has one.
 const there = new URL(link);
 there.hostname = 'localhost';
+
+/** It writes until it is gone. */
+const end = () => new Promise((gone) => { nbk.once('exit', gone); nbk.kill(); });
+/** Where a backup goes, and what comes out of it. */
+const [copies, again] = [`${folder}-copies`, `${folder}-again`];
 
 const browser = await chromium.launch();
 const wrong: string[] = [];
@@ -388,11 +397,116 @@ try {
     }
     nothingInTheOpen();
   });
+
+  const noor = await invite('Noor', 'write');
+  const theirs = await open(`${origin}/`);
+  /** Sam lets them in, whatever key they have by now. */
+  const letNoorIn = async (page: Page) => {
+    const code = await codeIn(page, /with the code/);
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    await me.getByRole('button', { name: 'Let in', exact: true }).click();
+    must((await dialog(me).innerText()).includes(code), `Noor sees ${code}, and Sam something else`);
+    await dialog(me).getByRole('button', { name: 'Let them in' }).click();
+    await me.getByText('Noor can open it now').waitFor();
+  };
+  /** What somebody without any key of theirs does. */
+  const beginAgain = async () => {
+    await theirs.goto(`${origin}${crown}`);
+    await see(theirs, 'Your key is not in this browser', () => withApp(theirs, noor.secret));
+    await theirs.getByRole('button', { name: 'I lost all of them' }).click();
+    await dialog(theirs).getByRole('button', { name: 'Make a new key' }).click();
+    await theirs.getByText('Somebody has to let you in').waitFor();
+  };
+  type Past = { items: { change: number; said: { text: string }[] }[] };
+  const turned = async () => (await run<Past>(me, 'history', { ref, limit: 50 })).items.filter((one) => one.said.some(({ text }) => text === 'changed its key'));
+  await step('whoever lost all of their keys is let in with a new one', theirs, async () => {
+    // Mika waits too, and only one of them is on the page.
+    await run(me, 'unshare', { ref, user: mika.id });
+    await noor.page.goto(`${origin}${crown}`);
+    await see(noor.page, 'Somebody has to let you in', () => withApp(noor.page, noor.secret));
+    await letNoorIn(noor.page);
+    await theirs.getByRole('button', { name: 'Use a code I kept' }).click();
+    await theirs.locator('form').getByRole('textbox').last().fill(noor.codes[0] ?? '');
+    await theirs.keyboard.press('Enter');
+    await theirs.locator('.nb-shell').waitFor();
+    await beginAgain();
+    const [before, many] = [(await asSam()).reply.keys.gen, (await turned()).length];
+    await letNoorIn(theirs);
+    must((await asSam()).reply.keys.gen === before + 1, 'they got the key that whoever had the other one knows');
+    must((await turned()).length === many + 1, 'its history does not say so');
+  });
+  /** Changes the password of the first entry. */
+  const change = async (to: string) => {
+    await me.goto(`${origin}${crown}`);
+    await seeAsSam();
+    await row(me, WORDS[0]!).click();
+    await me.getByRole('button', { name: 'Change', exact: true }).click();
+    await dialog(me).getByRole('textbox', { name: 'Password' }).fill(to);
+    await dialog(me).getByRole('button', { name: 'Save' }).click();
+    await me.getByText(`${WORDS[0]} changed`).waitFor();
+  };
+  const reads = async (word: string) => {
+    await row(me, WORDS[0]!).click();
+    await me.getByRole('button', { name: 'Show Password' }).click();
+    await me.getByText(word).waitFor();
+  };
+  /** The server gives an older key than this browser has seen, and only a person knows why. */
+  const trustsIt = async () => {
+    await me.goto(`${origin}${crown}`);
+    const [why, first] = [me.getByText('The server gives an older key of this vault than this device has seen'), me.getByText('It opens once you show that it is you')];
+    await why.or(first).first().waitFor();
+    if (await first.isVisible()) { await openVault(me); await usePasskey(me); }
+    await why.waitFor();
+    await me.getByRole('button', { name: 'That is right, open it' }).click();
+    const [asks, opened] = [dialog(me).getByRole('button', { name: 'Use a passkey' }), row(me, WORDS[0]!)];
+    await asks.or(opened).first().waitFor();
+    if (await asks.isVisible()) await asks.click();
+    await opened.waitFor();
+  };
+  type Undone = { changes: number[]; skipped: { why: string }[] };
+  await step('a new key can be taken back until something is saved with it', me, async () => {
+    const { gen } = (await asSam()).reply.keys;
+    const [last] = await turned();
+    const back = await run<Undone>(me, 'undo', { changes: [last!.change] });
+    must(back.changes.length === 1 && (await asSam()).reply.keys.gen === gen - 1, `it was not taken back: ${JSON.stringify(back)}`);
+    await trustsIt();
+    await reads(WORDS[4]!);
+    // Noor waits again, and comes in with another new key. That one is used.
+    await theirs.reload();
+    await see(theirs, 'Somebody has to let you in', () => withApp(theirs, noor.secret));
+    await letNoorIn(theirs);
+    await change(WORDS[7]!);
+    const [used] = await turned();
+    const not = await run<Undone>(me, 'undo', { changes: [used!.change] }).then((it) => JSON.stringify(it.skipped), (e: Error) => e.message);
+    must((await asSam()).reply.keys.gen === gen && not.includes('cannot_be_undone'), `a key that is used was taken back: ${not}`);
+  });
+  await step('whoever loses access while they wait again is shut out too', me, async () => {
+    // Another browser without their key.
+    await theirs.evaluate(async () => { for (const { name } of await indexedDB.databases()) if (name) await new Promise((done) => { const it = indexedDB.deleteDatabase(name); it.onsuccess = it.onerror = it.onblocked = done; }); });
+    await beginAgain();
+    const [before, many] = [(await asSam()).reply.keys.gen, (await turned()).length];
+    // Everything as it was before that, for the next step.
+    mkdirSync(copies);
+    execFileSync(NBK, ['backup', 'add', copies, '--folder', folder], { stdio: 'ignore' });
+    await run(me, 'unshare', { ref, user: noor.id });
+    await change(WORDS[1]!);
+    must((await asSam()).reply.keys.gen === before + 1, 'what is new is saved with the key that Noor had');
+    must((await turned()).length === many + 1, 'its history does not say so');
+  });
+  await step('after a backup it is locked, and says why', me, async () => {
+    writeFileSync(`${copies}/key`, execFileSync(NBK, ['key', '--folder', folder]));
+    await end();
+    execFileSync(NBK, ['restore', copies, '--folder', again, '--key-file', `${copies}/key`], { stdio: 'ignore' });
+    nbk = serve(`127.0.0.1:${there.port}`, again);
+    for await (const line of createInterface(nbk.stdout!)) if (line.includes('http')) break;
+    await trustsIt();
+    await reads(WORDS[7]!);
+  });
 } finally {
   await browser.close();
-  // It writes until it is gone.
-  await new Promise((gone) => { nbk.once('exit', gone); nbk.kill(); });
-  rmSync(folder, { recursive: true, force: true });
+  await end();
+  for (const one of [folder, copies, again]) rmSync(one, { recursive: true, force: true });
 }
 if (wrong.length > 0) {
   console.error([...new Set(wrong)].join('\n'));

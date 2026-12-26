@@ -1042,7 +1042,8 @@ export function play(world: World, options: { me: string; now?: () => number; wa
       const was = { ...one };
       if (name) one.name = name;
       if (level) one.level = level;
-      if (only !== undefined) one.only = only?.map((each) => find1(each).id) ?? null;
+      // Left out it stays as it is. The top is everything.
+      if (only) one.only = only.some((each) => each === '/' || find1(each).parent === null) ? null : only.map((each) => find1(each).id);
       if (on !== undefined && on !== null) one.on = on;
       did(nodes.get(one.user) as Node, 'account', one.on === was.on ? 'changed what {name} may do' : one.on ? 'let {name} back in' : 'cut off {name}', { name: one.name }, () => Object.assign(one, was));
       return connectionOf(one);

@@ -493,6 +493,8 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A359 | A vault says in a quick look what its row says, its name, and that its page has the rest. Not how much is in it. |
 | A360 | The arrow keys always go to the next thing while a quick look is open, also over a long text or a PDF. Page Up and Page Down scroll those. In a text that somebody types in, a player and the cells of a table they stay there. |
 | A361 | On a phone a quick look is in the menu of a thing, fills the screen and is pulled down. It has no buttons for the one before and after, because the name needs the room. |
+| A362 | "Lock it now" in a vault makes the server ask again, also right after somebody signed in. Before, it only cleared the page, and whoever sat down there could open it again. |
+| A363 | A finger that rests on words of a page chooses them, and does not open the menu of the page. The title and the three dots have that menu. What is in a list, and a message, opens its own menu, and nothing in it is chosen. |
 
 ## Open questions
 

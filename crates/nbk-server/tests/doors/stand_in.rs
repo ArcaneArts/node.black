@@ -854,7 +854,11 @@ impl Accounts for StandIn {
     async fn change_way_in(&self, user: &UserId, change: ChangeWayIn) -> Result<()> {
         let mut state = self.state();
         let mut way = state.ways.get(user).cloned().unwrap_or_default();
+        let before = way.opens();
         change(&mut way)?;
+        if before && !way.opens() && *user == id("u-sam") {
+            return Err(Error::refused("Tidewater needs at least one Admin"));
+        }
         state.ways.insert(user.clone(), way);
         Ok(())
     }

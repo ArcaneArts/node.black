@@ -94,7 +94,7 @@ function Account({ page, node, onConnect }: { page: AccountPage; node: Entry; on
   const given = flat(map).filter((spot) => spot.id !== who && own(spot.id).given && own(spot.id).level);
   const loose = one && one.kind === 'key' && keeps && one.on && isLoose(one.limits.only, least, map);
   const nameOf = (ids: readonly string[]) => listed(ids.map((id) => called(map, id, who)), { most: 3 });
-  const reach = (only: readonly string[]) => (only.includes(map.id) ? null : only.map((id) => refOf(id)));
+  const reach = (only: readonly string[]): string[] => (only.includes(map.id) ? ['/'] : only.map((id) => refOf(id)));
 
   const press = (spot: Spot, at: { x: number; y: number }) => {
     const mine = own(spot.id);
@@ -179,7 +179,7 @@ function Account({ page, node, onConnect }: { page: AccountPage; node: Entry; on
           {loose && one && <Act do={{ label: `Keep only ${nameOf(least).length < 30 && least.length < 3 ? nameOf(least) : least.length === 1 ? 'the folder it used' : `the ${least.length} folders it used`}`, not, does: () => {
             const before = one.limits.only;
             const it = act('set_connection', { id: one.id, only: least.map((id) => refOf(id)) });
-            say(`${one.name} keeps only what it used`, () => { it.done.then(() => act('set_connection', { id: one.id, only: before?.map((id) => refOf(id)) ?? null }), () => {}); });
+            say(`${one.name} keeps only what it used`, () => { it.done.then(() => act('set_connection', { id: one.id, only: before?.map((id) => refOf(id)) ?? ['/'] }), () => {}); });
           } }} />}
           {one && connectionActs.flatMap((each) => (each === '-' || each.id === 'connection.opened' ? [] : [<Act key={each.id} do={{ ...each, ...(each.id === 'connection.change' && { label: 'Change' }) }} on={one} />]))}
           {free && keeps && programs.length === 0 && <Act main do={{ label: 'Connect an AI', icon: Plug, not, does: onConnect }} />}

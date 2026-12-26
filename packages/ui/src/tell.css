@@ -1,6 +1,8 @@
 .nb-notices { position: fixed; z-index: 70; right: 20px; bottom: 20px; display: grid; gap: 8px; justify-items: end; pointer-events: none; }
 /* Above the bar for writing, so Send is never under a notice. */
 @media (min-width: 700px) { :root:has(.nb-compose) .nb-notices { bottom: 64px; } }
+/* Words behind it do not get through: it lies on a list more often than not. */
+.nb-notice.nb-glass { background: color-mix(in srgb, var(--panel) 96%, transparent); }
 /* A dialog has its buttons at the right, and they are never under a notice. */
 @media (min-width: 700px) { :root:has(.nb-dialog) .nb-notices { right: auto; left: 20px; justify-items: start; } }
 /* Inside a page of ours, whose own notices are at the right. */

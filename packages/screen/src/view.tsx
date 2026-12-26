@@ -329,7 +329,7 @@ function Notice({ session }: { session: Session }) {
   }, [since]);
   if (phase.at === 'opening') return <p className="sc-notice" role="status">Whoever sits there sees that you look.</p>;
   if (phase.at === 'lost' && late) return <p className="sc-notice" role="status">The connection is gone. Trying again.</p>;
-  if (phase.at === 'over') return <div className="sc-notice" role="status"><p>{phase.why}</p><Act do={{ label: 'Try again', does: () => session.again() }} /></div>;
+  if (phase.at === 'over') return <div className="sc-notice" role="status"><p>{phase.why.slice(0, 1).toUpperCase() + phase.why.slice(1)}</p><Act do={{ label: 'Try again', does: () => session.again() }} /></div>;
   if (typeof lacks === 'string' && lacks !== read) return <div className="sc-notice" role="status"><p>{lacks}</p><Act do={{ label: 'Go on', does: () => setRead(lacks) }} /></div>;
   return null;
 }

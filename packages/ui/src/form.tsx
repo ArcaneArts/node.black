@@ -120,9 +120,10 @@ export function Form({ fields, start = {}, does, no = 'Cancel', onSave, onCancel
     const next = { ...values, [id]: value };
     setValues(next);
     onChange?.(next);
-    // Another choice can make something else right that was wrong before.
+    // Another choice can make something else right that was wrong before. And what is
+    // about all of it may be about this one as well.
     const chosen = fields.some((one) => one.id === id && typeof one.holds === 'object' && 'one_of' in one.holds);
-    if (chosen || wrong[id]) setWrong(chosen ? {} : Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id)));
+    if (chosen || wrong[id] || wrong['']) setWrong(chosen ? {} : Object.fromEntries(Object.entries(wrong).filter(([key]) => key !== id && key !== '')));
   };
   const tell = (all: Readonly<Record<string, string>>) => {
     setWrong(all);

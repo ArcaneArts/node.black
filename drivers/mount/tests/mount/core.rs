@@ -305,11 +305,9 @@ async fn a_key_signs_in_too() {
 /// The bucket keeps what was there, so nothing has to be kept here.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bucket_with_versions_gives_back_an_older_one() {
+    // Somebody turned that on after there were files in it.
     let bucket = Bucket::new(FILES);
     bucket.now().keeps = true;
-    for (key, text) in FILES {
-        bucket.put(key, text);
-    }
     let running = s3(bucket.clone()).await.unwrap();
     let world = World::new(Roots::System).await;
     let settings = json!({
@@ -330,6 +328,15 @@ async fn a_bucket_with_versions_gives_back_an_older_one() {
     world.carry().await;
     assert_eq!(world.text("/far/notes.txt").await, "one two three");
     assert!(bucket.all().contains(&"notes.txt: one two three".into()));
+    // Another one, never read here, goes to the trash and comes back.
+    let trash = json!({ "ref": "/far/work/plan.txt" });
+    world.named("r2", "trash", trash).await;
+    world.carry().await;
+    let has_plan = || bucket.all().iter().any(|one| one.starts_with("work/plan"));
+    assert!(!has_plan());
+    world.ok("undo", json!({ "requests": ["r2"] })).await;
+    world.carry().await;
+    assert!(has_plan(), "{:?}", bucket.all());
 }
 
 /// A limited folder is not there for others, however the server is asked.

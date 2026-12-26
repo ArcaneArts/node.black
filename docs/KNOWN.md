@@ -246,7 +246,6 @@ What GitHub does and we do not, or not the same:
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
 - Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
-- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
 - An AI or a script on somebody's avatar can change its choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
 - A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
@@ -426,6 +425,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A reminder that somebody sets for themselves in the app reaches a calendar app only when it reads the whole calendar again, or when the event changes as well.
 ## Web app
 
+- A person takes back what they just did with the "Undo" in the message about it, and no page offers that later. `nbk op history ref=/some/folder` shows the number of every change, and `nbk op undo changes=NUMBER` takes one back. The page of an AI or an avatar without a person has a line for that, for today.
+- Who opened a file is on no page. An Admin of it reads that with `nbk op opened ref=…`. What one avatar opened is on its page.
 - On a real server it was only used by a script, in Chromium, by two people with a few files. Everything else was tried with a made-up organization in memory.
 - Passkeys were tried with a device that the browser plays, and with no real one. Authenticator apps were played by our own code, and no real one has read our picture.
 - Links to a file beside a page, and pictures there, do not work for somebody who cannot open the top. They see no path to that folder, and the server finds things only by a whole path or by their ID.
@@ -569,6 +570,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Repositories
 
+- Checks that have to pass, approvals and ways to merge are for pull requests. Somebody can still push to that branch directly, unless "Changes only through a pull request" is on in the same form.
 - More than 500,000 files that differ are not compared, merged or put in an archive.
 - Pushing does not work if the server runs on Windows. Browsing and merging were written for it and never tried there.
 - Somebody who may write can still keep half of the processor cores busy, by pushing something that is nothing but work again and again. Each push is stopped after ten minutes.
@@ -726,6 +728,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Sync
 
 - A folder you may not open shows the name it had when the folder around it was last looked at. If somebody moved it since, it is also still in its old place, or not there at all if you threw that one away.
+- If two computers are told at the same moment to sync with a folder that is not on the server yet, both make it, and one of them stops with "You cannot open this folder on the server any more" and "no access: this needs Read". It happened four times out of four with `nbk sync`. Nothing is lost, and starting that one again is enough.
+- A folder you may not open shows the name it had when the folder around it was last looked at.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it. The same goes for what is in a folder that somebody moves out of there in that moment, after putting something in it.

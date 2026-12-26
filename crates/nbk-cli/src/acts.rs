@@ -13,7 +13,7 @@ use nbk_remote::Remote;
 use nbk_sync::Server as _;
 use serde_json::{Map, Value};
 use std::fs::File;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, IsTerminal as _, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 type Result<T> = std::result::Result<T, String>;
@@ -661,10 +661,21 @@ impl Do {
         };
         let done = run(&remote, call.into()).map_err(words)?;
         let told = match &done {
-            Answer::Call(called) if !called.reply.is_null() => show::value(&called.reply),
+            Answer::Call(called) if !called.reply.is_null() => replied(&called.reply),
             _ => "Done".into(),
         };
         say(&done, json, || told)
+    }
+}
+
+/// What an action answers with. If that is a text and nothing else, such as the
+/// `.env` of a vault, it is printed as it is, so that `> .env` makes that file.
+fn replied(reply: &Value) -> String {
+    let only = reply.as_object().filter(|all| all.len() == 1);
+    match only.and_then(|all| all.get("text")) {
+        Some(Value::String(text)) if !io::stdout().is_terminal() => text.clone(),
+        Some(text @ Value::String(_)) => show::value(text),
+        _ => show::value(reply),
     }
 }
 
