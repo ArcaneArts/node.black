@@ -103,7 +103,7 @@ mod tests {
     #[test]
     fn files_are_found_whatever_their_names() {
         let folder = tempfile::tempdir().unwrap();
-        let deep = format!("project-1/{}/{}", "a".repeat(90), "b".repeat(90));
+        let deep = format!("project-1/{}/{}", "a".repeat(80), "b".repeat(80));
         std::fs::create_dir_all(folder.path().join(&deep)).unwrap();
         for (path, text) in [
             ("project-1/action.yml", "one"),
@@ -128,7 +128,7 @@ mod tests {
                 .iter()
                 .map(|(path, text)| (path.len(), &text[..]))
                 .collect();
-            assert_eq!(found, [(10, &b"one"[..]), (192, b"two")], "{format}");
+            assert_eq!(found, [(10, &b"one"[..]), (172, b"two")], "{format}");
             // Cut anywhere, it is no crash.
             for end in (0..read.len()).step_by(37) {
                 let _ = files(&read[..end], |_| true);

@@ -155,7 +155,7 @@ fn ended(why: String, never_began: bool) -> Ended {
 
 /// Does the job. Everything it started is gone when this comes back.
 pub(crate) fn run(task: &Task, conf: &Steps, until: &Until) -> Ended {
-    let docker = Docker {
+    let mut docker = Docker {
         program: conf.program.clone(),
         label: conf.label.clone(),
         name: conf.name.clone(),
@@ -164,6 +164,13 @@ pub(crate) fn run(task: &Task, conf: &Steps, until: &Until) -> Ended {
         gateway: conf.gateway.clone(),
         desk: task.folder.join("desk"),
     };
+    if !conf.program.is_empty() {
+        // On a Mac, containers are in a machine of their own, which often has less than
+        // the Mac. Docker refuses one that wants more than there is.
+        let there = docker.asks(&["info", "--format", "{{.NCPU}}"]);
+        let there = there.and_then(|text| text.parse::<u32>().ok());
+        docker.cores = docker.cores.min(there.unwrap_or(docker.cores)).max(1);
+    }
     let done = with_docker(task, conf, &docker, until);
     if !conf.program.is_empty() {
         docker.clear();

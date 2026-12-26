@@ -120,6 +120,8 @@ const AT_THE_DOOR: &str = r#"
           echo "with it $(at -H "$KEY" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY") $(grep -c '"default_branch":"main"' "$RUNNER_TEMP/said")"
           echo "without $(at "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")"
           echo "wrong $(at -H 'authorization: Bearer a.b.c' "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY")"
+          echo "mine $(at -H "$KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/info/refs?service=git-upload-pack")"
+          echo "unfinished $(at -H "$KEY" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/unfinished/info/refs?service=git-upload-pack")"
           echo "other $(at -H "$KEY" "$GITHUB_API_URL/repos/acme/other")"
           echo "unknown $(at -H "$KEY" -X POST "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues")"
           (git push --quiet origin HEAD:refs/heads/pushed 2>&1 || true) | grep -c 403 || true
@@ -144,6 +146,8 @@ fn a_push_is_checked_on_a_computer_itself() {
         "with it 200 1",
         "without 401",
         "wrong 401",
+        "mine 200",
+        "unfinished 404",
         "other 404",
         "unknown 501",
         "got 7",

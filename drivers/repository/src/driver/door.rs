@@ -78,6 +78,11 @@ pub async fn answer(cx: &Cx, ask: Ask, left: &Arc<Left>) -> Result<Answer> {
         ..Door::new(style)
     };
     let own = ask.path.starts_with(UNFINISHED);
+    // A job runs what somebody else may have written, as whoever let it run. Their own
+    // unfinished work is nobody else's, and so not for a job either.
+    if own && ask.header(BY_JOB).is_some() {
+        return Err(Error::not_found(&ask.path));
+    }
     let repo = if own {
         let mine = unfinished::repository(cx, true).await?;
         mine.ok_or_else(|| Error::not_found(&ask.path))?

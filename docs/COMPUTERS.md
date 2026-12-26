@@ -252,7 +252,7 @@ A secret that a run does not get is empty in there, as on GitHub, and the run sa
 Checking out needs to read the repository. For that each try of a job gets a key of its own:
 
 - It works at one door, and only through the line of the computer that runs the job. That door is not on the internet. Somebody who finds the key in a log can do nothing with it.
-- It opens this one repository and nothing else in the organization, whatever else that person can open.
+- It opens this one repository and nothing else in the organization, whatever else that person can open. Not even their own unfinished work in it, because what runs may be somebody else's.
 - It is over the moment the job is.
 - It reads. `permissions: contents: write` lets it push as well, if the person has Write and the rules of the branch allow it. **`permissions` can only take away**: no word in a file gives anybody more than they have. Everything else in there has nothing to give here.
 - What a job pushes with it starts no other run, or two workflows could keep each other going for ever.
