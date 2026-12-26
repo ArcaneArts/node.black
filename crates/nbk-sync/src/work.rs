@@ -653,7 +653,10 @@ impl Inner {
             }
             // The rest is looked at from the start.
             for sql in [
-                "UPDATE nodes SET listed = 0, have = NULL, whole = 0 WHERE told IS NOT NULL",
+                "UPDATE nodes SET have = NULL, whole = 0 WHERE told IS NOT NULL",
+                // Also a folder that was made here. The server may have it, although we never
+                // heard so, and others may have put something in it.
+                "UPDATE nodes SET listed = 0",
                 // Nothing is kept until somebody says so again, and then everything in it
                 // is looked at.
                 match broken!("takes what is left for all there is") {

@@ -573,6 +573,9 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
                 None => set_aside(tx, here, wait)?,
             }
         }
+        // What it was written to is new, and has a place by now. So this is the next
+        // version of that.
+        What::Write { .. } if node.told.is_none() => {}
         What::Write { hash, bytes, .. } => {
             let folder = match &node.parent {
                 Some(parent) if !is_limited(&node) => live_folder(tx, here, parent)?,

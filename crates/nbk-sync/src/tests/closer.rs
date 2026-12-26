@@ -527,6 +527,74 @@ fn what_is_back_where_it_was_made_does_not_share_its_name() {
     assert_eq!(read.unwrap(), "Dana's");
 }
 
+/// Somebody wrote a file more than once without a connection, and others threw its
+/// folder away. It is one file again, with everything that was written, and not one for
+/// each time.
+#[test]
+fn a_rescued_file_is_there_once_with_all_its_versions() {
+    let mut desk = Desk::new();
+    let work = desk.folder(MAC, &id(TOP), "work");
+    let plan = desk.file(MAC, &work, "plan.md", "one");
+    desk.settle();
+    desk.text(DANA, "/work/plan.md").unwrap();
+    desk.settle();
+    desk.on(DANA).line.plug(false);
+    for text in ["two", "three", "four"] {
+        desk.write(DANA, &plan, text);
+        // Something else in between, so each is a change of its own.
+        desk.file(DANA, &id(TOP), &format!("{text}.md"), text);
+    }
+    let trash = op::Trash {
+        r#ref: work.into(),
+        base: None,
+    };
+    desk.do_it(MAC, trash).unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    for who in [MAC, DANA] {
+        let names = ["four.md", "three.md", "two.md", "work"];
+        assert_eq!(desk.names(who, &id(TOP)), names);
+        assert_eq!(desk.text(who, "/work/plan.md").unwrap(), "four");
+    }
+    let world = desk.world();
+    let work = world.child(&id(TOP), "work").unwrap();
+    let inside = world
+        .nodes
+        .values()
+        .filter(|node| node.parent.as_ref() == Some(&work));
+    let versions: Vec<_> = inside.map(|node| node.versions.len()).collect();
+    assert_eq!(versions, [3], "one file with three versions");
+}
+
+/// The server made a folder of ours, and the connection ended before we heard so.
+/// Others put something in it, and we were cut off for a while. What is in it comes here.
+#[test]
+fn a_folder_of_ours_is_looked_at_after_we_were_cut_off() {
+    let mut desk = Desk::new();
+    desk.on(DANA).line.plug(false);
+    let work = desk.folder(DANA, &id(TOP), "work");
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    // It asks for news, and then sends the folder.
+    desk.on(DANA).line.breaks_in(1, true);
+    for _ in 0..3 {
+        desk.on(DANA).step().unwrap();
+    }
+    assert!(desk.world().nodes.contains_key(&work));
+    assert_eq!(desk.device(DANA).status().unwrap().waiting, 1);
+    desk.on(MAC).settle().unwrap();
+    desk.file(MAC, &work, "plan.md", "Sam's");
+    desk.on(MAC).settle().unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.on(DANA).line.cut_off(true);
+    desk.on(DANA).settle().unwrap();
+    desk.on(DANA).line.cut_off(false);
+    desk.settle();
+    assert_eq!(desk.names(DANA, &work), ["plan.md"]);
+    assert_eq!(desk.text(DANA, "/work/plan.md").unwrap(), "Sam's");
+}
+
 /// Something was moved out of a folder, and then the folder was thrown away. Where it
 /// went is closed to us by now, so it is back in there, and does not go with the rest.
 #[test]
