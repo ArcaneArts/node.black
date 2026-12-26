@@ -53,6 +53,8 @@ body { background: var(--ground); color: var(--text); overflow: hidden; overscro
 button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
 button { background: none; border: 0; padding: 0; cursor: default; }
 a { color: inherit; text-decoration: none; }
+/* While the mouse is on it, it has no address. See `corner.ts`. */
+a[data-ours] { cursor: pointer; }
 h1, h2, h3, h4, h5 { font-size: inherit; font-weight: 600; }
 small { font-size: 12px; }
 svg { flex: none; display: block; }
