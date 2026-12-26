@@ -153,7 +153,7 @@ pub fn join(
     let said: Vec<&str> = said
         .lines()
         .map(str::trim)
-        .filter(|line| line.chars().any(char::is_alphanumeric))
+        .filter(|line| line.chars().any(char::is_alphanumeric) && !line.starts_with("[RUNNER "))
         .collect();
     let last = said[said.len().saturating_sub(5)..].join("\n");
     Err(format!("GitHub did not let it in:\n{last}"))

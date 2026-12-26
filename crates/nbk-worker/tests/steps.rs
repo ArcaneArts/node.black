@@ -176,34 +176,37 @@ impl Job {
         keeper
     }
 
-    /// Lets it go on for a while, and to its end if nobody lets go of it.
-    fn runs_for(&self, time: Option<Duration>, docker: bool) -> Went {
+    /// Lets go of it once it has printed something, or lets it come to its end.
+    fn runs_until(&self, line: Option<&str>, docker: bool) -> Went {
         let since = Instant::now();
         let mut keeper = self.start(docker);
-        let pipe = keeper.stdin.take();
-        if let Some(time) = time {
-            std::thread::sleep(time);
-            drop(pipe);
-        } else {
-            std::mem::forget(pipe);
+        let mut pipe = keeper.stdin.take();
+        let (mut printed, mut let_go) = (String::new(), None);
+        let mut said = std::io::BufReader::new(keeper.stdout.take().unwrap());
+        while said.read_line(&mut printed).unwrap() > 0 {
+            let last = printed.lines().last().unwrap_or_default();
+            if line.is_some_and(|line| last.contains(line)) && let_go.is_none() {
+                drop(pipe.take());
+                let_go = Some(Instant::now());
+            }
         }
-        let done = keeper.wait_with_output().unwrap();
+        keeper.wait().unwrap();
         let read =
             |name: &str| std::fs::read(self.folder.path().join(name)).unwrap_or(b"null".to_vec());
         let ended: Value = serde_json::from_slice(&read("ended.json")).unwrap();
         Went {
             code: ended["code"].as_i64(),
-            printed: String::from_utf8(done.stdout).unwrap(),
+            printed,
             report: serde_json::from_slice::<Option<Report>>(&read("report.json"))
                 .unwrap()
                 .unwrap_or_default(),
             ended,
-            took: since.elapsed(),
+            took: let_go.unwrap_or(since).elapsed(),
         }
     }
 
     fn runs(&self) -> Went {
-        self.runs_for(None, false)
+        self.runs_until(None, false)
     }
 }
 
@@ -468,7 +471,7 @@ fn it_ends_when_it_has_to() {
     assert_eq!((late.ends(), late.code), (vec![Failure, Success], Some(1)));
     // Somebody lets go of the job in the middle of it.
     let steps = "      - run: sleep 60\n      - run: echo never\n      - { if: cancelled(), run: echo tidy }\n";
-    let gone = Job::new(steps).runs_for(Some(Duration::from_secs(3)), false);
+    let gone = Job::new(steps).runs_until(Some("\"name\":\"Run sleep 60\""), false);
     assert_eq!(
         (gone.ends(), gone.code),
         (vec![Cancelled, Skipped, Success], None),
@@ -483,7 +486,7 @@ fn it_ends_when_it_has_to() {
     assert_eq!(long.ended["too_long"], json!(true));
     // Not even the last steps can go on for ever.
     let stubborn = "      - run: sleep 60\n      - { if: always(), run: 'trap \"\" TERM; while true; do sleep 1; done' }\n";
-    let stubborn = Job::new(stubborn).runs_for(Some(Duration::from_secs(2)), false);
+    let stubborn = Job::new(stubborn).runs_until(Some("\"name\":\"Run sleep 60\""), false);
     assert!(
         stubborn.took < Duration::from_secs(40),
         "{:?}",
@@ -588,7 +591,7 @@ jobs:
             ("run.sh", "echo \"hello $1 $INPUT_WHO in $PWD\"; ls; test -d /github/runner_temp || exit 7; echo \"said=$1\" >> \"$GITHUB_OUTPUT\"\n"),
         ],
     );
-    let went = job.runs_for(None, true);
+    let went = job.runs_until(None, true);
     let plain = went.plain();
     assert_eq!(went.code, Some(0), "{}", went.printed);
     assert!(plain.contains("here one\ntwo x\n"), "{plain}");
@@ -623,7 +626,11 @@ fn nothing_is_left_when_nobody_listens_any_more() {
     drop((said, keeper.stdin.take()));
     let since = Instant::now();
     keeper.wait().unwrap();
-    assert!(since.elapsed() < Duration::from_secs(40), "{:?}", since.elapsed());
+    assert!(
+        since.elapsed() < Duration::from_secs(40),
+        "{:?}",
+        since.elapsed()
+    );
     assert_eq!(left_of(&job), "");
 }
 
@@ -636,7 +643,7 @@ fn a_container_ends_with_its_job() {
                  - { timeout-minutes: 0.03, continue-on-error: true, run: 'sleep 71 & sleep 72' }\n      \
                  - { run: 'ps | grep -c \"[s]leep 7\" || true' }\n      - run: sleep 73\n";
     let job = Job::of(steps);
-    let went = job.runs_for(Some(Duration::from_secs(12)), true);
+    let went = job.runs_until(Some("\"name\":\"Run sleep 73\""), true);
     assert_eq!(
         went.ends(),
         [Failure, Success, Cancelled],

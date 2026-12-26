@@ -356,7 +356,10 @@ mod tests {
         }
     }
 
-    struct Shelf(Store, #[allow(dead_code, reason = "it is there as long as this")] tempfile::TempDir);
+    struct Shelf(
+        Store,
+        #[allow(dead_code, reason = "it is there as long as this")] tempfile::TempDir,
+    );
 
     impl Shelf {
         fn new() -> Self {

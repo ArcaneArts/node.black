@@ -117,6 +117,8 @@ mod tests {
             let mut tar = Command::new("tar");
             tar.arg("-czf").arg(&pack).arg(format!("--format={format}"));
             tar.arg("-C").arg(folder.path()).arg("project-1");
+            // Or a Mac packs its own notes on every file as files of their own.
+            tar.env("COPYFILE_DISABLE", "1");
             if !tar.output().unwrap().status.success() {
                 // Not every tar writes every sort.
                 continue;

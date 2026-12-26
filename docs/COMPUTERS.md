@@ -290,7 +290,16 @@ So whoever may only run containers gets nearly every workflow of a normal projec
 
 ### What of a workflow runs here
 
-Everything in this table was tried with files of real projects: [Express](https://github.com/expressjs/express), [Requests](https://github.com/psf/requests), [Gin](https://github.com/gin-gonic/gin), [ripgrep](https://github.com/BurntSushi/ripgrep) and this one.
+Tried on 25 December with projects as they are at GitHub, pushed to a server here:
+
+| Project | What ran |
+| --- | --- |
+| [Express](https://github.com/expressjs/express) | Lint, and the tests on Node.js for each version under Ubuntu |
+| [Requests](https://github.com/psf/requests) | Lint, and the tests on Python 3.10, 3.11 and 3.12 |
+| [ripgrep](https://github.com/BurntSushi/ripgrep) | The tests under Ubuntu with two toolchains, and the benchmarks |
+| This one | `Try`, on a Linux worker with the tags of our builder |
+
+What did not: anything for Windows, which had no computer here, and steps that ask GitHub about GitHub, such as CodeQL and Scorecard.
 
 | | |
 | --- | --- |

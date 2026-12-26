@@ -3724,7 +3724,7 @@
         },
         {
           "id": "run_failed",
-          "text": "{name} failed on {branch}"
+          "text": "ran {name} on {branch}, and it failed"
         },
         {
           "id": "step_updated",
