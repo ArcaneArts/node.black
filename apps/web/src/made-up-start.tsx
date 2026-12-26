@@ -9,7 +9,7 @@
 // ?made-up a demo. ?invited brings an invitation and an answer to
 // one. ?beside puts a calendar and a file next to the channels of the crew.
 // ?only=chat is the app that is only that one, and ?app what every app for a
-// phone has. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
+// phone has. ?gone is a server that nobody reaches for the first two seconds. ?proven is somebody who just showed who they are, for a vault. ?told brings a notice for each of several apps, and ?beside-us=chat+main
 // says which others are on the phone.
 // Never part of what a server sends.
 
@@ -47,6 +47,7 @@ const filled = (world: World): World => {
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
 const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
+if (asked.has('gone')) { played.plug(false); setTimeout(() => played.plug(true), 2_000); }
 let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });

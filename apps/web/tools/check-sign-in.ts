@@ -134,6 +134,13 @@ export const SIGN_IN: Check[] = [
     },
   },
   {
+    name: 'sign in: whoever is still signed in goes on by themselves once the server answers', at: '/at/projects/api?gone', on: phone,
+    async run(page) {
+      await page.getByText('The server cannot be reached right now.').waitFor();
+      await page.getByRole('heading', { name: 'api', level: 1, exact: true }).waitFor();
+    },
+  },
+  {
     name: 'sign in: changing the way in asks who it is first, once', at: '/at/avatars/sam', on: desktop,
     async run(page) {
       await page.getByRole('button', { name: 'More for Phone' }).last().click();
