@@ -59,10 +59,42 @@ pub(crate) fn words(was: &Look, now: &Look) -> &'static str {
     }
 }
 
+/// Whether a text is one emoji, with whatever it is put together from. It stands in front
+/// of a name and in the middle of a sentence of the history, so it must not be able to turn
+/// around what follows, or be there without anybody seeing it.
 fn is_emoji(text: &str) -> bool {
     let plain = |c: char| c.is_whitespace() || c.is_control() || c.is_alphabetic();
-    let digits = text.chars().all(|c| c.is_ascii());
-    text.len() <= LONGEST && !digits && !text.contains(plain)
+    // Accents pile up on what is before them, as high as somebody likes.
+    let accent = |c: char| {
+        matches!(c, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}'
+            | '\u{20d0}'..='\u{20e2}' | '\u{20e4}'..='\u{20ff}' | '\u{fe20}'..='\u{fe2f}')
+    };
+    if text.len() > LONGEST
+        || text.is_ascii()
+        || text.contains(plain)
+        || text.contains(accent)
+        || has_invisible(text)
+    {
+        return false;
+    }
+    let (mut seen, mut joined, mut half_a_flag) = (0, false, false);
+    for c in text.chars() {
+        match c {
+            '\u{200d}' => joined = true,
+            // How the one before is drawn: as a picture, on a key, with a skin, or the
+            // country of a black flag.
+            '\u{fe0e}' | '\u{fe0f}' | '\u{20e3}' | '\u{1f3fb}'..='\u{1f3ff}' => {}
+            '\u{e0020}'..='\u{e007f}' => {}
+            // The second letter of a country.
+            '\u{1f1e6}'..='\u{1f1ff}' if half_a_flag => half_a_flag = false,
+            c => {
+                seen += u32::from(!joined);
+                joined = false;
+                half_a_flag = matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+            }
+        }
+    }
+    seen == 1
 }
 
 impl Inner {
@@ -198,12 +230,23 @@ mod tests {
 
     #[test]
     fn an_emoji_is_no_word() {
-        for one in ["⛵", "🧑‍💻", "❤️", "🇩🇪", "👨‍👩‍👧‍👦", "1️⃣"]
-        {
+        for one in [
+            "⛵",
+            "🧑\u{200d}💻",
+            "❤\u{fe0f}",
+            "🇩🇪",
+            "👨\u{200d}👩\u{200d}👧\u{200d}👦",
+            "1\u{fe0f}\u{20e3}",
+            "👍🏽",
+            "🏳\u{fe0f}\u{200d}🌈",
+            // The flag of Scotland.
+            "🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}",
+        ] {
             assert!(is_emoji(one), "{one}");
         }
         let long = "⛵".repeat(30);
         for other in [
+            "",
             "a",
             "12",
             "#",
@@ -213,8 +256,33 @@ mod tests {
             "<b>",
             "\u{1b}[31m",
             &long,
+            // More than one.
+            "⛵⛵",
+            "🇩🇪🇫🇷",
+            // An accent, by itself and on top.
+            "\u{301}",
+            "⛵\u{301}\u{301}",
         ] {
             assert!(!is_emoji(other), "{other}");
+        }
+        // Nobody can see these, and some turn around what comes after them.
+        let hidden = ['\u{200b}', '\u{200c}', '\u{200e}', '\u{200f}', '\u{feff}'];
+        let more = ('\u{202a}'..='\u{202e}').chain('\u{2060}'..='\u{206f}');
+        for c in hidden.into_iter().chain(more) {
+            for text in [c.to_string(), format!("⛵{c}"), format!("{c}⛵")] {
+                assert!(!is_emoji(&text), "{text:?}");
+            }
+        }
+        // Only what holds an emoji together, and no emoji.
+        for text in [
+            "\u{200d}",
+            "\u{200d}\u{200d}",
+            "\u{fe0f}",
+            "\u{fe0f}\u{20e3}",
+            "\u{200d}\u{fe0f}\u{200d}",
+            "\u{e0067}\u{e007f}",
+        ] {
+            assert!(!is_emoji(text), "{text:?}");
         }
     }
 
