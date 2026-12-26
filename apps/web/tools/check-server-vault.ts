@@ -272,7 +272,7 @@ try {
   });
   await step('its Admin sees who looked, and at what', me, async () => {
     await seeAsSam();
-    await me.getByRole('button', { name: 'More' }).first().click();
+    await me.getByRole('main').getByRole('button', { name: 'More' }).first().click();
     await me.getByRole('menuitem', { name: 'Who looked' }).click();
     await dialog(me).getByText(`looked at something hidden in it: ${WORDS[0]}`).first().waitFor();
     const says = await dialog(me).innerText();
