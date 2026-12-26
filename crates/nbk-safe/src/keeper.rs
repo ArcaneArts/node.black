@@ -8,15 +8,19 @@
 
 use crate::backup::{Backup, Found};
 use crate::make::StillFolders;
-use crate::target::Folder;
+use crate::sealed::{Seals, hex, unhex};
+use crate::target::{Folder, Target};
 use crate::{Error, Result};
-use nbk_store::{Key, Store};
+use nbk_store::{Key, Secret, Store};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+use zeroize::Zeroizing;
 
 const MINUTE: i64 = 60 * 1000;
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -25,14 +29,52 @@ const AGAIN: i64 = 5 * MINUTE;
 /// How long a backup may fail before somebody is told. A disk that is pulled out
 /// for a moment is no news.
 const PATIENCE: i64 = 60 * MINUTE;
+/// How long somebody can take back that a place was removed, without typing its
+/// password again.
+const TAKE_BACK: Duration = Duration::from_secs(60 * 60);
+/// What the passwords of places are sealed for.
+const WAYS: &[u8] = b"the ways to the places of backups";
 
 /// A place that gets backups.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Place {
-    /// The folder.
+    /// The folder, or the address of a place that is somewhere else, such as
+    /// `sftp://sam@nas.home/srv/backup`.
     pub path: PathBuf,
     /// How many minutes there are between two states.
     pub every: u32,
+    /// How to get there, if it is not a folder on this computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub away: Option<Away>,
+}
+
+/// How to get to a place that is somewhere else, as it is kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Away {
+    /// The server, the folder there, the name to sign in with. Nothing secret.
+    pub settings: BTreeMap<String, String>,
+    /// The password and the like, sealed with the key of the organization.
+    secrets: String,
+}
+
+/// How to get to a place that is somewhere else.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Way {
+    /// The server, the folder there, the name to sign in with.
+    pub settings: BTreeMap<String, String>,
+    /// The password and the like. They are never shown.
+    pub secrets: BTreeMap<String, Secret>,
+}
+
+/// Knows servers that can keep a backup. This crate only knows folders.
+pub trait Doors: Send + Sync {
+    /// What this place is called. The same place has the same name, whoever signs in.
+    fn name(&self, way: &Way) -> Result<String>;
+    /// Gets there for the first time, and makes what has to be there before a backup
+    /// begins. Also gives the settings with what it found out.
+    fn meet(&self, way: &Way) -> Result<(BTreeMap<String, String>, Box<dyn Target>)>;
+    /// Gets there. That it is not there may only show when somebody asks for something.
+    fn open(&self, way: &Way) -> Result<Box<dyn Target>>;
 }
 
 /// What somebody asked for.
@@ -67,6 +109,9 @@ pub struct Status {
     /// How many bytes the last try wrote.
     #[serde(default)]
     pub written: u64,
+    /// Whether nothing can be removed there, because whoever signs in may not.
+    #[serde(default)]
+    pub keeps_all: bool,
     /// Whether somebody was told that it does not work.
     #[serde(default)]
     pub told: bool,
@@ -93,6 +138,9 @@ pub enum News {
 pub struct Keeper {
     folder: PathBuf,
     organization: PathBuf,
+    doors: Option<Arc<dyn Doors>>,
+    /// What was removed last.
+    removed: Mutex<Option<(Instant, Place)>>,
 }
 
 impl Keeper {
@@ -101,7 +149,16 @@ impl Keeper {
         Self {
             folder: organization.join("backup"),
             organization: organization.to_owned(),
+            doors: None,
+            removed: Mutex::default(),
         }
+    }
+
+    /// Lets backups go to other servers as well.
+    #[must_use]
+    pub fn with(self, doors: Arc<dyn Doors>) -> Self {
+        let doors = Some(doors);
+        Self { doors, ..self }
     }
 
     /// The key of the organization. It has one since it was first opened, and no
@@ -146,12 +203,126 @@ impl Keeper {
         }
         place.make()?;
         drop(Backup::begin(Box::new(place), &self.key()?, &self.folder)?);
+        self.wish(Place {
+            path,
+            every: every.max(1),
+            away: None,
+        })
+    }
+
+    /// Puts a place on the list, instead of the same one from before.
+    fn wish(&self, place: Place) -> Result<()> {
         let mut wishes = self.wishes()?;
-        wishes.places.retain(|place| place.path != path);
-        let every = every.max(1);
-        wishes.places.push(Place { path, every });
+        match wishes.places.iter_mut().find(|it| it.path == place.path) {
+            Some(before) => *before = place,
+            None => wishes.places.push(place),
+        }
         self.write("places.json", &wishes)?;
         self.ask()
+    }
+
+    /// Adds a place on another server, and begins a backup there if there is none. The
+    /// same place again is how to change its password. Without a password it is the one
+    /// from before. Gives what the place is called.
+    pub fn add_away(&self, mut way: Way, every: u32) -> Result<PathBuf> {
+        let doors = self.doors()?;
+        let path = PathBuf::from(doors.name(&way)?);
+        if let Some(before) = self.known(&path)? {
+            // The key that the server showed is as good as the password.
+            if let Some(key) = before.settings.get("server_key") {
+                let given = way.settings.entry("server_key".into());
+                given.or_insert_with(|| key.clone());
+            }
+            if way.secrets.is_empty() {
+                way.secrets = before.secrets;
+            }
+        }
+        let (settings, target) = doors.meet(&way)?;
+        drop(Backup::begin(target, &self.key()?, &self.folder)?);
+        let secrets = self.close(&path, &way.secrets)?;
+        self.wish(Place {
+            path: path.clone(),
+            every: every.max(1),
+            away: Some(Away { settings, secrets }),
+        })?;
+        Ok(path)
+    }
+
+    fn doors(&self) -> Result<&dyn Doors> {
+        let none = || Error::Refused("this program only knows folders".into());
+        self.doors.as_deref().ok_or_else(none)
+    }
+
+    /// How to get to a place that is on the list, or was a moment ago.
+    fn known(&self, path: &Path) -> Result<Option<Way>> {
+        let mut places = self.wishes()?.places;
+        let removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((when, place)) = &*removed
+            && when.elapsed() < TAKE_BACK
+        {
+            places.push(place.clone());
+        }
+        let known = places.into_iter().find(|place| place.path == path);
+        let away = known.and_then(|place| place.away);
+        away.map(|away| self.way(path, &away)).transpose()
+    }
+
+    fn seals(&self) -> Result<Seals> {
+        Ok(Seals::new(&self.key()?, WAYS))
+    }
+
+    fn close(&self, path: &Path, secrets: &BTreeMap<String, Secret>) -> Result<String> {
+        let mut plain = BTreeMap::new();
+        for (name, secret) in secrets {
+            let text = std::str::from_utf8(secret.reveal());
+            let text = text.map_err(|_| Error::Input {
+                field: name.clone(),
+                why: "is not a text".into(),
+            })?;
+            plain.insert(name, text);
+        }
+        let text = Zeroizing::new(serde_json::to_vec(&plain).unwrap_or_default());
+        let sealed = self.seals()?.seal(path.as_os_str().as_encoded_bytes(), &text)?;
+        Ok(hex(&sealed))
+    }
+
+    fn way(&self, path: &Path, away: &Away) -> Result<Way> {
+        let about = path.as_os_str().as_encoded_bytes();
+        let seals = self.seals()?;
+        let opened = unhex(&away.secrets).and_then(|sealed| seals.open(about, &sealed));
+        let wrong = || {
+            let place = path.display().to_string();
+            let why = "its password cannot be opened with this key. Add the place again";
+            Error::Server {
+                place,
+                why: why.into(),
+            }
+        };
+        let text = Zeroizing::new(opened.ok_or_else(wrong)?);
+        let secrets: BTreeMap<String, String> =
+            serde_json::from_slice(&text).map_err(|_| wrong())?;
+        let secrets = secrets.into_iter();
+        Ok(Way {
+            settings: away.settings.clone(),
+            secrets: secrets
+                .map(|(name, text)| (name, Secret::new(text)))
+                .collect(),
+        })
+    }
+
+    /// The place itself, whether it is there or not.
+    fn target(&self, place: &Place) -> Result<Box<dyn Target>> {
+        match &place.away {
+            Some(away) => self.doors()?.open(&self.way(&place.path, away)?),
+            None => Ok(Box::new(Folder::new(&place.path))),
+        }
+    }
+
+    /// A place on the list, as somebody types it.
+    fn find(&self, path: &Path) -> Result<Option<Place>> {
+        let whole = std::path::absolute(path).map_err(|e| Error::io(path, &e))?;
+        let mut places = self.wishes()?.places.into_iter();
+        Ok(places.find(|place| place.path == path || place.path == whole))
     }
 
     /// Whether a place is on the same disk as the organization. Then one broken disk
@@ -173,12 +344,15 @@ impl Keeper {
 
     /// Makes no more backups at a place. What is there stays.
     pub fn forget(&self, path: &Path) -> Result<bool> {
-        let path = std::path::absolute(path).map_err(|e| Error::io(path, &e))?;
+        let Some(found) = self.find(path)? else {
+            return Ok(false);
+        };
         let mut wishes = self.wishes()?;
-        let before = wishes.places.len();
-        wishes.places.retain(|place| place.path != path);
+        wishes.places.retain(|place| place.path != found.path);
         self.write("places.json", &wishes)?;
-        Ok(wishes.places.len() < before)
+        let mut removed = self.removed.lock().unwrap_or_else(PoisonError::into_inner);
+        *removed = Some((Instant::now(), found));
+        Ok(true)
     }
 
     /// Remembers that somebody has the key somewhere else.
@@ -196,7 +370,11 @@ impl Keeper {
     /// Opens the backup at a place, to look at it. It remembers nothing, so it can
     /// be used while the server makes backups.
     pub fn open(&self, path: &Path) -> Result<Backup> {
-        Backup::open(Box::new(Folder::new(path)), &self.key()?, None)
+        let target = match self.find(path)? {
+            Some(place) => self.target(&place)?,
+            None => Box::new(Folder::new(path)),
+        };
+        Backup::open(target, &self.key()?, None)
     }
 
     /// Every state at a place, the newest first.
@@ -285,8 +463,7 @@ impl Keeper {
         stop: &AtomicBool,
     ) -> Result<()> {
         // Never `begin`: if the backup is gone, somebody has to hear of it.
-        let target = Box::new(Folder::new(&place.path));
-        let mut backup = Backup::open(target, &self.key()?, Some(&self.folder))?;
+        let mut backup = Backup::open(self.target(place)?, &self.key()?, Some(&self.folder))?;
         // What is in it is as it was when this began, or newer.
         let began = now();
         let made = backup.make(store, folders, began, stop)?;
@@ -294,7 +471,11 @@ impl Keeper {
         status.troubles = made.troubles;
         if !(0..DAY).contains(&(now() - status.cleaned.unwrap_or(0))) {
             // The backup itself is good, whatever comes of this.
-            let wrong = match backup.clean(now()) {
+            let cleaned = backup.clean(now());
+            if let Ok(cleaned) = &cleaned {
+                status.keeps_all = cleaned.not_allowed;
+            }
+            let wrong = match cleaned {
                 Ok(cleaned) if cleaned.missing > 0 => Some(format!(
                     "{} things in older states cannot be read any more",
                     cleaned.missing

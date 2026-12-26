@@ -1,16 +1,18 @@
 //! A backup that is open: its pieces, and its states.
 
-use crate::cache::Cache;
+use crate::cache::{Cache, Entry};
+use crate::far::{self, AT_ONCE, Ahead, Sending};
 use crate::packs::{self, FULL, Filling};
 use crate::sealed::{Kind, Name, Seals, about, hex, unhex};
 use crate::state::{FORMAT, State};
 use crate::stream::Stream;
-use crate::target::Target;
+use crate::target::{Listed, Target};
 use crate::{Error, Result};
 use nbk_store::Key;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 /// The file that says which backup this is.
 const ABOUT: &str = "backup.json";
@@ -28,13 +30,21 @@ struct About {
 
 /// A backup, opened with its key.
 pub struct Backup {
-    pub(crate) target: Box<dyn Target>,
+    pub(crate) target: Arc<dyn Target>,
     pub(crate) seals: Seals,
     pub(crate) cache: Cache,
     pub(crate) filling: Filling,
-    /// Pieces that are in no pack yet.
+    /// Pieces that are in no pack yet, or in one that is still on its way.
     waiting: HashSet<Name>,
-    /// Packs that cannot be read, and why. Only those that are news.
+    /// What was read from a place that is far away.
+    ahead: Option<Ahead>,
+    /// Packs on their way there.
+    sending: Option<Sending>,
+    /// Where they may wait on this computer.
+    spool: Option<PathBuf>,
+    /// Somebody waits until reading is done, so nothing may wait for a slow line.
+    pub(crate) hurry: bool,
+    /// Packs that cannot be read, and why. Only those that no state was made after.
     pub(crate) broken: Vec<(String, String)>,
     /// Pieces may be gone that were there last time. So what did not change since
     /// is looked at once more.
@@ -75,7 +85,10 @@ impl Backup {
             what: "A backup made by node.black. Only the key of the organization opens it.".into(),
         };
         let text = serde_json::to_string_pretty(&about).unwrap_or_default();
-        target.put(ABOUT, text.as_bytes())?;
+        target.put_new(ABOUT, text.as_bytes())?;
+        // Somebody else may have begun one here in the same moment. All keys depend on
+        // this file, so there is only the one that is there now.
+        let about = read_about(&*target)?.unwrap_or(about);
         Self::with(target, key, about, Some(remember))
     }
 
@@ -107,8 +120,14 @@ impl Backup {
             Some(folder) => Cache::open(&folder.join(format!("{}.db", about.id)))?,
             None => Cache::in_memory()?,
         };
+        let target: Arc<dyn Target> = target.into();
+        let spool = remember.map(|folder| folder.join(format!("{}.waiting", about.id)));
         let mut backup = Self {
+            ahead: target.is_far().then(Ahead::default),
             target,
+            sending: None,
+            spool,
+            hurry: false,
             seals,
             cache,
             filling: Filling::default(),
@@ -129,48 +148,81 @@ impl Backup {
     /// Brings what we remember in line with the packs that are there.
     pub(crate) fn compare(&mut self) -> Result<()> {
         let known = self.cache.packs()?.into_iter();
-        let mut known: HashMap<String, bool> = known.map(|pack| (pack.name, pack.broken)).collect();
-        self.broken.clear();
+        let mut known: HashMap<_, _> = known.map(|pack| (pack.name.clone(), pack)).collect();
         // What somebody found when they read everything.
         let damaged = match self.target.list("damaged") {
             Err(Error::Missing { .. }) => Vec::new(),
             damaged => damaged?,
         };
         let damaged: HashSet<String> = damaged.iter().filter_map(|it| pack_of(&it.name)).collect();
+        let far = self.target.is_far();
+        let mut new = Vec::new();
         for pack in self.target.list("packs")? {
             let bad = damaged.contains(&pack.name);
-            let news = match known.remove(&pack.name) {
-                Some(false) if bad => true,
+            let why = match known.remove(&pack.name) {
+                None => {
+                    new.push(pack);
+                    continue;
+                }
+                Some(known) if known.broken => continue,
+                Some(_) if bad => "something in it was found damaged",
+                // It was whole when it was written. A disk that lost power can do this.
+                Some(known) if known.bytes != pack.bytes => "it has another length than before",
                 Some(_) => continue,
-                None => false,
             };
-            if news {
-                self.cache.set_broken(&pack.name)?;
-                self.broken
-                    .push((pack.name, "something in it was found damaged".into()));
-                continue;
-            }
-            match packs::list(&self.seals, &*self.target, &pack.name, pack.bytes) {
-                Ok(entries) => {
-                    self.cache.add(&pack.name, &entries)?;
-                    if bad {
-                        self.cache.set_broken(&pack.name)?;
-                        self.doubt = true;
+            self.cache.set_broken(&pack.name)?;
+            self.is_broken(&pack.name, why.into());
+        }
+        // What is new was written by somebody else, or everything is because nothing
+        // was remembered.
+        for some in new.chunks(16 * AT_ONCE) {
+            let (seals, target) = (&self.seals, &*self.target);
+            let list = |pack: &Listed| packs::list(seals, target, &pack.name, pack.bytes);
+            let lists: Vec<_> = match far {
+                true => far::each(some, list),
+                false => some.iter().map(list).collect(),
+            };
+            for (pack, entries) in some.iter().zip(lists) {
+                match entries {
+                    Ok(entries) => {
+                        self.cache.add(&pack.name, pack.bytes, &entries)?;
+                        if damaged.contains(&pack.name) {
+                            self.cache.set_broken(&pack.name)?;
+                            self.doubt = true;
+                        }
                     }
+                    // The list is an old one, and somebody has removed this since.
+                    Err(Error::Missing { .. }) if far => {}
+                    // One damaged pack does not keep the others from being used.
+                    Err(e) if e.is_about_one_thing() => {
+                        self.is_broken(&pack.name, e.to_string());
+                    }
+                    Err(e) => return Err(e),
                 }
-                // One damaged pack does not keep the others from being used.
-                Err(e) if e.is_about_one_thing() => {
-                    self.broken.push((pack.name, e.to_string()));
-                }
-                Err(e) => return Err(e),
             }
         }
         self.doubt |= !self.broken.is_empty();
-        for (gone, was_broken) in known {
+        if far {
+            // An old list may leave out what was written a moment ago.
+            let names: Vec<_> = known.keys().cloned().collect();
+            for (name, there) in far::still_there(&*self.target, &names)? {
+                if there {
+                    known.remove(&name);
+                }
+            }
+        }
+        for (gone, was) in known {
             self.cache.forget(&gone)?;
-            self.doubt |= !was_broken;
+            self.doubt |= !was.broken;
         }
         Ok(())
+    }
+
+    /// Remembers it for whoever makes the next state, who says it.
+    fn is_broken(&mut self, pack: &str, why: String) {
+        if !self.broken.iter().any(|(known, _)| known == pack) {
+            self.broken.push((pack.to_owned(), why));
+        }
     }
 
     /// Remembers in the backup itself that something in a pack is damaged, so that
@@ -218,21 +270,67 @@ impl Backup {
         self.filling.add(name, kind, sealed);
         self.waiting.insert(name);
         if self.filling.bytes.len() >= FULL {
-            self.flush()?;
+            self.ship()?;
         }
         Ok(())
     }
 
-    /// Writes the pieces that are in no pack yet.
+    /// Writes the pieces that are in no pack yet, and waits until everything is there.
     pub(crate) fn flush(&mut self) -> Result<()> {
+        self.ship()?;
+        let Some(sending) = &self.sending else {
+            return Ok(());
+        };
+        let went = sending.wait();
+        self.arrived(went)
+    }
+
+    /// Closes the pack that is being filled, and writes it or sends it on its way.
+    fn ship(&mut self) -> Result<()> {
         if self.filling.entries.is_empty() {
             return Ok(());
         }
-        let name = self.filling.write(&self.seals, &*self.target)?;
-        self.written += self.filling.bytes.len() as u64;
+        if !self.target.is_far() {
+            let (name, bytes) = self.filling.write(&self.seals, &*self.target)?;
+            self.written += bytes;
+            let filled = std::mem::take(&mut self.filling);
+            self.waiting.clear();
+            return self.cache.add(&name, bytes, &filled.entries);
+        }
         let filled = std::mem::take(&mut self.filling);
-        self.waiting.clear();
-        self.cache.add(&name, &filled.entries)
+        let (name, bytes, entries) = filled.take(&self.seals)?;
+        let sending = match &mut self.sending {
+            Some(sending) => sending,
+            none => none.insert(Sending::new(&self.target, self.spool.as_deref())?),
+        };
+        let went = sending.put(name, bytes, entries, self.hurry);
+        self.arrived(went)
+    }
+
+    /// Remembers the packs that the place has by now. Only these count.
+    fn arrived(&mut self, went: Result<()>) -> Result<()> {
+        let sent = self.sending.iter().flat_map(Sending::sent);
+        for sent in sent.collect::<Vec<_>>() {
+            self.cache.add(&sent.name, sent.bytes, &sent.entries)?;
+            self.written += sent.bytes;
+            for Entry { name, .. } in sent.entries {
+                self.waiting.remove(&name);
+            }
+        }
+        if went.is_err() {
+            // Whatever was still on its way is nowhere now.
+            self.sending = None;
+            self.waiting = self.filling.entries.iter().map(|it| it.name).collect();
+        }
+        went
+    }
+
+    /// A part of a pack.
+    pub(crate) fn read(&self, pack: &str, from: u64, bytes: usize) -> Result<Vec<u8>> {
+        match &self.ahead {
+            Some(ahead) => ahead.get(&*self.target, pack, from, bytes),
+            None => self.target.get(pack, from, bytes),
+        }
     }
 
     /// Opens a piece. It is what it was, or this is an error.
@@ -249,7 +347,7 @@ impl Backup {
             what: "a piece".into(),
         };
         for place in self.cache.places(name)? {
-            let sealed = self.target.get(&place.pack, place.start, place.bytes);
+            let sealed = self.read(&place.pack, place.start, place.bytes);
             let opened = sealed.map(|sealed| self.seals.open(&about(name, place.kind), &sealed));
             match opened {
                 Ok(Some(bytes)) => return Ok((place.kind, bytes)),
@@ -267,17 +365,28 @@ impl Backup {
         stream.map_err(|e| Error::damaged("a blob", e.to_string()))
     }
 
-    /// Every state, the newest first.
+    /// Every state, the newest first. Somewhere else the list may be an old one, and
+    /// have a state in it that was removed a moment ago.
     pub fn states(&self) -> Result<Vec<Found>> {
         let mut all = Vec::new();
-        for file in self.target.list("states")? {
+        let listed = self.target.list("states")?;
+        let mut names: Vec<_> = listed.into_iter().map(|file| file.name).collect();
+        if self.target.is_far() {
+            let mut left_out = self.cache.states()?;
+            left_out.retain(|name| !names.contains(name));
+            for (name, there) in far::still_there(&*self.target, &left_out)? {
+                match there {
+                    true => names.push(name),
+                    false => self.cache.forget_state(&name)?,
+                }
+            }
+        }
+        for name in names {
             // Anything else in there is not ours.
-            let at = file
-                .name
+            let at = name
                 .strip_prefix("states/")
                 .and_then(|name| name.split_once('-'));
             if let Some(at) = at.and_then(|(at, _)| at.parse().ok()) {
-                let name = file.name;
                 all.push(Found { name, at });
             }
         }
@@ -308,6 +417,7 @@ impl Backup {
         // state as a new one.
         let sealed = self.seals.seal(name.as_bytes(), &text)?;
         self.target.put(&name, &sealed)?;
+        self.cache.add_state(&name)?;
         self.written += sealed.len() as u64;
         Ok(Found { name, at: state.at })
     }

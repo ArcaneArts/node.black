@@ -22,6 +22,8 @@ pub struct Cleaned {
     /// only states were removed and nothing else, because nobody can say what is
     /// still needed.
     pub missing: u64,
+    /// Whoever signs in there may not remove anything, so everything stays.
+    pub not_allowed: bool,
 }
 
 /// Which of these moments to keep: the last state of each of the last 24 hours, 31
@@ -67,6 +69,10 @@ impl Backup {
     ///
     /// Removes nothing if a state that stays cannot be read as a whole. Nobody could
     /// say then what it needs.
+    ///
+    /// Somewhere else a list can be an old one, and leave out a state that needs
+    /// something. So a pack that nothing needs is only noted there. Nothing new relies on
+    /// it from then on, and it goes a day later, if still nothing needs it.
     pub fn clean(&mut self, now: i64) -> Result<Cleaned> {
         self.flush()?;
         let states = self.states()?;
@@ -75,15 +81,23 @@ impl Backup {
         let (stay, go): (Vec<_>, Vec<_>) =
             states.into_iter().zip(keep).partition(|(_, keep)| *keep);
         let mut needed = Needed::default();
+        let far = self.target.is_far();
         for (state, _) in &stay {
-            self.need(&self.state(&state.name)?, &mut needed)?;
+            match self.state(&state.name) {
+                Err(Error::Missing { .. }) if far => self.cache.forget_state(&state.name)?,
+                state => self.need(&state?, &mut needed)?,
+            }
         }
         let mut cleaned = Cleaned {
             missing: needed.missing.len() as u64,
             ..Cleaned::default()
         };
         for (state, _) in go {
-            self.target.remove(&state.name)?;
+            if !self.may_remove(&state.name)? {
+                cleaned.not_allowed = true;
+                return Ok(cleaned);
+            }
+            self.cache.forget_state(&state.name)?;
             cleaned.states += 1;
         }
         if cleaned.missing > 0 {
@@ -105,19 +119,33 @@ impl Backup {
             let mut used = 0;
             for (name, place) in self.cache.inside(pack.number)? {
                 // What is in a damaged one counts only if it is nowhere else.
-                let here = !pack.broken || !self.cache.has(name)?;
+                // The same in one that is about to go.
+                let stays = !pack.broken && pack.unneeded.is_none();
+                let here = stays || !self.cache.has(name)?;
                 if here && needed.names.contains(&name) {
                     used += place.bytes;
                 }
             }
+            if used > 0 && pack.unneeded.is_some() {
+                // A state needs it after all.
+                self.cache.set_unneeded(pack.number, None)?;
+            }
             if used == 0 {
-                self.target.remove(&pack.name)?;
+                if far && !pack.unneeded.is_some_and(|since| now - since >= DAY) {
+                    let since = pack.unneeded.map_or(now, |since| since.min(now));
+                    self.cache.set_unneeded(pack.number, Some(since))?;
+                    continue;
+                }
+                if !self.may_remove(&pack.name)? {
+                    cleaned.not_allowed = true;
+                    return Ok(cleaned);
+                }
                 if pack.broken {
                     self.target.remove(&note_of(&pack.name))?;
                 }
                 self.cache.forget(&pack.name)?;
                 cleaned.bytes += bytes;
-            } else if !pack.broken && (used as u64) < bytes / 2 {
+            } else if !pack.broken && pack.unneeded.is_none() && (used as u64) < bytes / 2 {
                 half_empty.push((pack, bytes));
             }
         }
@@ -129,7 +157,7 @@ impl Backup {
                 if !needed.names.contains(&name) {
                     continue;
                 }
-                let sealed = self.target.get(&place.pack, place.start, place.bytes)?;
+                let sealed = self.read(&place.pack, place.start, place.bytes)?;
                 if self.seals.open(&about(name, place.kind), &sealed).is_none() {
                     let why = "a piece in it cannot be opened";
                     return Err(Error::damaged(place.pack, why));
@@ -139,11 +167,27 @@ impl Backup {
             }
             moved.push((pack, bytes));
             if size >= 4 * FULL {
-                cleaned.bytes += self.let_go(&mut moved, &mut size)?;
+                cleaned.bytes += self.let_go(&mut moved, &mut size, now)?;
             }
         }
-        cleaned.bytes += self.let_go(&mut moved, &mut size)?;
+        cleaned.bytes += self.let_go(&mut moved, &mut size, now)?;
+        // What somebody was writing there when they were cut off.
+        let left = match self.target.list("new") {
+            Err(Error::Missing { .. }) => Vec::new(),
+            left => left?,
+        };
+        for file in left.iter().filter(|file| file.at < now - DAY) {
+            self.target.remove(&file.name)?;
+        }
         Ok(cleaned)
+    }
+
+    /// Removes something, unless whoever signs in there may not.
+    fn may_remove(&self, name: &str) -> Result<bool> {
+        match self.target.remove(name) {
+            Err(Error::NotAllowed { .. }) => Ok(false),
+            removed => removed.map(|()| true),
+        }
     }
 
     /// Removes packs whose pieces are in others now.
@@ -151,9 +195,18 @@ impl Backup {
         &mut self,
         moved: &mut Vec<(crate::cache::Pack, u64)>,
         size: &mut usize,
+        now: i64,
     ) -> Result<u64> {
         self.flush()?;
         let mut freed = 0;
+        if self.target.is_far() {
+            // The next time they are ones that nothing needs.
+            for (pack, _) in moved.drain(..) {
+                self.cache.set_unneeded(pack.number, Some(now))?;
+            }
+            *size = 0;
+            return Ok(0);
+        }
         for (pack, bytes) in moved.drain(..) {
             self.target.remove(&pack.name)?;
             self.cache.forget(&pack.name)?;

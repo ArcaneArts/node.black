@@ -290,8 +290,28 @@ answers! {
     /// A place that backups go to.
     #[derive(Eq)]
     struct BackupPlace {
-        /// The folder, on the computer that runs the server.
+        /// The folder on the computer that runs the server, or an address such as
+        /// `sftp://sam@nas.home/srv/backup`. The same one works with `nbk restore`.
         pub path: String,
+        /// What kind of place it is.
+        pub way: BackupWay,
+        /// The server, if it is another one.
+        pub server: Option<String>,
+        /// The folder there, or the bucket. For a folder here it is the same as `path`.
+        pub folder: String,
+        /// The access key of a bucket, or the name to sign in with. The password is
+        /// never shown.
+        pub user: Option<String>,
+        /// The region of a bucket.
+        pub region: Option<String>,
+        /// The key that an SFTP server showed the first time.
+        pub server_key: Option<String>,
+        /// Whether it is on the same disk as the organization, so that one broken disk
+        /// takes both.
+        pub same_disk: bool,
+        /// Whether nothing can be removed there, because whoever signs in may not. Then
+        /// old moments stay, and it only grows.
+        pub keeps_all: bool,
         /// How many minutes there are between two backups.
         pub every: u32,
         /// Everything until then is safe. Null if there is no backup yet.
@@ -300,6 +320,18 @@ answers! {
         pub states: u64,
         /// Set if it does not work.
         pub failing: Option<Failing>,
+    }
+
+    /// What kind of place backups go to.
+    #[derive(Copy, Eq)]
+    #[serde(rename_all = "snake_case")]
+    enum BackupWay {
+        /// A folder on the computer that runs the server, best on another disk.
+        Folder,
+        /// A bucket at Amazon, or at any other service that speaks S3.
+        S3,
+        /// A folder on another server, over SSH.
+        Sftp,
     }
 
     /// Something that does not work any more.

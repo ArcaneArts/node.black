@@ -23,6 +23,8 @@ pub struct Inside {
     pub breaks_after: Option<usize>,
     /// Whether it only knows what every server does, and nothing newer.
     pub is_old: bool,
+    /// How much fits on it.
+    pub room: Option<usize>,
     /// How many bytes of files came in.
     pub came: usize,
     /// How many people signed in.
@@ -211,6 +213,12 @@ impl Inside {
     pub fn long(&self, path: &str) -> usize {
         let bytes = self.things.get(path).and_then(|it| it.bytes.as_ref());
         bytes.map_or(0, Vec::len)
+    }
+
+    /// How many bytes are on it.
+    pub fn size(&self) -> usize {
+        let files = self.things.values().filter_map(|it| it.bytes.as_ref());
+        files.map(Vec::len).sum()
     }
 
     pub fn mode(&self, path: &str) -> u32 {

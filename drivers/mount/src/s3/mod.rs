@@ -37,7 +37,7 @@ pub struct S3<'a> {
 }
 
 /// One question to S3.
-struct Call<'a> {
+pub(crate) struct Call<'a> {
     method: &'a str,
     /// The key, or nothing for the bucket itself.
     key: &'a str,
@@ -49,7 +49,7 @@ struct Call<'a> {
 }
 
 impl<'a> Call<'a> {
-    fn new(method: &'a str, key: &'a str) -> Self {
+    pub(crate) fn new(method: &'a str, key: &'a str) -> Self {
         Self {
             method,
             key,
@@ -63,11 +63,11 @@ impl<'a> Call<'a> {
         self.query.push((name, value.into()));
         self
     }
-    fn header(mut self, name: &'a str, value: impl Into<String>) -> Self {
+    pub(crate) fn header(mut self, name: &'a str, value: impl Into<String>) -> Self {
         self.headers.push((name, value.into()));
         self
     }
-    fn body(mut self, bytes: Vec<u8>) -> Self {
+    pub(crate) fn body(mut self, bytes: Vec<u8>) -> Self {
         self.hash = sign::hash(&bytes);
         self.body = Body::of(bytes);
         self
@@ -75,9 +75,9 @@ impl<'a> Call<'a> {
 }
 
 /// An answer that says no, as S3 writes it.
-struct No {
-    status: u16,
-    code: String,
+pub(crate) struct No {
+    pub(crate) status: u16,
+    pub(crate) code: String,
     region: Option<String>,
 }
 
@@ -96,7 +96,7 @@ fn quoted(version: &str) -> String {
 }
 
 impl No {
-    async fn read(answer: Answer) -> Result<Self> {
+    pub(crate) async fn read(answer: Answer) -> Result<Self> {
         let status = answer.status;
         let region = answer.header("x-amz-bucket-region").map(str::to_owned);
         let text = http::text(answer).await?;
@@ -109,7 +109,7 @@ impl No {
         })
     }
 
-    fn error(&self) -> Error {
+    pub(crate) fn error(&self) -> Error {
         match &*self.code {
             "NoSuchKey" | "NoSuchUpload" | "NoSuchVersion" => Error::not_found("it"),
             "NoSuchBucket" => no("folder", "there is no bucket with this name"),
@@ -126,14 +126,14 @@ impl No {
     }
 
     /// The server does not know this kind of question.
-    fn is_unknown(&self) -> bool {
+    pub(crate) fn is_unknown(&self) -> bool {
         self.status == 501 || self.code == "NotImplemented"
     }
 }
 
 impl S3<'_> {
     /// The key of something in the connected folder.
-    fn key(&self, at: &str) -> String {
+    pub(crate) fn key(&self, at: &str) -> String {
         format!("{}{at}", self.place.bucket().1)
     }
 
@@ -160,7 +160,7 @@ impl S3<'_> {
     }
 
     /// Asks, and gives back whatever the answer is.
-    async fn send(&self, call: Call<'_>) -> Result<Answer> {
+    pub(crate) async fn send(&self, call: Call<'_>) -> Result<Answer> {
         let (host, before) = self.door();
         let path = format!("{before}/{}", in_an_address(call.key, true));
         let usual = if self.place.secure { 443 } else { 80 };
@@ -221,7 +221,7 @@ impl S3<'_> {
     }
 
     /// What is known about one key.
-    async fn head(&self, key: &str) -> Result<Option<Answer>> {
+    pub(crate) async fn head(&self, key: &str) -> Result<Option<Answer>> {
         let answer = self.send(Call::new("HEAD", key)).await?;
         match answer.status {
             200 => Ok(Some(answer)),
@@ -260,7 +260,13 @@ impl S3<'_> {
         Ok(!page.keys.is_empty())
     }
 
-    async fn page(&self, prefix: &str, deep: bool, next: Option<&str>, most: &str) -> Result<Page> {
+    pub(crate) async fn page(
+        &self,
+        prefix: &str,
+        deep: bool,
+        next: Option<&str>,
+        most: &str,
+    ) -> Result<Page> {
         let mut call = Call::new("GET", "")
             .query("list-type", "2")
             .query("encoding-type", "url")
@@ -616,12 +622,12 @@ fn guard<'a>(call: Call<'a>, over: &Over) -> Call<'a> {
 }
 
 /// What a list of keys says.
-struct Page {
+pub(crate) struct Page {
     /// Each key, with what is known about it.
-    keys: Vec<(String, FileThere)>,
+    pub(crate) keys: Vec<(String, FileThere)>,
     /// What the keys in folders begin with.
     folders: Vec<String>,
-    next: Option<String>,
+    pub(crate) next: Option<String>,
 }
 
 impl Page {

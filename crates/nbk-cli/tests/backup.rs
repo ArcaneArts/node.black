@@ -81,6 +81,12 @@ impl Server {
 
     #[track_caller]
     fn ok(&self, path: &str, key: &str, body: &Value) -> Value {
+        let (status, said) = self.ask(path, key, body);
+        assert_eq!(status, 200, "{path} {body}: {said}");
+        said
+    }
+
+    fn ask(&self, path: &str, key: &str, body: &Value) -> (u16, Value) {
         let config = ureq::Agent::config_builder().http_status_as_error(false);
         let config = config.timeout_global(Some(Duration::from_secs(60)));
         let mut ask = config
@@ -92,8 +98,7 @@ impl Server {
         }
         let mut got = ask.send_json(body).unwrap();
         let said: Value = got.body_mut().read_json().unwrap();
-        assert_eq!(got.status().as_u16(), 200, "{path} {body}: {said}");
-        said
+        (got.status().as_u16(), said)
     }
 
     fn write(&self, key: &str, name: &str, text: &str) {
@@ -304,6 +309,125 @@ fn an_organization_comes_back_on_an_empty_machine() {
     let again = common::with_code(&server.address, &came["codes"][0], "Another");
     assert!(again["key"].is_string());
     server.write(&key, "later.md", "It goes on.\n");
+}
+
+/// Runs a command with lines that somebody would type.
+fn typing(command: &mut Command, lines: &str) -> Output {
+    command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    let mut to = child.stdin.take().unwrap();
+    let _ = to.write_all(lines.as_bytes());
+    drop(to);
+    child.wait_with_output().unwrap()
+}
+
+/// The house burns down, and there is a bucket somewhere else. It is slow, and it
+/// fails now and then.
+#[test]
+fn an_organization_in_a_bucket_outlives_its_computer() {
+    use nbk_mount::stand_in::{Bucket, NAME, PASSWORD, USER, s3};
+    let runtime = tokio::runtime::Runtime::new().unwrap();
+    let bucket = Bucket::new(&[]);
+    let there = runtime.block_on(s3(bucket.clone())).unwrap();
+    let address = format!("s3+http://{}/{NAME}/backup", there.at);
+    let home = tempfile::tempdir().unwrap();
+    let first = home.path().join("first");
+    let server = Server::start(&first);
+    let came = common::let_in(&server.address, server.invite.as_deref().unwrap());
+    let key = came["key"].as_str().unwrap().to_owned();
+    let new = json!({"in": "/", "name": "Work", "kind": "calendar"});
+    server.ok("/v1/create", &key, &new);
+
+    // From the app. What is wrong is about the field it was typed in.
+    let mut place = json!({
+        "way": "s3", "server": format!("http://{}", there.at), "folder": format!("{NAME}/backup"),
+        "user": USER, "password": "not this one",
+    });
+    let (status, said) = server.ask("/v1/add_backup", &key, &place);
+    assert_eq!((status, &said["field"]), (400, &json!("password")), "{said}");
+    assert!(!said.to_string().contains("not this one"));
+    place["password"] = PASSWORD.into();
+    let told = server.ok("/v1/add_backup", &key, &place);
+    assert_eq!(told["places"][0]["path"], json!(address), "{told}");
+    assert!(!told.to_string().contains(PASSWORD));
+    server.ok("/v1/remove_backup", &key, &json!({ "path": address }));
+
+    // In a terminal, where the password is asked for.
+    let mut all = Vec::new();
+    let mut run = |args: &[&str], lines: &str| {
+        let mut command = nbk();
+        let out = typing(command.args(args), lines);
+        all.push(all_of(&out));
+        assert!(out.status.success(), "{args:?}: {}", all_of(&out));
+        all_of(&out)
+    };
+    let folder = first.to_str().unwrap();
+    let with_user = address.replace("://", &format!("://{USER}@"));
+    run(
+        &["backup", "add", &with_user, "--folder", folder],
+        &format!("{PASSWORD}\n"),
+    );
+    let said = run(&["backup", "list", "--folder", folder], "");
+    let restore = format!("nbk restore '{address}' --user '{USER}'");
+    assert!(said.contains(&restore), "{said}");
+    let paper = run(&["key", "--folder", folder], "");
+    drop(server);
+
+    // Killed again and again while it sends.
+    bucket.now().trips = 7;
+    bucket.now().speed = 24 << 20;
+    let mut states = 0;
+    for round in 0..8_u64 {
+        let server = Server::start_quickly(&first);
+        let mut large = vec![round as u8; 2_000_000];
+        for (n, byte) in large.iter_mut().enumerate() {
+            *byte ^= (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).to_be_bytes()[round as usize % 4];
+        }
+        let text: String = large.iter().map(|byte| char::from(b'a' + byte % 26)).collect();
+        server.write(&key, &format!("large {round}.md"), &text);
+        server.ok("/v1/backup_now", &key, &json!({}));
+        // It looks every five seconds, and then it takes a moment.
+        std::thread::sleep(Duration::from_millis(4600 + round * 150));
+        drop(server);
+        states = bucket.now().names("backup/states/").len();
+    }
+    let server = Server::start_quickly(&first);
+    server.write(&key, "last.md", "The last thing before the fire.\n");
+    let said = run(&["backup", "now", "--folder", folder], "");
+    assert!(said.contains("done,"), "{said}");
+    let expected = server.everything(&key);
+    drop(server);
+    assert!(bucket.now().names("backup/states/").len() > states);
+
+    // Everything here is gone. Somebody has the paper, and a password.
+    std::fs::remove_dir_all(&first).unwrap();
+    let lines = format!("{}\n{PASSWORD}\n", paper.lines().next().unwrap());
+    let empty = home.path().join("nothing here");
+    let empty = empty.to_str().unwrap();
+    let said = run(
+        &["backup", "check", "--all", &with_user, "--folder", empty],
+        &lines,
+    );
+    assert!(said.contains("states are whole"), "{said}");
+    let second = home.path().join("second");
+    let to = second.to_str().unwrap();
+    let said = run(
+        &["restore", &address, "--user", USER, "--folder", to],
+        &lines,
+    );
+    assert!(said.contains("Everything is as it was at"), "{said}");
+    let server = Server::start(&second);
+    assert_eq!(server.everything(&key), expected);
+    drop(server);
+
+    // Nobody ever heard the password, and the key is not over there.
+    let all = all.join("\n");
+    assert!(!all.contains(PASSWORD));
+    let inside = bucket.all().join("\n");
+    assert!(!inside.contains("NBK-") && !inside.contains("Tidewater"));
 }
 
 #[test]

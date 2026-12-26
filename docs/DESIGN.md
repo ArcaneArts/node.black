@@ -210,6 +210,7 @@ Every door maps to one list, and adding a driver never adds to it. The list is c
 | `get_access`, `share`, `unshare`, `limit`, `ask_access`, `refuse_access`, `shared`, `given` | Decide who can open what |
 | `me`, `avatars`, `add_avatar`, `invite`, `turn_avatar`, `remove_avatar`, `set_status`, `connections`, `connect`, `take_way_in` and a few more | Look after avatars and who gets into them |
 | `allow_servers` | Say which servers in your own network may be reached |
+| `get_backups`, `add_backup`, `remove_backup`, `backup_now` | See how the backups are doing, and say where they go |
 | `history`, `undo`, `undo_since`, `activity`, `opened`, `opened_by`, `opened_in`, `get_usage`, `changes` | See what happened, and take it back |
 | `comments`, `comment`, `set_comment`, `react`, `resolve`, `notices`, `see_notices`, `set_quiet`, `silence` | Talk about it, and choose what you are told. `kinds` asks for the notices about some kinds of node, and marks only those as seen |
 | `get_choices`, `set_choices`, `set_defaults` | What somebody chose for themselves, on all of their devices, and what holds for whoever chose nothing |
@@ -719,7 +720,7 @@ What the central database alone had is lost with it: the tree as it was, access,
 
 ### Backup and restore
 
-`nbk backup add <folder>` makes a copy of everything every hour from then on, while the server runs and people work. The folder can be on another disk or a mounted share. `nbk restore <folder>` makes the organization again on an empty machine, to any state the backup keeps.
+`nbk backup add <place>` makes a copy of everything every hour from then on, while the server runs and people work. The place is a folder, such as one on another disk or a mounted share, or a [bucket or another server](#a-backup-in-another-house). Settings can do the same. `nbk restore <place>` makes the organization again on an empty machine, to any state the backup keeps.
 
 **One moment, without stopping anybody.** Several files cannot be read at the same moment. So `org.db` is read first, in one read transaction, and the node files after it. A node file may then be newer. That is fine as long as it has every note since, and [notes](#one-central-database-and-small-ones-for-what-is-inside) are how the store catches up anyway. So while a backup is made, node files keep the notes that were heard, files of deleted nodes stay until later, and no blobs are cleaned up. The folder of a repository is kept still while it is read, one at a time.
 
@@ -746,6 +747,80 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 | The backup does not work for an hour | They get one notice, and no other until it has worked again |
 
 **After restoring.** What happened since that state is gone. Somebody whose access was taken away since has it again, an automation that was turned off since is on again, and a mail that was sent since may be sent once more. New changes get numbers that no device has seen, so devices notice and start over.
+
+### A backup in another house
+
+A backup in the same house does not survive a fire. So a place can also be a bucket on anything that speaks S3, or a folder on another server over SFTP. Everything above holds there too. [`nbk-offsite`](../crates/nbk-offsite/src/lib.rs) signs in with the clients that [connected folders](ELSEWHERE.md) use.
+
+A place has an address in one line, which can be written down beside the key:
+
+| Address | Is |
+| --- | --- |
+| `s3://s3.eu-central-1.amazonaws.com/harbor/backup` | A bucket, and a folder in it |
+| `s3+http://192.168.1.10:9000/harbor` | The same without TLS. Only in a private network |
+| `sftp://sam@nas.home:2222/srv/backup` | A folder on another server, from its top |
+| `sftp://sam@nas.home/~/backup` | The same in the folder of `sam` |
+
+**What a folder relies on, and what stands for it there.**
+
+| In a folder | In a bucket | Over SFTP |
+| --- | --- | --- |
+| A file is written beside its place, flushed, and gets its name in one step | There is no rename. A `PUT` is all of the file or nothing, and its hash is signed, so the server refuses what changed on the way | The same as in a folder: written in `new/`, flushed with `fsync@openssh.com` if the server knows it, compared by length, renamed |
+| When writing returns, it is on the disk | When the server says 200, it is kept | When the rename is answered. A server without that flush can lose the last seconds if its power fails. The next backup sees by the length that a pack is cut off, and copies it again |
+| A list shows what is there | A list may be an old one | A list shows what is there |
+| Nobody else writes `backup.json` | It is written only if there is none (`If-None-Match`), and then read again. Where the server knows no conditions, we look first | A rename never replaces a file |
+| A read ends where the file ends | A line that breaks looks the same, so the length is compared with what the server said | The same |
+
+Every file has a name that nothing else ever gets, and none is ever changed. So whatever got no answer is simply asked again, up to five times over half a minute, and nobody has to know whether the first time had worked. If the server has not answered at all, the whole backup is tried again five minutes later.
+
+**An old list** can leave out a file that was just written, or show one that was just removed. Three rules make that harmless:
+
+- Nothing counts as gone because a list leaves it out. What we wrote is asked for by its name, and only a clear no counts.
+- A file on the list that is not there was removed. It is not damaged, and nobody is told.
+- What nothing needs any more is only noted at first, on our side. From then on no new state relies on it. A day later, if still no state needs it, it is removed. So a state that a list left out, or that another server with the same organization wrote, never loses anything.
+
+**What a provider has to promise:**
+
+1. A `PUT` that was answered with 200 is kept, all of it. One that was not may be there as a whole, and never in part.
+2. Asking for a file by its name right after that finds it.
+3. A list is never older than a day.
+4. Nothing is removed or changed by itself. **No rule that deletes old files**, or moves them to an archive that takes hours to read from. A state from today needs packs from the first day.
+
+[Amazon promises more than this](https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html#ConsistencyModel), also for lists. Everybody else has to be asked. `If-None-Match` is not needed, and [Garage does not have it](https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/).
+
+**A slow line keeps nobody from working.** Four packs are sent at the same time, while the next ones are filled. The folder of a repository is kept still while it is read, and nobody can push then, so what does not fit in memory waits on the disk of the server, up to 1 GB and encrypted. Reading back asks for whole packs and not for each piece.
+
+**The password for the place** is sealed with [the key](#encryption) in `backup/places.json` and is in no backup. It is typed where nobody sees it, or read from a file, and is refused in an address. It only goes to the server it was given for, never in the open, and over SFTP only if the server shows the same key as the first time. No answer, error or log has it.
+
+A server that somebody chose for the backups may be in a private network without being on the list of [other servers](#other-servers). Choosing it asks for the same proof as that list. Drivers cannot use it.
+
+**Restoring comes before there is any server,** so nothing on the old one can help. Three things are needed, and they belong together on paper or in a password manager, somewhere else than the server:
+
+1. The key of the organization, from `nbk key`.
+2. The address of the backup, with the access key. `nbk key` and `nbk backup list` show the whole command.
+3. The password or secret key. If it is lost, whoever has the account at the provider can make a new one. Nothing in the backup depends on it.
+
+Then `nbk restore <address>` asks for the key and the password. `nbk backup check <address>` also works on a computer without the organization.
+
+**If somebody steals the key of the bucket,** they see how many files there are, how large they are and when each was made. Names, contents and which files belong together are encrypted, and the key for that is not in the bucket. They could still delete everything. Against that, use a key that can write and not delete:
+
+| Where | How |
+| --- | --- |
+| Amazon | Turn on versioning for the bucket. Give the key only `s3:ListBucket` on the bucket, and `s3:GetObject` and `s3:PutObject` on what is in it |
+| Backblaze B2 | An application key for this one bucket with `listFiles`, `readFiles` and `writeFiles`, and without `deleteFiles`. [It can hide files, and not erase them](https://www.backblaze.com/docs/cloud-storage-s3-compatible-app-keys), so do not let a lifecycle rule remove hidden ones soon |
+| Garage | Not possible. It has no versions, and no right to write without deleting. Use a second place |
+| SFTP | Snapshots on that server, made by somebody else than the user who signs in |
+
+Versioning is not optional at Amazon. Whoever may write can also write over a file, and only the older version brings it back. With such a key, removing old states does not work, and that is no error: they stay, the bucket only grows, and Settings says so. To make room, remove old states now and then with another key: `nbk backup add` with that one, `nbk backup now`, and the first one again.
+
+```json
+{ "Version": "2012-10-17", "Statement": [
+  { "Effect": "Allow", "Action": "s3:ListBucket", "Resource": "arn:aws:s3:::harbor" },
+  { "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": "arn:aws:s3:::harbor/*" }
+] }
+```
+
+WebDAV and FTP are not offered. Neither can say that a file is safely kept, and FTP cannot say how much of one arrived.
 
 ### Folders and secrets
 
@@ -1402,6 +1477,7 @@ crates/
   nbk-store       The central database, node files, blobs, logs. Exists.
   nbk-reach       Connections to other servers. Exists.
   nbk-safe        Backups, and restoring from one. Exists.
+  nbk-offsite     Puts a backup in a bucket or on another server. Exists.
   nbk-tree        Does the operations: the tree, avatars, access, drivers. Exists.
   nbk-tree-test   A life on the real core, to test a driver. Exists.
   nbk-live        Several people in one text at the same time. Exists.

@@ -70,6 +70,12 @@ fn rows(folder: &str, list: &str, thing: &str, n: usize) -> Vec<(&'static str, L
         ("get_backups", Top, json!({})),
         ("backup_now", Top, json!({})),
         (
+            "add_backup",
+            Top,
+            json!({ "way": "folder", "folder": "/tmp/copies" }),
+        ),
+        ("remove_backup", Top, json!({ "path": "/tmp/copies" })),
+        (
             "set_secret",
             Admin,
             json!({ "ref": list, "name": "password", "secret": "x" }),

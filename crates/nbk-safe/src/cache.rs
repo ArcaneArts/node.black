@@ -8,7 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
 
 /// Goes up when the tables change. An older file is made again.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 
 pub(crate) struct Cache(Connection);
 
@@ -39,6 +39,11 @@ pub(crate) struct Pack {
     /// is still there. The pieces that are left can still be read, for states that
     /// have nothing else.
     pub broken: bool,
+    /// How long it is. Zero if nobody knows.
+    pub bytes: u64,
+    /// Since when nothing needs what is in it. Nothing new may rely on it, because it
+    /// goes soon.
+    pub unneeded: Option<i64>,
 }
 
 impl Cache {
@@ -80,7 +85,10 @@ impl Cache {
             conn.execute_batch(
                 "BEGIN;
                  CREATE TABLE packs (number INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE,
-                                     broken INTEGER NOT NULL) STRICT;
+                                     broken INTEGER NOT NULL,
+                                     bytes INTEGER NOT NULL,
+                                     -- Since when nothing needs it any more.
+                                     unneeded INTEGER) STRICT;
                  CREATE TABLE pieces (name BLOB NOT NULL, pack INTEGER NOT NULL,
                                       kind INTEGER NOT NULL, start INTEGER NOT NULL,
                                       bytes INTEGER NOT NULL,
@@ -89,7 +97,9 @@ impl Cache {
                  -- Files as they were in the last state, to tell which ones changed.
                  CREATE TABLE files (path TEXT PRIMARY KEY, mark TEXT NOT NULL,
                                      stream TEXT NOT NULL) STRICT, WITHOUT ROWID;
-                 PRAGMA user_version = 1;
+                 -- States that were written from here, in case a list leaves one out.
+                 CREATE TABLE states (name TEXT PRIMARY KEY) STRICT, WITHOUT ROWID;
+                 PRAGMA user_version = 2;
                  COMMIT;",
             )?;
             return Ok(Some(Self(conn)));
@@ -99,12 +109,14 @@ impl Cache {
 
     /// The names of all packs.
     pub fn packs(&self) -> Result<Vec<Pack>> {
-        let mut find = self.0.prepare("SELECT number, name, broken FROM packs")?;
+        let mut find = self.0.prepare("SELECT number, name, broken, bytes, unneeded FROM packs")?;
         let found = find.query_map([], |r| {
             Ok(Pack {
                 number: r.get(0)?,
                 name: r.get(1)?,
                 broken: r.get(2)?,
+                bytes: r.get::<_, i64>(3)? as u64,
+                unneeded: r.get(4)?,
             })
         })?;
         Ok(found.collect::<rusqlite::Result<_>>()?)
@@ -112,15 +124,16 @@ impl Cache {
 
     /// Remembers that something in a pack is damaged.
     pub fn set_broken(&self, pack: &str) -> Result<()> {
-        let sql = "INSERT INTO packs (name, broken) VALUES (?1, 1)
+        let sql = "INSERT INTO packs (name, broken, bytes) VALUES (?1, 1, 0)
                    ON CONFLICT DO UPDATE SET broken = 1";
         self.0.execute(sql, [pack])?;
         Ok(())
     }
 
-    pub fn add(&mut self, pack: &str, entries: &[Entry]) -> Result<()> {
+    pub fn add(&mut self, pack: &str, bytes: u64, entries: &[Entry]) -> Result<()> {
         let all = self.0.transaction()?;
-        all.execute("INSERT INTO packs (name, broken) VALUES (?1, 0)", [pack])?;
+        let sql = "INSERT INTO packs (name, broken, bytes) VALUES (?1, 0, ?2)";
+        all.execute(sql, params![pack, bytes as i64])?;
         let number = all.last_insert_rowid();
         {
             let sql = "INSERT INTO pieces VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT DO NOTHING";
@@ -133,6 +146,31 @@ impl Cache {
         Ok(all.commit()?)
     }
 
+    /// Remembers since when nothing needs a pack, or that something does.
+    pub fn set_unneeded(&self, pack: i64, since: Option<i64>) -> Result<()> {
+        let sql = "UPDATE packs SET unneeded = ?2 WHERE number = ?1";
+        self.0.execute(sql, params![pack, since])?;
+        Ok(())
+    }
+
+    /// The states that were written from here.
+    pub fn states(&self) -> Result<Vec<String>> {
+        let mut find = self.0.prepare("SELECT name FROM states")?;
+        let found = find.query_map([], |r| r.get(0))?;
+        Ok(found.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_state(&self, name: &str) -> Result<()> {
+        let sql = "INSERT INTO states VALUES (?1) ON CONFLICT DO NOTHING";
+        self.0.execute(sql, [name])?;
+        Ok(())
+    }
+
+    pub fn forget_state(&self, name: &str) -> Result<()> {
+        self.0.execute("DELETE FROM states WHERE name = ?1", [name])?;
+        Ok(())
+    }
+
     pub fn forget(&mut self, pack: &str) -> Result<()> {
         let all = self.0.transaction()?;
         let sql = "DELETE FROM pieces WHERE pack = (SELECT number FROM packs WHERE name = ?1)";
@@ -141,17 +179,18 @@ impl Cache {
         Ok(all.commit()?)
     }
 
-    /// Whether a piece is in a pack that is good.
+    /// Whether a piece is in a pack that is good and stays.
     pub fn has(&self, name: Name) -> Result<bool> {
         let sql = "SELECT 1 FROM pieces JOIN packs ON number = pack
-                   WHERE pieces.name = ?1 AND broken = 0";
+                   WHERE pieces.name = ?1 AND broken = 0 AND unneeded IS NULL";
         Ok(self.0.prepare_cached(sql)?.exists([name.0])?)
     }
 
     /// Everywhere a piece is, good packs first.
     pub fn places(&self, name: Name) -> Result<Vec<Place>> {
-        let sql = "SELECT kind, packs.name, start, bytes FROM pieces
-                   JOIN packs ON number = pack WHERE pieces.name = ?1 ORDER BY broken";
+        let sql = "SELECT kind, packs.name, start, pieces.bytes FROM pieces
+                   JOIN packs ON number = pack WHERE pieces.name = ?1
+                   ORDER BY broken, unneeded IS NOT NULL";
         let mut find = self.0.prepare_cached(sql)?;
         let found = find.query_map([name.0], |r| {
             let kind = Kind::from_number(r.get(0)?);
@@ -169,7 +208,7 @@ impl Cache {
 
     /// The pieces of one pack, and how long each is.
     pub fn inside(&self, pack: i64) -> Result<Vec<(Name, Place)>> {
-        let sql = "SELECT pieces.name, kind, packs.name, start, bytes FROM pieces
+        let sql = "SELECT pieces.name, kind, packs.name, start, pieces.bytes FROM pieces
                    JOIN packs ON number = pack WHERE pack = ?1 ORDER BY start";
         let mut find = self.0.prepare_cached(sql)?;
         let found = find.query_map([pack], |r| {

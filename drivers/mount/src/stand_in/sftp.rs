@@ -233,6 +233,9 @@ impl Visit {
                     return Some(Says::status(number, 4));
                 };
                 let (at, bytes) = (all.long(), all.bytes());
+                if disk.room.is_some_and(|room| disk.size() + bytes.len() > room) {
+                    return Some(Says::status(number, 4));
+                }
                 let written = disk.write_at(path, at, bytes);
                 if disk.breaks(bytes.len()) {
                     return None;
@@ -240,6 +243,10 @@ impl Visit {
                 Says::status(number, why(written))
             }
             7 => about(disk.get(&all.path())),
+            8 => match self.open.get(all.bytes()) {
+                Some(Opened::File(path)) => about(disk.follow(path)),
+                _ => Says::status(number, 4),
+            },
             17 => {
                 let path = all.path();
                 // One that leads to itself is no answer at all.

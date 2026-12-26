@@ -3,6 +3,7 @@
 
 use crate::people::Me;
 use crate::{Inner, TOP, Tree, stored};
+use nbk_core::op::AddBackup;
 use nbk_core::{Backups, Error, NoticeKind, Result};
 use nbk_driver::json;
 use std::sync::Arc;
@@ -18,6 +19,10 @@ pub trait Safekeeping: Send + Sync {
     fn backups(&self) -> std::result::Result<Backups, String>;
     /// Makes one soon. Does not wait for it.
     fn make_one(&self) -> std::result::Result<(), String>;
+    /// Makes them at this place as well. Signs in there first, which can take a while.
+    fn add(&self, place: AddBackup) -> Result<()>;
+    /// Makes no more of them there.
+    fn remove(&self, path: &str) -> Result<()>;
 }
 
 impl Inner {
@@ -26,6 +31,16 @@ impl Inner {
         self.needs_top(me)?;
         let safe = self.safe.get().map(|safe| &**safe);
         safe.ok_or_else(|| Error::unsupported("this server makes no backups"))
+    }
+}
+
+impl Inner {
+    /// The same for whoever decides where a copy of everything goes. A text can talk an
+    /// AI into much, and a key can be stolen, so it takes a person.
+    pub fn safekeeping_of(&self, me: &Me) -> Result<&dyn Safekeeping> {
+        self.needs_top(me)?;
+        me.is_really_them()?;
+        self.safekeeping(me)
     }
 }
 

@@ -8,11 +8,11 @@ use hyper::body::Incoming;
 use hyper::service::service_fn;
 use hyper::{Request, Response};
 use hyper_util::rt::TokioIo;
-use std::convert::Infallible;
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::task::{Context, Poll};
+use std::time::Duration;
 
 /// A request that has arrived as a whole.
 pub struct Asked {
@@ -39,6 +39,10 @@ pub struct Says {
     pub body: Vec<u8>,
     /// Hangs up in the middle of it.
     pub breaks: bool,
+    /// Hangs up without a word.
+    pub silent: bool,
+    /// Waits before it says anything.
+    pub after: Duration,
 }
 
 impl Says {
@@ -51,6 +55,8 @@ impl Says {
             headers: vec![],
             body: body.into(),
             breaks: false,
+            silent: false,
+            after: Duration::ZERO,
         }
     }
     pub fn header(mut self, name: &'static str, value: impl Into<String>) -> Self {
@@ -91,16 +97,17 @@ impl http_body::Body for Body {
 
 /// The part of something that a `Range` asks for.
 pub fn part(asked: &Asked, bytes: &[u8]) -> Says {
-    let from = asked.header("range").and_then(|range| {
-        let range = range.strip_prefix("bytes=")?;
-        range.split('-').next()?.parse::<usize>().ok()
+    let range = asked.header("range").and_then(|range| {
+        let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
+        let to = if to.is_empty() { usize::MAX } else { to.parse().ok()? };
+        Some((from.parse::<usize>().ok()?, to))
     });
-    match from {
+    match range {
         None => Says::with(200, bytes),
-        Some(from) if from >= bytes.len() => Says::only(416),
-        Some(from) => {
-            let (last, all) = (bytes.len() - 1, bytes.len());
-            Says::with(206, &bytes[from..])
+        Some((from, _)) if from >= bytes.len() => Says::only(416),
+        Some((from, to)) => {
+            let (last, all) = (to.min(bytes.len() - 1), bytes.len());
+            Says::with(206, &bytes[from..=last])
                 .header("content-range", format!("bytes {from}-{last}/{all}"))
         }
     }
@@ -127,7 +134,7 @@ pub async fn web(
                     let headers = headers.collect();
                     let Ok(body) = body.collect().await else {
                         // It broke off, so nothing happens.
-                        return Ok::<_, Infallible>(Response::new(Body::default()));
+                        return Ok::<_, io::Error>(Response::new(Body::default()));
                     };
                     let says = answer(Asked {
                         method: parts.method.to_string(),
@@ -136,6 +143,10 @@ pub async fn web(
                         headers,
                         body: body.to_bytes().to_vec(),
                     });
+                    tokio::time::sleep(says.after).await;
+                    if says.silent {
+                        return Err(io::ErrorKind::ConnectionReset.into());
+                    }
                     let mut out = Response::builder().status(says.status);
                     for (name, value) in says.headers {
                         out = out.header(name, value);
