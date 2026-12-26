@@ -26,6 +26,8 @@ pub struct Inside {
     pub down: bool,
     /// Somebody changed the password.
     pub locked: bool,
+    /// So long it takes until an answer arrives that was made at once.
+    pub slow: Duration,
     /// It takes the question and never answers.
     pub hangs: bool,
     /// It does what it is told, and the answer gets lost. So many times.
@@ -255,34 +257,43 @@ impl Elsewhere for Sheds {
     }
 
     async fn list(&self, cx: &Cx, at: &str, next: Option<&str>) -> Did<Listed> {
-        let shed = enter(cx).await?;
-        let mut shed = shed.now();
-        shed.lists += 1;
-        if !shed.has_folder(at) {
-            return Err(Error::not_found("the folder"));
-        }
-        let below = match at {
-            "" => String::new(),
-            at => format!("{at}/"),
+        let its = enter(cx).await?;
+        let (listed, slow) = {
+            let mut shed = its.now();
+            shed.lists += 1;
+            if !shed.has_folder(at) {
+                return Err(Error::not_found("the folder"));
+            }
+            let below = match at {
+                "" => String::new(),
+                at => format!("{at}/"),
+            };
+            let inside = |path: &&String| {
+                let rest = path.strip_prefix(&below);
+                rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
+            };
+            let all = shed.things.keys().filter(inside);
+            let rest = all.filter(|path| next.is_none_or(|next| path.as_str() > next));
+            let page: Vec<_> = rest.take(shed.page).cloned().collect();
+            let listed = Listed {
+                next: page.last().filter(|_| page.len() == shed.page).cloned(),
+                things: page.iter().filter_map(|path| shed.there(path)).collect(),
+            };
+            (listed, shed.slow)
         };
-        let inside = |path: &&String| {
-            let rest = path.strip_prefix(&below);
-            rest.is_some_and(|rest| !rest.is_empty() && !rest.contains('/'))
-        };
-        let all = shed.things.keys().filter(inside);
-        let rest = all.filter(|path| next.is_none_or(|next| path.as_str() > next));
-        let page: Vec<_> = rest.take(shed.page).cloned().collect();
-        Ok(Listed {
-            next: page.last().filter(|_| page.len() == shed.page).cloned(),
-            things: page.iter().filter_map(|path| shed.there(path)).collect(),
-        })
+        tokio::time::sleep(slow).await;
+        Ok(listed)
     }
 
     async fn look(&self, cx: &Cx, at: &str) -> Did<Option<There>> {
-        let shed = enter(cx).await?;
-        let mut shed = shed.now();
-        shed.looks += 1;
-        Ok(shed.there(at))
+        let its = enter(cx).await?;
+        let (there, slow) = {
+            let mut shed = its.now();
+            shed.looks += 1;
+            (shed.there(at), shed.slow)
+        };
+        tokio::time::sleep(slow).await;
+        Ok(there)
     }
 
     async fn read(&self, cx: &Cx, at: &str, version: &str, from: u64) -> Did<Body> {

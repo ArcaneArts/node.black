@@ -31,6 +31,7 @@ fn grow(storage: Arc<Store>, clock: &Clock) -> nbk_core::Result<Tree> {
             Arc::new(nbk_vault::Vaults),
             Arc::new(nbk_repository::Repositories::default()),
             Arc::new(nbk_mail::Mail::new(nbk_mail::Reader::Here)),
+            Arc::new(nbk_mount::Folders::default()),
         ],
         kinds: Kinds {
             top: "folder".into(),

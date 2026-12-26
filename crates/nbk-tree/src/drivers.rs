@@ -214,7 +214,10 @@ pub(crate) fn stored(kind: &Kind) -> Kind {
         (WROTE, "changed it"),
         (EDITED, "changed it"),
         (UNDID, "took a change back"),
-        (CHANGED_THERE, "changed it on the other server"),
+        (
+            CHANGED_THERE,
+            "found a new version of it on the other server",
+        ),
     ] {
         if kind.activity.iter().all(|def| def.id != ours) {
             kind.activity.push(ActivityDef::new(ours, text));

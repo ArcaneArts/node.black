@@ -231,8 +231,7 @@ impl Inner {
             let why = "this is another folder. Connect it as a new one, and let go of this one";
             return Err(Error::refused(why));
         }
-        // Whatever kept us out does not any more.
-        hold(&self.away.trouble).remove(&stored::id(&cx.node.id)?);
+        self.way_is_clear(&stored::id(&cx.node.id)?);
         Ok(own)
     }
 

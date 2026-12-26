@@ -63,6 +63,8 @@ pub(crate) enum Bell {
     Call(NodeId, Arc<Option<CallNow>>),
     /// The program that stands for a node came or left, or is used by others now.
     Program(NodeId),
+    /// Nobody gets through to a connected folder any more, or somebody does again.
+    Away(NodeId),
     /// Something about a job of a node is different.
     Job(NodeId, String),
     /// These users were told something.
@@ -478,6 +480,13 @@ impl Inner {
             },
             Bell::Program(node) => match self.place(node) {
                 Ok((place, _)) if me.sees(&place) => vec![Event::Program {
+                    r#ref: node.clone().into(),
+                }],
+                Ok(_) | Err(Error::NotFound { .. }) => vec![],
+                Err(e) => return Err(e),
+            },
+            Bell::Away(node) => match self.place(node) {
+                Ok((place, _)) if me.sees(&place) => vec![Event::Away {
                     r#ref: node.clone().into(),
                 }],
                 Ok(_) | Err(Error::NotFound { .. }) => vec![],

@@ -1456,6 +1456,13 @@ answers! {
             /// The node.
             r#ref: Ref,
         },
+        /// The server that a connected folder is on stopped answering, or answers
+        /// again. Ask again for whatever you show of what is in there. You hear this
+        /// for everything you can open, also without naming it.
+        Away {
+            /// The connected folder.
+            r#ref: Ref,
+        },
         /// Something about a job is different, such as that a computer has it now.
         /// Ask again for it. Not for what it prints. You hear this for everything you
         /// can open, also without naming it.

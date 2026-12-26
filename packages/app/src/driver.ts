@@ -55,6 +55,9 @@ export interface KindWeb {
    * made from the numbers and the health the driver reports. Without this, a
    * node that is stuck still says why. */
   now?: (status: Status, node: Entry) => Live | undefined;
+  /** Where an Admin puts it right when it is stuck, such as with a new password.
+   * It stands beside the reason. */
+  fix?: { label: string; does: (node: Entry) => void };
   /** More for its menu. The actions every node has are there already. */
   acts?: Acts<Entry>;
   /** Which of the actions in the manifest are in its menu, by their IDs. Left

@@ -342,6 +342,8 @@ Found by looking at every screen as somebody new, and left because it is small, 
 ## Folders on another server
 
 - A file that somebody over there moves to another folder is only recognized if the folder it left is looked at first. Otherwise it is a new file, and what was said about the old one is in the trash with it.
+- A folder that somebody over there moves into another folder is a new one, and the old one is in the trash. If it only gets another name, it is recognized.
+- Somebody who can only open a folder inside a connected one does not hear at once that the server is gone. They see it when the page asks again.
 - Two files with the same size and version are not told apart, so if both are moved over there, both are new.
 - A limited folder that is renamed over there is known by what is in it. If nobody ever looked into it, it is not, and it opens to whoever can open the folder around it. [ELSEWHERE.md](ELSEWHERE.md#access) says what helps.
 - A file that is moved out of such a folder into one with a quota is not counted before it arrives. Then the folder can be over its quota.
@@ -349,6 +351,12 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - While a folder in a bucket is being renamed, a file in it can say for a moment that it changed.
 - Connecting a folder on a computer that already has the same files as a folder on another server keeps both versions of each, because nobody knows yet that they are the same.
 - Nobody can stop something that is on its way over there, other than by taking it back.
+- The protocols were only tried against servers of our own, never against Amazon, Nextcloud, vsftpd or OpenSSH. Expect small surprises in the first hour with each.
+- S3 with temporary keys (a session token), and a WebDAV server that wants Digest or a bearer token, cannot sign in. Google Drive, Dropbox and OneDrive are other protocols.
+- A certificate that the computer does not trust is refused, as for mail. A box at home with one of its own needs its authority added to the computer.
+- The rights of a file over there are kept when it is written over with SFTP. A new file gets whatever the server gives.
+- A bucket with a file `a` and something in `a/` shows only the folder.
+- The first time, nobody checks the key of an SSH server, unless somebody typed the one they expect.
 
 ## The tree
 

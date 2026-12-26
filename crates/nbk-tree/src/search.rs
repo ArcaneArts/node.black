@@ -582,6 +582,9 @@ impl Host for Looks {
         self.eyes.contents(node).await
     }
     async fn contents_from(&self, node: &str, from: u64) -> Answered<Option<(Blob, Body)>> {
+        if self.eyes.is_far_away() {
+            return Ok(None);
+        }
         self.eyes.contents_from(node, from).await
     }
     async fn put_blob(&self, _: &str, _: &str, _: Body) -> Answered<Blob> {

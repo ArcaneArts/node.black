@@ -3202,6 +3202,7 @@ dependencies = [
  "nbk-link",
  "nbk-mail",
  "nbk-mail-testserver",
+ "nbk-mount",
  "nbk-notes",
  "nbk-reach",
  "nbk-remote",
@@ -3275,6 +3276,7 @@ dependencies = [
  "nbk-formats",
  "nbk-mail",
  "nbk-mail-testserver",
+ "nbk-mount",
  "nbk-notes",
  "nbk-repository",
  "nbk-search",
@@ -3554,6 +3556,34 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "nbk-mount"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "hmac",
+ "http-body",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "jiff 1.1.1",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-driver-test",
+ "nbk-mount",
+ "nbk-reach",
+ "nbk-store",
+ "nbk-tree",
+ "rcgen",
+ "roxmltree",
+ "russh",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
 ]
 
 [[package]]

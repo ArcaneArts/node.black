@@ -600,16 +600,8 @@ impl Host for Eyes {
             return Ok(None);
         };
         let from = from.min(blob.bytes);
-        let bytes = match from {
-            // From the start, damage is noticed.
-            0 => self.tree.storage.read_blob(&blob.id),
-            from => self.tree.storage.read_blob_from(&blob.id, from),
-        };
-        let bytes = bytes.map_err(|e| for_driver(self.tree.wrong(e)))?;
-        let body = Body {
-            bytes: Some(blob.bytes - from),
-            from: Box::new(Waiting(bytes)),
-        };
+        let node = stored::id(&self.node).map_err(for_driver)?;
+        let body = self.tree.body_of(&node, &blob, from).await?;
         Ok(Some((blob, body)))
     }
 

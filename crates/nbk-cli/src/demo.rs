@@ -83,6 +83,11 @@ impl Demo {
             // Everything else works without it.
             eprintln!("nbk: there is no mail this time: {why}");
         }
+        if !self.tiny
+            && let Err(why) = demo.open_disk().await
+        {
+            eprintln!("nbk: the disk in the boathouse is not there this time: {why}");
+        }
         if demo.filled().is_none() {
             say("Making Tidewater. This takes a few seconds, and only the first time.")?;
         }
@@ -106,6 +111,12 @@ impl Demo {
         if demo.has_mail() {
             told += "\nMail works between these people and whoever is in their inboxes. It never \
                      leaves this computer.\n";
+        }
+        if let Some(disk) = demo.disk() {
+            told += &format!(
+                "\nThe boathouse disk is on a server of its own. Its files are in {}.\n",
+                disk.display()
+            );
         }
         if let Some(at) = house.answers_at() {
             told += &format!(

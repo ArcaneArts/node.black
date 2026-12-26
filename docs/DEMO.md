@@ -33,6 +33,8 @@ Six people build small rowing boats. In three weeks they open orders for a new o
 
 **Mail** works between these people and whoever is in their inboxes. A small mail server of the demo's own holds the accounts and keeps the letters. It listens on this computer only and refuses every address it does not have, so nothing can leave. There is a shared inbox, `support`, and one each for Dana, Sam and Lee. A fifth one, `hello` in the launch folder, has no account there. Its address, `hello@plover.example`, is on the domain below, and only what it sends goes out through that server. Its ports are 4749 for IMAP and 4750 for SMTP, or two others if one of these is taken on the first start.
 
+**The boathouse disk** is a [folder on another server](ELSEWHERE.md): a small WebDAV server that the demo starts itself, on port 4751 or another one. Its files are in a real folder beside the rest of the demo, and `nbk demo` says where. Whoever changes one there, in Finder for example, is somebody else who works on that disk.
+
 **A domain** of the new boat, `plover.example`, in the launch folder. The demo is its name server, at `127.0.0.1:4753` or at a free port if that is taken, and only this computer can ask: `dig @127.0.0.1 -p 4753 www.plover.example`.
 
 **Two vaults.** `Team` in the launch folder has the sign-ins of the team, and asks who you are. `Booking service` in the booking folder has the variables of the service, and does not. Every password in them is made up.

@@ -38,6 +38,7 @@ nbk-import.workspace = true
 nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
+nbk-mount = { path = "../../drivers/mount" }
 nbk-notes = { path = "../../drivers/notes" }
 nbk-reach.workspace = true
 nbk-remote.workspace = true

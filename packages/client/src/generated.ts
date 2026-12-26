@@ -530,6 +530,10 @@ export type Event = {
   ref: Ref;
   type: "program";
 } | {
+  /** The connected folder. */
+  ref: Ref;
+  type: "away";
+} | {
   /** The job. */
   id: string;
   /** The node it belongs to. */
