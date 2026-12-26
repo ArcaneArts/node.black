@@ -724,6 +724,10 @@ impl Shop {
                 Err(why) => self.mark("warning", &format!("The output {name}: {why}"), 0),
             }
         }
+        // An expression in the name of a step can come to a secret as well.
+        for step in &mut report.steps {
+            step.name = hold(&self.mouth).masked(&step.name);
+        }
         report.marks = std::mem::take(&mut *hold(&self.marks));
         report.summary = hold(&self.mouth).masked(&hold(&self.summary));
         report

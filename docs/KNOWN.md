@@ -66,6 +66,7 @@ What GitHub does and we do not, or not the same:
 - A secret for a workflow that another one uses can only be handed on as `${{ secrets.NAME }}`, and a job that is a workflow cannot run in several combinations.
 - A service that is reached at `localhost` has the same port on both sides. `8080:80` does not work there.
 - Variables of a container cannot have several lines, and neither can some variables for a step that is a container, such as `HTTP_PROXY`.
+- On a Mac itself, `actions/setup-python` needs the folder `/Users/runner/hostedtoolcache`, made by whoever owns the Mac and open to whoever runs the worker. It is the same with GitHub's own runner.
 - An image made of Alpine has to have Node.js for steps in JavaScript. For others it comes from the official image.
 - An image that somebody has to sign in for needs `credentials` in the file.
 - A run that a push caused is lost if the server ends in the second between the two. The next push runs.
