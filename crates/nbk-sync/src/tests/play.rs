@@ -590,12 +590,19 @@ impl Play {
                 }
                 Ok((seen, unseen, values))
             };
-            let (seen, unseen, values) = device.it.db.read(inside).unwrap();
+            let (seen, mut unseen, values) = device.it.db.read(inside).unwrap();
             self.over_fields.extend(values);
             self.thrown.extend(seen);
             // Whoever throws away a folder that they never opened means what is in it now,
             // also if somebody moves a part of it somewhere else in the same moment.
             let world = crate::hold(&self.world);
+            // What is closed to them goes along as well. Nobody tells them that it is there.
+            let user = &self.actors[who].user;
+            let closed = world.nodes.keys().filter(|id| {
+                let inside = world.way(id).contains(&node.id);
+                inside && world.level(user, id).is_none()
+            });
+            unseen.extend(closed.cloned());
             let within = |id: &NodeId| world.way(id).iter().any(|up| unseen.contains(up));
             let inside = world.nodes.iter().filter(|(id, _)| within(id));
             self.thrown
