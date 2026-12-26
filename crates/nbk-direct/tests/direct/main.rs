@@ -45,6 +45,28 @@ fn a_film_comes_from_the_next_desk() {
     assert_eq!(mac.line.came(), first);
 }
 
+/// Many at once, and every one of them. Nobody runs out of places for them.
+#[test]
+fn a_hundred_files_come_from_the_next_desk() {
+    let office = Office::new();
+    let all: Vec<Vec<u8>> = (0..100).map(|i| film(20_000 + i)).collect();
+    for (i, one) in all.iter().enumerate() {
+        office.film(&format!("{i}.jpg"), one);
+    }
+    let everything = |of: &Computer| {
+        let mut all = all.iter().enumerate();
+        all.all(|(i, one)| of.has(&format!("{i}.jpg"), one))
+    };
+    let mac = Computer::new(&office, "mac", &office.dana, true);
+    mac.follow();
+    wait("the first has them", || everything(&mac));
+    let pc = Computer::new(&office, "pc", &office.dana, true);
+    meet(&[&mac, &pc]);
+    pc.follow();
+    wait("the second has them", || everything(&pc));
+    assert_eq!(pc.line.came(), 0);
+}
+
 /// Everybody hears of it at the same moment, and nobody in the room has it.
 #[test]
 fn the_line_of_the_server_carries_it_once() {

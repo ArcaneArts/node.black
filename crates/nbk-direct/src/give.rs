@@ -204,8 +204,11 @@ async fn give(stream: Stream, from: u64, mut lease: Lease, gives: &Gives, known:
         done = giving => if done.is_none() { return },
         _ = left => return,
     }
-    // Until it has arrived. Letting go now would overtake the end of it.
-    let _ = timeout(PATIENCE, into.stopped()).await;
+    // Both have said that nothing more comes, and only then letting go is quiet. Before
+    // that it would overtake the end. Not longer than that, because there are only so many
+    // places for each of them.
+    let ended = async { while into.next().await.is_ok_and(|it| it != nbk_link::Piece::End) {} };
+    let _ = timeout(PATIENCE, ended).await;
 }
 
 async fn open(gives: &Gives, hash: &str) -> Option<Held> {
