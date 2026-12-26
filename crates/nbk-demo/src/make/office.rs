@@ -68,7 +68,7 @@ pub fn docx(paper: &Paper, day: Date) -> Vec<u8> {
                 let borders: String = borders.iter().map(one).collect();
                 let _ = write!(
                     body,
-                    r#"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>{borders}</w:tblBorders></w:tblPr><w:tblGrid>{}</w:tblGrid>"#,
+                    r#"<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>{borders}</w:tblBorders><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{}</w:tblGrid>"#,
                     "<w:gridCol/>".repeat(rows.first().map_or(0, Vec::len))
                 );
                 for (n, row) in rows.iter().enumerate() {

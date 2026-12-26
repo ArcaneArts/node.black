@@ -2,7 +2,7 @@
 // done there, and where that comes from. A folder unfolds into what is in it.
 
 import { go, useAddress, useKinds, useRoute, withQuery } from '@node-black/app';
-import { type Connection, type Entry, type Level, nodeOf, type Share, useAskAll, useInside, useList } from '@node-black/client';
+import { type Connection, type Entry, type Level, nodeOf, refOf, type Share, useAskAll, useInside, useList } from '@node-black/client';
 import { type Acts, acts, List, listed, Loading, type Row, Section, Text, useWords } from '@node-black/ui';
 import { ArrowRight, Folder, UserRoundPlus } from 'lucide-react';
 import { useMemo } from 'react';
@@ -81,8 +81,8 @@ export function CanOpen({ page: { who, user, self, free, me, map, own: has }, no
   const only = through?.limits.only ?? null;
   // The folders a script was held to. What the avatar has in them is asked for one by
   // one, because it can come from any folder above.
-  const chosen = useAskAll('get', (only ?? []).map((ref) => ({ ref })));
-  const access = useAskAll('get_access', (only ?? []).map((ref) => ({ ref })));
+  const chosen = useAskAll('get', (only ?? []).map((id) => ({ ref: refOf(id) })));
+  const access = useAskAll('get_access', (only ?? []).map((id) => ({ ref: refOf(id) })));
   const name = user?.name ?? '';
   const whose: Whose = { who: through ? (self ? 'you' : name) : self ? 'you' : name, given: shares, through };
   const row = useRow(whose);
