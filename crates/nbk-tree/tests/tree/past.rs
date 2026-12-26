@@ -543,9 +543,12 @@ async fn a_device_catches_up_on_what_it_may_know() {
         .collect();
     assert_eq!(names, ["a.txt"]);
     // What it is now comes along, and nothing about what is closed.
-    let entries = next["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 1, "{entries:?}");
-    assert_eq!(entries[0]["name"], "a.txt");
+    // The folder it is in comes too, because that is not empty any more.
+    let entries = next["entries"].as_array().unwrap().iter();
+    let mut entries: Vec<_> = entries.map(|it| (&it["name"], &it["filled"])).collect();
+    entries.sort_by_key(|(name, _)| name.to_string());
+    let (file, work) = (json!("a.txt"), json!("work"));
+    assert_eq!(entries, [(&file, &json!(null)), (&work, &json!(true))]);
     assert_eq!(
         (&next["access"], &next["more"]),
         (&json!(false), &json!(false))
