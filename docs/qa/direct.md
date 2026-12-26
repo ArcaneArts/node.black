@@ -40,4 +40,4 @@ NBK_DIRECT_ALONE=1 nbk sync ~/try/one /Work --state ~/try/one.state --computer o
 | --- | --- | --- |
 | NEAR-13 | Open Settings of the organization, and turn off "Pass files directly" under Computers | It says "All files come from the server now", and offers to undo it |
 | NEAR-14 | Look at the terminals from above | Within half a minute they say that this computer does not listen any more |
-| NEAR-15 | Take access to the folder away from somebody while a film goes to their computer from another one | It stops within a second, and what had come is gone from their computer |
+| NEAR-15 | Take access to the folder away from somebody while a film goes to their computer from another one | It stops within a second, and what had come of the film is gone. Files that were complete before stay in a folder that they had themselves, as always. |
