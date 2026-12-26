@@ -611,6 +611,33 @@ jobs:
     assert_eq!(left_of(&job), "");
 }
 
+/// Some images are not root, and `options` can say so for any.
+#[test]
+fn another_account_in_a_container_works() {
+    if !has_docker() {
+        return;
+    }
+    let job = Job::of(
+        r#"
+on: push
+jobs:
+  a:
+    runs-on: x
+    container: { image: 'alpine:3', options: --user 1001:1001 }
+    steps:
+      - run: id -u; stat -c '%u' .; mkdir sub; echo one > sub/file; echo "A=kept" >> "$GITHUB_ENV"
+      - env: { LINES: "two\nlines" }
+        run: echo "$A $LINES"; test -n "${{ hashFiles('sub/*') }}"; touch "$HOME/x" "$RUNNER_TEMP/y"
+"#,
+    );
+    let went = job.runs_until(None, true);
+    assert_eq!(went.code, Some(0), "{}", went.printed);
+    let plain = went.plain();
+    assert!(plain.contains("1001\n1001\n"), "{plain}");
+    assert!(plain.contains("kept two\nlines\n"), "{plain}");
+    assert_eq!(left_of(&job), "");
+}
+
 /// The program around it was killed in the middle, so nobody hears what it prints.
 #[test]
 fn nothing_is_left_when_nobody_listens_any_more() {

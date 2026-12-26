@@ -40,6 +40,8 @@ pub(super) struct Contained {
     /// What the image has as its `PATH` and its `HOME`.
     pub path: String,
     pub home: String,
+    /// Who the steps are in there, as numbers: `0:0`.
+    pub user: String,
     /// A folder on the computer for what goes in and out.
     pub desk: PathBuf,
 }
@@ -137,7 +139,13 @@ impl Place {
                         .strip_prefix(INSIDE)
                         .ok_or("a file outside of the job")?;
                     let to = desk.join(path.trim_start_matches('/'));
-                    std::fs::create_dir_all(to.parent().unwrap_or(&desk)).map_err(words)?;
+                    let above = to.parent().unwrap_or(&desk);
+                    std::fs::create_dir_all(above).map_err(words)?;
+                    // What is copied takes its folders along, and those in there become
+                    // like them.
+                    for folder in above.ancestors().take_while(|one| one.starts_with(&desk)) {
+                        open_to_all(folder, 0o777)?;
+                    }
                     std::fs::write(&to, bytes).map_err(words)?;
                     open_to_all(&to, 0o777)?;
                 }
@@ -198,7 +206,10 @@ impl Place {
             }),
             Self::Contained(it) => {
                 let mut args = vec!["exec", "--user", "0", &it.name, "sh", "-c"];
-                args.extend(["mkdir -p \"$@\" && chmod 777 \"$@\"", "sh"]);
+                // Git wants nothing to do with a folder of somebody else.
+                let make =
+                    "u=$1; shift; mkdir -p \"$@\" && chmod 777 \"$@\" && chown \"$u\" \"$@\"";
+                args.extend([make, "sh", &it.user]);
                 args.extend(all.iter().map(String::as_str));
                 it.docker.run(&args)
             }

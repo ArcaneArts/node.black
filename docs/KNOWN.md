@@ -69,7 +69,8 @@ What GitHub does and we do not, or not the same:
 - Environments have no reviewers, no rules and no secrets of their own. A deployment that waits for a person at GitHub does not wait here. The page says so.
 - Nobody can write issues, pull requests, packages or checks with the key of a run. Its API only answers questions: about the repository, a commit, a branch, a pull request and the files that it changes. Everything else gets "501" and says why. GraphQL is missing.
 - Steps that ask GitHub about GitHub fail, because that API is not there: CodeQL, Scorecard, and everything that uploads results to the "Security" page.
-- The keys of a run open this repository. Checking out another one of the organization, or a private one at GitHub, needs a token of its own.
+- The keys of a run open this repository. Checking out another one of the organization, or a private one at GitHub, needs a token of its own. A public one at GitHub needs `github-server-url: https://github.com` and a `ref` next to its name, because names are looked up here.
+- A step in a container is root, and at GitHub it is an account that may use `sudo`. So a test that wants to be refused something fails, as one of Gin does, and PostgreSQL does not start from a step. As a service it does. `container:` with `options: --user 1001` is another account, without `sudo`. Doing it as GitHub does means that a program in there may become root, which we forbid (`no-new-privileges`).
 - Problem matchers do nothing, so what a compiler prints becomes no mark on a line. `::error` with a file does.
 - `pre` of something ready-made runs right before it, and not before the first step.
 - `hashFiles` gives another hash than GitHub. It only matters to somebody who writes one down.

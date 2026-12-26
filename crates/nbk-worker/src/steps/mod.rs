@@ -279,7 +279,7 @@ impl Shop {
         if let Some(of) = &container {
             say(format!("##[group]Getting {} ready", of.image));
             docker.for_steps(of, self.conf.door.as_ref().map(|(port, _)| *port))?;
-            let ask = "printf '%s\\n%s\\n' \"$PATH\" \"$HOME\"";
+            let ask = "printf '%s\\n%s\\n%s:%s\\n' \"$PATH\" \"$HOME\" \"$(id -u)\" \"$(id -g)\"";
             let said = docker.asks(&["exec", &docker.name, "sh", "-c", ask]);
             let said =
                 said.ok_or("there is no `sh` in the container for the steps, and they need one")?;
@@ -289,6 +289,7 @@ impl Shop {
                 name: docker.name.clone(),
                 path: said.next().unwrap_or_default(),
                 home: said.next().unwrap_or("/root".into()),
+                user: said.next().unwrap_or("0:0".into()),
                 desk: docker.desk.clone(),
             });
             job["container"] = json!({ "id": docker.name, "network": docker.name });

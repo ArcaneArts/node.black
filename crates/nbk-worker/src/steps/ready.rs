@@ -129,6 +129,9 @@ impl Shop {
                 let mut env = look.env.clone();
                 env.extend(self.keys.clone());
                 env.extend(as_variables(&inputs));
+                if let Some((_, key)) = &self.conf.door {
+                    keep_the_key(&mut env, key);
+                }
                 let args = |file: &str| -> Result<Vec<String>> {
                     let mut args = self.node(at)?;
                     args.push(format!("{folder}/{}", file.trim_start_matches("./")));
@@ -663,9 +666,84 @@ fn as_variables(inputs: &Map<String, Value>) -> BTreeMap<String, String> {
         .collect()
 }
 
+/// Checking out from another server hands it the key of this job, if nobody named another
+/// one. GitHub refuses a key it does not know, also for what everybody can read, and it
+/// is none of its business. So Git leaves the key out there.
+fn keep_the_key(env: &mut BTreeMap<String, String>, key: &str) {
+    let other = env.get("INPUT_GITHUB-SERVER-URL").map(|url| url.trim());
+    let Some((sort, rest)) = other.and_then(|url| url.split_once("://")) else {
+        return;
+    };
+    let host = rest.split('/').next().unwrap_or(rest).to_lowercase();
+    let ours = host.split(':').next() == Some(super::docker::DOOR);
+    if ours || env.get("INPUT_TOKEN").map(|token| token.trim()) != Some(key) {
+        return;
+    }
+    // Something empty takes back every header that was there before it.
+    let header = format!("http.{}://{host}/.extraheader", sort.to_lowercase());
+    let before = env.get("GIT_CONFIG_COUNT").and_then(|n| n.parse().ok());
+    let before: u32 = before.unwrap_or(0);
+    env.insert(format!("GIT_CONFIG_KEY_{before}"), header);
+    env.insert(format!("GIT_CONFIG_VALUE_{before}"), String::new());
+    env.insert("GIT_CONFIG_COUNT".into(), (before + 1).to_string());
+}
+
 fn as_state(state: &[(String, String)]) -> BTreeMap<String, String> {
     state
         .iter()
         .map(|(name, value)| (format!("STATE_{name}"), value.clone()))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::keep_the_key;
+    use std::collections::BTreeMap;
+    use std::process::Command;
+
+    fn after(server: &str, token: &str, more: &[(&str, &str)]) -> BTreeMap<String, String> {
+        let given = [("INPUT_GITHUB-SERVER-URL", server), ("INPUT_TOKEN", token)];
+        let all = given.iter().chain(more);
+        let mut env = all.map(|(n, v)| ((*n).into(), (*v).into())).collect();
+        keep_the_key(&mut env, "ours");
+        env
+    }
+
+    #[test]
+    fn our_key_goes_to_no_other_server() {
+        let count = |env: &BTreeMap<String, String>| env.get("GIT_CONFIG_COUNT").cloned();
+        // Ours, nobody's, and a key that somebody chose for that server.
+        for (server, token) in [
+            ("http://nbk.localhost:4000", "ours"),
+            ("", "ours"),
+            ("https://github.com", "theirs"),
+        ] {
+            assert_eq!(count(&after(server, token, &[])), None, "{server} {token}");
+        }
+        let env = after("https://GitHub.com/", "ours", &[("GIT_CONFIG_COUNT", "2")]);
+        assert_eq!(count(&env).as_deref(), Some("3"));
+        // What Git makes of it, with what `actions/checkout` writes down.
+        let folder = tempfile::tempdir().unwrap();
+        let git = |args: &[&str], env: &BTreeMap<String, String>| {
+            let mut git = Command::new("git");
+            git.current_dir(folder.path()).args(args);
+            let done = git.envs(env.iter().filter(|(n, _)| n.starts_with("GIT_")));
+            String::from_utf8(done.output().unwrap().stdout).unwrap()
+        };
+        let none = BTreeMap::new();
+        git(&["init", "--quiet"], &none);
+        let header = "http.https://github.com/.extraheader";
+        git(
+            &["config", "--local", header, "AUTHORIZATION: basic x"],
+            &none,
+        );
+        let ask = [
+            "config",
+            "--get-urlmatch",
+            "http.extraheader",
+            "https://github.com/a/b",
+        ];
+        assert_eq!(git(&ask, &none), "AUTHORIZATION: basic x\n");
+        assert_eq!(git(&ask, &after("https://github.com", "ours", &[])), "\n");
+    }
 }

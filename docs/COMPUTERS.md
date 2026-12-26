@@ -314,7 +314,7 @@ A secret that a run does not get is empty in there, as on GitHub, and the run sa
 
 Checking out needs to read the repository. For that each try of a job gets a key of its own:
 
-- It works at one door, and only through the line of the computer that runs the job. That door is not on the internet. Somebody who finds the key in a log can do nothing with it.
+- It works at one door, and only through the line of the computer that runs the job. That door is not on the internet. Somebody who finds the key in a log can do nothing with it. Git does not send it along when an action checks out from another server.
 - It opens this one repository and nothing else in the organization, whatever else that person can open. Not even their own unfinished work in it, because what runs may be somebody else's.
 - It is over the moment the job is.
 - It reads. `permissions: contents: write` lets it push as well, if the person has Write and the rules of the branch allow it. **`permissions` can only take away**: no word in a file gives anybody more than they have. Everything else in there has nothing to give here.
@@ -357,12 +357,13 @@ Tried on 25 December with projects as they are at GitHub, pushed to a server her
 
 | Project | What ran |
 | --- | --- |
-| [Express](https://github.com/expressjs/express) | Lint, and the tests on Node.js for each version under Ubuntu |
+| [Express](https://github.com/expressjs/express) | Lint, and the tests on each Node.js from 16 to 26 under Ubuntu |
 | [Requests](https://github.com/psf/requests) | Lint, and the tests on Python 3.10, 3.11 and 3.12 |
 | [ripgrep](https://github.com/BurntSushi/ripgrep) | The tests under Ubuntu with two toolchains, and the benchmarks |
+| [Gin](https://github.com/gin-gonic/gin) | Lint. Its tests under Ubuntu end red, because one of them wants to be refused something and a step here is [root](KNOWN.md#workflows). As another account all of them pass |
 | This one | `Try`, on a Linux worker with the tags of our builder |
 
-What did not: anything for Windows, which had no computer here, and steps that ask GitHub about GitHub, such as CodeQL and Scorecard.
+What did not: anything for Windows or a Mac, which had no computer here, and steps that ask GitHub about GitHub, such as CodeQL and Scorecard. Schedules, `workflow_run` and workflows that use another one were only tried with files of our own.
 
 | | |
 | --- | --- |
@@ -374,7 +375,7 @@ What did not: anything for Windows, which had no computer here, and steps that a
 
 **What does not** is said on the page of the workflows, with the line, before anything runs, and again on each run. Some of it stops the workflow, because leaving it out would do something nobody wants. The rest only makes a difference. The list of what we know of is in [KNOWN.md](KNOWN.md#workflows).
 
-**A machine of GitHub is a container here.** `ubuntu-latest` becomes an image that somebody made to look like it ([catthehacker/ubuntu](https://github.com/catthehacker/docker_images)). It has Node.js, Python, Git and compilers, and not everything GitHub has. It has no Docker, no `systemd`, and the processor of the computer it is on. An Admin can name another image for each label.
+**A machine of GitHub is a container here.** `ubuntu-latest` becomes an image that somebody made to look like it ([catthehacker/ubuntu](https://github.com/catthehacker/docker_images)). It has Node.js, Python, Git and compilers, and not everything GitHub has. It has no Docker, no `systemd`, and the processor of the computer it is on. A step is root in there, and `sudo` does nothing more. An Admin can name another image for each label.
 
 ### For a repository at GitHub
 
