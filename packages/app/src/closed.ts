@@ -1,6 +1,6 @@
 // Things somebody can see the name of, and not open.
 
-import { type Entry, refOf, useAsk, useClient, useList, useNode } from '@node-black/client';
+import { type Entry, Problem, refOf, useAsk, useClient, useList, useNode } from '@node-black/client';
 import { useMemo } from 'react';
 import { useMe } from './setup.tsx';
 
@@ -28,3 +28,7 @@ export function useClosed(target: string | null): Entry | undefined {
     return { ...nothing, ref: target as Entry['ref'], name: path?.slice(path.lastIndexOf('/') + 1) || 'This', kind: 'file', above: [] };
   }, [target, path, inside.data, inside.loading, users, asking, people, client]);
 }
+
+/** Whether a problem says that there is nothing with that name. Every other one is
+ * about the server or the way to it, and then nobody knows what is there. */
+export const isNotThere = (error: Error): boolean => error instanceof Problem && ['not_found', 'bad_input', 'unsupported'].includes(error.wrong.error);

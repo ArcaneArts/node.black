@@ -112,3 +112,46 @@ impl Target for Failing {
         self.of.place()
     }
 }
+
+/// A place that is not there for one single write, and is before and after it.
+#[derive(Clone)]
+pub struct Blinking {
+    of: Arc<Folder>,
+    left: Arc<AtomicI64>,
+}
+
+impl Blinking {
+    /// The write with this number fails.
+    pub fn new(folder: &Path, nth: i64) -> Self {
+        Self {
+            of: Arc::new(Folder::new(folder)),
+            left: Arc::new(AtomicI64::new(nth)),
+        }
+    }
+
+    pub fn blinked(&self) -> bool {
+        self.left.load(Ordering::Relaxed) < 0
+    }
+}
+
+impl Target for Blinking {
+    fn put(&self, name: &str, bytes: &[u8]) -> Result<()> {
+        // Not `backup.json`, or it would not begin at all.
+        if name.starts_with("packs/") && self.left.fetch_sub(1, Ordering::Relaxed) == 0 {
+            return Err(Error::Missing { what: name.into() });
+        }
+        self.of.put(name, bytes)
+    }
+    fn get(&self, name: &str, from: u64, bytes: usize) -> Result<Vec<u8>> {
+        self.of.get(name, from, bytes)
+    }
+    fn list(&self, folder: &str) -> Result<Vec<Listed>> {
+        self.of.list(folder)
+    }
+    fn remove(&self, name: &str) -> Result<()> {
+        self.of.remove(name)
+    }
+    fn place(&self) -> String {
+        self.of.place()
+    }
+}

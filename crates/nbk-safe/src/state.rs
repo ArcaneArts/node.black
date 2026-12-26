@@ -30,7 +30,8 @@ pub(crate) struct State {
     /// How many databases, blobs and files in folders, and how many bytes the
     /// databases and folders have together.
     pub counts: Counts,
-    /// What was wrong with the organization when this was made, in words.
+    /// What was wrong with the organization when this was made and is not in this
+    /// state because of that, or only as it was before. In words.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troubles: Vec<String>,
 }
