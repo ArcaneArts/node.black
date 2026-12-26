@@ -1364,6 +1364,22 @@ export type OpenLink = {
   used: number | null;
 };
 
+/** A terminal that somebody has open. */
+export type OpenTerminal = {
+  /** When it was opened. */
+  at: number;
+  /** Its ID, for coming back to it. */
+  id: string;
+  /** Whether somebody looks at it right now. */
+  looking: boolean;
+  /** What the program in it calls itself. */
+  title: string;
+  /** Its ID for `end_use`. */
+  use: string;
+  /** When somebody last typed in it. */
+  used: number;
+};
+
 /** How programs get in over SSH. */
 export type OverSsh = {
   /** What `ssh` shows the first time, to compare: `SHA256:…`. */
@@ -1495,6 +1511,20 @@ export type QuietHours = {
   from: number;
   /** When they end. Earlier than `from` means the next morning. */
   to: number;
+};
+
+/** What became of a command. */
+export type Ran = {
+  /** What it gave back at its end. 0 means that it worked. Null if it was ended. */
+  code: number | null;
+  /** Whether there was more than fits. Then a part in the middle is missing. */
+  cut: boolean;
+  /** What it printed as complaints. */
+  errors: string;
+  /** What it printed. */
+  out: string;
+  /** What there is to say about its end. */
+  why: string | null;
 };
 
 /** One emoji on something somebody said. */
@@ -3531,6 +3561,28 @@ export interface Operations {
     };
     answer: Job;
   };
+  /** Runs a command on a computer, and gives back what it printed once it is over. This is for something short. A job is for what takes long, or has to be tried again. It counts as a terminal: the computer decides whether you get one. */
+  run_command: {
+    input: {
+      /** What it reads. */
+      input?: string | null | undefined;
+      /** The computer. */
+      ref: Target;
+      /** What to run, for the shell there. */
+      run: string;
+      /** After how many seconds it is ended, 600 at most. Left out, 60. */
+      seconds?: number | null | undefined;
+    };
+    answer: Ran;
+  };
+  /** The terminals that you have open on a computer, also those you do not look at right now. `end_use` ends one. */
+  terminals: {
+    input: {
+      /** The computer. */
+      ref: Target;
+    };
+    answer: OpenTerminal[];
+  };
   /** Tells you when something changes, as it happens. */
   watch: {
     input: {
@@ -3658,5 +3710,7 @@ export const OPERATIONS = {
   job_output: { does: 'looks', body: 'none' },
   stop_job: { does: 'changes', body: 'none' },
   run_job_again: { does: 'changes', body: 'none' },
+  run_command: { does: 'changes', body: 'none' },
+  terminals: { does: 'looks', body: 'none' },
   watch: { does: 'looks', body: 'events' },
 } as const satisfies { [O in OpId]: { does: 'looks' | 'changes'; body: 'none' | 'bytes_in' | 'bytes_out' | 'events' } };

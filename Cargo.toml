@@ -18,6 +18,7 @@ nbk-dial = { path = "crates/nbk-dial" }
 nbk-driver = { path = "crates/nbk-driver" }
 nbk-driver-test = { path = "crates/nbk-driver-test" }
 nbk-formats = { path = "crates/nbk-formats" }
+nbk-hands = { path = "crates/nbk-hands" }
 nbk-import = { path = "crates/nbk-import" }
 nbk-jobs = { path = "crates/nbk-jobs" }
 nbk-link = { path = "crates/nbk-link" }

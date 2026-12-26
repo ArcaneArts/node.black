@@ -512,6 +512,9 @@ impl Inner {
             | Op::JobOutput(_)
             | Op::StopJob(_)
             | Op::RunJobAgain(_) => return Err(Error::unsupported("jobs")),
+            Op::RunCommand(_) | Op::Terminals(_) => {
+                return Err(Error::unsupported("using computers"));
+            }
 
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),

@@ -22,13 +22,13 @@ const QUIET: Duration = Duration::from_secs(1);
 /// How long the server may say nothing at all. It makes sure every 30 seconds
 /// that we are there, so after this the connection is gone, and nobody told us.
 /// That is what sleeping does to a computer.
-const SILENT: Duration = Duration::from_secs(75);
+pub(crate) const SILENT: Duration = Duration::from_secs(75);
 /// How long it may take until the server listens to us.
-const OPENING: Duration = Duration::from_secs(20);
+pub(crate) const OPENING: Duration = Duration::from_secs(20);
 /// The most that one message may be, as on the server.
 const LARGEST: usize = 16 << 20;
 
-type Line = WebSocketStream<Upgraded>;
+pub(crate) type Line = WebSocketStream<Upgraded>;
 
 /// A client that never speaks HTTP/2, which has no such connections. Apart from
 /// that it is like [`client`](crate::client).
@@ -121,7 +121,7 @@ async fn said(line: &mut Line) -> Option<Value> {
 }
 
 /// Turns a request into a connection that stays open.
-async fn connect(address: url::Url, key: &str) -> Result<Line> {
+pub(crate) async fn connect(address: url::Url, key: &str) -> Result<Line> {
     let ours = generate_key();
     let ask = client()
         .get(address)

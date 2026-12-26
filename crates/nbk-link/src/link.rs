@@ -663,6 +663,30 @@ impl In {
         }
     }
 
+    /// Waits until the other side stops it or the line ends, and says why. Also after
+    /// they said that nothing more comes from them, when [`next`](In::next) has
+    /// nothing more to tell. What still comes before that is thrown away.
+    pub async fn stopped(&mut self) -> Error {
+        if let Some(Err(e)) = &self.over {
+            return e.clone();
+        }
+        loop {
+            match self.next_from_line().await {
+                Some(Err(e)) => return e,
+                Some(Ok(_)) => {}
+                None => return self.open.shared.why(),
+            }
+        }
+    }
+
+    async fn next_from_line(&mut self) -> Option<Result<Piece>> {
+        match self.over {
+            // Nothing is left to be read, so nobody has to be told about room.
+            Some(_) => self.from.recv().await.map(|(_, piece)| piece),
+            None => Some(self.next().await),
+        }
+    }
+
     /// Every byte until the end, but no more than `most`.
     pub async fn all(&mut self, most: usize) -> Result<Vec<u8>> {
         let mut out = Vec::new();

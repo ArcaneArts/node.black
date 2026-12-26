@@ -8,7 +8,7 @@
 
 use nbk_link::words::what;
 use nbk_worker::jobs::{Jobs, serve_if_asked};
-use nbk_worker::{Home, Say, Worker, join};
+use nbk_worker::{Home, Say, Worker, join, terminal};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -16,6 +16,7 @@ use std::sync::Arc;
 async fn main() -> Result<(), String> {
     // This program starts itself again to keep a job, and that comes first.
     serve_if_asked();
+    terminal::serve_if_asked();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let say: Say = Arc::new(|text| println!("{text}"));
     let folder = args.first().ok_or("which folder?")?;
@@ -24,7 +25,10 @@ async fn main() -> Result<(), String> {
         join(&home, address, code, &say).await?;
     }
     let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    let terminals = terminal::Terminals::open(&home, program.clone())?;
     let jobs = Jobs::open(&home, program, say.clone()).await?;
-    let worker = Worker::open(&home, say)?.giving(what::JOBS, Arc::new(jobs));
+    let worker = Worker::open(&home, say)?
+        .giving(what::JOBS, Arc::new(jobs))
+        .giving(what::TERMINAL, Arc::new(terminals));
     worker.run().await
 }

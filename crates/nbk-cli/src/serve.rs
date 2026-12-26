@@ -11,6 +11,7 @@ use clap::Args;
 use nbk_core::{Accounts, Error};
 use nbk_dial::Dials;
 use nbk_formats::Apart;
+use nbk_hands::Hands;
 use nbk_import::Importing;
 use nbk_jobs::Jobs;
 use nbk_search::Index;
@@ -454,15 +455,21 @@ impl Place {
         let jobs = nbk_jobs::Setup {
             core: Arc::new(dials.clone()),
             dials: dials.clone(),
-            clock,
+            clock: clock.clone(),
             trouble: Arc::new(|text| eprintln!("nbk: {text}")),
             grace: None,
         };
-        let core = Jobs::open(jobs, &folder.join("jobs")).map_err(|e| e.to_string())?;
+        let jobs = Jobs::open(jobs, &folder.join("jobs")).map_err(|e| e.to_string())?;
+        let core = Hands::new(nbk_hands::Setup {
+            core: Arc::new(jobs.clone()),
+            dials: dials.clone(),
+            clock,
+        });
         Ok(House {
             tree,
             store,
             core,
+            jobs,
             dials,
             folder: self.folder,
             listener: self.listener,
@@ -480,7 +487,8 @@ pub(crate) struct House {
     /// Everything in it.
     pub tree: Tree,
     store: Arc<Store>,
-    core: Jobs,
+    core: Hands,
+    jobs: Jobs,
     dials: Dials,
     folder: PathBuf,
     listener: TcpListener,
@@ -559,10 +567,10 @@ impl House {
         let tended = self.tree.clone();
         // Everything goes through what stands around the tree, and signing in
         // straight to it.
-        let (jobs, dials, tree) = (self.core, self.dials, Arc::new(self.tree));
-        let door = Door::new(Arc::new(jobs.clone()), tree, self.settings);
+        let (jobs, dials, tree) = (self.jobs, self.dials, Arc::new(self.tree));
+        let door = Door::new(Arc::new(self.core.clone()), tree, self.settings);
         let door = door.map_err(|e| format!("{}: {e}", self.folder.display()))?;
-        door.with_programs(Arc::new(Between(dials.clone())));
+        door.with_programs(Arc::new(Between(dials.clone(), self.core)));
         say()?;
         // What has to happen with nobody asking, for as long as the doors are
         // open.

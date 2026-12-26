@@ -311,6 +311,15 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A166 | A checkout only leaves a computer if the server has everything in it. One file that Git ignores, one stash, or one commit that somebody threw away keeps all of it there. |
 | A167 | Deleting a checkout by hand is only about that computer. The repository stays, and the checkout comes back when somebody asks for it in the tray. |
 | A168 | Whoever signs out has not cut off their computer, although the server ends the key in the same way. The app stops its engine first and tells the server last. |
+| A164 | A job belongs to a node, such as a folder, a computer or a repository, and not to a queue that somebody has to make first. Read there sees it with its output, Write starts and stops it. |
+| A165 | A job runs for whoever started it, on computers where they have Write. A computer in somebody's own folder only takes jobs from that folder, or that name it, because what runs after a push may be written by somebody else. |
+| A166 | A job is tried once unless it says otherwise. A computer that went away counts as a try. |
+| A167 | A computer ends its jobs when it has not heard of the server for a minute, and the server gives them to another one after a minute and a half. So a job never runs twice at once, and one that was cut off waits that long. |
+| A168 | Jobs and what they printed are not in the backups, and are kept for 90 days. |
+| A202 | A terminal that nobody looks at stays for a day, and for 10 minutes if the computer hears nothing of the server. |
+| A203 | What somebody leaves running on purpose goes on after they type `exit`, as with SSH. Being cut off ends that as well. |
+| A204 | Whoever joins a computer gets all of the account in a terminal. From others in its settings, the key of the computer is hidden, and then they have no `sudo`. |
+| A205 | A terminal belongs to one avatar. Nobody else can look at it or take it, also not an Admin, who can only end it. |
 | A164 | From one address, strangers can send 120 answers, 200 files and 1 GB in an hour, and no file above 25 MB. |
 | A165 | What a stranger does is in the history as "Somebody with a link", and never in the name of whoever made it. |
 | A166 | Going from one value to its place in the code is not a choice for the format. Only the button is. |

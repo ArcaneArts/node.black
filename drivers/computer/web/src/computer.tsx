@@ -1,15 +1,31 @@
 // The page of a computer: whether it is there, what it does, and what it allows.
 
-import { type KindScreen, NodeScreen, toApp, useSetup } from '@node-black/app';
+import { go, type KindScreen, NodeScreen, toApp, useAddress, useRoute, useSetup } from '@node-black/app';
 import { type CodeToJoin, type Entry, type Program, useAsk, useClient, useDo, useList, useRecords } from '@node-black/client';
-import { Act, type Acts, Ago, Copy, Dialog, Facts, Form, Go, Heading, List, Loading, Nothing, type Row, say, Section, show, Status, Strip, Tag, Text, useWords } from '@node-black/ui';
+import { Act, type Acts, Ago, Copy, Dialog, Facts, Form, Go, Heading, List, Loading, Nothing, type Row, say, Section, show, Status, Strip, Tabs, Tag, Text, useWords } from '@node-black/ui';
 import { KeyRound, Play, Square, Tags, Unplug } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { JobList } from './jobs.tsx';
 import { askWhatToRun } from './start.tsx';
+import { TerminalSide } from './terminal.tsx';
 import { type About, aboutOf, cores, forWhom, GIVES, inShort, isOver, memory, processorOf, systemOf, tagsIn, thereOf } from './words.ts';
 
+/** The sides of the page. Whoever takes up more room than a section has one. */
+type Side = 'about' | 'terminal';
+
 export default function ComputerPage({ node }: KindScreen) {
+  const { query } = useRoute();
+  return query.get('show') === 'terminal' ? <TerminalSide node={node} /> : <Overview node={node} />;
+}
+
+/** The ways from one side to the other. A phone has no room for them beside a
+ * terminal, and goes back instead. */
+export function Sides({ node, at }: { node: Entry; at: Side }) {
+  const address = useAddress();
+  return <Tabs<Side> label="Computer" at={at} onGo={(to) => go(address(node, { query: to === 'about' ? '' : `show=${to}` }))} tabs={[{ id: 'about', name: 'Overview' }, { id: 'terminal', name: 'Terminal' }]} />;
+}
+
+function Overview({ node }: { node: Entry }) {
   const client = useClient();
   const words = useWords();
   const { records, loading } = useRecords(node.ref, { kind: 'about', limit: 1 });
@@ -36,6 +52,7 @@ export default function ComputerPage({ node }: KindScreen) {
   if (!program.joined) return page(writes ? <Invite node={node} /> : <Nothing title="No computer has joined yet">Whoever has Write here can let one in.</Nothing>);
   return page(
     <>
+      {writes && <Sides node={node} at="about" />}
       <Heading name={node.name}>{inShort(it)}</Heading>
       {program.here ? live && <Status live={live} /> : <Strip tone="attention" title="It is not connected.">{program.since === null ? 'It has not been seen since the server was started.' : <>Last seen <Ago at={program.since} />. Jobs for it wait until it is back.</>}</Strip>}
       <Doing node={node} program={program} />

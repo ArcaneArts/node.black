@@ -179,6 +179,15 @@ impl House {
         (said, done.status.code().unwrap_or(-1))
     }
 
+    /// `nbk` as Sam, for a test that wants more of it than what it prints.
+    pub fn command(&self) -> Command {
+        let mut command = Command::new(NBK);
+        command
+            .env("NBK_SERVER", &self.address)
+            .env("NBK_KEY", &self.key);
+        command
+    }
+
     /// Starts a job, and gives its ID.
     pub fn start(&self, job: Value) -> String {
         self.ok("start_job", &job)["id"]

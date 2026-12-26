@@ -336,7 +336,8 @@ async fn run(
         if let (true, Some(value)) = (is_moment(field), input.get_mut(name)) {
             words::read_moment(name, value)?;
         }
-        if name == "limit" {
+        // For a list it is how many. For a job it is how many seconds it may take.
+        if name == "limit" && op.does == Does::Looks {
             let limit = input.entry("limit").or_insert(Value::Null);
             if limit.is_null() {
                 *limit = FEW.into();

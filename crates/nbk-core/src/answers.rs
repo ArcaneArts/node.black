@@ -1427,6 +1427,36 @@ answers! {
         pub state: JobState,
     }
 
+    /// What became of a command.
+    struct Ran {
+        /// What it gave back at its end. 0 means that it worked. Null if it was ended.
+        pub code: Option<i32>,
+        /// What it printed.
+        pub out: String,
+        /// What it printed as complaints.
+        pub errors: String,
+        /// Whether there was more than fits. Then a part in the middle is missing.
+        pub cut: bool,
+        /// What there is to say about its end.
+        pub why: Option<String>,
+    }
+
+    /// A terminal that somebody has open.
+    struct OpenTerminal {
+        /// Its ID, for coming back to it.
+        pub id: String,
+        /// What the program in it calls itself.
+        pub title: String,
+        /// When it was opened.
+        pub at: Time,
+        /// When somebody last typed in it.
+        pub used: Time,
+        /// Whether somebody looks at it right now.
+        pub looking: bool,
+        /// Its ID for `end_use`.
+        pub r#use: String,
+    }
+
     /// Something that happens while you watch.
     #[serde(tag = "type", rename_all = "snake_case")]
     enum Event {

@@ -10,7 +10,8 @@
 //!   for this one connection.
 //! - [`link`] is what comes after that: many streams over one line, each with an
 //!   end, a way to stop it, and a limit to how much may be on its way.
-//! - [`words`] is what the two say to each other.
+//! - [`words`] is what the two say to each other, and [`terminal`] what is said in
+//!   the stream of one.
 //!
 //! Neither end believes the other. Whatever does not fit ends the connection.
 
@@ -18,6 +19,7 @@ pub mod code;
 pub mod keys;
 pub mod link;
 pub mod shake;
+pub mod terminal;
 pub mod words;
 
 pub use code::Code;

@@ -16,6 +16,7 @@ mod post;
 mod programs;
 mod reach;
 mod serve;
+mod shell;
 mod show;
 mod ssh;
 mod sync;
@@ -86,6 +87,9 @@ enum What {
     Op(acts::Operate),
     /// Runs something on a computer of the organization, and shows what it prints
     Job(job::Jobs),
+    /// A terminal on a computer of the organization. With a command, it runs that and
+    /// ends the way it does, also in a pipe: nbk shell /workshop ls -la
+    Shell(shell::Shell),
     /// Makes this computer a part of an organization: a terminal, files, the screen
     /// and jobs, for whom you say
     Worker(worker::Work),
@@ -109,6 +113,8 @@ fn main() -> ExitCode {
     nbk_formats::apart::serve_if_asked();
     // The same for one that keeps a job, so that it ends when we do.
     nbk_worker::jobs::serve_if_asked();
+    // And for one that hides the key of this computer before it is a shell.
+    nbk_worker::terminal::serve_if_asked();
     let done = match Cli::parse().what {
         What::Serve(serve) => serve.run(),
         What::Demo(demo) => demo.run(),
@@ -132,6 +138,7 @@ fn main() -> ExitCode {
         What::Do(it) => it.run(),
         What::Op(it) => it.run(),
         What::Job(it) => it.run(),
+        What::Shell(it) => it.run(),
         What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),

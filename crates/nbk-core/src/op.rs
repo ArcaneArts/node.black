@@ -1373,6 +1373,29 @@ operations! {
         id: String,
     }
 
+    // Using a computer.
+
+    /// Runs a command on a computer, and gives back what it printed once it is over.
+    /// This is for something short. A job is for what takes long, or has to be tried
+    /// again. It counts as a terminal: the computer decides whether you get one.
+    RunCommand "run_command" (Changes, Needs::Level(Level::Write), of r#ref) -> Ran {
+        /// The computer.
+        r#ref: Target,
+        /// What to run, for the shell there.
+        run: String,
+        /// What it reads.
+        input: Option<String>,
+        /// After how many seconds it is ended, 600 at most. Left out, 60.
+        seconds: Option<u32>,
+    }
+
+    /// The terminals that you have open on a computer, also those you do not look at
+    /// right now. `end_use` ends one.
+    Terminals "terminals" (Looks, Needs::Level(Level::Write), of r#ref) -> Vec<OpenTerminal> {
+        /// The computer.
+        r#ref: Target,
+    }
+
     /// Tells you when something changes, as it happens.
     Watch "watch" (Looks, Needs::SignIn, with Events) -> Event {
         /// What to watch, each with everything in it. Left out, everything you
