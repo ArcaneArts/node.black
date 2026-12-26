@@ -412,6 +412,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A267 | An AI may look at a screen and use it like a person with the same access. The settings of the computer say who, and there is no word of its own for AIs. |
 | A268 | Files on a computer are no nodes. They have no history, comments or place in the search, and what is on a computer and in the tree is copied and never moved into each other. |
 | A269 | What goes into the trash of a computer is in the trash of its own system. Nobody can undo it from here. |
+| A260 | The codes to compare keys have twelve letters and not eight. A server knows the public key of a person long before somebody compares it, and forty bits are an afternoon for a graphics card. |
+| A261 | If anything in a connected folder is limited, a path that nobody has seen yet is found in the list of its folder, and not by asking the server for the name. That can take a moment in a long folder. |
+| A262 | A server that lost its disk opens no database on it again, also when the disk is back. Until it has started itself again, a second later, it answers with an error and not with something that may be wrong. |
 
 ## Open questions
 
