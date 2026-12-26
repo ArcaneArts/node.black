@@ -142,13 +142,26 @@ pub(crate) fn nothing() -> Error {
 ///
 /// The end decides, since a folder on the way can have any name. One `.git` is
 /// taken off, and it may be left out.
+///
+/// Below the address by ID, `/node:k29x.git/unfinished`, everybody finds their own
+/// unfinished work. Not below a path, because there it could be the name of a
+/// repository.
 fn repository(path: &str) -> Result<(Target, String), Error> {
     const WANTED: [&str; 3] = ["/info/refs", "/git-upload-pack", "/git-receive-pack"];
+    const UNFINISHED: &str = ".git/unfinished";
     let found = WANTED.iter().find_map(|end| {
         let node = path.strip_suffix(end)?;
         Some((node, &end[1..]))
     });
     let (node, wants) = found.ok_or_else(nothing)?;
+    if let Some(id) = node
+        .strip_prefix("/node:")
+        .and_then(|id| id.strip_suffix(UNFINISHED))
+        && !id.contains('/')
+    {
+        let node = format!("node:{id}").parse().map_err(|_| nothing())?;
+        return Ok((node, format!("unfinished/{wants}")));
+    }
     let node = node.strip_suffix(".git").unwrap_or(node);
     let names = node.split('/').skip(1).map(|name| {
         let name = percent_decode_str(name).decode_utf8().ok()?;
@@ -321,6 +334,18 @@ mod tests {
         }
         let push = found("/a.git/git-receive-pack");
         assert_eq!(push, Some(("/a".into(), "git-receive-pack".into())));
+        // Their own unfinished work. By a path it is a repository with that name.
+        let own = |wants: &str| Some(("node:k29x".to_owned(), format!("unfinished/{wants}")));
+        for wants in ["info/refs", "git-receive-pack", "git-upload-pack"] {
+            let path = format!("/node:k29x.git/unfinished/{wants}");
+            assert_eq!(found(&path), own(wants));
+        }
+        for (path, node) in [
+            ("/a.git/unfinished/info/refs", "/a.git/unfinished"),
+            ("/a.git/unfinished.git/info/refs", "/a.git/unfinished"),
+        ] {
+            assert_eq!(found(path), refs(node), "{path}");
+        }
         for nothing in [
             "",
             "/",

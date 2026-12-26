@@ -289,26 +289,20 @@ pnpm --dir apps/desktop check        # uses it like a person
 
 To see the real one in every state without a server, start a debug build with `NBK_SCENE=stuck`, or `in-step`, `moving`, `offline`, `signed-out` or `new`.
 
-### Trying it on a Mac
+### Trying it
 
-For the QA guide. A fresh Mac on GitHub followed these lines, apart from what is marked with a star. There is no account and no server in it yet: `NBK_SCENE` fills the tray with made-up things, and nothing is synced.
+[The steps for a person](qa/desktop.md) are for a Mac and the demo. A script goes through most of them by itself, on the real app and a real server:
 
-| | Do this | And this happens |
-| --- | --- | --- |
-| DESK-1 | `pnpm install && node apps/shell/app.ts main desktop --bundles app`, then `cp -R apps/target/debug/bundle/macos/node.black.app /Applications/` | It builds. Two minutes on GitHub's Mac, longer on a busy one. |
-| DESK-2 | `open --env NBK_SCENE=stuck /Applications/node.black.app` | A window opens, and three connected dots with an exclamation mark are in the menu bar. macOS asks whether the app may send notices. Allow it.* |
-| DESK-3 | Click the dots | A small window under them: "3 things need you". Each says why, and what to do. A click beside it closes it. |
-| DESK-4 | Press "Put them back" | That one goes, and it says "2 things need you" |
-| DESK-5 | Press the two bars, then "For an hour" | "Paused", and when it goes on. The icon has two bars. "Go on" ends it. |
-| DESK-6 | Close the large window | It leaves the Dock. The dots stay and still open. |
-| DESK-7 | In Finder, right-click any folder and choose "Sync with node.black" | It stands under "Folders" in the small window, and a notice says who can open it.* Pressing the notice opens the app.* |
-| DESK-8 | `open "nodeblack:/node/k29x"` | The app comes to the front |
-| DESK-9 | In the small window, press the three dots and switch on "Start with this computer". Restart the Mac.* | The dots are there, without a window and without an icon in the Dock |
-| DESK-10 | Quit in the same menu. Do DESK-2 again with `moving`, `offline` or `in-step` in place of `stuck`. | One dot goes round, three dots without lines, three connected dots |
+```sh
+node apps/shell/app.ts main desktop --bundles app
+apps/desktop/real/run.sh apps/target/debug/bundle/macos/node.black.app/Contents/MacOS/nbk-main nbk
+```
 
-*Nobody has seen this part yet. GitHub's Macs do not show notices, and were not restarted.
+Somebody can work on the same Mac meanwhile. The app stays behind every other window, prints notices and shows none, and never asks for a folder. It has a home and a keychain of its own, and all of that is gone at the end. What the script does with a page is JavaScript that it puts in the folder `NBK_DRIVE`, which only builds for ourselves look at. With `NBK_SEEN` as well, the windows are shown as usual, for pictures.
 
-To remove it: switch "Start with this computer" off, quit, and delete `/Applications/node.black.app` and `~/Library/Application Support/black.node.main`.
+It takes about two minutes. A page that nobody sees gets its timers later and later, up to minutes, because the web view saves power there. So the script waits with answers from Rust and never with a timer. The app itself is not slowed down: after a minute without anybody, and with no window, a change on the disk was on the server within two seconds.
+
+To look at the tray without a server, start a build for ourselves with `NBK_SCENE` set to `stuck`, `moving`, `offline` or `in-step`.
 
 ### The first start
 
@@ -316,12 +310,16 @@ To remove it: switch "Start with this computer" off, quit, and delete `/Applicat
 2. **Signing in**, on the web app's own pages.
 3. **What should always be on this Mac?** Only on a computer. Their own folder is chosen to begin with, unless it takes more than a quarter of what is free. More than fits cannot be chosen. Starting with the computer is offered here, and off.
 
-The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx). `pnpm --dir apps/desktop pictures` takes all of them, in the window of the app and on a phone. They are not in the app yet.
+The pages are in [`apps/desktop/web/first`](../apps/desktop/web/first/where.tsx). `pnpm --dir apps/desktop pictures` takes all of them, in the window of the app and on a phone.
 
 ### Folders on the disk
 
 - **What is always synced** stands in `~/node.black`, each folder under its own name. Two with the same name are told apart: `photos` and `photos (dana)`. A name that is on the disk already is never taken over.
 - **Switching "Always sync" off** takes the files off the disk that the server has confirmed. Each is looked at once more right before it goes. A file the server does not have stays where it is, and the tray says so.
+- **A repository** is a checkout, also inside of a synced folder. [DESIGN.md](DESIGN.md#repositories-sync-as-checkouts) says what happens in one by itself. It needs the Git of the computer. Without one the tray says how to get it.
+- **Signing out** stops everything and leaves every file. The app stops its engine first, and only then does the server hear of it, because a key that was signed out gets the same answer as one that somebody cut off.
+- **"Everything is in step"** is only said once everything was read. A file that somebody just saved waits for a moment of quiet, and counts as on its way from the first look.
+- **After the lid was closed,** or in another network, the app notices within three seconds and asks the server at once.
 - **A folder somebody has** stays where it is. "Sync a folder" in the tray, or a right-click in Finder, puts it in their own folder in the tree, where only they can open it. Moving it elsewhere or sharing it comes after that. So there is no question between wanting it and having it.
 
 "Sync with node.black" is a service, which any Mac app may offer in its `Info.plist` ([`mac.plist`](../apps/main/mac.plist)). On macOS 26 it stands right in the menu of a folder. With more than a few services, macOS moves all of them one level down, to "Services". It works with the signature that every build has, comes and goes with the app, and starts the app if it is not running. A Finder extension was tried as well and loaded. It could put marks on icons, but somebody has to allow it in System Settings first, so it is not used.

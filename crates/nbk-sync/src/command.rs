@@ -135,7 +135,11 @@ fn follow(
         .last()
         .map_or(0, |(number, _)| *number);
     let mut rests: Option<Instant> = None;
+    // Counting what is left takes a moment with ten thousand files. So most of the time is
+    // for the work itself.
+    let mut pause = Duration::ZERO;
     while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(pause);
         let first = match heard.recv_timeout(Duration::from_millis(200)) {
             Ok(first) => Some(first),
             Err(RecvTimeoutError::Timeout) => None,
@@ -155,7 +159,9 @@ fn follow(
                 | Heard::Notice(_) => {}
             }
         }
+        let looked = Instant::now();
         let status = device.status()?;
+        pause = (looked.elapsed() * 5).min(Duration::from_secs(2));
         if status.signed_out {
             // Nothing is shown from that moment on, and the news of it can still be on
             // its way.
@@ -200,7 +206,7 @@ fn follow(
         }
         // It has to stay that way for a moment, because a file that was just
         // written is only looked at once it is quiet.
-        let at_rest = left == 0 && status.online && now.state == FolderState::Fine;
+        let at_rest = left == 0 && now.looked && status.online && now.state == FolderState::Fine;
         rests = match (at_rest, rests) {
             (false, _) => None,
             (true, None) => Some(Instant::now()),

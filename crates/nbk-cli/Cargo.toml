@@ -68,6 +68,7 @@ rustix = { workspace = true, features = ["system"] }
 base64 = "0.23.1"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 hickory-proto = { version = "0.26.4", default-features = false, features = ["std"] }
+nbk-checkout.workspace = true
 nbk-mail-testserver = { path = "../../drivers/mail/testserver" }
 rmcp = { version = "3.15.0", default-features = false, features = ["client", "transport-streamable-http-client-reqwest"] }
 tempfile.workspace = true

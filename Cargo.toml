@@ -11,6 +11,7 @@ repository = "https://github.com/ArcaneArts/node.black"
 publish = false
 
 [workspace.dependencies]
+nbk-checkout = { path = "crates/nbk-checkout" }
 nbk-core = { path = "crates/nbk-core" }
 nbk-demo = { path = "crates/nbk-demo" }
 nbk-dial = { path = "crates/nbk-dial" }

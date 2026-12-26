@@ -381,12 +381,31 @@ pub(crate) fn settle(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
             Keep::Online
         };
         if keep != node.keep {
+            if keep == Keep::Online {
+                // What is in it can go.
+                tx.dropped.set(true);
+            }
             node.keep = keep;
             node.store(tx)?;
             let sql = "SELECT id FROM nodes WHERE parent = ?1";
             left.extend(all(tx, sql, &[&id.as_str()], |r| crate::db::id(r, 0))?);
         }
         want(tx, &node)?;
+    }
+    Ok(())
+}
+
+/// Nobody wants a node here any more, and nothing in it. What was opened in it, or put
+/// there on this device, does not count as in use from now on.
+pub(crate) fn let_rest(tx: &Tx<'_>, node: &NodeId) -> Result<()> {
+    for id in below(tx, node)? {
+        run(
+            tx,
+            "UPDATE nodes SET used = 0 WHERE id = ?1",
+            &[&id.as_str()],
+        )?;
+        // It may stay as much here as it was, and still go now.
+        settle(tx, &id)?;
     }
     Ok(())
 }

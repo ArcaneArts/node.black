@@ -220,7 +220,11 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Desktop
 
-- The tray has no engine behind it yet, so it says "Signed out". Everything it can show was tried with a stand-in.
+- Without a connection the desktop app shows what it had loaded and opens nothing else, because its page still asks the server and not the engine. The folders on the disk work.
+- Only folders stand on the disk. A single file that is always synced is on this computer and not in Finder.
+- At the first start, sizes are only known for folders somebody is Admin of.
+- "Remove from this Mac" on something that was only opened does nothing yet. The engine clears it when it needs the room.
+- No build has the signature of a known developer yet. So macOS asks for the password when a new version wants its key, and Windows warns about the installer.
 - On a Mac nobody has seen a notice appear or pressed one. GitHub's Macs do not show the question that comes first.
 - On Linux a click on the tray opens its menu and not the small window, because the system does not report clicks. "Show what is going on" is in the menu.
 - On Linux nobody has pressed a notice, and on Windows nobody has seen one. Links and starting with the computer were not tried on either.
@@ -459,7 +463,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
-- Unfinished work can be stored, listed and fetched, below the address of the repository. No device sends any yet.
+- A computer with a checkout sends unfinished work about once a minute. Nothing yet brings it into the checkout of another computer. `git fetch <address of the repository>/unfinished` does it by hand.
 - A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
 - Protecting a branch has a form in the menu and no page that lists what is protected. The command line, AIs and scripts can change it.
@@ -572,13 +576,20 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
 - After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
-- Only folders and files are in a real folder on your computer. Calendars, mail and tables are not there yet.
-- A real folder is looked at every ten seconds, and does not hear from the system when something changed. In one with very many files that is work for the disk.
+- Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
+- `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.
+- `nbk sync` leaves repositories out. The desktop app makes checkouts of them.
+- What browsers and editors write while they work never leaves the computer, and nobody says so: names that end in `.part`, `.partial`, `.download`, `.crdownload` or `.swp`, or begin with `~$`.
+- A link in a synced folder stays on its computer. An app for the Mac has some inside, and programs that may be started lose that on the way, so an `.app` does not start on another computer. A zip of it does.
+- A checkout asks the server about once a minute what is new, and at once when the repository is different. Submodules and what Git LFS holds are left to your own Git.
+- Two files in a repository that only differ in letter case are one on a Mac and on Windows. Git shows one of them as changed then.
 - Tags in Finder, and whether a file is a program that can be started, do not travel. A new version from elsewhere arrives without the tags the old one had.
 - Two names for the very same file on a disk become two files.
 - `nbk sync` does not know a folder again that was moved on this computer. It says who has it. Removing the hidden `.node.black` in it starts from the beginning, and then a file that differs is there twice.
 - After `nbk sync` was cut off and let in again, or its folder was closed to it for a while, it no longer knows what was the same. A file that is different on both sides by then is there twice.
 - After a link or the like was in the way of a folder and then went, an empty folder can stay beside the real one.
+- A repository that somebody has on their computer already is left alone in a synced folder, and does not become one on the server. If somebody runs `git init` in a folder that is synced already, only `.git` stays out, and the files go on as files.
+- If only the letter case in the name of a repository changes, the folder of its checkout keeps the old one.
 - A file that somebody moves on the disk from one synced folder to another is a new file there, without its history. The old one is in the trash.
 - Real folders were never tried on Windows, and on Linux only by our tests. On a disk that is shared over a network they were not tried either.
 - If a disk with a synced folder is not there when a device is cut off, the files on it stay.

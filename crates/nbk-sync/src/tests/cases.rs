@@ -16,42 +16,42 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use unicode_normalization::UnicodeNormalization;
 
-const SAM: usize = 0;
-const DANA: usize = 1;
+pub(super) const SAM: usize = 0;
+pub(super) const DANA: usize = 1;
 
 /// Sam's Mac has everything in a real folder. Dana's PC has it as well, and no
 /// folder.
-struct Case {
-    play: Play,
+pub(super) struct Case {
+    pub play: Play,
     disks: tempfile::TempDir,
-    root: PathBuf,
-    number: i64,
+    pub root: PathBuf,
+    pub number: i64,
 }
 
 /// Text by path. A folder has none.
-type Tree = BTreeMap<String, Option<String>>;
+pub(super) type Tree = BTreeMap<String, Option<String>>;
 
-fn tree(of: &[(&str, Option<&str>)]) -> Tree {
+pub(super) fn tree(of: &[(&str, Option<&str>)]) -> Tree {
     let owned = |(path, text): &(&str, Option<&str>)| ((*path).into(), text.map(Into::into));
     of.iter().map(owned).collect()
 }
 
 impl Case {
-    fn new() -> Self {
+    pub fn new() -> Self {
         Self::with(|_| {})
     }
 
     /// The same with a folder that the app put there.
-    fn made() -> Self {
+    pub fn made() -> Self {
         Self::connected(|_| {}, Connect::Made)
     }
 
     /// The same with something in the folder before it is connected.
-    fn with(before: impl FnOnce(&Path)) -> Self {
+    pub fn with(before: impl FnOnce(&Path)) -> Self {
         Self::connected(before, Connect::Existing)
     }
 
-    fn connected(before: impl FnOnce(&Path), how: Connect) -> Self {
+    pub fn connected(before: impl FnOnce(&Path), how: Connect) -> Self {
         let mut play = Play::new(1);
         for actor in &mut play.actors {
             // Long enough for everything on the disk to be quiet and looked at.
@@ -74,32 +74,32 @@ impl Case {
         case
     }
 
-    fn settle(&mut self) {
+    pub fn settle(&mut self) {
         for _ in 0..2 {
             self.play.settle_all().unwrap();
         }
     }
 
-    fn device(&mut self, who: usize) -> Device {
+    pub fn device(&mut self, who: usize) -> Device {
         self.play.actors[who].device()
     }
 
-    fn folder(&mut self) -> Folder {
+    pub fn folder(&mut self) -> Folder {
         let number = self.number;
         let all = self.device(SAM).folders().unwrap();
         all.into_iter().find(|one| one.id == number).unwrap()
     }
 
-    fn at(&self, path: &str) -> PathBuf {
+    pub fn at(&self, path: &str) -> PathBuf {
         self.root.join(path)
     }
 
-    fn write(&self, path: &str, text: &str) {
+    pub fn write(&self, path: &str, text: &str) {
         fs::write(self.at(path), text).unwrap();
     }
 
     /// Everything on the server that is not in the trash.
-    fn there(&self) -> Tree {
+    pub fn there(&self) -> Tree {
         let world = crate::hold(&self.play.world);
         let mut out = Tree::new();
         for (node, it) in &world.nodes {
@@ -116,7 +116,7 @@ impl Case {
     }
 
     /// Everything in the real folder.
-    fn here(&self) -> Tree {
+    pub fn here(&self) -> Tree {
         let (folders, files) = below(&self.root);
         let name = |path: &Path| {
             let path = path.strip_prefix(&self.root).unwrap().display().to_string();
@@ -134,14 +134,14 @@ impl Case {
     }
 
     #[track_caller]
-    fn both_are(&self, of: &[(&str, Option<&str>)]) {
+    pub fn both_are(&self, of: &[(&str, Option<&str>)]) {
         let right = tree(of);
         assert_eq!(self.there(), right, "on the server");
         assert_eq!(self.here(), right, "on the disk");
     }
 
     /// The node at a path, and how many versions it has.
-    fn node(&self, path: &str) -> (NodeId, usize) {
+    pub fn node(&self, path: &str) -> (NodeId, usize) {
         let world = crate::hold(&self.play.world);
         let names: Vec<_> = path.split('/').collect();
         let found = world.nodes.iter().find(|(node, _)| {
@@ -154,11 +154,11 @@ impl Case {
     }
 
     /// Somebody does something elsewhere.
-    fn dana(&mut self, op: impl Into<Op>) {
+    pub fn dana(&mut self, op: impl Into<Op>) {
         self.device(DANA).run(Request::from(op.into())).unwrap();
     }
 
-    fn dana_writes(&mut self, path: &str, text: &str) {
+    pub fn dana_writes(&mut self, path: &str, text: &str) {
         let node = self.node(path).0;
         self.dana(op::Write {
             r#ref: node.into(),
@@ -168,7 +168,7 @@ impl Case {
         });
     }
 
-    fn dana_makes(&mut self, name: &str, text: Option<&str>) {
+    pub fn dana_makes(&mut self, name: &str, text: Option<&str>) {
         self.dana(op::Create {
             r#in: id(TOP).into(),
             id: None,
@@ -181,7 +181,7 @@ impl Case {
         });
     }
 
-    fn dana_moves(&mut self, path: &str, to: Option<&str>, name: Option<&str>) {
+    pub fn dana_moves(&mut self, path: &str, to: Option<&str>, name: Option<&str>) {
         let to = to.map(|to| self.node(to).0.into());
         let node = self.node(path).0;
         self.dana(op::Move {
@@ -193,7 +193,7 @@ impl Case {
         });
     }
 
-    fn whys(&mut self) -> Vec<(String, Why)> {
+    pub fn whys(&mut self) -> Vec<(String, Why)> {
         let problems = self.folder().problems.into_iter();
         let mut out: Vec<_> = problems
             .map(|one| (one.path.display().to_string(), one.why))
@@ -1145,6 +1145,7 @@ struct Odd {
     grows: AtomicBool,
     broken: AtomicBool,
     opened: AtomicU64,
+    shared: AtomicU64,
 }
 
 impl Odd {
@@ -1192,6 +1193,11 @@ impl Disk for Odd {
         }
         self.may(to)?;
         ThisDisk.copy(from, to)
+    }
+    fn share(&self, from: &Path, to: &Path) -> io::Result<()> {
+        ThisDisk.share(from, to)?;
+        self.shared.fetch_add(1, Ordering::SeqCst);
+        Ok(())
     }
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
         ThisDisk.rename(from, to)
@@ -1318,6 +1324,192 @@ fn a_file_that_changes_while_it_is_read_is_not_sent() {
     odd.settle();
     assert_eq!(odd.case.there(), odd.case.here());
     assert_eq!(odd.case.there().len(), 1);
+}
+
+/// A random play ended with two folders that were written down as being inside each
+/// other. Neither had a place on the disk then, and nothing ever put them there again.
+#[test]
+fn folders_that_are_inside_each_other_get_a_place_again() {
+    let mut case = Case::new();
+    fs::create_dir_all(case.at("boats/old")).unwrap();
+    fs::create_dir(case.at("plans")).unwrap();
+    case.write("boats/old/tern.txt", "tern");
+    case.write("plans/one.txt", "one");
+    case.settle();
+    let all = case.here();
+    let (boats, plans) = (case.node("boats").0, case.node("plans").0);
+    let number = case.number;
+    let device = case.device(SAM);
+    device
+        .it
+        .note(|tx| {
+            for (node, parent) in [(&boats, &plans), (&plans, &boats)] {
+                let mut row = crate::folder::row(tx, number, node)?.unwrap();
+                row.parent = Some(parent.clone());
+                crate::folder::store(tx, number, &row)?;
+            }
+            Ok(())
+        })
+        .unwrap();
+    case.settle();
+    assert_eq!(case.folder().left, 0);
+    assert_eq!(case.here(), all);
+    assert_eq!(case.there(), all);
+    // They are the ones they were, and not new ones.
+    assert_eq!((case.node("boats").0, case.node("plans").0), (boats, plans));
+}
+
+/// Dana replaces a folder with a file that was in it. On Sam's disk the file has to go
+/// where the folder still is, and that cannot go before the file has left. A random play
+/// found the two waiting for each other for good.
+#[test]
+fn a_file_takes_the_place_of_the_folder_it_was_in() {
+    let mut case = Case::new();
+    fs::create_dir(case.at("plans")).unwrap();
+    fs::create_dir_all(case.at("deep/more")).unwrap();
+    case.write("plans/one.txt", "plans");
+    case.write("deep/one.txt", "deep");
+    case.write("deep/more/two.txt", "two");
+    case.settle();
+    case.play.actors[SAM].line.plug(false);
+    let to = |from: &str, name: &str| op::Move {
+        r#ref: from.parse().unwrap(),
+        to: Some(id(TOP).into()),
+        name: Some(name.into()),
+        base: None,
+        rename: false,
+    };
+    let trash = |what: &str| op::Trash {
+        r#ref: what.parse().unwrap(),
+        base: None,
+    };
+    case.dana(to("/plans/one.txt", "aside"));
+    case.dana(trash("/plans"));
+    case.dana(to("/aside", "plans"));
+    // The same with a folder two floors down.
+    case.dana(to("/deep/more", "aside"));
+    case.dana(trash("/deep"));
+    case.dana(to("/aside", "deep"));
+    case.play.actors[SAM].line.plug(true);
+    case.settle();
+    case.both_are(&[
+        ("deep", None),
+        ("deep/two.txt", Some("two")),
+        ("plans", Some("plans")),
+    ]);
+    assert_eq!((case.folder().left, case.whys()), (0, vec![]));
+}
+
+/// Somebody switches "Always sync" off because their disk is full. Then the room has to
+/// be free, and not only the files gone from where people see them.
+#[test]
+fn what_nobody_keeps_any_more_takes_no_room() {
+    let mut case = Case::made();
+    case.dana_makes("film.txt", Some("a film"));
+    case.settle();
+    let hash = crate::cache::hash_of(b"a film");
+    let number = case.number;
+    let device = case.device(SAM);
+    let there = |device: &Device| {
+        let bytes = device.status().unwrap().bytes;
+        (device.it.cache.has(&hash), bytes > 0)
+    };
+    let copies = crate::cache::copies_are_free();
+    assert_eq!(there(&device), (copies, copies));
+    // It waits to go out, so it is nowhere else.
+    case.play.actors[SAM].line.plug(false);
+    case.write("train.txt", "on a train");
+    device.put_away(number).unwrap();
+    case.play.actors[SAM].settle().unwrap();
+    assert!(case.at("train.txt").exists() && case.at("film.txt").exists());
+
+    case.play.actors[SAM].line.plug(true);
+    // Only this one. When all of them settle, each is told to keep everything again.
+    for _ in 0..3 {
+        case.play.actors[SAM].settle().unwrap();
+    }
+    assert_eq!(there(&device), (false, false));
+    let words = [
+        ("film.txt", Some("a film")),
+        ("train.txt", Some("on a train")),
+    ];
+    assert_eq!(case.there(), tree(&words));
+
+    // The same without a folder on the disk.
+    device.always(&id(TOP).into(), true).unwrap();
+    case.settle();
+    assert_eq!(there(&device), (true, true));
+    device.always(&id(TOP).into(), false).unwrap();
+    case.play.actors[SAM].settle().unwrap();
+    assert_eq!(there(&device), (false, false));
+}
+
+/// Somebody puts a file in the folder. Until it was read, nobody else has it, and the
+/// device must not say that everything is in step.
+#[test]
+fn what_was_seen_and_not_read_yet_is_left() {
+    let mut case = Case::new();
+    case.settle();
+    assert_eq!((case.folder().left, case.folder().looked), (0, true));
+    for n in 0..450 {
+        case.write(&format!("{n}.txt"), &n.to_string());
+    }
+    let number = case.number;
+    let device = case.device(SAM);
+    let clock = case.play.actors[SAM].clock.clone();
+    let mut most = 0;
+    let mut said = Vec::new();
+    for _ in 0..40 {
+        device.look_now(number);
+        while device.step().unwrap() == Step::Did {
+            let all = case.there().len();
+            let folder = case.folder();
+            most = most.max(folder.unread);
+            // Whoever hears that nothing is left can turn the computer off.
+            if folder.left == 0 && device.status().unwrap().waiting == 0 && most > 0 {
+                said.push(all);
+            }
+        }
+        clock.running.fetch_add(800, Ordering::Relaxed);
+    }
+    assert_eq!(most, 450);
+    assert!(
+        !said.is_empty() && said.iter().all(|all| *all == 450),
+        "{said:?}"
+    );
+
+    // Started again, it knows nothing of what happened meanwhile.
+    drop(device);
+    case.play.actors[SAM].end();
+    case.write("while it was off.txt", "off");
+    assert!(!case.folder().looked);
+    case.settle();
+    assert_eq!((case.folder().left, case.folder().looked), (0, true));
+    assert_eq!(case.there().len(), 451);
+}
+
+/// A film of 3 GB takes 3 GB, and not 6. Where a disk can share the bytes of two files,
+/// there is a copy that nobody can change. Elsewhere there is none of something large.
+#[test]
+fn a_large_file_does_not_take_its_room_twice() {
+    let odd = OddCase::new();
+    let film = "a film ".repeat(300_000);
+    odd.case.write("film.txt", &film);
+    odd.case.write("small.txt", "small");
+    odd.settle();
+    assert_eq!(odd.case.there(), odd.case.here());
+    let hash = crate::cache::hash_of(film.as_bytes());
+    let has_copy = odd.device.it.cache.has(&hash);
+    let shared = odd.disk.shared.load(Ordering::SeqCst);
+    assert_eq!(has_copy, shared > 0, "a copy that was not shared");
+    if cfg!(target_vendor = "apple") && std::env::var("NBK_PLAIN").is_err() {
+        assert!(shared > 0, "this disk can do it");
+    }
+    // It is whole, whatever happens to the one it was made from.
+    odd.case.write("film.txt", "cut");
+    odd.settle();
+    odd.case
+        .both_are(&[("film.txt", Some("cut")), ("small.txt", Some("small"))]);
 }
 
 /// The disk stops answering. That deletes nothing.
@@ -1497,6 +1689,40 @@ fn signing_out_leaves_the_folder_as_it_is() {
     case.both_are(&[("new.txt", Some("new")), ("plan.md", Some("two"))]);
 }
 
+/// Somebody signs out on this computer. The server says the same about their key then
+/// as if it was cut off, and this device can still be in the middle of asking it
+/// something. Once that took everything from the disk, and nothing ever came again.
+#[test]
+fn signing_out_here_is_not_being_cut_off() {
+    for how in [Connect::Made, Connect::Existing] {
+        let mut case = Case::connected(|_| {}, how);
+        case.write("plan.md", "one");
+        case.settle();
+        case.play.actors[SAM].line.plug(false);
+        case.write("train.md", "not sent yet");
+        case.play.actors[SAM].settle().unwrap();
+
+        case.device(SAM).sign_out();
+        case.play.actors[SAM].line.plug(true);
+        case.play.actors[SAM].line.cut_off(true);
+        for _ in 0..3 {
+            case.play.actors[SAM].settle().unwrap();
+        }
+        let status = case.device(SAM).status().unwrap();
+        assert!(status.signed_out && !status.cut_off, "{status:?}");
+        let all = [("plan.md", Some("one")), ("train.md", Some("not sent yet"))];
+        assert_eq!(case.here(), tree(&all), "{how:?}");
+
+        // The same person signs in again, and the program was started anew meanwhile.
+        case.play.actors[SAM].end();
+        case.write("plan.md", "two");
+        case.play.actors[SAM].line.cut_off(false);
+        case.settle();
+        assert_eq!(case.folder().state, FolderState::Fine);
+        case.both_are(&[("plan.md", Some("two")), ("train.md", Some("not sent yet"))]);
+    }
+}
+
 /// On most disks a file in a folder is the only copy on this computer. When nobody
 /// keeps the folder in step any more, what has to be here comes again.
 #[test]
@@ -1574,7 +1800,27 @@ fn what_was_written_over_holds_nothing_up() {
 /// Tests are worth something only if they fail when it is wrong.
 #[test]
 fn flaws_on_the_disk_are_noticed() {
-    let tests: [(&'static str, fn()); 12] = [
+    let tests: [(&'static str, fn()); 17] = [
+        (
+            "leaves folders that are inside each other",
+            folders_that_are_inside_each_other_get_a_place_again,
+        ),
+        (
+            "waits for something that has left already",
+            a_file_takes_the_place_of_the_folder_it_was_in,
+        ),
+        (
+            "keeps what nobody wants here any more",
+            what_nobody_keeps_any_more_takes_no_room,
+        ),
+        (
+            "says that all is well while it has not read everything",
+            what_was_seen_and_not_read_yet_is_left,
+        ),
+        (
+            "takes signing out for being cut off",
+            signing_out_here_is_not_being_cut_off,
+        ),
         (
             "does not get again what went with a folder",
             what_went_with_a_folder_comes_again,

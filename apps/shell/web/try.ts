@@ -64,13 +64,13 @@ act('Calls', async () => {
   two.close();
 }, 'itself');
 act('Nobody there', async () => {
-  const said = await invoke('find_server', { text: 'http://127.0.0.1:9' }).then(() => 'found one', (e: { unreachable?: string }) => e.unreachable);
-  check('a server that is not there', typeof said === 'string' && said !== 'found one', said);
+  const { is } = await invoke<{ is: string }>('find_server', { text: 'http://127.0.0.1:9' });
+  check('a server that is not there', is === 'nobody', is);
 }, 'itself');
 act('Somebody there', async () => {
   // `check-android.sh` answers there. From an emulator that address is the computer it runs on.
-  const found = await invoke<{ name: string | null }>('find_server', { text: new URLSearchParams(location.search).get('server') ?? 'localhost:4790' });
-  check('a server that is there', true, found);
+  const found = await invoke<{ is: string }>('find_server', { text: new URLSearchParams(location.search).get('server') ?? 'localhost:4790' });
+  check('a server that is there', found.is === 'found', found);
 }, new URLSearchParams(location.search).has('server') ? 'itself' : undefined);
 document.getElementById('field')!.addEventListener('focus', () => void (async () => {
   const seen = () => visualViewport?.height ?? innerHeight;

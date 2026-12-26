@@ -51,6 +51,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV |
 | [roxmltree](https://github.com/RazrFalcon/roxmltree) | MIT or Apache-2.0 | Reading what calendar apps send over CalDAV, and XML files with settings. Also in the browser |
 | [reqwest](https://github.com/seanmonstar/reqwest) | MIT or Apache-2.0 | HTTP from a device to its server, and fetching what an AI program says about itself |
+| [notify](https://github.com/notify-rs/notify) | CC0-1.0 | Hearing from the system that something changed in a synced folder, in the desktop app |
 | [rusqlite](https://github.com/rusqlite/rusqlite), with SQLite inside | MIT, public domain | All databases |
 | [russh](https://github.com/warp-tech/russh), with aws-lc | Apache-2.0, and as below | Being an SSH server |
 | [rustix](https://github.com/bytecodealliance/rustix) | MIT or Apache-2.0 | Limits on the process that reads files, how many files the server may open, stopping a program, the pipes a push is decided through, and letting two files change places in one step |

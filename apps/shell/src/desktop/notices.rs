@@ -5,6 +5,10 @@ use tauri::AppHandle;
 
 /// Gets ready to hear about notices that somebody presses, also those from before the app started.
 pub(super) fn begin(app: &AppHandle) {
+    // The system would ask whoever is there whether it may.
+    if super::driven::is() {
+        return;
+    }
     #[cfg(target_os = "macos")]
     mac::begin(app);
     let _ = app;
@@ -12,6 +16,9 @@ pub(super) fn begin(app: &AppHandle) {
 
 /// Shows one.
 pub(super) fn show(app: &AppHandle, one: Show) {
+    if super::driven::is() {
+        return super::driven::notice(&one);
+    }
     #[cfg(target_os = "macos")]
     mac::show(&one);
     #[cfg(windows)]
