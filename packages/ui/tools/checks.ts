@@ -513,13 +513,18 @@ export const CHECKS: Check[] = [
   {
     name: 'signs: any emoji, by name or by typing it', at: '/screen/channel', on: desktop,
     async run(page) {
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      const said = page.locator('[data-message]').filter({ hasText: '(99943)' });
+      const more = said.getByRole('button', { name: 'React with something else' });
+      // While the list finds its place, a message can leave the mouse that was on it.
+      const react = async () => {
+        for (let i = 0; i < 40 && !(await more.isVisible()); i++) { await said.hover(); await page.waitForTimeout(50); }
+        await more.click();
+      };
+      await react();
       await page.getByRole('textbox', { name: 'Find an emoji' }).fill('rocket');
       await page.keyboard.press('Enter');
       await page.getByText('🚀 on m99943').waitFor();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await react();
       await page.getByRole('textbox', { name: 'Find an emoji' }).fill('🧑‍🚒');
       await page.keyboard.press('Enter');
       await page.getByText('🧑‍🚒 on m99943').waitFor();
