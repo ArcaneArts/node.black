@@ -4,6 +4,7 @@ import './screen.css';
 import { type Acts, ActMenu, useOffer } from './acts.tsx';
 import { Corner, useAlone } from './alone.tsx';
 import { Dialog } from './dialog.tsx';
+import { useEntrance } from './enter.ts';
 import { useBack } from './host.tsx';
 import { useUnder } from './lines.ts';
 import { openMenu, useMenuOn } from './menu.tsx';
@@ -166,7 +167,7 @@ export function Screen<T = void>(props: {
   );
 
   return (
-    <div className="nb-screen" data-room={room} data-beside={showsPanel || undefined}>
+    <div className="nb-screen" ref={useEntrance()} data-room={room} data-beside={showsPanel || undefined}>
       <div className="nb-screen-main" {...menu}>
         {pulled}
         <div className="nb-scroll" data-scroll data-head="64" data-foot={foot ? 120 : width === 'phone' && (!alone || first) ? 74 : 0} ref={scroller}>
@@ -243,6 +244,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
 }) {
   const open = children !== null && children !== undefined && children !== false;
   const top = useRef<HTMLElement>(null);
+  const enters = useEntrance();
   // What is chosen is a screen, and names the tab itself.
   useTitle(open ? null : (title ?? null));
   useUnder(top, label);
@@ -260,7 +262,7 @@ export function Split({ list, label, title, tools, main, pull, none, children }:
   // One name for the page: the list, or what was chosen from it.
   const Title = open ? 'h2' : 'h1';
   return (
-    <div className="nb-split" data-whole data-open={open || undefined}>
+    <div className="nb-split" ref={enters} data-whole data-open={open || undefined}>
       <div className="nb-split-side">
         {pulled}
         <section ref={top} className="nb-split-list nb-scroll" aria-label={label} data-scroll data-head="64">

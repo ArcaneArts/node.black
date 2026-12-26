@@ -1,6 +1,6 @@
 // The app on a made-up organization in memory: for trying it, for its checks
 // and for pictures. The address can ask for an awkward case: ?me=dana,
-// ?plug=off, ?slow, ?out, ?tasks for lists that mail can add to, ?big for an
+// ?plug=off, ?slow, ?wait for so many ms before each answer, ?out, ?tasks for lists that mail can add to, ?big for an
 // inbox with that many conversations, ?notes for that many more notes, ?large
 // for a channel with 100,000 messages and 300 more channels, and ?rows for a
 // table with that many rows. ?events for that many in a year, or ?events=none
@@ -46,7 +46,7 @@ const filled = (world: World): World => {
   if (asked.has('told')) return { ...all, notices: [...told, ...(all.notices ?? [])] };
   return events === 'none' ? { ...all, nodes: all.nodes.filter((one) => one.kind !== 'calendar') } : all;
 };
-const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : 0, world: filled });
+const played = standIn({ me: asked.get('me') ?? 'sam', wait: asked.has('slow') ? 60_000 : Number(asked.get('wait') ?? 0), world: filled });
 let isOut = asked.has('out') || asked.has('first') || location.pathname.startsWith('/invite/');
 const signedOut = () => new Problem({ error: 'signed_out' });
 const wire: Wire = Object.assign(Object.create(played) as Wire, { run: ((op, input, options) => (isOut ? Promise.reject(signedOut()) : played.run(op, input, options))) as Wire['run'] });

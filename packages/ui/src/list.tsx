@@ -4,7 +4,6 @@
 import { ChevronDown } from 'lucide-react';
 import { type CSSProperties, type ReactNode, useRef, useState } from 'react';
 import './list.css';
-import { useEntrance } from './travel.ts';
 import { type Acts, More, readyAll } from './acts.tsx';
 import { useLink, useWho } from './host.tsx';
 import { FaceAt, Ago, type Lead, LeadMark, Status } from './marks.tsx';
@@ -56,7 +55,6 @@ export function List<R extends Row>({ label, rows: given, acts = [], onOpen, cho
   const open = pressed === undefined ? opens : pressed;
   const [all, setAll] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  useEntrance(box, given.length > 0);
   const { rows, styleOf, grip, said } = useOrder(given, box, onPlace);
   const shown = all || onPlace || rows.length <= few + 2 ? rows : rows.slice(0, few);
   return (

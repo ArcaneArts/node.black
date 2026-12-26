@@ -58,6 +58,7 @@ export const Event = memo(function Event({ one, style, bar, long, thin, before, 
     <button
       type="button"
       className="cal-event"
+      data-enter={look.held ? undefined : 'one'}
       data-uid={look.held ? undefined : one.uid}
       data-held={look.held || undefined}
       data-kind={kind}

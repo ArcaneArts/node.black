@@ -2,6 +2,7 @@ import { ArrowLeft, X } from 'lucide-react';
 import { Dialog as Base } from 'radix-ui';
 import { Fragment, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './dialog.css';
+import { useEntrance } from './enter.ts';
 import { useUnder } from './lines.ts';
 import { type Lead, LeadMark } from './marks.tsx';
 import { held } from './store.ts';
@@ -25,7 +26,12 @@ export function Dialog({ title, lead, wide = false, stays = false, onBack, onClo
   const before = useRef<Element | null>(null);
   const now = useRef({ onClose, stays });
   now.current = { onClose, stays };
-  const panel = useCallback((el: HTMLDivElement | null) => (el ? pullable(el, () => now.current.onClose(), () => !now.current.stays) : undefined), []);
+  const enters = useEntrance(true);
+  const panel = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const all = [enters(el), pullable(el, () => now.current.onClose(), () => !now.current.stays)];
+    return () => { for (const end of all) end?.(); };
+  }, [enters]);
   return (
     <Base.Root open onOpenChange={(to) => !to && onClose()}>
       <Base.Portal>

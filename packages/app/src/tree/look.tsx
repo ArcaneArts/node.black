@@ -3,9 +3,9 @@
 
 import { type Entry, hasPath, pathOf, TOP, useAsk, useInside, useNode } from '@node-black/client';
 import { Act, type Action, count, Largest, Look, type LookAt, type Part, size, Summary } from '@node-black/ui';
-import { Suspense } from 'react';
 import { useNodeActs } from '../node-acts.tsx';
 import { KeepHere, Lately, WhoHas } from '../node-screen.tsx';
+import { Meanwhile } from '../later.tsx';
 import { load, useKinds } from '../setup.tsx';
 import { useTrouble } from './now.ts';
 import { bytesOf } from './rows.ts';
@@ -47,7 +47,7 @@ export function NodeLook({ node: chosen, isPlace }: {
     <Summary
       name={chosen.name} note={[chosen.link ? `Link to ${there ? kind.toLowerCase() : 'something you cannot open'}` : kind, things, bytes ? size(bytes) : undefined].filter(Boolean).join(', ')} {...(hasPath(node) && node.ref !== TOP && { path: pathOf(node) })} live={nowOf(node, status) ?? trouble}
       lead={leadOf(node)}
-      look={Own ? <Suspense fallback={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Suspense> : node.holds_nodes ? folder : { as: 'nothing' }}
+      look={Own ? <Meanwhile value={<Look of={{ as: 'nothing' }} lead={leadOf(node)} />}><Own node={node} /></Meanwhile> : node.holds_nodes ? folder : { as: 'nothing' }}
       acts={<>{!isPlace && open && <Act main do={open} on={node} />}{share && <Act do={share} on={node} />}</>}
     >
       <KeepHere node={node} />

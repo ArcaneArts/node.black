@@ -9,7 +9,6 @@ import { bare, Count, Faces, type Lead, LeadMark, Status, SyncMark, useBroken } 
 import { openMenu, useMenuOn } from './menu.tsx';
 import { Naming, useNaming } from './naming.tsx';
 import { useSwipe } from './swipe.tsx';
-import { useEntrance } from './travel.ts';
 import type { At, Live, Sync } from './types.ts';
 import { PHONE, useMedia, useWidth } from './width.ts';
 
@@ -157,7 +156,6 @@ export function Browse<T>(props: BrowseProps<T>) {
   const view = useLines(box, height, tops);
   const from = view.from * across;
   const shown = pictures && width === 0 ? [] : lines.slice(from, view.to * across);
-  useEntrance(box, shown.length > 0);
 
   const kept = two ? [] : fitting(columns, width, lines.some((one) => 'thing' in one && one.thing.sync !== undefined));
   const hasSync = lines.some((one) => 'thing' in one && one.thing.sync !== undefined);
