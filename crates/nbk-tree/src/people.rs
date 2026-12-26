@@ -1135,8 +1135,10 @@ impl Inner {
         };
         let alone = self.alone();
         // Again, now that nobody else changes who has what.
-        let from = self.person(from.id.as_str())?;
-        let to = to.map(|to| self.person(to.id.as_str())).transpose()?;
+        let me = &self.me_again(me)?;
+        let again = |one: &Person| self.account_of(me, Some(one.id.as_str()), Rights::Full);
+        let from = again(&from)?;
+        let to = to.map(|to| again(&to)).transpose()?;
         if let Some(to) = &to {
             if to.id == from.id {
                 return Err(Error::bad_input("to", "is the same avatar"));

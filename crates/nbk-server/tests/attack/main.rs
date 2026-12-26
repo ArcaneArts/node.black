@@ -137,7 +137,7 @@ async fn a_stranger_pushes_out_no_program_of_others() {
 #[tokio::test(flavor = "multi_thread")]
 async fn no_app_comes_in_past_signing_everybody_out() {
     let mut left = Vec::new();
-    for round in 0..12_u64 {
+    for round in 0..40_u64 {
         let server = Server::start().await;
         let (sam, mut keeps) = Client::sam(&server).await;
         let mut other = server.browser();
@@ -180,7 +180,12 @@ async fn no_app_comes_in_past_signing_everybody_out() {
             [all.0, all.1, all.2, all.3]
         };
         let out = async {
-            tokio::time::sleep(std::time::Duration::from_millis(round % 4)).await;
+            // All the moments in the first milliseconds, one after the other.
+            let wait = std::time::Duration::from_micros(round * 25);
+            let until = std::time::Instant::now() + wait;
+            while std::time::Instant::now() < until {
+                tokio::task::yield_now().await;
+            }
             sam.post("/auth/sign_out_others", json!({})).await.ok();
         };
         let (keys, ()) = tokio::join!(yes, out);
