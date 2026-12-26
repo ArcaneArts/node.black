@@ -186,7 +186,7 @@ async fn nobody_without_access_hears_of_a_file() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_large_file_goes_on_after_a_break() {
     let (stage, sam, mut computer) = ready().await;
-    let whole: Vec<u8> = (0..24_000_000_u32).map(|n| (n * 31 >> 7) as u8).collect();
+    let whole: Vec<u8> = (0..24_000_000_u32).map(|n| ((n * 31) >> 7) as u8).collect();
     fs::write(stage.path("home/film"), &whole).unwrap();
     let film = json!({ "ref": format!("{}/home/film", computer.at) });
     let reading = stage.read(&sam, film.clone());
