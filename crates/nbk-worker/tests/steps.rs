@@ -5,7 +5,7 @@ use nbk_workflow::read::{action, workflow};
 use nbk_workflow::script::{End, Ready, Report, SIGN, Script};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::io::Write as _;
+use std::io::{BufRead as _, Write as _};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -605,6 +605,25 @@ jobs:
         "{plain}"
     );
     assert!(plain.contains("box said Sam"), "{plain}");
+    assert_eq!(left_of(&job), "");
+}
+
+/// The program around it was killed in the middle, so nobody hears what it prints.
+#[test]
+fn nothing_is_left_when_nobody_listens_any_more() {
+    if !has_docker() {
+        return;
+    }
+    let steps = "on: push\njobs:\n  a:\n    runs-on: x\n    container: alpine:3\n    steps:\n      \
+                 - run: while true; do echo still here; sleep 0.1; done\n      - { if: always(), run: echo tidy }\n";
+    let job = Job::of(steps);
+    let mut keeper = job.start(true);
+    let mut said = std::io::BufReader::new(keeper.stdout.take().unwrap()).lines();
+    assert!(said.any(|line| line.unwrap() == "still here"));
+    drop((said, keeper.stdin.take()));
+    let since = Instant::now();
+    keeper.wait().unwrap();
+    assert!(since.elapsed() < Duration::from_secs(40), "{:?}", since.elapsed());
     assert_eq!(left_of(&job), "");
 }
 

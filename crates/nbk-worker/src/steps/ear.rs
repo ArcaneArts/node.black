@@ -42,7 +42,7 @@ impl Mouth {
 
     fn sign(&mut self, line: &Line) {
         let text = serde_json::to_string(line).unwrap_or_default();
-        println!("{SIGN}{text}");
+        print(&format!("{SIGN}{text}"));
         self.last = Some(line.step);
     }
 
@@ -83,9 +83,15 @@ impl Mouth {
             } else {
                 ""
             };
-            println!("{before}{line}");
+            print(&format!("{before}{line}"));
         }
     }
+}
+
+/// Prints a line. If nobody listens any more, whoever started us is gone. Then this must
+/// not end us as well, because the containers of the job are still there.
+fn print(line: &str) {
+    let _ = writeln!(std::io::stdout(), "{line}");
 }
 
 /// Listens to one step.
