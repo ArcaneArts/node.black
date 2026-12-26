@@ -93,11 +93,13 @@ fn child() {
     end_with_the_parent();
     match scenario.as_str() {
         "blobs" => super::blobs::scenario(&folder),
+        "blobs: seal" => super::sealed::scenario(&folder),
         "blobs many" => super::blobs::many_uploads(&folder),
         "db" => super::db::scenario(&folder),
         "db many" => super::db::many_writers(&folder),
         "store" => super::steps::scenario(&folder),
         "store: check" => super::steps::check(&folder),
+        "store: seal" => super::sealing::scenario(&folder),
         "store: fill" => super::fill::scenario(&folder),
         "store: crowd" => super::crowd::scenario(&folder),
         "store: full" => super::steps::scenario_on_a_full_disk(&folder),

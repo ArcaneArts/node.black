@@ -8,7 +8,7 @@ use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{ErrorKind, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 /// Digits and letters, without the ones people mix up.
@@ -45,6 +45,12 @@ pub enum NotAKey {
 }
 
 impl Key {
+    /// Reads the key of the organization in this folder, wherever [`key_file`] says
+    /// it is. It has one since it was first opened.
+    pub fn of(folder: &Path) -> Result<Self> {
+        Self::read(&key_file(folder)?).map_err(Error::no_key)
+    }
+
     /// Reads the key in a file. If there is none, that is an error: a new one
     /// opens nothing that was sealed with the old one.
     pub fn read(file: &Path) -> Result<Self> {
@@ -115,6 +121,19 @@ impl Key {
         out
     }
 
+    /// Tells this key from others, and says nothing else about it.
+    pub(crate) fn mark(&self) -> [u8; 16] {
+        let mut mark = [0; 16];
+        mark.copy_from_slice(&self.derive("node.black: which key this is", b"")[..16]);
+        mark
+    }
+
+    /// The same one every time.
+    #[cfg(test)]
+    pub(crate) fn for_tests(byte: u8) -> Self {
+        Self(Zeroizing::new(vec![byte; 32]))
+    }
+
     /// The bytes. Only for sealing with it.
     pub(crate) fn bytes(&self) -> &[u8] {
         &self.0
@@ -170,6 +189,66 @@ impl Key {
             false => Err(NotAKey::Typo),
         }
     }
+}
+
+/// The file in the folder of an organization that says where its key is, if that is
+/// somewhere else.
+const ELSEWHERE: &str = "key-is-at";
+
+/// Where the key of the organization in this folder is: in the file `key` next to
+/// everything else, unless it was moved.
+pub fn key_file(folder: &Path) -> Result<PathBuf> {
+    let says = folder.join(ELSEWHERE);
+    match std::fs::read_to_string(&says) {
+        Ok(path) => Ok(folder.join(path.trim_end_matches(['\r', '\n']))),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(folder.join("key")),
+        Err(e) => Err(Error::io(&says, &e)),
+    }
+}
+
+/// Moves the key to another file, such as one on another disk, and remembers where.
+/// A program that has the store open goes on with the key it knows.
+///
+/// The old file goes last. So if this stops halfway, there is a copy too many and
+/// never one too few.
+pub fn move_key(folder: &Path, to: &Path) -> Result<()> {
+    let from = key_file(folder)?;
+    let to = &std::path::absolute(to).map_err(|e| Error::io(to, &e))?;
+    let key = Key::of(folder)?;
+    match Key::read(to) {
+        Ok(there) if there == key => {}
+        Ok(_) => {
+            return Err(Error::refused(format!(
+                "another key is in {}",
+                to.display()
+            )));
+        }
+        Err(Error::Missing { .. }) => key.write(to)?,
+        Err(e) => return Err(e),
+    }
+    if Key::read(to)? != key {
+        let (file, why) = (to.display().to_string(), "it has other bytes".into());
+        return Err(Error::Damaged { file, why });
+    }
+    let same = |a: &Path, b: &Path| std::fs::canonicalize(a).ok() == std::fs::canonicalize(b).ok();
+    let says = folder.join(ELSEWHERE);
+    let about = |e| Error::io(&says, &e);
+    let unfinished = says.with_extension("new");
+    let text = to.to_str().ok_or_else(|| {
+        Error::refused("the path of the key has letters in it that are not Unicode")
+    })?;
+    let mut file = File::create(&unfinished).map_err(about)?;
+    file.write_all(text.as_bytes()).map_err(about)?;
+    file.sync_all().map_err(about)?;
+    drop(file);
+    ThisDisk.rename(&unfinished, &says).map_err(about)?;
+    flush_name(&says, Flush::Always)?;
+    passed!("it is known where the key went");
+    if !same(&from, to) {
+        std::fs::remove_file(&from).map_err(|e| Error::io(&from, &e))?;
+        flush_name(&from, Flush::Always)?;
+    }
+    Ok(())
 }
 
 fn letters(bytes: &[u8]) -> Vec<u8> {

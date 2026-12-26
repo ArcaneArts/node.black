@@ -143,17 +143,14 @@ fn what_is_damaged_here_stays_good_in_the_backup() {
     place.open(&key).make(&store, &NoFolders, NOW, &GO).unwrap();
     let expected = everything(&store);
     let photo = store.versions("photo").unwrap().remove(0).blob.id;
+    let photo = store.file_of(&photo).unwrap();
     drop(store);
     let calendar = home.path().join("nodes/calendar.db");
     let mut bytes = std::fs::read(&calendar).unwrap();
     let middle = bytes.len() / 2;
     bytes[middle..middle + 9000].fill(0xAA);
     std::fs::write(&calendar, bytes).unwrap();
-    std::fs::remove_file(
-        home.path()
-            .join(format!("blobs/{}/{}", &photo[..2], &photo[2..])),
-    )
-    .unwrap();
+    std::fs::remove_file(photo).unwrap();
     let store = Store::open(home.path()).unwrap();
     write(&store, "notes", b"something new");
     let made = place
@@ -195,9 +192,8 @@ fn a_restored_copy_says_everything_it_lacks() {
     let key = Key::read(&home.path().join("key")).unwrap();
     let place = Place::new();
     let photo = store.versions("photo").unwrap().remove(0).blob.id;
-    let at = format!("blobs/{}/{}", &photo[..2], &photo[2..]);
     // This was gone before anybody made a backup, and so was a whole calendar.
-    std::fs::remove_file(home.path().join(&at)).unwrap();
+    std::fs::remove_file(store.file_of(&photo).unwrap()).unwrap();
     drop(store);
     for end in ["", "-wal", "-shm"] {
         let _ = std::fs::remove_file(home.path().join(format!("nodes/calendar.db{end}")));
@@ -232,8 +228,9 @@ fn a_restored_copy_says_everything_it_lacks() {
 
     // Something that went missing after that, which no list knows of.
     let notes = new.versions("notes").unwrap().remove(0).blob.id;
-    let at = format!("blobs/{}/{}", &notes[..2], &notes[2..]);
-    std::fs::remove_file(into.join(at)).unwrap();
+    let at = new.file_of(&notes).unwrap();
+    assert!(at.starts_with(&into));
+    std::fs::remove_file(at).unwrap();
     assert_eq!(missing(&new).unwrap().files.len(), 2);
     // Everything else is there.
     assert_eq!(missing(&store).unwrap(), lacks);

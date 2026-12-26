@@ -67,19 +67,18 @@ fn copy(moment: &Moment<'_>, to: &Path, between: &mut dyn FnMut(&str)) {
         std::fs::write(to.join(&db.name), bytes).unwrap();
         between(&db.name);
     }
-    for start in 0..=255 {
-        for blob in moment.blobs(start).unwrap() {
-            let name: String = blob.iter().map(|byte| format!("{byte:02x}")).collect();
-            let mut bytes = Vec::new();
-            moment
-                .read_blob(blob)
-                .unwrap()
-                .read_to_end(&mut bytes)
-                .unwrap();
-            let folder = to.join("blobs").join(&name[..2]);
-            std::fs::create_dir_all(&folder).unwrap();
-            std::fs::write(folder.join(&name[2..]), bytes).unwrap();
-        }
+    for blob in moment.blobs().unwrap() {
+        let name: String = blob.iter().map(|byte| format!("{byte:02x}")).collect();
+        let mut bytes = Vec::new();
+        moment
+            .read_blob(blob)
+            .unwrap()
+            .read_to_end(&mut bytes)
+            .unwrap();
+        // The store also reads files that are not sealed.
+        let folder = to.join("blobs").join(&name[..2]);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(&name[2..]), bytes).unwrap();
     }
 }
 
@@ -94,6 +93,8 @@ fn a_copy_of_a_moment_is_the_whole_store() {
     // The newest changes are only in the logs of the databases here.
     copy(&store.moment().unwrap(), to.path(), &mut |_| {});
     drop(store);
+    // No backup has the key in it. Whoever restores one brings it.
+    std::fs::copy(folder.path().join("key"), to.path().join("key")).unwrap();
     drop(Store::open(to.path()).unwrap());
     assert_eq!(everything(to.path()), everything(folder.path()));
     assert_eq!(recount(to.path()), Vec::<String>::new());
@@ -138,6 +139,7 @@ fn what_happens_while_it_is_copied_does_not_tear_it_apart() {
     drop(store);
     assert_eq!(recount(folder.path()), Vec::<String>::new());
 
+    std::fs::copy(folder.path().join("key"), to.path().join("key")).unwrap();
     let copied = Store::open(to.path()).unwrap();
     // Every change has its own line, with who made it. None was summed up.
     let changes = copied.changes_of("list", None, 99).unwrap();

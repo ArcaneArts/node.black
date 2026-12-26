@@ -13,6 +13,7 @@ mod older;
 mod point;
 mod read;
 mod save;
+mod sealing;
 mod take;
 mod tell;
 mod total;
@@ -25,6 +26,7 @@ pub(crate) use older::{accept_older, found_older, go_on, is_older, last_number};
 pub(crate) use point::{Found, point, pointing_at, points_there};
 pub(crate) use read::*;
 pub(crate) use save::{held, named, ran, save, settle};
+pub(crate) use sealing::{sealed_with, sealing};
 pub(crate) use take::{
     Heard, Mark, attach, change_of, clear_marks, heard, logged, mark, mark_of, marks, mentions,
     not_attached, take, waiting, with_file,

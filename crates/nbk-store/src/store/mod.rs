@@ -6,6 +6,7 @@ mod handoff;
 mod moment;
 mod nodes;
 mod reached;
+mod sealing;
 mod there;
 mod unfinished;
 mod upkeep;
@@ -18,6 +19,7 @@ use crate::central::{self, Found};
 use crate::db::{Db, IfMissing};
 use crate::disk::{Disk, Flush, ThisDisk, make_folders};
 use crate::inside::{Files, NodeFile};
+use crate::key::key_file;
 use crate::logs::Logs;
 use crate::seal::Seal;
 use crate::types::*;
@@ -46,6 +48,8 @@ pub struct Store {
     folders: PathBuf,
     blobs: Blobs,
     seal: Arc<Seal>,
+    /// The file with the key.
+    key: PathBuf,
     logs: Logs,
     /// Whoever takes lines to the logs holds this.
     logging: Mutex<()>,
@@ -97,15 +101,15 @@ impl Store {
 
     /// Opens the store with other limits.
     pub fn open_with(folder: &Path, limits: Limits) -> Result<Self> {
-        Self::open_with_key(folder, limits, &folder.join("key"))
+        Self::open_with_key(folder, limits, &key_file(folder)?)
     }
 
-    /// Opens the store with the key for secrets somewhere else than in the same
-    /// folder. The key is made there when the first secret is kept.
+    /// Opens the store with the key in this file, wherever [`key_file`] says it is.
+    /// The key is made there with a new store, and never for one that has something
+    /// sealed already.
     ///
-    /// A backup that includes the key has the secrets in the open. So leave the
-    /// key out, and keep a copy of it somewhere else: without it the secrets are
-    /// gone.
+    /// Files and secrets are sealed with it. So keep a copy of it somewhere else:
+    /// without it they are gone.
     pub fn open_with_key(folder: &Path, limits: Limits, key: &Path) -> Result<Self> {
         let (store, _) = Self::open_in(folder, limits, key, Flush::Always)?;
         Ok(store)
@@ -159,6 +163,7 @@ impl Store {
             looks,
             folders,
             seal: Arc::new(Seal::new(key.to_owned(), flush)),
+            key: key.to_owned(),
             blobs: Blobs::open(flush.disk(), &folder.join("blobs"))?,
             logs: Logs::new(logs, flush),
             logging: Mutex::default(),
@@ -171,6 +176,7 @@ impl Store {
             lock,
         };
         store.look_for_restored()?;
+        store.find_the_key(key)?;
         store.look_for_older()?;
         store.pick_up()?;
         // If this does not work now, the lines wait where they are.

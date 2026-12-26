@@ -378,8 +378,10 @@ fn secrets_are_nowhere_in_the_open() {
     ));
     drop(store);
 
-    // Without the key they are lost, and nothing pretends otherwise.
+    // Without the key they are lost, and nothing pretends otherwise. A store from
+    // before files were sealed opens all the same.
     std::fs::rename(&key, folder.path().join("elsewhere")).unwrap();
+    super::sealing::make_older(&data);
     let store = open();
     assert!(matches!(
         store.secret("list", "mail"),

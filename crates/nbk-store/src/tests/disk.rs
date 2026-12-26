@@ -5,9 +5,9 @@
 //! name made or removed in it may or may not have been kept, in any mix. Until
 //! a file is flushed, its bytes may be all there, cut short, or zeros.
 
-use crate::disk::{Disk, NewFile};
+use crate::disk::{Disk, NewFile, OnDisk};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
@@ -278,12 +278,10 @@ impl Disk for Forgetful {
         Ok(Box::new(Writing(self.clone(), number)))
     }
 
-    fn open(&self, file: &Path, from: u64) -> io::Result<Box<dyn Read + Send>> {
+    fn open(&self, file: &Path) -> io::Result<Box<dyn OnDisk>> {
         let state = self.0.lock().unwrap();
         let number = state.files.get(&text(file)).ok_or_else(missing)?;
-        let bytes = state.bytes[*number].iter().skip(from as usize);
-        let bytes: Vec<u8> = bytes.copied().collect();
-        Ok(Box::new(io::Cursor::new(bytes)))
+        Ok(Box::new(io::Cursor::new(state.bytes[*number].clone())))
     }
 
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
@@ -307,7 +305,10 @@ impl Disk for Forgetful {
     fn list(&self, folder: &Path) -> io::Result<Vec<String>> {
         let state = self.0.lock().unwrap();
         let inside = format!("{}/", text(folder));
-        let names = state.files.keys().filter_map(|p| p.strip_prefix(&inside));
+        // Folders too, and only what is right in it, like any disk.
+        let all = state.files.keys().chain(&state.folders);
+        let names = all.filter_map(|p| p.strip_prefix(&inside));
+        let names = names.filter(|name| !name.contains('/'));
         Ok(names.map(str::to_owned).collect())
     }
 

@@ -92,7 +92,7 @@ pub enum News {
 /// Looks after the backups of one organization.
 pub struct Keeper {
     folder: PathBuf,
-    key: PathBuf,
+    organization: PathBuf,
 }
 
 impl Keeper {
@@ -100,13 +100,14 @@ impl Keeper {
     pub fn new(organization: &Path) -> Self {
         Self {
             folder: organization.join("backup"),
-            key: organization.join("key"),
+            organization: organization.to_owned(),
         }
     }
 
-    /// The key of the organization. Made now if it has none yet.
+    /// The key of the organization. It has one since it was first opened, and no
+    /// other is ever made here.
     pub fn key(&self) -> Result<Key> {
-        Ok(Key::read_or_make(&self.key)?)
+        Ok(Key::of(&self.organization)?)
     }
 
     /// What somebody asked for.
@@ -184,7 +185,7 @@ impl Keeper {
     /// Opens the backup at a place, to look at it. It remembers nothing, so it can
     /// be used while the server makes backups.
     pub fn open(&self, path: &Path) -> Result<Backup> {
-        Backup::open(Box::new(Folder::new(path)), &Key::read(&self.key)?, None)
+        Backup::open(Box::new(Folder::new(path)), &self.key()?, None)
     }
 
     /// Every state at a place, the newest first.

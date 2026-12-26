@@ -16,6 +16,7 @@ mod post;
 mod programs;
 mod reach;
 mod said;
+mod seal;
 mod serve;
 mod shell;
 mod show;
@@ -96,8 +97,10 @@ enum What {
     Worker(worker::Work),
     /// Copies of the organization on another disk, always encrypted
     Backup(backup::Backups),
-    /// Shows the key that opens the backups
+    /// Shows the key that opens the files and the backups, or moves it
     Key(backup::ShowKey),
+    /// Encrypts the files on disk of an organization from before that was done
+    Seal(seal::Seal),
     /// Makes an organization again from a backup and its key
     Restore(backup::Restore),
     /// Prints what makes a shell complete the commands. For zsh:
@@ -143,6 +146,7 @@ fn main() -> ExitCode {
         What::Worker(it) => it.run(),
         What::Backup(backup) => backup.run(),
         What::Key(key) => key.run(),
+        What::Seal(seal) => seal.run(),
         What::Restore(restore) => restore.run(),
         What::Completion { shell } => {
             let mut out = Vec::new();

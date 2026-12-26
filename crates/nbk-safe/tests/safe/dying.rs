@@ -97,9 +97,14 @@ fn a_restore_that_was_cut_off_is_never_taken_for_a_whole_one() {
             restore(&backup, &key, None, &into, NOW).is_err(),
             "after {after}"
         );
-        // Before anything was written it is simply not there.
+        // Before anything was written it is simply not there, so this makes a new one,
+        // with a key of its own.
+        let there = into.join("key").exists();
         let opened = Store::open(&into).err();
-        let nothing = std::fs::read_dir(&into).unwrap().count() <= 6 && opened.is_none();
+        let nothing = !there && opened.is_none() && {
+            std::fs::read_dir(into.join("nodes")).unwrap().count() == 0
+                && Key::read(&into.join("key")).unwrap() != key
+        };
         let refused = matches!(opened, Some(nbk_store::Error::Unfinished { .. }));
         assert!(refused || nothing, "after {after}: {opened:?}");
     }

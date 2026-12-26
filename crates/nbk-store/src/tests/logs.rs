@@ -277,7 +277,7 @@ fn cleaning_up_removes_only_what_nothing_needs() {
 
     let held = blob(&store, "held");
     drop(blob(&store, "forgotten"));
-    assert_eq!(store.clean_up().unwrap(), Cleaned { blobs: 1, bytes: 9 });
+    assert_eq!(store.clean_up().unwrap(), removed(1, 9));
     assert!(there("held") && !there("forgotten"));
 
     // An old version of a file still needs its contents.
@@ -294,24 +294,18 @@ fn cleaning_up_removes_only_what_nothing_needs() {
     assert_eq!(store.clean_up().unwrap(), nothing);
 
     delete(&store, "list");
-    assert_eq!(
-        store.clean_up().unwrap(),
-        Cleaned {
-            blobs: 1,
-            bytes: 14
-        }
-    );
+    assert_eq!(store.clean_up().unwrap(), removed(1, 14));
     assert!(there("shared") && !there("once in a list"));
     delete(&store, "other");
     delete(&store, "page");
-    assert_eq!(
-        store.clean_up().unwrap(),
-        Cleaned {
-            blobs: 3,
-            bytes: 15
-        }
-    );
+    assert_eq!(store.clean_up().unwrap(), removed(3, 15));
     assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+/// So many small blobs, with this in them. Sealing adds 88 bytes to each.
+fn removed(blobs: u64, bytes: u64) -> Cleaned {
+    let bytes = bytes + blobs * 88;
+    Cleaned { blobs, bytes }
 }
 
 fn blob_name(bytes: &str) -> String {

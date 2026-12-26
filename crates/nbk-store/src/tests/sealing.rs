@@ -1,0 +1,282 @@
+//! The key of a store: that it comes with a new one, that nothing goes on without
+//! it, and that a store from before files were sealed can be switched over while it
+//! is in use.
+
+use super::dump::{everything, recount};
+use super::faults::QUICK;
+use super::kill::{die_at, places, side_by_side};
+use super::kinds::*;
+use crate::types::*;
+use crate::{Error, Key, Limits, Secret, Storage, Store, key_file, move_key};
+use nbk_driver::{Change, Query, json};
+use std::io::Read;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Makes a store that was closed look like one from before files were sealed.
+/// Files that are in it already stay as they are.
+pub fn make_older(folder: &Path) {
+    let conn = rusqlite::Connection::open(folder.join("org.db")).unwrap();
+    let sql = "UPDATE about SET sealed = 0, key_mark = NULL";
+    assert_eq!(conn.execute(sql, []).unwrap(), 1);
+}
+
+fn prepared(folder: &Path) -> Store {
+    let store = Store::open(folder).unwrap();
+    for (id, parent, kind) in [("top", None, page()), ("list", Some("top"), things())] {
+        store.create(create(id, parent, kind, by(1, ""))).unwrap();
+    }
+    store
+}
+
+/// A store from before files were sealed, with nothing sealed in it. It gets a key
+/// when it is opened.
+fn older(folder: &Path) -> Store {
+    drop(prepared(folder));
+    std::fs::remove_file(folder.join("key")).unwrap();
+    make_older(folder);
+    let store = Store::open(folder).unwrap();
+    assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Nothing);
+    assert!(folder.join("key").exists());
+    store
+}
+
+fn attach(store: &Store, text: &str) {
+    let held = store.put_blob("files", &mut text.as_bytes()).unwrap();
+    let blob = held.blob().id.clone();
+    let change = Change::Put(thing(text, json!({ "cover": blob })));
+    let base = Base::Touched(99_999);
+    let mut save = save("list", things(), by(5, text), base, vec![change]);
+    save.blobs = vec![held];
+    assert!(store.save(save).unwrap().shown);
+}
+
+/// Reads everything that was attached, which is the name of its record.
+fn attached(store: &Store) -> usize {
+    let query = Query::of("thing", 10_000);
+    let all = store.records("list", &query).unwrap().it;
+    for one in &all {
+        let blob = one.fields["cover"].as_str().unwrap();
+        let mut text = String::new();
+        let read = store.read_blob(blob).unwrap().read_to_string(&mut text);
+        read.unwrap();
+        assert_eq!(text, one.id);
+    }
+    all.len()
+}
+
+/// How many files are open, and how many sealed.
+fn on_disk(folder: &Path) -> (usize, usize) {
+    let names = super::blobs::files(folder);
+    let sealed = names.iter().filter(|(name, _)| name.len() == 80).count();
+    (names.len() - sealed, sealed)
+}
+
+#[test]
+fn a_new_store_has_a_key_and_nothing_open() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
+    attach(&store, "one");
+    attach(&store, "two");
+    assert_eq!(on_disk(folder.path()), (0, 2));
+    let done = store.seal_older_files(&mut |_| panic!());
+    assert_eq!(done.unwrap(), Sealed::default());
+    let path = store.file_of(&super::blobs::hash(b"one").to_string());
+    assert!(path.unwrap().starts_with(folder.path()));
+    drop(store);
+    assert_eq!(attached(&Store::open(folder.path()).unwrap()), 2);
+    assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+#[test]
+fn nothing_opens_without_the_key_and_no_other_is_made() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = prepared(folder.path());
+    attach(&store, "one");
+    drop(store);
+    let (key, kept) = (folder.path().join("key"), folder.path().join("kept"));
+    std::fs::rename(&key, &kept).unwrap();
+    let before = everything(folder.path());
+    for _ in 0..2 {
+        let opened = Store::open(folder.path()).err();
+        assert!(matches!(opened, Some(Error::NoKey { .. })), "{opened:?}");
+        assert!(!key.exists());
+    }
+    Key::for_tests(3).write(&key).unwrap();
+    let opened = Store::open(folder.path()).err();
+    assert!(matches!(opened, Some(Error::WrongKey { .. })), "{opened:?}");
+    std::fs::rename(&kept, &key).unwrap();
+    assert_eq!(attached(&Store::open(folder.path()).unwrap()), 1);
+    assert_eq!(everything(folder.path()), before);
+}
+
+#[test]
+fn a_new_store_can_die_while_it_gets_its_key() {
+    let home = tempfile::tempdir().unwrap();
+    let whole = home.path().join("whole");
+    std::fs::create_dir(&whole).unwrap();
+    let mut places = places("store: open", &whole, &[]);
+    places.retain(|place| place.contains("key"));
+    assert!(places.len() >= 4, "{places:?}");
+    for place in places {
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        die_at(&place, "store: open", folder.path(), &[QUICK]);
+        let store = Store::open(&folder.path().join("store")).unwrap();
+        assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
+    }
+}
+
+#[test]
+fn an_older_store_is_switched_over_while_people_work() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    for n in 0..60 {
+        attach(&store, &format!("before {n}"));
+    }
+    assert_eq!(on_disk(folder.path()), (60, 0));
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for who in 0..3 {
+            let (store, done) = (&store, &done);
+            scope.spawn(move || {
+                for n in 0.. {
+                    attach(store, &format!("during {who} {n}"));
+                    attached(store);
+                    // Cleaning up at the same time takes nothing that is needed.
+                    store.clean_up().unwrap();
+                    if done.load(Ordering::SeqCst) {
+                        break;
+                    }
+                }
+            });
+        }
+        let first = store.seal_older_files(&mut |done| done.blobs < 20);
+        assert!(first.unwrap().stopped);
+        assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::NewOnes);
+        let rest = store.seal_older_files(&mut |_| true).unwrap();
+        done.store(true, Ordering::SeqCst);
+        assert!(!rest.stopped && rest.damaged.is_empty(), "{rest:?}");
+    });
+    // One that was being written when it began may have been open still.
+    store.seal_older_files(&mut |_| true).unwrap();
+    assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
+    let there = attached(&store);
+    assert!(there >= 63);
+    assert_eq!(on_disk(folder.path()), (0, there));
+    drop(store);
+    assert_eq!(attached(&Store::open(folder.path()).unwrap()), there);
+    assert_eq!(recount(folder.path()), Vec::<String>::new());
+}
+
+/// In the child: switches a store over.
+pub fn scenario(folder: &Path) {
+    let store = Store::open(folder).unwrap();
+    store.seal_older_files(&mut |_| true).unwrap();
+}
+
+#[test]
+fn dying_while_a_store_is_switched_over_loses_nothing() {
+    let make = |folder: &Path| {
+        let store = older(folder);
+        for n in 0..3 {
+            attach(&store, &format!("before {n}"));
+        }
+        drop(store);
+        everything(folder)
+    };
+    let home = tempfile::tempdir().unwrap();
+    let whole = home.path().join("whole");
+    std::fs::create_dir(&whole).unwrap();
+    make(&whole);
+    let places = places("store: seal", &whole, &[]);
+    assert!(places.len() > 40, "{places:?}");
+    side_by_side(&places, |place| {
+        let folder = tempfile::tempdir_in(home.path()).unwrap();
+        let before = make(folder.path());
+        die_at(place, "store: seal", folder.path(), &[QUICK]);
+        let store = Store::open(folder.path()).unwrap();
+        assert_eq!(attached(&store), 3, "at {place}");
+        store.seal_older_files(&mut |_| true).unwrap();
+        assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Everything);
+        drop(store);
+        assert_eq!(on_disk(folder.path()), (0, 3), "at {place}");
+        assert_eq!(everything(folder.path()), before, "at {place}");
+        assert_eq!(recount(folder.path()), Vec::<String>::new());
+    });
+}
+
+/// Its secrets were sealed with a key that is gone. A new one would hide that.
+#[test]
+fn a_store_with_secrets_is_not_switched_to_a_new_key() {
+    let folder = tempfile::tempdir().unwrap();
+    let store = older(folder.path());
+    let edit = Edit {
+        node: "list".into(),
+        by: by(2, ""),
+        base: 1,
+        to: To::Secret {
+            name: "mail".into(),
+            secret: Some(Secret::new("a password")),
+        },
+        said: vec![],
+        tell: vec![],
+    };
+    store.edit(edit).unwrap();
+    let key = folder.path().join("key");
+    let kept = folder.path().join("kept");
+    std::fs::rename(&key, &kept).unwrap();
+    drop(store);
+    let store = Store::open(folder.path()).unwrap();
+    let refused = store.seal_older_files(&mut |_| true).err();
+    assert!(matches!(refused, Some(Error::NoKey { .. })), "{refused:?}");
+    assert!(!key.exists());
+    assert_eq!(store.sealed_so_far().unwrap(), SealedSoFar::Nothing);
+    std::fs::rename(&kept, &key).unwrap();
+    store.seal_older_files(&mut |_| true).unwrap();
+    let secret = store.secret("list", "mail").unwrap().unwrap();
+    assert_eq!(secret.reveal(), b"a password");
+}
+
+#[test]
+fn a_key_can_be_somewhere_else() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("store");
+    let store = prepared(&folder);
+    attach(&store, "one");
+    let to = home.path().join("another disk");
+    std::fs::create_dir(&to).unwrap();
+    let to = to.join("node.black key");
+    move_key(&folder, &to).unwrap();
+    // Whoever has it open goes on.
+    attach(&store, "two");
+    drop(store);
+    assert!(!folder.join("key").exists());
+    assert_eq!(key_file(&folder).unwrap(), to);
+    assert_eq!(attached(&Store::open(&folder).unwrap()), 2);
+
+    // The disk is not there.
+    let away = home.path().join("away");
+    std::fs::rename(to.parent().unwrap(), &away).unwrap();
+    let opened = Store::open(&folder).err().unwrap();
+    let expected = Error::NoKey {
+        file: to.display().to_string(),
+    };
+    assert_eq!(opened, expected);
+    std::fs::rename(&away, to.parent().unwrap()).unwrap();
+
+    // To where it is, and back again.
+    move_key(&folder, &to).unwrap();
+    assert!(to.exists());
+    let other = home.path().join("other");
+    Key::for_tests(3).write(&other).unwrap();
+    assert!(matches!(
+        move_key(&folder, &other),
+        Err(Error::Refused { .. })
+    ));
+    move_key(&folder, &folder.join("key")).unwrap();
+    assert!(!to.exists());
+    let limits = Limits::default();
+    let store = Store::open_with_key(&folder, limits, &folder.join("key"));
+    assert_eq!(attached(&store.unwrap()), 2);
+}

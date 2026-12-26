@@ -322,6 +322,16 @@ ALTER TABLE changes ADD COLUMN needs TEXT;
 ALTER TABLE contents ADD COLUMN away INTEGER NOT NULL DEFAULT 0;
 ",
         ),
+        Step::Sql(
+            "
+-- Whether files are sealed: 0 if none is, 1 if every new one is, 2 if all are.
+-- Nothing until the first start decides, which a store with changes in it had
+-- long ago. `key_mark` tells the key from others, and nothing else about it.
+ALTER TABLE about ADD COLUMN sealed INTEGER;
+ALTER TABLE about ADD COLUMN key_mark BLOB;
+UPDATE about SET sealed = 0 WHERE EXISTS (SELECT 1 FROM changes);
+",
+        ),
     ],
 };
 

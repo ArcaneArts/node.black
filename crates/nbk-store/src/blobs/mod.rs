@@ -1,37 +1,48 @@
 //! File contents and attachments, each stored once under the hash of its bytes.
 //!
-//! Streamed in and out, never whole in memory. Not encrypted yet, which is
-//! settled for later. Nothing outside this folder knows that blobs are files,
-//! so a bucket can take their place.
+//! Streamed in and out, never whole in memory. Sealed with the key of the
+//! organization, unless it is an older one that was not switched over yet: see
+//! [`sealed`]. Nothing outside this folder knows that blobs are files, so a bucket
+//! can take their place.
 
 mod hash;
 mod held;
 mod reader;
+mod sealed;
+mod writer;
 
 pub(crate) use hash::Hash;
 pub use held::Held;
+pub(crate) use sealed::Seals;
+pub use writer::{NewBlob, NewBlobs};
 
-use crate::disk::{Disk, NewFile};
+use crate::disk::{Disk, OnDisk};
 use crate::hold;
-use crate::types::{Cleaned, Lies};
+use crate::types::{Cleaned, Lies, Sealed};
 use crate::{Error, Result};
 use held::Holds;
 use nbk_driver::Blob;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
-use std::io::Read;
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
+use writer::copy;
 
 /// How much of a blob is in memory at once.
 const PART: usize = 128 * 1024;
 
-/// All blobs, in up to 256 folders named after the first two letters of the hash.
+/// All blobs, in up to 256 folders named after the first two letters of their name.
 /// Each is made with the first blob in it.
+///
+/// A file that is not sealed is named after its hash. Both can be there next to
+/// each other while an organization is switched over.
 pub(crate) struct Blobs {
     disk: Arc<dyn Disk>,
     folder: PathBuf,
+    /// Once this is there, every new file is sealed.
+    seals: OnceLock<Seals>,
     holds: Arc<Holds>,
     next: AtomicU64,
     /// Folders that are there, and whose names survive losing power.
@@ -50,6 +61,7 @@ impl Blobs {
         let blobs = Self {
             disk,
             folder: folder.to_owned(),
+            seals: OnceLock::new(),
             holds: Arc::default(),
             next: AtomicU64::new(0),
             folders: Mutex::default(),
@@ -73,6 +85,13 @@ impl Blobs {
             blobs.remove_file(&unfinished.join(name))?;
         }
         Ok(blobs)
+    }
+
+    /// Seals every new file from now on. Those that are there already stay as they
+    /// are.
+    pub fn seal_with(&self, seals: Seals) {
+        // It is always the same key, so whoever comes first is right.
+        let _ = self.seals.set(seals);
     }
 
     /// Stores what comes out of `from`. When this returns, the blob is in place
@@ -105,16 +124,17 @@ impl Blobs {
     fn put_through(&self, file: &Path, label: &str, from: &mut dyn Read) -> Result<Held> {
         let about = |e: std::io::Error| Error::io(file, &e);
         step!("make a file for a blob");
-        let mut to = self.disk.create(file).map_err(about)?;
-        let (hash, bytes) = copy(from, &mut *to).map_err(|e| e.about(file))?;
+        let to = self.disk.create(file).map_err(about)?;
+        let seals = self.seals.get();
+        let (mut to, hash, bytes) = copy(from, to, seals).map_err(|e| e.about(file))?;
         step!("flush a blob");
         to.flush_to_disk().map_err(about)?;
         drop(to);
 
         // Held from before it has its name, so cleaning up cannot take it.
         let hold_on = self.holds.take(hash);
-        let place = self.place(hash);
-        self.make_folder(&hash.to_string()[..2])?;
+        let place = self.place(seals, hash);
+        let folder = self.make_folder_for(&place)?;
         #[cfg(test)]
         if broken!("mentions a blob before it is in place") {
             for (file, place) in hold(&self.late).drain(..) {
@@ -130,54 +150,159 @@ impl Blobs {
         let placed = self.disk.rename(file, &place);
         placed.map_err(|e| Error::io(&place, &e))?;
         passed!("a blob is in place");
-        self.flush(&self.folder.join(&hash.to_string()[..2]))?;
+        self.flush(&folder)?;
         passed!("a blob is safe");
         let id = hash.to_string();
         Ok(Held::new(Blob { id, bytes }, label, hold_on))
     }
 
-    /// Makes one of the folders, unless it is there. Its name is flushed before
-    /// anyone else may rely on it, so whoever comes second waits for that.
-    fn make_folder(&self, name: &str) -> Result<()> {
+    /// Makes the folder that a file belongs in, unless it is there. Its name is
+    /// flushed before anyone else may rely on it, so whoever comes second waits for
+    /// that.
+    fn make_folder_for(&self, place: &Path) -> Result<PathBuf> {
+        let folder = place.parent().unwrap_or(&self.folder).to_owned();
+        let name = folder.file_name().unwrap_or_default().to_string_lossy();
         let mut folders = hold(&self.folders);
-        if !folders.contains(name) {
-            let folder = self.folder.join(name);
+        if !folders.contains(&*name) {
             step!("make a folder for blobs");
             let made = self.disk.make_folder(&folder);
             made.map_err(|e| Error::io(&folder, &e))?;
             passed!("a folder for blobs is made");
             self.flush(&self.folder)?;
-            folders.insert(name.to_owned());
+            folders.insert(name.into_owned());
         }
-        Ok(())
+        Ok(folder)
     }
 
     /// Reads a blob from the start. If the bytes turn out not to match the
-    /// hash, the last read fails, so damage is never taken for the real thing.
+    /// hash, reading fails, so damage is never taken for the real thing.
     pub fn read(&self, hash: Hash) -> Result<Box<dyn Read + Send>> {
-        Ok(Box::new(reader::Checked::new(self.open_at(hash, 0)?, hash)))
+        self.read_from(hash, 0)
     }
 
     /// Reads a blob from somewhere in the middle, for video and downloads that
-    /// go on. The hash is about the whole blob, so this cannot check it.
+    /// go on. The hash is about the whole blob, so for a file that is not sealed
+    /// this cannot check it. A sealed one is checked piece by piece.
     pub fn read_from(&self, hash: Hash, from: u64) -> Result<Box<dyn Read + Send>> {
-        match from {
-            0 => self.read(hash),
-            _ => self.open_at(hash, from),
-        }
+        let (place, mut file, seals) = self.open_file(hash)?;
+        let about = |e| Error::io(&place, &e);
+        Ok(match (seals, from) {
+            (Some(seals), _) => Box::new(sealed::Opened::new(seals, file, hash, from, about)?),
+            (None, 0) => Box::new(reader::Checked::new(file, hash)),
+            (None, _) => {
+                file.seek(SeekFrom::Start(from)).map_err(about)?;
+                Box::new(file)
+            }
+        })
     }
 
     /// How many bytes it has.
     pub fn size(&self, hash: Hash) -> Result<u64> {
-        let place = self.place(hash);
-        let found = std::fs::metadata(&place).map_err(|e| Error::io(&place, &e))?;
-        Ok(found.len())
+        let (place, mut file, seals) = self.open_file(hash)?;
+        let long = file.seek(SeekFrom::End(0));
+        let long = long.map_err(|e| Error::io(&place, &e))?;
+        match seals {
+            None => Ok(long),
+            Some(_) => sealed::size(long).ok_or_else(|| Error::Damaged {
+                file: place.display().to_string(),
+                why: "it was cut off".into(),
+            }),
+        }
     }
 
-    fn open_at(&self, hash: Hash, from: u64) -> Result<Box<dyn Read + Send>> {
-        let place = self.place(hash);
-        let opened = self.disk.open(&place, from);
-        opened.map_err(|e| Error::io(&place, &e))
+    /// Opens the file of a blob, sealed or not. Whoever has it open can go on
+    /// reading when it is sealed or stored again meanwhile.
+    fn open_file(&self, hash: Hash) -> Result<(PathBuf, Box<dyn OnDisk>, Option<&Seals>)> {
+        // It may be sealed between looking for the one and for the other.
+        for sealed in [true, false, true] {
+            let seals = match sealed {
+                true => match self.seals.get() {
+                    None => continue,
+                    seals => seals,
+                },
+                false => None,
+            };
+            let place = self.place(seals, hash);
+            match self.disk.open(&place) {
+                Err(e) if e.kind() == ErrorKind::NotFound => {}
+                opened => {
+                    let file = opened.map_err(|e| Error::io(&place, &e))?;
+                    return Ok((place, file, seals));
+                }
+            }
+        }
+        let file = self.place(self.seals.get(), hash).display().to_string();
+        Err(Error::Missing { file })
+    }
+
+    /// Seals the files that are not sealed yet, while everybody goes on reading and
+    /// writing. Only after [`seal_with`](Self::seal_with).
+    ///
+    /// Each is there twice for a moment, and the open one goes when the sealed one
+    /// is safe. So the program may end anywhere, and the next call goes on. Damaged
+    /// files stay as they are. `go_on` is asked before each file.
+    pub fn seal_old(&self, go_on: &mut dyn FnMut(&Sealed) -> bool) -> Result<Sealed> {
+        let mut done = Sealed::default();
+        for start in self.starts() {
+            let folder = self.folder.join(&start);
+            let mut removed = false;
+            for name in self.list(&folder)? {
+                let Ok(hash) = format!("{start}{name}").parse::<Hash>() else {
+                    continue; // Sealed already, or not ours.
+                };
+                if !go_on(&done) {
+                    done.stopped = true;
+                    break;
+                }
+                let place = folder.join(&name);
+                let file = match self.disk.open(&place) {
+                    // It was cleaned up meanwhile.
+                    Err(e) if e.kind() == ErrorKind::NotFound => continue,
+                    file => file.map_err(|e| Error::io(&place, &e))?,
+                };
+                // This fails at the end if it has other bytes than its name says.
+                let held = match self.put("", &mut reader::Checked::new(file, hash)) {
+                    Err(Error::Source { .. }) => {
+                        done.damaged.push(hash.to_string());
+                        continue;
+                    }
+                    held => held?,
+                };
+                passed!("a blob is there twice");
+                step!("remove a blob that is sealed now");
+                match self.disk.remove(&place) {
+                    Err(e) if e.kind() == ErrorKind::NotFound => {}
+                    gone => gone.map_err(|e| Error::io(&place, &e))?,
+                }
+                removed = true;
+                done.blobs += 1;
+                done.bytes += held.blob().bytes;
+            }
+            if removed {
+                // Or the open ones may come back with the power.
+                self.flush(&folder)?;
+            }
+            if done.stopped {
+                break;
+            }
+        }
+        Ok(done)
+    }
+
+    /// The first two letters of every name there is.
+    fn starts(&self) -> Vec<String> {
+        let mut starts: Vec<String> = hold(&self.folders).iter().cloned().collect();
+        // The folder for half-written files has a longer name.
+        starts.retain(|start| start.len() == 2);
+        starts.sort_unstable();
+        starts
+    }
+
+    /// Which blob is in a file. Nothing if the file is not ours.
+    fn named(&self, start: &str, rest: &str) -> Option<Hash> {
+        let name = format!("{start}{rest}");
+        let sealed = || self.seals.get().and_then(|seals| seals.hash(&name));
+        name.parse().ok().or_else(sealed)
     }
 
     /// Removes every blob that is not held and that `mentioned` says no to.
@@ -187,14 +312,11 @@ impl Blobs {
     /// either the hold is seen here, or the answer is yes.
     pub fn clean_up(&self, mentioned: impl Fn(Hash) -> Result<bool>) -> Result<Cleaned> {
         let mut cleaned = Cleaned::default();
-        let mut starts: Vec<String> = hold(&self.folders).iter().cloned().collect();
-        starts.sort_unstable();
-        // The one for half-written files has a longer name.
-        for start in starts.into_iter().filter(|start| start.len() == 2) {
+        for start in self.starts() {
             let folder = self.folder.join(&start);
             for name in self.list(&folder)? {
                 // Anything else in here is not ours to remove.
-                let Ok(hash) = format!("{start}{name}").parse::<Hash>() else {
+                let Some(hash) = self.named(&start, &name) else {
                     continue;
                 };
                 if mentioned(hash)? {
@@ -206,7 +328,11 @@ impl Blobs {
                         return Ok(None);
                     }
                     let file = folder.join(&name);
-                    let bytes = self.disk.size(&file).map_err(|e| Error::io(&file, &e))?;
+                    let bytes = match self.disk.size(&file) {
+                        // It was sealed meanwhile, and has another name now.
+                        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+                        bytes => bytes.map_err(|e| Error::io(&file, &e))?,
+                    };
                     step!("remove a blob");
                     self.remove_file(&file)?;
                     passed!("a blob is removed");
@@ -221,26 +347,35 @@ impl Blobs {
         Ok(cleaned)
     }
 
-    /// Where a blob is, or would be.
-    fn place(&self, hash: Hash) -> PathBuf {
-        let name = hash.to_string();
+    /// Where a blob is or would be, sealed or not.
+    fn place(&self, seals: Option<&Seals>, hash: Hash) -> PathBuf {
+        let name = match seals {
+            Some(seals) => seals.name(hash),
+            None => hash.to_string(),
+        };
         self.folder.join(&name[..2]).join(&name[2..])
+    }
+
+    /// Where a blob is.
+    pub fn file(&self, hash: Hash) -> Result<PathBuf> {
+        Ok(self.open_file(hash)?.0)
     }
 
     fn unfinished(&self) -> PathBuf {
         self.folder.join("new")
     }
 
-    /// Every blob whose name begins with this byte, in any order.
-    pub fn starting_with(&self, start: u8) -> Result<Vec<Hash>> {
-        let start = format!("{start:02x}");
-        if !hold(&self.folders).contains(&start) {
-            return Ok(Vec::new());
+    /// Every blob there is, sorted, and each once.
+    pub fn all(&self) -> Result<Vec<Hash>> {
+        let mut all = Vec::new();
+        for start in self.starts() {
+            let names = self.list(&self.folder.join(&start))?;
+            // Anything else in there is not ours.
+            all.extend(names.iter().filter_map(|rest| self.named(&start, rest)));
         }
-        let names = self.list(&self.folder.join(&start))?;
-        let blobs = names.iter().map(|rest| format!("{start}{rest}").parse());
-        // Anything else in there is not ours.
-        Ok(blobs.flatten().collect())
+        all.sort_unstable();
+        all.dedup();
+        Ok(all)
     }
 
     fn list(&self, folder: &Path) -> Result<Vec<String>> {
@@ -256,25 +391,5 @@ impl Blobs {
         step!("flush a folder of blobs");
         let flushed = self.disk.flush_folder(folder);
         flushed.map_err(|e| Error::io(folder, &e))
-    }
-}
-
-/// Copies a stream to a file, and works out its hash and length on the way.
-fn copy(from: &mut dyn Read, to: &mut dyn NewFile) -> Result<(Hash, u64)> {
-    let mut hasher = Sha256::new();
-    let mut part = vec![0; PART];
-    let mut bytes = 0;
-    loop {
-        let read = match from.read(&mut part) {
-            Ok(0) => return Ok((Hash::from(hasher), bytes)),
-            Ok(read) => read,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(Error::Source { why: e.to_string() }),
-        };
-        step!("write part of a blob");
-        to.write_all(&part[..read])
-            .map_err(|e| Error::io(Path::new(""), &e))?;
-        hasher.update(&part[..read]);
-        bytes += read as u64;
     }
 }

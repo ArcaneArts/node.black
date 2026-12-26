@@ -10,6 +10,7 @@
 use super::{Limits, Store, Unfinished};
 use crate::db::empty_log;
 use crate::disk::Flush;
+use crate::key::key_file;
 use crate::{Error, Result};
 use std::path::{Path, PathBuf};
 
@@ -28,7 +29,7 @@ impl Store {
     /// Only for a folder in which there never was a store. One that is in use, or
     /// was, is refused and not touched.
     pub fn open_to_fill(folder: &Path) -> Result<(Self, Filling)> {
-        let key = folder.join("key");
+        let key = key_file(folder)?;
         let (store, unfinished) = Self::open_in(folder, Limits::default(), &key, Flush::AtTheEnd)?;
         let never = || Error::refused("a store that is filled has a mark");
         Ok((store, Filling(unfinished.ok_or_else(never)?)))

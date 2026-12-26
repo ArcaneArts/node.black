@@ -666,11 +666,13 @@ A blob is a file's contents or an attachment, stored once under the SHA-256 of i
 
 Storing one takes four steps, in this order: write it to a file with a temporary name, flush that file, give it its real name, flush the folder. Only then may a database mention it. So a file with a blob's name always has the right bytes, and a half-written one is thrown away when the store next opens.
 
-Reading checks the hash on the way, and a damaged blob gives an error at the end. Storing the same bytes again repairs it.
+**Sealed on disk.** Every new organization has a key from its first start, and no file is on disk without it. A blob is encrypted in pieces of 64 KB, so a video can be read from the middle: at most two pieces too many are opened. Each piece knows its number and whether it is the last, and at the end is the hash of the whole. So a piece that was changed, moved, left out or taken from another file gives an error, wherever somebody starts to read. The name of the file is the hash, encrypted, because the hash alone says whether somebody has a file that is known elsewhere. Whoever finds the disk sees how many files there are and how long each is.
+
+This is XChaCha20-Poly1305 the way [STREAM](https://eprint.iacr.org/2015/189) does it, and AES-KW ([RFC 3394](https://www.rfc-editor.org/rfc/rfc3394)) for the names, both from the RustCrypto project and with keys made from the one of the organization.
+
+A damaged blob gives an error, and storing the same bytes again repairs it.
 
 **Cleaning up.** Blobs that no version of any node mentions are removed, at most once a day. A blob that was just stored is held until the change that mentions it is saved and the central database knows, so cleaning up can run while everybody works. It removes nothing if it cannot be certain: if a node file is damaged or is not in the tree, or if [an older central database was put back](#putting-back-an-older-copy).
-
-**Blobs are not encrypted yet.** That is [settled](#encryption) and comes with volumes. Until then, use a disk the operating system encrypts.
 
 **Contents that are somewhere else.** A file in a [folder on another server](ELSEWHERE.md) has contents, and they are not here. Its version says so. It counts for nothing in the totals, cleaning up does not keep anything for it, and a backup does not miss it. If nobody has read those bytes, nobody knows their hash, and the version has a mark in its place, which no real blob can have. Where the bytes of a version are can change without the node getting a new revision, because for whoever looks at it nothing did.
 
@@ -704,7 +706,7 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 
 **Which states stay.** The last one of each of the last 24 hours, 31 days and 13 months that have one. It counts hours that have a state and not how long ago they were, so a clock that was wrong once removes nothing.
 
-**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one that [secrets](#folders-and-secrets) are sealed with, in the file `key`. It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
+**The key.** Everything in a backup is encrypted, also the names of the pieces. Whoever finds it sees how much there is and when it was made. The key is the one of the [organization](#encryption). It is never in the backup. `nbk key` shows it as 14 groups of four letters and digits to write down, and the last four tell whether it was typed right. Until somebody says `nbk key --saved`, every command about backups says that the key is only on this computer.
 
 | If this happens | Then |
 | --- | --- |
@@ -724,7 +726,7 @@ Databases are read page by page through SQLite and never as files. Some pages ar
 
 A node that syncs in its own way, such as a repository, gets a real folder. The store makes it, measures it and removes it with the node. It does not promise that what other programs write there survives losing power. That is up to them.
 
-Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and a key in a file of its own. A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
+Passwords and keys for other services are encrypted one by one before they reach the database, with XChaCha20-Poly1305 and [the key](#encryption). A sealed secret only opens in the node it belongs to. History says that one changed and never what it was. **A backup must leave the key file out,** and somebody has to keep a copy of it elsewhere. Without it the secrets are gone, and the store says so and does not make a new key quietly.
 
 ### Other servers
 
@@ -808,7 +810,13 @@ In plain layout, an edit made directly on the disk is a real edit. The server ta
 
 ### Encryption
 
-*Not built yet, apart from [backups](#backup-and-restore), which are always encrypted, and [vaults](VAULT.md). What is in a vault is sealed on the disk, and can be encrypted end to end.*
+**One key.** Every organization has one, 32 random bytes in a file only its owner can read. It is made when the organization is, and never again: if it is missing or another one is there, the organization does not open and says so. Files, secrets and backups are encrypted with keys made from it. `nbk key` shows it to write down, and without it nobody can read any of them again. It is in the folder of the organization, as `key`. `nbk key --move-to <file>` puts it somewhere else, such as on a disk that is pulled out when the server is off. The organization then only opens while that disk is there.
+
+**What is encrypted on disk, and what is not:**
+
+DATABASES_TABLE
+
+An organization from before files were encrypted goes on as it is. `nbk seal` switches it over while people work: new files are encrypted from then on, and the older ones one after the other. Each is there twice for a moment, so the program can be killed anywhere and loses nothing. What was open leaves traces on the disk where it was, which no program can remove for certain on an SSD.
 
 Everything in packed layout is encrypted before it reaches a volume, with keys stored apart from the data. A leaked bucket or a stolen backup is unreadable. Plain layout has real files, so its disk should be encrypted by the operating system.
 

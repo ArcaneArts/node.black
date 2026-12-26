@@ -1,6 +1,7 @@
 //! `nbk backup`, `nbk key` and `nbk restore`: copies of an organization, and
 //! getting it back. They work beside a server that runs and without one.
 
+use crate::seal::Sealing;
 use crate::serve;
 use clap::{Args, Subcommand};
 use nbk_core::{BackupPlace, Failing};
@@ -18,14 +19,14 @@ type Result<T> = std::result::Result<T, String>;
 
 /// Which organization.
 #[derive(Args)]
-struct Here {
+pub struct Here {
     /// Where the organization is kept, if it is not in the usual place
     #[arg(long, env = "NBK_FOLDER")]
     folder: Option<PathBuf>,
 }
 
 impl Here {
-    fn folder(&self) -> Result<PathBuf> {
+    pub fn folder(&self) -> Result<PathBuf> {
         let folder = match &self.folder {
             Some(folder) => folder.clone(),
             None => serve::home()?,
@@ -91,9 +92,13 @@ enum What {
     },
 }
 
-/// The key of the organization. A backup is worth nothing without it.
+/// The key of the organization. Its files and its backups are encrypted with it.
 #[derive(Args)]
 pub struct ShowKey {
+    /// Moves it to this file, such as one on another disk, and remembers where. The
+    /// organization does not open while that disk is not there
+    #[arg(long, value_name = "FILE", conflicts_with = "saved")]
+    move_to: Option<PathBuf>,
     /// Says that it is written down somewhere else, so nobody has to be reminded
     #[arg(long)]
     saved: bool,
@@ -368,7 +373,12 @@ fn check(keeper: &Keeper, place: Option<PathBuf>, all: bool) -> Result<()> {
 
 impl ShowKey {
     pub fn run(self) -> Result<()> {
-        let (_, keeper) = self.here.keeper()?;
+        let (folder, keeper) = self.here.keeper()?;
+        if let Some(to) = &self.move_to {
+            nbk_store::move_key(&folder, to).map_err(wrong)?;
+            say(format!("The key is in {} from now on.", to.display()));
+            return Ok(());
+        }
         if self.saved {
             keeper.key_is_saved().map_err(wrong)?;
             say("Good. Keep it apart from the backup: whoever has both can read everything.");
@@ -379,7 +389,8 @@ impl ShowKey {
         if std::io::stdout().is_terminal() {
             say(
                 "\nWrite this down, or keep it in a password manager, and not beside the backup. \
-                 Whoever has both can read everything. Without it a backup is worth nothing.\n\
+                 Whoever has both can read everything. Without it neither a backup nor the \
+                 organization itself is worth anything.\n\
                  Once it is saved:  nbk key --saved",
             );
         }
@@ -549,12 +560,14 @@ impl Keeping {
         if let Err(e) = tree.is_kept_by(Arc::new(Told(Keeper::new(folder)))) {
             eprintln!("nbk: backups: {e}");
         }
+        let mut sealing = Sealing::new(folder);
         let runtime = tokio::runtime::Handle::current();
         let keep = move || {
             // For the tree, which waits for its turn at a folder.
             let _in = runtime.enter();
             let mut said = None;
             while !stopped.load(Ordering::Relaxed) {
+                sealing.go_on(&store, &stopped);
                 let news = keeper.run(&store, &InUse(&tree), &now, &stopped);
                 match news {
                     Ok(news) => {
