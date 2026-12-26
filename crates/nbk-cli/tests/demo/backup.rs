@@ -276,7 +276,7 @@ fn look_at_all_of(folder: &Path, sure: &[Sure]) -> Vec<String> {
             }
             Sure::Record(node, kind, text) => {
                 let all = said.entry((node, kind)).or_insert_with(|| {
-                    let all = store.records(node, &nbk_driver::Query::of(*kind, 99_999));
+                    let all = store.records(node, &nbk_driver::Query::of(kind, 99_999));
                     let all = all.map(|seen| seen.it).unwrap_or_default().into_iter();
                     let fields = all.flat_map(|record| record.fields.into_iter());
                     fields

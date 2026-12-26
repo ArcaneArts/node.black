@@ -781,6 +781,10 @@ async fn nobody_is_told_more_than_the_rules_say() {
             let (path, thrown) = (world.model.path(id), node.trashed);
             println!("{id} {path} {thrown} {:?}", node.shares);
         }
+        // An undo only says a number.
+        for done in &world.done {
+            println!("{done:?}");
+        }
         panic!(
             "ATTACK_SEED={seed}: {} wrong\n{}",
             world.wrong.len(),

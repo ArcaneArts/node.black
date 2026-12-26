@@ -280,7 +280,7 @@ impl Inner {
             Err(Error::NotFound { .. }) => return Ok(false),
             Err(e) => return Err(e),
         };
-        if me.is_small() && !me.sees(&place.0) {
+        if me.is_small() && !(me.sees(&place.0) && self.was_told_here(me, &place.0, it)?) {
             return Ok(false);
         }
         let Some(kinds) = kinds else {
@@ -289,6 +289,17 @@ impl Inner {
         let wrong = |e| Error::broken(format!("a notice cannot be read: {e}"));
         let what = NoticeKind::deserialize(&it.value["what"]).map_err(wrong)?;
         Ok(kind_told(me, what, &place).is_some_and(|kind| kinds.contains(&kind)))
+    }
+
+    /// Whether a node was where somebody can look by the time of a notice about it.
+    /// What a notice says stays as it was then, such as what the node was called. If
+    /// it was somewhere else, that is as little for them as its history from there.
+    fn was_told_here(&self, me: &Me, place: &Place, it: &nbk_store::Notice) -> Result<bool> {
+        let since = match self.known_since(me, place)? {
+            0 => return Ok(true),
+            since => self.storage.change(since).map_err(|e| self.wrong(e))?,
+        };
+        Ok(since.is_none_or(|came| it.by.at > came.by.at))
     }
 
     /// How many notices somebody has not seen.
