@@ -52,8 +52,11 @@ pub struct Status {
     /// When everything was last known to be in the backup, in milliseconds since
     /// 1970. This also moves on when nothing had changed.
     pub good: Option<i64>,
-    /// When it was last tried.
+    /// When the last try ended.
     pub tried: Option<i64>,
+    /// When the last try began. If it went well, what was there before that is in it.
+    #[serde(default)]
+    pub began: Option<i64>,
     /// Since when it does not work, and why.
     pub failing: Option<(i64, String)>,
     /// What is wrong with the organization itself, in words.
@@ -241,11 +244,12 @@ impl Keeper {
         }
         for place in due {
             let status = all.entry(place.path.clone()).or_default();
+            let began = now();
             let made = self.make(place, status, store, folders, now, stop);
             if made == Err(Error::Stopped) {
                 break; // The program ends. This one is made the next time.
             }
-            status.tried = Some(now());
+            (status.began, status.tried) = (Some(began), Some(now()));
             match made {
                 Ok(()) => (status.failing, status.told) = (None, false),
                 Err(e) => {
