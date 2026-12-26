@@ -389,7 +389,7 @@ pub(crate) fn make_again(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
         if let (What::Make { .. }, Some(made)) = (&wait.what, &wait.node)
             && nodes::get(tx, made)?.parent.as_ref() != Some(id)
         {
-            clash::make_it_there(tx, made)?;
+            clash::make_it_where_it_can_be(tx, here, made)?;
         }
     }
     clash::make_way(tx, here, &folder, &node.name)

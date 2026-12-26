@@ -8,7 +8,6 @@ use crate::notes::{self, Note};
 use crate::waiting::{self, What};
 use crate::{Error, Result, about};
 use nbk_core::NodeId;
-use std::collections::HashSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -228,17 +227,11 @@ impl Device {
             };
             let mut stuck = Vec::new();
             let mut waiting = 0;
-            // What the server does not take, with everything that goes into it.
-            let mut stays = HashSet::new();
+            let held_up = waiting::held_up(c)?;
             let held = about::held(c)?;
             for wait in waiting::everything(c)? {
-                let is_in = |id: &Option<NodeId>| id.as_ref().is_some_and(|id| stays.contains(id));
-                let blocked = is_in(&wait.node) || is_in(&wait.into);
-                if wait.stuck.is_some() || blocked {
-                    stays.extend(wait.node.clone().filter(|_| wait.makes()));
-                }
                 let Some(why) = wait.stuck else {
-                    waiting += usize::from(!blocked);
+                    waiting += usize::from(!held_up.contains_key(&wait.seq));
                     continue;
                 };
                 let node = match &wait.node {

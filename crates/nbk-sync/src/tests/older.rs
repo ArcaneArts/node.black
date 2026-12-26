@@ -772,6 +772,122 @@ fn whoever_got_in_again_does_not_see_what_was_written_meanwhile() {
     });
 }
 
+/// After a restore, nothing of Sam's phone may go back yet. A folder that it threw away
+/// before has to wait too: something was moved out of it first, and is still in there on
+/// the server, with a new file by Dana.
+#[test]
+fn a_folder_does_not_go_before_what_is_held_back_in_it() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let inner = desk.folder(MAC, &docs, "inner");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        desk.names(PHONE, &docs);
+        desk.names(PHONE, &inner);
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        desk.settle();
+        desk.on(PHONE).line.plug(false);
+        let out = op::Move {
+            r#ref: inner.clone().into(),
+            to: Some(id(TOP).into()),
+            name: None,
+            base: None,
+            rename: false,
+        };
+        desk.do_it(PHONE, out).unwrap();
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(PHONE, trash).unwrap();
+        desk.world().put_back(backup, skips);
+        desk.on(DANA).settle().unwrap();
+        desk.file(DANA, &inner, "new.md", "Dana's");
+        desk.on(DANA).settle().unwrap();
+        desk.on(PHONE).line.plug(true);
+        desk.settle();
+        assert_eq!(desk.says("/docs/inner/new.md"), "Dana's");
+        for who in [MAC, DANA, PHONE] {
+            desk.device(who).give_back().unwrap();
+        }
+        desk.all_is_well();
+        assert_eq!(desk.there(), ["/inner", "/inner/new.md"]);
+        assert_eq!(desk.says("/inner/new.md"), "Dana's");
+    });
+}
+
+/// The same with a file that Dana changed after the restore. Sam's Mac wrote to it too,
+/// and may not send that yet. Sam throws the folder away, and never saw what Dana wrote.
+#[test]
+fn a_folder_does_not_go_with_a_version_that_nobody_here_saw() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        let plan = desk.file(MAC, &docs, "plan.md", "one");
+        desk.world().share(TOP, "lee", Some(Level::Read));
+        desk.settle();
+        let backup = desk.world().clone();
+        desk.world().share(TOP, "lee", None);
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        desk.write(MAC, &plan, "Sam's");
+        desk.world().put_back(backup, skips);
+        desk.web_writes(&plan, "Dana's");
+        desk.on(MAC).line.plug(true);
+        desk.settle();
+        assert_eq!(desk.text(MAC, "/docs/plan.md").unwrap(), "Sam's");
+        let trash = op::Trash {
+            r#ref: docs.clone().into(),
+            base: None,
+        };
+        desk.do_it(MAC, trash).unwrap();
+        desk.settle();
+        assert_eq!(desk.says("/docs/plan.md"), "Dana's");
+        assert_eq!(desk.text(MAC, "/docs/plan.md").unwrap(), "Dana's");
+    });
+}
+
+/// Sam made a calendar in a folder without a connection, and moved it to another one.
+/// The server was put back and lost the first folder, and others threw the second away.
+/// The calendar is in a new folder with that name.
+#[test]
+fn what_was_moved_on_is_not_made_in_a_folder_that_is_gone() {
+    both_ways(|skips| {
+        let mut desk = Desk::new();
+        let work = desk.folder(MAC, &id(TOP), "work");
+        desk.settle();
+        let backup = desk.world().clone();
+        let docs = desk.folder(MAC, &id(TOP), "docs");
+        desk.settle();
+        desk.on(MAC).line.plug(false);
+        let calendar = desk.file(MAC, &docs, "team.cal", "");
+        let on = op::Move {
+            r#ref: calendar.clone().into(),
+            to: Some(work.clone().into()),
+            name: None,
+            base: None,
+            rename: false,
+        };
+        desk.do_it(MAC, on).unwrap();
+        desk.world().put_back(backup, skips);
+        // The Mac hears of the restore, and then of the folder that went. Only after that
+        // it asks for the other one.
+        desk.on(MAC).line.plug(true);
+        desk.device(MAC).nudge();
+        desk.on(MAC).step().unwrap();
+        let trash = op::Trash {
+            r#ref: work.clone().into(),
+            base: None,
+        };
+        desk.web(trash);
+        desk.all_is_well();
+        assert_eq!(desk.there(), ["/docs", "/work", "/work/team.cal"]);
+    });
+}
+
 /// Two folders changed places since the backup, and one of them got another name a few
 /// times. After the restore each is where it was, and has fewer revisions than before.
 /// A device that hears of one first must not take what it knew of the other for new.
