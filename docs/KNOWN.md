@@ -678,7 +678,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 
 ## Sync
 
-- A folder you may not open shows the name it had when the folder around it was last looked at.
+- A folder you may not open shows the name it had when the folder around it was last looked at. If somebody moved it since, it is also still in its old place, or not there at all if you threw that one away.
 - Fields that are worked out, such as formulas, show what they were when the record was last fetched.
 - Which records an action will change is not known without a connection, so it only shows once it was sent.
 - If two people do the opposite within the same moment, one throwing a folder away and one putting something in, what was put in can end up in the trash with it. The same goes for what is in a folder that somebody moves out of there in that moment, after putting something in it.

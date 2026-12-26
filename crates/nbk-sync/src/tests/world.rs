@@ -177,6 +177,11 @@ impl World {
         Reach::walk(spots, user)?.here.level(self.now)
     }
 
+    pub fn was_moved(&self, node: &NodeId) -> bool {
+        let moved = |done: &Done| done.node == *node && done.what == What::Place;
+        self.changes.iter().any(moved)
+    }
+
     pub fn is_trashed(&self, node: &NodeId) -> bool {
         self.way(node)
             .iter()

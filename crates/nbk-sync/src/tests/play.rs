@@ -986,6 +986,11 @@ impl Play {
                         .rev()
                         .skip(1)
                         .all(|up| world.level(&user, up).is_some());
+                    // Nobody hears that something closed to them was moved. They see it
+                    // once they look at the folder again.
+                    if world.level(&user, id).is_none() && world.was_moved(id) {
+                        continue;
+                    }
                     if listed && within && !world.is_trashed(id) && !here.contains_key(id) {
                         let way = world.way(id);
                         let held = way.get(1).and_then(|up| here.get(up));
