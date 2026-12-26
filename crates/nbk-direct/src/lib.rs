@@ -28,7 +28,7 @@ pub use networks::{Place, here};
 
 use give::Gives;
 use lease::Leases;
-use nbk_core::op::{Answer, Meet, Read, Watch};
+use nbk_core::op::{self, Answer, Meet, Read, Watch};
 use nbk_core::{Bytes, Contents, Error, Event, Met, NodeId, Request, Result};
 use nbk_driver::Blob;
 use nbk_link::Pair;
@@ -56,9 +56,6 @@ const ROOM: usize = 1 << 20;
 pub const OFTEN: Duration = Duration::from_secs(30);
 /// How often to look whether the networks are other ones by now.
 const LOOKS: Duration = Duration::from_secs(5);
-/// From this size on the server hears that this computer gets something although nobody
-/// else is there. It takes so long that somebody could come.
-const LONG: u64 = 64 << 20;
 /// How long to wait with a server that does not know any of this.
 const OLD: Duration = Duration::from_secs(60 * 60);
 
@@ -120,8 +117,6 @@ pub(crate) struct Inner {
 #[derive(Default)]
 struct Now {
     state: State,
-    /// Whether the server knows where we are.
-    known: bool,
     /// Whether somebody else was in the same network the last time.
     near: bool,
     /// Do not wait before saying again where we are.
@@ -137,7 +132,14 @@ pub struct Direct {
 
 /// What is on its way to this computer right now, by its hash.
 #[derive(Clone, Default)]
-pub(crate) struct Arriving(Arc<Mutex<HashMap<String, usize>>>);
+pub(crate) struct Arriving(Arc<Mutex<HashMap<String, Coming>>>);
+
+#[derive(Default)]
+struct Coming {
+    times: usize,
+    /// Where it is on the server, if that has not heard yet that it comes here.
+    untold: Option<NodeId>,
+}
 
 /// Something is on its way for as long as this is there.
 pub(crate) struct Arrives {
@@ -147,11 +149,27 @@ pub(crate) struct Arrives {
 
 impl Arriving {
     fn begin(&self, hash: &str) -> Arrives {
-        *hold(&self.0).entry(hash.to_owned()).or_default() += 1;
+        hold(&self.0).entry(hash.to_owned()).or_default().times += 1;
         Arrives {
             of: self.clone(),
             hash: hash.to_owned(),
         }
+    }
+
+    /// The same, while nobody else is there.
+    fn alone(&self, node: &NodeId, hash: &str) -> Arrives {
+        let arrives = self.begin(hash);
+        if let Some(coming) = hold(&self.0).get_mut(hash) {
+            coming.untold = Some(node.clone());
+        }
+        arrives
+    }
+
+    /// What the server has not heard of, once.
+    fn untold(&self) -> Vec<(NodeId, String)> {
+        let mut all = hold(&self.0);
+        let untold = |(hash, it): (&String, &mut Coming)| Some((it.untold.take()?, hash.clone()));
+        all.iter_mut().filter_map(untold).collect()
     }
 
     pub fn is_here(&self, hash: &str) -> bool {
@@ -163,8 +181,8 @@ impl Drop for Arrives {
     fn drop(&mut self) {
         let mut all = hold(&self.of.0);
         if let Some(left) = all.get_mut(&self.hash) {
-            *left -= 1;
-            if *left == 0 {
+            left.times -= 1;
+            if left.times == 0 {
                 all.remove(&self.hash);
             }
         }
@@ -252,6 +270,23 @@ impl Inner {
         }
     }
 
+    /// Somebody else is there now. The server hears what is already on its way here, or
+    /// it would take us for one of those who began after them, and nobody waits for
+    /// those. This is before anybody can find us.
+    async fn no_longer_alone(self: &Arc<Self>) {
+        // Whatever begins from here on says so by itself.
+        hold(&self.now).near = true;
+        let it = self.clone();
+        let says = move || {
+            for (node, hash) in it.arriving.untold() {
+                let r#ref = node.into();
+                let near = nbk_core::Op::from(op::Near { r#ref, hash });
+                let _ = it.server.run(Request::from(near));
+            }
+        };
+        let _ = spawn_blocking(says).await;
+    }
+
     fn say(&self, listens: Vec<SocketAddr>) {
         let mut now = hold(&self.now);
         if now.state.listens != listens {
@@ -267,10 +302,7 @@ impl Inner {
         struct Closes(Arc<Inner>);
         impl Drop for Closes {
             fn drop(&mut self) {
-                {
-                    let mut now = hold(&self.0.now);
-                    (now.near, now.known) = (false, false);
-                }
+                hold(&self.0.now).near = false;
                 self.0.ways.hang_up();
                 self.0.say(vec![]);
             }
@@ -315,6 +347,9 @@ impl Inner {
                     let port = listens.as_ref().map(|one| one.port);
                     let mut met = self.meet(&at, port).await;
                     let wants = met.as_ref().is_ok_and(|met| met.on && met.near);
+                    if wants && !hold(&self.now).near {
+                        self.no_longer_alone().await;
+                    }
                     if wants && listens.is_none() {
                         listens = self.listen(&at, &gives).await;
                         if let Some(one) = &listens {
@@ -339,11 +374,7 @@ impl Inner {
                         // What was there may still be. Whoever is asked decides.
                         Err(_) => (hold(&self.now).near, LOOKS),
                     };
-                    {
-                        let mut now = hold(&self.now);
-                        now.near = near;
-                        now.known = there;
-                    }
+                    hold(&self.now).near = near;
                     if !near && met.is_ok() && listens.take().is_some() {
                         self.say(vec![]);
                     }
@@ -399,19 +430,17 @@ impl Server for Direct {
     }
 
     fn near(&self, node: &NodeId, blob: &Blob) -> Option<Box<dyn Near>> {
-        let (on, near) = {
-            let now = hold(&self.it.now);
-            let on = now.known && now.state.on && !now.state.off_for_all;
-            (on && blob.bytes >= self.it.least, now.near)
-        };
-        match (on, near) {
-            (true, true) => Some(Box::new(Taking::begin(&self.it, node, blob)?)),
-            // By yourself, nobody waits for anything.
-            (true, false) if blob.bytes >= LONG => {
-                Some(Box::new(Taking::alone(&self.it, node, blob)))
-            }
-            _ => None,
+        let now = hold(&self.it.now);
+        if !now.state.on || now.state.off_for_all || blob.bytes < self.it.least {
+            return None;
         }
+        if now.near {
+            drop(now);
+            return Some(Box::new(Taking::begin(&self.it, node, blob)?));
+        }
+        // By yourself, nobody waits for anything. `now` is held until this is on the list,
+        // because the list is read right after it says that somebody came.
+        Some(Box::new(Taking::alone(&self.it, node, blob)))
     }
 
     fn shelf(&self, shelf: Option<Shelf>) {

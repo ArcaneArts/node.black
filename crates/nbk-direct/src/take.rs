@@ -335,28 +335,19 @@ pub(crate) struct Taking {
 impl Taking {
     /// Asks the server who has it. Nothing if this way is of no use right now.
     pub fn begin(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Option<Self> {
-        let mut new = Self::new(it, node, blob);
+        // Before the server tells others that we are looking for it.
+        let mut new = Self::new(it, node, blob, it.arriving.begin(&blob.id));
         new.ask_who()?;
         Some(new)
     }
 
-    /// Nobody else is there, and it comes from the server. It only hears that, without
-    /// anybody waiting for it, so that whoever comes in the middle can follow.
+    /// Nobody else is there, and it comes from the server. Whoever comes in the middle can
+    /// still follow, because the server hears of it then.
     pub fn alone(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Self {
-        let near = Near {
-            r#ref: node.clone().into(),
-            hash: blob.id.clone(),
-        };
-        let server = it.server.clone();
-        it.runtime.spawn_blocking(move || {
-            let _ = server.run(Request::from(nbk_core::Op::from(near)));
-        });
-        Self::new(it, node, blob)
+        Self::new(it, node, blob, it.arriving.alone(node, &blob.id))
     }
 
-    fn new(it: &Arc<Inner>, node: &NodeId, blob: &Blob) -> Self {
-        // Before the server tells others that we are looking for it.
-        let arriving = it.arriving.begin(&blob.id);
+    fn new(it: &Arc<Inner>, node: &NodeId, blob: &Blob, arriving: crate::Arrives) -> Self {
         Self {
             it: it.clone(),
             node: node.clone(),
