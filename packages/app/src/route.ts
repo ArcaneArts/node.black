@@ -130,6 +130,8 @@ const listen = (tell: () => void) => {
   return () => listeners.delete(tell);
 };
 export const useRoute = (): Route => useSyncExternalStore(listen, () => now).route;
+/** The app somebody is in, which stays the same while they look around in it. */
+export const useInApp = (): string | undefined => useSyncExternalStore(listen, () => (now.route.is === 'app' ? now.route.app : undefined));
 
 /** The same address with some of its query changed. Null removes one. */
 export function withQuery(query: URLSearchParams, change: Readonly<Record<string, string | null>>): string {

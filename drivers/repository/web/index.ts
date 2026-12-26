@@ -15,5 +15,5 @@ export default driver({
       menu: ['make_branch', 'make_tag', 'make_release', 'add_rule', 'set_mirror', 'remove_mirror'],
     },
   },
-  apps: [{ id: 'code', name: 'Code', icon: FolderGit2, finds: { kind: 'repository' }, screen: () => import('./src/app.tsx') }],
+  apps: [{ id: 'code', name: 'Code', icon: FolderGit2, finds: { kind: 'repository' }, screen: () => import('./src/app.tsx'), beside: { which: 'lately' } }],
 });

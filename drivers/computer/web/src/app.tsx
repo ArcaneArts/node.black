@@ -1,10 +1,11 @@
 // The Computers app: every computer somebody can open, and every job they can see.
 
-import { type AppScreen, go, replace, toApp, toRef, useAddress, useMe, useOfflineStrip } from '@node-black/app';
-import { type Entry, type JobState, useAsk, useAskAll, useClient, useList } from '@node-black/client';
-import { Act, Browse, Find, Loading, Nothing, Screen, Status, Tabs, type Thing, useWords } from '@node-black/ui';
+import { type AppScreen, go, toApp, useAddress, useMe, useOfflineStrip } from '@node-black/app';
+import { type Entry, type JobState, nodeOf, partOf, refOf, useAsk, useAskAll, useClient, useList, useNode } from '@node-black/client';
+import { Act, Browse, Find, Loading, NotHere, Nothing, Screen, Status, Tabs, type Thing, useWords } from '@node-black/ui';
 import { Monitor, Play, SquareTerminal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import ComputerPage from './computer.tsx';
 import { JobPage } from './job.tsx';
 import { JobList } from './jobs.tsx';
 import { askWhatToRun } from './start.tsx';
@@ -12,12 +13,20 @@ import { aboutOf, inShort, STATES, thereOf } from './words.ts';
 
 type Side = 'computers' | 'jobs';
 
+const HOME = { to: toApp('computers'), name: 'Computers' };
+
 export default function ComputersApp({ at, open }: AppScreen) {
-  // A computer has a page of its own, in the tree.
-  useEffect(() => { if (open) replace(toRef(open)); }, [open]);
   const [first = '', id] = at.split('/');
   if (first === 'job' && id) return <JobPage key={id} id={id} />;
+  if (open) return <One open={open} />;
   return <Lists side={first === 'jobs' ? 'jobs' : 'computers'} />;
+}
+
+function One({ open }: { open: string }) {
+  const { data: node, error } = useNode(refOf(nodeOf(open)));
+  if (error) return <Screen title="Computers" back={HOME}><NotHere name="This computer" /></Screen>;
+  if (!node) return <Screen title="Computers" back={HOME}><Loading /></Screen>;
+  return <ComputerPage key={node.ref} node={node} at={partOf(open)} title={node.name} back={HOME} />;
 }
 
 function Lists({ side }: { side: Side }) {
@@ -38,7 +47,7 @@ function Lists({ side }: { side: Side }) {
 function Computers() {
   const words = useWords();
   const address = useAddress();
-  const { items, loading } = useList('find', { shape: 'machines', limit: 200 });
+  const { items, loading } = useList('find', { shape: 'machines' });
   const { data: programs } = useAsk('programs', {});
   const abouts = useAskAll('query', items.map((one) => ({ ref: one.ref, query: { kind: 'about', limit: 1 } })));
   const known = useMemo(() => new Map(items.map((one, i) => [one.ref, aboutOf(abouts[i]?.data?.items[0])])), [items, abouts]);
