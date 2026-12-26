@@ -84,6 +84,7 @@ With exports we wrote ourselves, from what [Slack](https://slack.com/help/articl
 - The program was killed in the middle of an import, twice in a row, and the result compared message by message.
 - The same with 750 pages of Notion that lead to each other, and with 700 files of Google in two archives.
 - 50,000 files of Google Photos in three archives: read in 4 seconds, and all there after 82, on the same Mac, with 110 MB of memory.
+- 200,000 letters in one mailbox: all there after six and a half minutes, on the same Mac, with the files of the test in memory. On its real disk it takes [far longer](KNOWN.md#bringing-things-in). A mailbox of 3,000 was killed twice on the way, with a letter of 23 MB in it, and none was missing or there twice.
 - What a Takeout looks like comes from [Google's help](https://support.google.com/accounts/answer/3024190) and from programs that others tried on theirs. Google does not describe the inside of Photos, Keep and Chat.
 - 50,000 pages of Notion, half of them rows of one table that all have the same name. Each had its own text and led to the right next one. That took three and a half minutes in a slow build on a busy Mac, and 260 MB of memory.
 - What Notion's files look like comes from [their help](https://www.notion.com/help/export-your-content) and from others who read them, because Notion does not describe the inside.
