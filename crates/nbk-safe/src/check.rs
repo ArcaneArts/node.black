@@ -3,8 +3,8 @@
 use crate::Result;
 use crate::backup::Backup;
 use crate::clean::Needed;
-use crate::packs::name_of;
 use crate::far::{self, AT_ONCE};
+use crate::packs::name_of;
 use crate::sealed::{Seals, about};
 use crate::target::{Listed, Target};
 use crate::{Error, packs};
@@ -99,7 +99,11 @@ impl Backup {
     }
 }
 
-fn read_pack(seals: &Seals, target: &dyn Target, Listed { name, bytes, .. }: &Listed) -> Result<()> {
+fn read_pack(
+    seals: &Seals,
+    target: &dyn Target,
+    Listed { name, bytes, .. }: &Listed,
+) -> Result<()> {
     let pack = target.get(name, 0, *bytes as usize)?;
     if name_of(&pack) != *name {
         return Err(Error::damaged(name, "it is not what was written"));

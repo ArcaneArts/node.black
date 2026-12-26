@@ -347,7 +347,11 @@ fn an_organization_in_a_bucket_outlives_its_computer() {
         "user": USER, "password": "not this one",
     });
     let (status, said) = server.ask("/v1/add_backup", &key, &place);
-    assert_eq!((status, &said["field"]), (400, &json!("password")), "{said}");
+    assert_eq!(
+        (status, &said["field"]),
+        (400, &json!("password")),
+        "{said}"
+    );
     assert!(!said.to_string().contains("not this one"));
     place["password"] = PASSWORD.into();
     let told = server.ok("/v1/add_backup", &key, &place);
@@ -384,9 +388,13 @@ fn an_organization_in_a_bucket_outlives_its_computer() {
         let server = Server::start_quickly(&first);
         let mut large = vec![round as u8; 2_000_000];
         for (n, byte) in large.iter_mut().enumerate() {
-            *byte ^= (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).to_be_bytes()[round as usize % 4];
+            *byte ^=
+                (n as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15).to_be_bytes()[round as usize % 4];
         }
-        let text: String = large.iter().map(|byte| char::from(b'a' + byte % 26)).collect();
+        let text: String = large
+            .iter()
+            .map(|byte| char::from(b'a' + byte % 26))
+            .collect();
         server.write(&key, &format!("large {round}.md"), &text);
         server.ok("/v1/backup_now", &key, &json!({}));
         // It looks every five seconds, and then it takes a moment.

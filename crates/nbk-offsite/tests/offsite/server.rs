@@ -16,7 +16,9 @@ fn a_server_that_fails_now_and_then_is_asked_again() {
     for n in 0..12 {
         put(&sea.store, "calendar", &format!("n{n}"), &noise(n, 900_000));
     }
-    backup.make(&sea.store, &NoFolders, NOW + HOUR, &GO).unwrap();
+    backup
+        .make(&sea.store, &NoFolders, NOW + HOUR, &GO)
+        .unwrap();
     let checked = sea.open_elsewhere().check(true, &GO).unwrap();
     assert_eq!((checked.whole, checked.troubles), (2, vec![]));
     sea.comes_back(None, &everything(&sea.store));
@@ -48,7 +50,9 @@ fn a_server_that_is_full_says_so_and_keeps_what_it_has() {
         sea.comes_back(None, &before);
         // Somebody made room. The same one goes on.
         room(None);
-        backup.make(&sea.store, &NoFolders, NOW + HOUR, &GO).unwrap();
+        backup
+            .make(&sea.store, &NoFolders, NOW + HOUR, &GO)
+            .unwrap();
         sea.comes_back(None, &everything(&sea.store));
     }
 }
@@ -105,7 +109,11 @@ fn an_old_list_costs_nothing() {
         sea.bucket().now().time = Some(at);
         // Every third day the same large thing is back, so a new state needs an old
         // pack that no state between them did.
-        std::fs::write(&head, noise(1000 + (n % 3) as u64 * (n / 20 + 1) as u64, 600_000)).unwrap();
+        std::fs::write(
+            &head,
+            noise(1000 + (n % 3) as u64 * (n / 20 + 1) as u64, 600_000),
+        )
+        .unwrap();
         put(&sea.store, "inbox", "same", format!("{n}").as_bytes());
         sea.bucket().now().lags = [0, 1, 3, 7][n as usize % 4];
         let made = backup.make(&sea.store, &NoFolders, at, &GO).unwrap();
@@ -134,7 +142,10 @@ fn an_old_list_costs_nothing() {
     let left = sea.open_elsewhere().states().unwrap();
     assert!((28..40).contains(&left.len()), "{}", left.len());
     for found in left.iter().step_by(6).chain(left.last()) {
-        let (_, expected) = expected.iter().find(|(name, _)| *name == found.name).unwrap();
+        let (_, expected) = expected
+            .iter()
+            .find(|(name, _)| *name == found.name)
+            .unwrap();
         sea.comes_back(Some(&found.name), expected);
     }
 }
@@ -166,7 +177,10 @@ fn a_damaged_pack_there_is_found_and_copied_again() {
     let pack = sea.bucket().now().names("backup/packs/").remove(0);
     sea.bucket().now().damage(&pack);
     let checked = sea.open_elsewhere().check(true, &GO).unwrap();
-    assert!(checked.troubles[0].contains("not what was written"), "{checked:?}");
+    assert!(
+        checked.troubles[0].contains("not what was written"),
+        "{checked:?}"
+    );
     drop(backup);
     let made = sea.open().make(&sea.store, &NoFolders, NOW + HOUR, &GO);
     assert!(made.unwrap().troubles[0].contains("copied again"));

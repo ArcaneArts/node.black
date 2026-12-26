@@ -14,7 +14,9 @@ fn everything_comes_back_from_another_computer() {
         let before = everything(&sea.store);
         put(&sea.store, "calendar", "later", b"later");
         std::fs::write(sea.home.path().join("org/folders/code/HEAD"), "other").unwrap();
-        let second = backup.make(&sea.store, &NoFolders, NOW + HOUR, &GO).unwrap();
+        let second = backup
+            .make(&sea.store, &NoFolders, NOW + HOUR, &GO)
+            .unwrap();
         // Only what is new is sent.
         assert!(first.written > 4_000_000, "{first:?}");
         assert!(second.new && second.written < 300_000, "{second:?}");
@@ -51,7 +53,10 @@ fn a_restore_asks_little() {
     sea.bucket().now().asked.clear();
     sea.comes_back(None, &everything(&sea.store));
     let asked = sea.bucket().now().asked.len();
-    assert!(asked <= packs * 4 + 8, "{asked} questions for {packs} packs");
+    assert!(
+        asked <= packs * 4 + 8,
+        "{asked} questions for {packs} packs"
+    );
 }
 
 /// Nobody can work in the folder of a repository while it is read. That may not
@@ -85,7 +90,10 @@ fn a_slow_server_keeps_nobody_from_working() {
         .collect();
     assert_eq!(left, Vec::<String>::new());
     let sent = all.saturating_sub(still);
-    assert!(sent > Duration::from_millis(700), "{all:?}, of that still {still:?}");
+    assert!(
+        sent > Duration::from_millis(700),
+        "{all:?}, of that still {still:?}"
+    );
     sea.bucket().now().speed = 0;
     sea.comes_back(None, &everything(&sea.store));
 }

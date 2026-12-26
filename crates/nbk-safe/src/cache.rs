@@ -109,7 +109,9 @@ impl Cache {
 
     /// The names of all packs.
     pub fn packs(&self) -> Result<Vec<Pack>> {
-        let mut find = self.0.prepare("SELECT number, name, broken, bytes, unneeded FROM packs")?;
+        let mut find = self
+            .0
+            .prepare("SELECT number, name, broken, bytes, unneeded FROM packs")?;
         let found = find.query_map([], |r| {
             Ok(Pack {
                 number: r.get(0)?,
@@ -167,7 +169,8 @@ impl Cache {
     }
 
     pub fn forget_state(&self, name: &str) -> Result<()> {
-        self.0.execute("DELETE FROM states WHERE name = ?1", [name])?;
+        self.0
+            .execute("DELETE FROM states WHERE name = ?1", [name])?;
         Ok(())
     }
 

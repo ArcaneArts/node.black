@@ -20,7 +20,10 @@ fn the_password_is_kept_sealed_and_never_said() {
         let typed = Secret::new("not the right one");
         wrong.secrets.insert("password".into(), typed);
         let e = keeper.add_away(wrong, 60).unwrap_err();
-        assert!(matches!(&e, Error::Input { field, .. } if field == "password"), "{e}");
+        assert!(
+            matches!(&e, Error::Input { field, .. } if field == "password"),
+            "{e}"
+        );
         assert!(!format!("{e} {e:?}").contains("not the right one"));
         assert_eq!(keeper.wishes().unwrap().places, []);
 
@@ -30,7 +33,10 @@ fn the_password_is_kept_sealed_and_never_said() {
             let bytes = std::fs::read(one.unwrap().path()).unwrap_or_default();
             all += &String::from_utf8_lossy(&bytes);
         }
-        assert!(all.contains("127.0.0.1") && !all.contains(PASSWORD), "{all}");
+        assert!(
+            all.contains("127.0.0.1") && !all.contains(PASSWORD),
+            "{all}"
+        );
         assert!(!path.display().to_string().contains(PASSWORD));
 
         // The same place again without a password keeps the one it had, also a moment
@@ -65,7 +71,9 @@ fn another_server_in_its_place_gets_no_password() {
         unreachable!()
     };
     let before = disk.now().entered;
-    keeper.run(&sea.store, &NoFolders, &|| NOW + HOUR, &GO).unwrap();
+    keeper
+        .run(&sea.store, &NoFolders, &|| NOW + HOUR, &GO)
+        .unwrap();
     let status = keeper.status().unwrap().remove(&path).unwrap();
     let (_, why) = status.failing.unwrap();
     assert!(why.contains("another key than before"), "{why}");
@@ -74,7 +82,9 @@ fn another_server_in_its_place_gets_no_password() {
     let mut way = sea.way.clone();
     way.settings.insert("server_key".into(), String::new());
     keeper.add_away(way, 60).unwrap();
-    keeper.run(&sea.store, &NoFolders, &|| NOW + 2 * HOUR, &GO).unwrap();
+    keeper
+        .run(&sea.store, &NoFolders, &|| NOW + 2 * HOUR, &GO)
+        .unwrap();
     assert_eq!(keeper.status().unwrap()[&path].failing, None);
 }
 
@@ -90,9 +100,17 @@ fn a_key_that_may_not_remove_keeps_everything() {
     for n in 0..40_i64 {
         time.set(NOW + n * 12 * HOUR);
         put(&sea.store, "inbox", "same", n.to_string().as_bytes());
-        news.extend(keeper.run(&sea.store, &NoFolders, &|| time.get(), &GO).unwrap());
+        news.extend(
+            keeper
+                .run(&sea.store, &NoFolders, &|| time.get(), &GO)
+                .unwrap(),
+        );
     }
-    assert_eq!(news, [], "that was somebody's choice, and is nothing to worry about");
+    assert_eq!(
+        news,
+        [],
+        "that was somebody's choice, and is nothing to worry about"
+    );
     let status = keeper.status().unwrap().remove(&path).unwrap();
     assert!(status.keeps_all && status.failing.is_none(), "{status:?}");
     assert_eq!(status.states, 40);

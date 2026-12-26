@@ -244,7 +244,11 @@ impl Away {
                 Err(wrong) => wrong,
             };
             let place = || self.place.clone();
-            let name = || what.split_once(' ').map_or(what, |(_, name)| name).to_owned();
+            let name = || {
+                what.split_once(' ')
+                    .map_or(what, |(_, name)| name)
+                    .to_owned()
+            };
             match wrong {
                 Wrong::Silent => {
                     let known = self.answered.load(Ordering::Relaxed);

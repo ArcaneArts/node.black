@@ -8,8 +8,7 @@ use clap::{Args, Subcommand};
 use nbk_core::op::AddBackup;
 use nbk_core::{BackupPlace, BackupWay, Error as CoreError, Failing};
 use nbk_safe::{
-    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, StillFolders, Target, Way,
-    restore,
+    Backup, Doors, Folder, Keeper, Missing, News, NoFolders, StillFolders, Target, Way, restore,
 };
 use nbk_store::{Key, SealedSoFar, Secret, Store};
 use nbk_tree::{Safekeeping, Tree};
@@ -271,7 +270,10 @@ impl Backups {
                 let Some(place) = place else {
                     let (_, keeper) = here.keeper()?;
                     let places = keeper.wishes().map_err(wrong)?.places.into_iter();
-                    return check(places.map(|place| (keeper.open(&place.path), place.path)), all);
+                    return check(
+                        places.map(|place| (keeper.open(&place.path), place.path)),
+                        all,
+                    );
                 };
                 // The organization knows the way, if it is here.
                 if let (Ok((_, keeper)), None) = (here.keeper(), &key_file)
@@ -777,7 +779,11 @@ fn way_of(place: AddBackup) -> Way {
             way.settings.insert(name.into(), value.trim().to_owned());
         }
     }
-    let is = if place.way == BackupWay::S3 { "s3" } else { "sftp" };
+    let is = if place.way == BackupWay::S3 {
+        "s3"
+    } else {
+        "sftp"
+    };
     way.settings.insert("way".into(), is.into());
     let secrets = [
         ("password", place.password),
@@ -786,7 +792,8 @@ fn way_of(place: AddBackup) -> Way {
     ];
     for (name, secret) in secrets {
         if let Some(secret) = secret.filter(|secret| !secret.reveal().is_empty()) {
-            way.secrets.insert(name.into(), Secret::new(secret.reveal()));
+            way.secrets
+                .insert(name.into(), Secret::new(secret.reveal()));
         }
     }
     way

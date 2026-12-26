@@ -422,7 +422,10 @@ fn said(no: &No) -> Wrong {
     match (&*no.code, no.status) {
         ("NoSuchKey", _) => Wrong::Missing,
         (
-            "QuotaExceeded" | "InsufficientStorage" | "XMinioStorageFull" | "StorageFull"
+            "QuotaExceeded"
+            | "InsufficientStorage"
+            | "XMinioStorageFull"
+            | "StorageFull"
             | "StorageQuotaExceeded",
             _,
         )

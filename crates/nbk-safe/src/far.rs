@@ -375,14 +375,21 @@ mod tests {
         assert_eq!(sending.sent().len(), 2);
         sending.put("third".into(), vec![1], vec![], false).unwrap();
         assert!(sending.wait().is_err());
-        assert!(sending.put("fourth".into(), vec![1], vec![], false).is_err());
+        assert!(
+            sending
+                .put("fourth".into(), vec![1], vec![], false)
+                .is_err()
+        );
         assert_eq!(sending.sent().len(), 0);
     }
 
     #[test]
     fn answers_come_in_the_order_of_the_questions() {
         let all: Vec<u32> = (0..100).collect();
-        assert_eq!(each(&all, |n| n * 2), (0..200).step_by(2).collect::<Vec<_>>());
+        assert_eq!(
+            each(&all, |n| n * 2),
+            (0..200).step_by(2).collect::<Vec<_>>()
+        );
         assert_eq!(each(&[] as &[u32], |n| *n), Vec::<u32>::new());
     }
 }

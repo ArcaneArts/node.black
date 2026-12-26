@@ -282,7 +282,9 @@ impl Keeper {
             plain.insert(name, text);
         }
         let text = Zeroizing::new(serde_json::to_vec(&plain).unwrap_or_default());
-        let sealed = self.seals()?.seal(path.as_os_str().as_encoded_bytes(), &text)?;
+        let sealed = self
+            .seals()?
+            .seal(path.as_os_str().as_encoded_bytes(), &text)?;
         Ok(hex(&sealed))
     }
 

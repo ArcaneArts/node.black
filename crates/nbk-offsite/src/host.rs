@@ -57,12 +57,7 @@ fn tidy(host: &str) -> String {
 }
 
 impl Secrets for Mine {
-    fn fill(
-        &self,
-        bytes: &[u8],
-        to: nbk_reach::Place<'_>,
-        _: How,
-    ) -> io::Result<Option<Vec<u8>>> {
+    fn fill(&self, bytes: &[u8], to: nbk_reach::Place<'_>, _: How) -> io::Result<Option<Vec<u8>>> {
         let mut out: Option<Vec<u8>> = None;
         for (fake, secret) in self.all.values() {
             let real = String::from_utf8_lossy(secret.reveal());
@@ -159,13 +154,7 @@ impl Host for Out {
     async fn everyones(&self, _: &str, _: &Query) -> Result<Vec<(String, Record)>> {
         none()
     }
-    async fn tally(
-        &self,
-        _: &str,
-        _: &Query,
-        _: Option<&str>,
-        _: &[&str],
-    ) -> Result<Vec<Tally>> {
+    async fn tally(&self, _: &str, _: &Query, _: Option<&str>, _: &[&str]) -> Result<Vec<Tally>> {
         none()
     }
     async fn other(&self, _: &str) -> Result<(Node, Level, Arc<dyn Host>)> {

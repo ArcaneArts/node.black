@@ -99,7 +99,11 @@ impl http_body::Body for Body {
 pub fn part(asked: &Asked, bytes: &[u8]) -> Says {
     let range = asked.header("range").and_then(|range| {
         let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
-        let to = if to.is_empty() { usize::MAX } else { to.parse().ok()? };
+        let to = if to.is_empty() {
+            usize::MAX
+        } else {
+            to.parse().ok()?
+        };
         Some((from.parse::<usize>().ok()?, to))
     });
     match range {

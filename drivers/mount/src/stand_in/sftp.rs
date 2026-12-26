@@ -233,7 +233,10 @@ impl Visit {
                     return Some(Says::status(number, 4));
                 };
                 let (at, bytes) = (all.long(), all.bytes());
-                if disk.room.is_some_and(|room| disk.size() + bytes.len() > room) {
+                if disk
+                    .room
+                    .is_some_and(|room| disk.size() + bytes.len() > room)
+                {
                     return Some(Says::status(number, 4));
                 }
                 let written = disk.write_at(path, at, bytes);

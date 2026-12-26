@@ -73,8 +73,7 @@ impl Address {
     /// Adds something that is not in the address, such as the access key.
     #[must_use]
     pub fn and(mut self, name: &str, value: Option<String>) -> Self {
-        self.0
-            .extend(value.map(|value| (name.to_owned(), value)));
+        self.0.extend(value.map(|value| (name.to_owned(), value)));
         self
     }
 

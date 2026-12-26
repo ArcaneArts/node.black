@@ -20,8 +20,7 @@ fn cut_off_anywhere(mut sea: Sea) {
         let happens = step % 2 == 0;
         let cut = Cut::new(sea.target(), step, happens);
         let made = Backup::open(Box::new(cut), &sea.key, Some(&sea.remember()));
-        let made =
-            made.and_then(|mut backup| backup.make(&sea.store, &NoFolders, NOW + HOUR, &GO));
+        let made = made.and_then(|mut backup| backup.make(&sea.store, &NoFolders, NOW + HOUR, &GO));
         // Whatever happened, what is there is whole.
         let mut there = sea.open_elsewhere();
         let checked = there.check(false, &GO).unwrap();
