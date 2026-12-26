@@ -20,7 +20,7 @@ const breaks = /Failed to load resource|dynamically imported module|Importing a 
 
 export const BROKEN: Check[] = [
   {
-    name: 'broken: an open page gets the new version by itself after the server was updated', at: '/at/projects?cold', on: desktop, breaks,
+    name: 'broken: an open page gets the new version by itself after the server was updated', at: '/at/projects', on: desktop, breaks,
     async run(page) {
       const parts = await gone(page);
       let loaded = 0;
@@ -36,7 +36,7 @@ export const BROKEN: Check[] = [
     },
   },
   {
-    name: 'broken: what stays gone says so, and the rest goes on', at: '/at/projects?cold', on: desktop, breaks,
+    name: 'broken: what stays gone says so, and the rest goes on', at: '/at/projects', on: desktop, breaks,
     async run(page) {
       // It was loaded again a moment ago, and that did not help.
       await page.evaluate(() => sessionStorage.setItem('nb-loaded-again', String(Date.now())));
@@ -53,7 +53,7 @@ export const BROKEN: Check[] = [
     },
   },
   {
-    name: 'broken: without a server it says that', at: '/at/projects?cold', on: desktop, breaks,
+    name: 'broken: without a server it says that', at: '/at/projects', on: desktop, breaks,
     async run(page) {
       await page.route('**/*', (route) => route.abort());
       await place(page, 'Tables').click();

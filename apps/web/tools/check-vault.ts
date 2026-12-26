@@ -107,8 +107,15 @@ export const VAULT: Check[] = [
       await page.getByRole('button', { name: 'Lock it now' }).click();
       await page.getByText('Team is locked').waitFor();
       for (const one of SEEN) must(!(await everything(page)).includes(one), `it still says ${one}`);
+      // Whoever locked one is asked again, for all of them.
       await side(page).getByRole('link', { name: 'Vaults' }).click();
-      await page.getByRole('list', { name: 'Vaults' }).waitFor();
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).click();
+      await row(page, 'Harbor office').waitFor();
+      await page.getByRole('button', { name: 'Lock all now' }).click();
+      await row(page, 'Harbor office').waitFor({ state: 'detached' });
+      await page.getByRole('button', { name: 'Open all 2' }).click();
+      await dialog(page).getByRole('button', { name: 'Use a passkey' }).waitFor();
     },
   },
   ...([['desktop', desktop], ['phone', phone]] as const).map(([name, on]): Check => ({

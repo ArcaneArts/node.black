@@ -473,19 +473,9 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A339 | At the bottom of the sidebar stands who is signed in, which leads to their page, and the bell with its number. Search and the organization stay at the top. Without a connection it says "Offline" under the name. In an app for one job only Search stays at the top, because what is below the app can be a lot. |
 | A340 | What stands beside a page can be from 280 to 520 pixels wide, and a list with a bar of its own from 220 to 380. The page keeps at least 532 pixels, as before. The width is kept for the device and not for the account, because it is about a screen. |
 | A341 | The browser does not show the address of a link that leads to a place in the app. It does for links in notes, messages, comments, mail and embeds, and for all that leave the app, because there somebody has to see where they would end up. |
-| A342 | A color, an emoji and a picture belong to the node and not to whoever looks, and changing them takes Write. They are one thing for undo: what somebody chose since stays, and the older change is skipped. |
-| A343 | Eight colors to press, any other in the dialog. They are the ones of labels and calendars. A color that is chosen has 3 to 1 to whatever is behind it, so orange and yellow are darker in the light than one might paint them. |
-| A344 | A folder is full exactly if a list of it would have something for whoever looks. Something closed to them stands in that list with its name, so such a folder is full. With a link for anybody it does not, and there the folder is empty. |
-| A345 | A folder of which nobody knows whether it is empty is drawn full: on another server before somebody looked, and in a repository or an archive. |
-| A346 | A picture stands in place of an icon with round corners and not as a circle, because what is round is a person. On a folder it is on the front, and at the size of a list at the corner. |
-| A347 | An emoji or a picture that somebody chose for a file takes the place of its thumbnail. A color alone does not, and is a line around it. |
-| A348 | A calendar has one color, for everybody. The setting of its own is gone, and so is a color only for oneself. Choosing one in Apple's Calendar changes it for everybody, if one has Write, and is refused otherwise. A calendar without one gets a color by itself in the app, as before. |
-| A349 | An avatar cannot be customized. Its picture is the one everybody sees beside its name. |
-| A350 | What is inside a folder on another server can be customized like anything else (S69). It is kept here, and the other server does not hear of it. |
 | A342 | The bar of a page is over what scrolls and not in it, so only the contents bounce, on phones too. Nothing bounces where names of columns, hours or days have to stay in sight, and on the first page of an app for one job, where pulling looks again. |
 | A343 | Going to another week or month in the calendar jumps there, and its events come in like on any other page. It glided there before. Scrolling by hand is as it was. |
 | A344 | A wait shows three small dots after half a second, and no gray shapes of what is coming. |
-| A345 | The code of the pages comes one by one while nothing else goes on, a second after the app has started, so the first visit to a page is as quick as the next. The editor is part of that and comes last. |
 | A346 | The Vaults app opens what the server gives out without asking, which is what only holds variables, or everything within the minute after somebody showed who they are. "Who looked" says so for each. One proof opens all that are closed. Words typed into its search go when a vault locks. It does not offer to look everywhere with them, because that would put them into an address. |
 | A347 | Vaults as an app for one job takes nothing from the share sheet. Holding its icon offers a new sign-in. |
 | A348 | An app opens up below itself in the sidebar while somebody is in it, and only that one. There is no arrow for looking into one without going there: pressing the app is one press too, shows all of them together, and it would have to ask the server for apps that nobody opened. It takes 360 ms on our curve, height and fade together, and closing is the same backward. That is how Prism does it. |
@@ -513,6 +503,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A370 | A calendar has one color, for everybody. The setting of its own is gone, and so is a color only for oneself. Choosing one in Apple's Calendar changes it for everybody, if one has Write, and is refused otherwise. A calendar without one gets a color by itself in the app, as before. |
 | A371 | An avatar cannot be customized. Its picture is the one everybody sees beside its name. |
 | A372 | What is inside a folder on another server cannot be customized. The connected folder itself can. |
+| A373 | What is inside a folder on another server can be customized like anything else (S69). It is kept here, and the other server does not hear of it. |
 
 ## Open questions
 

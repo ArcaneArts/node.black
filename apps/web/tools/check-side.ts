@@ -350,16 +350,13 @@ export const SIDE: Check[] = [
     },
   },
   {
-    name: 'side: an app for one job has its own things below its name', at: '/apps/calendar?only=calendar', on: desktop,
+    name: 'side: an app for one job opens up to what is in it', at: '/apps/calendar?only=calendar', on: desktop,
     async run(page) {
-      const places = page.locator('.nb-side-list .nb-side-group').first().locator('a.nb-place');
-      for (let i = 0; i < 100 && (await places.count()) < 3; i++) await page.waitForTimeout(50);
-      same(await places.allInnerTexts(), ['boats', 'home', 'launch'], 'the calendars');
-      same(await page.locator('.nb-fold').count(), 0, 'nothing to open or close');
-      await places.nth(1).click();
+      await opens(page, 'Calendar', ['boats', 'home', 'launch'], 'the calendars');
+      await below(page, 'Calendar').getByRole('link', { name: 'home' }).click();
       await page.waitForURL(/open=node%3Ahome/);
-      same(await marked(page), ['home: page'], 'the one somebody is at');
-      await page.locator('.nb-side-top').getByRole('link', { name: 'Calendar' }).click();
+      same(await marked(page), ['Calendar: true', 'home: page'], 'the one somebody is at');
+      await app(page, 'Calendar').click();
       await page.waitForURL((to) => !to.search.includes('open'));
       same(await marked(page), ['Calendar: page'], 'all of them');
       await page.locator('.nb-panel').getByRole('button', { name: 'launch' }).waitFor();

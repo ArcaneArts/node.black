@@ -42,16 +42,21 @@ const inOrder = (all: readonly Came[], many: number, atOnce = true) => {
   must(all.length >= many, `only ${all.length} came in: ${all.map((one) => one.text.slice(0, 20)).join(' | ')}`);
   must(all.length <= 41, `${all.length} came in`);
   same([...new Set(all.map((one) => one.long))], [300], 'how long each takes');
-  const waits = all.map((one) => one.wait);
-  same(waits, waits.toSorted((a, b) => a - b), 'one after the other');
-const said = all.map((one) => `${one.wait}:${one.text.slice(0, 12)}`).join('|');
-  if (atOnce) same(waits.slice(0, 3), [0, 17, 34], `the first three of ${said}`);
-  // What comes a moment later goes on where the rest is by then.
-  must(waits.every((one, i) => one - (waits[i - 1] ?? 0) <= 17), `a gap in ${said}`);
-  must(Math.max(...waits) <= 190, `the last one waits ${Math.max(...waits)} ms`);
-  // Things on one line may be a few pixels apart.
-  const tops = all.map((one) => Math.round(one.top));
-  must(tops.every((one, i) => one - (tops[i - 1] ?? one) > -9), `not from the top: ${tops.join()}`);
+  // What comes a moment later goes on where the rest is by then, and in its own order.
+  const batches: Came[][] = [];
+  for (const one of all) {
+    const now = batches.at(-1);
+    if (now && one.wait >= (now.at(-1)?.wait ?? 0)) now.push(one);
+    else batches.push([one]);
+  }
+  const said = all.map((one) => `${one.wait}:${one.text.slice(0, 12)}`).join('|');
+  if (atOnce) same([batches.length, ...all.slice(0, 3).map((one) => one.wait)], [1, 0, 17, 34], `the first three of ${said}`);
+  must(Math.max(...all.map((one) => one.wait)) <= 190, `the last one waits too long: ${said}`);
+  for (const now of batches) {
+    must(now.every((one, i) => i === 0 || one.wait - (now[i - 1]?.wait ?? 0) <= 17), `a gap in ${said}`);
+    // Things on one line may be a few pixels apart.
+    if (atOnce) must(now.every((one, i) => i === 0 || one.top - (now[i - 1]?.top ?? 0) > -9), `not from the top: ${now.map((one) => Math.round(one.top)).join()}`);
+  }
   must(all.every((one) => !/nb-(side|tabbar|bar|foot)\b/.test(one.in)), `it moved what stands still: ${all.map((one) => one.in).join()}`);
 };
 const both = (name: string, at: string, run: (page: Page, isPhone: boolean) => Promise<void>): Check[] =>
@@ -63,19 +68,16 @@ export const ENTER: Check[] = [
     async run(page) {
       await page.locator('[role=row]').first().waitFor();
       await rest(page);
-      // Its code comes ahead of time. This is about the answers.
-      await page.waitForFunction(() => performance.getEntriesByType('resource').some((one) => /\/user-[^/]*\.js$/.test(one.name)));
-      await page.waitForTimeout(400);
       await slow(page, 15);
       await watch(page);
       await page.evaluate(() => {
         const drawn: number[] = [];
-        let since: number | undefined;
+        // From before the press, so it is never later than what the app counts from.
+        const since = performance.now();
         const look = () => {
           for (const one of document.querySelectorAll('.nb-main .nb-loading')) {
-            since ??= performance.now();
             // A computer that is busy with other things may take longer, and then it is right.
-            if (performance.now() - since < 400) drawn.push(Number(getComputedStyle(one).opacity));
+            if (performance.now() - since < 490) drawn.push(Number(getComputedStyle(one).opacity));
           }
           requestAnimationFrame(look);
         };
