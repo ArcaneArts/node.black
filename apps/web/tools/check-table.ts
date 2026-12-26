@@ -1,6 +1,6 @@
 // Uses a table the way a person would. A part of `pnpm check table`.
 
-import { boxOf, type Check, desktop, menu, must, phone, same, scrollFrames, touch } from '@node-black/ui/testing';
+import { boxOf, type Check, desktop, menu, must, phone, rest, same, scrollFrames, touch } from '@node-black/ui/testing';
 import type { Page } from 'playwright';
 
 const TASKS = '/at/projects/boathouse/launch%20tasks';
@@ -30,7 +30,8 @@ const pick = async (page: Page, title: string, field: string) => {
   await cell(page, title, field).click();
 };
 const at = (page: Page) => page.locator('.tb-type').getAttribute('aria-label');
-const ready = (page: Page) => line(page, CRANE).waitFor();
+/** Playwright scrolls to what still moves, and can put a column out of sight for good. */
+const ready = async (page: Page) => { await line(page, CRANE).waitFor(); await rest(page); };
 const add = (page: Page, group = 0) => page.getByRole('textbox', { name: 'Add a row' }).nth(group);
 /** Puts something on the clipboard and pastes it, as if it came from Excel. */
 const paste = (page: Page, text: string) => page.locator('.tb-type').evaluate((el, said) => { const data = new DataTransfer(); data.setData('text/plain', said); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })); }, text);
@@ -594,7 +595,9 @@ export const TABLE: Check[] = [
       same(await files.getByRole('link').allInnerTexts(), ['plan.pdf', 'boat.png'], 'the files');
       await until(page, 'they are not kept', async () => ((await rowCalled(page, 'Write the launch page'))?.files as string[] | undefined)?.length === 2);
       await files.getByRole('button', { name: 'Take out plan.pdf' }).click();
-      await until(page, 'one is still there', async () => ((await rowCalled(page, 'Write the launch page'))?.files as string[] | undefined)?.length === 1);
+      const left = async () => ((await rowCalled(page, 'Write the launch page'))?.files as string[] | undefined)?.length;
+      for (let i = 0; i < 60 && (await left()) !== 1; i++) await page.waitForTimeout(50);
+      same([await left(), await files.getByRole('link').allInnerTexts()], [1, ['boat.png']], 'what is left');
     },
   },
   {

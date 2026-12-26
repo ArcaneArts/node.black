@@ -319,6 +319,7 @@ export const SIDE: Check[] = [
       for (const one of ['Share', 'Pin to sidebar', 'Rename', 'Move to trash']) must(all.includes(one), `no ${one}: ${all.join()}`);
       await below(page, 'Calendar').getByRole('link', { name: 'home' }).click({ button: 'right' });
       await page.getByRole('menuitem', { name: 'Rename' }).click();
+      await page.locator('input:focus').waitFor();
       await page.keyboard.type('at home');
       await page.keyboard.press('Enter');
       await opens(page, 'Calendar', ['at home', 'boats', 'launch'], 'renamed');

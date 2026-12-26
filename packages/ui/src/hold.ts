@@ -156,9 +156,11 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
     } else {
       const { top } = outer.getBoundingClientRect();
       // Somebody may have scrolled since, and the event for it is still to come.
-      // At the very end it can also be the browser, because less is there now.
+      // At the very end it can also be the browser, because less is there now. That
+      // only ever goes up.
       const isEnd = outer.scrollTop >= outer.scrollHeight - outer.clientHeight - 1;
-      const since = isEnd ? 0 : outer.scrollTop - scrolled.current;
+      const by = outer.scrollTop - scrolled.current;
+      const since = isEnd && by < 0 ? 0 : by;
       for (const one of seen.current) {
         const el = elementOf(one.id);
         if (!el) continue;

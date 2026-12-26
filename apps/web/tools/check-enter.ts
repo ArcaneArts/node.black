@@ -268,6 +268,36 @@ export const ENTER: Check[] = [
     },
   },
   {
+    name: 'enter: what somebody presses stands still until they let go', at: '/at/projects', on: desktop,
+    async run(page) {
+      await page.locator('[role=row]').first().waitFor();
+      await rest(page);
+      await page.addStyleTag({ content: ':root:root { --enter: 20s }' });
+      await goTo(page, '/at/projects/api');
+      const row = page.locator('[role=row]:has(b:text-is("README.md"))');
+      await row.waitFor();
+      const now = () => row.evaluate((el) => ({ top: Math.round(el.getBoundingClientRect().top * 10) / 10, seen: getComputedStyle(el).opacity, moves: el.getAnimations().some((one) => one.playState === 'running') }));
+      const { x, y, width, height } = await row.boundingBox() ?? { x: 0, y: 0, width: 0, height: 0 };
+      const middle = { x: x + width / 2, y: y + height / 2 };
+      await page.mouse.move(middle.x, middle.y);
+      // While one page takes the place of another, neither of them can be pressed.
+      await page.waitForFunction((at) => document.elementFromPoint(at.x, at.y)?.closest('[role=row]'), middle);
+      const before = await now();
+      must(before.moves && before.seen !== '1', `it had come in already: ${JSON.stringify(before)}`);
+      await page.mouse.down();
+      const down = await now();
+      must(!down.moves && down.seen === '1', `it is not there at once: ${JSON.stringify(down)}`);
+      must(Math.abs(down.top - before.top) < 1, `it went from ${before.top} to ${down.top}`);
+      await page.waitForTimeout(150);
+      same(await now(), down, 'while it is pressed');
+      await page.mouse.up();
+      await row.and(page.locator('[aria-selected=true]')).waitFor();
+      await page.waitForTimeout(100);
+      const after = await now();
+      must(!after.moves && after.top < down.top, `it stays where it was pressed: ${JSON.stringify(after)}`);
+    },
+  },
+  {
     name: 'enter: nothing with reduced motion', at: '/at/projects?me=dana', on: { ...desktop, reducedMotion: 'reduce' },
     async run(page) {
       await page.locator('[role=row]').first().waitFor();

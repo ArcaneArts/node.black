@@ -1,5 +1,5 @@
 import { desktop, phone } from './site.ts';
-import { boxOf, type Check, menu, must, part, same, scrollFrames, touch } from './try.ts';
+import { boxOf, type Check, menu, must, part, rest, same, scrollFrames, touch } from './try.ts';
 
 const row = (name: string) => `[role=row]:has(b:text-is("${name}"))`;
 const ENTRIES = ['Open', 'Share', 'Always sync', 'Copy link', 'Rename', 'Move', 'Move to trash'];
@@ -8,12 +8,19 @@ const lanes = (page: import('playwright').Page) => page.locator('[data-lane]').e
 /** The channel with 100,000 messages. */
 const channel = (page: import('playwright').Page) => ({
   does: (what: 'older' | 'newer' | 'add' | 'goTo', to?: number) => page.evaluate(([name, number]) => (window as unknown as { channel: Record<string, (to?: number) => void> }).channel[String(name)]?.(number as number), [what, to] as const),
-  place: (id: string) => page.locator(`[data-message=${id}]`).boundingBox(),
+  /** Where it stands. While the page comes in, it is up to 10 pixels lower. */
+  place: async (id: string) => {
+    await rest(page);
+    return page.locator(`[data-message=${id}]`).boundingBox();
+  },
   /** Whatever is in the middle of the window. */
-  inSight: () => page.evaluate(() => {
-    const all = [...document.querySelectorAll<HTMLElement>('[data-message]')];
-    return all.find((one) => one.getBoundingClientRect().top > innerHeight / 3)?.dataset.message ?? '';
-  }),
+  inSight: async () => {
+    await rest(page);
+    return page.evaluate(() => {
+      const all = [...document.querySelectorAll<HTMLElement>('[data-message]')];
+      return all.find((one) => one.getBoundingClientRect().top > innerHeight / 3)?.dataset.message ?? '';
+    });
+  },
 });
 
 export const CHECKS: Check[] = [
@@ -200,7 +207,8 @@ export const CHECKS: Check[] = [
     name: 'dialog: a click outside or Escape closes it, and focus comes back', at: '/sheet/do', on: desktop,
     async run(page) {
       const open = page.getByRole('button', { name: 'Open a dialog' });
-      await open.click();
+      // With the keyboard: in Safari, a button that is clicked never has the focus.
+      await open.press('Enter');
       await page.getByRole('dialog').waitFor();
       must(await page.getByRole('textbox', { name: 'Name' }).evaluate((el) => el === document.activeElement), 'the first field has no focus');
       await page.keyboard.press('Escape');
@@ -429,6 +437,7 @@ export const CHECKS: Check[] = [
   {
     name: 'long thread: messages that arrive in the middle of a scroll do not undo it', at: '/screen/channel', on: desktop,
     async run(page) {
+      await rest(page);
       // Scrolls many times between two frames, in both directions. Whatever is
       // in sight may move by what was scrolled, and by nothing else.
       const [up, down] = await page.evaluate(async () => {
@@ -455,6 +464,36 @@ export const CHECKS: Check[] = [
       const first = await page.locator('[data-message]').first().getAttribute('data-message');
       must(up < 2 && down < 2, `it moved by itself, ${Math.round(up)} pixels on the way up and ${Math.round(down)} on the way down`);
       return `at ${first}`;
+    },
+  },
+  {
+    name: 'long thread: whoever scrolls to its end in the moment more arrives stays there', at: '/screen/channel', on: desktop,
+    async run(page) {
+      const { does, place } = channel(page);
+      await does('goTo', 41_000);
+      await page.locator('[data-message=m41000]').waitFor();
+      await place('m41000');
+      const moved = await page.evaluate(async () => {
+        const outer = document.querySelector<HTMLElement>('.nb-scroll');
+        if (!outer) throw new Error('nothing scrolls');
+        const frame = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done)); });
+        const end = outer.scrollHeight - outer.clientHeight;
+        // Not so close that it asks for more by itself.
+        outer.scrollTop = end - 900;
+        await frame();
+        await frame();
+        outer.scrollTop = end;
+        const all = () => [...document.querySelectorAll<HTMLElement>('[data-message]')];
+        const last = all().at(-1)?.dataset.message;
+        const place = () => all().find((one) => one.dataset.message === last)?.getBoundingClientRect().top ?? NaN;
+        const was = place();
+        (window as unknown as { channel: { newer: () => void } }).channel.newer();
+        await frame();
+        await frame();
+        if (last === all().at(-1)?.dataset.message) throw new Error('nothing arrived');
+        return Math.round(place() - was);
+      });
+      must(Math.abs(moved) < 2, `it went back ${moved} pixels`);
     },
   },
   {
@@ -513,13 +552,21 @@ export const CHECKS: Check[] = [
   {
     name: 'signs: any emoji, by name or by typing it', at: '/screen/channel', on: desktop,
     async run(page) {
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      const said = page.locator('[data-message]').filter({ hasText: '(99943)' });
+      const more = said.getByRole('button', { name: 'React with something else' });
+      // While the list finds its place, a message can leave the mouse that was on it.
+      const react = async () => {
+        for (let i = 0; i < 10; i++) {
+          await said.hover();
+          if (await more.click({ timeout: 1000 }).then(() => true, () => false)) return;
+        }
+        must(false, 'its buttons never stayed');
+      };
+      await react();
       await page.getByRole('textbox', { name: 'Find an emoji' }).fill('rocket');
       await page.keyboard.press('Enter');
       await page.getByText('🚀 on m99943').waitFor();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).hover();
-      await page.locator('[data-message]').filter({ hasText: '(99943)' }).getByRole('button', { name: 'React with something else' }).click();
+      await react();
       await page.getByRole('textbox', { name: 'Find an emoji' }).fill('🧑‍🚒');
       await page.keyboard.press('Enter');
       await page.getByText('🧑‍🚒 on m99943').waitFor();

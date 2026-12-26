@@ -379,6 +379,26 @@ function play(parts: readonly Part[], wave: { from: number; many: number }): voi
 /** Whether something is what somebody types or goes through right now. */
 const holds = (focused: Element, el: Element): boolean => el.contains(focused) || (focused.contains(el) && !focused.matches('[role=dialog]'));
 
+/** What somebody presses right now, as far as it is still on its way. */
+let pressed: Animation[] = [];
+let letsGo: ReturnType<typeof setTimeout> | undefined;
+/** It is there at once, and stands where it is until they have let go. If it moved on,
+ * they would let go beside a small button, and nothing would happen. */
+function press(target: Element): void {
+  letGo();
+  for (const [el, one] of moving) {
+    if (!el.contains(target) || !(one.effect instanceof KeyframeEffect)) continue;
+    const { translate } = getComputedStyle(el);
+    one.pause();
+    one.effect.setKeyframes({ translate: [translate, translate] });
+    pressed.push(one);
+  }
+}
+function letGo(): void {
+  clearTimeout(letsGo);
+  for (const one of pressed.splice(0)) one.cancel();
+}
+
 let listens = false;
 /** Whoever does something is past the loading. What comes after that is an answer
  * to them, and stands there at once. */
@@ -389,13 +409,20 @@ function listen(): void {
     if (e instanceof KeyboardEvent) {
       if (['Shift', 'Meta', 'Control', 'Alt'].includes(e.key)) return;
       keyAt = ['Enter', ' '].includes(e.key) ? 0 : performance.now();
-    } else if (e.type === 'pointerdown') keyAt = 0;
+    } else if (e.type === 'pointerdown') {
+      keyAt = 0;
+      if (e.target instanceof Element) press(e.target);
+    }
     for (const one of entrances.values()) one.end();
   };
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, over, { capture: true, passive: true });
+  // A click comes after the finger is gone, and looks for what is there by then.
+  const soon = (ms: number) => { clearTimeout(letsGo); letsGo = setTimeout(letGo, ms); };
+  addEventListener('click', () => soon(0), { capture: true });
+  for (const type of ['pointerup', 'pointercancel']) addEventListener(type, () => soon(400), { capture: true });
   // Nobody types into something that is still on its way.
   addEventListener('focusin', ({ target }) => {
     if (!(target instanceof Element)) return;
-    for (const [el, one] of [...moving]) if (holds(target, el)) one.cancel();
+    for (const [el, one] of [...moving]) if (holds(target, el) && !pressed.includes(one)) one.cancel();
   }, { capture: true });
 }

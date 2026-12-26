@@ -90,6 +90,13 @@ export async function scrollFrames(page: Page, seconds = 3) {
   return { typical: at(0.5), slow: at(0.99), frames: times.length };
 }
 
+/** How it begins and how it ends: Playwright tells what it waited for first, and what was
+ * in the way last. */
+function short(message: string): string {
+  const lines = message.split('\n').filter((one) => one.trim() !== '');
+  return (lines.length > 16 ? [...lines.slice(0, 6), '…', ...lines.slice(-9)] : lines).join('\n     ');
+}
+
 /** Runs checks a few at a time, and the ones that measure something alone.
  * Words on the command line pick the ones that have them in their name. */
 export async function runChecks(all: readonly Check[], site: Site): Promise<void> {
@@ -100,12 +107,17 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
   const run = async (check: Check) => {
     const wrong: string[] = [];
     let said: string | void = undefined;
+    let page: Page | undefined;
     try {
-      const page = await site.open(check.at, check.on, wrong);
+      page = await site.open(check.at, check.on, wrong);
       // Our builder does many jobs at once, and slow is not broken there.
       page.setDefaultTimeout(process.env['CI'] ? 30_000 : 6000);
+      // `SLOW=8` before a check in Chromium makes a fast computer as slow as a busy one.
+      const slow = Number(process.env['SLOW'] ?? 1);
+      if (slow > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow });
       said = await check.run(page);
       await page.context().close();
+      page = undefined;
       const { breaks } = check;
       if (breaks) wrong.splice(0, wrong.length, ...wrong.filter((one) => !breaks.test(one)));
     } catch (e) {
@@ -115,7 +127,10 @@ export async function runChecks(all: readonly Check[], site: Site): Promise<void
         left += 1;
         return;
       }
-      wrong.push(e instanceof Error ? e.message.split('\n').slice(0, 6).join('\n     ') : String(e));
+      wrong.push(e instanceof Error ? short(e.message) : String(e));
+    } finally {
+      // One that failed would go on drawing, and slow down all that come after it.
+      await page?.context().close().catch(() => undefined);
     }
     if (wrong.length > 0) failed += 1;
     console.log(`${wrong.length > 0 ? 'FAIL' : ' ok '} ${check.name}${said ? ` (${said})` : ''}${wrong.map((one) => `\n     ${one}`).join('')}`);
