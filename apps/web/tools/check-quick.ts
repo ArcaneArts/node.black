@@ -21,7 +21,7 @@ async function look(page: Page, name: string) {
   await page.keyboard.press('Space');
   await called(page, name);
 }
-const API = '/at/projects/api';
+const API = '/tidewater/projects/api';
 
 export const QUICK: Check[] = [
   {
@@ -117,7 +117,7 @@ export const QUICK: Check[] = [
   {
     name: 'quick: whoever may only read cannot write in it', at: `${API}?me=lee`, on: desktop,
     async run(page) {
-      await page.goto(page.url().replace(/\/at.*/, '/at/projects/boathouse?me=lee'));
+      await page.goto(new URL('/at/projects/boathouse?me=lee', page.url()).href);
       await look(page, 'budget.md');
       await quick(page).locator('.cm-content').waitFor();
       same(await quick(page).locator('.cm-content').getAttribute('contenteditable'), 'false', 'to be written in');
