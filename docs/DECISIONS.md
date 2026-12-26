@@ -395,6 +395,7 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A250 | A photo of Google Photos is one file, in the folder of its year. An album is a folder of links to those. |
 | A251 | The files of one Takeout belong together if they are in one folder and their names say so. Nobody has to choose them one by one. |
 | A252 | The mail of a Takeout always goes into a folder that only whoever imports can open, also if the rest goes somewhere that others see. It is on from the start, because it is what most people come for. |
+| A253 | On the screen, conflicts of a pull request are solved on its own branch, and never while merging. Whoever approves it sees the result first. Whoever has Write can do it. If anybody pushes to either branch meanwhile, nothing is saved, what was chosen for places that stayed the same is kept, and the rest is asked again. |
 
 ## Open questions
 

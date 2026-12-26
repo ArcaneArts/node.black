@@ -469,14 +469,17 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A branch can be brought up to date with a merge, not with a rebase.
 - A line that a comment is about is lost if the file was renamed and more than half of it changed.
 - Copying to another host was only tried against a second repository on the same Mac, never against GitHub.
-- A computer with a checkout sends unfinished work about once a minute. Nothing yet brings it into the checkout of another computer. `git fetch <address of the repository>/unfinished` does it by hand.
+- A computer with a checkout sends unfinished work about once a minute. Nothing yet brings it into the checkout of another computer. `git fetch <address of the server>/git/node:<ID of the repository>.git/unfinished` does it by hand.
 - A device that has sent unfinished work keeps it there until it removes it. Nothing cleans up after a computer that is gone.
 - Whoever may write can report a check. There is no way to say that only a certain program may.
-- Protecting a branch has a form in the menu and no page that lists what is protected. The command line, AIs and scripts can change it.
 - Files cannot be added to a repository in the browser yet, only changed, moved and removed.
 - What somebody typed in a file and did not save stays while the app is open. Loading the page again asks first, and then it is gone.
 - Searching in code goes through one branch at a time, and shows the first 50 lines.
-- Conflicts of a pull request are said and not solved on its page. Bring the other branch in on your computer, choose, and push.
+- Conflicts are solved by a merge into the branch of the pull request. Where a branch only takes commits that are put on top of it, a conflict has to be solved on a computer, and the page says so.
+- A file that is not text, that is larger than 2 MB or in an old encoding such as Latin-1 has no places to choose in a conflict. One of the two versions stays as a whole.
+- If one branch has a folder where the other one changed a file, a file that stays is called `name~` and the ID of a commit, as Git does it. Rename it afterwards.
+- What somebody chose in a conflict and did not save stays while the app is open. Loading the page again asks first, and then it is gone.
+- A release has no button that writes down what is new in it. `release_notes` does it from the command line.
 - Suggested changes in a review have no button yet. `apply_suggestions` does it from the command line.
 - A comment can be about a line of a pull request, and of a file only about all of it.
 - The changes of a pull request are shown in one column. Two beside each other are not offered yet.

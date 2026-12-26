@@ -5,7 +5,7 @@
 import { go } from '@node-black/app';
 import { type Entry, Problem, refInto, refToRecord, useClient } from '@node-black/client';
 import { TextEditor } from '@node-black/editor';
-import { Act, ActRow, Beside, Canvas, copyText, count, Go, Loading, Look, Nothing, OneOf, say, Section, Text } from '@node-black/ui';
+import { Act, ActRow, Canvas, copyText, count, Go, Loading, Nothing, OneOf, say, Section, Text } from '@node-black/ui';
 import { ArrowLeft, Check, Copy, Eye, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { type Answering, useAnswers } from './answers.ts';
@@ -34,7 +34,8 @@ export function Conflicts({ node, pull, state, may }: { node: Entry; pull: Pull;
   }
   const { picks, rest, setRest } = answers;
   const files = parts.flatMap((one) => one.conflicts?.files ?? []);
-  const left = first.total - files.filter((one) => isDone(one, picks, rest)).length;
+  // With a side for the rest, that is also for the files that are not shown yet.
+  const left = rest ? 0 : first.total - files.filter((one) => isDone(one, picks, rest)).length;
   const more = parts.at(-1)?.more === true;
   // Somebody pushed, and the answers for some of the files are still on their
   // way.
@@ -90,7 +91,7 @@ function File(it: One) {
   const path = pathIn(one, picks, rest);
   const title = one.paths.find((each) => (one.theirs ?? one.ours)?.path.startsWith(`${each}~`)) ?? one.theirs?.path ?? one.ours?.path ?? one.paths[0] ?? '';
   const nameKey = nameKeyOf(one);
-  if (wholeKeyOf(one)) return <Section title={title}><Whole {...it} title={title} /></Section>;
+  if (wholeKeyOf(one)) return <Whole {...it} title={title} />;
   if (whole && text !== null) {
     return (
       <Section title={path ?? title} act={<Act plain do={{ label: 'Back to choosing', icon: ArrowLeft, does: () => setWhole(false) }} />}>
@@ -166,14 +167,25 @@ function Whole({ node, one, pull, found, answers: { picks, rest, pick }, may, ti
   const sides = [{ version: one.ours, name: pull.into, commit: found.into }, { version: one.theirs, name: pull.from, commit: found.head }]
     .flatMap(({ version, name, commit }) => (version ? [{ kind: version.kind, name, commit, path: one.paths.find((path) => version.path.startsWith(`${path}~`)) ?? version.path }] : []));
   const files = sides.filter(({ kind }) => kind === 'file' || kind === 'program');
+  const [only] = files;
+  const value = picks.get(key) ?? rest;
   return (
-    <>
+    <Section title={title} act={files.length === 1 && only ? <Go quiet to={to(only)}>See the file</Go> : undefined}>
       <Text quiet>{why}</Text>
-      {files.length > 0 && isPicture(title) ? (
-        <Beside>{files.map(({ name, commit, path }) => <Section key={name} quiet title={name}><Look of={{ as: 'picture', picture: client.wire.address({ ref: refInto(node.ref, `${commit}/${path}`) }) }} /></Section>)}</Beside>
-      ) : files.map(({ name, path }) => <Go key={name} quiet to={to({ name, path })}>{`Look at it on ${name}`}</Go>)}
-      <OneOf label={`What stays of ${title}`} value={sideOf(picks.get(key) ?? rest)} onPick={(side) => pick(key, side)} options={options.map((option) => ({ ...option, ...(!may && { not: 'Needs Write' }) }))} />
-    </>
+      {(files.length > 1 || (only && isPicture(title))) && (
+        <Canvas reason="A picture or another file in two branches, beside each other" label={title}>
+          <div className="rp-sides">
+            {files.map(({ name, commit, path }) => (
+              <figure key={name} data-out={(value !== null && (value === 'into') !== (name === pull.into)) || undefined}>
+                <figcaption>{name}</figcaption>
+                {isPicture(title) ? <img src={client.wire.address({ ref: refInto(node.ref, `${commit}/${path}`) })} alt={`${title} on ${name}`} /> : <Go quiet to={to({ name, path })}>See the file</Go>}
+              </figure>
+            ))}
+          </div>
+        </Canvas>
+      )}
+      <OneOf label={`What stays of ${title}`} value={sideOf(value)} onPick={(side) => pick(key, side)} options={options.map((option) => ({ ...option, ...(!may && { not: 'Needs Write' }) }))} />
+    </Section>
   );
 }
 

@@ -266,6 +266,10 @@ export function play(now: number): { driver: PlayedDriver; lists: Record<string,
         if (records.some((one) => one.kind === 'release' && one.fields.tag === tag)) throw new Problem({ error: 'bad_input', field: 'tag', why: 'has a release already' });
         return { changes: [put('release', newId(), { title: tag, ...input, commit: tips.get('main'), at: at_, author: me })], said: `released ${tag}` };
       }
+      case 'add_release_file':
+        // The real one takes the ID of something that was uploaded.
+        if (typeof input.file !== 'string') throw new Problem({ error: 'bad_input', field: 'file', why: 'expected Blob' });
+        return { changes: [put('release_file', newId(), { ...input, release: on?.id, at: at_ })], said: 'added {name} to the release {title}', values: { ...values, name: input.name } };
       case 'set_mirror': return { changes: [put('mirror', 'mirror', { address: input.address, user: input.user, state: 'fine', at: at_ })], said: 'set up a copy at {address}', values: input };
       case 'remove_mirror': return { changes: [{ remove: { kind: 'mirror', id: 'mirror' } }], said: 'stopped the copy' };
       // Only whoever it belongs to gets it.

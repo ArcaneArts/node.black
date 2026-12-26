@@ -403,6 +403,12 @@ export const CODE_CHECKS: readonly Check[] = [
       await releases.getByRole('button', { name: /^Boats, tides/ }).click();
       await releases.getByText('The port can be chosen').waitFor();
       await releases.getByRole('button', { name: 'harbor-mac.zip' }).waitFor();
+      await page.getByRole('button', { name: 'More for Boats, tides and a picture' }).click();
+      await page.getByRole('menuitem', { name: 'Add a file' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('notes.txt');
+      await page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('two boats') });
+      await page.getByRole('dialog').getByRole('button', { name: 'Add a file' }).click();
+      await releases.getByRole('button', { name: 'notes.txt' }).waitFor();
       await page.getByRole('button', { name: 'New release' }).click();
       await page.getByRole('dialog').getByRole('textbox', { name: 'Tag' }).fill('v0.4.0');
       await page.getByRole('dialog').getByRole('button', { name: 'New release' }).click();

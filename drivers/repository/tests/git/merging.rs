@@ -780,4 +780,24 @@ fn very_many_conflicts_are_taken_apart_in_pages() {
     let cut = |c: &Conflict| c.parts.is_some();
     let cut: Vec<_> = (0..1500).filter(|n| cut(&found.files[*n])).collect();
     assert_eq!(cut, [10, 11, 12]);
+
+    // And one short answer is enough for all of them.
+    let by = person("Dana");
+    let solved = [Solved {
+        takes: vec![(path("f0700"), Take::Both)],
+        rest: Some(Take::Theirs),
+        ..Solved::default()
+    }];
+    let start = std::time::Instant::now();
+    let merged = repo.merge(&merge(&repo, "side", How::Merge, &by, &solved));
+    let Merged::Done(done) = merged.unwrap() else {
+        panic!()
+    };
+    println!("1,500 conflicts were solved in {:?}", start.elapsed());
+    let read = |name: &str| {
+        let id = repo.entry(done, &path(name)).unwrap().id;
+        String::from_utf8(repo.read(id, 100).unwrap()).unwrap()
+    };
+    assert_eq!(read("f0700"), "top\nours\ntheirs\n");
+    assert_eq!(read("f1499"), "top\ntheirs\n");
 }

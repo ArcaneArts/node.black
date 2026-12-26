@@ -151,7 +151,7 @@ export const missingIn = ({ what, why }: { what: string; why: string }): string 
 export function whyNot({ merges, conflicts = 0, missing = [] }: PullState, into: string): string | undefined {
   const [first] = missing.filter((one) => one.what !== 'how');
   if (first) return missingIn(first);
-  if (merges === 'conflicts') return `${conflicts === 1 ? 'One file conflicts' : `${conflicts} files conflict`} with ${into}`;
+  if (merges === 'conflicts') return `${conflicts === 1 ? 'One file conflicts' : `${conflicts.toLocaleString('en')} files conflict`} with ${into}`;
   if (merges === 'nothing') return `Everything is in ${into} already`;
   if (merges === 'unrelated') return `It has nothing in common with ${into}`;
   return undefined;

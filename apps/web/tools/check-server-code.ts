@@ -3,7 +3,8 @@
 // come conflicts that the demo does not have. It needs the program:
 //   cargo build -p nbk-cli && pnpm --dir apps/web check:code
 // NBK is another path to it, SHOW keeps a picture of every step there, light and
-// dark, BROWSER=webkit takes the one of Safari, and SIZE=phone is a phone.
+// dark, BROWSER=webkit takes the one of Safari, and SIZE=phone is a phone. ONLY
+// does some of them, such as ONLY=CODE-40,CODE-41.
 
 import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -16,10 +17,11 @@ import { comeInAs, readDemo } from './come-in.ts';
 
 const NBK = process.env.NBK ?? fileURLToPath(new URL('../../../target/debug/nbk', import.meta.url));
 const WEB = process.env.WEB ?? fileURLToPath(new URL('../dist', import.meta.url));
-const { SHOW } = process.env;
+const { SHOW, ONLY } = process.env;
 const isPhone = process.env.SIZE === 'phone';
 const kept = mkdtempSync(join(tmpdir(), 'nbk-code-'));
 const nbk = spawn(NBK, ['demo', '--listen', process.env.LISTEN ?? '127.0.0.1:0', '--dns', '127.0.0.1:0', '--folder', join(kept, 'demo'), '--web', WEB], { stdio: ['ignore', 'pipe', 'inherit'] });
+process.on('exit', () => nbk.kill());
 const { origin, links } = await readDemo(nbk);
 if (SHOW) mkdirSync(SHOW, { recursive: true });
 
@@ -39,6 +41,7 @@ async function as(who: string): Promise<Page> {
   return page;
 }
 async function step(id: string, page: Page, does: () => Promise<unknown>): Promise<void> {
+  if (ONLY && !ONLY.split(',').includes(id)) return;
   const start = Date.now();
   try {
     await does();
@@ -130,7 +133,7 @@ try {
     await saveOn(sam, BRANCH).click();
     await says(sam, `${BRANCH} has everything from main`);
     await sam.locator('.rp-difference').first().waitFor();
-    same(await tab(sam, /Conflicts/).count(), 0, 'sides about conflicts');
+    await tab(sam, /Conflicts/).waitFor({ state: 'detached' });
     const letters = String(await read(sam, `/booking/boathouse/${BRANCH}/src/letters.rs`));
     must(letters.includes('see you tomorrow at {when}. Jo decides at seven.\\n\\n\\\n         Tidewater'), `the letter is ${letters.slice(-300)}`);
     must(String(await read(sam, `/booking/boathouse/${BRANCH}/README.md`)).endsWith('every minute.\n\nAsk Jo about boats and wind, and Lee about the letters.\n'), 'the README is another one');
@@ -166,9 +169,9 @@ try {
     await dialog.getByRole('textbox', { name: 'Name' }).fill('boathouse.txt');
     await dialog.locator('input[type=file]').setInputFiles({ name: 'boathouse.txt', mimeType: 'text/plain', buffer: Buffer.from('two boats') });
     await dialog.getByRole('button', { name: 'Add a file' }).click();
-    const load = sam.waitForEvent('download');
-    await sam.getByRole('list', { name: 'Releases' }).getByRole('button', { name: 'boathouse.txt' }).click();
-    same((await load).suggestedFilename(), 'boathouse.txt', 'what comes down');
+    await dialog.waitFor({ state: 'detached' });
+    const [load] = await Promise.all([sam.waitForEvent('download'), sam.getByRole('list', { name: 'Releases' }).getByRole('button', { name: 'boathouse.txt' }).click()]);
+    same(load.suggestedFilename(), 'boathouse.txt', 'what comes down');
   });
   await step('CODE-42', sam, async () => {
     const rules = sam.getByRole('list', { name: 'Protected' });
@@ -220,7 +223,7 @@ try {
     const { id } = await call(sam, '/users/sam/odd', 'open_pull', { title: 'Odd', from: LONG }) as { id: string };
     await sam.goto(`${origin}/at/users/sam/odd?on=pull/${id}&show=conflicts`);
     await says(sam, 'It is a link, and leads somewhere else on each branch.');
-    await sam.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.nb-look img')].filter((one) => one.naturalWidth > 0).length === 2);
+    await sam.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.rp-sides img')].filter((one) => one.naturalWidth > 0).length === 2);
     await says(sam, /there is a folder with this name/);
   });
   await step('odd conflicts, chosen', sam, async () => {
@@ -274,7 +277,9 @@ try {
     git(kept, 'clone', '-q', `${remote}/booking/boathouse.git`, work);
     writeFileSync(join(work, 'src/slots.rs'), '// not finished\n');
     git(work, 'commit', '-q', '-a', '-m', 'What is not finished');
-    git(work, 'push', '-q', `${remote}/booking/boathouse.git/unfinished`, 'HEAD:refs/heads/laptop/main');
+    // By a path it would be a repository with that name.
+    const { ref } = await run(sam, 'get', { ref: '/booking/boathouse' }) as { ref: string };
+    git(work, 'push', '-q', `${remote}/${ref}.git/unfinished`, 'HEAD:refs/heads/laptop/main');
     await sam.goto(origin + CODE);
     await sam.getByRole('list', { name: 'Not finished' }).getByText('One file: src/slots.rs').or(sam.getByText('1 file: src/slots.rs')).first().waitFor();
     await sam.getByRole('list', { name: 'Not finished' }).scrollIntoViewIfNeeded();
