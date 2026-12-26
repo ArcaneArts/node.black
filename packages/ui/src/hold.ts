@@ -1,6 +1,7 @@
 // Keeps a long conversation still while messages come and go on both sides.
 
 import { Component, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { shiftOf } from './enter.ts';
 import { scrollerOf } from './lines.ts';
 import { isCalm } from './width.ts';
 
@@ -69,7 +70,7 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       if (spot.bottom <= top) continue;
       if (spot.top >= bottom) break;
       const id = el.dataset.message ?? '';
-      next.push({ id, top: spot.top - top });
+      next.push({ id, top: spot.top - shiftOf(el) - top });
       if (spot.bottom <= bottom + 4 || spot.top <= top) lastWhole = id;
     }
     seen.current = next;
@@ -154,7 +155,7 @@ export function useHeld({ ids, on, start, newFrom, ...given }: Options): { box: 
       for (const one of seen.current) {
         const el = elementOf(one.id);
         if (!el) continue;
-        const moved = el.getBoundingClientRect().top - top - (one.top - since);
+        const moved = el.getBoundingClientRect().top - shiftOf(el) - top - (one.top - since);
         if (Math.abs(moved) >= 0.5) outer.scrollTop += moved;
         break;
       }

@@ -249,7 +249,7 @@ export default function Calendar({ at, open }: AppScreen) {
   const last = HOURS(view) ? day + COUNT[view] - 1 : view === 'agenda' ? day + 89 : null;
   const band = last === null ? undefined : [zone.toMoment(day * DAY), zone.toMoment(last * DAY)] as const;
   const title = view === 'year' ? String(year) : alone && year === partsOf(today).year ? new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' }) : `${new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-GB', { month: roomy || phone ? 'long' : 'short', timeZone: 'UTC' })} ${year}`;
-  const grid = { events: drawn, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
+  const grid = { events: drawn, waits: loading, day, now, hour12, chosen, makes: into !== undefined, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo: (on: DayNumber) => show_('day', on) };
 
   const marks = useMemo(() => {
     const byDay = new Map<DayNumber, Placed['tint'][]>();

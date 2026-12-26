@@ -130,7 +130,7 @@ function Whole(around: Around) {
   const own = route.is === 'page' ? drivers.map((one) => one.pages?.[route.page]).find((one) => one !== undefined) : undefined;
   if (!own) return <Window {...around} />;
   const Own = load(own);
-  return <Safe><Suspense fallback={<Loading />}><Own /></Suspense></Safe>;
+  return <Safe><Own /></Safe>;
 }
 
 /** Around a page. One that breaks says so, and going somewhere else works. */

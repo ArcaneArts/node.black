@@ -24,7 +24,7 @@ const NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // inside a canvas: weeks that scroll without an end
-export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo }: GridProps & {
+export function Weeks({ events, waits, day, now, hour12, chosen, makes, starts = 0, onDay, onOpen, onMake, onMove, onMenu, onRemove, onGo }: GridProps & {
   /** The weekday a week starts on, 0 for Monday. */
   starts?: number;
 }) {
@@ -34,7 +34,7 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
   const high = Math.max(56, Math.floor((size.height - 34) / weeks));
   const wide = size.width / 7;
   const [first, setFirst] = useState(weekOf(day, starts));
-  const stops = useStops({ box, along: 'top', size: size.height === 0 ? 0 : high, days: 7, base, day: weekOf(day, starts), near: 7 * 12, onDay, onFirst: setFirst });
+  const stops = useStops({ box, along: 'top', size: size.height === 0 ? 0 : high, days: 7, base, day: weekOf(day, starts), onDay, onFirst: setFirst });
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -91,7 +91,7 @@ export function Weeks({ events, day, now, hour12, chosen, makes, starts = 0, onD
   const lines = Math.max(1, Math.floor((high - TOP - 2) / LINE));
   const names = Array.from({ length: 7 }, (_, i) => NAMES[(i + starts) % 7]);
   return (
-    <div ref={box} className="cal-month" {...stops} {...hands({ find, byHand: stops.onPointerDown, onOpen, onMove, onMenu, onRemove })}>
+    <div ref={box} className="cal-month" data-enter="parts" aria-busy={waits || undefined} {...stops} {...hands({ find, byHand: stops.onPointerDown, onOpen, onMove, onMenu, onRemove })}>
       <div className="cal-names" aria-hidden>{names.map((name) => <span key={name}>{name}</span>)}</div>
       <div style={{ position: 'relative', height: REACH * 2 * high }}>
         {size.height > 0 && Array.from({ length: weeks + 2 }, (_, i) => first + i * 7).map((week) => (

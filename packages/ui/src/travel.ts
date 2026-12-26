@@ -1,46 +1,43 @@
 // Crossfade between pages. A gesture that already moved the page completes
 // immediately, without another transition.
 
-import { type RefObject, useLayoutEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
+import { arrive } from './enter.ts';
 import { isCalm } from './width.ts';
 
-let alreadyMoved = false;
+/** So long the page before stays where it is, if the next one still waits for
+ * something. It is nearly always there by then, and nobody sees an empty page. */
+const PATIENCE = 120;
 
 export function travel(change: () => void, { still = false }: { still?: boolean } = {}): void {
   if (still) {
-    alreadyMoved = true;
-    try { flushSync(change); } finally { alreadyMoved = false; }
+    arrive(true);
+    flushSync(change);
     return;
   }
   if (isCalm() || !document.startViewTransition) {
+    arrive(false);
     change();
     return;
   }
   // Whoever goes on before it is done skips the rest of the way. The page is
   // right, so that is no error. What goes wrong in `change` still is one.
-  document.startViewTransition(() => flushSync(change)).ready.catch(() => {});
+  document.startViewTransition(() => {
+    arrive(false);
+    flushSync(change);
+    return isWaiting() ? there() : undefined;
+  }).ready.catch(() => {});
 }
 
-/** Only the first set of rows enters together. Filtering and scrolling can
- * replace any of them without starting another wave. */
-export function useEntrance(box: RefObject<HTMLElement | null>, ready: boolean): void {
-  const entered = useRef(false);
-  useLayoutEffect(() => {
-    const group = box.current;
-    if (!group || !ready || entered.current) return;
-    entered.current = true;
-    if (alreadyMoved || isCalm() || group.closest('.nb-panel, .nb-row-more')) return;
-    const easing = getComputedStyle(group).getPropertyValue('--ease').trim();
-    const rows = group.querySelectorAll(':scope > :is(.nb-browse-row, .nb-tile, .nb-row)');
-    const wave = Array.from(rows, (row, i) => row.animate(
-      [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }],
-      { duration: 300, delay: Math.min(190, 17 * i), easing, fill: 'backwards' },
-    ));
-    const focus = group.closest<HTMLElement>('[role=treegrid]') ?? group;
-    const finish = () => { for (const animation of wave) animation.cancel(); };
-    if (focus.matches(':focus-within')) return finish();
-    focus.addEventListener('focusin', finish, { once: true });
-    void Promise.allSettled(wave.map((one) => one.finished)).then(() => focus.removeEventListener('focusin', finish));
-  }, [box, ready]);
-}
+const isWaiting = (): boolean => document.querySelector('.nb-main :is(.nb-loading, [aria-busy=true])') !== null;
+
+const there = (): Promise<void> => new Promise((done) => {
+  const look = new MutationObserver(() => { if (!isWaiting()) go(); });
+  const late = setTimeout(() => go(), PATIENCE);
+  const go = () => {
+    look.disconnect();
+    clearTimeout(late);
+    done();
+  };
+  look.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+});

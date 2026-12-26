@@ -12,6 +12,7 @@ import { CHAT } from './check-chat.ts';
 import { CODE_CHECKS } from './check-code.ts';
 import { COLORS } from './check-colors.ts';
 import { DOMAIN } from './check-domain.ts';
+import { ENTER } from './check-enter.ts';
 import { EMBED } from './check-embed.ts';
 import { ENV } from './check-env.ts';
 import { FILE } from './check-file.ts';
@@ -688,6 +689,7 @@ const CHECKS: Check[] = [
 // One in a line, so that two people who add one do not meet here.
 const ALL = [
   CHECKS,
+  ENTER,
   ALONE,
   WAY_BACK,
   QUICK,
