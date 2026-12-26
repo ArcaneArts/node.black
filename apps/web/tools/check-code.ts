@@ -15,7 +15,7 @@ export const CODE_CHECKS: readonly Check[] = [
     name: `code: cloning over SSH shows the key of the server, and takes one of yours (${i ? 'phone' : 'desktop'})`, at: '/at/projects/api/code', on,
     async run(page) {
       const picture = async (name: string) => { if (process.env.SHOW) for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOW}/ssh ${name} ${i ? 'phone' : 'desktop'} ${colorScheme}.png` }); } };
-      await page.getByRole('button', { name: 'More' }).first().click();
+      await page.locator('.nb-bar').getByRole('button', { name: /^More/ }).first().click();
       await page.getByRole('menuitem', { name: 'Clone' }).click();
       const said = (await page.getByRole('dialog').innerText()).replace(/\s/g, '');
       must(/gitclonessh:\/\/git@[\w.]+:4722\/projects\/api\/code\.gitcode/.test(said), `no address for SSH: ${said}`);
@@ -312,6 +312,119 @@ export const CODE_CHECKS: readonly Check[] = [
       await heading(page, 'Change src/tide.rs');
       await page.getByText('Sam wants to merge 1 commit into main.').waitFor();
       same(await where(page).then((at) => at.split('?')[0]), CODE, 'address');
+    },
+  },
+  ...([desktop, phone].flatMap((on, i): Check[] => {
+    const which = i ? 'phone' : 'desktop';
+    const picture = async (page: Page, name: string) => { if (process.env.SHOW) for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(250); await page.screenshot({ path: `${process.env.SHOW}/${name} ${which} ${colorScheme}.png` }); } };
+    const save = (page: Page) => page.getByRole('button', { name: 'Save on signs' });
+    const isOff = async (page: Page) => await save(page).getAttribute('aria-disabled') === 'true' || await save(page).isDisabled();
+    const stays = (page: Page, file: string) => page.getByRole('radiogroup', { name: `What stays: ${file}` });
+    const as = (page: Page, who: string, action: string, ref: string, input: unknown) => page.evaluate(([user, act, on, sent]) => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other(user, 'call', { ref: on, action: act, input: sent }), [who, action, ref, input] as const);
+    const own = (page: Page, file: string) => page.getByRole('group', { name: `Your own words: ${file}` }).getByRole('textbox');
+    return [
+      {
+        name: `pulls: conflicts are solved on the page, by a side, by both and in own words (${which})`, at: `${CODE}?on=pull/signs`, on,
+        async run(page) {
+          await page.getByText('3 files conflict with main.').first().waitFor();
+          await page.getByRole('button', { name: 'Choose what stays' }).click();
+          await stays(page, 'README.md').waitFor();
+          must(await isOff(page), 'it can be saved with nothing chosen');
+          await picture(page, 'conflicts');
+          await stays(page, 'Cargo.toml').getByRole('radio', { name: 'main' }).click();
+          await stays(page, 'README.md').getByRole('radio', { name: 'Both' }).click();
+          await page.getByText('2 of 3 files done.').waitFor();
+          must(await isOff(page), 'it can be saved with one open');
+          await stays(page, 'src/main.rs').getByRole('radio', { name: 'My own' }).click();
+          await own(page, 'src/main.rs').click();
+          await page.keyboard.press('ControlOrMeta+A');
+          await page.keyboard.type('// Ask Jo.');
+          await page.getByText('Everything is chosen.').waitFor();
+          // Another side of it and back, and nothing is lost.
+          await tab(page, /Changes/).click();
+          await page.locator('.rp-difference').first().waitFor();
+          await tab(page, /Conflicts/).click();
+          await own(page, 'src/main.rs').getByText('// Ask Jo.').waitFor();
+          const file = page.locator('.nb-section', { has: page.getByRole('heading', { name: 'src/main.rs' }) }).first();
+          await file.getByRole('button', { name: 'See the whole file' }).click();
+          const whole = page.getByRole('group', { name: 'src/main.rs, as it will be' });
+          await whole.getByText('// Ask Jo.').waitFor();
+          same(await whole.getByRole('textbox').getAttribute('contenteditable'), 'false', 'the result can be typed in');
+          await whole.scrollIntoViewIfNeeded();
+          await picture(page, 'conflicts, a whole file');
+          await page.getByRole('button', { name: 'Back to choosing' }).click();
+          await save(page).click();
+          await page.getByText('signs has everything from main').waitFor();
+          await page.locator('.rp-difference .cm-line', { hasText: '// Ask Jo.' }).first().waitFor();
+          same(await tab(page, /Conflicts/).count(), 0, 'conflicts');
+          await tab(page, /About/).click();
+          await page.getByText('It can go in.').waitFor();
+        },
+      },
+      {
+        name: `pulls: what was chosen survives a push, apart from what the push changed (${which})`, at: `${CODE}?on=pull/signs&show=conflicts`, on,
+        async run(page) {
+          await stays(page, 'Cargo.toml').getByRole('radio', { name: 'signs' }).click();
+          await stays(page, 'README.md').getByRole('radio', { name: 'My own' }).click();
+          await own(page, 'README.md').click();
+          await page.keyboard.press('ControlOrMeta+A');
+          await page.keyboard.type('Mine.');
+          await page.getByText('2 of 3 files done.').waitFor();
+          await as(page, 'dana', 'write_file', 'node:code/main/README.md', { text: '# code\n\nDana was here.\n' });
+          await page.locator('.rp-sides').getByText('Dana was here.').waitFor();
+          await page.getByText('1 of 3 files done.').waitFor();
+          same(await stays(page, 'Cargo.toml').getByRole('radio', { name: 'signs' }).getAttribute('aria-checked'), 'true', 'what nobody touched');
+          same(await stays(page, 'README.md').locator('[aria-checked=true]').count(), 0, 'chosen where it changed');
+          await page.getByRole('heading', { name: 'What you wrote before somebody pushed' }).waitFor();
+          await page.getByText('Mine.').last().waitFor();
+          await page.getByRole('radiogroup', { name: 'Wherever you chose nothing' }).getByRole('radio', { name: 'main' }).click();
+          await save(page).click();
+          await page.getByText('signs has everything from main').waitFor();
+        },
+      },
+    ];
+  })),
+  {
+    name: 'pulls: whoever can only read sees the conflicts and cannot choose', at: `${CODE}?on=pull/signs&show=conflicts&me=lee`, on: desktop,
+    async run(page) {
+      const group = page.getByRole('radiogroup', { name: 'What stays: README.md' });
+      await group.getByRole('radio', { name: 'main' }).click();
+      await page.evaluate(() => (window as unknown as { wire: { other: (...all: unknown[]) => Promise<unknown> } }).wire.other('dana', 'share', { ref: 'node:api', user: 'lee', level: 'read' }));
+      await group.locator('[role=radio]:disabled').first().waitFor();
+      same(await group.locator('[role=radio]:enabled').count(), 0, 'what they can choose');
+      const save = page.getByRole('button', { name: 'Save on signs' });
+      must(await save.getAttribute('aria-disabled') === 'true' || await save.isDisabled(), 'they can save');
+    },
+  },
+  {
+    name: 'code: a release with its files, a branch that gets protected, and what is not finished elsewhere', at: `${CODE}?show=branches`, on: desktop,
+    async run(page) {
+      const releases = page.getByRole('list', { name: 'Releases' });
+      await releases.getByRole('button', { name: /^Boats, tides/ }).click();
+      await releases.getByText('The port can be chosen').waitFor();
+      await releases.getByRole('button', { name: 'harbor-mac.zip' }).waitFor();
+      await page.getByRole('button', { name: 'More for Boats, tides and a picture' }).click();
+      await page.getByRole('menuitem', { name: 'Add a file' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Name' }).fill('notes.txt');
+      await page.getByRole('dialog').locator('input[type=file]').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('two boats') });
+      await page.getByRole('dialog').getByRole('button', { name: 'Add a file' }).click();
+      await releases.getByRole('button', { name: 'notes.txt' }).waitFor();
+      await page.getByRole('button', { name: 'New release' }).click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Tag' }).fill('v0.4.0');
+      await page.getByRole('dialog').getByRole('button', { name: 'New release' }).click();
+      await releases.getByRole('button', { name: /^v0\.4\.0/ }).waitFor();
+      const rules = page.getByRole('list', { name: 'Protected' });
+      await rules.getByText('Changes only through a pull request, needs one approval, tests has to pass').waitFor();
+      await page.getByRole('button', { name: 'Protect branches' }).last().click();
+      await page.getByRole('dialog').getByRole('textbox', { name: 'Branches' }).fill('main');
+      await page.getByRole('dialog').getByRole('button', { name: 'Protect branches' }).click();
+      await rules.getByText('main', { exact: true }).waitFor();
+      await tab(page, /Files/).click();
+      const mine = page.getByRole('list', { name: 'Not finished' });
+      await mine.getByText('3 files: src/tide.rs, tests/tide.rs, docs/tides.md').waitFor();
+      await page.goto(new URL(`${CODE}?me=dana`, page.url()).href);
+      await page.locator(row('src')).waitFor();
+      same(await mine.count(), 0, 'what somebody else has not finished');
     },
   },
 ];

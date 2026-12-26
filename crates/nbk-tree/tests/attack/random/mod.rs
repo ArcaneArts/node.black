@@ -97,6 +97,9 @@ struct Done {
     turn: u64,
     /// Who did it, if nobody acted as them.
     by: Option<Id>,
+    /// And through which seat. What has only some folders did not do what others did
+    /// as the same avatar.
+    seat: &'static str,
     /// How much was done by then.
     at: usize,
 }
@@ -210,6 +213,7 @@ struct World {
     done: Vec<Done>,
     /// Who did something last, if nobody acted as them.
     last: Option<Id>,
+    last_seat: &'static str,
     /// How often each thing about a node was changed.
     turns: BTreeMap<(Id, String), u64>,
     /// Links that show something to anybody.
@@ -369,6 +373,7 @@ impl World {
             ears: vec![],
             done: vec![],
             last: None,
+            last_seat: "",
             turns: BTreeMap::new(),
             pulse,
             openings: vec![],
@@ -509,6 +514,7 @@ impl World {
         }
         let who = self.seats[seat].clone();
         self.last = who.really.is_none().then(|| who.user.clone());
+        self.last_seat = who.name;
         let answer = self.ground.run(&who.caller, id, input).await;
         let went = how(&answer);
         self.log.push(format!("{}: {asked} -> {went:?}", who.name));
@@ -780,6 +786,10 @@ async fn nobody_is_told_more_than_the_rules_say() {
         for (id, node) in &world.model.nodes {
             let (path, thrown) = (world.model.path(id), node.trashed);
             println!("{id} {path} {thrown} {:?}", node.shares);
+        }
+        // An undo only says a number.
+        for done in &world.done {
+            println!("{done:?}");
         }
         panic!(
             "ATTACK_SEED={seed}: {} wrong\n{}",

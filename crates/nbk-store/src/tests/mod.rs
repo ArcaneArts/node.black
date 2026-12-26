@@ -11,6 +11,8 @@ mod disk;
 mod dump;
 pub(crate) mod faults;
 mod fill;
+#[cfg(target_os = "macos")]
+mod gone;
 mod holes;
 mod kill;
 mod kinds;

@@ -6,6 +6,7 @@ mod handoff;
 mod moment;
 mod nodes;
 mod reached;
+mod there;
 mod unfinished;
 mod upkeep;
 
@@ -69,7 +70,7 @@ pub struct Store {
     /// that settles it.
     in_doubt: Mutex<HashSet<String>>,
     /// Let go of last, when every file is closed.
-    _lock: Lock,
+    lock: Lock,
 }
 
 /// How much the store may have open.
@@ -167,7 +168,7 @@ impl Store {
             reached: Mutex::default(),
             behind: Mutex::default(),
             in_doubt: Mutex::default(),
-            _lock: lock,
+            lock,
         };
         store.look_for_restored()?;
         store.look_for_older()?;
@@ -503,6 +504,10 @@ impl Storage for Store {
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>> {
         let failed = self.write_visits()?;
         self.logs.openings(ask, failed)
+    }
+
+    fn disk(&self) -> DiskIs {
+        self.look_at_disk()
     }
 
     fn tidy(&self) -> Result<()> {

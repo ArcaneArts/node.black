@@ -49,18 +49,20 @@ export const newIdentity = (): Promise<string> => generateX25519Identity();
 /** `age1…`, for everybody to see. */
 export const publicOf = (identity: string): Promise<string> => identityToRecipient(identity);
 
-/** A short code of a public key, for two people or two devices to compare. Forty
- * bits: nobody can make a key in the minute that somebody looks, or in a year,
- * that has the same. Letters that look alike are left out. */
+/** A short code of a public key, for two people or two devices to compare. Sixty
+ * bits: one graphics card that makes a thousand million keys a second needs
+ * decades for one that has the same. With forty it was an afternoon, and a server
+ * knows the key of a person long before anybody compares it. Letters that look
+ * alike are left out. */
 export function codeOf(publicKey: string): string {
   const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
   const hash = sha256(utf8.encode(`node.black key code 1\n${publicKey}`));
-  const eight = Array.from({ length: 8 }, (_, i) => {
+  const twelve = Array.from({ length: 12 }, (_, i) => {
     const bit = i * 5;
     const two = ((hash[bit >> 3] ?? 0) << 8) | (hash[(bit >> 3) + 1] ?? 0);
     return letters[(two >> (11 - (bit & 7))) & 31];
   }).join('');
-  return `${eight.slice(0, 4)}-${eight.slice(4)}`;
+  return `${twelve.slice(0, 4)}-${twelve.slice(4, 8)}-${twelve.slice(8)}`;
 }
 
 // The key of a vault.

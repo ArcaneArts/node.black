@@ -147,7 +147,7 @@ function TablePage({ node, own }: { node: Entry; own: InApp }) {
       ) : view?.type === 'calendar' ? <CalendarView key={view.id} {...dates} /> : view?.type === 'timeline' ? <TimelineView key={view.id} {...dates} /> : view?.type === 'form' ? (
         <FormView key={view.id} node={node.ref} view={view} fields={fields} people={people.ids} may={may} change={does.change} />
       ) : view?.type === 'gallery' && looked ? (
-        <GalleryView key={view.id} label={node.name} node={node.ref} fields={fields} columns={columns} view={view} looked={looked} store={store} now={people.now} onOpen={open} />
+        <GalleryView key={view.id} label={node.name} node={node.ref} fields={fields} columns={columns} view={view} looked={looked} store={store} names={names} now={people.now} onOpen={open} />
       ) : view?.type === 'list' ? (
         <ListView
           key={view.id} label={node.name} lines={lines} store={store} columns={columns} grouped={grouped} names={names} now={people.now} may={may} ticks={table.status !== undefined} phone={phone}

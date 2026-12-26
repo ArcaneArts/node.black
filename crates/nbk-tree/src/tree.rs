@@ -29,7 +29,7 @@ impl Tree {
             kinds: setup.kinds,
             clock: setup.clock,
             patience: setup.patience,
-            trouble: setup.trouble,
+            trouble: crate::disk::without_echoes(setup.trouble),
             places: Default::default(),
             people: Default::default(),
             uploads: Default::default(),
@@ -48,6 +48,7 @@ impl Tree {
             index: Default::default(),
             safe: Default::default(),
             away: Default::default(),
+            disk: crate::disk::Watched::new(),
             this: Default::default(),
         };
         let inner = Arc::new(inner);
@@ -60,7 +61,7 @@ impl Tree {
 
     /// Whether there is no organization in here yet.
     pub fn is_new(&self) -> bool {
-        self.0.top().is_err()
+        matches!(self.0.top(), Err(Error::Refused { .. }))
     }
 
     /// A way in for whoever starts the server, as long as nobody who is Admin of

@@ -985,9 +985,9 @@ export type Kind = {
    */
   calls?: CallDef | null | undefined;
   /**
-   * For `SyncWay::Own`: names at the top of the folder that a backup copies
-   * last, because the rest points at them. No action or runner runs on the
-   * node during the copy.
+   * For `SyncWay::Own`: names that a backup copies last, because what is beside
+   * them points at them. This counts in the folder of the node and in every
+   * folder below it. No action or runner runs on the node during the copy.
    */
   copy_last: string[];
   /**

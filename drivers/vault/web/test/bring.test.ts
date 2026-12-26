@@ -73,3 +73,21 @@ test('what cannot be read says why, and never what is in it', () => {
   }
   assert.deepEqual(cellsOf('a;b\r\n1;"2;3"\r\n\r\n'), [['a', 'b'], ['1', '2;3']]);
 });
+
+test('one odd entry does not keep the others out, and nothing goes without a word', () => {
+  // A name that every object in JavaScript has.
+  assert.deepEqual(one('x.csv', 'title,password,constructor,__proto__\nHarbor,p,one,two\n').entries[0]?.fields, [{ name: 'constructor', value: 'one', hidden: true }, { name: '__proto__', value: 'two', hidden: true }]);
+  // More cells than names, such as from a comma that nobody put in quotes.
+  assert.deepEqual(one('x.csv', 'title,password\nHarbor,p,q\n').entries[0]?.fields, [{ name: 'Column 3', value: 'q', hidden: true }]);
+  const [long, tags, far] = ['t'.repeat(600), 'Work, '.repeat(30).trim(), `data:text/html,${'x'.repeat(5000)}`];
+  const got = one('x.csv', `title,password,tags,url\n${long},p,"${tags}","${far}"\nQuay,p,,\n"Book",p,,"${'y'.repeat(300_000)}"\n`);
+  assert.deepEqual(got.left, [{ what: 'entries that are too large', many: 1 }]);
+  assert.deepEqual(got.entries, [
+    { sort: 'login', title: long.slice(0, 500), section: tags.slice(0, 100), password: 'p', fields: [{ name: 'All of the title', value: long, hidden: true }, { name: 'All of the section', value: tags, hidden: true }, { name: 'Other addresses', value: far, hidden: true }] },
+    { sort: 'login', title: 'Quay', password: 'p' },
+  ]);
+  const many = JSON.stringify({ items: [{ name: 'Many', login: { password: 'p' }, fields: Array.from({ length: 300 }, (_, i) => ({ name: `f${i}`, value: String(i), type: 0 })) }] });
+  const fields = one('x.json', many).entries[0]?.fields as { name: string; value: string }[];
+  assert.deepEqual([fields.length, fields.at(-1)?.name, fields.at(-1)?.value.split('\n').length], [200, 'Other fields', 101]);
+  assert.deepEqual(one('.env', `${'A'.repeat(300)}=1\nB=2\n`), { from: 'a .env file', left: [{ what: 'entries that are too large', many: 1 }], entries: [{ sort: 'variable', title: 'B', value: '2' }] });
+});

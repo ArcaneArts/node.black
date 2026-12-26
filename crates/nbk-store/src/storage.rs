@@ -241,6 +241,9 @@ pub trait Storage: Send + Sync {
     /// The access log. A damaged month is the same as for the activity list.
     fn openings(&self, ask: &Ask) -> Result<Vec<Opening>>;
 
+    /// Whether the disk still takes what is written. It really writes something, so
+    /// ask after an error, and not before every change.
+    fn disk(&self) -> DiskIs;
     /// Small upkeep, for every minute or so: writes down who opened what, tries
     /// again what did not work before, and closes files nobody uses.
     fn tidy(&self) -> Result<()>;

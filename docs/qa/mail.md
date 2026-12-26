@@ -55,6 +55,7 @@ As **Jo**, with **Dana** in the other window.
 | --- | --- | --- |
 | MAIL-25 | As Jo, open Spam under More, then "Your account is limited". | Two warnings: the name is not where it comes from, and the mail server found that it is not from there either. |
 | MAIL-26 | As Sam, open "Backups you have never restored are wishes". | A newsletter with its own looks. Its pictures stay out until you ask for them. |
+| MAIL-47 | `pnpm --dir apps/web check:hostile-mail`, after `cargo build -p nbk-cli`. | Nine letters full of tricks, in the engines of Chrome and Safari. Each line says `ok`: nothing ran, nothing was asked of another server, and the app around them was not covered. |
 
 ## With the other apps, and by itself
 
@@ -96,6 +97,10 @@ As **Jo**, who can write in `launch`.
 Two servers that write to each other, with one that is gone for a while, somebody who does not exist, and somebody who pretends: `cargo test -p nbk-cli --test post`.
 
 Somebody who pretends, at the door: `cargo test -p nbk-mail --lib door::`. A letter in the name of one of our own domains without proof, a sender that only a trailing dot or a space tells apart from a trusted one, and a copy of a letter sent ahead of the real one are each tried, and go to spam or are kept apart (`drivers/mail/src/door/check.rs`, `drivers/mail/src/arrive.rs`).
+
+## What came from Google
+
+The steps are [with the others about bringing things in](import.md#google), `IMP-70` to `IMP-81`: the mail of a Takeout as an inbox without an address.
 
 ## What does not work yet
 

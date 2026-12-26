@@ -23,6 +23,30 @@ export class Unread extends Error {
 }
 
 export function read(name: string, text: string): Brought {
+  const { from, entries, left } = readAs(name, text);
+  const fit = entries.flatMap((one) => fitted(one) ?? []);
+  return { from, entries: fit, left: [...left, ...counted([['entries that are too large', entries.length - fit.length]])] };
+}
+
+/** The most that the driver takes, as in `src/entry.rs`. */
+const MOST = { title: 500, user: 500, section: 100, address: 4000, fields: 200, name: 500, variable: 200, bytes: 256 * 1024 };
+/** An entry the way the driver takes it, or one of them would keep all the others
+ * out. What is too long for its place is cut there, and whole in a field. */
+function fitted(entry: Entry): Entry | undefined {
+  const more: Extra[] = [];
+  const cut = (text: string, most: number) => { const letters = text.length > most ? [...text] : []; return letters.length > most ? letters.slice(0, most).join('') : text; };
+  const place = (name: 'title' | 'user' | 'section') => { const all = entry[name] ?? ''; const short = cut(all, MOST[name]); if (short !== all) more.push({ name: `All of the ${name === 'user' ? 'user name' : name}`, value: all, hidden: true }); return short; };
+  const [title, user, section, addresses] = [place('title'), place('user'), place('section'), entry.addresses ?? []];
+  const good = addresses.filter((one, i) => i < MOST.fields && cut(one, MOST.address) === one);
+  if (good.length < addresses.length) more.push({ name: 'Other addresses', value: addresses.filter((one) => !good.includes(one)).join('\n'), hidden: true });
+  const all = [...(entry.fields ?? []), ...more].map((one) => ({ ...one, name: cut(one.name, MOST.name) }));
+  const fields = all.length <= MOST.fields ? all : [...all.slice(0, MOST.fields - 1), { name: 'Other fields', value: all.slice(MOST.fields - 1).map((one) => `${one.name}: ${one.value}`).join('\n'), hidden: true }];
+  const fit: Entry = { ...entry, title, ...(user && { user }), ...(section && { section }), ...(good.length < addresses.length && { addresses: good }), ...(fields.length > 0 && { fields }) };
+  const isName = entry.sort !== 'variable' || title.length <= MOST.variable;
+  return isName && new TextEncoder().encode(JSON.stringify(fit)).length <= MOST.bytes ? fit : undefined;
+}
+
+function readAs(name: string, text: string): Brought {
   const plain = text.replace(/^\uFEFF/, '');
   if (/^\s*[{[]/.test(plain)) return fromJson(plain);
   if (/\.env$|^\.env/i.test(name) || !/[,;\t]/.test(plain.split(/\r?\n/, 1)[0] ?? '')) {
@@ -94,7 +118,7 @@ const WHO: readonly [string, readonly string[]][] = [
 function fromCsv(text: string): Brought {
   const [head = [], ...rows] = cellsOf(text);
   const names = head.map((one) => one.trim().toLowerCase());
-  const places = names.map((one) => PLACES[one]);
+  const places = names.map((one) => (Object.hasOwn(PLACES, one) ? PLACES[one] : undefined));
   if (!places.includes('password')) throw new Unread('There is no column for passwords in this file. Export it as CSV, with a line of names at the top');
   const from = WHO.find(([, all]) => all.every((one) => names.includes(one)))?.[0] ?? 'a CSV file';
   let [empty, skipped] = [0, 0];
@@ -103,7 +127,8 @@ function fromCsv(text: string): Brought {
     // Bitwarden puts several in one, with commas between.
     const addresses = got('address').flatMap((one) => one.split(/,(?=[a-z][\w+.-]*:)|\n/i)).map((one) => one.trim()).filter(Boolean);
     const [password = '', user = '', notes = '', secret = '', section = ''] = [got('password')[0], got('user')[0], got('notes').join('\n\n'), got('totp')[0], got('section')[0]];
-    const others = places.flatMap((place, i): Extra[] => (place === undefined && cells[i] ? [{ name: head[i]?.trim() || `Column ${i + 1}`, value: cells[i], hidden: true }] : []));
+    // A line may have more cells than the first one has names.
+    const others = cells.flatMap((_, i): Extra[] => (places[i] === undefined && cells[i] ? [{ name: head[i]?.trim() || `Column ${i + 1}`, value: cells[i], hidden: true }] : []));
     const inside = got('fields').flatMap((one) => one.split('\n')).flatMap((line): Extra[] => { const at = line.indexOf(': '); return line.trim() ? [{ name: at > 0 ? line.slice(0, at) : 'Field', value: at > 0 ? line.slice(at + 2) : line, hidden: true }] : []; });
     const extra = [...inside, ...others];
     skipped += places.some((place, i) => place === 'skip' && /^(?:1|true|yes)$/i.test(cells[i] ?? '')) ? 1 : 0;

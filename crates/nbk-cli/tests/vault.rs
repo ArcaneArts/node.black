@@ -181,6 +181,25 @@ fn a_vault_gives_nothing_away_and_comes_back() {
         }
     }
 
+    // Nor do they get to change something by taking a step of somebody back.
+    let (status, changed) = server.act(&key, "change", Some(&id), json!({ "notes": "x" }));
+    assert_eq!(status, 200, "{changed}");
+    for (kind, level) in [
+        ("key", "write"),
+        ("ai", "write"),
+        ("key", "admin"),
+        ("ai", "admin"),
+    ] {
+        let new = json!({ "name": "A script", "kind": kind, "level": level });
+        let script = server.ok("/v1/connect", &key, &new)["key"].clone();
+        let undo = json!({ "changes": [changed["change"]] });
+        let undone = server.ok("/v1/undo", script.as_str().unwrap(), &undo);
+        assert_eq!(undone["changes"], json!([]), "{kind} {level}: {undone}");
+    }
+    let undo = json!({ "changes": [changed["change"]] });
+    let undone = server.ok("/v1/undo", &key, &undo);
+    assert_eq!(undone["changes"], json!([changed["change"]]), "{undone}");
+
     // One with only variables is for scripts, and opens without asking.
     let new = json!({ "in": "/", "name": "Server", "kind": "vault", "input": { "ask": false } });
     server.ok("/v1/create", &key, &new);
@@ -275,4 +294,60 @@ fn a_vault_gives_nothing_away_and_comes_back() {
         (200, &json!(PASSWORD)),
         "{shown}"
     );
+}
+
+const SAM: &str = "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p";
+const DANA: &str = "age1lggyhqrw2nlhcxprm67z43rta597azn8gknawjehu9d9dl0jq3yqqvfafg";
+
+/// Somebody with Write needs no key to send a new one, and nobody could open the
+/// vault any more. Like everything else with Write, that can be taken back.
+#[test]
+fn nobody_loses_an_encrypted_vault_for_everybody() {
+    let home = tempfile::tempdir().unwrap();
+    let folder = home.path().join("first");
+    std::fs::create_dir_all(&folder).unwrap();
+    let server = Server::start(&folder);
+    let came = common::let_in(&server.address, server.invite.as_deref().expect("a link"));
+    let (key, sam) = (came["key"].as_str().unwrap(), &came["user"]["id"]);
+    let input =
+        json!({ "within": 3600, "sealed": true, "key": SAM, "box": "for sam", "people": "p1" });
+    let new = json!({ "in": "/", "name": "Team", "kind": "vault", "input": input });
+    server.ok("/v1/create", key, &new);
+    let entry = json!({ "id": "0123456789abcdef", "show": "a", "hide": "b" });
+    let write = json!({ "gen": 1, "entries": [entry] });
+    assert_eq!(server.act(key, "write", None, write).0, 200);
+    let keys = || server.act(key, "open", None, json!({})).1["reply"]["keys"].clone();
+    let before = keys();
+
+    let dana = server.ok("/v1/add_user", key, &json!({ "name": "Dana" }))["id"].clone();
+    let share = json!({ "ref": "/Team", "user": dana, "level": "write" });
+    server.ok("/v1/share", key, &share);
+    let invite = server.ok("/v1/invite", key, &json!({ "user": dana }));
+    let theirs = common::let_in(&server.address, invite["code"].as_str().unwrap());
+    let theirs = theirs["key"].as_str().unwrap();
+    assert_eq!(
+        server.act(theirs, "knock", None, json!({ "key": DANA })).0,
+        200
+    );
+    let boxes = json!({ sam.as_str().unwrap(): "no use", dana.as_str().unwrap(): "no use" });
+    let turn = json!({ "gen": 1, "seen": "p1", "boxes": boxes, "link": "none", "people": "none" });
+    let (status, turned) = server.act(theirs, "turn", None, turn);
+    assert_eq!(status, 200, "{turned}");
+    assert_eq!(keys()["me"]["box"], "no use");
+    let undone = server.ok("/v1/undo", key, &json!({ "changes": [turned["change"]] }));
+    assert_eq!(undone["skipped"], json!([]), "{undone}");
+    let after = keys();
+    for what in ["gen", "people", "me", "links", "file"] {
+        assert_eq!(after[what], before[what], "{what}");
+    }
+
+    // Whoever was let in still knows the key after that was taken back, and the
+    // next app that saves something has to hear of it.
+    let input = json!({ "user": dana, "key": DANA, "box": "for dana", "people": "p2", "seen": "p1", "gen": 1 });
+    let (status, let_in) = server.act(key, "let_in", None, input);
+    assert_eq!(status, 200, "{let_in}");
+    server.ok("/v1/undo", key, &json!({ "changes": [let_in["change"]] }));
+    let holders = keys()["holders"].as_array().unwrap().clone();
+    let them = holders.iter().find(|one| one["user"] == dana).unwrap();
+    assert_eq!((&them["gen"], &them["had"]), (&Value::Null, &json!(1)));
 }
