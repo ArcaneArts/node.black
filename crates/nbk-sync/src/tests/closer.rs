@@ -792,6 +792,87 @@ fn a_name_from_others_counts_once_ours_was_sent() {
     assert_eq!(desk.names(DANA, &id(TOP)), names);
 }
 
+/// Dana moves something, and the answer gets lost. Then Sam moves it on.
+fn moved_on(desk: &mut Desk, node: &NodeId, dana: &NodeId, sam: &NodeId) {
+    let to = |to: &NodeId| op::Move {
+        r#ref: node.clone().into(),
+        to: Some(to.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.on(DANA).line.plug(false);
+    desk.do_it(DANA, to(dana)).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    desk.on(DANA).step().unwrap();
+    desk.on(DANA).line.breaks_in(0, true);
+    desk.on(DANA).step().unwrap();
+    desk.on(MAC).settle().unwrap();
+    desk.do_it(MAC, to(sam)).unwrap();
+    desk.on(MAC).settle().unwrap();
+}
+
+/// Dana moves a file out of a folder, and the answer gets lost. Sam moves it into another
+/// folder, and Dana, who does not know of that, throws that one away. The file stays, and
+/// so does the folder that Sam put it in.
+#[test]
+fn what_others_moved_on_stays_when_its_folder_goes() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let old = desk.folder(MAC, &id(TOP), "old");
+    let plan = desk.file(MAC, &docs, "plan.md", "one");
+    desk.settle();
+    moved_on(&mut desk, &plan, &id(TOP), &old);
+    let trash = op::Trash {
+        r#ref: old.clone().into(),
+        base: None,
+    };
+    desk.do_it(DANA, trash).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.settle();
+    desk.0.look().unwrap();
+    assert!(!desk.world().is_trashed(&plan));
+    for who in [MAC, DANA] {
+        assert_eq!(desk.text(who, "/old/plan.md").unwrap(), "one");
+    }
+}
+
+/// The same with a folder, and Dana moves the one that Sam put it in into it. Neither ends
+/// up inside the other on the way.
+#[test]
+fn what_others_moved_on_is_never_inside_itself() {
+    let mut desk = Desk::new();
+    let docs = desk.folder(MAC, &id(TOP), "docs");
+    let old = desk.folder(MAC, &id(TOP), "old");
+    let work = desk.folder(MAC, &docs, "work");
+    desk.settle();
+    moved_on(&mut desk, &work, &id(TOP), &old);
+    let into = op::Move {
+        r#ref: old.clone().into(),
+        to: Some(work.clone().into()),
+        name: None,
+        base: None,
+        rename: false,
+    };
+    desk.do_it(DANA, into).unwrap();
+    desk.on(DANA).line.plug(true);
+    desk.device(DANA).nudge();
+    for _ in 0..200 {
+        let more = desk.on(DANA).step().unwrap();
+        let top = desk.names(DANA, &id(TOP));
+        assert!(top == ["docs", "old"] || top == ["docs", "work"], "{top:?}");
+        if !more {
+            break;
+        }
+    }
+    desk.settle();
+    for who in [MAC, DANA] {
+        assert_eq!(desk.names(who, &id(TOP)), ["docs", "old"]);
+        assert_eq!(desk.names(who, &old), ["work"]);
+    }
+}
+
 /// On the phone, Sam moves a file from one folder to another and throws that one away.
 /// Others threw away both. The phone hears of the first, forgets it, and only then hears
 /// of the second. The file is in the trash, and the phone does not go on showing it.

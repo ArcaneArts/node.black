@@ -116,6 +116,10 @@ impl Inner {
     fn sent(&self, wait: &Wait, then: impl FnOnce(&Tx<'_>, &Here) -> Result<()>) -> Result<Sent> {
         let here = self.here();
         self.note(|tx| {
+            let was = match &wait.node {
+                Some(node) => find(tx, &nodes::resolve(tx, node)?)?.and_then(|node| node.parent),
+                None => None,
+            };
             // While it was on its way, we may have heard something that made it
             // into something else. That still has to happen.
             let now = waiting::find(tx, wait.seq)?;
@@ -132,9 +136,9 @@ impl Inner {
             if let Some(node) = &wait.node {
                 let node = nodes::resolve(tx, node)?;
                 nodes::refresh(tx, &node)?;
-                // Somebody else may have given it another name by now, and until this was
-                // sent, ours was in front of that.
-                clash::has_its_name(tx, &here, &node)?;
+                // Somebody else may have moved it or given it another name by now, and until
+                // this was sent, ours was in front of that.
+                clash::lands(tx, &here, &node, was.as_ref())?;
             }
             hear::sweep(tx)
         })?;

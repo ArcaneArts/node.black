@@ -463,17 +463,25 @@ pub(crate) fn skip_all(tx: &Tx<'_>, here: &Here, gone: &NodeId) -> Result<()> {
     Ok(())
 }
 
-/// Takes back a move, or something else that changed where a node is. Where it was
-/// before can be inside something that we moved into it. It can be in something that we
-/// threw away after that, or that somebody else had moved it into, and then it stays,
-/// because nobody wanted this to go. And something else can have its name there by now.
+/// Takes back a move, or something else that changed where a node is.
 fn take_back(tx: &Tx<'_>, here: &Here, wait: &Wait, node: &NodeId) -> Result<()> {
+    let was = find(tx, node)?.and_then(|node| node.parent);
     waiting::remove(tx, wait.seq)?;
     nodes::refresh(tx, node)?;
     is_where_it_was(tx, node)?;
+    lands(tx, here, node, was.as_ref())
+}
+
+/// A change of ours is off the list, because it was sent or taken back, and the node is
+/// where the server has it. `was` is the folder that it was in here until now.
+///
+/// The folder that it is in now can be inside something that we moved into it. It can also
+/// be on its way to the trash, because we threw it away without this in it. Then it stays,
+/// because nobody wanted this to go. And something else can have its name there by now.
+pub(crate) fn lands(tx: &Tx<'_>, here: &Here, node: &NodeId, was: Option<&NodeId>) -> Result<()> {
     crate::hear::break_circle(tx, here, node)?;
-    if matches!(wait.what, What::Move { .. })
-        && find(tx, node)?.is_some()
+    if let Some(now) = find(tx, node)?
+        && now.parent.as_ref() != was
         && !is_live(tx, node)?
         && !broken!("throws away what could not be moved out")
     {
