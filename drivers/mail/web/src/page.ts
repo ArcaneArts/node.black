@@ -137,10 +137,12 @@ export function folded(html: string): string {
   return page.body.innerHTML;
 }
 
-/** The whole document for the frame. */
+/** The whole document for the frame. Over plain HTTP a browser looks up the server
+ * of each link before anybody presses it, and a link with a name of its own for
+ * everybody would tell that the letter was opened. */
 export function frameOf(page: Page, colors: string, address: (path: string) => string = () => '', outside = false): string {
   const html = page.html ? folded(pictured(page.html, address, outside)) : undefined;
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(address)}"><meta name="referrer" content="no-referrer"><base target="_blank">`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy(address)}"><meta name="referrer" content="no-referrer"><meta http-equiv="x-dns-prefetch-control" content="off"><base target="_blank">`
     + `<style>${colors}${STYLE}</style></head><body class="${page.html && isPainted(page.html) ? 'rich' : 'plain'}">${html ?? textPage(page.text)}</body></html>`;
 }
 

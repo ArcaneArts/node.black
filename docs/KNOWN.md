@@ -151,12 +151,15 @@ What does not work yet, or not well. One line each, under its area, with what ha
 ## Vaults
 
 - Whoever controls the server can change the program that a browser gets from it, and then read a vault that is encrypted end to end once somebody opens it. The apps bring their own program. [VAULT.md](VAULT.md#what-it-protects-against) has all of it.
-- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices.
+- A server that lies can bring back an older version of an entry, or leave one out, and nothing notices. To somebody who opens a vault for the first time it can show one of its own, and read what they write there.
 - Somebody whose account was removed or turned off is shut out of an encrypted vault with the next thing somebody saves there. Until then the key is the old one.
 - Removing a person who alone could open an encrypted vault loses it, unless there is a file. Whoever gets their things gets a vault that nobody can open, and is not told before.
 - What was removed from a vault stays in the history of the server, sealed, until the vault is deleted for good. Nobody can look at it, and undo brings it back.
 - Whoever has Read sees how much space a vault takes, and that somebody changed something and when.
-- Undo in a vault needs no proof. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- Undo in a vault needs no proof from a person. It shows nothing, and somebody at an unlocked computer could take back a change with it.
+- Whoever begins again with a new key, such as after losing a device, is let in with the vault key there is. The lost device had that one too. It needs a copy of the database to be of use, until somebody else loses access and there is a new key.
+- An AI or a script that may write on somebody's account can change their choices, and with that keep their key for encrypted vaults from getting to a new device. A browser that has the key goes on with it.
+- A CSV that is taken out of a vault has every value as it is. One that starts with `=` is a formula to a spreadsheet, and somebody else may have written it.
 - In an encrypted vault, showing a code or one field sends all hidden parts of that entry, encrypted, and the log says that something was looked at and not what. The server cannot tell them apart.
 - A code of an ordinary vault that stays in sight asks for the next one every half a minute. In the log that is one line for five minutes.
 - A key for encrypted vaults is made in the first browser that opens one. If two do at the same moment, one of them has to get it from the other.
@@ -295,6 +298,7 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A PDF from our server was only looked at in Chromium.
 - A list in a PowerPoint file counts 1, 1, 1 in Markdown, which shows as 1, 2, 3.
 - A page with a hundred lists inside each other can read one bullet differently after it was cleaned twice. The test with damaged files finds it now and then (`NBK_SEED=1798230685567153623 NBK_READER=html`).
+- A picture of a few bytes can say that it is 100 million pixels large, and some kinds take over 1 GB to unpack that. On Linux and macOS its process is ended at 512 MB. On Windows nothing stops it.
 
 ## Calendar
 
@@ -389,6 +393,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - The rights of a file over there are kept when it is written over with SFTP. A new file gets whatever the server gives.
 - A bucket with a file `a` and something in `a/` shows only the folder.
 - The first time, nobody checks the key of an SSH server, unless somebody typed the one they expect.
+- A password is kept to the server it was typed for, by name and not by port. Whoever is Admin of the folder and has a program on that same server could send it there.
+- Of a folder that disappears over there, the last 20,000 things are remembered. If more come back, the rest is new, and what was said about it is in the trash.
+- If a server says for good that it may not show something, that stays in the tree as it was last seen.
+- Whoever listens in between can cut off a list over FTP with TLS, because many servers end it without a word. Then what is missing goes to the trash until the next look.
 
 ## The tree
 
