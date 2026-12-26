@@ -7,7 +7,7 @@ use crate::clash::{self, Here, beside_name, free_in};
 use crate::db::{Tx, run};
 use crate::device::Inner;
 use crate::nodes::{self, Node, find, is_live};
-use crate::waiting::{self, What};
+use crate::waiting::{self, Unsent, What};
 use crate::{Error, Result};
 use nbk_core::{NodeId, free_name, name_key};
 use std::collections::HashMap;
@@ -325,6 +325,7 @@ impl Taking<'_> {
             holds: true,
             hash: None,
             bytes: None,
+            unsent: Unsent::default(),
         };
         self.make(&id, &parent, &what, true)?;
         self.write_row(&id, &parent, name, None, seen)
@@ -395,6 +396,7 @@ impl Taking<'_> {
             holds: false,
             hash: Some(hash.clone()),
             bytes: Some(bytes),
+            unsent: Unsent::default(),
         };
         self.make(&id, &parent, &what, false)?;
         self.write_row(&id, &parent, name, Some(hash), seen)

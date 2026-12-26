@@ -207,6 +207,14 @@ pub struct Play {
     /// Folders that somebody threw away without having looked into them. That
     /// means everything in them.
     unseen: BTreeSet<NodeId>,
+    /// Contents that somebody wrote over.
+    over: BTreeSet<String>,
+    /// Values of fields that somebody wrote over or removed.
+    over_fields: BTreeSet<String>,
+    /// Contents and values that only devices had after the server was put back. If
+    /// somebody writes over them before they are sent again, no history has them.
+    loose: BTreeSet<String>,
+    backup: Option<World>,
     count: u64,
     story: Vec<String>,
     _folder: tempfile::TempDir,
@@ -230,6 +238,8 @@ pub struct Trouble {
     pub cuts: bool,
     pub kills: bool,
     pub access: bool,
+    /// The server is put back from a backup now and then.
+    pub restores: bool,
     /// Only the first device changes anything.
     pub alone: bool,
     /// Files are changed on another server too, and all that is known of them is
@@ -241,8 +251,24 @@ pub const EVERYTHING: Trouble = Trouble {
     cuts: true,
     kills: true,
     access: true,
+    restores: false,
     alone: false,
     elsewhere: false,
+};
+
+/// Without changes to who has access, because then what somebody had may not come
+/// back.
+pub const RESTORES: Trouble = Trouble {
+    access: false,
+    restores: true,
+    ..EVERYTHING
+};
+
+/// With them. What only a device has can be lost then, because it also has to let go
+/// of what its user may not open any more. Nobody may see what they could not.
+pub const RESTORES_AND_ACCESS: Trouble = Trouble {
+    restores: true,
+    ..EVERYTHING
 };
 
 impl Play {
@@ -273,6 +299,10 @@ impl Play {
             saved: Vec::new(),
             thrown: BTreeSet::new(),
             unseen: BTreeSet::new(),
+            over: BTreeSet::new(),
+            over_fields: BTreeSet::new(),
+            loose: BTreeSet::new(),
+            backup: None,
             count: 0,
             story: Vec::new(),
             _folder: folder,
@@ -435,14 +465,23 @@ impl Play {
             let inside = |c: &rusqlite::Connection| {
                 let mut seen = Vec::new();
                 let mut unseen = Vec::new();
+                let mut values = BTreeSet::new();
                 for id in nodes::below(c, &node.id)? {
+                    let sql = "SELECT fields FROM records WHERE node = ?1 AND fields NOT NULL
+                               UNION SELECT fields FROM records_before WHERE node = ?1";
+                    let had =
+                        crate::db::all(c, sql, &[&id.as_str()], |r| Ok(r.get::<_, String>(0)?))?;
+                    for had in had {
+                        texts(&serde_json::from_str(&had)?, &mut values);
+                    }
                     let node = nodes::get(c, &id)?;
                     seen.extend(node.hash);
                     unseen.extend((node.holds && !node.listed).then_some(id));
                 }
-                Ok((seen, unseen))
+                Ok((seen, unseen, values))
             };
-            let (seen, unseen) = device.it.db.read(inside).unwrap();
+            let (seen, unseen, values) = device.it.db.read(inside).unwrap();
+            self.over_fields.extend(values);
             self.thrown.extend(seen);
             self.unseen.extend(unseen);
             (said, trash.into(), None, None)
@@ -510,6 +549,27 @@ impl Play {
                 false => Change::Patch(record),
             });
         }
+        for change in &changes {
+            let Some((kind, id)) = waiting::record_of(change) else {
+                continue;
+            };
+            let sql = "SELECT fields FROM records
+                         WHERE node = ?1 AND kind = ?2 AND id = ?3 AND fields NOT NULL
+                       UNION SELECT fields FROM records_before
+                         WHERE node = ?1 AND kind = ?2 AND id = ?3";
+            let values: [&dyn rusqlite::ToSql; 3] = [&calendar.id.as_str(), &kind, &id];
+            let had = |c: &rusqlite::Connection| {
+                crate::db::all(c, sql, &values, |r| Ok(r.get::<_, String>(0)?))
+            };
+            for had in device.it.db.read(had).unwrap() {
+                let mut had: nbk_driver::Fields = serde_json::from_str(&had).unwrap();
+                if let Change::Put(now) | Change::Patch(now) = change {
+                    had.retain(|field, _| now.fields.contains_key(field));
+                }
+                had.values()
+                    .for_each(|value| texts(value, &mut self.over_fields));
+            }
+        }
         let said = format!(
             "{name} changes {} ({}): {changes:?}",
             calendar.name, calendar.id
@@ -534,6 +594,128 @@ impl Play {
         }
     }
 
+    /// The server is put back from the last backup. What was confirmed since and is
+    /// on no device is lost with it, and nothing else.
+    fn restore(&mut self, skips: bool, access: bool) -> Result<(), String> {
+        let Some(backup) = self.backup.clone() else {
+            return Ok(());
+        };
+        let (mut hashes, mut values) = (BTreeSet::new(), BTreeSet::new());
+        for actor in &mut self.actors {
+            let device = actor.device();
+            // One with little room may clear what it has before it hears of this.
+            let keeps = actor.room.is_none();
+            let mut held = BTreeSet::new();
+            let read = device.it.db.read(|c| {
+                for id in crate::db::all(c, "SELECT id FROM nodes", &[], |r| crate::db::id(r, 0))? {
+                    let node = nodes::get(c, &id)?;
+                    // The trash is lost with everything else.
+                    if !nodes::is_live(c, &id)? {
+                        continue;
+                    }
+                    let sql = "SELECT iif(same, fields, told) FROM records WHERE node = ?1";
+                    let all = crate::db::all(c, sql, &[&id.as_str()], |r| {
+                        Ok(r.get::<_, Option<String>>(0)?)
+                    });
+                    for told in all?.into_iter().flatten() {
+                        texts(&serde_json::from_str(&told)?, &mut values);
+                    }
+                    let told = node.told.and_then(|told| told.hash);
+                    held.extend([node.hash, told].into_iter().flatten().filter(|_| keeps));
+                }
+                for wait in waiting::everything(c)? {
+                    held.extend(wait.contents().map(|(hash, _)| hash.to_owned()));
+                    texts(&serde_json::to_value(&wait.what)?, &mut values);
+                }
+                Ok(())
+            });
+            read.map_err(|e| e.to_string())?;
+            let near = |hash: &String| matches!(device.it.find_contents(hash), Ok(Some(_)));
+            held.retain(near);
+            hashes.extend(held);
+            for (_, note) in device.status().map_err(|e| e.to_string())?.notes {
+                match note {
+                    Note::Kept { hash, .. } => _ = hashes.insert(hash),
+                    Note::Refused { was, .. } => texts(&was, &mut values),
+                    _ => {}
+                }
+            }
+        }
+        // What never got to the server was for whoever could open where it goes.
+        for actor in &mut self.actors {
+            let waits = actor.device().it.db.read(waiting::everything);
+            for wait in waits.map_err(|e| e.to_string())? {
+                let mut brings = BTreeSet::new();
+                texts(&serde_json::to_value(&wait.what).unwrap(), &mut brings);
+                if let (Some(_), Some(id)) = (&wait.into, &wait.node) {
+                    // Whoever moves something shows it to everybody there.
+                    let inside = actor.device().it.db.read(|c| {
+                        let mut inside = BTreeSet::new();
+                        for id in nodes::below(c, id)? {
+                            inside.extend(nodes::get(c, &id)?.hash);
+                            let sql = "SELECT fields FROM records
+                                       WHERE node = ?1 AND fields NOT NULL";
+                            let all = crate::db::all(c, sql, &[&id.as_str()], |r| {
+                                Ok(r.get::<_, String>(0)?)
+                            });
+                            for fields in all? {
+                                texts(&serde_json::from_str(&fields)?, &mut inside);
+                            }
+                        }
+                        Ok(inside)
+                    });
+                    brings.extend(inside.map_err(|e| e.to_string())?);
+                }
+                if let Some(place) = wait.into.as_ref().or(wait.node.as_ref()) {
+                    let mut world = crate::hold(&self.world);
+                    brings.iter().for_each(|it| world.readable_in(place, it));
+                }
+            }
+        }
+        if access {
+            hashes.clear();
+            values.clear();
+        }
+        let versions = backup.nodes.values().flat_map(|node| &node.versions);
+        let mut there: BTreeSet<_> = versions.map(|(_, hash)| hash.clone()).collect();
+        there.extend(
+            backup
+                .values
+                .iter()
+                .map(|(_, _, _, _, value)| value.clone()),
+        );
+        self.saved.retain(|(_, saved)| {
+            let (it, held) = match saved {
+                Saved::Contents(hash, on) | Saved::OnDisk(hash, on) => {
+                    self.over.extend(on.clone());
+                    (hash, hashes.contains(hash))
+                }
+                Saved::Field(value) => (value, values.contains(value)),
+            };
+            if held && !there.contains(it) {
+                self.loose.insert(it.clone());
+            }
+            held || there.contains(it)
+        });
+        // A device that never heard that somebody lost access cannot know it by now.
+        let mut unheard = Vec::new();
+        for actor in &mut self.actors {
+            let db = &actor.device().it.db;
+            let last = db.read(|c| Ok((crate::about::last(c)?, crate::about::mark(c)?)));
+            let (last, mark) = last.map_err(|e| e.to_string())?;
+            let world = crate::hold(&self.world);
+            unheard.extend(world.lost_since(last.unwrap_or_default(), mark.as_deref()));
+        }
+        let mut world = crate::hold(&self.world);
+        world.put_back(backup, skips);
+        for user in &unheard {
+            world.nobody_minds_that(user);
+        }
+        drop(world);
+        self.tell(format!("the server is put back, {skips}"));
+        Ok(())
+    }
+
     /// One round: somebody does something, or something goes wrong.
     pub fn round(&mut self, trouble: Trouble) -> Result<(), String> {
         if trouble.elsewhere && self.dice.often(10) {
@@ -552,6 +734,20 @@ impl Play {
                 self.saved.push(("somebody elsewhere", saved));
                 let said = format!("{file} is changed elsewhere: {text}");
                 self.tell(said);
+            }
+            return Ok(());
+        }
+        if trouble.restores && self.dice.often(6) {
+            if self.dice.often(60) {
+                self.backup = Some(crate::hold(&self.world).clone());
+                self.tell("a backup is made".into());
+                return Ok(());
+            }
+            let skips = self.dice.often(50);
+            self.restore(skips, trouble.access)?;
+            // It was off for that, so whoever is connected notices.
+            for actor in &mut self.actors {
+                actor.device().nudge();
             }
             return Ok(());
         }
@@ -728,6 +924,34 @@ impl Play {
             }
         }
         // What one sends is news for the others.
+        let mut settle = || {
+            for _ in 0..4 {
+                for actor in &mut self.actors {
+                    actor.settle()?;
+                }
+            }
+            Ok::<_, String>(())
+        };
+        settle()?;
+        if let Some(leak) = crate::hold(&self.world).leaks.first() {
+            return Err(leak.clone());
+        }
+        // Then everybody looks who can open what, and lets the rest go back.
+        crate::hold(&self.world).nobody_minds();
+        let mut held = false;
+        for actor in &mut self.actors {
+            let device = actor.device();
+            held |= device.status().map_err(|e| e.to_string())?.held;
+            device.give_back().map_err(|e| e.to_string())?;
+        }
+        match held {
+            true => self.settle_again(),
+            false => Ok(()),
+        }
+    }
+
+    fn settle_again(&mut self) -> Result<(), String> {
+        self.tell("everybody says that it may go back".into());
         for _ in 0..4 {
             for actor in &mut self.actors {
                 actor.settle()?;
@@ -787,14 +1011,11 @@ impl Play {
         };
         let heads = world.nodes.iter().filter(|(id, _)| found_by(id));
         seen.extend(heads.filter_map(|(_, node)| node.hash().cloned()));
-        let over: BTreeSet<_> = self
-            .saved
-            .iter()
-            .filter_map(|(_, saved)| match saved {
-                Saved::Contents(_, on) | Saved::OnDisk(_, on) => on.as_ref(),
-                Saved::Field(..) => None,
-            })
-            .collect();
+        let over = self.saved.iter().filter_map(|(_, saved)| match saved {
+            Saved::Contents(_, on) | Saved::OnDisk(_, on) => on.as_ref(),
+            Saved::Field(..) => None,
+        });
+        let over: BTreeSet<_> = over.chain(&self.over).collect();
         // A device that wrote over something it had not fetched, or threw it away, knew
         // it by its mark.
         let marked = world.unread.iter().filter(|(node, hash)| {
@@ -828,10 +1049,16 @@ impl Play {
         fields.extend(world.values.iter().map(|(_, _, _, _, value)| value.clone()));
         for (who, saved) in &self.saved {
             let there = match saved {
-                Saved::Contents(hash, _) => found.contains(hash),
+                Saved::Contents(hash, _) => {
+                    let over = over.contains(hash) || self.thrown.contains(hash);
+                    found.contains(hash) || self.loose.contains(hash) && over
+                }
                 // Checked above.
                 Saved::OnDisk(..) => true,
-                Saved::Field(value) => fields.contains(value),
+                Saved::Field(value) => {
+                    let over = self.over_fields.contains(value);
+                    fields.contains(value) || self.loose.contains(value) && over
+                }
             };
             if !there {
                 return Err(format!("{who} saved {saved:?}, and it is nowhere"));
@@ -860,7 +1087,8 @@ impl Play {
                     there && world.level(&user, folder) >= Some(Level::Write)
                 });
                 if wait.stuck.is_none() && !make || may {
-                    wrong.push(format!("this still waits: {wait:?}"));
+                    let all = waiting::everything(c)?;
+                    wrong.push(format!("this still waits: {wait:?}, of {all:#?}"));
                 }
             }
             let sql = "SELECT id FROM nodes";
@@ -871,7 +1099,7 @@ impl Play {
             for (id, node) in &here {
                 let Some(told) = &node.told else { continue };
                 let Some(real) = world.nodes.get(id) else {
-                    wrong.push(format!("{id} does not exist"));
+                    wrong.push(format!("{id} does not exist: {node:?}"));
                     continue;
                 };
                 let level = world.level(&user, id);
@@ -1019,7 +1247,7 @@ pub fn number(name: &str, or: usize) -> usize {
 
 /// Plays many times, side by side, until one ends badly. Says how many there
 /// were. Stops early after `NBK_SECONDS`, for whoever looks for trouble with an
-/// endless list of seeds.
+/// endless list of seeds. With `NBK_GO_ON` it only says which ones ended badly.
 fn play_many(
     seeds: std::ops::Range<u64>,
     rounds: usize,
@@ -1051,6 +1279,10 @@ pub fn side_by_side(
                     }
                     match faults::with_flaw(flaw, || play(seed)) {
                         Ok(()) => played.fetch_add(1, Ordering::Relaxed),
+                        Err(e) if std::env::var("NBK_GO_ON").is_ok() => {
+                            println!("{}", e.lines().next().unwrap_or_default());
+                            played.fetch_add(1, Ordering::Relaxed)
+                        }
                         Err(e) => {
                             crate::hold(&failed).get_or_insert(e);
                             return;
@@ -1071,6 +1303,29 @@ fn many_plays() {
     let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
     let rounds = number("NBK_ROUNDS", 120);
     match play_many(from..from + seeds, rounds, EVERYTHING, None) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// The same with a server that is put back from a backup now and then.
+#[test]
+fn many_plays_with_backups() {
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    match play_many(from..from + seeds, rounds, RESTORES, None) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
+    }
+}
+
+/// The same while access changes. Whoever lost it, and got it back because the server
+/// forgot that, does not get to see what was written meanwhile.
+#[test]
+fn many_plays_with_backups_and_access() {
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 24) as u64);
+    let rounds = number("NBK_ROUNDS", 120);
+    match play_many(from..from + seeds, rounds, RESTORES_AND_ACCESS, None) {
         Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
         Err(e) => panic!("{e}"),
     }
@@ -1139,7 +1394,12 @@ fn every_flaw_is_noticed() {
 #[test]
 fn one_play() {
     let (seed, rounds) = (number("NBK_SEED", 1), number("NBK_ROUNDS", 200));
-    play(seed as u64, rounds, EVERYTHING).unwrap();
+    let trouble = match number("NBK_RESTORES", 0) {
+        0 => EVERYTHING,
+        1 => RESTORES,
+        _ => RESTORES_AND_ACCESS,
+    };
+    play(seed as u64, rounds, trouble).unwrap_or_else(|e| panic!("{e}"));
 }
 
 #[test]
@@ -1148,6 +1408,7 @@ fn nothing_goes_wrong_when_nothing_goes_wrong() {
         cuts: false,
         kills: false,
         access: false,
+        restores: false,
         alone: false,
         elsewhere: false,
     };

@@ -614,7 +614,10 @@ Found by looking at every screen as somebody new, and left because it is small, 
 - A device that is never online again never hears that it was cut off, and keeps what it has.
 - A folder that was thrown away right before a device was cut off is there again once it is let in, because the device cannot know any more what others put in it.
 - Something that was only shared with you cannot be opened by its path without a connection, only from a list or a link.
-- After an older copy of the server was put back, a device can miss what was written since then, and forget what the older copy does not know.
+- After the server was put back from a backup, devices bring back files, folders and records, and not what was moved, renamed, shared or closed since. A folder that was closed after the backup is open again, and so is what devices put back into it.
+- After that, a file that somebody changed before a device came back gets a second copy from that device, also if the server still has that version in its history.
+- After that, a device that could only read something keeps it in the list of notes, although somebody else's device may have brought it back.
+- A phone clears what it only opened to make room. It may do that before it hears that the server was put back.
 - What was chosen to be always synced has to be chosen again if access was taken away and given back.
 - Only folders, files and repositories are in a real folder on your computer. Calendars, mail and tables are not there yet.
 - `nbk sync` looks at a folder every ten seconds, and does not hear from the system when something changed. The desktop app does. In a folder with very many files that is work for the disk.

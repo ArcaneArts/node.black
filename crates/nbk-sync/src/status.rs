@@ -33,6 +33,9 @@ pub struct Status {
     pub moving: Vec<Moving>,
     /// What does not go out, and why.
     pub stuck: Vec<Stuck>,
+    /// Whether some of that is only kept back because the server was put back from a
+    /// backup, and forgot who lost access since. It goes with [`Device::give_back`].
+    pub held: bool,
     /// What people should know, by number.
     pub notes: Vec<(i64, Note)>,
     /// The bytes on this device, without what is in connected folders.
@@ -189,6 +192,19 @@ impl Device {
         Ok(())
     }
 
+    /// The server was put back from a backup, and somebody looked at who can open what
+    /// by now. So what only this device has may go back to it.
+    pub fn give_back(&self) -> Result<()> {
+        self.it.may_show()?;
+        self.it.note(|tx| {
+            about::set_held(tx, false)?;
+            crate::db::run(tx, "UPDATE waiting SET stuck = NULL WHERE before = 1", &[])?;
+            Ok(())
+        })?;
+        self.nudge();
+        Ok(())
+    }
+
     /// How this device is doing.
     pub fn status(&self) -> Result<Status> {
         let (online, out, moving) = {
@@ -234,6 +250,7 @@ impl Device {
                     as usize,
                 moving,
                 folders,
+                held: about::held(c)? && !stuck.is_empty(),
                 stuck,
                 notes: notes::list(c)?,
                 bytes: count("SELECT ifnull(sum(bytes), 0) FROM contents")? as u64,
@@ -245,6 +262,7 @@ impl Device {
             _ => Status {
                 moving: Vec::new(),
                 stuck: Vec::new(),
+                held: false,
                 notes: Vec::new(),
                 ..status
             },

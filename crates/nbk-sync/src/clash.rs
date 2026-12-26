@@ -9,7 +9,7 @@
 
 use crate::db::{Tx, all, run};
 use crate::nodes::{self, Node, below, find, is_live, resolve};
-use crate::waiting::{self, Wait, What};
+use crate::waiting::{self, Unsent, Wait, What};
 use crate::{NoPlace, Note, Result};
 use nbk_core::{LONGEST_NAME, NodeId, Time, free_name, name_key};
 use rusqlite::Connection;
@@ -31,9 +31,14 @@ pub(crate) fn beside_name(name: &str, device: &str) -> String {
         .filter(|c| !c.is_control() && !matches!(c, '/' | '\\' | ':' | '(' | ')'))
         .take(40)
         .collect();
-    let from = format!(" (from {})", device.trim());
+    name_with(name, &format!("from {}", device.trim()))
+}
+
+/// A name with a few words behind it, before the ending.
+pub(crate) fn name_with(name: &str, words: &str) -> String {
+    let words = format!(" ({words})");
     // A copy of a copy does not say it twice.
-    if name.contains(&from) {
+    if name.contains(&words) {
         return name.to_owned();
     }
     let dot = name.rfind('.').filter(|at| {
@@ -42,12 +47,12 @@ pub(crate) fn beside_name(name: &str, device: &str) -> String {
     });
     let (stem, ending) = name.split_at(dot.unwrap_or(name.len()));
     // Room for a number too.
-    let room = LONGEST_NAME.saturating_sub(from.len() + ending.len() + 8);
+    let room = LONGEST_NAME.saturating_sub(words.len() + ending.len() + 8);
     let mut end = stem.len().min(room);
     while !stem.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{}{from}{ending}", &stem[..end])
+    format!("{}{words}{ending}", &stem[..end])
 }
 
 /// A name in a folder that nothing here has, and nothing that waits is going to
@@ -201,7 +206,21 @@ pub(crate) fn pass_by(tx: &Tx<'_>, here: &Here, seq: i64, folder: &NodeId) -> Re
         }),
         _ => return Ok(()),
     };
-    let fresh = free_in(tx, folder, &beside_name(wanted, &here.device), None)?;
+    // The server still has something under the name it had before we changed that.
+    let mut there = Vec::new();
+    for id in nodes::told_children(tx, folder)? {
+        let told = find(tx, &id)?.and_then(|node| node.told);
+        there.extend(told.map(|told| name_key(&told.name)));
+    }
+    let mut fresh = beside_name(wanted, &here.device);
+    loop {
+        fresh = free_in(tx, folder, &fresh, None)?;
+        let next = free_name(&fresh, |key| there.iter().any(|one| one == key));
+        if next == fresh {
+            break;
+        }
+        fresh = next;
+    }
     let wanted = std::mem::replace(wanted, fresh);
     waiting::store(tx, &wait)?;
     for mut later in waiting::of_node(tx, &id)? {
@@ -225,6 +244,10 @@ fn adopt(tx: &Tx<'_>, here: &Here, ours: &Node, theirs: &Node) -> Result<()> {
         if matches!(wait.what, What::Make { .. } | What::Move { .. }) {
             waiting::remove(tx, wait.seq)?;
         }
+    }
+    // Only if the server was put back, see `older`.
+    for child in nodes::told_children(tx, &ours.id)? {
+        nodes::todo(tx, "check", &child)?;
     }
     let (old, new) = (ours.id.as_str(), theirs.id.as_str());
     let sql = "INSERT OR REPLACE INTO alias (id, now) VALUES (?1, ?2)";
@@ -296,6 +319,7 @@ pub(crate) fn keep_both(tx: &Tx<'_>, here: &Here, write: &Wait) -> Result<()> {
         holds: false,
         hash: Some(hash.clone()),
         bytes: Some(*bytes),
+        unsent: Unsent::default(),
     };
     replace_with_copy(tx, write, &copy, &folder, make)?;
     let note_ = Note::BothKept {
@@ -385,8 +409,10 @@ pub(crate) fn live_folder(tx: &Tx<'_>, here: &Here, folder: &NodeId) -> Result<O
         holds: true,
         hash: None,
         bytes: None,
+        unsent: Unsent::default(),
     };
-    waiting::add(tx, None, Some(&id), Some(&above), &make, here.now)?;
+    let seq = waiting::add(tx, None, Some(&id), Some(&above), &make, here.now)?;
+    crate::older::carries(tx, seq)?;
     let mut new = Node::new(id.clone(), Some(above), "", "", true);
     new.listed = true;
     nodes::rebase(tx, &mut new)?;
@@ -554,6 +580,7 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
                 holds: false,
                 hash: Some(hash.clone()),
                 bytes: Some(*bytes),
+                unsent: Unsent::default(),
             };
             let copy = nodes::new_id(tx)?;
             replace_with_copy(tx, wait, &copy, &folder, make)?;
@@ -565,6 +592,13 @@ fn rescue(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
             if !moved_out {
                 waiting::remove(tx, wait.seq)?;
                 nodes::refresh(tx, id)?;
+                let moved = matches!(wait.what, What::Move { .. });
+                if moved && !is_live(tx, id)? && !broken!("throws away what could not be moved out")
+                {
+                    // Somebody else had moved it into something that was thrown away
+                    // here. Nobody wanted that to go.
+                    spare(tx, here, id, true)?;
+                }
             }
         }
         _ => {}
@@ -601,6 +635,7 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
             holds: node.holds,
             hash: node.hash.clone(),
             bytes: node.bytes,
+            unsent: Unsent::default(),
         };
         let copy = nodes::new_id(tx)?;
         let mut waits = waiting::of_node(tx, &id)?;
@@ -623,7 +658,8 @@ fn copy_out(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
                 .as_ref()
                 .is_some_and(|h| nodes::is_near(tx, h) == Ok(true))
         {
-            waiting::add(tx, None, Some(&copy), Some(&folder), &make, here.now)?;
+            let seq = waiting::add(tx, None, Some(&copy), Some(&folder), &make, here.now)?;
+            crate::older::carries(tx, seq)?;
             let mut new = Node::new(copy.clone(), Some(folder), "", "", node.holds);
             new.used = node.used.max(1);
             new.listed = node.holds;
@@ -759,6 +795,13 @@ pub(crate) fn let_go(tx: &Tx<'_>, here: &Here, id: &NodeId) -> Result<()> {
     Ok(())
 }
 
+/// Where something is, for people.
+pub(crate) fn path(conn: &Connection, node: &Node) -> Result<String> {
+    let above = nodes::entry(conn, node)?.above;
+    let above = above.iter().map(|above| format!("{}/", above.name));
+    Ok(above.chain([node.name.clone()]).collect())
+}
+
 /// Takes back a change that has nowhere to go. Contents and records in it stay on
 /// this device, in the list of notes, until somebody does something with them.
 pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
@@ -772,14 +815,10 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
         if !node.is_closed() && nodes::way_up(tx, place)?.iter().any(is_limited) {
             why = NoPlace::Closed;
         }
-        name = nodes::entry(tx, &node)?
-            .above
-            .iter()
-            .map(|above| format!("{}/", above.name))
-            .chain([node.name])
-            .collect();
+        name = path(tx, &node)?;
     }
     waiting::remove(tx, wait.seq)?;
+    show_without(tx, wait)?;
     if broken!("throws away what cannot be sent") {
         return id.iter().try_for_each(|id| nodes::refresh(tx, id));
     }
@@ -811,6 +850,18 @@ pub(crate) fn set_aside(tx: &Tx<'_>, here: &Here, wait: &Wait) -> Result<()> {
     id.iter().try_for_each(|id| nodes::refresh(tx, id))
 }
 
+/// A change that does not wait any more is not shown in the records either.
+fn show_without(tx: &Tx<'_>, wait: &Wait) -> Result<()> {
+    if let (Some(id), What::Merge { changes, .. }) = (&wait.node, &wait.what)
+        && find(tx, id)?.is_some()
+    {
+        for change in changes {
+            crate::records::rebase(tx, id, change)?;
+        }
+    }
+    Ok(())
+}
+
 /// The server said no to a change. It is taken back here, and people get to know
 /// why and what it was.
 pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error) -> Result<()> {
@@ -820,13 +871,7 @@ pub(crate) fn refuse(tx: &Tx<'_>, here: &Here, wait: &Wait, why: nbk_core::Error
     };
     waiting::remove(tx, wait.seq)?;
     note(tx, here, &refusal(wait, name.unwrap_or_default(), why))?;
-    if let What::Merge { changes, .. } = &wait.what
-        && let Some(id) = &wait.node
-    {
-        for change in changes {
-            crate::records::rebase(tx, id, change)?;
-        }
-    }
+    show_without(tx, wait)?;
     let Some(id) = &wait.node else { return Ok(()) };
     let id = resolve(tx, id)?;
     nodes::refresh(tx, &id)?;

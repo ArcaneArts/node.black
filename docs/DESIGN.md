@@ -933,6 +933,20 @@ Throwing away a folder nobody opened on that device means everything in it, seen
 
 **When somebody cut the device off,** or turned the account off, it also removes every copy of what the server has: contents, records and names, also from the inside of its files. What was never sent stays, with the names of the folders it is in, and is not shown. If the same person is let in again, it goes out, and everything else is looked at from the start. If the device was not running at that moment, all this happens the next time it asks.
 
+**When the server was put back from a backup,** it has forgotten what happened since, and devices may be the only ones who know. With every answer about changes the server sends a mark for the last one, made with a key of its own, and a name for its latest start. A device sends the mark back with the next question. If the server has another change under that number, or none, all of what the device was told is in doubt. If only the start is a new one, that goes for what came in after the last question. Nothing about a node is sent until the device has asked for it again.
+
+| The device has | The server has now | Then |
+| --- | --- | --- |
+| A folder, a file or a calendar | Nothing | The device makes it again, with the same ID, so links to it work. If another device was faster, it goes on with that one. |
+| Other contents | Its own | Both stay. Ours is called `plan (before the restore).md`, and there is one, however many devices have it. |
+| A record | Nothing | It goes back in, unless somebody touched it since |
+| A record | A different one, or somebody removed it | The server's stays. Ours is in the list of notes. |
+| Something that waits to go out | Any of these | It goes out after that, on top of what is there |
+| Something only we have, in a folder | Somebody threw the folder away | Files come back in a folder with the old name. Records are in the list of notes. |
+| Something that was closed to others, or that we could only read | Nothing | It stays on the device, in the list of notes. Nobody gets to see something because of a backup. |
+
+Names, places and who may open what are as the backup has them. What no device kept is gone, and so are older versions that were only in the history.
+
 What a device holds is in a folder that only its owner can open.
 
 Contents that only this device has are never cleared to make room: what waits to go out, with the files that a record or an action in it mentions, what an app handed over a moment ago, and what a note keeps. Everything else goes when nothing mentions it any more.
@@ -940,6 +954,8 @@ Contents that only this device has are never cleared to make room: what waits to
 People see what happened in a list of notes: both versions were kept, something was not thrown away, a change was refused and why, work that has no place any more.
 
 **What is proven.** A test plays two people with three devices and a server: edits on every side, moves, removing, lost connections before and after the server did something, half a download, devices killed at any step, clocks that jump, access that changes. At the end everything has to be the same everywhere, and every version anybody saved has to be somewhere a person would find it. The same test is run on copies of the engine with one flaw each, such as sending without saying what a version was made from, and has to notice every one.
+
+PLAYS
 
 A program that is killed is not a computer that loses power. What somebody wrote here is flushed before the app hears that it was saved. That SQLite and the disk keep what they are told to flush is trusted, as [on the server](#what-is-proven-and-what-is-trusted).
 

@@ -141,6 +141,10 @@ pub(crate) struct Inner {
     safe: OnceLock<Arc<dyn Safekeeping>>,
     /// Whether the disk with all of it is still there.
     disk: disk::Watched,
+    /// Another one each time a tree is opened.
+    this_start: String,
+    /// See `mark_key`.
+    mark_key: Mutex<Option<String>>,
     /// This very tree, for calls to drivers, which outlive a borrow.
     this: OnceLock<Weak<Inner>>,
     /// Who has access. Whoever saves something shares this while they look whether

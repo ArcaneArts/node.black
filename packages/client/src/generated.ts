@@ -284,8 +284,26 @@ export type CaughtUp = {
    * for you to see. Send it as `after` for what comes next.
    */
   last: number;
+  /**
+   * Stands for the change with the number `last`. Send it as `seen`,
+   * together with that number.
+   */
+  mark: string;
   /** Whether there is more already. */
   more: boolean;
+  /**
+   * Whether the server was put back from a backup that does not have the
+   * change you know. Then nothing is listed, and every revision you were told
+   * may mean something else now. Look again at everything you keep. What is
+   * missing here may be only on your device.
+   */
+  restored: boolean;
+  /**
+   * Another one each time the server starts. If it is not the one you know,
+   * the same goes for what other answers told you since you last asked for
+   * changes, because no number stands for that yet.
+   */
+  started: string;
 };
 
 /** One change. */
@@ -3109,6 +3127,11 @@ export interface Operations {
       after?: number | null | undefined;
       /** How many at most. */
       limit?: number | null | undefined;
+      /**
+       * What `mark` was in the answer that had this number. With it the server
+       * can tell whether it still has the same past as you.
+       */
+      seen?: string | null | undefined;
     };
     answer: CaughtUp;
   };

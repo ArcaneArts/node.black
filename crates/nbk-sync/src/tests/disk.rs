@@ -6,7 +6,7 @@
 
 use super::faults;
 use super::hands::{Deeds, Hands, below};
-use super::play::{EVERYTHING, Play, Saved, Trouble, number};
+use super::play::{EVERYTHING, Play, RESTORES, Saved, Trouble, number};
 use super::world::{TOP, id};
 use crate::nodes;
 use crate::{Connect, Decision, FolderState};
@@ -376,11 +376,25 @@ fn a_disk_without_trouble() {
         cuts: false,
         kills: false,
         access: false,
+        restores: false,
         alone: false,
         elsewhere: false,
     };
     for seed in 0..number("NBK_SEEDS", 4) as u64 {
         play(3000 + seed, 100, trouble).unwrap_or_else(|e| panic!("{e}"));
+    }
+}
+
+/// The same with a server that is put back from a backup now and then.
+#[test]
+fn many_disk_plays_with_backups() {
+    let (from, seeds) = (number("NBK_FROM", 0) as u64, number("NBK_SEEDS", 12) as u64);
+    let rounds = number("NBK_ROUNDS", 100);
+    match super::play::side_by_side(from..from + seeds, None, |seed| {
+        play(seed, rounds, RESTORES)
+    }) {
+        Ok(played) => println!("{played} plays of {rounds} rounds from seed {from}"),
+        Err(e) => panic!("{e}"),
     }
 }
 
