@@ -338,6 +338,66 @@ answers! {
         pub more: bool,
     }
 
+    /// What a device hears that said where it is.
+    struct Met {
+        /// Whether devices may pass anything to each other here. An Admin can turn
+        /// that off for everybody.
+        pub on: bool,
+        /// Whether somebody else is in the same network. Otherwise there is no
+        /// reason to listen.
+        pub near: bool,
+    }
+
+    /// Who may have what is in a file.
+    struct Nearby {
+        /// How long each piece is, in bytes. The last one is shorter.
+        pub piece: u64,
+        /// Whom to ask, the best first.
+        pub from: Vec<Giver>,
+    }
+
+    /// Another device in the same network.
+    struct Giver {
+        /// The public half of its key. Whoever answers has to have the other half.
+        pub key: String,
+        /// Where it listens, in networks that both are in.
+        pub at: Vec<String>,
+        /// What to show it. It is for this file, you and that device, and worth
+        /// nothing to anybody else.
+        pub permit: String,
+        /// Take it only if it has all of it. Otherwise it may have begun to look for
+        /// it after you did, and be waiting for you.
+        pub whole: bool,
+    }
+
+    /// The hashes of some pieces, in order.
+    struct PieceList {
+        /// SHA-256 of each, as 64 letters and digits.
+        pub hashes: Vec<String>,
+        /// Whether there are more, now or in a moment.
+        pub more: bool,
+    }
+
+    /// What somebody showed a device, to get something from it.
+    #[derive(Eq)]
+    struct Shown {
+        /// The permit.
+        pub permit: String,
+        /// The public half of the key they came with.
+        pub key: String,
+    }
+
+    /// Who may have something at this moment.
+    struct Allowed {
+        /// Another one after every start of the server. `at` counts from there.
+        pub run: String,
+        /// When the server looked, in milliseconds since it was started.
+        pub at: u64,
+        /// For each that was asked about, what to give, or nothing. Nobody says why
+        /// not.
+        pub permits: Vec<Option<Blob>>,
+    }
+
     /// Records that changed, for a device that keeps a copy.
     struct ChangedRecords {
         /// The records.

@@ -43,6 +43,19 @@ const checks: Check[] = [
     },
   },
   {
+    name: 'passing files directly says what is open, and can be turned off', at: 'in-step&near', on,
+    async run(page) {
+      const direct = page.getByRole('switch', { name: 'Pass files directly' });
+      same(await direct.isChecked(), true, 'on at first');
+      await page.getByText('listens at 192.168.1.20:4746').waitFor();
+      await direct.click();
+      await page.getByText('All files come from the server.').waitFor();
+      same(await direct.isChecked(), false, 'on after that');
+      same(await page.getByText('192.168.1.20').count(), 0, 'addresses that are said to be open');
+      same(await asked(page), [['direct', false]], 'asked');
+    },
+  },
+  {
     name: 'news from Rust show up by themselves', at: 'in-step', on,
     async run(page) {
       await page.evaluate(() => (window as unknown as { change: (to: object) => void }).change({ title: '2 things on their way' }));

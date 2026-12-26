@@ -430,6 +430,11 @@ From the owner's list in Linear (`BLA-` numbers), written while testing on a com
 | A295 | A check that somebody reported by hand does not count while a job of that name waits to begin for the same commit. |
 | A296 | The bar on a screen has the handle behind the name, unless they are the same, because everybody chooses their own name. |
 | A297 | Variables for workflows are set by an Admin, like secrets. They can say on which computer a job of the main branch runs. |
+| A298 | Computers in the same network pass files to each other by themselves, and that can be turned off on each and by an Admin for all. It is on at first, because it only listens while another computer of the same organization is there, and gives nothing to anybody the server does not name. |
+| A299 | They find each other through our own server and not with mDNS. That needs a private address and nothing else, tells nobody in a café that there is a node.black, and the server has to say who may have what anyway. So two computers without a connection to the server pass nothing on, because then nobody could say whether they still may. |
+| A300 | Only computers in the same network, by their addresses, are told of each other. Two parts of an office with a router in between use the server. |
+| A301 | Somebody who loses access while a file comes from another computer gets nothing more within a second. A download from the server that has begun goes on to its end, as before. |
+| A302 | A file comes from one computer at a time. Ten that want the same line up behind each other, which is as fast in a network and much simpler than collecting pieces from all of them. |
 
 ## Open questions
 

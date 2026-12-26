@@ -378,6 +378,7 @@ fn a_disk_without_trouble() {
         access: false,
         alone: false,
         elsewhere: false,
+        room: false,
     };
     for seed in 0..number("NBK_SEEDS", 4) as u64 {
         play(3000 + seed, 100, trouble).unwrap_or_else(|e| panic!("{e}"));

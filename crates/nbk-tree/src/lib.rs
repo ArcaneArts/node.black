@@ -30,6 +30,7 @@ mod jobs;
 mod keys;
 mod links;
 mod live;
+mod near;
 mod nodes;
 mod notices;
 mod older;

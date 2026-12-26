@@ -6,7 +6,11 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { start } from '@node-black/ui/testing';
 
 const only = process.argv.slice(2).filter((one) => one !== '--');
-const scenes = Object.keys(JSON.parse(await readFile(new URL('../web/scenes.json', import.meta.url), 'utf8')) as object).filter((one) => only.length === 0 || only.includes(one));
+const scenes = [
+  ...Object.keys(JSON.parse(await readFile(new URL('../web/scenes.json', import.meta.url), 'utf8')) as object),
+  // With another computer in the same network, and after an Admin turned passing files off.
+  'in-step&near', 'in-step&all-off',
+].filter((one) => only.length === 0 || only.includes(one));
 const folder = new URL('../pictures/', import.meta.url).pathname;
 await mkdir(folder, { recursive: true });
 const site = await start((to) => `tray.html?scene=${to}`);
@@ -24,8 +28,10 @@ await Promise.all((['light', 'dark'] as const).map(async (colorScheme) => {
     if (wide > 0) wrong.push(`${scene}: scrolls ${wide}px sideways`);
     const over = await page.evaluate(() => { const it = document.querySelector('.nb-scroll')!; return it.scrollHeight - it.clientHeight; });
     if (height < 620 && over > 0) wrong.push(`${scene}: scrolls ${over}px, although all of it fits`);
+    // What these are about is at the end.
+    if (scene.includes('&')) await page.evaluate(() => { const it = document.querySelector('.nb-scroll')!; it.scrollTop = it.scrollHeight; });
     await page.waitForTimeout(100);
-    await page.screenshot({ path: `${folder}${scene}-${colorScheme}.png` });
+    await page.screenshot({ path: `${folder}${scene.replace('&', '-')}-${colorScheme}.png` });
     await page.context().close();
   }
 }));

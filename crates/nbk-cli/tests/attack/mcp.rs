@@ -414,6 +414,9 @@ fn inputs(op: &Operation, at: &str, closed: &Closed, own: &str) -> Vec<Value> {
             "secret" | "screen" | "message" | "place" | "emoji" => "x".into(),
             "own" | "input" | "values" => json!({ "text": "x" }),
             "bytes" => 1.into(),
+            "hash" | "key" => "0".repeat(64).into(),
+            "at" if op.id == "meet" => json!(["10.0.0.1/8"]),
+            "permits" => json!([{ "permit": "x", "key": "0".repeat(64) }]),
             _ => return None,
         })
     };

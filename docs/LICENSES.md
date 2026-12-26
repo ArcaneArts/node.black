@@ -32,7 +32,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [hickory-dns](https://github.com/hickory-dns/hickory-dns): `hickory-proto` and `hickory-resolver` | MIT or Apache-2.0 | Reading and writing the messages of name servers, and asking them. The name server itself is ours |
 | [hkdf](https://github.com/RustCrypto/KDFs), [hmac](https://github.com/RustCrypto/MACs) | MIT or Apache-2.0 | Making other keys from the one of the organization, naming the pieces of a backup, and the codes of authenticator apps |
 | [html5ever](https://github.com/servo/html5ever) | MIT or Apache-2.0 | Reading HTML the way browsers do |
-| [if-addrs](https://github.com/messense/if-addrs) | MIT or BSD-3-Clause | The addresses of this computer, to say where a phone finds the server |
+| [if-addrs](https://github.com/messense/if-addrs) | MIT or BSD-3-Clause | The addresses of this computer, to say where a phone finds the server, and other computers in the same network |
 | [image](https://github.com/image-rs/image) | MIT or Apache-2.0 | Small copies of pictures. We do not write our own picture decoders. |
 | [imagesize](https://github.com/Roughsketch/imagesize) | MIT | How large a picture is, without unpacking it |
 | [imara-diff](https://github.com/pascalkuthe/imara-diff) | Apache-2.0 | Comparing files line by line |
@@ -73,7 +73,7 @@ Add a line in the pull request that adds the library. Before adding one, ask whe
 | [notify-rust](https://github.com/hoodie/notify-rust), [tauri-winrt-notification](https://github.com/tauri-apps/winrt-notification) | MIT or Apache-2.0 | Notices on Linux and on Windows |
 | [objc2](https://github.com/madsmtm/objc2) with `block2` and Apple's frameworks | MIT, or Zlib, Apache-2.0 or MIT | Notices, the menu in Finder and the window of the tray on a Mac. Tauri brings most of it already. |
 | [Tauri](https://tauri.app), with its plugins for autostart, dialog, haptics, opener and single-instance | MIT or Apache-2.0 | The desktop and phone apps. It brings about 480 crates. All are permissive except five under MPL-2.0, which fits as well. |
-| [snow](https://github.com/mcginty/snow) | MIT or Apache-2.0 | The encrypted line between a computer and its server, and who is who on it |
+| [snow](https://github.com/mcginty/snow) | MIT or Apache-2.0 | The encrypted line between a computer and its server, or two computers in one network, and who is who on it |
 | [sysinfo](https://github.com/GuillaumeGomez/sysinfo) | MIT | What a computer is: its system, its name and its memory |
 | [tempfile](https://github.com/Stebalien/tempfile) | MIT or Apache-2.0 | Folders and files that remove themselves, and uploads on their way in |
 | [thiserror](https://github.com/dtolnay/thiserror) | MIT or Apache-2.0 | Error types |

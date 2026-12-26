@@ -29,6 +29,7 @@ nbk-computer = { path = "../../drivers/computer" }
 nbk-core.workspace = true
 nbk-demo.workspace = true
 nbk-dial.workspace = true
+nbk-direct.workspace = true
 nbk-domain = { path = "../../drivers/domain" }
 nbk-vault = { path = "../../drivers/vault" }
 nbk-driver.workspace = true
@@ -41,6 +42,7 @@ nbk-jobs.workspace = true
 nbk-link.workspace = true
 nbk-mail = { path = "../../drivers/mail" }
 nbk-mount = { path = "../../drivers/mount" }
+nbk-near.workspace = true
 nbk-notes = { path = "../../drivers/notes" }
 nbk-reach.workspace = true
 nbk-remote.workspace = true

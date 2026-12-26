@@ -268,6 +268,7 @@ impl Device {
         let mut all: Vec<_> = (0..threads.max(1)).map(worker).collect();
         let device = self.clone();
         all.push(std::thread::spawn(move || device.listen()));
+        self.it.server.shelf(Some(self.shelf()));
         all
     }
 
@@ -276,6 +277,7 @@ impl Device {
     pub fn stop(&self) {
         self.it.live().stop = true;
         self.it.bell.notify_all();
+        self.it.server.shelf(None);
     }
 
     /// Somebody is about to sign out here. Call it before the server hears of it.

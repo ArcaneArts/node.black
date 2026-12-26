@@ -3813,6 +3813,7 @@ dependencies = [
  "nbk-core",
  "nbk-demo",
  "nbk-dial",
+ "nbk-direct",
  "nbk-domain",
  "nbk-driver",
  "nbk-files",
@@ -3825,6 +3826,7 @@ dependencies = [
  "nbk-mail",
  "nbk-mail-testserver",
  "nbk-mount",
+ "nbk-near",
  "nbk-notes",
  "nbk-reach",
  "nbk-remote",
@@ -3933,6 +3935,29 @@ dependencies = [
  "tempfile",
  "tokio",
  "zeroize",
+]
+
+[[package]]
+name = "nbk-direct"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "if-addrs",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-link",
+ "nbk-near",
+ "nbk-store",
+ "nbk-sync",
+ "nbk-tree",
+ "nbk-users",
+ "rustix 1.1.7",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -4241,6 +4266,23 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "nbk-near"
+version = "0.0.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "nbk-core",
+ "nbk-driver",
+ "nbk-files",
+ "nbk-store",
+ "nbk-tree",
+ "nbk-users",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]

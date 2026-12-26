@@ -523,6 +523,11 @@ impl Inner {
                 return Err(Error::unsupported("using computers"));
             }
 
+            // The same. See `nbk-near`.
+            Op::Meet(_) | Op::Near(_) | Op::PieceHashes(_) | Op::MayGive(_) => {
+                return Err(Error::unsupported("devices in the same network"));
+            }
+
             Op::GetAccess(_) => Answer::GetAccess(self.get_access(me, &at()?)?),
             Op::Share(it) => Answer::Share(self.share(me, by, &at()?, it)?),
             Op::Unshare(it) => Answer::Unshare(self.unshare(me, by, &at()?, &it)?),

@@ -319,6 +319,8 @@ impl World {
                 "get_record" => json!({ "ref": format!("{at}#{kind}/mine") }),
                 "query" | "tally" => json!({ "ref": at, "query": { "kind": kind } }),
                 "record_changes" => json!({ "ref": at, "after": 0 }),
+                "near" | "piece_hashes" => json!({ "ref": at, "hash": "0".repeat(64) }),
+                "may_give" => json!({ "permits": [] }),
                 "read" => json!({ "ref": at, "rev": self.dice.one_in(3).then_some(1) }),
                 _ => json!({ "ref": at }),
             };
