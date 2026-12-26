@@ -328,10 +328,10 @@ const CHECKS: Check[] = [
       await page.goto(new URL('/node/code/main/docs/tide%20table%2C%202027%20%26%20later.md?line=3', page.url()).href);
       await heading(page, 'tide table, 2027 & later.md');
       await page.locator('.cm-activeLine', { hasText: 'Low at six.' }).waitFor();
-      await page.waitForFunction(() => location.pathname.startsWith('/at/projects/api/code/main/docs/') && location.search === '?line=3');
+      await page.waitForFunction(() => location.pathname.startsWith('/tidewater/projects/api/code/main/docs/') && location.search === '?line=3');
       await page.goto(new URL('/node/code%23pull/water', page.url()).href);
       await heading(page, 'Let the water rise and fall');
-      await page.waitForFunction(() => location.pathname === '/at/projects/api/code' && location.search === '?on=pull/water');
+      await page.waitForFunction(() => location.pathname === '/tidewater/projects/api/code' && location.search === '?on=pull/water');
       await page.reload();
       await heading(page, 'Let the water rise and fall');
     },
